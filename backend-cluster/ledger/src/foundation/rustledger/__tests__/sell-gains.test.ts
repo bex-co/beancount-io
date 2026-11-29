@@ -103,4 +103,62 @@ describe("sellGainsErrors", () => {
       ),
     ).toEqual([]);
   });
+
+  // Stock's sellgains reads infer_tolerances with the options: at 2.0 the
+  // USD tolerance is 0.02, doubled to 0.04, so a 0.02 difference reads
+  // healthy where the default (0.01 doubled) flags it. Probed on 3.2.3.
+  it("honors tolerance_multiplier, as stock's sellgains does", () => {
+    expect(
+      sellGainsErrors([sale("12.00", "12.02")], files, "main.bean"),
+    ).toHaveLength(1);
+    const widened = {
+      "main.bean": `option "tolerance_multiplier" "2.0"\n${SOURCE}`,
+    };
+    expect(
+      sellGainsErrors([sale("12.00", "12.02")], widened, "main.bean"),
+    ).toEqual([]);
+    expect(
+      sellGainsErrors([sale("12.00", "12.05")], widened, "main.bean"),
+    ).toHaveLength(1);
+  });
+
+  // With infer_tolerance_from_cost the -1.0 HOOL {10.00 USD} leg widens USD
+  // by min(0.05 × 10.00, 0.5) = 0.5, doubled to 1.0 — a 0.50 difference
+  // reads healthy where the default flags it. Probed on beancount 3.2.3.
+  it("honors infer_tolerance_from_cost, as stock's sellgains does", () => {
+    const wired = (price: string, cash: string): DirectiveJson =>
+      ({
+        type: "transaction",
+        date: "2024-02-01",
+        flag: "*",
+        narration: "sell",
+        tags: [],
+        links: [],
+        postings: [
+          {
+            account: "Assets:Stock",
+            units: { number: "-1.0", currency: "HOOL" },
+            cost: {
+              number: { kind: "per_unit", value: "10.00" },
+              currency: "USD",
+            },
+            price: { number: price, currency: "USD" },
+          },
+          { account: "Assets:Cash", units: { number: cash, currency: "USD" } },
+          {
+            account: "Income:Gains",
+            units: { number: "-2.00", currency: "USD" },
+          },
+        ],
+      }) as unknown as DirectiveJson;
+    expect(
+      sellGainsErrors([wired("12.00", "12.50")], files, "main.bean"),
+    ).toHaveLength(1);
+    const costed = {
+      "main.bean": `option "infer_tolerance_from_cost" "TRUE"\n${SOURCE}`,
+    };
+    expect(
+      sellGainsErrors([wired("12.00", "12.50")], costed, "main.bean"),
+    ).toEqual([]);
+  });
 });

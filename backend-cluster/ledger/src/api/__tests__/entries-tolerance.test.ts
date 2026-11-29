@@ -217,4 +217,56 @@ describe("bulk entries read the tolerance from the entry point", () => {
     expect(response.status).toBe(200);
     expect(Object.keys(committedFiles())).toEqual(["main.bean"]);
   });
+
+  // The precheck refused whatever the default 0.5 implied, so a ledger on
+  // tolerance_multiplier 2.0 could not write the dust both engines accept.
+  it("applies main.bean's tolerance_multiplier to a routed batch", async () => {
+    const main =
+      'option "tolerance_multiplier" "2.0"\n2026-01-01 open Assets:Cash USD\n2026-01-01 open Expenses:Transport USD\ninclude "txns/2026.bean"\n';
+    repo.set("main.bean", main);
+    repo.set("txns/2026.bean", "");
+
+    // 0.008 dust: refused at the default 0.5, accepted at 2.0.
+    const response = await post({ entries: [fare("9.992", "txns/2026.bean")] });
+
+    expect(response.status).toBe(200);
+    expect(Object.keys(committedFiles())).toEqual(["txns/2026.bean"]);
+  });
+
+  // Likewise for infer_tolerance_from_cost: the cost leg's share widens USD
+  // past the 0.10 residual, as the engine and stock read it.
+  it("applies main.bean's infer_tolerance_from_cost to a routed batch", async () => {
+    const main =
+      'option "infer_tolerance_from_cost" "TRUE"\n2026-01-01 open Assets:Cash USD\n2026-01-01 open Assets:Stock HOOL\ninclude "txns/2026.bean"\n';
+    repo.set("main.bean", main);
+    repo.set("txns/2026.bean", "");
+
+    const response = await post({
+      entries: [
+        {
+          type: "transaction",
+          filename: "txns/2026.bean",
+          item: {
+            date: "2026-08-30",
+            flag: "*",
+            narration: "buy",
+            postings: [
+              {
+                account: "Assets:Cash",
+                units: { number: "-999.90", currency: "USD" },
+              },
+              {
+                account: "Assets:Stock",
+                units: { number: "10.0", currency: "HOOL" },
+                cost: { number: "100.00", currency: "USD" },
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    expect(response.status).toBe(200);
+    expect(Object.keys(committedFiles())).toEqual(["txns/2026.bean"]);
+  });
 });

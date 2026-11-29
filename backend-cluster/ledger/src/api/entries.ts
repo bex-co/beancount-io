@@ -25,6 +25,10 @@ import {
   scanInferredToleranceDefaults,
   type BalancePosting,
 } from "@/features/ledger/utils/transaction-balance";
+import {
+  scanInferToleranceFromCost,
+  scanToleranceMultiplier,
+} from "@/foundation/rustledger/tolerance-options";
 import { NotFoundDetailError } from "@/server/py-errors";
 import { changeExistingFiles } from "./files";
 import type { ContentsResponse } from "@/features/gitea/client/gitea-api";
@@ -353,6 +357,12 @@ export function setEntriesHandler(router: Router): void {
         const toleranceDefaults = scanInferredToleranceDefaults([
           entry.current,
         ]);
+        // Both engines honor the tolerance options only in the entry point,
+        // so they are read from main.bean alone, like the defaults above.
+        const toleranceMultiplier = scanToleranceMultiplier([entry.current]);
+        const inferToleranceFromCost = scanInferToleranceFromCost([
+          entry.current,
+        ]);
         rows.forEach((row, idx) => {
           if (row.type !== "transaction") return;
           const postings = (row.item as { postings?: unknown } | null)
@@ -361,6 +371,10 @@ export function setEntriesHandler(router: Router): void {
           const check = checkTransactionBalance(
             postings as BalancePosting[],
             toleranceDefaults,
+            {
+              multiplier: toleranceMultiplier,
+              fromCost: inferToleranceFromCost,
+            },
           );
           if (check.ok) return;
           if (check.value.kind === "unbalanced") {
