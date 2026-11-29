@@ -58,6 +58,54 @@ describe("buildPriceMap", () => {
   });
 });
 
+// A day quoted in both directions settles by the shared reciprocal rule
+// (`bea_engine.ledger.prices.settle_price_days`, w5/556 + w5/740): the
+// direction quoted less often up to that day wins, a tie favors the quote
+// from the alphabetically later currency, and the answer never depends on
+// line order. The vendored fava-slim `FavaPriceMap` delegates to that rule.
+describe("same-day reciprocal settlement", () => {
+  const price = (
+    date: string,
+    currency: string,
+    number: string,
+    quote: string,
+  ): DirectiveJson =>
+    ({
+      type: "price",
+      date,
+      currency,
+      amount: { number, currency: quote },
+    }) as DirectiveJson;
+
+  it("settles a tie to the later currency's quote whatever the line order", () => {
+    const pair: DirectiveJson[] = [
+      price("2026-01-05", "EUR", "1.20", "USD"),
+      price("2026-01-05", "USD", "0.80", "EUR"),
+    ];
+    for (const quotes of [pair, [...pair].reverse()]) {
+      const settled = buildPriceMap(quotes);
+      expect(settled.getRate("EUR", "USD")?.toString()).toBe("1.25");
+      expect(settled.getRate("USD", "EUR")?.toString()).toBe("0.8");
+    }
+  });
+
+  it("lets the minority direction win even when it is not written last", () => {
+    const settled = buildPriceMap([
+      // Two forward quotes up to the shared day, one reverse quote on it.
+      price("2026-01-01", "EUR", "1.10", "USD"),
+      price("2026-01-02", "USD", "0.80", "EUR"),
+      price("2026-01-02", "EUR", "1.20", "USD"),
+    ]);
+    // The later shared-day quote does not revalue the earlier day.
+    expect(settled.getRate("EUR", "USD", "2026-01-01")?.toString()).toBe("1.1");
+    expect(settled.getRate("EUR", "USD", "2026-01-02")?.toString()).toBe(
+      "1.25",
+    );
+    expect(settled.getRate("EUR", "USD")?.toString()).toBe("1.25");
+    expect(settled.getRate("USD", "EUR", "2026-01-02")?.toString()).toBe("0.8");
+  });
+});
+
 describe("convertInventory", () => {
   const map = buildPriceMap(prices);
 

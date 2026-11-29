@@ -1,12 +1,10 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { perUnitFromTotalCost } from "./total-cost";
-import {
-  divideWithPythonDecimalContext,
-  roundWithPythonDecimalContext,
-} from "./decimal-context";
+import { roundWithPythonDecimalContext } from "./decimal-context";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { isFlowAccount, unitsByCostKey } from "./lot-inventory";
+import { settlePriceDays, type PriceQuote } from "./price-map";
 
 /**
  * Account journal with per-entry change and running balance — a faithful port
@@ -140,8 +138,9 @@ export type JournalConversion = string;
  * multiply SUMS the operand scales (`5 * Decimal("100.00") == Decimal("500.00")`),
  * so a scale-stripping `BigNumber` rate cannot reproduce fava's trailing zeros.
  * A faithful port of the subset of `fava.beans.prices.FavaPriceMap` that
- * `get_market_value` uses: keep the last rate per day, record inverse rates
- * (`ONE/rate`, full precision — matching fava), and return the latest point with
+ * `get_market_value` uses: settle each pair's days by the shared reciprocal
+ * rule, record the winning quote exact (plus its `ONE/rate` inverse, full
+ * precision — matching fava), and return the latest point with
  * `date <= requested` (`bisect`-equivalent). `null` when no path exists.
  */
 export interface ScaledPriceMap {
@@ -155,62 +154,51 @@ interface ScaledPricePoint {
 
 /**
  * Build a {@link ScaledPriceMap} from a directive stream — the `at_value`
- * counterpart of {@link buildPriceMap} that keeps price scales. Mirrors
- * `FavaPriceMap.__init__`: for each `Price` directive record `(currency →
- * amount.currency, rate)` at the price's own source scale, plus the inverse
- * `(amount.currency → currency, ONE/rate)`; then sort per pair and keep the last
- * rate per day.
+ * counterpart of {@link buildPriceMap} that keeps price scales. Settles each
+ * pair's days by the shared reciprocal rule (see `settlePriceDays`: a day
+ * quoted both ways is won by the direction quoted less often, ties favor the
+ * later currency), so the account journal values a holding the way the
+ * reports and the CLI do. A winning quote keeps its own source scale; only
+ * the derived direction divides.
  */
 export function buildScaledPriceMap(
   directives: DirectiveJson[],
 ): ScaledPriceMap {
-  const raw = new Map<string, ScaledPricePoint[]>();
   const keyOf = (base: string, quote: string): string => `${base} ${quote}`;
-  const add = (
-    base: string,
-    quote: string,
-    date: string,
-    rate: ScaledDecimal,
-  ): void => {
-    const k = keyOf(base, quote);
-    const list = raw.get(k);
-    if (list) list.push({ date, rate });
-    else raw.set(k, [{ date, rate }]);
-  };
-
+  const quotes: PriceQuote[] = [];
   directives.forEach((directive) => {
     if (directive.type !== "price") return;
     const rate = fromSource(directive.amount.number);
-    add(directive.currency, directive.amount.currency, directive.date, rate);
-    if (!rate.value.isZero()) {
-      const inverseValue = divideWithPythonDecimalContext(1, rate.value);
-      const inverse: ScaledDecimal = {
-        value: inverseValue,
-        // Exact quotients such as 1 / 0.5 stringify as `2`, while repeating
-        // quotients retain Coefficient's full precision. A fixed scale made
-        // exact values visibly leak forty trailing zeroes into the API.
-        scale: inverseValue.decimalPlaces() ?? 0,
-      };
-      add(
-        directive.amount.currency,
-        directive.currency,
-        directive.date,
-        inverse,
-      );
-    }
+    quotes.push({
+      date: directive.date,
+      base: directive.currency,
+      quote: directive.amount.currency,
+      value: rate.value,
+      scale: rate.scale,
+    });
   });
 
   const map = new Map<string, ScaledPricePoint[]>();
-  raw.forEach((points, k) => {
-    const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
-    const perDay: ScaledPricePoint[] = [];
-    sorted.forEach((point) => {
-      const last = perDay[perDay.length - 1];
-      if (last && last.date === point.date) perDay[perDay.length - 1] = point;
-      else perDay.push(point);
-    });
-    map.set(k, perDay);
-  });
+  for (const { first, second, days } of settlePriceDays(quotes)) {
+    const forward: ScaledPricePoint[] = [];
+    const reverse: ScaledPricePoint[] = [];
+    for (const day of days) {
+      if (day.forward !== null) {
+        forward.push({
+          date: day.date,
+          rate: { value: day.forward.value, scale: day.forward.scale },
+        });
+      }
+      if (day.reverse !== null) {
+        reverse.push({
+          date: day.date,
+          rate: { value: day.reverse.value, scale: day.reverse.scale },
+        });
+      }
+    }
+    if (forward.length > 0) map.set(keyOf(first, second), forward);
+    if (reverse.length > 0) map.set(keyOf(second, first), reverse);
+  }
 
   return {
     getRate(base: string, quote: string, date: string): ScaledDecimal | null {
