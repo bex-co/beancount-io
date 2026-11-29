@@ -18,7 +18,7 @@ interface PricePoint {
 }
 
 /** A rate with the decimal places Python's `Decimal` would keep for it. */
-export interface ScaledRate {
+interface ScaledRate {
   value: BigNumber;
   scale: number;
 }
@@ -37,7 +37,7 @@ export interface PriceQuote {
  * its reverse. A side is `null` when it would divide by a zero quote — a
  * zero quote itself is kept in its own direction, as upstream keeps it.
  */
-export interface SettledPriceDay {
+interface SettledPriceDay {
   date: string;
   forward: ScaledRate | null;
   reverse: ScaledRate | null;
