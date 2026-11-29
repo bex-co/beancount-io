@@ -1,4 +1,9 @@
 import BigNumber from "bignumber.js";
+import {
+  DEFAULT_TOLERANCE_MULTIPLIER,
+  impliedDecimals,
+  inferPostingTolerances,
+} from "@/foundation/rustledger/tolerance-options";
 
 /**
  * Beancount-style transaction balance validation for the bulk-entries write
@@ -6,12 +11,15 @@ import BigNumber from "bignumber.js";
  * caller opts in, and one posting per transaction may omit its amount.
  *
  * Tolerance is Beancount's inference (`infer_tolerances`): a posting number
- * with decimals implies half its last digit (10.00 → 0.005) and a whole number
- * implies none. A currency's tolerance is the largest implied value, raised to
- * the ledger's `inferred_tolerance_default` for that currency; a currency with
- * none implied takes its own default, else the `*` default, else zero. There
- * is no 0.005 floor, and `10 USD` gives no 0.5 (w21/648). Arithmetic is exact
- * (`BigNumber` over the decimal strings) — never binary floating point.
+ * with decimals implies its last digit times the ledger's
+ * `tolerance_multiplier` (10.00 → 0.005 at the default 0.5) and a whole
+ * number implies none. With `infer_tolerance_from_cost` a cost or priced
+ * posting also widens its cost/price currency. A currency's tolerance is the
+ * largest implied value, raised to the ledger's `inferred_tolerance_default`
+ * for that currency; a currency with none implied takes its own default,
+ * else the `*` default, else zero. There is no 0.005 floor, and `10 USD`
+ * gives no 0.5 (w21/648). Arithmetic is exact (`BigNumber` over the decimal
+ * strings) — never binary floating point.
  */
 
 /** `option "inferred_tolerance_default"`: a currency, or `*`, to its tolerance. */
@@ -45,28 +53,6 @@ export type BalanceFailure =
       /** One `"<amount> <CURRENCY>"` per offending currency. */
       residuals: string[];
     };
-
-/**
- * Decimals implied by a literal (`"124.6845"` → 4, `"10"` → 0), as Beancount
- * reads its `Decimal` exponent. The write path accepts a leading `+` and a
- * bare `.5` (entry-build renders the latter as `0.5`, w23/043), and both carry
- * their fraction's precision (`"+100.00"` → 2, `".50"` → 2) — they are not
- * whole numbers.
- */
-function impliedDecimals(literal: string): number {
-  const match =
-    /^[+-]?(?:\d+(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/.exec(
-      literal.trim(),
-    );
-  if (!match) return 0;
-  const frac = match[1] ?? match[2] ?? "";
-  const exp = match[3] !== undefined ? Number(match[3]) : 0;
-  return Math.max(0, frac.length - exp);
-}
-
-function halfUnit(decimals: number): BigNumber {
-  return new BigNumber(0.5).times(new BigNumber(10).pow(-decimals));
-}
 
 /** A currency's tolerance, as Beancount resolves it from the two sources. */
 function toleranceFor(
@@ -135,6 +121,21 @@ export type CheckedTransaction = {
   residuals: { currency: string; amount: BigNumber; decimals: number }[];
 };
 
+/** The tolerance options the entry point declares; everything defaults. */
+export type ToleranceOptions = {
+  /**
+   * The effective `tolerance_multiplier` (default 0.5); the caller reads it
+   * with `scanToleranceMultiplier`, which leaves rejected values at the
+   * default as the engines do.
+   */
+  multiplier?: BigNumber;
+  /**
+   * `infer_tolerance_from_cost` as Beancount reads it (default false); the
+   * caller reads it with `scanInferToleranceFromCost`.
+   */
+  fromCost?: boolean;
+};
+
 /**
  * Validate one transaction's postings. Returns the residuals so the caller
  * can name them in the refusal; throws nothing — failures are values.
@@ -142,6 +143,7 @@ export type CheckedTransaction = {
 export function checkTransactionBalance(
   postings: BalancePosting[],
   toleranceDefaults: ToleranceDefaults = NO_TOLERANCE_DEFAULTS,
+  toleranceOptions: ToleranceOptions = {},
 ):
   | { ok: true; value: CheckedTransaction }
   | { ok: false; value: BalanceFailure } {
@@ -158,17 +160,25 @@ export function checkTransactionBalance(
     };
   }
 
+  const multiplier =
+    toleranceOptions.multiplier ?? DEFAULT_TOLERANCE_MULTIPLIER;
+  const fromCost = toleranceOptions.fromCost === true;
   const sums = new Map<string, BigNumber>();
   const decimals = new Map<string, number>();
-  const inferred = new Map<string, BigNumber>();
+  const rows: {
+    units: { number: string; currency: string };
+    cost: { numbers: string[]; currency: string } | null;
+    prices: { number: string; currency: string }[];
+  }[] = [];
   for (const posting of postings) {
     if (posting.units === undefined || posting.units === null) continue;
     const { number, currency } = posting.units;
     const amount = decimal(number);
     const price = posting.price ? decimal(posting.price.number) : undefined;
     const cost = posting.cost ? decimal(posting.cost.number) : undefined;
-    const total =
-      posting.totalPrice ? decimal(posting.totalPrice.number) : undefined;
+    const total = posting.totalPrice
+      ? decimal(posting.totalPrice.number)
+      : undefined;
     if (
       !amount.isFinite() ||
       (price !== undefined && !price.isFinite()) ||
@@ -222,13 +232,31 @@ export function checkTransactionBalance(
       weightCurrency,
       Math.max(decimals.get(weightCurrency) ?? 0, weightPlaces),
     );
-    // A whole number implies no tolerance at all.
-    if (places === 0) continue;
-    const candidate = halfUnit(places);
-    const best = inferred.get(currency);
-    if (!best || candidate.isGreaterThan(best))
-      inferred.set(currency, candidate);
+    // A total price widens its currency like a per-unit one: stock adds
+    // each present price's share, whatever its kind.
+    const prices: { number: string; currency: string }[] = [];
+    if (posting.price && price !== undefined)
+      prices.push({
+        number: posting.price.number,
+        currency: posting.price.currency,
+      });
+    if (posting.totalPrice && total !== undefined)
+      prices.push({
+        number: posting.totalPrice.number,
+        currency: posting.totalPrice.currency,
+      });
+    rows.push({
+      units: { number, currency },
+      cost:
+        posting.cost && cost !== undefined
+          ? { numbers: [posting.cost.number], currency: posting.cost.currency }
+          : null,
+      prices,
+    });
   }
+  // Stock's `infer_tolerances` without the declared defaults, which the
+  // check below resolves per currency as stock seeds them.
+  const inferred = inferPostingTolerances(rows, multiplier, fromCost);
 
   const residuals: CheckedTransaction["residuals"] = [];
   for (const [currency, sum] of sums) {

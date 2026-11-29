@@ -3,6 +3,10 @@ import {
   checkTransactionBalance,
   scanInferredToleranceDefaults,
 } from "@/features/ledger/utils/transaction-balance";
+import {
+  scanInferToleranceFromCost,
+  scanToleranceMultiplier,
+} from "@/foundation/rustledger/tolerance-options";
 import { entryInputToText } from "@/foundation/rustledger/entry-build";
 
 const usd = (number: string) => ({ number, currency: "USD" });
@@ -286,6 +290,226 @@ describe("checkTransactionBalance", () => {
     ]);
     // 0.1 + 0.2 - 0.3 is exactly zero in decimal math — no float dust.
     expect(check).toEqual({ ok: true, value: { residuals: [] } });
+  });
+});
+
+describe("tolerance_multiplier", () => {
+  const two = () => ({ multiplier: new BigNumber("2.0") });
+  const tenth = () => ({ multiplier: new BigNumber("0.1") });
+
+  // Stock and the engine multiply the inferred half-unit: 100.00 implies
+  // 0.005 at the default, 0.01 at 2.0. Probed on beancount 3.2.3 and the
+  // engine alike: both balance 0.008 dust at 2.0 and refuse it by default.
+  it("widens the inferred tolerance", () => {
+    const dust = (cash: string) => [
+      posting("Expenses:Food", "100.00"),
+      posting("Assets:Cash", cash),
+    ];
+    expect(checkTransactionBalance(dust("-99.992")).ok).toBe(false);
+    expect(checkTransactionBalance(dust("-99.992"), new Map(), two()).ok).toBe(
+      true,
+    );
+    expect(checkTransactionBalance(dust("-99.979"), new Map(), two()).ok).toBe(
+      false,
+    );
+    // 0.004 dust balances by default and refuses at 0.1 (tol 0.0005).
+    expect(checkTransactionBalance(dust("-99.996")).ok).toBe(true);
+    expect(
+      checkTransactionBalance(dust("-99.996"), new Map(), tenth()).ok,
+    ).toBe(false);
+  });
+
+  it("leaves a rejected value at the default, as the engines do", () => {
+    // Stock's failed conversion returns before it stores (still a
+    // ParserError); the engine reports E7002 and checks at 0.5. The
+    // precheck reads 0.5, so the refusal still names the residual.
+    for (const multiplier of ["abc", "", " 2.0 ", "NaN", "Infinity"]) {
+      const check = checkTransactionBalance(
+        [posting("Expenses:Food", "100.00"), posting("Assets:Cash", "-99.992")],
+        new Map(),
+        {
+          multiplier: scanToleranceMultiplier([
+            `option "tolerance_multiplier" "${multiplier}"\n`,
+          ]),
+        },
+      );
+      expect(check.ok).toBe(false);
+    }
+    expect(
+      checkTransactionBalance(
+        [posting("Expenses:Food", "100.00"), posting("Assets:Cash", "-99.996")],
+        new Map(),
+        {
+          multiplier: scanToleranceMultiplier([
+            'option "tolerance_multiplier" "abc"\n',
+          ]),
+        },
+      ).ok,
+    ).toBe(true);
+  });
+
+  // Stock renames the deprecated spelling onto the option and applies it;
+  // the engine's E7004 does the same. Last declaration wins either way.
+  it("reads the deprecated alias and the last declaration", () => {
+    const dust = [
+      posting("Expenses:Food", "100.00"),
+      posting("Assets:Cash", "-99.992"),
+    ];
+    const via = (main: string) =>
+      checkTransactionBalance(dust, new Map(), {
+        multiplier: scanToleranceMultiplier([main]),
+      }).ok;
+    expect(via('option "inferred_tolerance_multiplier" "2.0"\n')).toBe(true);
+    expect(
+      via(
+        'option "inferred_tolerance_multiplier" "2.0"\noption "tolerance_multiplier" "0.5"\n',
+      ),
+    ).toBe(false);
+    expect(
+      via(
+        'option "tolerance_multiplier" "0.5"\noption "inferred_tolerance_multiplier" "2.0"\n',
+      ),
+    ).toBe(true);
+  });
+
+  it("scans the multiplier like the engine reads it", () => {
+    expect(scanToleranceMultiplier([]).toString()).toBe("0.5");
+    expect(
+      scanToleranceMultiplier([
+        'option "tolerance_multiplier" "2.0" ; wide\n',
+      ]).toString(),
+    ).toBe("2");
+    // The engine takes underscores, exponents, a plus and `.5`/`5.`;
+    // surrounding spaces and a leading underscore read as no value.
+    expect(
+      scanToleranceMultiplier([
+        'option "tolerance_multiplier" "2_0"\n',
+      ]).toString(),
+    ).toBe("20");
+    expect(
+      scanToleranceMultiplier([
+        'option "tolerance_multiplier" "1e1"\n',
+      ]).toString(),
+    ).toBe("10");
+    expect(
+      scanToleranceMultiplier([
+        'option "tolerance_multiplier" ".5"\n',
+      ]).toString(),
+    ).toBe("0.5");
+    expect(
+      scanToleranceMultiplier([
+        'option "tolerance_multiplier" "-1"\n',
+      ]).toString(),
+    ).toBe("-1");
+    expect(
+      scanToleranceMultiplier([
+        'option "tolerance_multiplier" " 2.0 "\n',
+      ]).toString(),
+    ).toBe("0.5");
+    // A later invalid line keeps the earlier value, as stock's failed
+    // conversion returns before it stores.
+    expect(
+      scanToleranceMultiplier([
+        'option "tolerance_multiplier" "2.0"\noption "tolerance_multiplier" "abc"\n',
+      ]).toString(),
+    ).toBe("2");
+    // An option outside the entry point is the caller's to withhold (w31/103):
+    // each contents entry is one file, and only main.bean is passed.
+    expect(
+      scanToleranceMultiplier([
+        "2026-01-01 open Assets:Cash USD\n",
+        'option "tolerance_multiplier" "2.0"\n',
+      ]).toString(),
+    ).toBe("2");
+  });
+});
+
+describe("infer_tolerance_from_cost", () => {
+  const costed = (units: string, cash: string) => [
+    posting("Assets:Cash", cash),
+    { account: "Assets:Stock", units: hool(units), cost: usd("100.00") },
+  ];
+  const fromCost = { fromCost: true };
+
+  // 10 HOOL is whole: no share from the cost leg, so 0.001 USD refuses
+  // with the flag on, as stock does. With decimals the leg widens USD by
+  // min(share × cost, 0.5): 10.0 implies 0.05 × 100 → capped at 0.5.
+  it("widens the cost currency only for decimal units", () => {
+    expect(checkTransactionBalance(costed("10.0", "-999.90")).ok).toBe(false);
+    expect(
+      checkTransactionBalance(costed("10.0", "-999.90"), new Map(), fromCost)
+        .ok,
+    ).toBe(true);
+    expect(
+      checkTransactionBalance(costed("10", "-999.999"), new Map(), fromCost).ok,
+    ).toBe(false);
+  });
+
+  it("caps each leg at 0.5 and sums legs", () => {
+    // One leg caps at 0.5: 0.50 balances, 0.60 refuses.
+    expect(
+      checkTransactionBalance(costed("10.0", "-999.50"), new Map(), fromCost)
+        .ok,
+    ).toBe(true);
+    expect(
+      checkTransactionBalance(costed("10.0", "-999.40"), new Map(), fromCost)
+        .ok,
+    ).toBe(false);
+    // Two legs sum to 1.0: 0.90 balances with the flag, refuses without.
+    const twoLegs = (cash: string) => [
+      posting("Assets:Cash", cash),
+      { account: "Assets:Stock", units: hool("10.0"), cost: usd("100") },
+      { account: "Assets:Stock", units: hool("10.0"), cost: usd("100") },
+    ];
+    expect(checkTransactionBalance(twoLegs("-1999.10")).ok).toBe(false);
+    expect(
+      checkTransactionBalance(twoLegs("-1999.10"), new Map(), fromCost).ok,
+    ).toBe(true);
+  });
+
+  // 100.00 EUR @ 1.10 USD: the EUR leg implies 0.005, so the price share is
+  // min(0.005 × 1.10, 0.5) = 0.0055 USD — 0.005 balances, 0.006 refuses.
+  it("widens the price currency from the price share", () => {
+    const priced = (cash: string) => [
+      posting("Assets:Cash", cash),
+      {
+        account: "Assets:Bank",
+        units: { number: "100.00", currency: "EUR" },
+        price: usd("1.10"),
+      },
+    ];
+    expect(checkTransactionBalance(priced("-110.005")).ok).toBe(false);
+    expect(
+      checkTransactionBalance(priced("-110.005"), new Map(), fromCost).ok,
+    ).toBe(true);
+    expect(
+      checkTransactionBalance(priced("-110.006"), new Map(), fromCost).ok,
+    ).toBe(false);
+  });
+
+  it("reads the flag as Beancount does", () => {
+    expect(scanInferToleranceFromCost([])).toBe(false);
+    for (const value of ["TRUE", "true", "True", "on", "ON", "1"]) {
+      expect(
+        scanInferToleranceFromCost([
+          `option "infer_tolerance_from_cost" "${value}"\n`,
+        ]),
+      ).toBe(true);
+    }
+    // Stock reads every other value as false, with no error — including
+    // "yes", which the engine used to take as true (w31/139).
+    for (const value of ["FALSE", "false", "yes", "0", "", "2"]) {
+      expect(
+        scanInferToleranceFromCost([
+          `option "infer_tolerance_from_cost" "${value}"\n`,
+        ]),
+      ).toBe(false);
+    }
+    expect(
+      scanInferToleranceFromCost([
+        'option "infer_tolerance_from_cost" "TRUE"\noption "infer_tolerance_from_cost" "FALSE"\n',
+      ]),
+    ).toBe(false);
   });
 });
 

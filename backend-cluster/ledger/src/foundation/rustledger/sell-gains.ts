@@ -2,6 +2,12 @@ import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { entryLocator } from "./block-index";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import {
+  inferPostingTolerances,
+  scanInferToleranceFromCost,
+  scanToleranceMultiplier,
+  type ToleranceRow,
+} from "./tolerance-options";
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
@@ -46,22 +52,46 @@ const text = (value: BigNumber.Value | undefined | null) =>
   value === undefined || value === null ? undefined : String(value);
 
 /**
- * The tolerance Beancount infers for each currency from the postings' units:
- * half a unit of the last place, the largest among them (`infer_tolerances`).
+ * One posting as a tolerance row, or null when it carries nothing stock
+ * would infer from: stock skips a posting without usable units entirely,
+ * cost and price shares included. The cost's present numbers (per and/or
+ * total) widen its currency; each present price widens its own. A compound
+ * pair reads zero where a side was omitted, and a zero side is not a number
+ * stock would widen from — except that a numberless cost spec widens at the
+ * cap, as stock starts each cost leg there.
  */
-function inferTolerances(postings: readonly Posting[]): Map<string, BigNumber> {
-  const found = new Map<string, BigNumber>();
-  for (const posting of postings) {
-    const number = text(posting.units?.number);
-    const currency = posting.units?.currency;
-    if (number === undefined || !currency) continue;
-    const places = scaleOf(number);
-    if (places === 0) continue;
-    const tolerance = new BigNumber(0.5).times(new BigNumber(10).pow(-places));
-    const seen = found.get(currency);
-    if (!seen || tolerance.isGreaterThan(seen)) found.set(currency, tolerance);
-  }
-  return found;
+function toleranceRow(posting: Posting): ToleranceRow | null {
+  const units = posting.units;
+  const number = text(units?.number);
+  if (units === undefined || units === null || number === undefined)
+    return null;
+  const prices =
+    posting.price === undefined || posting.price === null
+      ? []
+      : [
+          {
+            number: text(posting.price.number) ?? "",
+            currency: posting.price.currency,
+          },
+        ];
+  const cost = posting.cost;
+  const costNumbers =
+    cost?.number === undefined
+      ? []
+      : cost.number.kind === "compound" ||
+          cost.number.kind === "per_unit_from_total"
+        ? [cost.number.per_unit, cost.number.total].filter(
+            (side) => side !== "0",
+          )
+        : [cost.number.value];
+  return {
+    units: { number, currency: units.currency },
+    cost:
+      cost === undefined || cost === null || cost.currency === undefined
+        ? null
+        : { numbers: costNumbers, currency: cost.currency },
+    prices,
+  };
 }
 
 /** `option "inferred_tolerance_default" "CUR:value"` lines of the entry point. */
@@ -147,7 +177,17 @@ export function sellGainsErrors(
     }
     // An elided amount needs the interpolation the stream does not carry.
     if (!complete) continue;
-    const tolerances = inferTolerances(directive.postings);
+    // Stock's sellgains reads the same inferred tolerances as the balance
+    // check — multiplier, cost shares and all — doubled, over the declared
+    // defaults.
+    const tolerances = inferPostingTolerances(
+      directive.postings.flatMap((posting) => {
+        const row = toleranceRow(posting);
+        return row === null ? [] : [row];
+      }),
+      scanToleranceMultiplier([source ?? ""]),
+      scanInferToleranceFromCost([source ?? ""]),
+    );
     const left = new Map(proceeds);
     let invalid = false;
     for (const [currency, amount] of price) {

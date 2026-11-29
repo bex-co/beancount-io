@@ -117,6 +117,7 @@ newest first.
 
 ### Skipped
 
+- 2026-11-29 ledger `tolerance_multiplier` spellings the WASM engine rejects but stock accepts (surrounding spaces, a leading `_20`) — engine checks at the default while stock applies; the precheck mirrors the engine (the write path's booker), so all three agree on every other spelling; needs an engine change, not a routine fix.
 - 2026-11-29 ledger `commodityPairsWithPrices` per-day points — history-listing contract with its own w21/208 pair-selection pin (tie keeps base-sorts-first), not the valuation-settlement contract fixed this run; left alone.
 - 2026-11-29 ledger `time-clamp` summarize modeling vs beancount `summarize.py` (`get_open_entries` earliest-wins, `create_entries` signs, balance culling, conversion insertion, truncate) — all agree; the one delta (synthetic S sorts after a same-day price, stock sorts it first via lineno 0) is latent only (journal drops S, plaintext export drops prices/opens, reports sum), so no fix.
 - 2026-11-28 dashboard `csv-validator` ↔ cli `csv_mapper` amount twin (separator votes, 20 column conventions incl. adversarial junk/exponent/trailing-dot columns, ~90 parse cells ×2 modes) — agree everywhere except the comma-mode point-decimals shipped this run; the `"$"` empty-vs-invalid reason split refuses both ways (cosmetic); examined, no further divergence.

@@ -72,6 +72,10 @@ import {
   checkTransactionBalance,
   scanInferredToleranceDefaults,
 } from "@/features/ledger/utils/transaction-balance";
+import {
+  scanInferToleranceFromCost,
+  scanToleranceMultiplier,
+} from "@/foundation/rustledger/tolerance-options";
 import { formatCellValue } from "@/foundation/rustledger/mappers";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-service";
@@ -7133,6 +7137,17 @@ async function main(): Promise<void> {
     ['option "inferred_tolerance_default" "EUR:0.5"', ["10", "-9.6"]],
     ['option "inferred_tolerance_default" "*:1"', ["10", "-9"]],
     ['option "inferred_tolerance_default" "0.01"', ["-10.00", "3.33", "3.33", "3.33"]],
+    // The precheck honors tolerance_multiplier exactly when the engine does:
+    // 2.0 takes a -0.01 residual (tol 0.01) and a 0.01 one, 0.1 refuses 0.004
+    // dust, and a rejected value checks at the default.
+    ['option "tolerance_multiplier" "2.0"', ["-10.00", "3.33", "3.33", "3.33"]],
+    ['option "tolerance_multiplier" "2.0"', ["10.00", "-9.99"]],
+    ['option "tolerance_multiplier" "0.1"', ["10.00", "-9.996"]],
+    ['option "tolerance_multiplier" "abc"', ["10.00", "-9.996"]],
+    [
+      'option "inferred_tolerance_multiplier" "2.0"',
+      ["10.00", "-9.99"],
+    ],
   ];
   // w21/647: and weighs a priced posting (`EUR @ USD`) the engine's way.
   const pricedCases: Array<[string, string, string]> = [
@@ -7165,6 +7180,45 @@ async function main(): Promise<void> {
       `the precheck ${precheck ? "accepts" : "refuses"} ${cash} USD / ${euros} EUR @ ${rate} USD, as the engine does`,
     );
   }
+  // With infer_tolerance_from_cost a decimal-units cost leg widens the
+  // weight currency, as the engine does; whole units imply nothing either
+  // way, and an empty option leaves the precheck at the default.
+  const costedCases: Array<[string, string, string, string]> = [
+    ["", "10.0", "100.00", "-999.90"],
+    ['option "infer_tolerance_from_cost" "TRUE"\n', "10.0", "100.00", "-999.90"],
+    ['option "infer_tolerance_from_cost" "TRUE"\n', "10", "100.00", "-999.999"],
+    ['option "infer_tolerance_from_cost" "on"\n', "10.0", "100.00", "-999.90"],
+  ];
+  for (const [option, units, cost, cash] of costedCases) {
+    const costed = await parseLedgerFiles(
+      {
+        "main.bean": `${option}2024-01-01 open Assets:Cash\n2024-01-01 open Assets:Stock\n2024-01-02 * "t"\n  Assets:Stock ${units} HOOL {${cost} USD}\n  Assets:Cash ${cash} USD\n`,
+      },
+      "main.bean",
+    );
+    const engineBalances = !costed.errors.some((error) =>
+      error.message.startsWith("Transaction does not balance"),
+    );
+    const precheck = checkTransactionBalance(
+      [
+        { account: "Assets:Cash", units: { number: cash, currency: "USD" } },
+        {
+          account: "Assets:Stock",
+          units: { number: units, currency: "HOOL" },
+          cost: { number: cost, currency: "USD" },
+        },
+      ],
+      scanInferredToleranceDefaults([option]),
+      {
+        multiplier: scanToleranceMultiplier([option]),
+        fromCost: scanInferToleranceFromCost([option]),
+      },
+    ).ok;
+    assert(
+      precheck === engineBalances,
+      `the precheck ${precheck ? "accepts" : "refuses"} ${units} HOOL {${cost} USD} / ${cash} USD${option ? ` under ${option.trim()}` : ""}, as the engine does`,
+    );
+  }
   for (const [option, numbers] of toleranceCases) {
     const accounts = numbers.map((_number, index) => `Assets:A${index}`);
     const balanced = await parseLedgerFiles(
@@ -7182,6 +7236,10 @@ async function main(): Promise<void> {
         units: { number, currency: "USD" },
       })),
       scanInferredToleranceDefaults([option]),
+      {
+        multiplier: scanToleranceMultiplier([option]),
+        fromCost: scanInferToleranceFromCost([option]),
+      },
     ).ok;
     assert(
       precheck === engineBalances,
