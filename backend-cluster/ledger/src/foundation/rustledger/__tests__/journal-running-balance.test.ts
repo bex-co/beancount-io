@@ -616,6 +616,40 @@ describe("accountJournalItems — Fava parity for getAccountJournal", () => {
     );
   });
 
+  it("settles a same-day reciprocal pair whatever the line order (w5/556, w5/740)", () => {
+    const price = (
+      date: string,
+      currency: string,
+      number: string,
+      quote: string,
+    ): DirectiveJson =>
+      ({
+        type: "price",
+        date,
+        currency,
+        amount: { number, currency: quote },
+      }) as DirectiveJson;
+    const pair: DirectiveJson[] = [
+      price("2026-01-05", "EUR", "1.20", "USD"),
+      price("2026-01-05", "USD", "0.80", "EUR"),
+    ];
+    for (const quotes of [pair, [...pair].reverse()]) {
+      const prices = buildScaledPriceMap(quotes);
+      // The tie goes to the later currency's quote, exact and at its own
+      // written scale; the derived direction divides.
+      expect(prices.getRate("USD", "EUR", "2026-01-05")).toEqual({
+        value: expect.anything(),
+        scale: 2,
+      });
+      expect(prices.getRate("USD", "EUR", "2026-01-05")?.value.toString()).toBe(
+        "0.8",
+      );
+      expect(prices.getRate("EUR", "USD", "2026-01-05")?.value.toString()).toBe(
+        "1.25",
+      );
+    }
+  });
+
   it("converts an account journal to an explicit currency target", () => {
     const directives: DirectiveJson[] = [
       {

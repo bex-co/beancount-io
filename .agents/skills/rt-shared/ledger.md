@@ -117,6 +117,8 @@ newest first.
 
 ### Skipped
 
+- 2026-11-29 ledger `commodityPairsWithPrices` per-day points — history-listing contract with its own w21/208 pair-selection pin (tie keeps base-sorts-first), not the valuation-settlement contract fixed this run; left alone.
+- 2026-11-29 ledger `time-clamp` summarize modeling vs beancount `summarize.py` (`get_open_entries` earliest-wins, `create_entries` signs, balance culling, conversion insertion, truncate) — all agree; the one delta (synthetic S sorts after a same-day price, stock sorts it first via lineno 0) is latent only (journal drops S, plaintext export drops prices/opens, reports sum), so no fix.
 - 2026-11-28 dashboard `csv-validator` ↔ cli `csv_mapper` amount twin (separator votes, 20 column conventions incl. adversarial junk/exponent/trailing-dot columns, ~90 parse cells ×2 modes) — agree everywhere except the comma-mode point-decimals shipped this run; the `"$"` empty-vs-invalid reason split refuses both ways (cosmetic); examined, no further divergence.
 - 2026-11-28 dashboard `parseAmount` exponent acceptance (`1e5`, `+2.5e1`, `1e30`, both modes) vs CLI scientific refusal — dashboard side is pinned ("accepts fractional and signed scientific forms") and docblocked, CLI side is deliberate; conflicting intent with no bank-export path writing exponents; left alone.
 - 2026-11-28 ledger rustledger `scaleOf` exponent-guard drift (`time-clamp` clamps, `journal-running-balance` does not) — a negative scale needs the dot at/after an exponent marker (`1e2.5`), which BigNumber already rejects; unreachable on real engine/plain-decimal sources; no divergence.
@@ -135,8 +137,6 @@ newest first.
 - 2026-11-26 cli `inspect_date_column` ambiguous proof-contradiction shape — brute-forced every day/month/year/width/separator date against every ordered builtin prefer: whenever the column stays ambiguous with the proof ruled out, a same-convention twin of the proof always survives, so keeping the proof is correct; the cross-shape (dash after slash) convention fallback shipped this run.
 - 2026-11-26 ledger `bql-string-between` / `bql-select-aliases` / `commit-message` / `routed-includes` (+ `parseEntryDate` strict-date checks) — modeled mask/split/alias-root/label edges against their docblocks and pins; every derived edge matches a documented choice, examined, no divergence.
 - 2026-11-26 backend-v2 bare `budget` keyword (kind `Budget`) skipping `extractDirectiveBudgetAccounts` — beancount knows no bare `budget` directive, so the append server rejects it as a bean-check error; no silent commit, no validation to bypass.
-- 2026-11-26 backend-v2 budget-invariant siblings (`addLedgerEntries`, append, `moveSourceSlices`/delete/undo/legacy) — all validated or text-free; only `updateSourceSlice` missed org-headed budgets, shipped this run.
-- 2026-11-26 mobile `series-util` alignment + `selectIncomeExpenseChartSeries` independent filtering, dashboard budget interval stepping, fiscal-year twins — examined; windows agree on shared statement months, `Date`-based stepping has no `date.max` contract, FYE ports already cross-fixed.
 
 
 ## rt-logic-simplifier
