@@ -1,7 +1,9 @@
 import {
+  budgetEndsOn,
   budgetHasEnded,
   closeDatesOf,
   closedAccountNamed,
+  closedBefore,
   closedBeforeDate,
   firstOpeningAfter,
   isOpenOn,
@@ -372,9 +374,28 @@ describe("firstOpeningAfter", () => {
 
 // w21/624: Update on a closed account's card wrote a directive that never applied.
 describe("budgetHasEnded", () => {
-  it("is true once the account's close date has come", () => {
+  it("is true once the account's close date has passed", () => {
     expect(budgetHasEnded("2026-06-15", "2026-10-22")).toBe(true);
-    expect(budgetHasEnded("2026-10-22", "2026-10-22")).toBe(true);
+    expect(budgetHasEnded("2026-10-21", "2026-10-22")).toBe(true);
+  });
+
+  // The close date itself is still live: the account takes same-day entries
+  // (isOpenOn), Home still lists the group (closedBefore), the Add form still
+  // accepts a same-day Update (closedBeforeDate), and the budget math still
+  // budgets that day — so a same-day directive applies and Update stays.
+  it("is false on the close date itself, when a same-day Update still applies", () => {
+    const closeDates = closeDatesOf([
+      { account: "Expenses:Food", closedAt: "2026-10-22" },
+    ]);
+    const endsOn = budgetEndsOn("Expenses:Food", closeDates);
+    expect(endsOn).toBe("2026-10-22");
+    expect(budgetHasEnded(endsOn, "2026-10-22")).toBe(false);
+    expect(closedBefore("Expenses:Food", "2026-10-22", closeDates)).toBe(false);
+    expect(closedBeforeDate("Expenses:Food", "2026-10-22", closeDates)).toBe(
+      undefined,
+    );
+    expect(budgetHasEnded(endsOn, "2026-10-23")).toBe(true);
+    expect(closedBefore("Expenses:Food", "2026-10-23", closeDates)).toBe(true);
   });
 
   it("is false for an open account or a close date still ahead", () => {
