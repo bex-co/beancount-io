@@ -466,6 +466,35 @@ describe("selectAccountBalanceSeries with month-end balances", () => {
     expect(series.some((point) => point.date > today)).toBe(false);
     expect(series[series.length - 1]).toEqual({ date: today, value: 1000 });
   });
+
+  it("cuts a same-month future posting from the fallback without masking earlier postings", () => {
+    const data = {
+      getLedgerAccountReport: {
+        linechartData: [
+          { date: "2026-10-05", balance: { USD: 1000 } },
+          { date: "2026-10-28", balance: { USD: 1500 } },
+        ],
+        accountBalanceData: undefined,
+      },
+    } as unknown as AccountReportQuery;
+    const today = "2026-10-22";
+    // With today's balance known, this month's earlier funding still draws from 0.
+    expect(
+      selectAccountBalanceSeries(
+        "USD",
+        data,
+        { balance: { USD: 1000 }, today },
+        today,
+      ),
+    ).toEqual([
+      { date: "2026-09-30", value: 0 },
+      { date: today, value: 1000 },
+    ]);
+    // Without today's balance, the future posting does not leak into this month.
+    expect(selectAccountBalanceSeries("USD", data, undefined, today)).toEqual([
+      { date: "2026-10-05", value: 1000 },
+    ]);
+  });
 });
 
 // w21/491: the dense month-end rows are dated at period end and span the whole

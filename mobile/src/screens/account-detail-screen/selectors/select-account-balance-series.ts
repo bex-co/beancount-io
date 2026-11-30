@@ -244,24 +244,27 @@ export function selectAccountBalanceSeries(
   const monthEnds = report?.accountBalanceData;
   const day = current?.today ?? today;
   // The ledger sends a point only where the balance changed (w21/164).
+  // The change-only fallback is not bounded above: postings dated after today
+  // have not happened (w21/516), so cut them before collapsing by month (as
+  // selectAccountUnitsSeries does) so a later posting this month cannot mask
+  // an earlier one or leak through either branch below.
+  const fallback =
+    day === undefined
+      ? report?.linechartData
+      : report?.linechartData?.filter((point) => point.date <= day);
   const series = forwardFillMonths(
     pointsToMonthlySeries(
       currency,
       monthEnds?.length
         ? boundedMonthEnds(monthEnds, report?.linechartData, day)
-        : report?.linechartData,
+        : fallback,
     ),
   );
   // Without today's value (an account the trial balance does not list), the
   // last balance still holds until today (w21/240).
   if (!current)
     return today === undefined ? series : carryBalanceToToday(series, today);
-  // The change-only fallback is not bounded above: postings dated after today
-  // are still in it, but they have not happened (w21/516), and the month-end
-  // path cut them above. Cut them before deciding whether the series already
-  // reaches today.
-  const happened = series.filter((point) => point.date <= current.today);
-  const reached = happened[happened.length - 1];
+  const last = series[series.length - 1];
   // The chart's headline is its last point, priced on the account's last
   // change; end it on today's value, as the Accounts row reads (w21/179).
   const now = {
@@ -272,8 +275,8 @@ export function selectAccountBalanceSeries(
   // An account whose only postings are still to come has no point up to today,
   // yet the row lists its balance: the header ends on that figure rather than
   // falling back to $0.00 (w21/516).
-  if (!reached) return now.value === 0 ? happened : [now];
-  return reached.date.slice(0, 7) === current.today.slice(0, 7)
-    ? [...startingFromZero(happened).slice(0, -1), now]
-    : forwardFillMonths([...happened, now]);
+  if (!last) return now.value === 0 ? series : [now];
+  return last.date.slice(0, 7) === current.today.slice(0, 7)
+    ? [...startingFromZero(series).slice(0, -1), now]
+    : forwardFillMonths([...series, now]);
 }
