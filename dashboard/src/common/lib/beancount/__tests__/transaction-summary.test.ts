@@ -509,6 +509,46 @@ describe("summarizeTransaction", () => {
       });
       expect(summary.amounts).toMatchObject([{ currency: "USD", value: -40 }]);
     });
+
+    // The ledger folds width variants before matching a pattern (w21/912),
+    // so a full-width filter selects the same postings there. The summary
+    // must agree or rows the journal returned lose their amounts.
+    it("matches a full-width pattern the way the ledger folds it", () => {
+      const dinner = transaction([
+        posting("Assets:US:BofA:Checking", "-45"),
+        posting("Expenses:Food", "45"),
+      ]);
+      expect(
+        summarizeTransaction({
+          ...base,
+          accountFilter: "(Ｆｏｏｄ|Ｒｅｎｔ)",
+          transaction: dinner,
+        }).amounts,
+      ).toMatchObject([{ currency: "USD", value: 45 }]);
+      expect(
+        summarizeTransaction({
+          ...base,
+          accountFilter: "^Ｅｘｐｅｎｓｅｓ",
+          transaction: dinner,
+        }).amounts,
+      ).toMatchObject([{ currency: "USD", value: 45 }]);
+    });
+
+    // The ledger translates Fava's Python-only constructs instead of
+    // degrading to literal equality, so `(?P<w>…)` and a leading `(?i)`
+    // select postings there. The summary must select the same ones.
+    it("translates Python-only patterns the way the ledger does", () => {
+      const dinner = transaction([
+        posting("Assets:US:BofA:Checking", "-45"),
+        posting("Expenses:Food", "45"),
+      ]);
+      for (const accountFilter of ["(?P<w>Expenses)", "(?i)expenses"]) {
+        expect(
+          summarizeTransaction({ ...base, accountFilter, transaction: dinner })
+            .amounts,
+        ).toMatchObject([{ currency: "USD", value: 45 }]);
+      }
+    });
   });
 });
 
