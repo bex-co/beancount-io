@@ -137,7 +137,6 @@ newest first.
 - 2026-11-26 mobile budget twins (`budget-selectors.ts` vs dashboard `budget-utils.ts` grouping/direction/daily-rate walks, backfill + fast-path agreement) + `account-frecency.ts` buckets/tiebreaks + `valuation.ts` cadence/staleness/`splitUnitsByCost` + `selectTrialBalance*` row keys — modeled edges against docblocks and pins; every derived edge matches a documented choice; the one divergence found (CLI-auth approve/deny race) shipped as its own fix, the `"-0"` direction twin deferred above.
 - 2026-11-26 dashboard `calculateBudgetForInterval` unpinned shapes (quarterly/yearly chart intervals, weekly directive over a full month, weekly chart straddling Jan/Feb and leap-day Feb 29, all-future directive) — six probes all match the daily-equivalent rule; per-day period lookup already handles month-length and DST edges; scratch removed.
 - 2026-11-26 dashboard `budgetHeadlinePeriod` weekly buckets + `interval undefined` crash review — `group.interval` is always a non-empty ledger string in practice (getBudgetFields requires it), and the spanEnded "last period" fallback vs budget-snapshot's holding-bucket search is a deliberate split with a docblock; no divergence.
-- 2026-11-26 dashboard `budgetHeadlinePeriod` weekly buckets + `interval undefined` crash review — `group.interval` is always a non-empty ledger string in practice (getBudgetFields requires it), and the spanEnded "last period" fallback vs budget-snapshot's holding-bucket search is a deliberate split with a docblock; no divergence.
 
 
 ## rt-logic-simplifier
