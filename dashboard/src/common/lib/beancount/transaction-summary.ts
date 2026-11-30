@@ -48,7 +48,102 @@ const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
  *
  * This is a deliberately small local copy of those two rules. Importing the
  * ledger package into the browser bundle would cost far more than it saves.
+ * The pattern branch also ports the ledger's search folds (full-width,
+ * Arabic-script and dotted-I spellings) and its Python-only construct
+ * translations, so a pattern the ledger honors selects the same postings
+ * here. It deliberately does not port the ledger's ReDoS refusal: this helper
+ * has no error channel, and a refused pattern fails the journal load itself,
+ * leaving no rows to summarize.
  */
+/**
+ * The Turkish capital dotted İ (U+0130), and the "i" + combining dot a
+ * lowercase pass leaves, as a plain "i". A case-insensitive regex never matches
+ * `i` against `İ` (their case mapping is language-specific, and the `i` flag
+ * uses the language-neutral one). Ported from the ledger's
+ * `directive-filter.ts`; keep the two in step.
+ */
+function foldDottedI(text: string): string {
+  return text.replace(/\u0130/gu, "i").replace(/i\u0307/gu, "i");
+}
+
+/** Arabic letters a Persian keyboard types another way, and alef with hamza or madda. */
+const ARABIC_LETTER_FOLDS: Readonly<Record<string, string>> = {
+  "\u064a": "\u06cc", // yeh → Farsi yeh
+  "\u0649": "\u06cc", // alef maksura → Farsi yeh
+  "\u0643": "\u06a9", // kaf → keheh
+  "\u0629": "\u0647", // teh marbuta → heh
+  "\u0623": "\u0627", // alef with hamza above → alef
+  "\u0625": "\u0627", // alef with hamza below → alef
+  "\u0622": "\u0627", // alef with madda → alef
+};
+const ARABIC_FOLDED_LETTER = /[\u064a\u0649\u0643\u0629\u0623\u0625\u0622]/gu;
+/** Harakat, the superscript alef and the tatweel: written or not, one word. */
+const ARABIC_MARK = /[\u064b-\u065f\u0670\u0640]/gu;
+const ARABIC_DIGIT = /[\u0660-\u0669\u06f0-\u06f9]/gu;
+
+/**
+ * Arabic-script text as one spelling. Ported from the ledger's
+ * `directive-filter.ts` (w21/785); keep the two in step.
+ */
+function foldArabicScript(text: string): string {
+  if (!/[\u0600-\u06ff\u200c]/u.test(text)) return text;
+  return text
+    .replace(ARABIC_MARK, "")
+    .replace(ARABIC_FOLDED_LETTER, (letter) => ARABIC_LETTER_FOLDS[letter]!)
+    .replace(ARABIC_DIGIT, (digit) =>
+      String(digit.charCodeAt(0) - (digit >= "\u06f0" ? 0x06f0 : 0x0660)),
+    )
+    .replace(/\u200c/gu, " ");
+}
+
+const FULL_WIDTH_ASCII = /[\uff01-\uff5e\u3000]/gu;
+const HALF_WIDTH_KATAKANA = /[\uff61-\uff9f]+/gu;
+
+/**
+ * Full-width Latin and half-width katakana as their ordinary forms. Ported
+ * from the ledger's `directive-filter.ts` (w21/912); keep the two in step.
+ */
+function foldWidth(text: string): string {
+  return text
+    .replace(FULL_WIDTH_ASCII, (char) =>
+      char === "\u3000"
+        ? " "
+        : String.fromCharCode(char.charCodeAt(0) - 0xfee0),
+    )
+    .replace(HALF_WIDTH_KATAKANA, (run) => run.normalize("NFKC"));
+}
+
+/** What a search and the text it searches are compared as. */
+function foldForSearch(text: string): string {
+  return foldArabicScript(foldDottedI(foldWidth(text)));
+}
+
+/**
+ * Compile a pattern the way the ledger does after folding: Fava accepts a few
+ * Python-only constructs its `re` compiles, so translate the common ones
+ * instead of degrading to literal equality. Returns null when the pattern
+ * will not compile even translated. Ported from the ledger's
+ * `directive-filter.ts`; keep the two in step.
+ */
+function compilePattern(pattern: string): RegExp | null {
+  try {
+    return new RegExp(pattern, "i");
+  } catch (originalError) {
+    let source = pattern;
+    const flags = new Set(["i"]);
+    const inlineFlags = source.match(/^\(\?([ims]+)\)/u);
+    if (inlineFlags) {
+      for (const flag of inlineFlags[1]) flags.add(flag);
+      source = source.slice(inlineFlags[0].length);
+    }
+    source = source
+      .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
+      .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
+    if (source === pattern) throw originalError;
+    return new RegExp(source, [...flags].join(""));
+  }
+}
+
 export function makeAccountMatcher(
   filter: string,
 ): (account: string) => boolean {
@@ -59,14 +154,17 @@ export function makeAccountMatcher(
   // `directive-filter.ts` (anchored for plain names in w21/113); the two
   // copies cannot import each other, so keep the alternatives in step.
   if (REGEX_SYNTAX.test(filter)) {
+    const search = foldForSearch(filter);
     let pattern: RegExp | null = null;
     try {
-      pattern = new RegExp(filter, "i");
+      pattern = compilePattern(search);
     } catch {
       pattern = null;
     }
     return (account: string): boolean =>
-      pattern ? pattern.test(account) : account === filter;
+      pattern
+        ? pattern.test(foldForSearch(account))
+        : foldForSearch(account) === search;
   }
   const component = new RegExp(`(^|:)${escapeRegExp(filter)}(:|$)`, "i");
   return (account: string): boolean => component.test(account);
