@@ -423,6 +423,49 @@ describe("selectAccountBalanceSeries with month-end balances", () => {
       selectAccountBalanceSeries("USD", report([])).map((point) => point.value),
     ).toEqual([2100]);
   });
+
+  // A report without month-end rows is not bounded above: postings dated after
+  // today have not happened (w21/516), so the fallback cuts them before
+  // deciding whether the series already reaches today, as the month-end path
+  // does.
+  it("cuts postings dated after today from the fallback, ending on today's balance", () => {
+    const loan = {
+      getLedgerAccountReport: {
+        linechartData: [{ date: "2026-11-01", balance: { USD: -20000 } }],
+        accountBalanceData: undefined,
+      },
+    } as unknown as AccountReportQuery;
+    const today = "2026-10-22";
+    expect(
+      selectAccountBalanceSeries(
+        "USD",
+        loan,
+        { balance: { USD: -20000 }, today },
+        today,
+      ),
+    ).toEqual([{ date: today, value: -20000 }]);
+  });
+
+  it("cuts a future point from a fallback series that already reaches today", () => {
+    const data = {
+      getLedgerAccountReport: {
+        linechartData: [
+          { date: "2026-09-15", balance: { USD: 1000 } },
+          { date: "2026-11-01", balance: { USD: 1500 } },
+        ],
+        accountBalanceData: undefined,
+      },
+    } as unknown as AccountReportQuery;
+    const today = "2026-10-22";
+    const series = selectAccountBalanceSeries(
+      "USD",
+      data,
+      { balance: { USD: 1000 }, today },
+      today,
+    );
+    expect(series.some((point) => point.date > today)).toBe(false);
+    expect(series[series.length - 1]).toEqual({ date: today, value: 1000 });
+  });
 });
 
 // w21/491: the dense month-end rows are dated at period end and span the whole

@@ -117,6 +117,8 @@ newest first.
 
 ### Skipped
 
+- 2026-11-30 mobile `series-util.ts` + account balance-series callers (`carryBalanceToToday`/`forwardFillMonths`/`rangeStartMonth`/`flowAnchorMonth`/`filterBalanceSeriesByRange`/`balanceSeriesBaseline`/`alignMonthlySeries`, every caller passes a monthly series) — modeled; the one divergence found (change-only fallback with a current value kept future-dated points, w21/516) shipped this run; no further divergence.
+- 2026-11-30 mobile `decimal-number.ts` ↔ dashboard `beancount/decimal-number.ts` twin (parse/negate/abs/sum/fractions/gcd identical; `roundDecimal`/`compareDecimals`/`decimalOf`/`isZeroDecimal` mobile-only, no dashboard twin) — examined, no divergence.
 - 2026-11-29 ledger `tolerance_multiplier` spellings the WASM engine rejects but stock accepts (surrounding spaces, a leading `_20`) — engine checks at the default while stock applies; the precheck mirrors the engine (the write path's booker), so all three agree on every other spelling; needs an engine change, not a routine fix.
 - 2026-11-29 ledger `commodityPairsWithPrices` per-day points — history-listing contract with its own w21/208 pair-selection pin (tie keeps base-sorts-first), not the valuation-settlement contract fixed this run; left alone.
 - 2026-11-29 ledger `time-clamp` summarize modeling vs beancount `summarize.py` (`get_open_entries` earliest-wins, `create_entries` signs, balance culling, conversion insertion, truncate) — all agree; the one delta (synthetic S sorts after a same-day price, stock sorts it first via lineno 0) is latent only (journal drops S, plaintext export drops prices/opens, reports sum), so no fix.
@@ -135,9 +137,6 @@ newest first.
 - 2026-11-26 dashboard `budgetHeadlinePeriod` weekly buckets + `interval undefined` crash review — `group.interval` is always a non-empty ledger string in practice (getBudgetFields requires it), and the spanEnded "last period" fallback vs budget-snapshot's holding-bucket search is a deliberate split with a docblock; no divergence.
 - 2026-11-26 dashboard `net-worth-valuation` vs mobile `valuation` twin compare — stale/threshold/cadence rules agree; per-(commodity,costCurrency) rows vs per-commodity merge is a designed surface difference (tree shows one row per commodity); nested-brace and malformed-key inputs are outside the ledger's key grammar.
 - 2026-11-26 mobile `number-utils` float vs exact-string money paths (`moneyDigits` vs `exactMoneyDigits`) — agree on probed shapes; `roundDecimal` always emits the point so the no-dot natural-digit miscount cannot occur; `shortNumber` Infinity/lossy-sub-1e-20 edges have no documented intent.
-- 2026-11-26 cli `inspect_date_column` ambiguous proof-contradiction shape — brute-forced every day/month/year/width/separator date against every ordered builtin prefer: whenever the column stays ambiguous with the proof ruled out, a same-convention twin of the proof always survives, so keeping the proof is correct; the cross-shape (dash after slash) convention fallback shipped this run.
-- 2026-11-26 ledger `bql-string-between` / `bql-select-aliases` / `commit-message` / `routed-includes` (+ `parseEntryDate` strict-date checks) — modeled mask/split/alias-root/label edges against their docblocks and pins; every derived edge matches a documented choice, examined, no divergence.
-- 2026-11-26 backend-v2 bare `budget` keyword (kind `Budget`) skipping `extractDirectiveBudgetAccounts` — beancount knows no bare `budget` directive, so the append server rejects it as a bean-check error; no silent commit, no validation to bypass.
 
 
 ## rt-logic-simplifier
