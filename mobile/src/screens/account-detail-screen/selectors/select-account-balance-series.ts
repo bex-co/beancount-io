@@ -244,20 +244,27 @@ export function selectAccountBalanceSeries(
   const monthEnds = report?.accountBalanceData;
   const day = current?.today ?? today;
   // The ledger sends a point only where the balance changed (w21/164).
+  // The change-only fallback is not bounded above: postings dated after today
+  // have not happened (w21/516), so cut them before collapsing by month (as
+  // selectAccountUnitsSeries does) so a later posting this month cannot mask
+  // an earlier one or leak through either branch below.
+  const fallback =
+    day === undefined
+      ? report?.linechartData
+      : report?.linechartData?.filter((point) => point.date <= day);
   const series = forwardFillMonths(
     pointsToMonthlySeries(
       currency,
       monthEnds?.length
         ? boundedMonthEnds(monthEnds, report?.linechartData, day)
-        : report?.linechartData,
+        : fallback,
     ),
   );
-  const last = series[series.length - 1];
   // Without today's value (an account the trial balance does not list), the
   // last balance still holds until today (w21/240).
   if (!current)
     return today === undefined ? series : carryBalanceToToday(series, today);
-  if (last && last.date > current.today) return series;
+  const last = series[series.length - 1];
   // The chart's headline is its last point, priced on the account's last
   // change; end it on today's value, as the Accounts row reads (w21/179).
   const now = {
