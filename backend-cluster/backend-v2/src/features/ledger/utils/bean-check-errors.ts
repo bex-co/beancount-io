@@ -150,12 +150,16 @@ const MIXED_ACCOUNT =
  *   disagreeing pair or day still counts by the per-message count.
  * - `noduplicates`' "Duplicate entry: …" for a balance, note or event, on
  *   the later copy by date and line, whatever their file (w31/128).
+ * - "Duplicate balance assertion with different amounts", on each later
+ *   balance of the day by line, whatever its file (w31/193, w31/208). The
+ *   message names no account or day.
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
   /^Currency '[^']*' is used both with and without cost$/,
   /^Disagreeing price entries$/,
   /^Duplicate entry: /,
+  /^Duplicate balance assertion with different amounts$/,
 ];
 
 /** Whether an error with this matching message matches in any file. */
@@ -184,6 +188,17 @@ const placedAcrossFiles = (message: string) =>
  * partial import of a sale's missing buys was refused (w31/115). Matching
  * keeps the account and the requested amount and ignores what is available
  * and how many lots match, as the ledger service does.
+ * The pad plugin's "Attempt to pad an entry with cost for balance: (5 QAV {10
+ * USD, 2026-02-01})" quotes the padded account's whole inventory, which any
+ * entry above the balance changes (w31/194): matching ignores the inventory.
+ * Stock's words for a posting at cost that reduces a position held without a
+ * cost quote the account's balance or the lots it matched (`No position
+ * matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD,
+ * 2026-11-02})`, `Not enough lots to reduce "…": …`, `Ambiguous matches for
+ * "…": …`, w31/203): matching keeps the posting and ignores those. The ledger
+ * service gained these three and the duplicate-balance rule first, and a
+ * ledger that already had one of them refused a valid write here until this
+ * copy caught up (w31/208).
  *
  * `check_commodity` reports each undeclared currency once, naming the first
  * account that uses it: "Missing Commodity directive for 'USD' in
@@ -207,6 +222,12 @@ function withoutEntryTag(message: string): string {
     )
     .replace(
       /^((?:Not enough units in|Insufficient units of) .*?: requested [^,]*), available [^;]*/s,
+      "$1",
+    )
+    .replace(/^(Attempt to pad an entry with cost for balance: ).*$/s, "$1")
+    .replace(/^(No position matches ".*") against balance \(.*\)$/s, "$1")
+    .replace(
+      /^((?:Not enough lots to reduce|Ambiguous matches for) ".*"): .*$/s,
       "$1",
     )
     .replace(/^(Ambiguous lot match for [^:]+: )\d+ (lots match in )/, "$1$2")
@@ -310,8 +331,16 @@ export function atLinesBeforeEdits(
  * over the moved error (w23/034). Each `before` error excuses one `after`
  * error, so a second copy of a known message still counts as new. A plugin
  * error placed by a rule that reads across files matches in any file
- * (w31/127, w31/128). This is the ledger service's `newLedgerErrors` rule
- * (w21/m1), restated because packages share no code.
+ * (w31/127, w31/128).
+ *
+ * This is the ledger service's `newLedgerErrors` rule (w21/m1), restated
+ * because packages share no code (`backend-cluster/ledger/src/features/ledger/
+ * utils/new-ledger-errors.ts`). The ledger service checks the structured
+ * writes it previews with its copy. This one checks appended ledger text, file
+ * writes, renames and reverts, and the verdict reported after a commit. A rule
+ * added to one copy belongs in the other in the same change, with its rows in
+ * both packages' `__tests__/matching-messages.ts`, which are kept identical
+ * (w31/208).
  */
 export function diffBeanCheckErrors(
   before: readonly BeanCheckError[],

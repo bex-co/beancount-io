@@ -159,6 +159,15 @@ export interface MovedLines {
  * An error inside lines the write `moved` is matched in the file they move
  * to: an entry that already had an error carries it to its new file, where
  * keyed on the old one it read as new and the move was refused (w31/126).
+ *
+ * backend-v2 restates this rule as `diffBeanCheckErrors`, because packages
+ * share no code (`backend-cluster/backend-v2/src/features/ledger/utils/
+ * bean-check-errors.ts`). It checks appended ledger text, file writes,
+ * renames and reverts, and the verdict reported after a commit. A rule added
+ * to one copy belongs in the other in the same change, with its rows in
+ * both packages' `__tests__/matching-messages.ts`, which are kept identical:
+ * the pad, lot and duplicate-balance rules landed here alone, and backend-v2
+ * refused a valid write over an error the ledger already had (w31/208).
  */
 export function newLedgerErrors(
   before: readonly BeancountErrorPublic[],

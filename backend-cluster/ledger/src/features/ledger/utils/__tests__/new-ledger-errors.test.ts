@@ -9,6 +9,7 @@ import {
   NewLedgerErrorsError,
   UnbalancedTransactionError,
 } from "@/shared/errors";
+import { MATCHING_MESSAGES, type MatchedError } from "./matching-messages";
 
 const at = (message: string, filename: string, lineno: number) => ({
   message,
@@ -494,6 +495,19 @@ describe("a plugin error a write moves to another file", () => {
         [duplicate("other.bean", 11), third],
       ),
     ).toEqual([third]);
+  });
+});
+
+// w31/208: the rule's other copy, backend-v2's `diffBeanCheckErrors`, runs the
+// same table; a row added here belongs there too. It missed the pad, lot and
+// duplicate-balance rules this copy gained, and refused valid writes.
+describe("newLedgerErrors on the matching table shared with backend-v2", () => {
+  const located = ({ message, file, line }: MatchedError) =>
+    file === undefined ? { message } : at(message, file, line ?? 1);
+
+  it.each(MATCHING_MESSAGES)("$rule", ({ before, after, matches }) => {
+    const introduced = newLedgerErrors([located(before)], [located(after)]);
+    expect(introduced).toEqual(matches ? [] : [located(after)]);
   });
 });
 

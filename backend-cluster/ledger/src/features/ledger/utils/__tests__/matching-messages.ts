@@ -1,0 +1,440 @@
+/**
+ * Which errors the write gate's "is this error new?" rule matches (w31/208).
+ *
+ * The rule has two copies, because packages share no code: the ledger
+ * service's `newLedgerErrors` (`backend-cluster/ledger/src/features/ledger/
+ * utils/new-ledger-errors.ts`) and backend-v2's `diffBeanCheckErrors`
+ * (`backend-cluster/backend-v2/src/features/ledger/utils/bean-check-errors.ts`).
+ * This file sits beside each copy's tests with the same text, and each package
+ * runs every row through its own copy. When a rule changes in one copy, change
+ * the other and add its rows to both files. Do not import one from the other.
+ *
+ * A row pairs an error the ledger already had (`before`) with one a write's
+ * projection has (`after`). `matches` says the rule reads them as the same
+ * error, so the write did not introduce it. Lines differ on purpose: an edit
+ * above an error moves it without making it new (w23/034).
+ */
+export interface MatchedError {
+  readonly message: string;
+  /** The file the error sits in; absent when the engine names none. */
+  readonly file?: string;
+  readonly line?: number;
+}
+
+export interface MatchingCase {
+  readonly rule: string;
+  readonly before: MatchedError;
+  readonly after: MatchedError;
+  readonly matches: boolean;
+}
+
+const at = (message: string, file: string, line: number): MatchedError => ({
+  message,
+  file,
+  line,
+});
+
+export const MATCHING_MESSAGES: readonly MatchingCase[] = [
+  {
+    rule: "the same error on another line (w23/034)",
+    before: at("Document file not found: a.pdf", "main.bean", 93),
+    after: at("Document file not found: a.pdf", "main.bean", 97),
+    matches: true,
+  },
+  {
+    rule: "the same error in another file",
+    before: at("Duplicate open", "main.bean", 3),
+    after: at("Duplicate open", "txns/2026.bean", 3),
+    matches: false,
+  },
+  {
+    rule: "an error with no file, by its message",
+    before: { message: "Plugin failed" },
+    after: { message: "Plugin failed" },
+    matches: true,
+  },
+  {
+    rule: "an entry's date and narration (w21/367)",
+    before: at(
+      'interpolation failed: cannot infer currency for posting to account Expenses:QaInterp (2026-08-30, "Groceries")',
+      "main.bean",
+      3,
+    ),
+    after: at(
+      'interpolation failed: cannot infer currency for posting to account Expenses:QaInterp (2026-09-02, "Groceries edited")',
+      "main.bean",
+      3,
+    ),
+    matches: true,
+  },
+  {
+    rule: "an entry tag does not hide another account (w21/367)",
+    before: at(
+      'interpolation failed: cannot infer currency for posting to account Expenses:QaInterp (2026-08-30, "Groceries")',
+      "main.bean",
+      3,
+    ),
+    after: at(
+      'interpolation failed: cannot infer currency for posting to account Expenses:Other (2026-08-30, "Groceries")',
+      "main.bean",
+      3,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a failed balance's reached figure (w21/618)",
+    before: at(
+      "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD",
+      "main.bean",
+      89,
+    ),
+    after: at(
+      "Balance failed for Assets:Cash: expected 40.00 USD, got 44.75 USD",
+      "main.bean",
+      93,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a failed balance's expected amount (w21/618)",
+    before: at(
+      "Balance failed for Assets:Cash: expected 40.00 USD, got 49.75 USD",
+      "main.bean",
+      89,
+    ),
+    after: at(
+      "Balance failed for Assets:Cash: expected 41.00 USD, got 44.75 USD",
+      "main.bean",
+      89,
+    ),
+    matches: false,
+  },
+  {
+    rule: "an explicit tolerance's reached figure and difference (w21/681)",
+    before: at(
+      "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got 0 USD (difference: 100)",
+      "main.bean",
+      9,
+    ),
+    after: at(
+      "Balance exceeds explicit tolerance for Assets:Tol: expected 100 USD ~ 0.01, got -5.00 USD (difference: 105.00)",
+      "main.bean",
+      9,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a drained close's accumulated figure (w31/156)",
+    before: at(
+      "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 49.75 USD (49.75 too much)",
+      "main.bean",
+      90,
+    ),
+    after: at(
+      "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 29.75 USD (29.75 too much)",
+      "main.bean",
+      90,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a drained close on another account (w31/156)",
+    before: at(
+      "Balance failed for 'Assets:Cash': expected 0 USD != accumulated 49.75 USD (49.75 too much)",
+      "main.bean",
+      90,
+    ),
+    after: at(
+      "Balance failed for 'Assets:Bank': expected 0 USD != accumulated 29.75 USD (29.75 too much)",
+      "main.bean",
+      90,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a short reduction's available units (w31/115)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 10, available 5; not enough to reduce (2026-03-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 10, available 7; not enough to reduce (2026-03-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a short reduction's requested units (w31/115)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 10, available 5; not enough to reduce (2026-03-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    after: at(
+      'Not enough units in Assets:Broker: requested 12, available 7; not enough to reduce (2026-03-01, "Sell")',
+      "main.bean",
+      20,
+    ),
+    matches: false,
+  },
+  {
+    rule: "an inventory's available units (w31/115)",
+    before: at(
+      "Insufficient units of HOOL: requested 10, available 5",
+      "main.bean",
+      20,
+    ),
+    after: at(
+      "Insufficient units of HOOL: requested 10, available 7",
+      "main.bean",
+      20,
+    ),
+    matches: true,
+  },
+  {
+    rule: "how many lots an ambiguous match found (w31/115)",
+    before: at(
+      'Ambiguous lot match for HOOL: 2 lots match in Assets:Strict (2026-03-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    after: at(
+      'Ambiguous lot match for HOOL: 3 lots match in Assets:Strict (2026-03-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: true,
+  },
+  {
+    rule: "an ambiguous match on another account (w31/115)",
+    before: at(
+      'Ambiguous lot match for HOOL: 2 lots match in Assets:Strict (2026-03-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    after: at(
+      'Ambiguous lot match for HOOL: 2 lots match in Assets:Other (2026-03-01, "Sell")',
+      "main.bean",
+      24,
+    ),
+    matches: false,
+  },
+  {
+    rule: "how many lots an inventory match found (w31/115)",
+    before: at("Ambiguous match: 2 lots match for HOOL", "main.bean", 24),
+    after: at("Ambiguous match: 3 lots match for HOOL", "main.bean", 24),
+    matches: true,
+  },
+  {
+    rule: "the account an undeclared currency names (w31/127)",
+    before: {
+      message:
+        "Missing Commodity directive for 'USD' in 'Assets:US:BofA:Checking'",
+    },
+    after: {
+      message:
+        "Missing Commodity directive for 'USD' in 'Assets:US:Ally:Savings'",
+    },
+    matches: true,
+  },
+  {
+    rule: "another undeclared currency (w31/127)",
+    before: {
+      message: "Missing Commodity directive for 'USD' in 'Assets:Bank'",
+    },
+    after: {
+      message: "Missing Commodity directive for 'GBP' in 'Assets:Bank'",
+    },
+    matches: false,
+  },
+  {
+    rule: "onecommodity's currency order and file (w31/127)",
+    before: at(
+      "More than one currency in account 'Expenses:Travel': USD,EUR",
+      "main.bean",
+      17,
+    ),
+    after: at(
+      "More than one currency in account 'Expenses:Travel': EUR,USD",
+      "2027.bean",
+      1,
+    ),
+    matches: true,
+  },
+  {
+    rule: "onecommodity's third currency (w31/127)",
+    before: at(
+      "More than one currency in account 'Expenses:Travel': USD,EUR",
+      "main.bean",
+      17,
+    ),
+    after: at(
+      "More than one currency in account 'Expenses:Travel': USD,EUR,GBP",
+      "main.bean",
+      17,
+    ),
+    matches: false,
+  },
+  {
+    rule: "coherent_cost's error in another file (w31/128)",
+    before: at(
+      "Currency 'VTI' is used both with and without cost",
+      "main.bean",
+      98,
+    ),
+    after: at(
+      "Currency 'VTI' is used both with and without cost",
+      "qa-other.bean",
+      3,
+    ),
+    matches: true,
+  },
+  {
+    rule: "coherent_cost's error for another currency (w31/128)",
+    before: at(
+      "Currency 'VTI' is used both with and without cost",
+      "main.bean",
+      98,
+    ),
+    after: at(
+      "Currency 'BND' is used both with and without cost",
+      "main.bean",
+      120,
+    ),
+    matches: false,
+  },
+  {
+    rule: "unique_prices' error in another file (w31/128)",
+    before: at("Disagreeing price entries", "qa-other.bean", 7),
+    after: at("Disagreeing price entries", "main.bean", 10),
+    matches: true,
+  },
+  {
+    rule: "noduplicates' error in another file (w31/128)",
+    before: at(
+      "Duplicate entry: Balance: 2026-02-01 balance Assets:Cash 10 USD",
+      "main.bean",
+      10,
+    ),
+    after: at(
+      "Duplicate entry: Balance: 2026-02-01 balance Assets:Cash 10 USD",
+      "other.bean",
+      11,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a day's two balance figures, in another file (w31/193)",
+    before: at(
+      "Duplicate balance assertion with different amounts",
+      "other.bean",
+      6,
+    ),
+    after: at(
+      "Duplicate balance assertion with different amounts",
+      "main.bean",
+      8,
+    ),
+    matches: true,
+  },
+  {
+    rule: "the inventory a pad at cost quotes (w31/194)",
+    before: at(
+      "Attempt to pad an entry with cost for balance: (5 QAPADC {10 USD, 2026-11-02})",
+      "main.bean",
+      12,
+    ),
+    after: at(
+      "Attempt to pad an entry with cost for balance: (4 QAPADC {10 USD, 2026-11-02})",
+      "main.bean",
+      17,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a pad at cost in another file (w31/194)",
+    before: at(
+      "Attempt to pad an entry with cost for balance: (5 QAPADC {10 USD, 2026-11-02})",
+      "main.bean",
+      12,
+    ),
+    after: at(
+      "Attempt to pad an entry with cost for balance: (5 QAPADC {10 USD, 2026-11-02})",
+      "2026.bean",
+      12,
+    ),
+    matches: false,
+  },
+  {
+    rule: "the balance an unmatched posting at cost quotes (w31/203)",
+    before: at(
+      'No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})',
+      "main.bean",
+      14,
+    ),
+    after: at(
+      'No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02}, 2 QAV {31 USD, 2026-11-01})',
+      "main.bean",
+      18,
+    ),
+    matches: true,
+  },
+  {
+    rule: "another unmatched posting at cost (w31/203)",
+    before: at(
+      'No position matches "1 QAV {10 USD}" against balance (-2 QAV)',
+      "main.bean",
+      14,
+    ),
+    after: at(
+      'No position matches "2 QAV {10 USD}" against balance (-2 QAV)',
+      "main.bean",
+      14,
+    ),
+    matches: false,
+  },
+  {
+    rule: "the lots a FIFO reduction at cost quotes (w31/203)",
+    before: at(
+      'Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
+      "main.bean",
+      14,
+    ),
+    after: at(
+      'Not enough lots to reduce "1 QAV {30 USD}": 2 QAV {30 USD, 2026-11-01}, 6 QAV {30 USD, 2026-11-02}',
+      "main.bean",
+      18,
+    ),
+    matches: true,
+  },
+  {
+    rule: "another FIFO reduction at cost (w31/203)",
+    before: at(
+      'Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
+      "main.bean",
+      14,
+    ),
+    after: at(
+      'Not enough lots to reduce "2 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}',
+      "main.bean",
+      14,
+    ),
+    matches: false,
+  },
+  {
+    rule: "the lots an ambiguous STRICT match at cost quotes (w31/203)",
+    before: at(
+      'Ambiguous matches for "1 QAV {}": 6 QAV {30 USD, 2026-11-02}',
+      "main.bean",
+      13,
+    ),
+    after: at(
+      'Ambiguous matches for "1 QAV {}": 6 QAV {30 USD, 2026-11-02}, 1 QAV {40 USD, 2026-11-02}',
+      "main.bean",
+      13,
+    ),
+    matches: true,
+  },
+];

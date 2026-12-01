@@ -3,6 +3,7 @@ import {
   atLinesBeforeEdits,
   diffBeanCheckErrors,
 } from "@/features/ledger/utils/bean-check-errors";
+import { MATCHING_MESSAGES, type MatchedError } from "./matching-messages";
 
 const error = (message: string, source?: string) => ({
   message,
@@ -205,6 +206,107 @@ describe("diffBeanCheckErrors with a lot error already in the ledger", () => {
   });
 });
 
+// w31/208: the ledger service's copy of the rule gained these first (w31/194,
+// w31/203), and here a ledger that already had one refused a valid append or
+// file write once the write changed the figures the error quotes. The
+// messages are the ledger engine's at HEAD for the note's rows.
+describe("diffBeanCheckErrors with a pad or a reduction at cost already refused", () => {
+  const padded = (inventory: string, source = "main.bean:12") =>
+    error(
+      `Attempt to pad an entry with cost for balance: ${inventory}`,
+      source,
+    );
+  const unmatched = (posting: string, balance: string) =>
+    error(
+      `No position matches "${posting}" against balance (${balance})`,
+      "main.bean:14",
+    );
+  const short = (posting: string, lots: string) =>
+    error(`Not enough lots to reduce "${posting}": ${lots}`, "main.bean:14");
+  const ambiguous = (posting: string, lots: string) =>
+    error(`Ambiguous matches for "${posting}": ${lots}`, "main.bean:13");
+
+  it("is not new when a sale above the balance changed the padded inventory", () => {
+    expect(
+      diffBeanCheckErrors(
+        [padded("(5 QAPADC {10 USD, 2026-11-02})")],
+        [padded("(4 QAPADC {10 USD, 2026-11-02})", "main.bean:17")],
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts a second pad at cost, or one in another file, as new", () => {
+    const two = "(5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})";
+    expect(
+      diffBeanCheckErrors(
+        [padded("(5 QAV {10 USD, 2026-02-01})")],
+        [padded(two), padded(two)],
+      ),
+    ).toHaveLength(1);
+    const other = padded("(5 QAPADC {10 USD, 2026-11-02})", "2026.bean:12");
+    expect(
+      diffBeanCheckErrors([padded("(5 QAPADC {10 USD, 2026-11-02})")], [other]),
+    ).toEqual([other]);
+  });
+
+  it("is not new when an earlier buy changed the balance or the lots quoted", () => {
+    expect(
+      diffBeanCheckErrors(
+        [unmatched("1 QAV {10 USD}", "-2 QAV, 6 QAV {30 USD, 2026-11-02}")],
+        [
+          unmatched(
+            "1 QAV {10 USD}",
+            "-2 QAV, 6 QAV {30 USD, 2026-11-02}, 2 QAV {31 USD, 2026-11-01}",
+          ),
+        ],
+      ),
+    ).toEqual([]);
+    expect(
+      diffBeanCheckErrors(
+        [short("1 QAV {30 USD}", "6 QAV {30 USD, 2026-11-02}")],
+        [
+          short(
+            "1 QAV {30 USD}",
+            "2 QAV {30 USD, 2026-11-01}, 6 QAV {30 USD, 2026-11-02}",
+          ),
+        ],
+      ),
+    ).toEqual([]);
+    expect(
+      diffBeanCheckErrors(
+        [ambiguous("1 QAV {}", "6 QAV {30 USD, 2026-11-02}")],
+        [
+          ambiguous(
+            "1 QAV {}",
+            "6 QAV {30 USD, 2026-11-02}, 1 QAV {40 USD, 2026-11-02}",
+          ),
+        ],
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts another posting, or a second refusal, as new", () => {
+    const other = unmatched("2 QAV {10 USD}", "-2 QAV");
+    expect(
+      diffBeanCheckErrors([unmatched("1 QAV {10 USD}", "-2 QAV")], [other]),
+    ).toEqual([other]);
+    const second = unmatched("1 QAV {10 USD}", "-3 QAV");
+    expect(
+      diffBeanCheckErrors(
+        [unmatched("1 QAV {10 USD}", "-2 QAV")],
+        [unmatched("1 QAV {10 USD}", "-2 QAV"), second],
+      ),
+    ).toEqual([second]);
+    const larger = short("2 QAV {30 USD}", "6 QAV {30 USD, 2026-11-02}");
+    expect(
+      diffBeanCheckErrors(
+        [short("1 QAV {30 USD}", "6 QAV {30 USD, 2026-11-02}")],
+        [larger],
+      ),
+    ).toEqual([larger]);
+  });
+});
+
 // w31/127: `check_commodity` names the first account that uses a currency,
 // and `onecommodity` lists an account's currencies in the order first used,
 // on its last entry. A write that changes either relabels the error the
@@ -367,6 +469,35 @@ describe("diffBeanCheckErrors with a plugin error a write moves to another file"
         [duplicate("other.bean:11"), third],
       ),
     ).toEqual([third]);
+  });
+
+  // w31/193, w31/208: a day's balances sort by line alone, so lines written
+  // above main.bean's balance move the conflict from the included file onto it.
+  it("is not new when the later of a day's two balance figures is in another file", () => {
+    const figure = (source: string) =>
+      error("Duplicate balance assertion with different amounts", source);
+    expect(
+      diffBeanCheckErrors([figure("other.bean:6")], [figure("main.bean:8")]),
+    ).toEqual([]);
+    const second = figure("main.bean:12");
+    expect(
+      diffBeanCheckErrors(
+        [figure("other.bean:6")],
+        [figure("main.bean:8"), second],
+      ),
+    ).toEqual([second]);
+  });
+});
+
+// w31/208: the rule's other copy, the ledger service's `newLedgerErrors`,
+// runs the same table; a row added there belongs here too.
+describe("diffBeanCheckErrors on the matching table shared with the ledger service", () => {
+  const located = ({ message, file, line }: MatchedError) =>
+    error(message, file && `${file}:${line}`);
+
+  it.each(MATCHING_MESSAGES)("$rule", ({ before, after, matches }) => {
+    const introduced = diffBeanCheckErrors([located(before)], [located(after)]);
+    expect(introduced).toEqual(matches ? [] : [located(after)]);
   });
 });
 

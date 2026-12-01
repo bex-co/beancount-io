@@ -209,6 +209,91 @@ describe("gateFileWrite", () => {
     });
   });
 
+  // w31/208: the ledger engine's errors for the note's four ledgers, before
+  // and after a valid write above the entry each sits on. A pad into a lot
+  // held at cost quotes the account's inventory, a reduction at cost beside an
+  // uncosted position quotes the balance or the lots, and a day's later
+  // balance figure moves to main.bean. updateLedgerFiles refused all four.
+  describe("over a pad, a reduction at cost or a duplicate balance already refused", () => {
+    const placed = (message: string, filename: string, lineno: number) => ({
+      message,
+      source: { filename, lineno },
+    });
+    const padded = (inventory: string) =>
+      placed(
+        `Attempt to pad an entry with cost for balance: (${inventory})`,
+        "main.bean",
+        12,
+      );
+    const unmatched = (balance: string) =>
+      placed(
+        `No position matches "1 QAV {10 USD}" against balance (${balance})`,
+        "main.bean",
+        14,
+      );
+    const short = (lots: string) =>
+      placed(
+        `Not enough lots to reduce "1 QAV {30 USD}": ${lots}`,
+        "b.bean",
+        14,
+      );
+    const twoFigures = (filename: string, lineno: number) =>
+      placed(
+        "Duplicate balance assertion with different amounts",
+        filename,
+        lineno,
+      );
+    const before = async () => [
+      padded("5 QAPADC {10 USD, 2026-11-02}"),
+      unmatched("-2 QAV, 6 QAV {30 USD, 2026-11-02}"),
+      short("6 QAV {30 USD, 2026-11-02}"),
+      twoFigures("other.bean", 6),
+    ];
+    const after = [
+      padded("4 QAPADC {10 USD, 2026-11-02}"),
+      unmatched(
+        "-2 QAV, 6 QAV {30 USD, 2026-11-02}, 2 QAV {31 USD, 2026-11-01}",
+      ),
+      short("2 QAV {30 USD, 2026-11-01}, 6 QAV {30 USD, 2026-11-02}"),
+      twoFigures("main.bean", 8),
+    ];
+
+    it("passes it", async () => {
+      const result = await gateFileWrite(
+        services(before, after),
+        identity,
+        "alice/main",
+        overlays,
+        false,
+      );
+      expect(result).toMatchObject({
+        errorsBefore: 4,
+        errorsAfter: 4,
+        newErrors: [],
+        valid: true,
+      });
+    });
+
+    it("still refuses a second one of each", async () => {
+      for (const added of [
+        padded("5 QAPADC {10 USD, 2026-11-02}"),
+        unmatched("-2 QAV"),
+        short("6 QAV {30 USD, 2026-11-02}"),
+        twoFigures("main.bean", 6),
+      ]) {
+        await expect(
+          gateFileWrite(
+            services(before, [...after, added]),
+            identity,
+            "alice/main",
+            overlays,
+            false,
+          ),
+        ).rejects.toBeInstanceOf(NewLedgerErrorsError);
+      }
+    });
+  });
+
   // w23/233: an unreadable baseline read as "no errors", so each error the
   // ledger already had counted as new.
   it("says it was not checked, and refuses nothing, when the baseline cannot be read", async () => {

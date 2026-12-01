@@ -99,14 +99,20 @@ type Commit = {
   message: string;
 };
 
+/** An error as the ledger service reports it, with or without a location. */
+type Reported = {
+  message: string;
+  source?: { filename: string; lineno: number } | null;
+};
+
 async function fixture(caller = identity) {
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const state = {
     files: new Map<string, string>([["main.bean", EXISTING]]),
     /** Errors the projected check reports for the overlaid ledger. */
-    projectedErrors: [] as { message: string; source?: null }[],
+    projectedErrors: [] as Reported[],
     /** Errors the ledger already has: the check with no overlay. */
-    baselineErrors: [] as { message: string; source?: null }[],
+    baselineErrors: [] as Reported[],
     /**
      * When set, both checks derive the errors from the files instead, with
      * the overlays applied: where an error is reported is under test (w31/116).
@@ -1886,6 +1892,110 @@ describe.each(["rest", "gql", "mcp"] as const)(
           newErrors: [{ message }],
         });
         const commit = await f.call(surface, args);
+        expect(commit.ok).toBe(false);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w31/208: the ledger engine's errors for the note's four ledgers, before and
+// after a valid append above the entry each sits on. A pad into a lot held at
+// cost quotes the account's inventory (w31/194), a reduction at cost beside an
+// uncosted position quotes the balance or the lots (w31/203), and lines above
+// main.bean's balance move a day's later balance figure there from the file it
+// includes (w31/193). The ledger service's own preview already passed these;
+// appendLedgerText refused them as new.
+describe.each(["rest", "gql", "mcp"] as const)(
+  "appendLedgerText over a pad, a reduction at cost or a duplicate balance already refused via %s",
+  (surface) => {
+    const placed = (message: string, filename: string, lineno: number) => ({
+      message,
+      source: { filename, lineno },
+    });
+    const padded = (inventory: string) =>
+      placed(
+        `Attempt to pad an entry with cost for balance: (${inventory})`,
+        "main.bean",
+        12,
+      );
+    const unmatched = (balance: string) =>
+      placed(
+        `No position matches "1 QAV {10 USD}" against balance (${balance})`,
+        "main.bean",
+        14,
+      );
+    const short = (lots: string) =>
+      placed(
+        `Not enough lots to reduce "1 QAV {30 USD}": ${lots}`,
+        "fifo.bean",
+        14,
+      );
+    const TWO_FIGURES = "Duplicate balance assertion with different amounts";
+    const BEFORE = [
+      padded("5 QAPADC {10 USD, 2026-11-02}"),
+      unmatched("-2 QAV, 6 QAV {30 USD, 2026-11-02}"),
+      short("6 QAV {30 USD, 2026-11-02}"),
+      placed(TWO_FIGURES, "other.bean", 6),
+    ];
+    const AFTER = [
+      padded("4 QAPADC {10 USD, 2026-11-02}"),
+      unmatched(
+        "-2 QAV, 6 QAV {30 USD, 2026-11-02}, 2 QAV {31 USD, 2026-11-01}",
+      ),
+      short("2 QAV {30 USD, 2026-11-01}, 6 QAV {30 USD, 2026-11-02}"),
+      placed(TWO_FIGURES, "main.bean", 8),
+    ];
+    // Its own caller, so these calls spend no other test's write budget.
+    const ledger = () =>
+      fixture({ ...identity, userId: `usr_text_refused_${surface}` });
+    const verdict = (res: { ok: boolean; data?: unknown }) => {
+      const data = res.ok ? (res.data as Record<string, unknown>) : {};
+      return (data.validation ?? data) as {
+        valid: boolean;
+        errorsBefore: number;
+        errorsAfter: number;
+        newErrors: { message: string }[];
+      };
+    };
+
+    it("previews valid: true and commits without allowInvalid", async () => {
+      const f = await ledger();
+      f.state.baselineErrors = BEFORE;
+      f.state.projectedErrors = AFTER;
+      try {
+        const preview = await f.call(surface, { text: TXN, dryRun: true });
+        expect(preview.ok).toBe(true);
+        expect(verdict(preview)).toMatchObject({
+          valid: true,
+          errorsBefore: 4,
+          errorsAfter: 4,
+          newErrors: [],
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        const commit = await f.call(surface, { text: TXN });
+        expect(commit.ok).toBe(true);
+        expect(verdict(commit)).toMatchObject({ valid: true, newErrors: [] });
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("still refuses a second pad at cost", async () => {
+      const f = await ledger();
+      const second = padded("5 QAPADC {10 USD, 2026-11-02}");
+      f.state.baselineErrors = BEFORE;
+      f.state.projectedErrors = [...AFTER, second];
+      try {
+        const preview = await f.call(surface, { text: TXN, dryRun: true });
+        expect(verdict(preview)).toMatchObject({
+          valid: false,
+          newErrors: [{ message: second.message }],
+        });
+        const commit = await f.call(surface, { text: TXN });
         expect(commit.ok).toBe(false);
         expect(f.changeLedgerFiles).not.toHaveBeenCalled();
       } finally {
