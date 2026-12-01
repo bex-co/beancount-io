@@ -105,6 +105,7 @@ import { verifyProjectedIncludes } from "./projected-includes";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
+import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -8670,6 +8671,7 @@ poptag #qa-pushed
   await verifyProjectedEditLines();
   await verifyOrphanedBudget();
   await verifyAverageSaleNotBooked();
+  await verifyBareTotalCostSale();
 
   console.log("\nAll rustledger engine checks passed.");
 }

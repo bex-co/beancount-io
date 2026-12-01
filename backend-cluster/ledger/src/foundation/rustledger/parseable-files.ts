@@ -1,4 +1,4 @@
-import type { FileMap } from "@rustledger/wasm";
+import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import {
   collectSourceFiles,
   isHiddenRepoPath,
@@ -150,14 +150,79 @@ export function withoutOptionsWithTrailers(source: string): string {
   );
 }
 
+/** A total cost with only a number and a currency: `{{500 USD}}`. */
+const BARE_TOTAL_COST = String.raw`\{\{[ \t]*(\d[\d,]*(?:\.\d*)?)[ \t]+(\/?[A-Z][A-Z0-9'._-]*)[ \t]*\}\}`;
+const BARE_TOTAL_COST_RE = new RegExp(BARE_TOTAL_COST, "u");
+const BARE_TOTAL_COST_OR_TOKEN_RE = new RegExp(
+  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${BARE_TOTAL_COST}`,
+  "gu",
+);
+
+/**
+ * `source` with each total cost that has no date, label or per-unit number
+ * (`{{500 USD}}`) written as the compound `{0 # 500 USD}`. Beancount reads
+ * the two as one `CostSpec(number_per=0, number_total=500)`. rustledger 0.24
+ * books a reduction written the first way against the sale's date, so
+ * `-5 VTI {{500 USD}}` found no lot, was refused `No matching lot` and left
+ * out of every balance, and a positive one that covers a short panicked the
+ * engine; the compound books the lot whose per-unit cost is the total over
+ * the units, and refuses a total that matches none, as stock does (w31/187).
+ * A buy books the same either way. Strings and `;` comments are matched whole
+ * and left as they are; no line moves. Upstream fixed the booking after 0.24
+ * (rustledger#2306, #2325); the live check in `scripts/bare-total-cost-sale.ts`
+ * (`verify:rustledger`) shows when the engine no longer needs this.
+ */
+export function withCompoundTotalCosts(source: string): string {
+  if (!BARE_TOTAL_COST_RE.test(source)) return source;
+  return source.replace(
+    BARE_TOTAL_COST_OR_TOKEN_RE,
+    (token, number: string | undefined, currency: string | undefined) =>
+      number === undefined ? token : `{0 # ${number} ${currency}}`,
+  );
+}
+
+type Posting = Extract<
+  DirectiveJson,
+  { type: "transaction" }
+>["postings"][number];
+
+/** `posting` with a compound `{0 # T C}` cost read as the total `{{T C}}`. */
+function totalCostRead(posting: Posting): Posting {
+  const number = posting.cost?.number;
+  if (number?.kind !== "compound" || number.per_unit !== "0") return posting;
+  return {
+    ...posting,
+    cost: { ...posting.cost, number: { kind: "total", value: number.total } },
+  };
+}
+
+/**
+ * `directives` with each cost the engine kept as the compound `{0 # T C}`
+ * read as the total `{{T C}}`, Beancount's one reading of both. Only a
+ * posting the engine did not book keeps its cost as written, so a sale that
+ * {@link withCompoundTotalCosts} rewrote and that still finds no lot reads in
+ * the journal, its entry ID and its context as it did before the rewrite.
+ */
+export function withTotalCostsRead(
+  directives: DirectiveJson[],
+): DirectiveJson[] {
+  return directives.map((directive) => {
+    if (directive.type !== "transaction") return directive;
+    const postings = directive.postings.map(totalCostRead);
+    return postings.every((posting, at) => posting === directive.postings[at])
+      ? directive
+      : { ...directive, postings };
+  });
+}
+
 /**
  * The files the engine parses: undecodable sources read as empty files, lines
  * Beancount skips read as comments, an option with text after its value read
  * as a blank line, a number without its leading zero given one,
- * `infer_tolerance_from_cost` spelled as Beancount reads it, and a hidden
- * file no include reaches is left out, since the engine's glob matches
- * `y/.draft.bean` for `include "y/*.bean"` where Beancount's skips it
- * (w21/657).
+ * `infer_tolerance_from_cost` spelled as Beancount reads it, a bare total cost
+ * written as the compound Beancount reads it as, and a hidden file no include
+ * reaches is left out, since the engine's glob matches `y/.draft.bean` for
+ * `include "y/*.bean"` where Beancount's skips it (w21/657).
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
   const hidden = Object.keys(files).some(isHiddenRepoPath);
@@ -174,9 +239,11 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     const text =
       content === UNDECODABLE_SOURCE
         ? ""
-        : withStockToleranceFromCost(
-            withLeadingZeros(
-              withoutOptionsWithTrailers(commentSkippedLines(content)),
+        : withCompoundTotalCosts(
+            withStockToleranceFromCost(
+              withLeadingZeros(
+                withoutOptionsWithTrailers(commentSkippedLines(content)),
+              ),
             ),
           );
     if (text !== content) changed = true;

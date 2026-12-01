@@ -1,9 +1,12 @@
+import type { DirectiveJson } from "@rustledger/wasm";
 import {
   commentSkippedLines,
   parseableFiles,
+  withCompoundTotalCosts,
   withLeadingZeros,
   withoutOptionsWithTrailers,
   withStockToleranceFromCost,
+  withTotalCostsRead,
 } from "../parseable-files";
 
 /**
@@ -229,5 +232,133 @@ describe("withoutOptionsWithTrailers", () => {
     });
     const plain = { "main.bean": 'option "title" "T" ; extra\n' };
     expect(parseableFiles(plain, "main.bean")).toBe(plain);
+  });
+});
+
+/**
+ * w31/187. rustledger 0.24 booked a reduction written with a bare total cost
+ * against the sale's date, so `-5 VTI {{500 USD}}` found no lot; the engine
+ * reads the compound `{0 # 500 USD}` Beancount reads it as. The live booking
+ * is checked in `scripts/bare-total-cost-sale.ts`.
+ */
+describe("withCompoundTotalCosts", () => {
+  it("writes a total cost with only a number and a currency as the compound", () => {
+    const source = [
+      '2026-08-22 * "sell"',
+      "  Assets:Broker  -5 VTI {{500 USD}}",
+      "  Assets:Broker  -5 VTI {{ 1,000.50 USD }} @ 120 USD ; sold",
+      "  Assets:Broker  2 VTI {{50 /QA.B_1}}",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(withCompoundTotalCosts(source).split("\n")).toEqual([
+      '2026-08-22 * "sell"',
+      "  Assets:Broker  -5 VTI {0 # 500 USD}",
+      "  Assets:Broker  -5 VTI {0 # 1,000.50 USD} @ 120 USD ; sold",
+      "  Assets:Broker  2 VTI {0 # 50 /QA.B_1}",
+      "  Assets:Cash",
+      "",
+    ]);
+  });
+
+  it("leaves a total with a date, label, per-unit part, sign or no currency alone", () => {
+    const source = [
+      '2026-08-22 * "sell"',
+      "  Assets:Broker  -5 VTI {{500 USD, 2026-08-21}}",
+      '  Assets:Broker  -5 VTI {{500 USD, "lot"}}',
+      "  Assets:Broker  -5 VTI {{500 USD *}}",
+      "  Assets:Broker  -5 VTI {100 # 500 USD}",
+      "  Assets:Broker  -5 VTI {100 USD}",
+      "  Assets:Broker  -5 VTI {{-500 USD}}",
+      "  Assets:Broker  -5 VTI {{500}}",
+      "  Assets:Broker  -5 VTI {{(400 + 100) USD}}",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(withCompoundTotalCosts(source)).toBe(source);
+  });
+
+  it("leaves a total cost inside a string or a comment alone", () => {
+    const source = [
+      '2026-08-22 * "sold -5 VTI {{500 USD}}"',
+      '  memo: "a',
+      '  -5 VTI {{500 USD}} b"',
+      "  Assets:Cash  1 USD ; was {{500 USD}}",
+      "; Assets:Broker  -5 VTI {{500 USD}}",
+      "  Equity:Open",
+      "",
+    ].join("\n");
+    expect(withCompoundTotalCosts(source)).toBe(source);
+  });
+
+  it("is applied to the files the engine parses, after a leading zero, keeping lines", () => {
+    const files = {
+      "main.bean": 'include "b.bean"\n',
+      "b.bean":
+        "2026-08-22 *\n  Assets:Broker  -5 VTI {{.5 USD}}\n  Assets:Cash\n",
+    };
+    expect(parseableFiles(files, "main.bean")).toEqual({
+      "main.bean": 'include "b.bean"\n',
+      "b.bean":
+        "2026-08-22 *\n  Assets:Broker  -5 VTI {0 # 0.5 USD}\n  Assets:Cash\n",
+    });
+    const dated = {
+      "main.bean":
+        "2026-08-22 *\n  Assets:Broker  -5 VTI {{500 USD, 2026-08-21}}\n",
+    };
+    expect(parseableFiles(dated, "main.bean")).toBe(dated);
+  });
+});
+
+describe("withTotalCostsRead", () => {
+  const sale = (
+    number: NonNullable<
+      NonNullable<
+        Extract<
+          DirectiveJson,
+          { type: "transaction" }
+        >["postings"][number]["cost"]
+      >["number"]
+    >,
+  ): DirectiveJson => ({
+    type: "transaction",
+    date: "2026-08-22",
+    flag: "*",
+    narration: "sell",
+    tags: [],
+    links: [],
+    postings: [
+      {
+        account: "Assets:Broker",
+        units: { number: "-5", currency: "VTI" },
+        cost: { number, currency: "USD", label: "lot" },
+      },
+      { account: "Assets:Cash", units: { number: "505", currency: "USD" } },
+    ],
+  });
+
+  it("reads a compound with a zero per-unit part as the total it is", () => {
+    const [read] = withTotalCostsRead([
+      sale({ kind: "compound", per_unit: "0", total: "505" }),
+    ]);
+    expect(read).toEqual(sale({ kind: "total", value: "505" }));
+  });
+
+  it("returns every other directive as it was", () => {
+    const kept = [
+      sale({ kind: "compound", per_unit: "100", total: "5" }),
+      sale({ kind: "compound", per_unit: "0.00", total: "505" }),
+      sale({ kind: "per_unit", value: "0" }),
+      sale({ kind: "per_unit_from_total", per_unit: "0", total: "505" }),
+      sale({ kind: "total", value: "505" }),
+      {
+        type: "open",
+        date: "2026-08-20",
+        account: "Assets:Cash",
+        currencies: [],
+      } as DirectiveJson,
+    ];
+    const read = withTotalCostsRead(kept);
+    read.forEach((directive, at) => expect(directive).toBe(kept[at]));
   });
 });

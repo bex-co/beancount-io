@@ -104,7 +104,7 @@ import {
   locateIncludeAndPluginErrors,
   reportUrlIncludes,
 } from "./url-include-errors";
-import { parseableFiles } from "./parseable-files";
+import { parseableFiles, withTotalCostsRead } from "./parseable-files";
 import { reportUndecodableSources } from "./undecodable-sources";
 import { collapsedCostOfSumError } from "./cost-of-sum-guard";
 import { unresolvedNameError } from "./unresolved-name-guard";
@@ -259,7 +259,7 @@ function snapshotOf(ledger: Ledger): ParsedLedgerSnapshot {
     valid: ledger.isValid(),
     errors: ledger.getErrors(),
     options: ledger.getOptions(),
-    directives: expandedPads.directives,
+    directives: withTotalCostsRead(expandedPads.directives),
     directiveCount: ledger.directiveCount(),
     paddingTransactions: expandedPads.padding_transactions,
   };
@@ -298,7 +298,9 @@ async function bookedDirectives(
 ): Promise<DirectiveJson[]> {
   return (
     (await snapshotBookedInStockOrder(files, entryPoint))?.directives ??
-    withLedger(files, entryPoint, (ledger) => ledger.getDirectives())
+    withLedger(files, entryPoint, (ledger) =>
+      withTotalCostsRead(ledger.getDirectives()),
+    )
   );
 }
 
