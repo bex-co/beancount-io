@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { bodyLines, indexBlocks } from "./block-index";
+import { bodyLines, indexBlocks, NOT_POSTING } from "./block-index";
 import { unbookedTransactions } from "./book-errors";
 import {
   divideWithPythonDecimalContext,
@@ -30,8 +30,6 @@ type StockCost = { perUnit: BigNumber; currency: string; differs: boolean };
 const IMBALANCE = "Transaction does not balance";
 /** Python `Decimal`'s default precision, in significant digits. */
 const PRECISION = 28;
-/** A body line that is no posting: metadata, a comment, tags or links. */
-const NOT_POSTING = /^\s*(?:;|[#^]|[a-z][A-Za-z0-9_-]*\s*:)/u;
 
 /**
  * Whether the engine's number used all of its precision, 28 significant

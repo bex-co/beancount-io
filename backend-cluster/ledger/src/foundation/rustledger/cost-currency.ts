@@ -1,11 +1,11 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { bodyLines, indexBlocks } from "./block-index";
+import { indexBlocks, transactionPostings } from "./block-index";
 import {
   postingCurrencies,
   type PostingCurrencies,
 } from "./posting-syntax-errors";
-import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks, type SourceBlock } from "./source-slice";
 
 /**
@@ -33,13 +33,6 @@ import { loadedFiles, splitIntoBlocks, type SourceBlock } from "./source-slice";
 const MISSING = Symbol("MISSING");
 type Slot = string | typeof MISSING | null;
 
-/** A transaction's first line: a date, then a flag or `txn`. */
-const TRANSACTION = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
-  "u",
-);
-/** A body line that is no posting: metadata, a comment, tags or links. */
-const NOT_POSTING = /^\s*(?:;|[#^]|[a-z][A-Za-z0-9_-]*\s*:)/u;
 /** A one-line cost spec's inside, `{{…}}`'s too. */
 const BRACED = /\{([^{}\n]*)\}/gu;
 const STRING = /"(?:[^"\\]|\\.)*"/gu;
@@ -57,25 +50,6 @@ function mayLeaveCostCurrencyOut(text: string): boolean {
     if (!/[A-Z]/u.test(match[1]!.replace(STRING, ""))) return true;
   }
   return false;
-}
-
-/**
- * A transaction block's postings with their 1-based lines, or `null` when it
- * is no transaction or a line that is no metadata, comment or tags does not
- * read as a posting.
- */
-function transactionPostings(
-  block: SourceBlock,
-): Array<{ line: number; read: PostingCurrencies }> | null {
-  if (!TRANSACTION.test(block.text)) return null;
-  const found: Array<{ line: number; read: PostingCurrencies }> = [];
-  for (const { line, text } of bodyLines(block)) {
-    if (text.trim() === "" || NOT_POSTING.test(text)) continue;
-    const read = postingCurrencies(text);
-    if (read === undefined) return null;
-    found.push({ line, read });
-  }
-  return found;
 }
 
 /**
@@ -202,7 +176,7 @@ function scan(source: string): Scan {
   let lines: string[] | undefined;
   for (const block of splitIntoBlocks(source)) {
     if (!block.isDated || !mayLeaveCostCurrencyOut(block.text)) continue;
-    const postings = transactionPostings(block);
+    const postings = transactionPostings(block, postingCurrencies);
     if (postings === null) continue;
     const left: Unsettled["postings"] = [];
     const currencies = textCostCurrencies(postings.map(({ read }) => read));
@@ -273,7 +247,7 @@ function unsettledTransactions(
     for (const block of index.blocks(file)) {
       const date = sourceDateOf(block.text);
       if (date === undefined || !days.has(date)) continue;
-      const postings = transactionPostings(block);
+      const postings = transactionPostings(block, postingCurrencies);
       const found = postings && written(file, block, postings);
       if (!found || !byKey.has(found.key)) continue;
       const left = scan(files[file]!).unsettled.find(

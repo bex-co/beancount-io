@@ -210,13 +210,13 @@ function tokenize(text: string): Token[] | null {
 }
 
 /** A `Decimal` as Python holds it: a value and its exponent (`1.10` is 110e-2). */
-interface Decimal {
+export interface Decimal {
   value: BigNumber;
   exponent: number;
 }
 
 /** An operation's result held to Python's 28 significant digits. */
-function fitted(value: BigNumber, exponent: number): Decimal {
+export function fitted(value: BigNumber, exponent: number): Decimal {
   if (value.isZero() || (value.e ?? 0) - exponent + 1 <= 28) {
     return { value, exponent };
   }
@@ -225,7 +225,7 @@ function fitted(value: BigNumber, exponent: number): Decimal {
 }
 
 /** `a / b` as Python's `Decimal` gives it: exact at the ideal exponent when it can be. */
-function divided(a: Decimal, b: Decimal): Decimal | null {
+export function divided(a: Decimal, b: Decimal): Decimal | null {
   if (b.value.isZero()) return null;
   const ideal = a.exponent - b.exponent;
   const quotient = divideWithPythonDecimalContext(a.value, b.value);
@@ -404,9 +404,13 @@ function amountText(number: Decimal | undefined, currency: string | undefined) {
   return `${digits} ${currency ?? MISSING}`;
 }
 
-/** One amount of a cost spec: its `CompoundAmount` repr, its currency, and whether it has a `#`. */
+/** One amount of a cost spec: its `CompoundAmount` repr, numbers and currency, and whether it has a `#`. */
 interface CompoundAmount {
   text: string;
+  /** The number before a `#`, or the only one. */
+  per: Decimal | undefined;
+  /** The number after a `#`. */
+  total: Decimal | undefined;
   currency: string | undefined;
   hashed: boolean;
 }
@@ -425,6 +429,8 @@ function compoundAmount(tokens: readonly Token[]): CompoundAmount | null {
     number === undefined ? MISSING : `Decimal('${decimalText(number)}')`;
   return {
     text: `CompoundAmount(number_per=${decimal(per)}, number_total=${hashed ? decimal(total) : "None"}, currency=${currency === undefined ? MISSING : `'${currency}'`})`,
+    per,
+    total,
     currency,
     hashed,
   };
@@ -768,6 +774,67 @@ export function postingCurrencies(line: string): PostingCurrencies | undefined {
     };
   }
   if (price !== undefined) read.price = { currency: price.currency };
+  return read;
+}
+
+/** A posting line as stock's parser holds it, each number a `Decimal`. */
+export interface PostingDecimals {
+  account: string;
+  /** Where the account ends on the line. */
+  accountEnd: number;
+  units: { number?: Decimal; currency?: string };
+  /** Its cost spec, when the line has one. */
+  cost?: {
+    /** A `{{…}}`. */
+    total: boolean;
+    /** Its first amount; `undefined` in `{}` and a date or a label alone. */
+    amount?: {
+      per?: Decimal;
+      total?: Decimal;
+      hashed: boolean;
+      currency?: string;
+    };
+    /** Whether stock's parser reports it: `{*}`, a component twice, a `#` in `{{…}}`. */
+    refused: boolean;
+  };
+  /** Its `@` price (`total`: `@@`), as written. */
+  price?: { total: boolean; number?: Decimal; currency?: string };
+}
+
+/**
+ * A posting line's units, cost spec and price as stock's parser reads them,
+ * numbers held as Python's `Decimal` holds them, for
+ * `interpolation-rounding.ts` (w31/199), or `undefined` when the line is not a
+ * posting stock reads.
+ */
+export function postingDecimals(line: string): PostingDecimals | undefined {
+  const posting = readPosting(line);
+  if (posting === null) return undefined;
+  const read: PostingDecimals = {
+    account: posting.account,
+    accountEnd: posting.offset,
+    units: posting.units,
+  };
+  if (posting.cost !== undefined) {
+    const found = costSpec(posting.cost.tokens, posting.cost.total);
+    if (found === null) return undefined;
+    const amount = found.cost;
+    read.cost = {
+      total: posting.cost.total,
+      ...(amount === undefined
+        ? {}
+        : {
+            amount: {
+              per: amount.per,
+              total: amount.total,
+              hashed: amount.hashed,
+              currency: amount.currency,
+            },
+          }),
+      refused: found.errors.length > 0,
+    };
+  }
+  if (posting.price !== undefined) read.price = posting.price;
   return read;
 }
 

@@ -51,18 +51,33 @@ export type ToleranceRow = {
 };
 
 /**
+ * How stock aggregates one currency's tolerances (`infer_tolerances`' `mode`):
+ * the largest, or under `use_precise_interpolation` the smallest when it
+ * rounds an interpolated number (w31/199).
+ */
+export type ToleranceMode = "max" | "min";
+
+const prevails = (
+  mode: ToleranceMode,
+  candidate: BigNumber,
+  best: BigNumber,
+) =>
+  mode === "max" ? candidate.isGreaterThan(best) : candidate.isLessThan(best);
+
+/**
  * Stock's inferred tolerances without the `inferred_tolerance_default`
  * seeding, which each caller resolves its own way: per currency the largest
- * of the units-derived half-units and, when `fromCost`, the summed
- * cost/price shares (`min(units share × cost, 0.5)` per leg). Units-keyed, as
- * stock keys them — a priced posting's decimals widen the units currency,
- * never the weight's. Whole-number units imply nothing, cost shares
- * included.
+ * (`mode` `min`: the smallest) of the units-derived half-units and, when
+ * `fromCost`, the summed cost/price shares (`min(units share × cost, 0.5)`
+ * per leg). Units-keyed, as stock keys them — a priced posting's decimals
+ * widen the units currency, never the weight's. Whole-number units imply
+ * nothing, cost shares included.
  */
 export function inferPostingTolerances(
   rows: readonly ToleranceRow[],
   multiplier: BigNumber,
   fromCost: boolean,
+  mode: ToleranceMode = "max",
 ): Map<string, BigNumber> {
   const found = new Map<string, BigNumber>();
   const costSums = new Map<string, BigNumber>();
@@ -72,7 +87,7 @@ export function inferPostingTolerances(
     candidate: BigNumber,
   ) => {
     const best = table.get(currency);
-    if (best === undefined || candidate.isGreaterThan(best))
+    if (best === undefined || prevails(mode, candidate, best))
       table.set(currency, candidate);
   };
   for (const row of rows) {
@@ -80,7 +95,7 @@ export function inferPostingTolerances(
     if (units === undefined || units === null) continue;
     const places = impliedDecimals(units.number);
     if (places === 0) continue;
-    const share = new BigNumber(10).pow(-places).times(multiplier);
+    const share = multiplier.shiftedBy(-places);
     bump(found, units.currency, share);
     if (!fromCost) continue;
     const widen = (currency: string, numbers: readonly string[]) => {
@@ -118,19 +133,25 @@ export type ToleranceDefaults = ReadonlyMap<string, BigNumber>;
 
 /**
  * A currency's tolerance as stock resolves it from the two sources: the
- * largest implied value, raised to the currency's own default; a currency
- * with none implied takes its own default, else the `*` default, else zero.
+ * largest implied value, raised to the currency's own default (`mode` `min`:
+ * the smallest, lowered to it); a currency with none implied takes its own
+ * default, else the `*` default, else zero. The `*` default is a fallback
+ * only: it never widens a currency the transaction implies one for.
  */
 export function resolvedTolerance(
   currency: string,
   implied: BigNumber | undefined,
   defaults: ToleranceDefaults,
+  mode: ToleranceMode = "max",
 ): BigNumber {
   const own = defaults.get(currency);
   if (implied === undefined) {
     return own ?? defaults.get("*") ?? new BigNumber(0);
   }
-  return own === undefined ? implied : BigNumber.max(implied, own);
+  if (own === undefined) return implied;
+  return mode === "max"
+    ? BigNumber.max(implied, own)
+    : BigNumber.min(implied, own);
 }
 
 /**
@@ -191,6 +212,26 @@ export function scanToleranceMultiplier(
     }
   }
   return multiplier;
+}
+
+/**
+ * `use_precise_interpolation` as Beancount reads it (`1`, `true` or `yes` in
+ * any case, `options_validate_boolean`); the last one wins.
+ */
+export function scanUsePreciseInterpolation(
+  contents: readonly string[],
+): boolean {
+  const pattern = lineOption("use_precise_interpolation");
+  let precise = false;
+  for (const content of contents) {
+    for (const line of content.split("\n")) {
+      const value = pattern.exec(line)?.[1];
+      if (value !== undefined) {
+        precise = ["1", "true", "yes"].includes(value.toLowerCase());
+      }
+    }
+  }
+  return precise;
 }
 
 /** `infer_tolerance_from_cost` as Beancount reads it; the last one wins. */

@@ -5,6 +5,10 @@ import {
   UNDECODABLE_SOURCE,
 } from "./file-map-loader";
 import { withCostCurrencies } from "./cost-currency";
+import {
+  interpolationOptions,
+  withStockInterpolation,
+} from "./interpolation-rounding";
 import { SOURCE_DATE } from "./source-date";
 
 /**
@@ -512,7 +516,9 @@ export function withTotalCostsRead(
  * as a blank line, a number without its leading zero given one,
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a cost currency
  * left out written in where the transaction's text gives it
- * ({@link withCostCurrencies}), a total cost
+ * ({@link withCostCurrencies}), an elided posting given the number stock
+ * books for it where the engine would round it otherwise
+ * ({@link withStockInterpolation}), a total cost
  * written as the compound Beancount reads it as, a compound cost with a number
  * left out written as the currency-only cost Beancount books it as, a `%`
  * flag written as a flag the engine reads ({@link percentFlagStandIn}), and a
@@ -522,6 +528,7 @@ export function withTotalCostsRead(
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
   const standIn = percentFlagStandIn(files);
+  const interpolation = interpolationOptions(files[entryPoint]);
   const hidden = Object.keys(files).some(isHiddenRepoPath);
   const reached = hidden
     ? new Set(collectSourceFiles(files, entryPoint))
@@ -538,19 +545,22 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
         ? ""
         : withCurrencyOnlyCompoundCosts(
             withCompoundTotalCosts(
-              withCostCurrencies(
-                withStockToleranceFromCost(
-                  withLeadingZeros(
-                    withoutOptionsWithTrailers(
-                      standIn === undefined
-                        ? commentSkippedLines(content)
-                        : withPercentFlags(
-                            commentSkippedLines(content),
-                            standIn,
-                          ),
+              withStockInterpolation(
+                withCostCurrencies(
+                  withStockToleranceFromCost(
+                    withLeadingZeros(
+                      withoutOptionsWithTrailers(
+                        standIn === undefined
+                          ? commentSkippedLines(content)
+                          : withPercentFlags(
+                              commentSkippedLines(content),
+                              standIn,
+                            ),
+                      ),
                     ),
                   ),
                 ),
+                interpolation,
               ),
             ),
           );

@@ -1,0 +1,163 @@
+/**
+ * An elided posting rounded as Beancount rounds it, on the live engine through
+ * the real services (w31/199). Stock rounds the residual it fills in to twice
+ * the currency's tolerance, where `*` in `inferred_tolerance_default` is only
+ * the fallback for a currency the transaction implies none for: three hotel
+ * nights at `80.00 EUR @ 1.0937 USD` with the bank leg elided book
+ * `-87.50 USD` each under `*:0.005`, so the statement's `-262.50 USD` balance
+ * passes. rustledger 0.24.0 books `-87.496 USD`, and rounds `-20.057 USD` to
+ * `-20.06 USD` where stock keeps it; it ignores `use_precise_interpolation`
+ * and `infer_tolerance_from_cost`. The parse writes stock's number into the
+ * elided line (`withStockInterpolation`).
+ *
+ * The answers below are stock `bean-check` and `bean-query`'s on the same
+ * text.
+ *
+ * Run by `verify-rustledger.ts` (live engine; not a jest test).
+ */
+import { deepStrictEqual } from "node:assert";
+import type { DirectiveJson } from "@rustledger/wasm";
+import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
+import { parseLedgerFiles } from "@/foundation/rustledger/engine";
+import { loadRustledger } from "@/foundation/rustledger/loader";
+import { fileMapRepoFactory } from "./single-file-repo";
+
+const OPENS = [
+  "2026-11-20 open Assets:Bank USD",
+  "2026-11-20 open Assets:Eur",
+  "2026-11-20 open Expenses:Travel",
+  "2026-11-20 open Equity:Opening",
+  "",
+];
+
+const night = (day: number) => [
+  `2026-11-2${day} * "hotel" "night ${day}"`,
+  "  Expenses:Travel  80.00 EUR @ 1.0937 USD",
+  "  Assets:Bank",
+  "",
+];
+
+/** The bank statement's three nights and its month-end balance. */
+const HOTEL = [
+  'option "inferred_tolerance_default" "*:0.005"',
+  "",
+  ...OPENS,
+  ...night(1),
+  ...night(2),
+  ...night(3),
+  "2026-11-24 balance Assets:Bank  -262.50 USD",
+  "",
+].join("\n");
+
+/** A ledger with `options` and one transaction of `postings`. */
+const ledger = (options: string[], postings: string[]): string =>
+  [...options, "", ...OPENS, '2026-11-21 * "t"', ...postings, ""].join("\n");
+
+/** The parse's errors and BQL's numbers for the elided postings' accounts. */
+async function surfaces(name: string, source: string) {
+  const files = { "main.bean": source };
+  const snapshot = await parseLedgerFiles(files, "main.bean", {
+    today: "2099-01-01",
+  });
+  const repo = fileMapRepoFactory(files) as never;
+  const { table } = await new LedgerShellService(repo, {} as never).queryShell(
+    {
+      ledgerId: `synthetic/interpolation-${name}`,
+      userId: undefined,
+      query:
+        "SELECT account, number, currency " +
+        "WHERE account ~ 'Bank|Opening' ORDER BY date, account",
+    },
+  );
+  return {
+    errors: snapshot.errors.map((error) => [error.line, error.message]),
+    rows: table?.rows,
+  };
+}
+
+export async function verifyInterpolationRounding(): Promise<void> {
+  // The raw engine still books the night unrounded. Once it rounds the
+  // elided leg as Beancount does, drop withStockInterpolation.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles({ "main.bean": HOTEL }, "main.bean");
+  const first = (raw.getDirectives() as DirectiveJson[]).find(
+    (directive) => directive.type === "transaction",
+  );
+  raw.free();
+  deepStrictEqual(
+    first?.type === "transaction" ? first.postings[1]?.units?.number : null,
+    "-87.496000",
+    "the raw engine rounds an elided leg under `*:0.005` now; check it matches stock, then drop the rewrite (w31/199)",
+  );
+
+  deepStrictEqual(
+    await surfaces("hotel", HOTEL),
+    {
+      errors: [],
+      rows: [
+        ["Assets:Bank", "-87.50", "USD"],
+        ["Assets:Bank", "-87.50", "USD"],
+        ["Assets:Bank", "-87.50", "USD"],
+      ],
+    },
+    "three elided nights book -87.50 USD each and the statement's balance passes, as stock (w31/199)",
+  );
+  deepStrictEqual(
+    await surfaces(
+      "decimals",
+      ledger(
+        ['option "inferred_tolerance_default" "*:0.005"'],
+        ["  Assets:Bank  20.057 USD", "  Equity:Opening"],
+      ),
+    ),
+    {
+      errors: [],
+      rows: [
+        ["Assets:Bank", "20.057", "USD"],
+        ["Equity:Opening", "-20.057", "USD"],
+      ],
+    },
+    "`*` does not round a leg the transaction writes with more decimals, as stock (w31/199)",
+  );
+  deepStrictEqual(
+    await surfaces(
+      "precise",
+      ledger(
+        ['option "use_precise_interpolation" "TRUE"'],
+        [
+          "  Assets:Bank  -401.87 USD",
+          "  Assets:Bank  368.51 USD",
+          "  Equity:Opening",
+          "  Assets:Bank  -466.8 USD",
+        ],
+      ),
+    ),
+    {
+      errors: [],
+      rows: [
+        ["Assets:Bank", "-401.87", "USD"],
+        ["Assets:Bank", "368.51", "USD"],
+        ["Assets:Bank", "-466.8", "USD"],
+        ["Equity:Opening", "500.16", "USD"],
+      ],
+    },
+    "use_precise_interpolation rounds with the smallest tolerance, as stock (w31/199)",
+  );
+  deepStrictEqual(
+    await surfaces(
+      "from-cost",
+      ledger(
+        ['option "infer_tolerance_from_cost" "TRUE"'],
+        ["  Equity:Opening", "  Assets:Eur  70.70 EUR @ 574.0 USD"],
+      ),
+    ),
+    {
+      errors: [],
+      rows: [["Equity:Opening", "-40582", "USD"]],
+    },
+    "infer_tolerance_from_cost widens the rounding with the price, as stock (w31/199)",
+  );
+  console.log(
+    "✓ an elided posting books the number stock rounds it to, under `*`, use_precise_interpolation and infer_tolerance_from_cost (w31/199)",
+  );
+}

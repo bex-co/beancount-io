@@ -626,6 +626,48 @@ matched differs. `yarn verify:rustledger` (`scripts/cost-currency-inference.ts`)
 pins stock's answers, and fails its raw-engine check once the engine takes the
 USD lot for `{} @ 25 USD` itself, the cue to drop the rewrite.
 
+## Booking: an elided posting's rounding
+
+Stock fills an elided posting with the transaction's residual and rounds it to
+twice the currency's tolerance (`quantize_with_tolerance`): the currency's own
+`inferred_tolerance_default`, widened by the decimals the transaction writes
+the currency with and, under `infer_tolerance_from_cost`, by its costs and
+prices. The `*` default is only the fallback for a currency the transaction
+implies no tolerance for. Under `use_precise_interpolation` the smallest of
+these rounds, not the largest, and a tolerance whose doubled digits number five
+or more leaves the residual as it is. The pinned engine rounds with the largest
+of the written decimals, the currency's own default and `*`, and only where the
+transaction writes the currency with decimals; it ignores
+`use_precise_interpolation` and the cost and price shares. Under `*:0.005`,
+three hotel nights at `80.00 EUR @ 1.0937 USD` with the bank leg elided booked
+`-87.496 USD` each where stock books `-87.50 USD`, so the statement's
+`balance … -262.50 USD` failed by 0.012 USD; and `Equity:E` against
+`20.057 USD` booked `-20.06 USD` where stock keeps `-20.057 USD` (w31/199).
+
+`withStockInterpolation` (`interpolation-rounding.ts`, in the
+`parseableFiles` chain after `withCostCurrencies`) writes stock's number after
+the account of each elided posting (`Assets:Bank` becomes
+`Assets:Bank  -87.50 USD`), so the balances, BQL and the journal read it. It
+runs only when the entry point sets a `*` default above zero,
+`infer_tolerance_from_cost` or `use_precise_interpolation`; without them the
+engine already rounds as stock does. No line moves. It weighs the other
+postings from their text, a `@@` total and a `{{…}}` total divided to 28 digits
+as stock divides them. Left as the engine books it: a residual a lot booking
+decides (a sale written `{}`), a compound cost, a cost or price with a number
+left out, a residual in two currencies or none, two elided postings, and an
+unrounded residual that Python's 28-digit division leaves off the engine's
+face-value sum, which the engine would then find unbalanced.
+
+Checked against stock 3.2.3 on 900 random ledgers of `*`, own-currency and
+zero defaults, multipliers, `infer_tolerance_from_cost` and
+`use_precise_interpolation`, with plain, priced (`@` and `@@`) and costed
+(`{…}` and `{{…}}`) postings: 511 elided postings that differed book stock's
+number now, none that matched differs, and the 13 still off are 28-digit dust
+(at most `1E-23`). On 300 more with balance assertions, 181 more book stock's
+number and every error line matches stock. `yarn verify:rustledger` (`scripts/interpolation-rounding.ts`)
+pins stock's answers on the parse and BQL, and fails its raw-engine check once
+the engine stops booking the night `-87.496 USD`, the cue to drop the rewrite.
+
 ## Booking: same-day lots in two files
 
 Stock sorts a day's entries by type and then by line number alone, with no file

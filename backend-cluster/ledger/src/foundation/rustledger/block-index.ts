@@ -37,6 +37,34 @@ export function indexBlocks(files: FileMap) {
 
 export type BlockIndex = ReturnType<typeof indexBlocks>;
 
+/** A transaction's first line: a date, then a flag or `txn`. */
+const TRANSACTION = new RegExp(
+  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
+  "u",
+);
+/** A body line that is no posting: metadata, a comment, tags or links. */
+export const NOT_POSTING = /^\s*(?:;|[#^]|[a-z][A-Za-z0-9_-]*\s*:)/u;
+
+/**
+ * A transaction block's postings as `read` reads each line, with their 1-based
+ * lines, or `null` when it is no transaction or a line that is no metadata,
+ * comment or tags does not read as a posting.
+ */
+export function transactionPostings<T>(
+  block: SourceBlock,
+  read: (line: string) => T | undefined,
+): Array<{ line: number; read: T }> | null {
+  if (!TRANSACTION.test(block.text)) return null;
+  const found: Array<{ line: number; read: T }> = [];
+  for (const { line, text } of bodyLines(block)) {
+    if (text.trim() === "" || NOT_POSTING.test(text)) continue;
+    const posting = read(text);
+    if (posting === undefined) return null;
+    found.push({ line, read: posting });
+  }
+  return found;
+}
+
 /**
  * Each line of `block` after its header, with its 1-based number; a line
  * inside a string is none.

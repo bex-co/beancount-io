@@ -1,0 +1,293 @@
+import {
+  interpolationOptions,
+  withStockInterpolation,
+} from "../interpolation-rounding";
+import { parseableFiles } from "../parseable-files";
+
+/**
+ * w31/199: stock rounds an elided posting to twice its currency's tolerance,
+ * where `*` in `inferred_tolerance_default` is only the fallback for a
+ * currency the transaction implies none for. rustledger 0.24.0 rounds with
+ * the largest of the transaction's decimals, the currency's own default and
+ * `*`, and only where the transaction writes the currency with decimals; it
+ * ignores `use_precise_interpolation` and `infer_tolerance_from_cost`. Each
+ * expected line is the number stock 3.2.3's `loader.load_file` books for it;
+ * the live engine run is `scripts/interpolation-rounding.ts`.
+ */
+const OPENS = [
+  "2026-01-01 open Assets:A",
+  "2026-01-01 open Assets:B",
+  "2026-01-01 open Equity:E",
+  "",
+];
+
+/** A ledger with `options` and one transaction of `postings`. */
+const ledger = (options: string[], postings: string[]): string =>
+  [...options, ...OPENS, '2026-02-01 * "t"', ...postings, ""].join("\n");
+
+const option = (name: string, value: string) => `option "${name}" "${value}"`;
+const star = (value: string) =>
+  option("inferred_tolerance_default", `*:${value}`);
+
+/** The source's lines after the rewrite under its own entry point's options. */
+const rewritten = (source: string): string[] =>
+  withStockInterpolation(source, interpolationOptions(source)).split("\n");
+
+/** The elided `Equity:E` line after the rewrite. */
+const elided = (options: string[], postings: string[]): string =>
+  rewritten(ledger(options, postings)).find((line) =>
+    line.startsWith("  Equity:E"),
+  )!;
+
+describe("withStockInterpolation (w31/199)", () => {
+  it.each([
+    ["*:0.005", "  Assets:A  20.057 USD", "  Equity:E  -20.057 USD"],
+    ["*:0.005", "  Assets:A  1.4335 USD", "  Equity:E  -1.4335 USD"],
+    ["*:0.005", "  Assets:A  10.123 EUR @ 1.1 USD", "  Equity:E  -11.14 USD"],
+    ["*:0.1", "  Assets:A  20.057 USD", "  Equity:E  -20.057 USD"],
+    ["*:0.1", "  Assets:A  10.123 EUR @ 1.1 USD", "  Equity:E  -11.1 USD"],
+    ["*:0.005", "  Assets:A  80.00 EUR @ 1.0937 USD", "  Equity:E  -87.50 USD"],
+  ])(
+    "under %s books %s's elided leg as stock does",
+    (value, posting, expected) => {
+      const [currency, tolerance] = value.split(":");
+      expect(
+        elided(
+          [option("inferred_tolerance_default", `${currency}:${tolerance}`)],
+          [posting, "  Equity:E"],
+        ),
+      ).toBe(expected);
+    },
+  );
+
+  it("takes the residual the other postings leave, the elided one anywhere", () => {
+    const lines = rewritten(
+      ledger(
+        [star("0.005")],
+        [
+          "  Assets:A  3.333 USD",
+          "  Assets:B  3.333 USD",
+          "  Equity:E  -10 USD",
+          "  Assets:A",
+        ],
+      ),
+    );
+    expect(lines.at(-2)).toBe("  Assets:A  3.334 USD");
+  });
+
+  it("rounds a converted leg with `*` when the transaction implies no tolerance for it", () => {
+    // Half-even, as Python's `Decimal.quantize`: 0.125 → 0.12, 0.135 → 0.14.
+    expect(
+      elided([star("0.005")], ["  Assets:A  1.25 EUR @ 0.1 USD", "  Equity:E"]),
+    ).toBe("  Equity:E  -0.12 USD");
+    expect(
+      elided([star("0.005")], ["  Assets:A  1.35 EUR @ 0.1 USD", "  Equity:E"]),
+    ).toBe("  Equity:E  -0.14 USD");
+  });
+
+  it("rounds to the exponent of twice the tolerance, a whole number included", () => {
+    expect(
+      elided(
+        [star("0.25")],
+        ["  Assets:A  10.123 EUR @ 1.1 USD", "  Equity:E"],
+      ),
+    ).toBe("  Equity:E  -11.1 USD");
+    // `*:5` doubles to 1E+1, so stock quantizes to tens.
+    expect(
+      elided([star("5")], ["  Assets:A  10.123 EUR @ 1.1 USD", "  Equity:E"]),
+    ).toBe("  Equity:E  -10 USD");
+  });
+
+  it("widens with the currency's own default, which `*` never raises", () => {
+    // `*:0.5` and `USD:0.005`: stock rounds to the cent, the engine to 1.
+    expect(
+      elided(
+        [star("0.5"), option("inferred_tolerance_default", "USD:0.005")],
+        ["  Assets:A  2.4632 USD", "  Assets:A  -212.37 USD", "  Equity:E"],
+      ),
+    ).toBe("  Equity:E  209.91 USD");
+  });
+
+  it("rounds with the smallest tolerance under use_precise_interpolation", () => {
+    expect(
+      elided(
+        [option("use_precise_interpolation", "TRUE")],
+        [
+          "  Assets:A  -401.87 EUR",
+          "  Assets:A  368.51 EUR",
+          "  Equity:E",
+          "  Assets:A  -466.8 EUR",
+        ],
+      ),
+    ).toBe("  Equity:E  500.16 EUR");
+  });
+
+  it("widens with costs and prices under infer_tolerance_from_cost", () => {
+    // 0.005 × 574.0 is capped at 0.5, so the quantum is 1.
+    expect(
+      elided(
+        [option("infer_tolerance_from_cost", "TRUE")],
+        ["  Equity:E", "  Assets:B  70.70 USD @ 574.0 EUR"],
+      ),
+    ).toBe("  Equity:E  -40582 EUR");
+    expect(
+      elided(
+        [option("infer_tolerance_from_cost", "TRUE"), star("0.01")],
+        ["  Assets:B  2.5 QAS {10.333 USD}", "  Equity:E"],
+      ),
+    ).toBe("  Equity:E  -26 USD");
+  });
+
+  it("writes an unrounded residual with every digit stock keeps", () => {
+    // 0.005 × 1.23456 doubled has six digits: stock leaves it as it is.
+    expect(
+      elided(
+        [option("infer_tolerance_from_cost", "TRUE"), star("0.005")],
+        ["  Assets:A  10.00 EUR @ 1.23456 USD", "  Equity:E"],
+      ),
+    ).toBe("  Equity:E  -12.3456000 USD");
+  });
+
+  it("weighs a total price and a total cost as stock divides them", () => {
+    // 3 EUR @@ 100 USD weighs 99.99999999999999999999999999 USD in stock.
+    expect(
+      elided([star("0.005")], ["  Assets:A  3 EUR @@ 100 USD", "  Equity:E"]),
+    ).toBe("  Equity:E  -100.00 USD");
+    expect(
+      elided([star("0.005")], ["  Assets:A  3 QAS {{100 USD}}", "  Equity:E"]),
+    ).toBe("  Equity:E  -100.00 USD");
+  });
+
+  it("leaves an unrounded residual off the engine's by 28-digit dust as written", () => {
+    const source = ledger(
+      [option("infer_tolerance_from_cost", "TRUE"), star("0.05")],
+      ["  Equity:E", "  Assets:B  65.68 EUR @@ 93.71 USD"],
+    );
+    expect(rewritten(source).join("\n")).toBe(source);
+  });
+
+  it("keeps a flag, a comment and every line where they are", () => {
+    const source = ledger(
+      [star("0.005")],
+      [
+        "  Assets:A  80.00 EUR @ 1.0937 USD",
+        '    note: "hotel"',
+        "  ! Equity:E ; card",
+        "    statement: 3",
+      ],
+    );
+    const lines = rewritten(source);
+    expect(lines).toHaveLength(source.split("\n").length);
+    expect(lines.at(-3)).toBe("  ! Equity:E  -87.50 USD ; card");
+  });
+
+  it.each([
+    [
+      "a sale whose lot booking picks",
+      ["  Assets:A  -3 QAS {} @ 25 USD", "  Assets:B  75 USD", "  Equity:E"],
+    ],
+    [
+      "a cost with no number",
+      ["  Assets:A  3 QAS {USD}", "  Assets:B  -75.001 USD", "  Equity:E"],
+    ],
+    ["a compound cost", ["  Assets:A  3 QAS {1 # 2.001 USD}", "  Equity:E"]],
+    [
+      "a sale from a total cost",
+      ["  Assets:A  -3 QAS {{100.001 USD}}", "  Equity:E"],
+    ],
+    [
+      "a price with no number",
+      ["  Assets:A  3.001 EUR @ USD", "  Assets:B  -4 USD", "  Equity:E"],
+    ],
+    [
+      "a residual in two currencies",
+      ["  Assets:A  3.001 EUR", "  Assets:B  4.001 USD", "  Equity:E"],
+    ],
+    [
+      "no residual",
+      ["  Assets:A  3.001 USD", "  Assets:B  -3.001 USD", "  Equity:E"],
+    ],
+    [
+      "two elided postings",
+      ["  Assets:A  3.001 USD", "  Assets:B", "  Equity:E"],
+    ],
+    ["no elided posting", ["  Assets:A  3.001 USD", "  Equity:E  -3.001 USD"]],
+  ])("leaves %s as written", (_, postings) => {
+    const source = ledger([star("0.005")], postings);
+    expect(rewritten(source).join("\n")).toBe(source);
+  });
+
+  it.each([
+    ["no option", []],
+    [
+      "a currency's own default",
+      [option("inferred_tolerance_default", "USD:0.005")],
+    ],
+    ["a zero `*` default", [star("0")]],
+    ["a multiplier alone", [option("tolerance_multiplier", "2")]],
+    [
+      "the options switched off",
+      [
+        option("infer_tolerance_from_cost", "FALSE"),
+        option("use_precise_interpolation", "no"),
+      ],
+    ],
+  ])(
+    "leaves a ledger with %s alone, the engine rounds as stock does",
+    (_, options) => {
+      expect(interpolationOptions(ledger(options, []))).toBeUndefined();
+      const source = ledger(options, [
+        "  Assets:A  80.00 EUR @ 1.0937 USD",
+        "  Equity:E",
+      ]);
+      expect(withStockInterpolation(source, undefined)).toBe(source);
+    },
+  );
+});
+
+describe("parseableFiles writes stock's elided number (w31/199)", () => {
+  const HOTEL = [
+    '2026-02-02 * "night"',
+    "  Assets:A  80.00 EUR @ 1.0937 USD",
+    "  Equity:E",
+    "",
+  ].join("\n");
+
+  it("for every file, under the entry point's options", () => {
+    const files = {
+      "main.bean": [
+        star("0.005"),
+        ...OPENS,
+        'include "nights.bean"',
+        HOTEL,
+      ].join("\n"),
+      "nights.bean": HOTEL,
+    };
+    const parsed = parseableFiles(files, "main.bean");
+    for (const path of ["main.bean", "nights.bean"]) {
+      expect(parsed[path]).toContain("  Equity:E  -87.50 USD\n");
+    }
+  });
+
+  it("not for an option only an included file declares", () => {
+    const files = {
+      "main.bean": [...OPENS, 'include "nights.bean"', HOTEL].join("\n"),
+      "nights.bean": [star("0.005"), HOTEL].join("\n"),
+    };
+    expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
+      files["main.bean"],
+    );
+  });
+
+  it("after a cost currency the transaction gives is written in", () => {
+    const files = {
+      "main.bean": ledger(
+        [star("0.005")],
+        ["  Assets:A  2.5 QAS {10.333}", "  Assets:B  -20 USD", "  Equity:E"],
+      ),
+    };
+    expect(parseableFiles(files, "main.bean")["main.bean"]).toContain(
+      "  Equity:E  -5.83 USD\n",
+    );
+  });
+});
