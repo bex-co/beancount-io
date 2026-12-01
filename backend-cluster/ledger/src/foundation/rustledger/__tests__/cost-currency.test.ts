@@ -3,6 +3,7 @@ import {
   costCurrencyRefusals,
   mayLeaveCostCurrencyUnsettled,
   withCostCurrencies,
+  withHeldCostCurrencies,
 } from "../cost-currency";
 import { parseableFiles } from "../parseable-files";
 
@@ -336,5 +337,150 @@ describe("costCurrencyRefusals", () => {
       mayLeaveCostCurrencyUnsettled({ "main.bean": source }, "main.bean"),
     ).toBe(false);
     expect(refusals(source, [...BUYS]).errors).toEqual([]);
+  });
+});
+
+/**
+ * w31/202: stock gives a cost spec its account's one cost currency when
+ * neither its price nor the transaction's one other currency settles it. Of
+ * two buys `{20}` and `{22}` against a USD leg into an account holding a EUR
+ * lot, both are EUR lots, and the transaction does not balance. The engine
+ * took the USD leg's currency.
+ */
+describe("withHeldCostCurrencies", () => {
+  const SOURCE = [
+    '2026-01-01 open Assets:Broker "FIFO"',
+    "2026-01-01 open Assets:Cash",
+    "2026-01-01 open Assets:Eur",
+    "",
+    '2026-02-01 * "buy eur"',
+    "  Assets:Broker  1 QAS {10 EUR}",
+    "  Assets:Eur  -10 EUR",
+    "",
+    '2026-02-02 * "two buys"',
+    "  Assets:Broker  1 QAS {20}",
+    "  Assets:Broker  1 QAS {22}",
+    "  Assets:Cash  -42 USD",
+  ].join("\n");
+  const buyEur = transaction("2026-02-01", "buy eur", [
+    lot("1", "10", "EUR", "2026-02-01"),
+    cash("-10", "EUR", "Assets:Eur"),
+  ]);
+  const twoBuys = (currency: string | undefined) =>
+    transaction("2026-02-02", "two buys", [
+      { ...lot("1", "20", "USD", "2026-02-02"), cost: { currency } } as Posting,
+      { ...lot("1", "22", "USD", "2026-02-02"), cost: { currency } } as Posting,
+      cash("-42", "USD"),
+    ]);
+  const held = (
+    source: string,
+    directives: DirectiveJson[],
+    errors: BeancountError[] = [],
+  ) =>
+    withHeldCostCurrencies(
+      { directives, errors },
+      { "main.bean": source },
+      "main.bean",
+    )?.["main.bean"];
+
+  it("writes the account's one cost currency into each buy the engine booked in another", () => {
+    const written = held(SOURCE, [buyEur, twoBuys("USD")])!;
+    expect(written.split("\n").slice(9, 11)).toEqual([
+      "  Assets:Broker  1 QAS {20 EUR}",
+      "  Assets:Broker  1 QAS {22 EUR}",
+    ]);
+    expect(written.split("\n")).toHaveLength(SOURCE.split("\n").length);
+  });
+
+  it("leaves the source as it is when the engine took the account's currency", () => {
+    expect(held(SOURCE, [buyEur, twoBuys("EUR")])).toBeUndefined();
+  });
+
+  it("writes it where the engine took none, failing a buy that an auto posting balances", () => {
+    const source = SOURCE.replace(
+      "  Assets:Broker  1 QAS {22}\n  Assets:Cash  -42 USD",
+      "  Assets:Eur",
+    );
+    const failed = transaction("2026-02-02", "two buys", [
+      { ...lot("1", "20", "USD", "2026-02-02"), cost: {} } as Posting,
+      { account: "Assets:Eur" } as Posting,
+    ]);
+    expect(held(source, [buyEur, failed])!.split("\n")[9]).toBe(
+      "  Assets:Broker  1 QAS {20 EUR}",
+    );
+  });
+
+  it("leaves a buy into an account holding no lots, which stock refuses", () => {
+    expect(held(SOURCE, [twoBuys("USD")])).toBeUndefined();
+  });
+
+  it("counts the lots in the currency it gives them for a later buy", () => {
+    const source = [
+      SOURCE,
+      "",
+      '2026-02-03 * "two more"',
+      "  Assets:Broker  1 QAS {5}",
+      "  Assets:Broker  1 QAS {6}",
+      "  Assets:Cash  -11 USD",
+    ].join("\n");
+    const twoMore = transaction("2026-02-03", "two more", [
+      lot("1", "5", "USD", "2026-02-03"),
+      lot("1", "6", "USD", "2026-02-03"),
+      cash("-11", "USD"),
+    ]);
+    // Booked as the engine took them, in USD, the account would hold two
+    // currencies, and the later buy no single one.
+    const written = held(source, [buyEur, twoBuys("USD"), twoMore])!;
+    expect(written.split("\n").slice(13, 16)).toEqual([
+      '2026-02-03 * "two more"',
+      "  Assets:Broker  1 QAS {5 EUR}",
+      "  Assets:Broker  1 QAS {6 EUR}",
+    ]);
+  });
+});
+
+describe("costCurrencyRefusals after a cost the account's lots settle", () => {
+  it("still counts a lot the same transaction writes in another currency", () => {
+    // `{12}` takes the USD the account holds; the `{20 EUR}` beside it is
+    // a EUR lot all the same, so the auto-balanced buy after it has two
+    // currencies to choose from, and stock refuses it.
+    const source = [
+      '2026-01-01 open Assets:Broker "FIFO"',
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Assets:Eur",
+      "",
+      '2026-02-01 * "buy usd"',
+      "  Assets:Broker  1 QAS {10 USD}",
+      "  Assets:Cash  -10 USD",
+      "",
+      '2026-02-02 * "mixed"',
+      "  Assets:Broker  5 QAS {12}",
+      "  Assets:Broker  2 QAS {20 EUR}",
+      "  Assets:Cash  -100 USD",
+      "",
+      '2026-02-03 * "auto"',
+      "  Assets:Broker  3 QAS {10}",
+      "  Assets:Eur",
+    ].join("\n");
+    const auto = transaction("2026-02-03", "auto", [
+      lot("3", "10", "EUR", "2026-02-03"),
+      cash("-30", "EUR", "Assets:Eur"),
+    ]);
+    const found = refusals(source, [
+      transaction("2026-02-01", "buy usd", [
+        lot("1", "10", "USD", "2026-02-01"),
+        cash("-10", "USD"),
+      ]),
+      transaction("2026-02-02", "mixed", [
+        lot("5", "12", "USD", "2026-02-02"),
+        lot("2", "20", "EUR", "2026-02-02"),
+        cash("-100", "USD"),
+      ]),
+      auto,
+    ]);
+    expect(found.errors.map((error) => [error.line, error.message])).toEqual([
+      [15, "Failed to categorize posting 1"],
+    ]);
+    expect(found.refused).toEqual([auto]);
   });
 });

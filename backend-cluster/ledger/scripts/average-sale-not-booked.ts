@@ -16,6 +16,7 @@ import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-s
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
+import { loadRustledger } from "@/foundation/rustledger/loader";
 import { fileMapRepoFactory } from "./single-file-repo";
 
 const LEDGER = [
@@ -63,6 +64,16 @@ const PADDED = LEDGER.replace(
     "2026-08-31 balance Assets:Pad 5 USD",
     "",
   ].join("\n"),
+);
+
+/**
+ * A sale larger than the position: stock stops at `AVERAGE method is not
+ * supported`, and the engine's own `Not enough units` for it is not listed
+ * beside it (w31/202).
+ */
+const TOO_LARGE = LEDGER.replace(
+  "  Assets:Broker  -1 QAVTI {}\n  Assets:Cash    120 USD",
+  "  Assets:Broker  -6 QAVTI {}\n  Assets:Cash    720 USD",
 );
 
 type Tree = {
@@ -145,15 +156,29 @@ async function surfaces(name: string, source: string) {
 const units = (number: string, currency: string) => ({ [currency]: number });
 
 export async function verifyAverageSaleNotBooked(): Promise<void> {
+  // The raw engine refuses the larger sale itself. Once it stops, the rule
+  // that drops its error beside the AVERAGE one has nothing to drop.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles({ "main.bean": TOO_LARGE }, "main.bean");
+  const rawErrors = raw.getErrors().map((error) => error.message);
+  raw.free();
+  deepStrictEqual(
+    rawErrors,
+    [
+      'Not enough units in Assets:Broker: requested 6, available 5; not enough to reduce (2026-08-31, "sell1")',
+    ],
+    "the raw engine no longer refuses an AVERAGE sale larger than the position; check its errors against stock's one (w31/202)",
+  );
   for (const [name, source, pad] of [
     ["plain", LEDGER, {}],
     ["padded", PADDED, { "Assets:Pad": { USD: "5" } }],
+    ["too-large", TOO_LARGE, {}],
   ] as const) {
     deepStrictEqual(
       await surfaces(name, source),
       {
         errors: [
-          [name === "plain" ? 19 : 22, "AVERAGE method is not supported"],
+          [name === "padded" ? 22 : 19, "AVERAGE method is not supported"],
         ],
         journal: { "fifo sell": false, sell1: true },
         context: { sell1: true, fifo: false },
@@ -196,6 +221,6 @@ export async function verifyAverageSaleNotBooked(): Promise<void> {
     );
   }
   console.log(
-    "✓ a sale from an AVERAGE position is reported, marked not booked and counted nowhere, as stock (w31/183)",
+    "✓ a sale from an AVERAGE position is reported, marked not booked and counted nowhere, as stock (w31/183), with stock's one error when it is also too large (w31/202)",
   );
 }

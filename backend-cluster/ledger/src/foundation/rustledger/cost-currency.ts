@@ -1,6 +1,9 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { averageBookingErrors, mayBookAverage } from "./average-booking";
 import { indexBlocks, transactionPostings } from "./block-index";
+import { unbookedTransactions } from "./book-errors";
+import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
   postingCurrencies,
   type PostingCurrencies,
@@ -137,13 +140,34 @@ interface Written {
   accounts: Set<string>;
   /** The accounts of the postings that do not take the residual. */
   written: Set<string>;
+  /** How many postings it writes. */
+  count: number;
 }
+
+/** Where a cost spec's currency goes on its line ({@link PostingCurrencies}). */
+type Insert = NonNullable<NonNullable<PostingCurrencies["cost"]>["insert"]>;
 
 /** A transaction whose text leaves a cost currency no rule of its own settles. */
 interface Unsettled extends Written {
-  /** Those postings: index in the transaction, line and account. */
-  postings: Array<{ index: number; line: number; account: string }>;
+  /**
+   * Those postings: index in the transaction, line, account, and where the
+   * currency goes, but for a merge cost.
+   */
+  postings: Array<{
+    index: number;
+    line: number;
+    account: string;
+    insert?: Insert;
+  }>;
 }
+
+/** `line` with `currency` written into its cost spec at `insert`. */
+const withCurrency = (line: string, insert: Insert, currency: string) =>
+  line.slice(0, insert.at) +
+  insert.before +
+  currency +
+  insert.after +
+  line.slice(insert.at);
 
 /** `block` as {@link Written} reads it, or `undefined` when it cannot. */
 function written(
@@ -163,6 +187,7 @@ function written(
     written: new Set(
       postings.flatMap(({ read }) => (read.auto ? [] : [read.account])),
     ),
+    count: postings.length,
   };
 }
 
@@ -198,20 +223,14 @@ function scan(source: string): Scan {
     const currencies = textCostCurrencies(postings.map(({ read }) => read));
     for (const [index, currency] of currencies) {
       const { line, read } = postings[index]!;
+      const insert = read.cost?.insert;
       if (currency === MISSING) {
-        left.push({ index, line, account: read.account });
+        left.push({ index, line, account: read.account, insert });
         continue;
       }
-      const insert = read.cost?.insert;
       if (insert === undefined) continue;
       lines ??= source.split("\n");
-      const text = lines[line - 1]!;
-      lines[line - 1] =
-        text.slice(0, insert.at) +
-        insert.before +
-        currency +
-        insert.after +
-        text.slice(insert.at);
+      lines[line - 1] = withCurrency(lines[line - 1]!, insert, currency);
     }
     const transaction = left.length > 0 && written("", block, postings);
     if (transaction) unsettled.push({ ...transaction, postings: left });
@@ -327,6 +346,132 @@ function perUnit(cost: NonNullable<BookedPosting["cost"]>): string {
   return JSON.stringify(number ?? null);
 }
 
+/** Each transaction of `directives` that a loaded {@link Unsettled} writes. */
+function pairedTransactions(
+  directives: readonly DirectiveJson[],
+  byKey: ReturnType<typeof unsettledTransactions>,
+): {
+  paired: Map<DirectiveJson, Unsettled>;
+  candidates: Map<string, DirectiveJson[]>;
+} {
+  const candidates = new Map<string, DirectiveJson[]>();
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    const key = entryKey(directive.date, directive.narration ?? "");
+    if (!byKey.has(key)) continue;
+    const list = candidates.get(key) ?? [];
+    list.push(directive);
+    candidates.set(key, list);
+  }
+  const paired = new Map<DirectiveJson, Unsettled>();
+  for (const [key, transactions] of byKey) {
+    const stream = candidates.get(key) ?? [];
+    for (const transaction of transactions) {
+      if (!("postings" in transaction)) continue;
+      const matches = stream.filter((directive) =>
+        writes(transaction, directive),
+      );
+      if (matches.length !== 1) continue;
+      const rivals = transactions.filter((other) => writes(other, matches[0]!));
+      if (rivals.length === 1) paired.set(matches[0]!, transaction);
+    }
+  }
+  return { paired, candidates };
+}
+
+/** A transaction stock's last rule refuses, and the postings it fails on. */
+interface HoldingsRefused {
+  directive: DirectiveJson;
+  transaction: Unsettled;
+  failed: Unsettled["postings"];
+}
+
+/** A transaction stock's last rule settles, with each posting's currency. */
+interface HoldingsSettled {
+  directive: DirectiveJson;
+  transaction: Unsettled;
+  currencies: string[];
+}
+
+/**
+ * Stock's last rule for each cost currency a transaction's text leaves
+ * unsettled, over `directives`, the booked stream in stock's order: the
+ * account's lots before the transaction. A transaction with such a posting
+ * whose account holds lots in no cost currency or in more than one is
+ * `refused`, and adds nothing to the lots. One whose postings it all settles
+ * is `settled` with the currency of each, and adds its lots in those
+ * currencies, whichever the engine took.
+ */
+function walkHoldings(
+  directives: readonly DirectiveJson[],
+  paired: ReadonlyMap<DirectiveJson, Unsettled>,
+  unbooked: ReadonlySet<DirectiveJson>,
+): { refused: HoldingsRefused[]; settled: HoldingsSettled[] } {
+  const found = {
+    refused: [] as HoldingsRefused[],
+    settled: [] as HoldingsSettled[],
+  };
+  const held = lotsHeld();
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    const transaction = paired.get(directive);
+    if (transaction === undefined) {
+      if (!unbooked.has(directive)) held.book(directive);
+      continue;
+    }
+    const currencies = transaction.postings.map(({ account }) => [
+      ...held.costCurrencies(account),
+    ]);
+    const failed = transaction.postings.filter(
+      (_, at) => currencies[at]!.length !== 1,
+    );
+    if (failed.length > 0) {
+      found.refused.push({ directive, transaction, failed });
+      continue;
+    }
+    const settled = currencies.map(([currency]) => currency!);
+    found.settled.push({ directive, transaction, currencies: settled });
+    if (unbooked.has(directive)) continue;
+    // In the currency stock gives it, so a later transaction's last rule
+    // reads the lots stock holds.
+    const booked = bookedAsWritten(directive, transaction);
+    if (booked === undefined) {
+      held.book(directive);
+      continue;
+    }
+    const currencyOf = new Map(
+      transaction.postings.map(({ index }, at) => [index, settled[at]!]),
+    );
+    held.book({
+      ...directive,
+      postings: booked.map((posting, index) => {
+        const currency = currencyOf.get(index);
+        return currency === undefined || posting.cost == null
+          ? posting
+          : { ...posting, cost: { ...posting.cost, currency } };
+      }),
+    });
+  }
+  return found;
+}
+
+/**
+ * `directive`'s postings when they are `transaction`'s, one for each it
+ * writes and in its order; `undefined` when the engine split one across lots.
+ */
+function bookedAsWritten(
+  directive: Extract<DirectiveJson, { type: "transaction" }>,
+  transaction: Unsettled,
+): BookedPosting[] | undefined {
+  const { postings } = directive;
+  if (postings.length !== transaction.count) return undefined;
+  return transaction.postings.every(
+    ({ index, account }) => postings[index]?.account === account,
+  )
+    ? postings
+    : undefined;
+}
+
 /**
  * The transactions Beancount refuses `Failed to categorize posting N`, each
  * error on the posting's own line as stock places it: a cost spec with no
@@ -361,75 +506,125 @@ export function costCurrencyRefusals(
   };
   const byKey = cachedUnsettled(files, entryPoint);
   if (byKey.size === 0) return found;
-
-  const candidates = new Map<string, DirectiveJson[]>();
-  for (const directive of directives) {
-    if (directive.type !== "transaction") continue;
-    const key = entryKey(directive.date, directive.narration ?? "");
-    if (!byKey.has(key)) continue;
-    const list = candidates.get(key) ?? [];
-    list.push(directive);
-    candidates.set(key, list);
-  }
-  const paired = new Map<DirectiveJson, Unsettled>();
-  for (const [key, transactions] of byKey) {
-    const stream = candidates.get(key) ?? [];
-    for (const transaction of transactions) {
-      if (!("postings" in transaction)) continue;
-      const matches = stream.filter((directive) =>
-        writes(transaction, directive),
-      );
-      if (matches.length !== 1) continue;
-      const rivals = transactions.filter((other) => writes(other, matches[0]!));
-      if (rivals.length === 1) paired.set(matches[0]!, transaction);
-    }
-  }
+  const { paired, candidates } = pairedTransactions(directives, byKey);
   if (paired.size === 0) return found;
 
-  const held = lotsHeld();
-  for (const directive of directives) {
+  for (const { directive, transaction, failed } of walkHoldings(
+    directives,
+    paired,
+    unbooked,
+  ).refused) {
     if (directive.type !== "transaction") continue;
-    const transaction = paired.get(directive);
-    const failed = (transaction?.postings ?? []).filter(
-      ({ account }) => held.costCurrencies(account).size !== 1,
-    );
-    if (transaction !== undefined && failed.length > 0) {
-      found.refused.push(directive);
-      for (const posting of failed) {
-        found.errors.push({
-          message: `Failed to categorize posting ${posting.index + 1}`,
-          code: "BOOK",
-          phase: "validate",
-          hint: null,
-          file: transaction.file,
-          line: posting.line,
-          column: 1,
-          end_line: null,
-          end_column: null,
-          severity: "error",
-        });
-      }
-      const named = candidates.get(
-        entryKey(directive.date, directive.narration ?? ""),
-      );
-      for (const error of errors) {
-        if (error.severity !== "error" || error.phase === "parse") continue;
-        const entry = error.file ? null : BOOK_ENTRY.exec(error.message.trim());
-        const onIt =
-          (error.file === transaction.file &&
-            error.line === transaction.line) ||
-          (error.code === "BOOK" &&
-            entry !== null &&
-            named?.length === 1 &&
-            entryKey(entry[1]!, unescape(entry[2]!)) ===
-              entryKey(directive.date, directive.narration ?? ""));
-        if (onIt) found.replaced.add(error);
-      }
-      continue;
+    found.refused.push(directive);
+    for (const posting of failed) {
+      found.errors.push({
+        message: `Failed to categorize posting ${posting.index + 1}`,
+        code: "BOOK",
+        phase: "validate",
+        hint: null,
+        file: transaction.file,
+        line: posting.line,
+        column: 1,
+        end_line: null,
+        end_column: null,
+        severity: "error",
+      });
     }
-    if (!unbooked.has(directive)) held.book(directive);
+    const named = candidates.get(
+      entryKey(directive.date, directive.narration ?? ""),
+    );
+    for (const error of errors) {
+      if (error.severity !== "error" || error.phase === "parse") continue;
+      const entry = error.file ? null : BOOK_ENTRY.exec(error.message.trim());
+      const onIt =
+        (error.file === transaction.file && error.line === transaction.line) ||
+        (error.code === "BOOK" &&
+          entry !== null &&
+          named?.length === 1 &&
+          entryKey(entry[1]!, unescape(entry[2]!)) ===
+            entryKey(directive.date, directive.narration ?? ""));
+      if (onIt) found.replaced.add(error);
+    }
   }
   return found;
+}
+
+/**
+ * `files` with the cost currency of each transaction that stock's last rule
+ * settles written into its cost specs, when the engine booked one of them in
+ * another currency; `undefined` when it booked them all as stock does.
+ *
+ * Stock gives a cost spec its account's one cost currency when neither its
+ * price nor the transaction's one other currency settles it: of two buys
+ * `{20}` and `{22}` against `-42 USD` into an account holding a `{10 EUR}`
+ * lot, both are EUR lots and the transaction does not balance. The engine
+ * takes the other leg's currency for a buy and books two USD lots, and fails
+ * a buy whose only other posting is an auto one (w31/202). A sale matches
+ * only lots in that currency either way. Every such posting of the
+ * transaction is written, so none is left for the rule of one unknown
+ * posting, and no line moves.
+ *
+ * `booked` is the engine's booking of `files`: the transactions it failed and
+ * the AVERAGE sales the ledger refuses add no lots.
+ */
+export function withHeldCostCurrencies(
+  booked: {
+    directives: readonly DirectiveJson[];
+    errors: readonly BeancountError[];
+  },
+  files: FileMap,
+  entryPoint: string,
+): FileMap | undefined {
+  const byKey = cachedUnsettled(files, entryPoint);
+  if (byKey.size === 0) return undefined;
+  const directives = restoreEntrySortOrder(
+    [...booked.directives],
+    files,
+    entryPoint,
+  );
+  const { paired } = pairedTransactions(directives, byKey);
+  if (paired.size === 0) return undefined;
+  const unbooked = new Set([
+    ...unbookedTransactions(booked.errors, directives),
+    ...(mayBookAverage(files)
+      ? averageBookingErrors(directives, files, entryPoint).refused
+      : []),
+  ]);
+  const lines = new Map<string, string[]>();
+  for (const { directive, transaction, currencies } of walkHoldings(
+    directives,
+    paired,
+    unbooked,
+  ).settled) {
+    if (directive.type !== "transaction") continue;
+    // Taken in another currency, or in none where the engine failed it. A
+    // posting split across lots is written in, as it cannot be told.
+    const postings = bookedAsWritten(directive, transaction);
+    const other =
+      postings === undefined ||
+      transaction.postings.some(({ index }, at) => {
+        const cost = postings[index]!.cost;
+        return cost != null && cost.currency !== currencies[at];
+      });
+    // A merge cost (`{*}`) has nowhere to write it.
+    if (!other || transaction.postings.every(({ insert }) => !insert)) {
+      continue;
+    }
+    let text = lines.get(transaction.file);
+    if (text === undefined) {
+      text = files[transaction.file]!.split("\n");
+      lines.set(transaction.file, text);
+    }
+    transaction.postings.forEach(({ line, insert }, at) => {
+      if (insert !== undefined) {
+        text[line - 1] = withCurrency(text[line - 1]!, insert, currencies[at]!);
+      }
+    });
+  }
+  if (lines.size === 0) return undefined;
+  const result: FileMap = { ...files };
+  for (const [file, text] of lines) result[file] = text.join("\n");
+  return result;
 }
 
 /**

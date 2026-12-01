@@ -8,6 +8,7 @@ import { indexBlocks, transactionPostings } from "./block-index";
 import {
   bookErrorEntryKey,
   locateBookErrors,
+  reducedAccount,
   transactionEntryKey,
   unbookedTransactions,
 } from "./book-errors";
@@ -43,13 +44,6 @@ import {
  * source booked again books the other groups as stock does.
  */
 
-/** The engine's errors for a reduction it cannot book, and the account each names. */
-const REDUCTIONS = [
-  /^No matching lot for \S+ in (\S+) \(/u,
-  /^Ambiguous lot match for \S+: \d+ lots match in (\S+) \(/u,
-  /^Not enough units in (\S+): requested /u,
-];
-
 /** An indented comment: the transaction goes on past it. */
 const COMMENTED_OUT = "  ;";
 
@@ -71,16 +65,6 @@ interface Refusal {
 }
 
 type Posting = { line: number; read: PostingCurrencies };
-
-/** The account an engine `BOOK` error for a reduction names. */
-function reducedAccount(error: BeancountError): string | undefined {
-  if (error.code !== "BOOK") return undefined;
-  for (const pattern of REDUCTIONS) {
-    const account = pattern.exec(error.message.trim())?.[1];
-    if (account !== undefined) return account;
-  }
-  return undefined;
-}
 
 const placed = (
   error: BeancountError,
@@ -118,6 +102,7 @@ function refusals(
     accounts: ReadonlySet<string>;
     errors: BeancountError[];
     refused: DirectiveJson[];
+    superseded: ReadonlySet<BeancountError>;
   },
 ): Map<DirectiveJson, Refusal | undefined> {
   const found = new Map<DirectiveJson, Refusal | undefined>();
@@ -174,6 +159,8 @@ function refusals(
       if (!account || !list || list.length !== named.get(key!)) return;
       const nth = seen.get(key!) ?? 0;
       seen.set(key!, nth + 1);
+      // Stock lists the AVERAGE refusal of the same sale alone (w31/202).
+      if (average.superseded.has(error)) return;
       add(
         list[nth]!,
         located[index]!,
@@ -266,8 +253,8 @@ export function failedCurrencyGroups(
     (ordered ??= restoreEntrySortOrder([...directives], files, entryPoint));
   const average =
     accounts.size > 0
-      ? averageBookingErrors(inOrder(), files, entryPoint)
-      : { errors: [], refused: [] };
+      ? averageBookingErrors(inOrder(), files, entryPoint, errors)
+      : { errors: [], refused: [], superseded: new Set<BeancountError>() };
 
   const index = indexBlocks(files);
   const read = new Map<

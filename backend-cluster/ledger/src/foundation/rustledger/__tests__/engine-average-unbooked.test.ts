@@ -1,4 +1,8 @@
-import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
+import type {
+  BeancountError,
+  DirectiveJson,
+  LedgerOptions,
+} from "@rustledger/wasm";
 
 /**
  * w31/183: a sale from an AVERAGE position was reported "AVERAGE method is not
@@ -65,6 +69,24 @@ const transaction = (
   postings,
 });
 
+/** Whether `text` sells more of the AVERAGE position than it holds. */
+const tooLarge = (text: string) => text.includes("-3 QAVTI");
+
+/** The engine's own refusal of a sale larger than the position (w31/202). */
+const NOT_ENOUGH: BeancountError = {
+  message:
+    'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "average sell")',
+  code: "BOOK",
+  phase: "validate",
+  hint: null,
+  file: null,
+  line: null,
+  column: null,
+  end_line: null,
+  end_column: null,
+  severity: "error",
+};
+
 /** What the engine books for `text`: every entry it still holds, sales included. */
 function booked(text: string): DirectiveJson[] {
   return [
@@ -84,8 +106,8 @@ function booked(text: string): DirectiveJson[] {
     ...(text.includes("average sell")
       ? [
           transaction("2026-08-31", "average sell", [
-            lot("Assets:Broker", "-1", "QAVTI"),
-            cash("120"),
+            lot("Assets:Broker", tooLarge(text) ? "-3" : "-1", "QAVTI"),
+            cash(tooLarge(text) ? "360" : "120"),
           ]),
         ]
       : []),
@@ -110,8 +132,8 @@ jest.mock("@/foundation/rustledger/loader", () => ({
           return booked(text);
         };
         return {
-          isValid: () => true,
-          getErrors: () => [],
+          isValid: () => !tooLarge(text),
+          getErrors: () => (tooLarge(text) ? [NOT_ENOUGH] : []),
           getOptions: () =>
             ({ title: null, operating_currencies: ["USD"] }) as LedgerOptions,
           getDirectives: directives,
@@ -175,6 +197,27 @@ describe("a sale from an AVERAGE position", () => {
           directive.type === "transaction" &&
           directive.narration === "average sell",
       ),
+    );
+  });
+
+  it("lists stock's one error when it is also larger than the position", async () => {
+    // w31/202: stock stops at AVERAGE; the engine's refusal goes.
+    const large = SOURCE.replace(
+      "  Assets:Broker  -1 QAVTI {}\n  Assets:Cash  120 USD",
+      "  Assets:Broker  -3 QAVTI {}\n  Assets:Cash  360 USD",
+    );
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": large },
+      "main.bean",
+    );
+    expect(
+      snapshot.errors.map((error) => [error.code, error.line, error.message]),
+    ).toEqual([["BOOK", 10, "AVERAGE method is not supported"]]);
+    expect(isUnbookedDirective(sale(snapshot.directives, "average sell"))).toBe(
+      true,
+    );
+    expect(isUnbookedDirective(sale(snapshot.directives, "fifo sell"))).toBe(
+      false,
     );
   });
 

@@ -43,6 +43,23 @@ export function bookErrorEntryKey(error: BeancountError): string | undefined {
   return match ? entryKey(match[1], unescape(match[2])) : undefined;
 }
 
+/** The engine's errors for a reduction it cannot book, and the account each names. */
+const REDUCTIONS = [
+  /^No matching lot for \S+ in (\S+) \(/u,
+  /^Ambiguous lot match for \S+: \d+ lots match in (\S+) \(/u,
+  /^Not enough units in (\S+): requested /u,
+];
+
+/** The account an engine `BOOK` error for a reduction names. */
+export function reducedAccount(error: BeancountError): string | undefined {
+  if (error.code !== "BOOK") return undefined;
+  for (const pattern of REDUCTIONS) {
+    const account = pattern.exec(error.message.trim())?.[1];
+    if (account !== undefined) return account;
+  }
+  return undefined;
+}
+
 /** A transaction's date and narration, the key a `BOOK` error names it by. */
 export function transactionEntryKey(
   directive: Extract<DirectiveJson, { type: "transaction" }>,

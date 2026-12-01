@@ -282,6 +282,49 @@ describe("failedCurrencyGroups", () => {
     ]);
   });
 
+  it("keeps the AVERAGE refusal alone where the engine also refuses the sale", () => {
+    // w31/202: stock stops at AVERAGE; the engine's `Not enough units` for
+    // the same sale is not listed beside it.
+    const text = [
+      '2026-01-01 open Assets:Broker "AVERAGE"',
+      "",
+      '2026-01-02 * "buy"',
+      "  Assets:Broker  5 QAX {10 USD}",
+      "  Assets:Usd  -50 USD",
+      "",
+      '2026-01-03 * "sale"',
+      "  Assets:Broker  -8 QAX {} @ 12 USD",
+      "  Assets:Usd  96 USD",
+      "  Income:Gains",
+      "  Expenses:Fees  3 EUR",
+      "  Assets:Eur  -3 EUR",
+      "",
+    ].join("\n");
+    const sale = transaction("2026-01-03", "sale", [
+      { ...lot("-8", "USD", "10"), cost: { currency: "USD" } },
+      leg("Assets:Usd", "96", "USD"),
+      { account: "Income:Gains" },
+      leg("Expenses:Fees", "3", "EUR"),
+      leg("Assets:Eur", "-3", "EUR"),
+    ]);
+    const tooLarge = bookError(
+      'Not enough units in Assets:Broker: requested 8, available 5; not enough to reduce (2026-01-03, "sale")',
+    );
+    const found = failedCurrencyGroups(
+      [open("Assets:Broker", "AVERAGE"), BUY, sale],
+      [tooLarge],
+      { "main.bean": text },
+      "main.bean",
+    );
+    expect(lines(found!.files["main.bean"]!).slice(7, 9)).toEqual([
+      "  ;",
+      "  ;",
+    ]);
+    expect(found!.errors.map(({ line, message }) => [line, message])).toEqual([
+      [7, "AVERAGE method is not supported"],
+    ]);
+  });
+
   it("books twins again together or not at all", () => {
     // Two sales sharing a date and narration, placed by order.
     const twin = (legs: string[]) => [

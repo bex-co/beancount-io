@@ -269,15 +269,9 @@ export async function verifyUnbookedChecks(): Promise<void> {
       ]),
       "Broker|Cash",
       {
-        // Stock reports the AVERAGE error alone; the engine's own refusal
-        // of the sale stands beside it.
-        errors: [
-          [
-            12,
-            'Not enough units in Assets:Broker: requested 20, available 10; not enough to reduce (2026-01-05, "sell")',
-          ],
-          [12, AVERAGE_ERROR],
-        ],
+        // Stock reports the AVERAGE error alone, and so does the ledger: the
+        // engine's own refusal of the sale is not listed beside it (w31/202).
+        errors: [[12, AVERAGE_ERROR]],
         padding: [],
         trial: {
           "Assets:Broker": { QAV: "15" },

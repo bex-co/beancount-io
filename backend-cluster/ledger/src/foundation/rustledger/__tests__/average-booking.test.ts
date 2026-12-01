@@ -1,4 +1,4 @@
-import type { DirectiveJson } from "@rustledger/wasm";
+import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { averageBookingErrors, mayBookAverage } from "../average-booking";
 
 /**
@@ -263,5 +263,82 @@ describe("averageBookingErrors", () => {
     expect(
       mayBookAverage({ "main.bean": '2024-01-01 open Assets:Broker "FIFO"' }),
     ).toBe(false);
+  });
+});
+
+// w31/202: stock stops at the AVERAGE refusal, so a sale also larger than
+// the position has that one error, not the engine's beside it.
+describe("averageBookingErrors' superseded engine errors", () => {
+  const engineError = (
+    message: string,
+    entry = '(2024-06-01, "Sell")',
+  ): BeancountError => ({
+    message: `${message} ${entry}`,
+    code: "BOOK",
+    phase: "validate",
+    hint: null,
+    file: null,
+    line: null,
+    column: null,
+    end_line: null,
+    end_column: null,
+    severity: "error",
+  });
+  const tooLarge = engineError(
+    "Not enough units in Assets:Broker: requested 25, available 20; not enough to reduce",
+  );
+  const big = trade("2024-06-01", "Sell", "-25", "150");
+  const superseded = (
+    directives: DirectiveJson[],
+    errors: BeancountError[],
+  ): BeancountError[] => [
+    ...averageBookingErrors(
+      directives,
+      { "main.bean": "" },
+      "main.bean",
+      errors,
+    ).superseded,
+  ];
+
+  it("names the engine's error for the refused sale's account", () => {
+    const directives = [open("Assets:Broker", "AVERAGE"), ...buys, big];
+    expect(superseded(directives, [tooLarge])).toEqual([tooLarge]);
+    // Read without the engine's errors, as the other callers do.
+    expect(
+      averageBookingErrors(directives, { "main.bean": "" }, "main.bean")
+        .superseded.size,
+    ).toBe(0);
+  });
+
+  it("keeps an engine error for another account, or for a sale it does not refuse", () => {
+    const other = engineError(
+      "Not enough units in Assets:Fifo: requested 5, available 2; not enough to reduce",
+    );
+    expect(
+      superseded(
+        [open("Assets:Broker", "AVERAGE"), ...buys, big],
+        [other, tooLarge],
+      ),
+    ).toEqual([tooLarge]);
+    expect(
+      superseded([open("Assets:Broker", "FIFO"), ...buys, big], [tooLarge]),
+    ).toEqual([]);
+  });
+
+  it("keeps it when a transaction not refused shares the date and narration", () => {
+    const twin = trade("2024-06-01", "Sell", "5", "150", "Assets:Other");
+    expect(
+      superseded(
+        [open("Assets:Broker", "AVERAGE"), ...buys, big, twin],
+        [tooLarge],
+      ),
+    ).toEqual([]);
+    // Two refused twins share it: each one's error goes.
+    expect(
+      superseded(
+        [open("Assets:Broker", "AVERAGE"), ...buys, big, { ...big }],
+        [tooLarge, { ...tooLarge }],
+      ),
+    ).toHaveLength(2);
   });
 });

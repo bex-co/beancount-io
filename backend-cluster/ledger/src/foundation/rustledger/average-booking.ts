@@ -1,5 +1,10 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { entryLocator } from "./block-index";
+import {
+  bookErrorEntryKey,
+  reducedAccount,
+  transactionEntryKey,
+} from "./book-errors";
 
 const AVERAGE = "AVERAGE";
 /** Text after the value makes the line a syntax error stock drops (w31/184). */
@@ -56,6 +61,15 @@ function saleLocator(files: FileMap, entryPoint: string) {
  * counts it. The sales come back with their errors, for the snapshot to mark
  * them not booked as it marks the engine's own failures (w31/183).
  *
+ * Stock stops at that error: it tries no other sale of the group, so a sale
+ * that is also larger than the position, or an `AVERAGE` sale a later posting
+ * of the account repeats, has that error alone. The engine refuses the same
+ * sale in its own words (`Not enough units in Assets:Avg: …`), and both were
+ * listed (w31/202). `superseded` holds those of `engineErrors` that name the
+ * sale's account on a refused transaction, for the caller to drop. A
+ * transaction that shares its date and narration with one not refused keeps
+ * them, as the error could be the other's.
+ *
  * `directives` is the booked stream in date order; `files[entryPoint]` holds
  * the ledger's options, `booking_method` among them.
  */
@@ -63,15 +77,24 @@ export function averageBookingErrors(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
-): { errors: BeancountError[]; refused: DirectiveJson[] } {
+  engineErrors: readonly BeancountError[] = [],
+): {
+  errors: BeancountError[];
+  refused: DirectiveJson[];
+  superseded: Set<BeancountError>;
+} {
   const average = averageAccounts(directives, files, entryPoint);
-  if (average.size === 0) return { errors: [], refused: [] };
+  if (average.size === 0) {
+    return { errors: [], refused: [], superseded: new Set() };
+  }
 
   // Units held at cost, per account and commodity, as booked so far.
   const held = new Map<string, number>();
   const locate = saleLocator(files, entryPoint);
   const errors: BeancountError[] = [];
   const refused: DirectiveJson[] = [];
+  // The accounts each refused sale names, by its date and narration.
+  const sold = new Map<string, { accounts: Set<string>; refused: number }>();
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     let sale: { account: string; units: Units } | null = null;
@@ -96,6 +119,11 @@ export function averageBookingErrors(
       continue;
     }
     refused.push(directive);
+    const key = transactionEntryKey(directive);
+    const named = sold.get(key) ?? { accounts: new Set(), refused: 0 };
+    named.accounts.add(sale.account);
+    named.refused += 1;
+    sold.set(key, named);
     const at = locate(directive.date, sale.account, sale.units);
     errors.push({
       message: at
@@ -112,7 +140,49 @@ export function averageBookingErrors(
       severity: "error",
     });
   }
-  return { errors, refused };
+  return {
+    errors,
+    refused,
+    superseded: supersededBySale(engineErrors, directives, sold),
+  };
+}
+
+/**
+ * The engine's errors for a reduction that name the account of a sale refused
+ * for AVERAGE, on that transaction ({@link averageBookingErrors}): those whose
+ * date and narration only refused transactions share.
+ */
+function supersededBySale(
+  engineErrors: readonly BeancountError[],
+  directives: readonly DirectiveJson[],
+  sold: ReadonlyMap<string, { accounts: Set<string>; refused: number }>,
+): Set<BeancountError> {
+  const superseded = new Set<BeancountError>();
+  const named = engineErrors.filter((error) => {
+    const key = bookErrorEntryKey(error);
+    return key !== undefined && sold.has(key);
+  });
+  if (named.length === 0) return superseded;
+  const sharing = new Map<string, number>();
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    const key = transactionEntryKey(directive);
+    if (sold.has(key)) sharing.set(key, (sharing.get(key) ?? 0) + 1);
+  }
+  for (const error of named) {
+    const key = bookErrorEntryKey(error)!;
+    const sale = sold.get(key)!;
+    const account = reducedAccount(error);
+    // Every transaction the error could name is a refused sale.
+    if (
+      account !== undefined &&
+      sale.accounts.has(account) &&
+      sharing.get(key) === sale.refused
+    ) {
+      superseded.add(error);
+    }
+  }
+  return superseded;
 }
 
 /** The accounts opened with the AVERAGE method, or left to it by default. */

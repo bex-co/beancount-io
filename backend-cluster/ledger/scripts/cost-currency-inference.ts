@@ -13,7 +13,10 @@
  * Where neither the transaction nor the account's holdings tell the currency
  * (a USD and a EUR leg, lots in both), stock refuses the sale `Failed to
  * categorize posting 1` on the posting's line and leaves it out of every
- * balance, the pad after it included (`costCurrencyRefusals`).
+ * balance, the pad after it included (`costCurrencyRefusals`). Where the
+ * holdings tell it, two buys `{20}` and `{22}` against a USD leg into an
+ * account of EUR lots are EUR lots; the engine took USD, and the sale for EUR
+ * after them failed (`withHeldCostCurrencies`, w31/202).
  *
  * The answers below are stock `bean-check` and `bean-query`'s on the same
  * text. Stock words the larger sale `Not enough lots to reduce "-7 QACC {}":
@@ -87,6 +90,40 @@ const UNCATEGORIZED = [
   "",
 ].join("\n");
 
+/**
+ * Two buys that leave their cost currency to the account's lots, all EUR:
+ * stock books both as EUR lots and refuses the buy as unbalanced, so the
+ * later sale for EUR takes all three lots (w31/202). The engine took the USD
+ * leg's currency and refused the sale `Not enough units`.
+ */
+const HELD = [
+  '2026-08-20 open Assets:Broker "FIFO"',
+  "2026-08-20 open Assets:Cash USD",
+  "2026-08-20 open Assets:CashEur EUR",
+  "2026-08-20 open Income:Gains",
+  "2026-08-20 open Equity:Opening-Balances",
+  "",
+  '2026-08-20 * "fund"',
+  "  Assets:Cash  1000 USD",
+  "  Assets:CashEur  1000 EUR",
+  "  Equity:Opening-Balances",
+  "",
+  '2026-08-21 * "buy eur"',
+  "  Assets:Broker  1 QACC {10 EUR}",
+  "  Assets:CashEur  -10 EUR",
+  "",
+  '2026-08-22 * "buy"',
+  "  Assets:Broker  1 QACC {20}",
+  "  Assets:Broker  1 QACC {22}",
+  "  Assets:Cash  -42 USD",
+  "",
+  '2026-08-23 * "sell"',
+  "  Assets:Broker  -3 QACC {}",
+  "  Assets:CashEur  60 EUR",
+  "  Income:Gains",
+  "",
+].join("\n");
+
 export async function verifyCostCurrencyInference(): Promise<void> {
   // The raw engine still takes the EUR lot for a sale priced in USD. Once it
   // gives `{}` the price's currency, as Beancount does, drop
@@ -102,6 +139,21 @@ export async function verifyCostCurrencyInference(): Promise<void> {
     sale?.type === "transaction" ? sale.postings[0]?.cost?.currency : null,
     "EUR",
     "the raw engine gives a sale's {} its price's currency now; check it matches stock, then drop the rewrite (w31/198)",
+  );
+  // And takes the USD leg's currency for two buys the account's lots give
+  // EUR. Once it takes theirs, drop withHeldCostCurrencies.
+  const rawHeld = mod.Ledger.fromFiles({ "main.bean": HELD }, "main.bean");
+  const buy = (rawHeld.getDirectives() as DirectiveJson[]).find(
+    (directive) =>
+      directive.type === "transaction" && directive.narration === "buy",
+  );
+  rawHeld.free();
+  deepStrictEqual(
+    buy?.type === "transaction"
+      ? buy.postings.map((posting) => posting.cost?.currency)
+      : null,
+    ["USD", "USD", undefined],
+    "the raw engine gives a buy's cost the currency of the account's lots now; check it matches stock, then drop withHeldCostCurrencies (w31/202)",
   );
 
   const lot = (cost: string, held: string, value: string, currency: string) => [
@@ -172,7 +224,43 @@ export async function verifyCostCurrencyInference(): Promise<void> {
     },
     "a sale whose cost currency neither its legs nor the lots tell is refused on the posting and moves no balance or pad, as stock (w31/198)",
   );
+  // Stock lists one error for the buy, `Transaction does not balance:
+  // (-42 USD, 42 EUR)`; the engine one for each currency, in its words.
+  const soldOut = (cost: string) => [
+    "Assets:Broker",
+    "QACC",
+    cost,
+    {},
+    {},
+  ];
+  deepStrictEqual(
+    await surfaces("cost-currency-held", HELD),
+    {
+      errors: [
+        [16, "Transaction does not balance: residual 42 EUR"],
+        [16, "Transaction does not balance: residual -42 USD"],
+      ],
+      sales: {
+        sell: {
+          notBooked: false,
+          cost: ["10 EUR 2026-08-21", "20 EUR 2026-08-22", "22 EUR 2026-08-22"],
+        },
+      },
+      trial: {
+        "Assets:Cash": { USD: "958" },
+        "Assets:CashEur": { EUR: "1050" },
+        "Income:Gains": { EUR: "-8" },
+      },
+      lots: [soldOut("10"), soldOut("20"), soldOut("22")],
+      balances: [
+        ["Assets:Cash", units("958", "USD")],
+        ["Assets:CashEur", units("1050", "EUR")],
+        ["Income:Gains", units("-8", "EUR")],
+      ],
+    },
+    "two buys that leave their cost currency to the account's EUR lots are EUR lots, and the sale for EUR takes all three, as stock books them (w31/202)",
+  );
   console.log(
-    "✓ a sale without its lot's currency takes the lot of the currency stock gives it, and one stock cannot tell is refused (w31/198)",
+    "✓ a sale without its lot's currency takes the lot of the currency stock gives it, one stock cannot tell is refused (w31/198), and a buy takes the currency of the account's lots (w31/202)",
   );
 }

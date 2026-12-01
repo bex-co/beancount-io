@@ -57,7 +57,11 @@ import {
   mayRefuseBookedLots,
   refusedLotsMove,
 } from "./refused-lots";
-import { costCurrencyRefusals } from "./cost-currency";
+import {
+  costCurrencyRefusals,
+  mayLeaveCostCurrencyUnsettled,
+  withHeldCostCurrencies,
+} from "./cost-currency";
 import { scanToleranceMultiplier } from "./tolerance-options";
 import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
@@ -348,13 +352,39 @@ async function snapshotBooked(
   };
 }
 
+/** Bookings of a source given cost currencies, the first one's included. */
+const MAX_HELD_CURRENCY_ROUNDS = 4;
+
 /**
- * {@link snapshotBooked}, and when a transaction's sale fails in one currency
- * group, booked again with that group's postings commented out, so the
- * transaction keeps its other groups, as stock books it (w31/201). `files` is
- * the source booked, which every later booking of the parse reads, and
- * `refused` the errors those transactions keep, for the caller to report
- * without marking them not booked.
+ * {@link snapshotBooked}, booked again with the cost currency the account's
+ * lots give a cost spec that leaves it out written in, where the engine took
+ * another (w31/202), until it takes no other. `files` is the source booked.
+ */
+async function snapshotBookedInHeldCurrencies(
+  files: FileMap,
+  entryPoint: string,
+): Promise<{ files: FileMap; snapshot: ParsedLedgerSnapshot }> {
+  let source = files;
+  let snapshot = await snapshotBooked(source, entryPoint);
+  if (!mayLeaveCostCurrencyUnsettled(source, entryPoint)) {
+    return { files: source, snapshot };
+  }
+  for (let round = 1; round < MAX_HELD_CURRENCY_ROUNDS; round += 1) {
+    const written = withHeldCostCurrencies(snapshot, source, entryPoint);
+    if (written === undefined) break;
+    source = written;
+    snapshot = await snapshotBooked(source, entryPoint);
+  }
+  return { files: source, snapshot };
+}
+
+/**
+ * {@link snapshotBookedInHeldCurrencies}, and when a transaction's sale fails
+ * in one currency group, booked again with that group's postings commented
+ * out, so the transaction keeps its other groups, as stock books it
+ * (w31/201). `files` is the source booked, which every later booking of the
+ * parse reads, and `refused` the errors those transactions keep, for the
+ * caller to report without marking them not booked.
  */
 async function snapshotBookedByGroup(
   files: FileMap,
@@ -364,14 +394,17 @@ async function snapshotBookedByGroup(
   snapshot: ParsedLedgerSnapshot;
   refused: BeancountError[];
 }> {
-  const first = await snapshotBooked(files, entryPoint);
+  const held = await snapshotBookedInHeldCurrencies(files, entryPoint);
+  const first = held.snapshot;
   const groups = failedCurrencyGroups(
     first.directives,
     first.errors,
-    files,
+    held.files,
     entryPoint,
   );
-  if (groups === undefined) return { files, snapshot: first, refused: [] };
+  if (groups === undefined) {
+    return { files: held.files, snapshot: first, refused: [] };
+  }
   return {
     files: groups.files,
     snapshot: await snapshotBooked(groups.files, entryPoint),
@@ -912,9 +945,10 @@ async function parseLedgerFilesUncached(
   // plugins (w31/155), and each `closing` value Python reads as true is
   // `TRUE`, the one check_closing marker the engine honours (w31/191).
   // Same-day lots in two files are booked in stock's order (w31/178), a
-  // sale after a refused transaction without its lots (w31/200), and a
+  // sale after a refused transaction without its lots (w31/200), a cost
+  // currency left to the account's lots in their currency (w31/202), and a
   // transaction whose sale fails in one currency group with its other groups
-  // (w31/201): from here on the engine reads the source without that group.
+  // (w31/201): from here on the engine reads the source so written.
   const booked = await snapshotBookedByGroup(
     withStockClosingMarkers(
       runPluginBundlesAsMembers(
@@ -1090,10 +1124,19 @@ async function parseLedgerFilesUncached(
   // Beancount refuses a sale from an AVERAGE position; rustledger books it.
   // Refused, the sale is not booked, so no balance counts it (w31/183).
   // Found in the source booked: a sale refused in one currency group is
-  // gone from it, and must not be taken for a later one (w31/201).
-  const average = averageBookingErrors(directives, engineFiles, entryPoint);
+  // gone from it, and must not be taken for a later one (w31/201). Stock
+  // lists that error alone, not the engine's for the same sale (w31/202).
+  const average = averageBookingErrors(
+    directives,
+    engineFiles,
+    entryPoint,
+    errors,
+  );
   average.refused.forEach(markUnbookedDirective);
-  errors = [...errors, ...average.errors];
+  errors = [
+    ...errors.filter((error) => !average.superseded.has(error)),
+    ...average.errors,
+  ];
   // Beancount refuses a cost whose currency neither the transaction nor the
   // account's holdings give; the engine matches lots in every currency
   // (w31/198).
@@ -1459,9 +1502,9 @@ export async function queryLedgerFilesResultInProcess(
     queryEntryPoint,
   );
   let queryFiles = unbooked.files;
-  // A later sale the engine booked against a refused transaction's lots: the
-  // snapshot books it again without them, and BQL reads what it booked
-  // (w31/200).
+  // A later sale the engine booked against a refused transaction's lots, or
+  // a cost in another currency than the account's lots: the snapshot books
+  // it again, and BQL reads what it booked (w31/200, w31/202).
   if (materialized === undefined && unbooked.movesLots) {
     materialized = await streamOf();
     queryEntryPoint = MATERIALIZED_ENTRY_POINT;
@@ -1568,7 +1611,9 @@ export async function queryLedgerFilesResultInProcess(
  * probe parse is the one the query reuses when nothing else is dropped.
  * `movesLots` says whether a refused transaction the engine booked moved lots
  * that a later one books against (w31/200): blanked out, the later one may
- * book another lot or fail.
+ * book another lot or fail; or whether the engine booked a cost in another
+ * currency than the account's lots give it (w31/202). Either way the snapshot
+ * books it otherwise, and BQL reads what the snapshot booked.
  */
 async function withoutUnbookedSource(
   files: FileMap,
@@ -1642,14 +1687,18 @@ async function probeBookErrors(
       return {
         bookErrors: [...engine, ...found.errors],
         movesLots:
-          mayMoveRefusedLots(directives, files, entryPoint) &&
-          refusedLotsMove(
-            restoreEntrySortOrder(directives, files, entryPoint),
-            errors,
-            found.refused,
-            files,
-            entryPoint,
-          ),
+          (mayMoveRefusedLots(directives, files, entryPoint) &&
+            refusedLotsMove(
+              restoreEntrySortOrder(directives, files, entryPoint),
+              errors,
+              found.refused,
+              files,
+              entryPoint,
+            )) ||
+          // A cost the engine booked in another currency than the account's
+          // lots give it: the snapshot books it in theirs (w31/202).
+          withHeldCostCurrencies({ directives, errors }, files, entryPoint) !==
+            undefined,
       };
     },
   );
