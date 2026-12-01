@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import {
   averageAccounts,
@@ -14,6 +15,10 @@ import {
   mayLeaveCostCurrencyUnsettled,
 } from "./cost-currency";
 import { restoreEntrySortOrder } from "./entry-sort-order";
+import {
+  mayHoldUncostedBesideLots,
+  uncostedReductionRefusals,
+} from "./uncosted-reductions";
 
 /**
  * A later sale against the lots of a refused transaction (w31/200).
@@ -53,30 +58,39 @@ const MAX_ROUNDS = 4;
 
 /**
  * Whether the ledger may refuse a transaction the engine books: a file names
- * the AVERAGE method, or leaves a cost currency to the account's lots.
+ * the AVERAGE method, leaves a cost currency to the account's lots, or writes
+ * a currency both at cost and without one to an account.
  */
 export function mayRefuseBookedLots(
   files: FileMap,
   entryPoint: string,
 ): boolean {
   return (
-    mayBookAverage(files) || mayLeaveCostCurrencyUnsettled(files, entryPoint)
+    mayBookAverage(files) ||
+    mayLeaveCostCurrencyUnsettled(files, entryPoint) ||
+    mayHoldUncostedBesideLots(files, entryPoint)
   );
 }
 
 /**
  * Whether a refusal could move lots another transaction books against, read
  * cheaply off the booked stream: a file leaves a cost currency to the
- * account's lots (w31/198), or one transaction posts at cost both to an
- * AVERAGE account and to another account (w31/183). An AVERAGE sale alone
- * moves only lots the ledger refuses every sale from.
+ * account's lots (w31/198), an account holds a currency both at cost and
+ * without one (w31/203), or one transaction posts at cost both to an AVERAGE
+ * account and to another account (w31/183). An AVERAGE sale alone moves only
+ * lots the ledger refuses every sale from.
  */
 export function mayMoveRefusedLots(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
 ): boolean {
-  if (mayLeaveCostCurrencyUnsettled(files, entryPoint)) return true;
+  if (
+    mayLeaveCostCurrencyUnsettled(files, entryPoint) ||
+    mayHoldUncostedBesideLots(files, entryPoint)
+  ) {
+    return true;
+  }
   if (!mayBookAverage(files)) return false;
   const average = averageAccounts(directives, files, entryPoint);
   if (average.size === 0) return false;
@@ -92,9 +106,10 @@ export function mayMoveRefusedLots(
 
 /**
  * The transactions the ledger refuses although the engine may book them, with
- * the errors that say so: AVERAGE sales (w31/183) and costs of a currency
- * stock cannot categorize (w31/198). `directives` is the booked stream in
- * stock's order.
+ * the errors that say so: AVERAGE sales (w31/183), costs of a currency stock
+ * cannot categorize (w31/198), and postings at cost that stock reads as a
+ * reduction of a position held without a cost (w31/203). `directives` is the
+ * booked stream in stock's order.
  */
 export function ledgerRefusals(
   directives: readonly DirectiveJson[],
@@ -117,9 +132,22 @@ export function ledgerRefusals(
         ]),
       )
     : { errors: [], refused: [] };
+  const reduced = mayHoldUncostedBesideLots(files, entryPoint)
+    ? uncostedReductionRefusals(
+        directives,
+        errors,
+        files,
+        entryPoint,
+        new Set([
+          ...unbookedTransactions(errors, directives),
+          ...average.refused,
+          ...uncategorized.refused,
+        ]),
+      )
+    : { errors: [], refused: [] };
   return {
-    refused: [...average.refused, ...uncategorized.refused],
-    errors: [...average.errors, ...uncategorized.errors],
+    refused: [...average.refused, ...uncategorized.refused, ...reduced.refused],
+    errors: [...average.errors, ...uncategorized.errors, ...reduced.errors],
   };
 }
 
@@ -162,6 +190,46 @@ export function refusedLotsMove(
     }
   }
   return false;
+}
+
+/**
+ * `directives` with the prices of `rerun`, the booking without the refused
+ * transactions: `implicit_prices` drew none from a refused transaction, and
+ * one from a transaction only that booking books, as stock (w31/203). Each
+ * price `directives` holds stays where it is; one it lacks goes after the
+ * last entry of its day.
+ */
+function withPricesOf(
+  directives: readonly DirectiveJson[],
+  rerun: readonly DirectiveJson[],
+): DirectiveJson[] {
+  const prices = new Map<string, DirectiveJson[]>();
+  for (const directive of rerun) {
+    const key = priceKey(directive);
+    if (key !== undefined)
+      prices.set(key, [...(prices.get(key) ?? []), directive]);
+  }
+  const kept = directives.filter((directive) => {
+    const key = priceKey(directive);
+    if (key === undefined) return true;
+    return prices.get(key)?.shift() !== undefined;
+  });
+  for (const price of [...prices.values()].flat()) {
+    const after = kept.findIndex((directive) => directive.date > price.date);
+    kept.splice(after < 0 ? kept.length : after, 0, price);
+  }
+  return kept;
+}
+
+/** A price directive's date, currency and amount; `undefined` for any other. */
+function priceKey(directive: DirectiveJson): string | undefined {
+  if (directive.type !== "price") return undefined;
+  return [
+    directive.date,
+    directive.currency,
+    new BigNumber(directive.amount.number).toFixed(),
+    directive.amount.currency,
+  ].join("\u0000");
 }
 
 /** Whether two parses of one transaction agree on everything but booking. */
@@ -275,6 +343,7 @@ export async function bookedWithoutRefusedLots<T extends Booked>(
 ): Promise<T | undefined> {
   if (!mayMoveRefusedLots(raw.directives, files, entryPoint)) return undefined;
   let current = raw;
+  let rerun: Booked | undefined;
   let blanked: ReadonlySet<number> = new Set();
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const ordered = restoreEntrySortOrder(
@@ -308,16 +377,23 @@ export async function bookedWithoutRefusedLots<T extends Booked>(
       entryPoint,
     );
     if (without === undefined) break;
+    const booked = await book(without);
     const merged = rebookWithoutRefused(
       raw,
-      await book(without),
+      booked,
       new Set([...refused].map((index) => raw.directives[index]!)),
       files,
       without,
     );
     if (merged === undefined) break;
     current = merged;
+    rerun = booked;
     blanked = refused;
   }
-  return current === raw ? undefined : current;
+  if (current === raw || rerun === undefined) return undefined;
+  // Last: each round reads the refusals by their place in `raw`.
+  return {
+    ...current,
+    directives: withPricesOf(current.directives, rerun.directives),
+  };
 }

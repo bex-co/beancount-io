@@ -231,7 +231,7 @@ describe("failedCurrencyGroups", () => {
     const other = bookError(
       'interpolation failed: cannot infer currency for posting to account Income:Gains (2026-01-03, "sale")',
     );
-    expect(mayFailOneGroup([other], files)).toBe(false);
+    expect(mayFailOneGroup([other], files, "main.bean")).toBe(false);
     expect(
       failedCurrencyGroups(directives, [other], files, "main.bean"),
     ).toBeUndefined();
@@ -262,7 +262,7 @@ describe("failedCurrencyGroups", () => {
       leg("Assets:Eur", "-3", "EUR"),
     ]);
     const files = { "main.bean": text };
-    expect(mayFailOneGroup([], files)).toBe(true);
+    expect(mayFailOneGroup([], files, "main.bean")).toBe(true);
     const found = failedCurrencyGroups(
       [open("Assets:Broker", "AVERAGE"), BUY, sale],
       [],
@@ -359,5 +359,68 @@ describe("failedCurrencyGroups", () => {
     expect(
       failedCurrencyGroups(directives, errors, both([]), "main.bean"),
     ).toBeUndefined();
+  });
+});
+
+// w31/203: stock refuses a cover at cost of a short sale written without its
+// cost (`No position matches`); the engine books it. Its EUR fee is another
+// group, which stock keeps.
+describe("a cover refused for reducing a position held without a cost", () => {
+  it("comments out the cover's group and keeps the fee", () => {
+    const text = [
+      "2026-11-01 open Assets:Broker",
+      "",
+      '2026-11-03 * "short"',
+      "  Assets:Broker  -3 QAV @ 25 USD",
+      "  Assets:Usd  75 USD",
+      "",
+      '2026-11-04 * "cover with fee"',
+      "  Assets:Broker  3 QAV {20 USD}",
+      "  Assets:Usd  -60 USD",
+      "  Assets:Eur  -3 EUR",
+      "  Expenses:Fees  3 EUR",
+      "",
+    ].join("\n");
+    const files = { "main.bean": text };
+    const short = transaction("2026-11-03", "short", [
+      {
+        account: "Assets:Broker",
+        units: { number: "-3", currency: "QAV" },
+        price: { number: "25", currency: "USD" },
+      },
+      leg("Assets:Usd", "75", "USD"),
+    ]);
+    const cover = transaction("2026-11-04", "cover with fee", [
+      {
+        account: "Assets:Broker",
+        units: { number: "3", currency: "QAV" },
+        cost: {
+          number: { kind: "per_unit", value: "20" },
+          currency: "USD",
+          date: "2026-11-04",
+        },
+      },
+      leg("Assets:Usd", "-60", "USD"),
+      leg("Assets:Eur", "-3", "EUR"),
+      leg("Expenses:Fees", "3", "EUR"),
+    ]);
+    expect(mayFailOneGroup([], files, "main.bean")).toBe(true);
+    const found = failedCurrencyGroups(
+      [open("Assets:Broker"), short, cover],
+      [],
+      files,
+      "main.bean",
+    );
+    expect(found!.errors.map((error) => [error.line, error.message])).toEqual([
+      [7, 'No position matches "3 QAV {20 USD}" against balance (-3 QAV)'],
+    ]);
+    expect(found!.files["main.bean"]!.split("\n").slice(6)).toEqual([
+      '2026-11-04 * "cover with fee"',
+      "  ;",
+      "  ;",
+      "  Assets:Eur  -3 EUR",
+      "  Expenses:Fees  3 EUR",
+      "",
+    ]);
   });
 });

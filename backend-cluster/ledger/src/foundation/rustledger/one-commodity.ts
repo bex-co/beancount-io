@@ -2,6 +2,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
 import { patternRefusal } from "./pattern-complexity";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
 
@@ -79,7 +80,8 @@ function mixedAccounts(
   for (const entry of entries) {
     if (entry.type === "balance")
       add("units", entry.account, entry.amount.currency);
-    if (entry.type !== "transaction") continue;
+    // Stock refuses it while booking, before any plugin sees it (w31/203).
+    if (entry.type !== "transaction" || isUnbookedDirective(entry)) continue;
     for (const posting of entry.postings) {
       add("units", posting.account, posting.units?.currency);
       add("cost", posting.account, posting.cost?.currency);

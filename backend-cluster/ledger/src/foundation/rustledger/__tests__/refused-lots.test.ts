@@ -313,6 +313,51 @@ describe("bookedWithoutRefusedLots", () => {
     expect(sell.postings).toEqual(SELL.postings);
   });
 
+  it("takes the second run's prices once the refusals settle (w31/203)", async () => {
+    const price = (date: string, number: string): DirectiveJson => ({
+      type: "price",
+      date,
+      currency: "QAF",
+      amount: { number, currency: "USD" },
+    });
+    const given: string[] = [];
+    // The first run drew a price from the refused swap's lot, which shifts
+    // every later entry; the second draws one from the sale instead.
+    const merged = await bookedWithoutRefusedLots(
+      {
+        directives: [...OPENS, BUY, SWAP, price("2026-01-03", "20"), SELL_RAW],
+        errors: [],
+        paddingTransactions: [],
+      },
+      FILES,
+      "main.bean",
+      async (files) => {
+        given.push(files["main.bean"]!);
+        return {
+          directives: [...OPENS, BUY, SELL, price("2026-01-04", "30")],
+          errors: [],
+          paddingTransactions: [],
+        };
+      },
+    );
+    // The refusals are read by their place: one more booking would mean the
+    // prices moved them.
+    expect(given).toHaveLength(1);
+    expect(merged!.directives.map((directive) => directive.type)).toEqual([
+      "open",
+      "open",
+      "open",
+      "transaction",
+      "transaction",
+      "transaction",
+      "price",
+    ]);
+    expect(merged!.directives.at(-1)).toEqual(price("2026-01-04", "30"));
+    expect((merged!.directives[5] as Transaction).postings).toEqual(
+      SELL.postings,
+    );
+  });
+
   it("books nothing again when no refused transaction moved a lot", async () => {
     let booked = 0;
     const later = {

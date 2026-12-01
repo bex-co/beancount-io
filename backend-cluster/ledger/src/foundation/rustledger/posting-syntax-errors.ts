@@ -468,7 +468,13 @@ function isoDate(text: string): string | null {
 function costSpec(
   tokens: readonly Token[],
   total: boolean,
-): { errors: PostingSyntaxError[]; cost?: CompoundAmount } | null {
+): {
+  errors: PostingSyntaxError[];
+  cost?: CompoundAmount;
+  /** The first date and label, which stock keeps. */
+  date?: string;
+  label?: string;
+} | null {
   if (tokens.length === 0) return { errors: [] };
   const components: Token[][] = [[]];
   for (const token of tokens) {
@@ -477,6 +483,8 @@ function costSpec(
   }
   const errors: PostingSyntaxError[] = [];
   let cost: CompoundAmount | undefined;
+  let date: string | undefined;
+  let label: string | undefined;
   const seen = { date: false, label: false, merge: false };
   for (const component of components) {
     const [only, ...rest] = component;
@@ -492,15 +500,16 @@ function costSpec(
       );
       seen.merge = true;
     } else if (rest.length === 0 && only.kind === "date") {
-      const date = isoDate(only.text);
-      if (date === null) return null;
+      const written = isoDate(only.text);
+      if (written === null) return null;
       if (seen.date) {
         errors.push({
           code: "DUPLICATE_COST_COMPONENT",
-          message: `Duplicate date: '${date}'.`,
+          message: `Duplicate date: '${written}'.`,
         });
       }
       seen.date = true;
+      date ??= written;
     } else if (rest.length === 0 && only.kind === "string") {
       if (seen.label) {
         errors.push({
@@ -509,6 +518,7 @@ function costSpec(
         });
       }
       seen.label = true;
+      label ??= only.value;
     } else {
       const amount = compoundAmount(component);
       if (amount === null) return null;
@@ -527,7 +537,7 @@ function costSpec(
       message: `Per-unit cost may not be specified using total cost syntax: '${cost.text}'; ignoring per-unit cost`,
     });
   }
-  return { errors, cost };
+  return { errors, cost, date, label };
 }
 
 /** An account as stock's lexer reads one: `{ACCOUNTTYPE}(:{ACCOUNTNAME})+`. */
@@ -551,10 +561,17 @@ interface ReadPosting {
   offset: number;
   units: { number?: Decimal; currency?: string };
   /**
-   * The tokens inside `{…}` (`total`: `{{…}}`), and where the inside starts
-   * and ends.
+   * The tokens inside `{…}` (`total`: `{{…}}`), where the inside starts and
+   * ends, and where the braces do (`from` the first, up to `to`).
    */
-  cost?: { total: boolean; tokens: Token[]; start: number; end: number };
+  cost?: {
+    total: boolean;
+    tokens: Token[];
+    start: number;
+    end: number;
+    from: number;
+    to: number;
+  };
   /** The `@` price (`total`: `@@`). */
   price?: { total: boolean; number?: Decimal; currency?: string };
 }
@@ -589,6 +606,8 @@ function readPosting(line: string): ReadPosting | null {
       tokens: tokens.slice(at + 1, end),
       start: tokens[at]!.end,
       end: tokens[end]!.start,
+      from: tokens[at]!.start,
+      to: tokens[end]!.end,
     };
     at = end + 1;
   }
@@ -794,8 +813,14 @@ export interface PostingDecimals {
       hashed: boolean;
       currency?: string;
     };
+    /** Its date and label, the first of each, which stock keeps. */
+    date?: string;
+    label?: string;
     /** Whether stock's parser reports it: `{*}`, a component twice, a `#` in `{{…}}`. */
     refused: boolean;
+    /** Where the braces start on the line, and end. */
+    from: number;
+    to: number;
   };
   /** Its `@` price (`total`: `@@`), as written. */
   price?: { total: boolean; number?: Decimal; currency?: string };
@@ -831,7 +856,11 @@ export function postingDecimals(line: string): PostingDecimals | undefined {
               currency: amount.currency,
             },
           }),
+      ...(found.date === undefined ? {} : { date: found.date }),
+      ...(found.label === undefined ? {} : { label: found.label }),
       refused: found.errors.length > 0,
+      from: posting.offset + posting.cost.from,
+      to: posting.offset + posting.cost.to,
     };
   }
   if (posting.price !== undefined) read.price = posting.price;

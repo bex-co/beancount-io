@@ -1,6 +1,7 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { reconcileOneCommodityErrors } from "../one-commodity";
 import { collectLedgerPluginDeclarations } from "../plugins/collect-plugins";
+import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
  * w21/736: rustledger's onecommodity honoured none of Beancount's opt-outs,
@@ -122,6 +123,19 @@ describe("reconcileOneCommodityErrors", () => {
       [5, "More than one currency in account 'Expenses:Travel': USD,EUR"],
       [5, "More than one currency in account 'Equity:Opening': USD,EUR"],
     ]);
+  });
+
+  it("skips a transaction the ledger refused, which stock's plugins never see (w31/203)", () => {
+    const [usdTrip, eurTrip] = trips;
+    const refused = { ...eurTrip! };
+    markUnbookedDirective(refused);
+    expect(
+      check(
+        [open("Expenses:Travel"), usdTrip!, refused],
+        [PLUGIN, ...travel].join("\n"),
+        [rustledgerError("Expenses:Travel")],
+      ),
+    ).toEqual([]);
   });
 
   it("skips an account opened onecommodity: FALSE", () => {

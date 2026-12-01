@@ -185,16 +185,25 @@ function supersededBySale(
   return superseded;
 }
 
+/**
+ * The ledger's `booking_method` option, or `undefined` when it sets none. The
+ * last one wins, as the engine says when an option is set twice; the first
+ * was read, so AVERAGE then FIFO raised a false error (w21/722).
+ */
+export function defaultBookingMethod(
+  files: FileMap,
+  entryPoint: string,
+): string | undefined {
+  return [...(files[entryPoint] ?? "").matchAll(OPTION)].at(-1)?.[1];
+}
+
 /** The accounts opened with the AVERAGE method, or left to it by default. */
 export function averageAccounts(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
 ): Set<string> {
-  // The last one wins, as the engine says when an option is set twice; the
-  // first was read, so AVERAGE then FIFO raised a false error (w21/722).
-  const byDefault =
-    [...(files[entryPoint] ?? "").matchAll(OPTION)].at(-1)?.[1] === AVERAGE;
+  const byDefault = defaultBookingMethod(files, entryPoint) === AVERAGE;
   const average = new Set<string>();
   for (const directive of directives) {
     if (directive.type !== "open") continue;

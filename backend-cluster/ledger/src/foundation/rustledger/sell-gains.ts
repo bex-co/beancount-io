@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { entryLocator } from "./block-index";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
 import {
   inferPostingTolerances,
   scanInferToleranceFromCost,
@@ -145,6 +146,8 @@ export function sellGainsErrors(
       directive.date,
       (line) => line.includes("{") && line.includes("@"),
     );
+    // Stock refuses it while booking, before any plugin sees it (w31/203).
+    if (isUnbookedDirective(directive)) continue;
     const price: Money = new Map();
     const proceeds: Money = new Map();
     let complete = true;

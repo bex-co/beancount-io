@@ -116,6 +116,7 @@ import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
 import { verifyUnbookedChecks } from "./unbooked-checks";
 import { verifyRefusedLots } from "./refused-lots";
 import { verifyCurrencyGroups } from "./currency-groups";
+import { verifyUncostedReductions } from "./uncosted-reductions";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9067,6 +9068,7 @@ poptag #qa-pushed
   await verifyCostCurrencyInference();
   await verifyRefusedLots();
   await verifyCurrencyGroups();
+  await verifyUncostedReductions();
   await verifyInterpolationRounding();
 
   console.log("\nAll rustledger engine checks passed.");

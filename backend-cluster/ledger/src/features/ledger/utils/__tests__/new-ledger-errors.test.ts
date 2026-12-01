@@ -219,6 +219,67 @@ describe("a lot-booking error already in the ledger", () => {
   });
 });
 
+// w31/203: stock's words for a posting at cost that reduces a position held
+// without a cost quote the account's balance or the lots it matched, which a
+// buy dated before it changes (`uncosted-reductions.ts`).
+describe("a refused reduction of a position held without a cost", () => {
+  const unmatched = (posting: string, balance: string) =>
+    at(
+      `No position matches "${posting}" against balance (${balance})`,
+      "main.bean",
+      13,
+    );
+  const short = (posting: string, lots: string) =>
+    at(`Not enough lots to reduce "${posting}": ${lots}`, "main.bean", 13);
+  const ambiguous = (posting: string, lots: string) =>
+    at(`Ambiguous matches for "${posting}": ${lots}`, "main.bean", 13);
+
+  it("is not new when only the balance or the lots changed", () => {
+    expect(
+      newLedgerErrors(
+        [unmatched("1 QAV {10 USD}", "-2 QAV, 6 QAV {30 USD, 2026-11-02}")],
+        [
+          unmatched(
+            "1 QAV {10 USD}",
+            "-2 QAV, 6 QAV {30 USD, 2026-11-02}, 1 QAV {40 USD, 2026-11-03}",
+          ),
+        ],
+      ),
+    ).toEqual([]);
+    expect(
+      newLedgerErrors(
+        [short("1 QAV {30 USD}", "6 QAV {30 USD, 2026-11-02}")],
+        [short("1 QAV {30 USD}", "7 QAV {30 USD, 2026-11-02}")],
+      ),
+    ).toEqual([]);
+    expect(
+      newLedgerErrors(
+        [ambiguous("1 QAV {}", "6 QAV {30 USD, 2026-11-02}")],
+        [
+          ambiguous(
+            "1 QAV {}",
+            "6 QAV {30 USD, 2026-11-02}, 1 QAV {40 USD, 2026-11-02}",
+          ),
+        ],
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts another posting, or a second refusal, as new", () => {
+    const other = unmatched("2 QAV {10 USD}", "-2 QAV");
+    expect(
+      newLedgerErrors([unmatched("1 QAV {10 USD}", "-2 QAV")], [other]),
+    ).toEqual([other]);
+    const second = unmatched("1 QAV {10 USD}", "-3 QAV");
+    expect(
+      newLedgerErrors(
+        [unmatched("1 QAV {10 USD}", "-2 QAV")],
+        [unmatched("1 QAV {10 USD}", "-2 QAV"), second],
+      ),
+    ).toEqual([second]);
+  });
+});
+
 // w31/194: the pad plugin's error quotes the padded account's inventory,
 // which any entry above the balance changes (`pad-at-cost.ts`).
 describe("a pad-at-cost error already in the ledger", () => {

@@ -62,6 +62,12 @@ import {
   mayLeaveCostCurrencyUnsettled,
   withHeldCostCurrencies,
 } from "./cost-currency";
+import {
+  mayHoldUncostedBesideLots,
+  uncostedReductionRefusals,
+  withMatchedLotCosts,
+} from "./uncosted-reductions";
+import { withoutRefusedImplicitPrices } from "./refused-implicit-prices";
 import { scanToleranceMultiplier } from "./tolerance-options";
 import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
@@ -358,7 +364,10 @@ const MAX_HELD_CURRENCY_ROUNDS = 4;
 /**
  * {@link snapshotBooked}, booked again with the cost currency the account's
  * lots give a cost spec that leaves it out written in, where the engine took
- * another (w31/202), until it takes no other. `files` is the source booked.
+ * another (w31/202), and with the cost of the lot stock books a posting into
+ * written in, where an account holds the commodity without a cost and the
+ * engine booked a new lot (w31/203), until it books them as stock does.
+ * `files` is the source booked.
  */
 async function snapshotBookedInHeldCurrencies(
   files: FileMap,
@@ -366,11 +375,18 @@ async function snapshotBookedInHeldCurrencies(
 ): Promise<{ files: FileMap; snapshot: ParsedLedgerSnapshot }> {
   let source = files;
   let snapshot = await snapshotBooked(source, entryPoint);
-  if (!mayLeaveCostCurrencyUnsettled(source, entryPoint)) {
+  const leavesCurrency = mayLeaveCostCurrencyUnsettled(source, entryPoint);
+  const holdsUncosted = mayHoldUncostedBesideLots(source, entryPoint);
+  if (!leavesCurrency && !holdsUncosted) {
     return { files: source, snapshot };
   }
   for (let round = 1; round < MAX_HELD_CURRENCY_ROUNDS; round += 1) {
-    const written = withHeldCostCurrencies(snapshot, source, entryPoint);
+    const held = leavesCurrency
+      ? withHeldCostCurrencies(snapshot, source, entryPoint)
+      : undefined;
+    const written = holdsUncosted
+      ? (withMatchedLotCosts(snapshot, held ?? source, entryPoint) ?? held)
+      : held;
     if (written === undefined) break;
     source = written;
     snapshot = await snapshotBooked(source, entryPoint);
@@ -1152,6 +1168,33 @@ async function parseLedgerFilesUncached(
     ...errors.filter((error) => !uncategorized.replaced.has(error)),
     ...uncategorized.errors,
   ];
+  // Beancount reads a posting at cost into an account that holds the
+  // commodity without a cost, of the other sign, as a reduction, and refuses
+  // it when no lot matches; the engine books a new lot (w31/203).
+  const reduced = uncostedReductionRefusals(
+    directives,
+    errors,
+    engineFiles,
+    entryPoint,
+    new Set([
+      ...unbookedTransactions(errors, directives),
+      ...average.refused,
+      ...uncategorized.refused,
+    ]),
+  );
+  reduced.refused.forEach(markUnbookedDirective);
+  errors = [
+    ...errors.filter((error) => !reduced.replaced.has(error)),
+    ...reduced.errors,
+  ];
+  // Stock refuses those three before `implicit_prices` runs; the engine drew
+  // a price from each (w31/203).
+  directives = withoutRefusedImplicitPrices(
+    directives,
+    new Set([...average.refused, ...uncategorized.refused, ...reduced.refused]),
+    engineFiles,
+    entryPoint,
+  );
   errors = [...errors, ...zeroUnitsAtCost];
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
   // the engine weighs the total at face value (w31/174).
@@ -1228,11 +1271,16 @@ async function parseLedgerFilesUncached(
       ...unbookedTransactions(errors, directives),
       ...average.refused,
       ...uncategorized.refused,
+      ...reduced.refused,
     ]);
     const rechecked = countsRefused(
       directives,
       refused,
-      new Set([...average.refused, ...uncategorized.refused]),
+      new Set([
+        ...average.refused,
+        ...uncategorized.refused,
+        ...reduced.refused,
+      ]),
     )
       ? await checkedWithoutRefused(
           directives,
@@ -1671,7 +1719,7 @@ async function probeBookErrors(
       const errors = ledger.getErrors();
       const engine = errors.filter((error) => error.code === "BOOK");
       const refuses = mayRefuseBookedLots(files, entryPoint);
-      const regroups = byGroup && mayFailOneGroup(errors, files);
+      const regroups = byGroup && mayFailOneGroup(errors, files, entryPoint);
       if (!refuses && !regroups) {
         return { bookErrors: engine, movesLots: false };
       }
@@ -1683,13 +1731,15 @@ async function probeBookErrors(
         return { bookErrors: [], movesLots: false, groups: groups.files };
       }
       if (!refuses) return { bookErrors: engine, movesLots: false };
-      const found = ledgerRefusals(directives, errors, files, entryPoint);
+      // The refusals read the accounts' lots in stock's order.
+      const ordered = restoreEntrySortOrder(directives, files, entryPoint);
+      const found = ledgerRefusals(ordered, errors, files, entryPoint);
       return {
         bookErrors: [...engine, ...found.errors],
         movesLots:
           (mayMoveRefusedLots(directives, files, entryPoint) &&
             refusedLotsMove(
-              restoreEntrySortOrder(directives, files, entryPoint),
+              ordered,
               errors,
               found.refused,
               files,
@@ -1698,6 +1748,10 @@ async function probeBookErrors(
           // A cost the engine booked in another currency than the account's
           // lots give it: the snapshot books it in theirs (w31/202).
           withHeldCostCurrencies({ directives, errors }, files, entryPoint) !==
+            undefined ||
+          // A posting stock books into a lot the engine booked as a new one
+          // (w31/203).
+          withMatchedLotCosts({ directives, errors }, files, entryPoint) !==
             undefined,
       };
     },

@@ -1,5 +1,6 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import { sellGainsErrors } from "../sell-gains";
+import { markUnbookedDirective } from "../plugins/provenance";
 
 // w21/846: the engine does not run sellgains, so a sale whose price disagreed
 // with its proceeds read as healthy where bean-check refuses it. Messages and
@@ -52,6 +53,12 @@ describe("sellGainsErrors", () => {
       line: 3,
       file: "main.bean",
     });
+  });
+
+  it("skips a sale the ledger refused, which stock's plugins never see (w31/203)", () => {
+    const refused = sale("50.00", "12.00");
+    markUnbookedDirective(refused);
+    expect(sellGainsErrors([refused], files, "main.bean")).toEqual([]);
   });
 
   it("leaves a consistent sale clean, and one within twice the tolerance", () => {

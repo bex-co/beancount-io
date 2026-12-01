@@ -392,12 +392,14 @@ the same error list `checkLedger`, the post-write report and the write gates
 read. Two scans in `src/foundation/rustledger/` read the source text for them:
 `stock-syntax-errors.ts` (w23/240, w31/120, w31/121, w31/148, w31/154, w31/157), which reads a posting's
 cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts`
-(w23/197). Five rules read the booked stream instead: `zero-units-at-cost.ts`
+(w23/197). Six rules read the booked stream instead: `zero-units-at-cost.ts`
 (w31/140), `total-rounding.ts` (w31/174), `duplicate-balances.ts`
 (w31/193), which reads the source only for a day whose figures differ,
 `pad-at-cost.ts` (w31/194), which reads it only to place an error it found,
-and `cost-currency.ts` (w31/198), which reads the account's lots before a
-transaction whose text leaves a cost currency unsettled.
+`cost-currency.ts` (w31/198), which reads the account's lots before a
+transaction whose text leaves a cost currency unsettled, and
+`uncosted-reductions.ts` (w31/203), which reads the account's positions before
+a posting at cost into an account that also writes the currency without one.
 Each row names the file whose rule finds it:
 
 | Code | Construct | Stock's message | Source |
@@ -428,6 +430,7 @@ Each row names the file whose rule finds it:
 | `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; and under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, and a ledger with `inferred_tolerance_default "*:0.001"` stay clean, as in stock | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
+| `BOOK` | a posting at cost into an account not opened `"NONE"` that holds the currency without a cost, of the other sign, and no lot of that sign (after `6 QAV {30 USD}` and a sale written without its cost, `-2 QAV @ 25 USD`, a buy `1 QAV {10 USD}`; the cover `3 QAV {20 USD}` of a short sale written that way), when no lot matches the spec, on the transaction's line. A match is refused too under FIFO, LIFO and HIFO, under STRICT when two lots match or the one lot holds fewer units, and under AVERAGE. The transaction is left out of every balance, BQL, the pads and `implicit_prices`, as stock leaves it out (below) | `No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}`, `Ambiguous matches for "1 QAV {}": …`, `AVERAGE method is not supported` | `uncosted-reductions.ts` |
 | `PAD_AT_COST` | a `pad` that fills a balance in a currency the account or a child account holds at cost (5 QAV bought at `{10 USD}`, then `pad` and `balance … 7 QAV`), once per lot in that currency, on the balance. The padding stays, without a cost, as in stock; the inventory is the account's and its children's just before the balance, in stock's order, earlier padding included. A balance in a currency held without cost stays clean, and raw mode pads nothing | `Attempt to pad an entry with cost for balance: (5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})` | `pad-at-cost.ts` |
 
 The table lists these rules only. Other files that `engine.ts` calls
@@ -698,6 +701,73 @@ ledger with 400 such sales and no swap from 0.9 s to 0.5 s.
 `yarn verify:rustledger` (`scripts/refused-lots.ts`) pins stock's errors, the
 journal's not-booked marks, each sale's Entry Context, the trial balance and
 BQL, on a plain ledger, a padded one and a refused buy.
+
+## Booking: a posting at cost beside a position held without a cost
+
+A sale is sometimes written without its lot (`-2 QAV @ 25 USD` instead of
+`-2 QAV {} @ 25 USD`), and a short sale can be written that way too. Stock keeps
+such a posting as a position with no cost beside the account's lots, so the
+account holds QAV with both signs. Its booking then reads any later posting at
+cost into that account as a reduction, because the inventory holds a position
+of the other sign (`Inventory.is_reduced_by`, `booking_full.py:628-633`), and
+matches it against the positions that have a cost only (lines 642-660). The
+engine looks at the lots alone, finds none of the other sign, and books the
+posting as a new lot. After `6 QAV {30 USD}` and `-2 QAV @ 25 USD`, a buy
+`1 QAV {10 USD}` read as clean on every surface where `bean-check` and
+`bea check` refuse it `No position matches`, the new lot showed in holdings, BQL
+and the balances, and `implicit_prices` drew a 10 USD price from it; the cover
+`3 QAV {20 USD}` of a short sale written that way failed the statement's
+balance `-3 QAV`, which stock passes (w31/203).
+
+`uncosted-reductions.ts` walks the booked stream in stock's order with each
+account's positions, its lots and the units it holds without a cost. For each
+posting at cost that stock reads as a reduction and the engine as a new lot, it
+reads the cost spec off the posting's line and matches it as stock does: the
+per-unit number (a total divided as Python's `Decimal` divides it), the
+currency, the date and the label it writes. With no lot matching, under FIFO,
+LIFO or HIFO (whose lots all have the posting's own sign), under STRICT with two
+lots or one too small, and under AVERAGE, the transaction is refused in stock's
+words on its first line, the engine's own errors on it give way, and it is
+marked not booked, like the ledger's other refusals: the balances, BQL, the
+pads, the balance checks and a later sale's lots leave it out (above). A STRICT
+match of one lot books the posting into that lot, at its cost and date:
+`withMatchedLotCosts` writes them into the braces (`{}` becomes
+`{30 USD, 2026-11-02}`) and the source is booked again, so `1 QAV {}` against
+`-10 USD` does not balance, as in stock, and `1 QAV {30 USD}` joins the lot
+instead of starting one dated the day it was bought. A fee in another currency
+keeps its group (`currency-groups.ts`). An account opened `"NONE"` takes no
+part. The error quotes the posting as stock's `to_string` prints it
+(`"1 QAV {10 USD}"`), not as the `Posting(…)` repr `bean-check` prints, and a
+write's new errors are matched without the balance or the lots quoted.
+
+Stock refuses these transactions, the `AVERAGE` sales and the costs it cannot
+categorize (above) while it books, before any plugin runs. The engine had
+already drawn an `implicit_prices` price from each, which
+`refused-implicit-prices.ts` now takes out when nothing else implies it and no
+`price` directive writes it; and `sellgains` and `onecommodity` no longer read
+them. A ledger booked again without its refused transactions (above) takes its
+prices from that booking, so a sale that books only once a refused buy is gone
+draws its price.
+
+Checked against stock 3.2.3 and beanquery 0.2.0 on 1,050 random ledgers of lots
+in `FIFO`, `LIFO`, `HIFO`, `STRICT` and `NONE` accounts, sales written with and
+without their cost, conversions, prices and stock's checking plugins: the BQL
+balances of 61 more match stock (5 still differ, for older reasons), the prices
+and `#prices` of all 55 that differed match, and the error lines of 43 more
+match; 44 more match on everything, and none that matched differs on any of
+them. 1,100 ledgers from the corpora of the rules above are unchanged. The
+error lines still off are older: an interpolation failure the engine places on
+the transaction's line, a twin entry it cannot place, and plugin checks over a
+transaction the engine itself fails. On a 20,000-transaction ledger in 50
+`FIFO` accounts, a parse takes 0.66 s and an uncached query 0.31 s with no
+account written both ways, as before; with 100 sales written without their
+cost, 0.9 s and 0.6 s instead of 0.68 s and 0.31 s; with 100 buys refused too,
+1.2 s and 1.1 s (in process, Node 22). `yarn verify:rustledger`
+(`scripts/uncosted-reductions.ts`) pins stock's errors, the journal's
+not-booked marks, the trial balance, BQL and `#prices` for a buy no lot
+matches, a short sale's cover with its balance, a STRICT `{}`, a FIFO match and
+a cover with a EUR fee, and fails its raw-engine check once the engine refuses
+the buy itself, the cue to drop the rule.
 
 ## Booking: a sale that fails in one currency group
 

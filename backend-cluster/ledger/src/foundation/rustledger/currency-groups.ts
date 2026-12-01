@@ -22,6 +22,10 @@ import {
   postingCurrencies,
   type PostingCurrencies,
 } from "./posting-syntax-errors";
+import {
+  mayHoldUncostedBesideLots,
+  uncostedReductionRefusals,
+} from "./uncosted-reductions";
 
 /**
  * A transaction whose sale fails in one currency group keeps its other groups
@@ -73,25 +77,29 @@ const placed = (
 
 /**
  * Whether a booking with `errors` may hold a sale refused in one currency
- * group: the engine refused a sale, or a file names the AVERAGE method.
- * Most never do, and skip reading the booked stream.
+ * group: the engine refused a sale, a file names the AVERAGE method, or an
+ * account may hold a currency both at cost and without one (w31/203). Most
+ * never do, and skip reading the booked stream.
  */
 export function mayFailOneGroup(
   errors: readonly BeancountError[],
   files: FileMap,
+  entryPoint: string,
 ): boolean {
   return (
     errors.some((error) => reducedAccount(error) !== undefined) ||
-    mayBookAverage(files)
+    mayBookAverage(files) ||
+    mayHoldUncostedBesideLots(files, entryPoint)
   );
 }
 
 /**
  * Each transaction refused for a sale: by the engine, found by the date and
  * narration its error names (transactions sharing them only when each has its
- * error, told apart by order), and by the ledger for an AVERAGE position, as
- * `average` gives them. `undefined` for a transaction whose refusals are not
- * all on its first line.
+ * error, told apart by order), by the ledger for an AVERAGE position, as
+ * `average` gives them, and for a posting at cost that reduces a position
+ * held without a cost, as `reduced` gives them (w31/203). `undefined` for a
+ * transaction whose refusals are not all on its first line.
  */
 function refusals(
   directives: readonly DirectiveJson[],
@@ -103,6 +111,11 @@ function refusals(
     errors: BeancountError[];
     refused: DirectiveJson[];
     superseded: ReadonlySet<BeancountError>;
+  },
+  reduced: {
+    accounts: string[];
+    errors: BeancountError[];
+    refused: DirectiveJson[];
   },
 ): Map<DirectiveJson, Refusal | undefined> {
   const found = new Map<DirectiveJson, Refusal | undefined>();
@@ -172,6 +185,13 @@ function refusals(
   average.refused.forEach((directive, index) =>
     add(directive, average.errors[index]!, (posting) =>
       average.accounts.has(posting.account),
+    ),
+  );
+  reduced.refused.forEach((directive, index) =>
+    add(
+      directive,
+      reduced.errors[index]!,
+      (posting) => posting.account === reduced.accounts[index],
     ),
   );
   return found;
@@ -245,7 +265,12 @@ export function failedCurrencyGroups(
   const accounts = mayBookAverage(files)
     ? averageAccounts(directives, files, entryPoint)
     : new Set<string>();
-  if (accounts.size === 0 && !errors.some((error) => reducedAccount(error))) {
+  const holdsUncosted = mayHoldUncostedBesideLots(files, entryPoint);
+  if (
+    accounts.size === 0 &&
+    !holdsUncosted &&
+    !errors.some((error) => reducedAccount(error))
+  ) {
     return undefined;
   }
   let ordered: DirectiveJson[] | undefined;
@@ -266,10 +291,49 @@ export function failedCurrencyGroups(
       unsettled: Posting[];
     }
   >();
-  const found = refusals(directives, errors, files, entryPoint, {
-    accounts,
-    ...average,
-  });
+  // A posting at cost that reduces a position held without a cost and
+  // matches no lot fails its group, the transaction's others booked (w31/203).
+  // The transactions refused otherwise hold nothing.
+  let reduced: Parameters<typeof refusals>[5] = {
+    accounts: [],
+    errors: [],
+    refused: [],
+  };
+  if (holdsUncosted) {
+    const unbooked = new Set([
+      ...unbookedTransactions(errors, directives),
+      ...average.refused,
+    ]);
+    costCurrencyRefusals(
+      inOrder(),
+      errors,
+      files,
+      entryPoint,
+      unbooked,
+    ).refused.forEach((directive) => unbooked.add(directive));
+    reduced = uncostedReductionRefusals(
+      inOrder(),
+      errors,
+      files,
+      entryPoint,
+      unbooked,
+    );
+  }
+  if (
+    accounts.size === 0 &&
+    reduced.refused.length === 0 &&
+    !errors.some((error) => reducedAccount(error))
+  ) {
+    return undefined;
+  }
+  const found = refusals(
+    directives,
+    errors,
+    files,
+    entryPoint,
+    { accounts, ...average },
+    reduced,
+  );
   for (const [directive, refusal] of found) {
     if (refusal === undefined) continue;
     const block = index.at(refusal.file, refusal.line);

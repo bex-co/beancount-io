@@ -88,7 +88,12 @@ const placedAcrossFiles = (message: string) =>
  * USD, 2026-02-01})" quotes the padded account's whole inventory, which any
  * entry above the balance changes (`pad-at-cost.ts`, w31/194): matching
  * ignores the inventory. It comes once per lot, so a lot bought before the
- * balance still counts as one more.
+ * balance still counts as one more. Stock's words for a posting at cost that
+ * reduces a position held without a cost quote the account's balance or the
+ * lots it matched (`No position matches "1 QAV {10 USD}" against balance
+ * (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "…": …`,
+ * `Ambiguous matches for "…": …`, `uncosted-reductions.ts`, w31/203):
+ * matching keeps the posting and ignores those.
  *
  * `check_commodity` reports each undeclared currency once, naming the first
  * account that uses it (`check-commodity.ts`): "Missing Commodity directive
@@ -116,6 +121,11 @@ function withoutEntryTag(message: string): string {
       "$1",
     )
     .replace(/^(Attempt to pad an entry with cost for balance: ).*$/s, "$1")
+    .replace(/^(No position matches ".*") against balance \(.*\)$/s, "$1")
+    .replace(
+      /^((?:Not enough lots to reduce|Ambiguous matches for) ".*"): .*$/s,
+      "$1",
+    )
     .replace(/^(Ambiguous lot match for [^:]+: )\d+ (lots match in )/, "$1$2")
     .replace(/^(Ambiguous match: )\d+ (lots match for )/, "$1$2")
     .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")
