@@ -164,7 +164,12 @@ Estimate: tens of minutes, with uncertainty if cause is unverified
 Store every scratch file, fixture, and artifact under the gitignored repo-root
 `.internal/qa-<date>/`, addressed by absolute path. Never write a one-off file into
 the working directory, a package directory, or the repo root — a QA run leaves
-no untracked files behind, and `git status` after the run proves it. Browser MCP
+no untracked files behind, and `git status` after the run proves it. Give each
+probe a fresh folder (`mktemp -d <abs>/.internal/qa-<date>/probe.XXXX`) instead
+of deleting and recreating one, and remove scratch only by its literal absolute
+path: never a glob or `..` after a `cd` in the same command. Claude Code holds
+those removals for an approval that an unattended run cannot give, and the run
+stalls until someone stops it. Browser MCP
 may use a configured output directory instead; pass bare screenshot filenames
 there and record the returned actual paths. If no output directory is configured,
 point it at an absolute `.internal/qa-<date>/` path. Verify every cited artifact exists.

@@ -14,6 +14,8 @@ on:
       - "scripts/check-agent-guidance.py"
       - "scripts/loopx-guard.py"
       - "scripts/test_loopx_guard.py"
+      - "scripts/bash-rm-guard.py"
+      - "scripts/test_bash_rm_guard.py"
       - ".github/workflows/ci-agent-guidance.yml"
   pull_request:
     branches: [main]
@@ -28,6 +30,8 @@ on:
       - "scripts/check-agent-guidance.py"
       - "scripts/loopx-guard.py"
       - "scripts/test_loopx_guard.py"
+      - "scripts/bash-rm-guard.py"
+      - "scripts/test_bash_rm_guard.py"
       - ".github/workflows/ci-agent-guidance.yml"
 
 concurrency:
@@ -43,3 +47,5 @@ jobs:
       - run: python3 scripts/check-agent-guidance.py
       - name: loopx stop-guard tests
         run: python3 scripts/test_loopx_guard.py
+      - name: background rm-guard hook tests
+        run: python3 scripts/test_bash_rm_guard.py

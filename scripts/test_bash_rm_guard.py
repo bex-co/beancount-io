@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Tests for bash-rm-guard.py, the PreToolUse hook that keeps background agents
+from stalling on Claude Code's dangerous-removal approval prompt.
+
+Each case runs the real script with a hook payload on stdin, the way Claude
+Code runs it.
+
+    python3 scripts/test_bash_rm_guard.py
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import unittest
+
+HOOK = pathlib.Path(__file__).resolve().parent / "bash-rm-guard.py"
+PROJECT = "/work/repo"
+
+
+def run_hook(payload: object, raw: str | None = None) -> subprocess.CompletedProcess:
+    env = {**os.environ, "CLAUDE_PROJECT_DIR": PROJECT}
+    return subprocess.run(
+        [sys.executable, str(HOOK)],
+        input=raw if raw is not None else json.dumps(payload),
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+
+def reason(command: str, cwd: str = f"{PROJECT}/.internal/qa") -> str | None:
+    """The refusal reason for COMMAND, or None when the hook lets it run."""
+    result = run_hook({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd})
+    assert result.returncode == 0, result.stderr
+    if not result.stdout.strip():
+        return None
+    output = json.loads(result.stdout)["hookSpecificOutput"]
+    assert output["hookEventName"] == "PreToolUse"
+    assert output["permissionDecision"] == "deny"
+    return output["permissionDecisionReason"]
+
+
+class RefusedTest(unittest.TestCase):
+    """Shapes Claude Code holds for an approval nobody answers in a background agent."""
+
+    def test_the_two_commands_that_stalled_loopx_routines(self) -> None:
+        # w1 cli-qa, 2026-11-27: each waited until the worker was stopped.
+        first = reason(
+            'B() { bea "$@" </dev/null; }; cd hh/2026; B --file 01.beancount check; '
+            "rm -rf ../../hh2; cp -R ../../hh ../../hh2; cd ../../hh2/2026; B init --existing ."
+        )
+        self.assertIn("'../../hh2'", first)
+        second = reason("R=/work/repo/.internal/qa; mkdir -p $R/pipe; cd $R/pipe; rm -rf *; pq init")
+        self.assertIn("'*'", second)
+
+    def test_a_relative_glob_after_cd(self) -> None:
+        for command in ("cd build && rm -rf ./*", "(cd sub && rm -f *.log)", "pushd x; rm -r dist/*"):
+            with self.subTest(command=command):
+                self.assertIn("changes directory first", reason(command))
+
+    def test_a_cd_on_an_earlier_line_counts(self) -> None:
+        self.assertIsNotNone(reason("cd /tmp/x\nrm -rf *"))
+
+    def test_a_parent_path_after_cd(self) -> None:
+        self.assertIn("`..` path", reason("cd a/b; rm -rf ../c"))
+
+    def test_dotdot_with_a_glob_anywhere(self) -> None:
+        self.assertIn("combines `..` with a glob", reason("rm -rf ../*"))
+
+    def test_a_glob_across_directory_levels(self) -> None:
+        self.assertIn("more than one directory level", reason("rm -rf /work/repo/.internal/*/out/*"))
+
+    def test_emptying_the_project_directory(self) -> None:
+        self.assertIn("project directory", reason("rm -rf *", cwd=PROJECT))
+        self.assertIn("project directory", reason("rm -rf ./*", cwd="/work"))  # a parent of it
+
+    def test_the_refusal_says_how_to_rewrite_it(self) -> None:
+        text = reason("cd x; rm -rf *")
+        self.assertIn("literal absolute path", text)
+        self.assertIn("mktemp -d", text)
+        self.assertIn("background agent", text)
+
+    def test_sudo_and_flags_do_not_hide_the_target(self) -> None:
+        self.assertIsNotNone(reason("cd x && sudo rm -rf -- *"))
+
+
+class AllowedTest(unittest.TestCase):
+    """Everything else runs untouched."""
+
+    def test_literal_and_variable_absolute_paths(self) -> None:
+        for command in (
+            "rm -rf /work/repo/.internal/qa/hh",
+            "R=/work/repo/.internal/qa; rm -rf $R/hh $R/run-*.log",
+            'rm -rf "$R/sub/books"',
+            "cd /work/repo && rm -rf /work/repo/.internal/qa/x",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(reason(command))
+
+    def test_relative_paths_without_a_glob_or_parent_climb(self) -> None:
+        self.assertIsNone(reason("cd dashboard && rm -rf node_modules"))
+        self.assertIsNone(reason("rm -rf hh init/pty1"))
+
+    def test_a_relative_glob_without_cd_outside_the_project_root(self) -> None:
+        self.assertIsNone(reason("rm -f *.log"))
+
+    def test_a_command_substitution_target(self) -> None:
+        # This build runs such a command without asking (seen in a w1/382 worker).
+        self.assertIsNone(reason('rm -rf "$(cat /work/repo/.internal/ws.path)"'))
+
+    def test_rm_that_is_not_in_command_position(self) -> None:
+        for command in ("echo rm -rf *", "git rm -r --cached '*.pyc'", "grep -n 'rm -rf ../*' notes.md"):
+            with self.subTest(command=command):
+                self.assertIsNone(reason(command))
+
+    def test_redirections_are_not_targets(self) -> None:
+        self.assertIsNone(reason("cd x; rm -f out.txt 2>../err.log"))
+
+    def test_other_tools_and_bad_input_pass(self) -> None:
+        self.assertEqual(run_hook({"tool_name": "Write", "tool_input": {"file_path": "*"}}).stdout, "")
+        self.assertEqual(run_hook(None, raw="not json").stdout, "")
+        self.assertEqual(run_hook({"tool_name": "Bash", "tool_input": {}}).stdout, "")
+
+    def test_an_unparsable_command_is_left_to_claude_codes_own_check(self) -> None:
+        self.assertIsNone(reason("cd x; rm -rf * 'unterminated"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
