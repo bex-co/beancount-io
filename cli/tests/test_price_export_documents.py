@@ -225,3 +225,102 @@ def test_a_symlink_to_a_file_outside_the_tree_still_refuses(tmp_path: Path) -> N
     assert refused.returncode == 2, refused.stdout
     assert "elsewhere.pdf" in refused.stderr
     assert not out.exists()
+
+
+def test_an_empty_documents_root_travels_as_an_empty_private_folder(tmp_path: Path) -> None:
+    """w1/394: a `documents` folder with no dated document was left out of the export.
+
+    Beancount fails the load on a missing root, so the snapshot of a ledger
+    that passed `bean-check` failed it with "Document root … does not exist",
+    after an export that exited 0. Files Beancount does not discover (a
+    README, an undated statement) bring no folder along either.
+    """
+    source = tmp_path / "source"
+    (source / "documents").mkdir(parents=True)
+    (source / "documents" / "README.md").write_text("statements go here\n")
+    (source / "documents" / "statement.pdf").write_bytes(RECEIPT)
+    main = source / "main.bean"
+    main.write_text('option "documents" "documents"\n2024-01-01 open Assets:Cash USD\n')
+    assert _bean_check(tmp_path, main).returncode == 0
+
+    out = tmp_path / "out"
+    exported = _export(tmp_path, main, out)
+    assert exported.returncode == 0, exported.stderr
+    # An empty folder is not a file: the reported list is unchanged.
+    files = sorted(Path(f).relative_to(out).as_posix() for f in json.loads(exported.stdout)["data"]["files"])
+    assert files == ["main.bean"]
+    assert (out / "documents").is_dir()
+    assert list((out / "documents").iterdir()) == []
+    assert (out / "documents").stat().st_mode & 0o777 == 0o700
+
+    relocated = tmp_path / "elsewhere" / "copy"
+    shutil.copytree(out, relocated)
+    shutil.rmtree(source)
+    checked = _bean_check(tmp_path, relocated / "main.bean")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+    # A refresh into the earlier snapshot finds the folder already there.
+    source.mkdir()
+    (source / "documents").mkdir()
+    main.write_text('option "documents" "documents"\n2024-01-01 open Assets:Cash USD\n')
+    refreshed = _export(tmp_path, main, out, "--force")
+    assert refreshed.returncode == 0, refreshed.stderr
+    assert _bean_check(tmp_path, out / "main.bean").returncode == 0
+
+
+def test_every_documents_root_travels_beside_the_one_that_holds_a_receipt(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    (source / "docs" / "Assets" / "Cash").mkdir(parents=True)
+    (source / "docs" / "Assets" / "Cash" / "2024-02-01.receipt.pdf").write_bytes(RECEIPT)
+    (source / "statements").mkdir()
+    main = source / "main.bean"
+    main.write_text('option "documents" "docs"\noption "documents" "statements"\n2024-01-01 open Assets:Cash USD\n')
+    assert _bean_check(tmp_path, main).returncode == 0
+
+    out = tmp_path / "out"
+    exported = _export(tmp_path, main, out)
+    assert exported.returncode == 0, exported.stderr
+    files = sorted(Path(f).relative_to(out).as_posix() for f in json.loads(exported.stdout)["data"]["files"])
+    assert files == ["docs/Assets/Cash/2024-02-01.receipt.pdf", "main.bean"]
+
+    relocated = tmp_path / "elsewhere" / "copy"
+    shutil.copytree(out, relocated)
+    shutil.rmtree(source)
+    checked = _bean_check(tmp_path, relocated / "main.bean")
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+def test_a_documents_root_outside_the_tree_refuses_before_writing(tmp_path: Path) -> None:
+    """Its copy would resolve beside the snapshot, or back at this machine's folder."""
+    source = tmp_path / "books"
+    source.mkdir()
+    (tmp_path / "statements").mkdir()
+    main = source / "main.bean"
+    main.write_text('option "documents" "../statements"\n2024-01-01 open Assets:Cash USD\n')
+    assert _bean_check(tmp_path, main).returncode == 0
+
+    for out in (source / "main-export", tmp_path / "out"):
+        refused = _export(tmp_path, main, out)
+        assert refused.returncode == 2, refused.stdout
+        message = json.loads(refused.stderr)["error"]["message"]
+        assert 'option "documents" "../statements"' in message
+        assert "would not travel with the export" in message
+        assert "Nothing was written" in message
+        assert not out.exists()
+
+
+def test_a_file_where_a_documents_root_goes_refuses_before_writing(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    (source / "documents").mkdir(parents=True)
+    main = source / "main.bean"
+    main.write_text('option "documents" "documents"\n2024-01-01 open Assets:Cash USD\n')
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "documents").write_text("not a folder\n")
+    refused = _export(tmp_path, main, out, "--force")
+    assert refused.returncode == 2, refused.stdout
+    message = json.loads(refused.stderr)["error"]["message"]
+    assert "is in the way of" in message
+    assert "Nothing was written" in message
+    assert sorted(p.name for p in out.iterdir()) == ["documents"]

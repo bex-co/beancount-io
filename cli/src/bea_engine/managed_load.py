@@ -1989,8 +1989,12 @@ def export_portable(
     # already one of the ledger's own files — through a symlink, or a hard
     # link no path comparison can see — would be written straight through
     # into the books, so identity is compared, not spelling.
-    attachments = _export_attachments(loaded, snapshot, destinations, target, home)
+    attachments, document_roots = _export_attachments(loaded, snapshot, destinations, target, home)
     attachments.update(modules)
+    # The directories the export makes whether or not a file lands in them: a
+    # copied plugin package's own, and each `documents` root, which Beancount
+    # fails the load without (w1/394).
+    folders = [*package_directories, *document_roots]
     # One file in two roles (an include that is also a document, or that sits
     # inside a copied plugin package) is one planned copy, and the ledger's own
     # carries the rewritten includes; planned twice it collided with itself
@@ -2048,10 +2052,7 @@ def export_portable(
     # include, and every later load failed on it (w5/814).
     directories = {parent for dest in planned for parent in dest.parents if parent.is_relative_to(target)}
     directories |= {
-        directory
-        for package_directory in package_directories
-        for directory in (package_directory, *package_directory.parents)
-        if directory.is_relative_to(target)
+        directory for folder in folders for directory in (folder, *folder.parents) if directory.is_relative_to(target)
     }
     for directory in sorted(directories):
         claimed_by = None if directory.exists() else claim(directory.resolve())
@@ -2071,7 +2072,7 @@ def export_portable(
             "export left at that path instead. Restore the file or remove the include. Nothing was written."
         )
     # And an export writes inside the directory it was given, or nowhere.
-    for dest in [*planned, *package_directories]:
+    for dest in [*planned, *folders]:
         if not dest.resolve().is_relative_to(resolved_target):
             raise UsageError(f"Cannot export: {dest} would land outside {target}. Nothing was written.")
     # The directories the plan needs are part of the plan. A regular file at
@@ -2087,7 +2088,7 @@ def export_portable(
                 f"Cannot export into {target}: {blocker} is in the way of {dest}, where the export needs {needs}. "
                 "Move it or choose another directory; --force does not remove it. Nothing was written."
             )
-    for directory in package_directories:
+    for directory in folders:
         if directory.is_dir():
             continue
         blocker = directory if directory.exists() or directory.is_symlink() else _destination_blocker(directory)
@@ -2103,10 +2104,8 @@ def export_portable(
     # Folded like the equal destinations above: a file `_SHARED` is in the way
     # of the `_shared/` directory on a case-insensitive volume (w5/867).
     files = {_name_key(dest): dest for dest in planned}
-    # An empty package directory needs its own name free as well.
-    required = [(dest, dest.parents) for dest in planned] + [
-        (dest, (dest, *dest.parents)) for dest in package_directories
-    ]
+    # A folder the export makes needs its own name free as well.
+    required = [(dest, dest.parents) for dest in planned] + [(dest, (dest, *dest.parents)) for dest in folders]
     for dest, directories_needed in required:
         inside = next((files[key] for parent in directories_needed if (key := _name_key(parent)) in files), None)
         if inside is not None:
@@ -2137,7 +2136,7 @@ def export_portable(
     # empty directory needs is current.
     planned_names |= {
         _name_key(directory)
-        for dest in [*planned, *package_directories]
+        for dest in [*planned, *folders]
         for directory in (dest, *dest.parents)
         if directory.is_relative_to(target)
     }
@@ -2160,7 +2159,7 @@ def export_portable(
     # the first `mkdir`, with exit 1 as if the ledger had failed validation; it
     # is the filesystem refusing (exit 3), said before anything is written
     # (w5/279).
-    for dest in [*planned, *package_directories]:
+    for dest in [*planned, *folders]:
         if dest.is_file() and not os.access(dest, os.W_OK):
             raise AuthError(
                 f"Cannot export into {target}: {dest} is read-only and cannot be replaced. Nothing was written."
@@ -2204,7 +2203,7 @@ def export_portable(
                 dest = feed_files[source.url]
                 content = _export_feed_text(source, at).encode("utf-8")
                 staged.append((dest, *_stage_export(dest, content, root_mode, created, copies)))
-            for directory in package_directories:
+            for directory in folders:
                 absent = [path for path in [directory, *directory.parents] if not path.exists()]
                 for path in reversed(absent):
                     path.mkdir(mode=0o700)
@@ -2265,8 +2264,8 @@ def _export_attachments(
     destinations: dict[Path, Path],
     target: Path,
     home: Path,
-) -> dict[Path, Path]:
-    """Where each `document` the ledger names goes in the export.
+) -> tuple[dict[Path, Path], list[Path]]:
+    """Where each `document` the ledger names goes in the export, and the `documents` roots it needs.
 
     Beancount checks that a document exists, so an export that copied only the
     ledger text failed stock `bean-check` for a source that passed it. A file
@@ -2277,6 +2276,12 @@ def _export_attachments(
     file outside that tree, an absolute path in the directive, or a directive
     in an included file that the export relocates. So is a document whose
     file is not there at all, with or without `allow_errors`.
+
+    Beancount fails the load when a `documents` root does not exist, too, and
+    a root holding no dated document has no copied file to bring it along
+    (w1/394). Each relative root that is a directory in the source is returned
+    as the folder the export must create; one that the export's copy would
+    resolve outside the export is refused like an outside file.
     """
     from beancount.core.data import Document
 
@@ -2285,9 +2290,21 @@ def _export_attachments(
     contents = snapshot.contents
     ledger_files = {path.resolve(): path for path in contents}
     unsupported: list[str] = []
+    # Beancount joins a relative root onto the root file's directory, which
+    # the export's copy of the root makes `target`. The spelling is kept, not
+    # resolved, for the same reason a document's is: the copied option still
+    # names `linked`, whatever it points at.
+    source_dir = os.path.dirname(str(loaded.options.get("filename") or snapshot.root))
+    roots: list[Path] = []
     for option_dir in loaded.options.get("documents") or []:
         if os.path.isabs(option_dir):
             unsupported.append(f'option "documents" "{option_dir}" (absolute)')
+            continue
+        root = Path(os.path.normpath(target / option_dir))
+        if not Path(os.path.abspath(root)).is_relative_to(os.path.abspath(target)):
+            unsupported.append(f'option "documents" "{option_dir}" (outside {home})')
+        elif os.path.isdir(os.path.join(source_dir, option_dir)):
+            roots.append(root)
     # Keyed by destination, valued by the file to copy. The destination keeps
     # the path exactly as the directive spells it: a symlink (`alias.pdf ->
     # receipt.pdf`, or a symlinked folder `linked/`) used to be resolved
@@ -2347,7 +2364,7 @@ def _export_attachments(
             + "; ".join(unsupported)
             + ". Keep documents beside the ledger and name them by relative path. Nothing was written."
         )
-    return attachments
+    return attachments, list(dict.fromkeys(roots))
 
 
 def _unresolved_includes(snapshot: LedgerSnapshot) -> list[str]:

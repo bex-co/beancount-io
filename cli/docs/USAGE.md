@@ -2822,6 +2822,10 @@ copy at that path; one outside that tree (including a symlink pointing out of
 it), or named by an absolute path, refuses the export before anything is written.
 So does a `document` whose file is missing, naming the directive's file and
 line, with or without `--allow-errors`.
+Each `option "documents"` folder under the root's directory is created at the
+same relative place, empty when no document travels in it, since Beancount
+fails a load whose documents folder is missing; one the copy would resolve
+outside the export (`"../statements"`) refuses the export naming the option.
 With `option "insert_pythonpath"` (in the root or any included file), a plugin
 module or package that sits beside a ledger file setting it is copied to the
 same relative place too, with any module or package under those directories
