@@ -2,6 +2,8 @@
 
 `splitlines` broke the ledger tail at a quoted U+2028/U+2029 and the patch had
 no `\\ No newline at end of file` marker, so `git apply --check` refused it.
+The text preview showed a tab-indented tail's tabs as `\\x09`, so the diff on
+screen no longer applied while `--json`'s did (w1/403).
 """
 
 from __future__ import annotations
@@ -12,7 +14,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from cli.main import app
 from tests.test_import_source_facts import _bea
 
 LEDGER = (
@@ -74,4 +78,21 @@ def test_the_apply_answer_carries_the_same_valid_patch(tmp_path: Path) -> None:
     diff = json.loads(result.stdout)["data"]["diff"]
 
     ledger.write_text(original, encoding="utf-8")
+    _applies(tmp_path, ledger, diff)
+
+
+def test_a_tab_indented_tail_in_the_text_preview_applies(tmp_path: Path) -> None:
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(LEDGER.format(sep=" ").replace("\n  ", "\n\t") + "\n", encoding="utf-8")
+    (tmp_path / "bank.csv").write_text("Date,Description,Amount\n2026-01-05,Groceries,-5.00\n")
+    argv = ["--no-input", "--file", str(ledger), *IMPORT]
+    argv[argv.index("bank.csv")] = str(tmp_path / "bank.csv")
+
+    result = CliRunner().invoke(app, argv)
+
+    assert result.exit_code == 0, result.output
+    out = result.stdout
+    diff = out[out.index(f"--- {ledger}\n") :].split("\nPreview only")[0]
+    assert "\\x09" not in diff
+    assert " \tEquity:Opening -100.00 USD\n" in diff
     _applies(tmp_path, ledger, diff)

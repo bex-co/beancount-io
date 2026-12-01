@@ -59,6 +59,17 @@ def inert_text(text: str) -> str:
     return _escape_controls(re.sub(r"\r\n?", "\n", text))
 
 
+def inert_diff(diff: str) -> str:
+    """`inert_text` for a ledger diff, keeping its tabs as tabs (w1/403).
+
+    A tab-indented ledger's context and removed lines must match the file byte
+    for byte, or a saved preview no longer applies with `patch` or `git apply`.
+    A tab only advances to the next tab stop: it cannot move the cursor back or
+    erase what is on screen, so it is not the hazard `inert_text` guards against.
+    """
+    return "\t".join(inert_text(part) for part in diff.split("\t"))
+
+
 def _escape_controls(text: str) -> str:
     """Every control character as a visible `\\xNN` (`\\uNNNN` past Latin-1). The one place that mapping lives."""
     return CONTROL_CHARACTERS.sub(_visible_escape, text)

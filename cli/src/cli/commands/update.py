@@ -22,7 +22,7 @@ from cli.completion import fixed_values
 from cli.errors import BeaError, UsageError
 from cli.rows import parse_json, read_text
 from cli.single_value import SingleValueCommand
-from cli.utils import IntoPath, RawPath, inert_text
+from cli.utils import IntoPath, RawPath, inert_diff
 
 update_app = typer.Typer(
     help="Rewrite directives of a local .bean file in place", no_args_is_help=True, rich_markup_mode=None
@@ -91,7 +91,7 @@ def _rendered(data: dict[str, Any], *, file: Path, apply: bool) -> None:
     # Ledger bytes reach the terminal only neutralized, as the import preview
     # does: an escape sequence in a narration would otherwise repaint the
     # screen that is asking for approval.
-    diff = inert_text(str(data.get("diff") or ""))
+    diff = inert_diff(str(data.get("diff") or ""))
     if diff:
         typer.echo(diff)
     if data.get("noop"):
@@ -174,7 +174,7 @@ def update_transaction(
         # of the refusal; `--json` keeps it in `error.result` (w1/259).
         diff = exc.result.get("diff") if isinstance(exc.result, dict) else None
         if diff and not context.current().json_output:
-            typer.echo(inert_text(str(diff)))
+            typer.echo(inert_diff(str(diff)))
         raise
     _rendered(data, file=file, apply=apply)
 
@@ -292,7 +292,7 @@ def _rendered_batch(data: dict[str, Any], *, file: Path, apply: bool) -> None:
             # what to fix before the rerun (w1/258).
             for detail in row.get("details") or []:
                 typer.echo(f"  {detail}")
-    diff = inert_text(str(data.get("diff") or ""))
+    diff = inert_diff(str(data.get("diff") or ""))
     if diff:
         typer.echo(diff)
     rejected = int(data.get("rejected") or 0)

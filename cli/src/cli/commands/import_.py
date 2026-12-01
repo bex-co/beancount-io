@@ -26,7 +26,7 @@ from cli import context, output
 from cli.config import config_dir
 from cli.errors import BeaError, UsageError
 from cli.paths import expand_path, held_descriptor, is_descriptor_path
-from cli.utils import IntoPath, NonEmptyPath, atomic_write, exclusive_lock, inert_text
+from cli.utils import IntoPath, NonEmptyPath, atomic_write, exclusive_lock, inert_diff
 
 
 class Duplicates(StrEnum):
@@ -2206,7 +2206,7 @@ def import_entries(
         # The diff's context lines are the existing ledger's own tail, byte for
         # byte, so a hand-edited or third-party file's escape sequences would
         # otherwise repaint the table above (w5/244); JSON keeps the exact value.
-        typer.echo(inert_text(preview["diff"]))
+        typer.echo(inert_diff(preview["diff"]))
         for error in preview["validation_errors"]:
             output.note(error)
         for warning in preview["validation_warnings"]:
