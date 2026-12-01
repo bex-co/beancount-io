@@ -20,7 +20,7 @@ from typing import Annotated, Any
 import typer
 
 from cli import context, output
-from cli.amounts import check_decimal_notation, json_float_default, parse_decimal_number
+from cli.amounts import check_decimal_notation, json_float_default, parse_decimal_number, ungrouped
 from cli.completion import fixed_values
 from cli.errors import UsageError
 from cli.rows import parse_json, read_text
@@ -61,7 +61,8 @@ AllowErrorsOpt = Annotated[
 
 def _parse_amount(amount_str: str) -> tuple[Decimal, str]:
     """Parse 'NUMBER CURRENCY' → (number, currency)."""
-    parts = amount_str.strip().split()
+    # `1<U+202F>234.5 USD` is one number grouped in threes, not three words (w1/399).
+    parts = ungrouped(amount_str, f"Amount {amount_str.strip()!r}").split()
     if len(parts) != 2:
         raise typer.BadParameter(f"Amount must be 'NUMBER CURRENCY', got: {amount_str!r}")
     return parse_decimal_number(parts[0]), parts[1]

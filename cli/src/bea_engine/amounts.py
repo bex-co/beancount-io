@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
+from collections.abc import Iterator
 from decimal import Decimal, Inexact, InvalidOperation, Rounded, localcontext
 from typing import Any
 
@@ -22,6 +24,19 @@ _RESPELLED_OR_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*|(?<![\w.:#^\'])\.(
 """Quoted strings, comments, the dot that starts a number written without its zero, and U+2212."""
 
 _LEADING_TYPOGRAPHIC_MINUS = re.compile(r"^(\s*)\u2212")
+
+#: The spaces statements, PDFs, spreadsheets and chat answers group thousands
+#: with: U+00A0 NO-BREAK SPACE, U+202F NARROW NO-BREAK SPACE (the CLDR group
+#: separator for French) and U+2009 THIN SPACE (w1/399). Twin of
+#: `cli.amounts.GROUP_SEPARATORS`; keep the two in step.
+GROUP_SEPARATORS = "\u00a0\u202f\u2009"
+
+#: A number token that may hold one of them between its digits. It starts
+#: where a number can: not after a name character, `.`, `,`, or a sign that
+#: follows one, where the digits belong to an account, currency, tag or
+#: another number and the space sits between fields.
+_SPACED_NUMBER = re.compile(r"(?<![\w.:#^',+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009](?=[0-9]))*\.?")
+_GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
 
 _ZERO_DIVISOR = re.compile(r"/\s*[-+]?(?:0+(?:\.0*)?|\.0+)(?![\d.]|[A-Z0-9'._-]*[A-Z])")
 #: Ledger text no amount arithmetic is in: strings, `;` comments, `#tag`
@@ -271,6 +286,17 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
     text = with_ascii_sign(typed)
     if grouping and re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", text):
         return Decimal(text.replace(",", ""))
+    if grouping:
+        # `1<U+202F>250.00`, grouped with a no-break or thin space, as `bea import` reads it (w1/399).
+        if _GROUPED_IN_THREES.fullmatch(text):
+            return Decimal(_without_group_separators(text))
+        misplaced = misgrouped(text)
+        if misplaced is not None:
+            index, number = misplaced
+            raise ValueError(
+                f"Invalid amount {value!r}: it holds {space_name(text[index])} between digits. "
+                f"{grouping_rule(text[index], number)}"
+            )
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
         if grouping and _comma_is_the_obstacle(text):
             raise ValueError(f"Invalid amount {value!r}. {DECIMAL_COMMA_HELP}")
@@ -369,7 +395,7 @@ def refuse_repeating_posting(subject: str, posting: Any, text: str) -> None:
 
 
 def grammar_spelling(text: str) -> str:
-    """`text` as Beancount's grammar reads the numbers in it: `.5` as `0.5`, and U+2212 as `-`.
+    """`text` as Beancount's grammar reads the numbers in it: `.5` as `0.5`, U+2212 as `-`, and grouping spaces.
 
     The grammar has no number written without its leading zero (`.5`, `-.5`,
     `+.25`), so `add transaction --posting` and `add balance --amount` refused
@@ -383,12 +409,82 @@ def grammar_spelling(text: str) -> str:
     import` reads it as `-` (w1/397). Outside text a posting or an amount has
     nowhere else it could stand: account names, currencies and numbers never
     hold it. Quoted strings and `;` comments stay as typed.
+
+    A no-break or thin space that groups a number's digits in threes
+    (`1<U+202F>250.00`) is dropped, as `bea import` reads it (w1/399); see
+    `group_separator_indexes`.
     """
 
     def respell(found: re.Match[str]) -> str:
         return {".": "0.", TYPOGRAPHIC_MINUS: "-"}.get(found[0], found[0])
 
-    return _RESPELLED_OR_TEXT.sub(respell, text)
+    return _RESPELLED_OR_TEXT.sub(respell, ungrouped(text))
+
+
+def ungrouped(text: str) -> str:
+    """`text` without the no-break or thin spaces that group its numbers in threes (w1/399)."""
+    grouping = group_separator_indexes(text)
+    return "".join(character for index, character in enumerate(text) if index not in grouping)
+
+
+def _spaced_numbers(text: str) -> Iterator[tuple[re.Match[str], bool]]:
+    """Each number token with a group separator between its digits, and whether it groups them in threes.
+
+    Quoted strings and `;` comments are text, and are skipped.
+    """
+    masked = _QUOTED_OR_COMMENT.sub(lambda found: " " * len(found[0]), text)
+    for found in _SPACED_NUMBER.finditer(masked):
+        if any(character in GROUP_SEPARATORS for character in found[0]):
+            yield found, _GROUPED_IN_THREES.fullmatch(found[0]) is not None
+
+
+def _without_group_separators(text: str) -> str:
+    return "".join(character for character in text if character not in GROUP_SEPARATORS)
+
+
+def group_separator_indexes(text: str) -> frozenset[int]:
+    """Where a no-break or thin space groups a number's digits in threes, as in `1<U+202F>250.00` (w1/399).
+
+    Statements, PDFs, spreadsheets in several European locales and chat
+    answers group thousands with U+00A0, U+202F or U+2009, and `bea import`
+    reads that grouping as comma grouping is read. Between digits the
+    character cannot be a field separator: `--posting` refused it, saying to
+    retype it as a space, which made two numbers of one.
+    """
+    return frozenset(
+        found.start() + offset
+        for found, grouped in _spaced_numbers(text)
+        if grouped
+        for offset, character in enumerate(found[0])
+        if character in GROUP_SEPARATORS
+    )
+
+
+def misgrouped(text: str) -> tuple[int, str] | None:
+    """The first no-break or thin space between digits that does not group them in threes (`12<U+202F>50`).
+
+    Returns its index in `text` and the number it sits in, written without
+    the separators, for a refusal that names the character (w1/399).
+    """
+    for found, grouped in _spaced_numbers(text):
+        if not grouped:
+            offset = next(index for index, character in enumerate(found[0]) if character in GROUP_SEPARATORS)
+            return found.start() + offset, _without_group_separators(found[0])
+    return None
+
+
+def space_name(character: str) -> str:
+    """`U+202F (Narrow No-Break Space)`: a character no terminal shows apart from a plain space."""
+    return f"U+{ord(character):04X} ({unicodedata.name(character, 'a Unicode space').title()})"
+
+
+def grouping_rule(character: str, number: str) -> str:
+    """Why a group separator between digits was refused, and the number written without it."""
+    example = f"1{character}250.00"
+    return (
+        f"Between digits it is read only as a thousands separator, in groups of three such as {example!r}; "
+        f"write this number as {number}."
+    )
 
 
 def with_ascii_sign(text: str) -> str:

@@ -30,10 +30,14 @@ from bea_engine.amounts import (
     JsonFloat,
     exact_decimal_form,
     grammar_spelling,
+    group_separator_indexes,
+    grouping_rule,
+    misgrouped,
     parse_decimal_number,
     parse_exact,
     refuse_repeating,
     refuse_repeating_posting,
+    space_name,
 )
 from bea_engine.ledger import write, writer
 from bea_engine.ledger.text import (
@@ -1225,12 +1229,25 @@ def _parse_balance_amount(text: str) -> tuple[Decimal, str, Decimal | None]:
         # Parsed as written, the note after `;` was dropped and the assertion
         # written without it, exit 0 (w5/511), as `add price` already refuses.
         raise protocol.UsageError(f"--amount contains a ';': {text!r}. {COMMENT_HELP} Nothing was written.")
+    misplaced = misgrouped(text)
+    if misplaced is not None:
+        index, number = misplaced
+        raise protocol.UsageError(
+            f"--amount {text!r} holds {space_name(text[index])} between digits. "
+            f"{grouping_rule(text[index], number)} Nothing was written."
+        )
+    # `.5 USD` and `~ .5` read as 0.5, as `add price --amount` does (w1/347),
+    # a pasted `−25.00` as `-25.00`, as `bea import` does (w1/397), and
+    # `1<U+202F>250.00` as 1250.00 (w1/399): grouping is read before any
+    # other pasted space becomes a separator.
+    spelled = grammar_spelling(text)
     # Amount fields have no account or quoted label to confuse with a
     # separator. Accept pasted Unicode spaces as price/bulk amounts do.
-    text = "".join(" " if unicodedata.category(character) == "Zs" else character for character in text)
-    # `.5 USD` and `~ .5` read as 0.5, as `add price --amount` does (w1/347),
-    # and a pasted `−25.00` as `-25.00`, as `bea import` does (w1/397).
-    entries, errors, _ = parse_exact(f"2000-01-01 balance Assets:Balance {grammar_spelling(text)}\n")
+    text, spelled = (
+        "".join(" " if unicodedata.category(character) == "Zs" else character for character in typed)
+        for typed in (text, spelled)
+    )
+    entries, errors, _ = parse_exact(f"2000-01-01 balance Assets:Balance {spelled}\n")
     if errors or len(entries) != 1 or not isinstance(entries[0], Balance):
         raise protocol.UsageError(
             "Balance amount must be 'NUMBER [~ TOLERANCE] CURRENCY', for example '1538 ~ 1 EUR'.",
@@ -1420,15 +1437,29 @@ def _refuse_unicode_space(number: int, posting_text: str) -> None:
     amount was read as part of the account, `Expenses:Food\xa05`, and the
     refusal offered to open that account (w5/490). Only a space or tab
     separates fields.
+
+    Between a number's digits a no-break or thin space is a thousands
+    separator, never a field separator: in threes (`1<U+202F>250.00`) it is
+    read as grouping, as `bea import` reads it, and anywhere else the refusal
+    shows the number without it. Retyping it as a space made two numbers of
+    one (w1/399).
     """
+    grouping = group_separator_indexes(posting_text)
+    misplaced = misgrouped(posting_text)
     quoted = False
     for position, character in enumerate(posting_text, start=1):
         if character == '"':
             quoted = not quoted
         elif not quoted and character.isspace() and character not in " \t":
-            label = unicodedata.name(character, "a Unicode space").title()
+            if position - 1 in grouping:
+                continue
+            if misplaced is not None and misplaced[0] == position - 1:
+                raise protocol.UsageError(
+                    f"--posting {number} holds {space_name(character)} between digits at character {position}: "
+                    f"{posting_text!r}. {grouping_rule(character, misplaced[1])} Nothing was written."
+                )
             raise protocol.UsageError(
-                f"--posting {number} holds U+{ord(character):04X} ({label}) at character {position}: "
+                f"--posting {number} holds {space_name(character)} at character {position}: "
                 f"{posting_text!r}. Beancount separates fields only with an ordinary space or tab, so it would "
                 "read that character as part of a name or amount. Retype it as a space. Nothing was written."
             )

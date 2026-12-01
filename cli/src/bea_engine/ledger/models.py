@@ -21,12 +21,16 @@ from pydantic import (
 from bea_engine.amounts import (
     JsonFloat,
     grammar_spelling,
+    grouping_rule,
+    misgrouped,
     parse_exact,
     refuse_repeating_posting,
     refuse_scientific_notation,
     refuse_zero_divisor,
     require_plain_decimal,
+    space_name,
     split_total_price,
+    ungrouped,
 )
 from bea_engine.ledger.text import parse_iso_date, require_commodity, require_flag, require_link, require_tag
 
@@ -235,8 +239,18 @@ class Posting(BaseModel):
         amount = value.pop("amount")
         if not isinstance(amount, str):
             raise ValueError("amount must be a string such as '-30 USD'.")
-        if len(amount.split()) == 2:
-            number, currency = amount.split()
+        misplaced = misgrouped(amount)
+        if misplaced is not None:
+            index, without = misplaced
+            raise ValueError(
+                f"amount {amount!r} holds {space_name(amount[index])} between digits. "
+                f"{grouping_rule(amount[index], without)}"
+            )
+        # `1<U+202F>250.00 USD` is one number grouped in threes, not three
+        # fields: `split` would part it at the no-break space (w1/399).
+        words = ungrouped(amount).split()
+        if len(words) == 2:
+            number, currency = words
             try:
                 Decimal(number)
             except InvalidOperation:

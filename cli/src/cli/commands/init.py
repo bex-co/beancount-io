@@ -27,7 +27,7 @@ from cli.agent_guidance import (
     write_agent_files,
     write_existing_agent_files,
 )
-from cli.amounts import parse_decimal_number
+from cli.amounts import parse_decimal_number, ungrouped
 from cli.errors import AuthError, ConflictError, UsageError
 from cli.paths import expand_path
 from cli.utils import inert_text, parse_date, shell_path
@@ -239,7 +239,11 @@ def _prompted_opening_amount(currency: str) -> Callable[[str], Decimal]:
     """
 
     def parse(value: str) -> Decimal:
-        parts = value.split()
+        try:
+            # `1<U+202F>250.00` is one number grouped in threes, not two words (w1/399).
+            parts = ungrouped(value, repr(value.strip())).split()
+        except UsageError as exc:
+            raise typer.BadParameter(str(exc)) from None
         if len(parts) == 2 and parts[1][0].isalpha():
             if parts[1].upper() != currency:
                 raise typer.BadParameter(
@@ -278,7 +282,10 @@ def _opening_balance_parts(
     does not open as an asset or liability, which lists the ones it does.
     """
     prefix = f"--opening-balance {balance!r}:"
-    parts = balance.split()
+    # `ACCOUNT 1<U+202F>250.00` is an account and one number grouped in
+    # threes: split there, the group after the space was read as the
+    # currency (w1/399).
+    parts = ungrouped(balance, f"--opening-balance {balance!r}").split()
     if len(parts) == 3:
         # `ACCOUNT NUMBER CUR` is the natural amount form; the amount is
         # always in the operating currency, so only that currency is allowed.
