@@ -257,3 +257,65 @@ def test_a_refusal_quotes_the_posting_as_typed(ledger: Path) -> None:
     assert result.returncode == 2, result.stderr
     assert f"--posting 1 'Expenses:Food {M}100/3 USD' does not divide exactly" in result.stderr
     assert ledger.read_text() == BASE
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Beancount reads non-ASCII characters in account components, so a
+        # U+2212 after a name character belongs to the name, not the amount.
+        (f"Assets:Bank:A{M}B {M}10.00 USD", f"Assets:Bank:A{M}B -10.00 USD"),
+        (f"Assets:Q1{M}5 10 USD", f"Assets:Q1{M}5 10 USD"),
+        (f"Assets:O'Brien{M}X 10 USD", f"Assets:O'Brien{M}X 10 USD"),
+        (f"Assets:X-{M}Y 10 USD", f"Assets:X-{M}Y 10 USD"),
+        (f"Assets:Épargne{M}X 10 USD", f"Assets:Épargne{M}X 10 USD"),
+    ],
+)
+def test_a_typographic_minus_inside_an_account_name_stays_as_typed(text: str, expected: str) -> None:
+    assert grammar_spelling(text) == expected
+
+
+def _ledger_with_typographic_minus_account(tmp_path: Path, ascii_twin: bool) -> Path:
+    lines = [
+        'option "operating_currency" "USD"',
+        f"2026-01-01 open Assets:Bank:A{M}B USD",
+        "2026-01-01 open Expenses:Food USD",
+        "2026-01-01 open Equity:Opening USD",
+    ]
+    if ascii_twin:
+        lines.insert(2, "2026-01-01 open Assets:Bank:A-B USD")
+    path = tmp_path / "minus-account.bean"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def test_a_posting_to_a_typographic_minus_account_reaches_it(tmp_path: Path) -> None:
+    ledger = _ledger_with_typographic_minus_account(tmp_path, ascii_twin=False)
+
+    result = _bea(
+        ledger.parent,
+        *("-f", str(ledger), "add", "transaction", "Lunch", "--date", "2026-02-01"),
+        *("-p", f"Assets:Bank:A{M}B {M}10.00 USD", "-p", "Expenses:Food"),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f"  Assets:Bank:A{M}B  -10.00 USD\n" in ledger.read_text()
+    assert M in ledger.read_text()
+    entry = next(entry for entry in _loaded(ledger) if isinstance(entry, Transaction))
+    assert [posting.account for posting in entry.postings] == [f"Assets:Bank:A{M}B", "Expenses:Food"]
+    assert [posting.units.number for posting in entry.postings] == [Decimal("-10.00"), Decimal("10.00")]
+
+
+def test_a_posting_to_a_typographic_minus_account_is_not_booked_to_its_ascii_twin(tmp_path: Path) -> None:
+    ledger = _ledger_with_typographic_minus_account(tmp_path, ascii_twin=True)
+
+    result = _bea(
+        ledger.parent,
+        *("-f", str(ledger), "add", "transaction", "Lunch", "--date", "2026-02-01"),
+        *("-p", f"Assets:Bank:A{M}B 10.00 USD", "-p", "Expenses:Food"),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert f"  Assets:Bank:A{M}B  10.00 USD\n" in ledger.read_text()
+    entry = next(entry for entry in _loaded(ledger) if isinstance(entry, Transaction))
+    assert [posting.account for posting in entry.postings] == [f"Assets:Bank:A{M}B", "Expenses:Food"]
