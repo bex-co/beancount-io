@@ -185,3 +185,128 @@ describe("sellGainsErrors", () => {
     ).toEqual([]);
   });
 });
+
+// w31/207: the engine's stream does not mark the postings booking
+// interpolated, and keeps 29 digits of a `@@` total divided by one lot's
+// units. Stock's sellgains infers its tolerance only from the postings the
+// ledger wrote, reads the per-unit price its parser divided to 28 digits, and
+// holds each product and sum to 28 digits. Each answer is bean-check 3.2.3's
+// on the same text.
+describe("sellGainsErrors reads the figures stock does (w31/207)", () => {
+  const OFF_BY_DUST =
+    "Invalid price vs. proceeds/gains: (99.99999999999999999999999999 USD) vs. (100 USD); difference: (-0.00000000000000000000000001 USD)";
+  const ledger = (buys: string[], sale: string[]) => ({
+    "main.bean": [
+      'plugin "beancount.plugins.sellgains"',
+      '2026-01-01 open Assets:Broker "FIFO"',
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Income:Gains",
+      ...buys,
+      '2026-01-03 * "sell"',
+      ...sale,
+      "",
+    ].join("\n"),
+  });
+  const buy = (units: string, cost: string, cash: string) => [
+    '2026-01-02 * "buy"',
+    `  Assets:Broker  ${units} X {${cost} USD}`,
+    `  Assets:Cash  ${cash} USD`,
+  ];
+  const lot = (units: string, cost: string, price: string) => ({
+    account: "Assets:Broker",
+    units: { number: units, currency: "X" },
+    cost: {
+      number: { kind: "per_unit", value: cost },
+      currency: "USD",
+      date: "2026-01-02",
+    },
+    price: { number: price, currency: "USD" },
+  });
+  const usd = (account: string, number: string) => ({
+    account,
+    units: { number, currency: "USD" },
+  });
+  const sold = (...postings: unknown[]): DirectiveJson =>
+    ({
+      type: "transaction",
+      date: "2026-01-03",
+      flag: "*",
+      narration: "sell",
+      tags: [],
+      links: [],
+      postings,
+    }) as unknown as DirectiveJson;
+  const SALE = [
+    "  Assets:Broker  -3 X {} @@ 100 USD",
+    "  Assets:Cash  100 USD",
+  ];
+
+  it("refuses a one-lot `@@` sale 1E-26 off its proceeds, whatever the elided gains leg implies", () => {
+    // The engine books the elided leg as -69.625 USD, which would widen USD
+    // to 0.001; stock skips it, so USD has no tolerance.
+    const files = ledger(buy("3", "10.125", "-30.375"), [
+      ...SALE,
+      "  Income:Gains",
+    ]);
+    const stream = sold(
+      lot("-3", "10.125", "33.333333333333333333333333333"),
+      usd("Assets:Cash", "100"),
+      usd("Income:Gains", "-69.625"),
+    );
+    expect(sellGainsErrors([stream], files, "main.bean")).toEqual([
+      expect.objectContaining({ message: OFF_BY_DUST, line: 8 }),
+    ]);
+    // A gains leg the ledger writes does widen it, in stock too.
+    const written = ledger(buy("3", "10.125", "-30.375"), [
+      ...SALE,
+      "  Income:Gains  -69.625 USD",
+    ]);
+    expect(sellGainsErrors([stream], written, "main.bean")).toEqual([]);
+  });
+
+  it("refuses the same sale split across two lots", () => {
+    const files = ledger(
+      [...buy("2", "10.125", "-20.25"), ...buy("2", "12", "-24")],
+      [...SALE, "  Income:Gains"],
+    );
+    // w31/206 gives both legs stock's per-unit price.
+    const stream = sold(
+      lot("-2", "10.125", "33.33333333333333333333333333"),
+      lot("-1", "12", "33.33333333333333333333333333"),
+      usd("Assets:Cash", "100"),
+      usd("Income:Gains", "-67.750"),
+    );
+    expect(sellGainsErrors([stream], files, "main.bean")).toEqual([
+      expect.objectContaining({ message: OFF_BY_DUST, line: 11 }),
+    ]);
+  });
+
+  it("holds the priced value to 28 digits, so 7 × 100/7 reads 100", () => {
+    const files = ledger(buy("7", "10.125", "-70.875"), [
+      "  Assets:Broker  -7 X {} @@ 100 USD",
+      "  Assets:Cash  100 USD",
+      "  Income:Gains",
+    ]);
+    const stream = sold(
+      lot("-7", "10.125", "14.285714285714285714285714286"),
+      usd("Assets:Cash", "100"),
+      usd("Income:Gains", "-29.125"),
+    );
+    expect(sellGainsErrors([stream], files, "main.bean")).toEqual([]);
+  });
+
+  it("raises an inferred tolerance to the currency's own default", () => {
+    // 12.05 implies 0.005; stock takes USD's 0.05 over it, doubled to 0.1.
+    const files = {
+      "main.bean": `option "inferred_tolerance_default" "USD:0.05"\n${SOURCE}`,
+    };
+    expect(
+      sellGainsErrors([sale("12.00", "12.05")], files, "main.bean"),
+    ).toEqual([]);
+    expect(
+      sellGainsErrors([sale("12.00", "12.11")], files, "main.bean")[0]?.message,
+    ).toBe(
+      "Invalid price vs. proceeds/gains: (12.00 USD) vs. (12.11 USD); difference: (-0.11 USD)",
+    );
+  });
+});

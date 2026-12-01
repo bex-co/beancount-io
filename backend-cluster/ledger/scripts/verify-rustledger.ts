@@ -120,6 +120,7 @@ import { verifyUncostedReductions } from "./uncosted-reductions";
 import { verifyPluginsOverRefused } from "./plugins-over-refused";
 import { verifyPluginOrder } from "./plugin-order";
 import { verifySplitTotalPrices } from "./split-total-prices";
+import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9076,6 +9077,7 @@ poptag #qa-pushed
   await verifyPluginOrder();
   await verifyInterpolationRounding();
   await verifySplitTotalPrices();
+  await verifySellGainsTolerance();
 
   console.log("\nAll rustledger engine checks passed.");
 }

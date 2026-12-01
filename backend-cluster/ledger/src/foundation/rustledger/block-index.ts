@@ -150,8 +150,11 @@ export function closeLocations(
  * first that `holds`. A block found is claimed, so like entries that day are
  * told apart by order, unless `claim` is false.
  */
-export function entryLocator(files: FileMap, entryPoint: string) {
-  const index = indexBlocks(files);
+export function entryLocator(
+  files: FileMap,
+  entryPoint: string,
+  index: BlockIndex = indexBlocks(files),
+) {
   const order = includeTraversalOrder(files, entryPoint);
   const claimed = new Set<string>();
   // Each day's dated blocks, in include order, read once: a ledger with many

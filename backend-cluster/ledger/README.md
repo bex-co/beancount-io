@@ -497,6 +497,31 @@ out once per parse: a 20,000-transaction ledger that declares `pedantic`,
 `yarn verify:rustledger` (`scripts/plugin-order.ts`) pins stock's errors and a
 write preview's new ones for each of the four.
 
+`sellgains` reads stock's figures where the engine's stream loses them
+(w31/207, `sell-gains.ts`). Stock infers the plugin's tolerance only from the
+postings the ledger wrote: booking marks an interpolated one `__automatic__`
+and `infer_tolerances` skips it. The stream marks none, so an elided gains leg
+of `-69.625 USD` widened USD to 0.001, and a sale of 3 units `@@ 100 USD`
+against `100 USD` read clean, on one lot or split across several, where stock
+refuses `(99.99999999999999999999999999 USD) vs. (100 USD)`. The check reads
+the transaction's lines for the postings that leave out an amount or a price's
+number, and for each `@@` total, divided by the line's units to stock's 28
+digits (the engine keeps 29 for one lot, and spells an exact quotient at
+another exponent). It holds each product and sum to 28 digits, as `Decimal`
+does, so `7 × 100/7` reads 100, and a currency's `inferred_tolerance_default`
+raises the inferred tolerance, as in stock, where it used to count only when
+nothing was inferred. Checked against stock 3.2.3 on 2,400 random ledgers of
+`@` and `@@` sales over FIFO lots, with the gains, cash or fees leg elided or
+none, under the tolerance options: the errors of 847 more match stock's. The
+28 still off each read an amount the engine books otherwise: an elided cash or
+fees leg of a `{}` sale, which the engine rounds or spells otherwise (see
+"Booking: an elided posting's rounding"), or a sale's units `-5.0` where stock
+books the lot's `-5`. Two of them matched
+before only because the engine rounded an elided cash leg to a `*` default,
+which widened the tolerance. `yarn verify:rustledger`
+(`scripts/sell-gains-tolerance.ts`) pins stock's errors on the parse and a
+write preview.
+
 `pad-at-cost.ts` checks the padding the ledger keeps, so where that padding
 still differs from stock's, its errors follow the ledger's: stock lets a
 `balance` on a child account fill or use up its parent's `pad`, and the engine
@@ -984,14 +1009,14 @@ and short covers under `FIFO`, `LIFO`, `HIFO`, `STRICT` and `NONE`, with and
 without `implicit_prices` and `sellgains`: the priced postings, BQL's `price`
 column and `#prices` of 196 that differed match stock in all 800, and the
 error lines of 59 more match. Ten whose error lines matched only by chance
-(the per-lot price refused them as `(5000 USD) vs. (1000 USD)`) now read
+(the per-lot price refused them as `(5000 USD) vs. (1000 USD)`) then read
 clean where stock's `sellgains` refuses a 28-digit remainder, such as
-`(999.9999999999999999999999996 USD) vs. (1000 USD)`; a `@@` sale of one lot
-already reads clean there, because `sell-gains.ts` takes a tolerance from the
-interpolated gains leg, which stock skips. On a 20,000-transaction ledger
-with 400 such sales, a parse takes 0.63 s instead of 0.42 s and an uncached
-query 0.37 s instead of 0.17 s; with 400 `@@` sales of one lot, 0.43 s and
-0.24 s (in process, Node 22). `yarn verify:rustledger`
+`(999.9999999999999999999999996 USD) vs. (1000 USD)`, as a `@@` sale of one
+lot already did: `sell-gains.ts` took a tolerance from the interpolated gains
+leg, which stock skips. Both read stock's error since w31/207 (above). On a
+20,000-transaction ledger with 400 such sales, a parse takes 0.63 s instead
+of 0.42 s and an uncached query 0.37 s instead of 0.17 s; with 400 `@@` sales
+of one lot, 0.43 s and 0.24 s (in process, Node 22). `yarn verify:rustledger`
 (`scripts/split-total-prices.ts`) pins stock's answers on the parse, the
 journal and BQL, and fails its raw-engine check once the engine divides the
 total before it splits, the cue to drop the rule.

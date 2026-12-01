@@ -1,10 +1,19 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { entryLocator } from "./block-index";
+import { entryLocator, indexBlocks, transactionPostings } from "./block-index";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import {
+  divided,
+  fitted,
+  postingDecimals,
+  type Decimal,
+  type PostingDecimals,
+} from "./posting-syntax-errors";
+import type { SourceBlock } from "./source-slice";
+import {
   inferPostingTolerances,
+  resolvedTolerance,
   scanInferToleranceFromCost,
   scanToleranceMultiplier,
   type ToleranceRow,
@@ -13,27 +22,34 @@ import {
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
 
-/** A number with the decimal places Python's `Decimal` would carry. */
-type Dec = { value: BigNumber; scale: number };
-type Money = Map<string, Dec>;
+type Money = Map<string, Decimal>;
 
 const scaleOf = (text: string): number => text.split(".")[1]?.length ?? 0;
-const dec = (text: string): Dec => ({
+const dec = (text: string): Decimal => ({
   value: new BigNumber(text),
-  scale: scaleOf(text),
+  exponent: -scaleOf(text),
 });
-const mul = (a: Dec, b: Dec): Dec => ({
-  value: a.value.times(b.value),
-  scale: a.scale + b.scale,
+/** `Decimal.__mul__`, held to Python's 28 significant digits. */
+const mul = (a: Decimal, b: Decimal): Decimal =>
+  fitted(a.value.times(b.value), a.exponent + b.exponent);
+/** `Decimal.__add__`, held to Python's 28 significant digits. */
+const add = (a: Decimal, b: Decimal): Decimal =>
+  fitted(a.value.plus(b.value), Math.min(a.exponent, b.exponent));
+const negated = ({ value, exponent }: Decimal): Decimal => ({
+  value: value.negated(),
+  exponent,
 });
-const add = (a: Dec, b: Dec): Dec => ({
-  value: a.value.plus(b.value),
-  scale: Math.max(a.scale, b.scale),
+const absolute = ({ value, exponent }: Decimal): Decimal => ({
+  value: value.abs(),
+  exponent,
 });
+const numberText = ({ value, exponent }: Decimal): string =>
+  value.toFixed(Math.max(0, -exponent));
 
 /** `Inventory.add_amount`: a position that nets to zero is dropped. */
-function addTo(money: Money, currency: string, amount: Dec): void {
-  const sum = add(money.get(currency) ?? dec("0"), amount);
+function addTo(money: Money, currency: string, amount: Decimal): void {
+  const before = money.get(currency);
+  const sum = before === undefined ? amount : add(before, amount);
   if (sum.value.isZero()) money.delete(currency);
   else money.set(currency, sum);
 }
@@ -42,10 +58,7 @@ function addTo(money: Money, currency: string, amount: Dec): void {
 function show(money: Money): string {
   const parts = [...money.entries()]
     .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(
-      ([currency, amount]) =>
-        `${amount.value.toFixed(amount.scale)} ${currency}`,
-    );
+    .map(([currency, amount]) => `${numberText(amount)} ${currency}`);
   return `(${parts.join(", ")})`;
 }
 
@@ -53,15 +66,115 @@ const text = (value: BigNumber.Value | undefined | null) =>
   value === undefined || value === null ? undefined : String(value);
 
 /**
+ * What stock knows of a booked posting that the engine's stream does not
+ * carry, read from its line: whether booking interpolated it, and the
+ * per-unit price stock's parser made of a `@@` total.
+ */
+interface Written {
+  /**
+   * An amount left out (the account alone, or a currency alone) or a price
+   * without its number: stock's booking fills it in and marks the posting
+   * `__automatic__`, and `infer_tolerances` skips it.
+   */
+  interpolated: boolean;
+  /**
+   * A `@@` total divided by the line's `|units|` in Python's `Decimal`
+   * context, as stock's parser does before booking. The engine keeps 29
+   * digits of a one-lot quotient where stock keeps 28, and spells an exact
+   * one at another exponent (`2466.9650` for stock's `2466.965`).
+   */
+  price?: Decimal;
+}
+
+/** Whether a booked posting's units are the ones a line writes. */
+const writesUnits = (read: PostingDecimals, posting: Posting): boolean =>
+  read.units.number !== undefined &&
+  posting.units?.number !== undefined &&
+  read.units.number.value.isEqualTo(posting.units.number);
+
+/**
+ * Each booked posting of `postings` as its line in `block` writes it, or
+ * `undefined` where no line does. A posting at cost reads the first line of
+ * its account with a cost spec whose units are not used up yet, so every
+ * leg of a sale split across lots reads the one line. Any other posting
+ * reads the first line of its account that writes its units, else the line
+ * of its account that leaves them out: stock interpolates an amount left out
+ * once for each currency the transaction leaves unbalanced. A block that
+ * does not read as postings gives none.
+ */
+function writtenPostings(
+  block: SourceBlock,
+  postings: readonly Posting[],
+): Array<Written | undefined> {
+  const lines = transactionPostings(block, postingDecimals) ?? [];
+  const used = new Set<number>();
+  // What is left of each cost line's units after the legs read so far.
+  const left = new Map<number, BigNumber>();
+  const lineOf = (posting: Posting): number => {
+    const candidates = lines
+      .map(({ read }, index) => ({ read, index }))
+      .filter(
+        ({ read, index }) =>
+          read.account === posting.account &&
+          !used.has(index) &&
+          (read.cost !== undefined) === (posting.cost !== undefined),
+      );
+    if (posting.cost) {
+      const found = candidates[0];
+      if (found === undefined) return -1;
+      const written = found.read.units.number?.value.abs();
+      const legs = new BigNumber(posting.units?.number ?? 0).abs();
+      const remaining = (left.get(found.index) ?? written)?.minus(legs);
+      if (remaining === undefined || !remaining.isPositive()) {
+        used.add(found.index);
+      } else {
+        left.set(found.index, remaining);
+      }
+      return found.index;
+    }
+    const exact = candidates.find(({ read }) => writesUnits(read, posting));
+    if (exact !== undefined) {
+      used.add(exact.index);
+      return exact.index;
+    }
+    return (
+      candidates.find(({ read }) => read.units.number === undefined)?.index ??
+      -1
+    );
+  };
+  return postings.map((posting) => {
+    const index = lineOf(posting);
+    if (index === -1) return undefined;
+    const { units, price } = lines[index]!.read;
+    const written: Written = {
+      interpolated:
+        units.number === undefined ||
+        (price !== undefined && price.number === undefined),
+    };
+    if (price?.total && price.number !== undefined && units.number) {
+      // `ZERO if units.number == ZERO else price_number / abs(units.number)`
+      written.price = units.number.value.isZero()
+        ? { value: new BigNumber(0), exponent: 0 }
+        : divided(absolute(price.number), absolute(units.number))!;
+    }
+    return written;
+  });
+}
+
+/**
  * One posting as a tolerance row, or null when it carries nothing stock
  * would infer from: stock skips a posting without usable units entirely,
  * cost and price shares included. The cost's present numbers (per and/or
- * total) widen its currency; each present price widens its own. A compound
- * pair reads zero where a side was omitted, and a zero side is not a number
- * stock would widen from — except that a numberless cost spec widens at the
- * cap, as stock starts each cost leg there.
+ * total) widen its currency; each present price widens its own, at
+ * `price` where stock's parser divided a total. A compound pair reads zero
+ * where a side was omitted, and a zero side is not a number stock would
+ * widen from — except that a numberless cost spec widens at the cap, as
+ * stock starts each cost leg there.
  */
-function toleranceRow(posting: Posting): ToleranceRow | null {
+function toleranceRow(
+  posting: Posting,
+  price: string | undefined,
+): ToleranceRow | null {
   const units = posting.units;
   const number = text(units?.number);
   if (units === undefined || units === null || number === undefined)
@@ -71,7 +184,7 @@ function toleranceRow(posting: Posting): ToleranceRow | null {
       ? []
       : [
           {
-            number: text(posting.price.number) ?? "",
+            number: price ?? text(posting.price.number) ?? "",
             currency: posting.price.currency,
           },
         ];
@@ -117,6 +230,14 @@ const PROCEED_ROOTS = new Set(["Assets", "Liabilities", "Equity", "Expenses"]);
  * disagreed with its proceeds read as healthy where bean-check refuses it
  * (w21/846). A ledger that renames its account roots is left alone: the roots
  * decide which postings count.
+ *
+ * The figures are stock's, read from the transaction's lines where the stream
+ * loses them (w31/207): a `@@` total's per-unit price as stock's parser
+ * divides it, each product and sum held to 28 digits, and a tolerance
+ * inferred only from the postings the ledger wrote. The engine's stream does
+ * not mark an interpolated posting, so an elided gains leg such as
+ * `-69.625 USD` widened USD to 0.001 and a sale 1E-26 off its proceeds read
+ * clean where stock refuses it.
  */
 export function sellGainsErrors(
   directives: readonly DirectiveJson[],
@@ -134,7 +255,9 @@ export function sellGainsErrors(
     return [];
   }
   const defaults = defaultTolerances(source);
-  const locate = entryLocator(files, entryPoint);
+  // The blocks the locator finds, read again for their postings.
+  const index = indexBlocks(files);
+  const locate = entryLocator(files, entryPoint, index);
   const errors: BeancountError[] = [];
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
@@ -148,61 +271,67 @@ export function sellGainsErrors(
     );
     // Stock refuses it while booking, before any plugin sees it (w31/203).
     if (isUnbookedDirective(directive)) continue;
+    const block = at === null ? undefined : index.at(at.file, at.line);
+    const written =
+      block === undefined ? [] : writtenPostings(block, directive.postings);
     const price: Money = new Map();
     const proceeds: Money = new Map();
+    const rows: ToleranceRow[] = [];
     let complete = true;
-    for (const posting of directive.postings) {
+    directive.postings.forEach((posting, position) => {
       const units = text(posting.units?.number);
       const currency = posting.units?.currency;
-      if (posting.cost) {
-        const priced = text(posting.price?.number);
-        if (units === undefined || priced === undefined || !posting.price) {
-          complete = false;
-          continue;
-        }
-        const total = mul(
-          dec(priced),
-          dec(new BigNumber(units).negated().toFixed(scaleOf(units))),
+      const stock = written[position];
+      const streamPrice = text(posting.price?.number);
+      const perUnit =
+        stock?.price ??
+        (streamPrice === undefined ? undefined : dec(streamPrice));
+      if (!stock?.interpolated) {
+        const row = toleranceRow(
+          posting,
+          perUnit === undefined ? undefined : numberText(perUnit),
         );
-        addTo(price, posting.price.currency, total);
+        if (row !== null) rows.push(row);
+      }
+      if (posting.cost) {
+        if (units === undefined || perUnit === undefined || !posting.price) {
+          complete = false;
+          return;
+        }
+        addTo(price, posting.price.currency, mul(perUnit, negated(dec(units))));
       } else if (PROCEED_ROOTS.has(rootOf(posting.account)!)) {
         if (units === undefined || !currency) {
           complete = false;
-          continue;
+          return;
         }
-        const priced = text(posting.price?.number);
-        if (posting.price && priced !== undefined) {
-          addTo(proceeds, posting.price.currency, mul(dec(units), dec(priced)));
+        if (posting.price && perUnit !== undefined) {
+          addTo(proceeds, posting.price.currency, mul(dec(units), perUnit));
         } else {
           addTo(proceeds, currency, dec(units));
         }
       }
-    }
+    });
     // An elided amount needs the interpolation the stream does not carry.
     if (!complete) continue;
     // Stock's sellgains reads the same inferred tolerances as the balance
-    // check — multiplier, cost shares and all — doubled, over the declared
-    // defaults.
+    // check — multiplier, cost shares and all — doubled, raised to a
+    // currency's own default and falling back to `*`.
     const tolerances = inferPostingTolerances(
-      directive.postings.flatMap((posting) => {
-        const row = toleranceRow(posting);
-        return row === null ? [] : [row];
-      }),
+      rows,
       scanToleranceMultiplier([source ?? ""]),
       scanInferToleranceFromCost([source ?? ""]),
     );
     const left = new Map(proceeds);
     let invalid = false;
     for (const [currency, amount] of price) {
-      const tolerance = (
-        tolerances.get(currency) ??
-        defaults.get(currency) ??
-        defaults.get("*") ??
-        new BigNumber(0)
+      const tolerance = resolvedTolerance(
+        currency,
+        tolerances.get(currency),
+        defaults,
       ).times(2);
-      const seen = left.get(currency)?.value ?? new BigNumber(0);
+      const off = add(amount, negated(left.get(currency) ?? dec("0")));
       left.delete(currency);
-      if (amount.value.minus(seen).abs().isGreaterThan(tolerance)) {
+      if (off.value.abs().isGreaterThan(tolerance)) {
         invalid = true;
         break;
       }
@@ -210,10 +339,7 @@ export function sellGainsErrors(
     if (!invalid && left.size === 0) continue;
     const difference: Money = new Map(price);
     for (const [currency, amount] of proceeds) {
-      addTo(difference, currency, {
-        value: amount.value.negated(),
-        scale: amount.scale,
-      });
+      addTo(difference, currency, negated(amount));
     }
     runs.forEach(() =>
       errors.push({
