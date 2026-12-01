@@ -13,6 +13,7 @@ import { dropPaddingWithinTolerance } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
 import { padAtCostErrors } from "./pad-at-cost";
 import { errorsHiddenByUnusedPads } from "./pad-recheck";
+import { countsRefused, withBalanceVerdictsOf } from "./unbooked-checks";
 import { withBalanceErrorDates } from "./balance-error-dates";
 import { loadRustledger } from "./loader";
 import { queryResultToRecords, type QueryRecordsResult } from "./mappers";
@@ -512,6 +513,61 @@ async function expandTransformedPads(
     MATERIALIZED_ENTRY_POINT,
     (ledger) => ledger.expandPads().padding_transactions,
   );
+}
+
+/**
+ * The engine's pads and balance checks run again over the entries Beancount
+ * books, which leave out every transaction that failed to book (w31/195). The
+ * source is booked again with each one blanked out line for line, as the query
+ * source drops them (w21/678). When the padding came from the plugins' stream,
+ * that stream is rendered again without them. The run's errors come back with
+ * its padding, and `files` is the blanked source when there is one.
+ * `undefined` when no refused transaction can be placed in the source, or the
+ * rendered stream does not parse: the engine's first run stays.
+ */
+async function checkedWithoutRefused(
+  directives: readonly DirectiveJson[],
+  errors: readonly BeancountError[],
+  refused: ReadonlySet<DirectiveJson>,
+  files: FileMap,
+  entryPoint: string,
+  transformedFrom: { entryPointSource: string | undefined } | undefined,
+): Promise<
+  | {
+      paddingTransactions: DirectiveJson[];
+      errors: BeancountError[];
+      files?: FileMap;
+    }
+  | undefined
+> {
+  if (transformedFrom !== undefined) {
+    const materialized = materializeDirectiveStreamWithSourceMap(
+      directives.filter((directive) => !refused.has(directive)),
+      transformedFrom.entryPointSource,
+    );
+    const rerun = await withLedger(
+      materialized.files,
+      MATERIALIZED_ENTRY_POINT,
+      snapshotOf,
+    );
+    if (rerun.errors.some((error) => error.phase === "parse")) return undefined;
+    return {
+      paddingTransactions: rerun.paddingTransactions,
+      errors: rerun.errors.map((error) =>
+        remapMaterializedError(error, materialized.sourceByLine),
+      ),
+    };
+  }
+  const blanked = withoutUnbookedTransactions(files, errors, entryPoint);
+  if (blanked === undefined) return undefined;
+  const rerun =
+    (await snapshotBookedInStockOrder(blanked, entryPoint)) ??
+    (await withLedger(blanked, entryPoint, snapshotOf));
+  return {
+    paddingTransactions: rerun.paddingTransactions,
+    errors: rerun.errors,
+    files: blanked,
+  };
 }
 
 async function transformedValidationErrors(
@@ -1018,9 +1074,42 @@ async function parseLedgerFilesUncached(
   errors = locateIncludeAndPluginErrors(errors, files, entryPoint);
   errors = reportUndecodableSources(errors, files, entryPoint);
 
+  // The transactions the pads and balances were checked without, and the
+  // source they were checked against, those blanked (w31/195).
+  let uncounted: ReadonlySet<DirectiveJson> = new Set();
+  let checkedFiles = engineFiles;
   if (isRawPluginProcessing(files, entryPoint)) {
     paddingTransactions = [];
     errors = withoutPadAndBalanceChecks(errors);
+  } else {
+    // Beancount pads and checks balances over what booking returned, without
+    // the transactions it refused; the engine counts some of them (w31/195).
+    const refused = new Set<DirectiveJson>([
+      ...unbookedTransactions(errors, directives),
+      ...average.refused,
+    ]);
+    const rechecked = countsRefused(
+      directives,
+      refused,
+      new Set(average.refused),
+    )
+      ? await checkedWithoutRefused(
+          directives,
+          errors,
+          refused,
+          engineFiles,
+          entryPoint,
+          hasHandledPlugin
+            ? { entryPointSource: files[entryPoint] }
+            : undefined,
+        )
+      : undefined;
+    if (rechecked !== undefined) {
+      paddingTransactions = rechecked.paddingTransactions;
+      errors = withBalanceVerdictsOf(errors, rechecked.errors);
+      checkedFiles = rechecked.files ?? engineFiles;
+      uncounted = refused;
+    }
   }
   const padding = dropPaddingWithinTolerance(
     directives,
@@ -1044,7 +1133,7 @@ async function parseLedgerFilesUncached(
     const hidden = await errorsHiddenByUnusedPads(
       transformed,
       padding.paddingTransactions,
-      engineFiles,
+      checkedFiles,
       errors,
       // Checked again as the first pass was: the blanked source has no
       // amortize_over or forecast copies, so every balance on an account a
@@ -1058,7 +1147,7 @@ async function parseLedgerFilesUncached(
           );
         }
         // Every used pad can be removed (w31/014): look each up once.
-        const gone = new Set<DirectiveJson>(removed);
+        const gone = new Set<DirectiveJson>([...removed, ...uncounted]);
         return transformedValidationErrors(
           [
             ...transformed.filter((directive) => !gone.has(directive)),

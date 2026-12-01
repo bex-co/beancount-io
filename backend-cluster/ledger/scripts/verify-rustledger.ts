@@ -110,6 +110,7 @@ import { verifyCompoundCostInterpolation } from "./compound-cost-interpolation";
 import { verifyPercentFlags } from "./percent-flags";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyPadAtCost } from "./pad-at-cost";
+import { verifyUnbookedChecks } from "./unbooked-checks";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9011,6 +9012,7 @@ poptag #qa-pushed
   await verifyPercentFlags();
   await verifyDuplicateBalances();
   await verifyPadAtCost();
+  await verifyUnbookedChecks();
 
   console.log("\nAll rustledger engine checks passed.");
 }

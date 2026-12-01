@@ -234,6 +234,25 @@ describe("averageBookingErrors", () => {
     ]);
   });
 
+  // w31/195: stock books no refused sale, so the position it would have
+  // overdrawn is still long, and the next buy adds to it.
+  it("holds nothing from a refused sale: a buy after one larger than the position is booked", () => {
+    const errors = check(
+      [
+        open("Assets:Broker", "AVERAGE"),
+        trade("2024-01-02", "Buy", "5", "100"),
+        trade("2024-03-02", "Sell", "-20", "150"),
+        trade("2024-04-02", "Buy again", "5", "200"),
+        trade("2024-05-02", "Sell again", "-3", "150"),
+      ],
+      "",
+    );
+    expect(errors.map((e) => e.message)).toEqual([
+      'AVERAGE method is not supported (2024-03-02, "Sell")',
+      'AVERAGE method is not supported (2024-05-02, "Sell again")',
+    ]);
+  });
+
   it("is worth running only on a ledger that names AVERAGE", () => {
     expect(
       mayBookAverage({

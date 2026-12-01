@@ -383,11 +383,24 @@ reconcile what Beancount's booking (a sale from an AVERAGE position), its
 plugins (`noduplicates`, `coherent_cost`, `sellgains` and others) and its other
 pad checks refuse where the engine does not, and those are not listed here.
 
+A transaction that failed to book moves no pad and no balance, as in stock,
+which books before its pad plugin and its balance checks run (w31/195). The
+engine sizes a pad with such a transaction counted, and checks balances with a
+sale it booked and the ledger refuses for `AVERAGE` counted. When one posts
+under a padded account, or such a sale under an asserted one, the pads and the
+balance checks run again on the source with those transactions blanked out,
+line for line, as BQL reads it, and the padding and the balance and unused-pad
+errors are that run's (`unbooked-checks.ts`). On a 20,000-transaction ledger
+that runs it, a parse takes about 550 ms instead of 450 ms; any other ledger
+skips it.
+
 `pad-at-cost.ts` checks the padding the ledger keeps, so where that padding
-already differs from stock's, its errors follow the ledger's: stock lets a
+still differs from stock's, its errors follow the ledger's: stock lets a
 `balance` on a child account fill or use up its parent's `pad`, and the engine
-counts a transaction that failed to book when it pads. Checked against stock
-3.2.3 on 3,400 random ledgers; those two were the only differences.
+does not (w31/014 waits on the engine for it). Checked against stock 3.2.3 on
+3,000 random ledgers with pads, balances, failed and `FIFO`, `LIFO` or `STRICT`
+sales and no child-account balance: the padding and every account's balance
+match stock's.
 
 The engine books a zero-unit posting at cost as an empty lot (`0 VTI {5 USD,
 2026-09-01}` in BQL) and raises only the sibling rule, `E4005` "Cost is

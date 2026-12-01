@@ -85,19 +85,26 @@ export function averageBookingErrors(
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     let sale: { account: string; units: Units } | null = null;
+    const after = new Map<string, number>();
     for (const posting of directive.postings) {
       if (!posting.cost || !average.has(posting.account) || !posting.units) {
         continue;
       }
       const key = `${posting.account}\u0000${posting.units.currency}`;
       const units = Number(posting.units.number);
-      const before = held.get(key) ?? 0;
+      const before = after.get(key) ?? held.get(key) ?? 0;
       if (before * units < 0) {
         sale ??= { account: posting.account, units: posting.units };
       }
-      held.set(key, before + units);
+      after.set(key, before + units);
     }
-    if (sale === null) continue;
+    // A refused sale holds nothing afterwards, as Beancount does not book it:
+    // counted, a buy after a sale larger than the position was refused too
+    // (w31/195).
+    if (sale === null) {
+      after.forEach((units, key) => held.set(key, units));
+      continue;
+    }
     refused.push(directive);
     const at = locate(directive.date, sale.account, sale.units);
     errors.push({
