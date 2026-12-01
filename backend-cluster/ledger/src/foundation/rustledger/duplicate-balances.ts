@@ -10,7 +10,7 @@ import { stockLoadOrder } from "./source-slice";
 const MESSAGE = "Duplicate balance assertion with different amounts";
 
 /** A written balance's header: account, amount, an optional tolerance, currency. */
-const BALANCE = new RegExp(
+export const BALANCE = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+balance[ \t]+(\S+)[ \t]+([^;~]+?)(?:[ \t]*~[ \t]*[^;~]+?)?[ \t]+(${CURRENCY})[ \t]*(?:;.*)?$`,
   "u",
 );

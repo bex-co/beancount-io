@@ -78,7 +78,7 @@ function assertsOtherCurrency(
 }
 
 /** `account` and every account above it: `A:B:C`, `A:B`, `A`. */
-function selfAndAncestors(account: string): string[] {
+export function selfAndAncestors(account: string): string[] {
   const parts = account.split(":");
   return parts.map((_, end) => parts.slice(0, end + 1).join(":"));
 }

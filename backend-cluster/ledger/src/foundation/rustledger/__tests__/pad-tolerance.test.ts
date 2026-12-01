@@ -80,15 +80,17 @@ describe("dropPaddingWithinTolerance", () => {
     },
   );
 
-  it("keeps padding beyond the tolerance", () => {
+  it("keeps padding beyond the tolerance, with the balance it fills", () => {
     const kept = padding("10.00");
-    expect(
-      dropPaddingWithinTolerance(
-        [pad, balance("100.00", "5.00")],
-        [kept],
-        files,
-      ),
-    ).toEqual({ paddingTransactions: [kept], errors: [] });
+    const filled = balance("100.00", "5.00");
+    const result = dropPaddingWithinTolerance([pad, filled], [kept], files);
+    expect(result).toEqual({
+      paddingTransactions: [kept],
+      errors: [],
+      balances: new Map([[kept, filled]]),
+    });
+    // The stream's own balance, which pad-at-cost.ts finds by identity.
+    expect(result.balances.get(kept)).toBe(filled);
   });
 
   it("infers the tolerance from the asserted amount's last place", () => {

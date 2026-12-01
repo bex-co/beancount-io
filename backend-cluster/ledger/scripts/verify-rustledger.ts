@@ -109,6 +109,7 @@ import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
 import { verifyCompoundCostInterpolation } from "./compound-cost-interpolation";
 import { verifyPercentFlags } from "./percent-flags";
 import { verifyDuplicateBalances } from "./duplicate-balances";
+import { verifyPadAtCost } from "./pad-at-cost";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9009,6 +9010,7 @@ poptag #qa-pushed
   await verifyCompoundCostInterpolation();
   await verifyPercentFlags();
   await verifyDuplicateBalances();
+  await verifyPadAtCost();
 
   console.log("\nAll rustledger engine checks passed.");
 }

@@ -84,6 +84,11 @@ const placedAcrossFiles = (message: string) =>
  * sale's missing buys one batch at a time was refused on every partial batch
  * (w31/115). The reduction is the same one: matching keeps the account and
  * the requested amount and ignores what is available and how many lots match.
+ * The pad plugin's "Attempt to pad an entry with cost for balance: (5 QAV {10
+ * USD, 2026-02-01})" quotes the padded account's whole inventory, which any
+ * entry above the balance changes (`pad-at-cost.ts`, w31/194): matching
+ * ignores the inventory. It comes once per lot, so a lot bought before the
+ * balance still counts as one more.
  *
  * `check_commodity` reports each undeclared currency once, naming the first
  * account that uses it (`check-commodity.ts`): "Missing Commodity directive
@@ -110,6 +115,7 @@ function withoutEntryTag(message: string): string {
       /^((?:Not enough units in|Insufficient units of) .*?: requested [^,]*), available [^;]*/s,
       "$1",
     )
+    .replace(/^(Attempt to pad an entry with cost for balance: ).*$/s, "$1")
     .replace(/^(Ambiguous lot match for [^:]+: )\d+ (lots match in )/, "$1$2")
     .replace(/^(Ambiguous match: )\d+ (lots match for )/, "$1$2")
     .replace(/^(Missing Commodity directive for '[^']*') in '.*'$/s, "$1")

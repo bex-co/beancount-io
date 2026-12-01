@@ -109,14 +109,21 @@ export function padLocator(
  * zero difference already does.
  *
  * `directives` is the sorted stream without padding, as the merge sees it.
+ * `balances` maps each kept padding to the balance it fills, an object of
+ * `directives`.
  */
 export function dropPaddingWithinTolerance(
   directives: DirectiveJson[],
   paddingTransactions: DirectiveJson[],
   files: FileMap,
-): { paddingTransactions: DirectiveJson[]; errors: BeancountError[] } {
+): {
+  paddingTransactions: DirectiveJson[];
+  errors: BeancountError[];
+  balances: Map<DirectiveJson, Balance>;
+} {
+  const balances = new Map<DirectiveJson, Balance>();
   if (paddingTransactions.length === 0) {
-    return { paddingTransactions, errors: [] };
+    return { paddingTransactions, errors: [], balances };
   }
   const kept: DirectiveJson[] = [];
   const dropped = new Map<number, boolean>();
@@ -165,6 +172,7 @@ export function dropPaddingWithinTolerance(
     }
     if (padIndex >= 0) dropped.set(padIndex, false);
     kept.push(transaction);
+    if (balance) balances.set(transaction, balance);
   }
 
   const locate = padLocator(files);
@@ -174,5 +182,5 @@ export function dropPaddingWithinTolerance(
     const [file, line] = locate(directives[padIndex] as Pad);
     errors.push(unusedPadError(file, line));
   });
-  return { paddingTransactions: kept, errors };
+  return { paddingTransactions: kept, errors, balances };
 }

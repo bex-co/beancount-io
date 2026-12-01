@@ -11,6 +11,7 @@ import { dropUnparsedTransactions, locateParseErrors } from "./parse-errors";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import { dropPaddingWithinTolerance } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
+import { padAtCostErrors } from "./pad-at-cost";
 import { errorsHiddenByUnusedPads } from "./pad-recheck";
 import { withBalanceErrorDates } from "./balance-error-dates";
 import { loadRustledger } from "./loader";
@@ -1035,6 +1036,8 @@ async function parseLedgerFilesUncached(
       padding.paddingTransactions,
       engineFiles,
     ),
+    // Nor against the lots the account holds at cost (w31/194).
+    ...padAtCostErrors(directives, padding.balances, errors, files, entryPoint),
   ];
   if (!isRawPluginProcessing(files, entryPoint)) {
     const transformed = directives;

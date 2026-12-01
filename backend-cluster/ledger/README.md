@@ -343,10 +343,11 @@ the same error list `checkLedger`, the post-write report and the write gates
 read. Two scans in `src/foundation/rustledger/` read the source text for them:
 `stock-syntax-errors.ts` (w23/240, w31/120, w31/121, w31/148, w31/154, w31/157), which reads a posting's
 cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts`
-(w23/197). Three rules read the booked stream instead: `zero-units-at-cost.ts`
-(w31/140), `total-rounding.ts` (w31/174) and `duplicate-balances.ts`
-(w31/193), which reads the source only for a day whose figures differ. Each
-row names the file whose rule finds it:
+(w23/197). Four rules read the booked stream instead: `zero-units-at-cost.ts`
+(w31/140), `total-rounding.ts` (w31/174), `duplicate-balances.ts`
+(w31/193), which reads the source only for a day whose figures differ, and
+`pad-at-cost.ts` (w31/194), which reads it only to place an error it found.
+Each row names the file whose rule finds it:
 
 | Code | Construct | Stock's message | Source |
 | --- | --- | --- | --- |
@@ -375,11 +376,18 @@ row names the file whose rule finds it:
 | `ZERO_UNITS_AT_COST` | a posting of zero units at a cost with a number (`0 VTI {5 USD}`, `0.00 VTI {0 USD}`), on the posting's line; `0 VTI {}`, a date or a label alone, and `0 EUR @ 1.1 USD` stay clean, as in stock | `Amount is zero: "0 VTI"` | `zero-units-at-cost.ts` |
 | `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; and under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, and a ledger with `inferred_tolerance_default "*:0.001"` stay clean, as in stock | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
+| `PAD_AT_COST` | a `pad` that fills a balance in a currency the account or a child account holds at cost (5 QAV bought at `{10 USD}`, then `pad` and `balance … 7 QAV`), once per lot in that currency, on the balance. The padding stays, without a cost, as in stock; the inventory is the account's and its children's just before the balance, in stock's order, earlier padding included. A balance in a currency held without cost stays clean, and raw mode pads nothing | `Attempt to pad an entry with cost for balance: (5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})` | `pad-at-cost.ts` |
 
 The table lists these rules only. Other files that `engine.ts` calls
 reconcile what Beancount's booking (a sale from an AVERAGE position), its
-plugins (`noduplicates`, `coherent_cost`, `sellgains` and others) and its pad
-checks refuse where the engine does not, and those are not listed here.
+plugins (`noduplicates`, `coherent_cost`, `sellgains` and others) and its other
+pad checks refuse where the engine does not, and those are not listed here.
+
+`pad-at-cost.ts` checks the padding the ledger keeps, so where that padding
+already differs from stock's, its errors follow the ledger's: stock lets a
+`balance` on a child account fill or use up its parent's `pad`, and the engine
+counts a transaction that failed to book when it pads. Checked against stock
+3.2.3 on 3,400 random ledgers; those two were the only differences.
 
 The engine books a zero-unit posting at cost as an empty lot (`0 VTI {5 USD,
 2026-09-01}` in BQL) and raises only the sibling rule, `E4005` "Cost is

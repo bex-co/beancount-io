@@ -219,6 +219,45 @@ describe("a lot-booking error already in the ledger", () => {
   });
 });
 
+// w31/194: the pad plugin's error quotes the padded account's inventory,
+// which any entry above the balance changes (`pad-at-cost.ts`).
+describe("a pad-at-cost error already in the ledger", () => {
+  const padded = (inventory: string, filename = "main.bean") =>
+    at(
+      `Attempt to pad an entry with cost for balance: ${inventory}`,
+      filename,
+      13,
+    );
+
+  it("is not new when only the inventory changed", () => {
+    expect(
+      newLedgerErrors(
+        [padded("(5 QAV {10 USD, 2026-02-01})")],
+        [
+          {
+            ...padded("(5 QAV {10 USD, 2026-02-01}, 7.50 USD)"),
+            source: { filename: "main.bean", lineno: 15 },
+          },
+        ],
+      ),
+    ).toEqual([]);
+  });
+
+  it("counts a lot more, or one in another file, as new", () => {
+    const two = "(5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})";
+    expect(
+      newLedgerErrors(
+        [padded("(5 QAV {10 USD, 2026-02-01})")],
+        [padded(two), padded(two)],
+      ),
+    ).toHaveLength(1);
+    const other = padded("(5 QAV {10 USD, 2026-02-01})", "2026.bean");
+    expect(
+      newLedgerErrors([padded("(5 QAV {10 USD, 2026-02-01})")], [other]),
+    ).toEqual([other]);
+  });
+});
+
 // w31/127: `check_commodity` names the first account that uses a currency,
 // and `onecommodity` lists an account's currencies in the order first used,
 // on its last entry. A write that changes either relabels the error the

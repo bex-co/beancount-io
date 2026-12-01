@@ -17,6 +17,7 @@ import {
   resolveIncludeTarget,
 } from "./file-map-loader";
 import { SOURCE_DATE } from "./source-date";
+import { decimalTextWithPythonContext } from "./decimal-context";
 
 /**
  * Fava-EXACT source-slice location + editing — a faithful port of
@@ -1270,24 +1271,41 @@ function costPerUnitSource(posting: PostingJson): string | null {
   }
 }
 
-/** Composite lot key: units currency + full cost spec (per beancount). */
+/**
+ * The per-unit cost as stock books it. The engine divides a total cost to 29
+ * digits where stock's booking keeps 28, and a sale from that lot carries the
+ * engine's figure too.
+ */
+function costPerUnitText(posting: PostingJson): string | null {
+  const source = costPerUnitSource(posting);
+  return source === null ? null : decimalTextWithPythonContext(source);
+}
+
+/**
+ * Composite lot key: units currency + full cost spec (per beancount). Stock
+ * compares the cost's number as a decimal, so `{10.00 USD}` and `{10 USD}` on
+ * one date are one lot.
+ */
 function positionKey(posting: PostingJson): string {
   const unitsCurrency = posting.units?.currency ?? "";
   const cost = posting.cost;
-  const costNumber = costPerUnitSource(posting) ?? "";
+  const costNumber = costPerUnitText(posting);
   return [
     unitsCurrency,
     cost?.currency ?? "",
-    costNumber,
+    costNumber === null ? "" : new Amount(costNumber).toString(),
     cost?.date ?? "",
     cost?.label ?? "",
   ].join("\0");
 }
 
-class VisualInventory {
+export class VisualInventory {
   private readonly positions = new Map<string, Position>();
 
-  /** Mirror `Inventory.add_position(posting)`: net into the matching lot. */
+  /**
+   * Mirror `Inventory.add_position(posting)`: net into the matching lot, which
+   * takes the incoming posting's spelling of its cost.
+   */
   addPosting(posting: PostingJson): void {
     if (!posting.units) return;
     const key = positionKey(posting);
@@ -1299,16 +1317,17 @@ class VisualInventory {
         this.positions.delete(key);
       } else {
         existing.units = sum;
+        existing.costNumberSource = costPerUnitText(posting);
       }
       return;
     }
     if (incoming.value.isZero()) return;
-    const costSource = costPerUnitSource(posting);
+    const costText = costPerUnitText(posting);
     this.positions.set(key, {
       units: incoming,
       unitsCurrency: posting.units.currency,
-      costNumber: costSource === null ? null : new Amount(costSource),
-      costNumberSource: costSource,
+      costNumber: costText === null ? null : new Amount(costText),
+      costNumberSource: costText,
       costCurrency: posting.cost?.currency ?? null,
       costDate: posting.cost?.date ?? null,
       costLabel: posting.cost?.label ?? null,
@@ -1320,6 +1339,20 @@ class VisualInventory {
     return [...this.positions.values()]
       .sort(comparePositions)
       .map(positionToString);
+  }
+
+  /** How many positions in `currency` are held at a cost. */
+  lotsAtCost(currency: string): number {
+    let lots = 0;
+    for (const position of this.positions.values()) {
+      if (
+        position.unitsCurrency === currency &&
+        position.costNumberSource !== null
+      ) {
+        lots += 1;
+      }
+    }
+    return lots;
   }
 }
 

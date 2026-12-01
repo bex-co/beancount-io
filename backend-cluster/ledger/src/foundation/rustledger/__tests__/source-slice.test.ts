@@ -370,6 +370,72 @@ describe("findEntrySlice — Fava parity", () => {
   });
 });
 
+// w31/194: stock books a total cost's per-unit figure to 28 digits, where the
+// engine keeps 29, and keys a lot by its cost as a decimal, so `{10.00 USD}`
+// and `{10 USD}` on one date are one lot, shown with the later spelling.
+describe("entryBalances — lots as stock's Inventory holds them", () => {
+  const lot = (
+    date: string,
+    units: string,
+    number:
+      | { kind: "per_unit"; value: string }
+      | {
+          kind: "per_unit_from_total";
+          per_unit: string;
+          total: string;
+        },
+    lotDate = date,
+  ): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: `buy ${units}`,
+    tags: [],
+    links: [],
+    postings: [
+      {
+        account: "Assets:Broker",
+        units: { number: units, currency: "QAV" },
+        cost: { number, currency: "USD", date: lotDate },
+      },
+      { account: "Assets:Cash", units: { number: "-1", currency: "USD" } },
+    ],
+  });
+  const assertion: DirectiveJson = {
+    type: "balance",
+    date: "2026-02-05",
+    account: "Assets:Broker",
+    amount: { number: "12", currency: "QAV" },
+  };
+
+  it("prints a total cost to 28 digits and merges decimal-equal costs", () => {
+    const balances = entryBalances(
+      [
+        lot("2026-02-01", "3", {
+          kind: "per_unit_from_total",
+          per_unit: "33.333333333333333333333333333",
+          total: "100",
+        }),
+        lot("2026-02-02", "1.00", { kind: "per_unit", value: "10.00" }),
+        lot("2026-02-02", "2", { kind: "per_unit", value: "10" }),
+        // A sale from the total-cost lot carries the engine's 29 digits.
+        lot(
+          "2026-02-03",
+          "-1",
+          { kind: "per_unit", value: "33.333333333333333333333333333" },
+          "2026-02-01",
+        ),
+        assertion,
+      ],
+      hashEntry(assertion),
+    );
+    expect(balances?.before["Assets:Broker"]).toEqual([
+      "3.00 QAV {10 USD, 2026-02-02}",
+      "2 QAV {33.33333333333333333333333333 USD, 2026-02-01}",
+    ]);
+  });
+});
+
 describe("findEntrySlice — booked total/compound costs", () => {
   it.each(data.costSpecCases)(
     "locates $bookedDirective.narration after isolated-block booking",
