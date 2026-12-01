@@ -53,6 +53,34 @@ function mayLeaveCostCurrencyOut(text: string): boolean {
 }
 
 /**
+ * A posting's cost and price currencies as `categorize_by_currency` first
+ * fills them in: a cost currency left out takes the price's, and a price
+ * currency left out the cost's. `null` where the line has no cost or price.
+ */
+function filledIn(posting: PostingCurrencies): { cost: Slot; price: Slot } {
+  let cost: Slot = posting.cost ? (posting.cost.currency ?? MISSING) : null;
+  let price: Slot = posting.price ? (posting.price.currency ?? MISSING) : null;
+  if (cost === MISSING && typeof price === "string") cost = price;
+  if (price === MISSING && typeof cost === "string") price = cost;
+  return { cost, price };
+}
+
+/**
+ * The currency group stock books a posting in, read off its own text: its
+ * cost currency, else its price currency, else its units' currency when it
+ * has neither (`get_bucket_currency`, `booking_full.py:265-283`). `undefined`
+ * where the text leaves it to the transaction's other postings or the
+ * account's lots, and for an auto posting, which joins every group.
+ */
+export function bucketCurrency(posting: PostingCurrencies): string | undefined {
+  if (posting.auto) return undefined;
+  const { cost, price } = filledIn(posting);
+  if (typeof cost === "string") return cost;
+  if (typeof price === "string") return price;
+  return cost === null && price === null ? posting.units : undefined;
+}
+
+/**
  * The cost currency stock's first two rules give each posting of one
  * transaction whose cost spec leaves it out, by the posting's index, or
  * `MISSING` where neither rule settles it: the posting's price currency, then
@@ -67,20 +95,8 @@ function textCostCurrencies(
   const unknown: Array<{ index: number; cost: Slot }> = [];
   postings.forEach((posting, index) => {
     if (posting.auto) return;
-    let cost: Slot = posting.cost ? (posting.cost.currency ?? MISSING) : null;
-    let price: Slot = posting.price
-      ? (posting.price.currency ?? MISSING)
-      : null;
-    if (cost === MISSING && typeof price === "string") cost = price;
-    if (price === MISSING && typeof cost === "string") price = cost;
-    const bucket =
-      typeof cost === "string"
-        ? cost
-        : typeof price === "string"
-          ? price
-          : cost === null && price === null
-            ? posting.units
-            : undefined;
+    const { cost } = filledIn(posting);
+    const bucket = bucketCurrency(posting);
     if (bucket === undefined) unknown.push({ index, cost });
     else groups.add(bucket);
     if (posting.cost !== undefined && posting.cost.currency === undefined) {
@@ -370,20 +386,12 @@ export function costCurrencyRefusals(
   }
   if (paired.size === 0) return found;
 
-  // Each account's lots at cost, as booked so far: units by lot.
-  const held = new Map<
-    string,
-    Map<string, { currency: string; units: BigNumber }>
-  >();
-  const costCurrencies = (account: string): Set<string> =>
-    new Set(
-      [...(held.get(account)?.values() ?? [])].map(({ currency }) => currency),
-    );
+  const held = lotsHeld();
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     const transaction = paired.get(directive);
     const failed = (transaction?.postings ?? []).filter(
-      ({ account }) => costCurrencies(account).size !== 1,
+      ({ account }) => held.costCurrencies(account).size !== 1,
     );
     if (transaction !== undefined && failed.length > 0) {
       found.refused.push(directive);
@@ -419,25 +427,53 @@ export function costCurrencyRefusals(
       }
       continue;
     }
-    if (unbooked.has(directive)) continue;
-    for (const posting of directive.postings) {
-      const cost = posting.cost;
-      if (cost?.currency === undefined || posting.units === undefined) continue;
-      const lots = held.get(posting.account) ?? new Map();
-      held.set(posting.account, lots);
-      const key = [
-        posting.units.currency,
-        cost.currency,
-        perUnit(cost),
-        cost.date ?? "",
-        cost.label ?? "",
-      ].join("\u0000");
-      const units = (lots.get(key)?.units ?? new BigNumber(0)).plus(
-        posting.units.number,
-      );
-      if (units.isZero()) lots.delete(key);
-      else lots.set(key, { currency: cost.currency, units });
-    }
+    if (!unbooked.has(directive)) held.book(directive);
   }
   return found;
+}
+
+/**
+ * Each account's lots at cost as a stream books them, one transaction after
+ * another, for stock's last rule for a cost currency a posting leaves out:
+ * the account's holdings, when they are all in one cost currency.
+ */
+export function lotsHeld() {
+  // Units by lot, per account.
+  const held = new Map<
+    string,
+    Map<string, { currency: string; units: BigNumber }>
+  >();
+  return {
+    /** The cost currencies of `account`'s lots so far. */
+    costCurrencies: (account: string): Set<string> =>
+      new Set(
+        [...(held.get(account)?.values() ?? [])].map(
+          ({ currency }) => currency,
+        ),
+      ),
+    /** Add a booked transaction's postings at cost to the lots. */
+    book: (directive: DirectiveJson): void => {
+      if (directive.type !== "transaction") return;
+      for (const posting of directive.postings) {
+        const cost = posting.cost;
+        if (cost?.currency === undefined || posting.units === undefined) {
+          continue;
+        }
+        const lots = held.get(posting.account) ?? new Map();
+        held.set(posting.account, lots);
+        const key = [
+          posting.units.currency,
+          cost.currency,
+          perUnit(cost),
+          cost.date ?? "",
+          cost.label ?? "",
+        ].join("\u0000");
+        const units = (lots.get(key)?.units ?? new BigNumber(0)).plus(
+          posting.units.number,
+        );
+        if (units.isZero()) lots.delete(key);
+        else lots.set(key, { currency: cost.currency, units });
+      }
+    },
+  };
 }

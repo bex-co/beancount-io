@@ -32,6 +32,24 @@ const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
 const entryKey = (date: string, narration: string): string =>
   `${date}\u0000${narration}`;
 
+/**
+ * The transaction a `BOOK` error names by the date and narration its message
+ * ends with, as {@link transactionEntryKey} keys it; `undefined` for any
+ * other error.
+ */
+export function bookErrorEntryKey(error: BeancountError): string | undefined {
+  if (error.code !== "BOOK") return undefined;
+  const match = BOOK_ENTRY.exec(error.message.trim());
+  return match ? entryKey(match[1], unescape(match[2])) : undefined;
+}
+
+/** A transaction's date and narration, the key a `BOOK` error names it by. */
+export function transactionEntryKey(
+  directive: Extract<DirectiveJson, { type: "transaction" }>,
+): string {
+  return entryKey(directive.date, directive.narration ?? "");
+}
+
 /** Every transaction's first line, keyed by its date and last quoted string. */
 function transactionLines(
   files: Readonly<Record<string, string>>,
@@ -103,9 +121,10 @@ export function locateBookErrors(
 
 /**
  * The transactions a `BOOK` error is about, found in the stream by the date and
- * narration its message ends with. Beancount drops such an entry from its
- * entries; the engine keeps it, half booked, so balances must be told which to
- * skip (w21/678).
+ * narration its message ends with. Beancount books none of such an entry's
+ * postings; the engine keeps it, half booked, so balances must be told which
+ * to skip (w21/678). A sale that fails in one currency group of several is
+ * booked again without that group first (`currency-groups.ts`, w31/201).
  *
  * Transactions sharing a date and narration cannot be told apart by the
  * message alone, so a key is marked only when the transactions with it are

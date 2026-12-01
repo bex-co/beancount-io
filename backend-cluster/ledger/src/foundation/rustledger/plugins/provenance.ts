@@ -26,9 +26,11 @@ const sourceLocations = new WeakMap<DirectiveJson, DirectiveSourceLocation>();
 const generatedDirectives = new WeakSet<DirectiveJson>();
 /**
  * Transactions the engine could not book (no matching lot, an amount it cannot
- * interpolate). Beancount drops these from its entries; here they stay in the
+ * interpolate). Beancount books none of their postings; here they stay in the
  * stream so the journal and Entry Context can still open them, and every
- * balance read skips them (w21/678).
+ * balance read skips them (w21/678). A sale that fails in one currency group
+ * of a transaction with others is no such transaction: stock books the other
+ * groups, and so does the snapshot (w31/201).
  */
 const unbookedDirectives = new WeakSet<DirectiveJson>();
 

@@ -105,6 +105,7 @@ import {
 import { reconcileNounusedErrors } from "./nounused";
 import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
+import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
 import {
   locateBookErrors,
   loneElidedTransactions,
@@ -344,6 +345,37 @@ async function snapshotBooked(
   return {
     ...rebooked,
     valid: !rebooked.errors.some((error) => error.severity === "error"),
+  };
+}
+
+/**
+ * {@link snapshotBooked}, and when a transaction's sale fails in one currency
+ * group, booked again with that group's postings commented out, so the
+ * transaction keeps its other groups, as stock books it (w31/201). `files` is
+ * the source booked, which every later booking of the parse reads, and
+ * `refused` the errors those transactions keep, for the caller to report
+ * without marking them not booked.
+ */
+async function snapshotBookedByGroup(
+  files: FileMap,
+  entryPoint: string,
+): Promise<{
+  files: FileMap;
+  snapshot: ParsedLedgerSnapshot;
+  refused: BeancountError[];
+}> {
+  const first = await snapshotBooked(files, entryPoint);
+  const groups = failedCurrencyGroups(
+    first.directives,
+    first.errors,
+    files,
+    entryPoint,
+  );
+  if (groups === undefined) return { files, snapshot: first, refused: [] };
+  return {
+    files: groups.files,
+    snapshot: await snapshotBooked(groups.files, entryPoint),
+    refused: groups.errors,
   };
 }
 
@@ -879,13 +911,22 @@ async function parseLedgerFilesUncached(
   // The source the engine reads: Beancount's plugin bundles run as their
   // plugins (w31/155), and each `closing` value Python reads as true is
   // `TRUE`, the one check_closing marker the engine honours (w31/191).
-  const engineFiles = withStockClosingMarkers(
-    runPluginBundlesAsMembers(stripResult?.strippedFiles ?? scoped, entryPoint),
+  // Same-day lots in two files are booked in stock's order (w31/178), a
+  // sale after a refused transaction without its lots (w31/200), and a
+  // transaction whose sale fails in one currency group with its other groups
+  // (w31/201): from here on the engine reads the source without that group.
+  const booked = await snapshotBookedByGroup(
+    withStockClosingMarkers(
+      runPluginBundlesAsMembers(
+        stripResult?.strippedFiles ?? scoped,
+        entryPoint,
+      ),
+      entryPoint,
+    ),
     entryPoint,
   );
-  // Same-day lots in two files are booked in stock's order (w31/178), and a
-  // sale after a refused transaction without its lots (w31/200).
-  const raw = await snapshotBooked(engineFiles, entryPoint);
+  const engineFiles = booked.files;
+  const raw = booked.snapshot;
   // Beancount's check_closing takes the key off the posting it marks; the
   // engine's keeps it (w31/191).
   const closingPostings = dropClosingMarkers(raw.directives, files, entryPoint);
@@ -1048,7 +1089,9 @@ async function parseLedgerFilesUncached(
   errors = locateOptionErrors(reconcileOptionErrors(errors), files, entryPoint);
   // Beancount refuses a sale from an AVERAGE position; rustledger books it.
   // Refused, the sale is not booked, so no balance counts it (w31/183).
-  const average = averageBookingErrors(directives, files, entryPoint);
+  // Found in the source booked: a sale refused in one currency group is
+  // gone from it, and must not be taken for a later one (w31/201).
+  const average = averageBookingErrors(directives, engineFiles, entryPoint);
   average.refused.forEach(markUnbookedDirective);
   errors = [...errors, ...average.errors];
   // Beancount refuses a cost whose currency neither the transaction nor the
@@ -1244,6 +1287,9 @@ async function parseLedgerFilesUncached(
   // and Entry Context open them) but are marked, so no balance counts them.
   unbookedTransactions(errors, directives).forEach(markUnbookedDirective);
   const unbookedMarks = captureUnbookedDirectives(directives);
+  // A sale refused in one currency group, its other groups booked: its error
+  // comes after the marks, as the transaction is booked (w31/201).
+  errors = [...errors, ...booked.refused];
 
   const capturedSourceIds = tracksSourceIds
     ? captureDirectiveSourceIds(directives)
@@ -1517,15 +1563,48 @@ export async function queryLedgerFilesResultInProcess(
  * `files` without the transactions that fail booking, or as given when none
  * does: the engine's own failures, and the AVERAGE sales (w31/183) and the
  * costs of a currency it cannot tell (w31/198) Beancount refuses while the
- * engine books them. The probe parse is the one the query
- * reuses when nothing is dropped. `movesLots` says whether a refused
- * transaction the engine booked moved lots that a later one books against
- * (w31/200): blanked out, the later one may book another lot or fail.
+ * engine books them. A transaction whose sale fails in one currency group
+ * loses that group's postings alone, as the snapshot books it (w31/201). The
+ * probe parse is the one the query reuses when nothing else is dropped.
+ * `movesLots` says whether a refused transaction the engine booked moved lots
+ * that a later one books against (w31/200): blanked out, the later one may
+ * book another lot or fail.
  */
 async function withoutUnbookedSource(
   files: FileMap,
   entryPoint: string,
 ): Promise<{ files: FileMap; movesLots: boolean }> {
+  const probe = await probeBookErrors(files, entryPoint, true);
+  // Probed again without the failed groups, for what else fails.
+  const source = probe.groups ?? files;
+  const { bookErrors, movesLots } =
+    probe.groups === undefined
+      ? probe
+      : await probeBookErrors(source, entryPoint, false);
+  if (bookErrors.length === 0) return { files: source, movesLots };
+  return {
+    files:
+      withoutUnbookedTransactions(source, bookErrors, entryPoint) ?? source,
+    movesLots,
+  };
+}
+
+/**
+ * The `BOOK` errors of one cached parse of `files`, the engine's and the
+ * ledger's refusals, and whether a refused transaction moved lots (see
+ * {@link withoutUnbookedSource}). With `byGroup`, `groups` is instead the
+ * source with each sale that fails in one currency group commented out, when
+ * there is one (w31/201).
+ */
+async function probeBookErrors(
+  files: FileMap,
+  entryPoint: string,
+  byGroup: boolean,
+): Promise<{
+  bookErrors: BeancountError[];
+  movesLots: boolean;
+  groups?: FileMap;
+}> {
   const key = buildSnapshotCacheKey({
     files,
     entryPoint,
@@ -1534,7 +1613,7 @@ async function withoutUnbookedSource(
     applyTsPlugins: undefined,
     includeSourceDetails: undefined,
   });
-  const { bookErrors, movesLots } = await queryLedgerCache.withLedger(
+  return queryLedgerCache.withLedger(
     key,
     async () => {
       const mod = await loadRustledger();
@@ -1546,10 +1625,19 @@ async function withoutUnbookedSource(
     (ledger) => {
       const errors = ledger.getErrors();
       const engine = errors.filter((error) => error.code === "BOOK");
-      if (!mayRefuseBookedLots(files, entryPoint)) {
+      const refuses = mayRefuseBookedLots(files, entryPoint);
+      const regroups = byGroup && mayFailOneGroup(errors, files);
+      if (!refuses && !regroups) {
         return { bookErrors: engine, movesLots: false };
       }
       const directives = ledger.getDirectives();
+      const groups = regroups
+        ? failedCurrencyGroups(directives, errors, files, entryPoint)
+        : undefined;
+      if (groups !== undefined) {
+        return { bookErrors: [], movesLots: false, groups: groups.files };
+      }
+      if (!refuses) return { bookErrors: engine, movesLots: false };
       const found = ledgerRefusals(directives, errors, files, entryPoint);
       return {
         bookErrors: [...engine, ...found.errors],
@@ -1565,11 +1653,6 @@ async function withoutUnbookedSource(
       };
     },
   );
-  if (bookErrors.length === 0) return { files, movesLots };
-  return {
-    files: withoutUnbookedTransactions(files, bookErrors, entryPoint) ?? files,
-    movesLots,
-  };
 }
 
 /**

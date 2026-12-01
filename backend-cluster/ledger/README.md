@@ -665,8 +665,8 @@ on the transaction's first line and stock on the posting's). The 65 still off
 differ as before, for three other reasons: a sale the engine also fails lists
 the engine's error beside `AVERAGE method is not supported`, where stock lists
 only that one; stock refuses only the `AVERAGE` currency group of a transaction
-and books its other groups, where the ledger refuses the whole transaction; and
-of two buys written `{20}` and `{22}`, stock takes the currency the account's
+and books its other groups, where the ledger refused the whole transaction (now
+booked as stock does, below); and of two buys written `{20}` and `{22}`, stock takes the currency the account's
 lots are all in, the engine the transaction's other leg. On a
 20,000-transaction ledger with a hundred such
 swaps, a parse takes 0.8 s and an uncached query 1.7 s instead of 0.85 s (in
@@ -677,6 +677,63 @@ ledger with 400 such sales and no swap from 0.9 s to 0.5 s.
 `yarn verify:rustledger` (`scripts/refused-lots.ts`) pins stock's errors, the
 journal's not-booked marks, each sale's Entry Context, the trial balance and
 BQL, on a plain ledger, a padded one and a refused buy.
+
+## Booking: a sale that fails in one currency group
+
+Stock books a transaction one currency group at a time
+(`booking_full.py:161-250`): it groups the postings by the currency they weigh
+in (the cost currency, else the price currency, else the units'), and an auto
+posting joins every group. When a sale in one group cannot be booked (`No
+position matches`, `Not enough lots to reduce`, `Ambiguous matches`, `AVERAGE
+method is not supported`), stock skips that group alone and keeps the
+transaction with its other groups, which move the balances. The engine refuses
+the whole transaction, and so did the ledger's `AVERAGE` refusal (above), so a
+FIFO sale larger than the lots with a 3 EUR fee on the same transaction left
+the fee out of every balance, BQL and the trial balance, and a later assertion
+on the EUR account failed beside the sale's own error: `Balance failed for
+Assets:…:Eur: expected -3 EUR, got 0 EUR` (w31/201).
+
+`failedCurrencyGroups` (`currency-groups.ts`) reads the first booking's failed
+sales: the engine's `No matching lot`, `Not enough units` and `Ambiguous lot
+match` errors, found on their transaction by date and narration, and the
+`AVERAGE` refusals. It puts each posting of such a transaction in its group
+from the text, as stock does: a cost that leaves its currency out takes its
+price's, else the cost currency the account's lots are all in. When the failed
+sale's group is one of two or more, the parse books the source again with that
+group's postings (their metadata and comments too) commented out, line for
+line, and every later booking of the parse reads that source: the pads and
+balance checks, the source-details probe and BQL. The transaction keeps its
+other groups' postings in the journal, Entry Context, the balances and BQL, is
+not marked not booked, and keeps the sale's error on its first line. A fee
+priced into the sale's currency (`3 EUR @ 1.10 USD`) weighs in its group and is
+refused with it, as in stock. A transaction stays refused whole where its text
+does not settle stock's groups (two auto postings, a cost currency the
+account's lots do not tell), where its failed sales are in two groups, or where
+it shares its date and narration with a transaction refused whole, whose error
+could then no longer be placed. A group that fails to interpolate instead
+(`Too many missing numbers for currency group`) still refuses the whole
+transaction, where stock keeps the other groups.
+
+Checked against stock 3.2.3 on 800 random ledgers of `FIFO`, `LIFO`, `HIFO`,
+`STRICT` and `AVERAGE` sales in every cost spelling (too large, of no lot,
+ambiguous), beside no other leg, a balanced, unbalanced or priced EUR pair, an
+auto EUR leg or a third pair in GBP, with posting metadata, flags, twins, CRLF
+line ends, pads and balances: the BQL balances and the trial balance of 792
+match stock (292 before), and the error lines of 690 (576 before); none whose
+balances matched differs. Three whose error lines matched list one more now: a
+sale the engine also fails lists the engine's error beside `AVERAGE method is
+not supported` (above), and the `Transaction does not balance` stock reports
+for the unbalanced EUR legs it keeps shows too. A ledger with such a sale is
+booked twice: on a 20,000-transaction ledger with 400 of them, a parse takes
+0.8 s instead of 0.53 s and an uncached query 0.54 s instead of 0.43 s (in
+process, Node 22). With 400 `AVERAGE` sales and no other group, a parse takes
+0.54 s instead of 0.49 s; a ledger with neither is unchanged.
+`yarn verify:rustledger` (`scripts/currency-groups.ts`) pins stock's errors,
+the journal's not-booked marks, the sale's Entry Context, the trial balance and
+BQL for a sale of no lot, one too large (also padded), a STRICT sale matching
+two lots and an `AVERAGE` sale, each with a EUR fee, and a fee priced into the
+sale's group; it fails its raw-engine check once the engine books the other
+groups itself, the cue to drop the rule.
 
 ## Booking: an elided posting's rounding
 
