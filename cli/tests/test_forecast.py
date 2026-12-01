@@ -348,17 +348,94 @@ def test_unparseable_markers_pass_through_unchanged(narration: str) -> None:
     assert txns[0].date == datetime.date(2014, 3, 8)
 
 
-def test_invalid_until_date_raises() -> None:
+def _run_with_errors(marker: str) -> tuple[list[data.Transaction], list[str], list[data.Transaction]]:
+    """Run a bad template beside a good one: (bad's output, error messages, good's output)."""
     entries, options_map = _load(
         OPENS
-        + """\
-    2014-03-08 # "Bill [MONTHLY UNTIL 2014-99-99]"
+        + f"""\
+    2014-03-08 # "Bill {marker}"
       Expenses:Electricity  10.00 USD
+      Assets:Checking
+    2014-03-01 # "Rent [MONTHLY REPEAT 2 TIMES]"
+      Expenses:Rent  500.00 USD
       Assets:Checking
     """
     )
-    with pytest.raises(ValueError):
-        forecast_plugin(entries, options_map)
+    new_entries, errors = forecast_plugin(entries, options_map)
+    for error in errors:
+        assert error.source is not None
+        assert error.source["lineno"] == 4  # the bad template's own line
+        assert isinstance(error.entry, data.Transaction)
+        assert error.entry.narration == f"Bill {marker}"
+    txns = _txns(new_entries)
+    bills = [t for t in txns if t.narration.startswith("Bill")]
+    rents = [t for t in txns if t.narration == "Rent"]
+    return bills, [error.message for error in errors], rents
+
+
+@pytest.mark.parametrize("until", ["2014-99-99", "2014-06-31", "2014-13-01", "14-12-31", "20141231", "0000-01-01"])
+def test_invalid_until_keeps_the_template_and_reports_it(until: str) -> None:
+    bills, messages, rents = _run_with_errors(f"[MONTHLY UNTIL {until}]")
+    assert messages == [f"Forecast template was not expanded: Invalid forecast UNTIL date: {until}"]
+    # The template stays as written; the other template still expands.
+    assert [(t.date, t.flag, t.narration) for t in bills] == [
+        (datetime.date(2014, 3, 8), "#", f"Bill [MONTHLY UNTIL {until}]")
+    ]
+    assert [t.date for t in rents] == [datetime.date(2014, 3, 1), datetime.date(2014, 4, 1)]
+
+
+def test_until_accepts_single_digit_month_and_day() -> None:
+    bills, messages, _rents = _run_with_errors("[MONTHLY UNTIL 2014-5-8]")
+    assert messages == []
+    assert [t.date for t in bills] == [datetime.date(2014, 3, 8), datetime.date(2014, 4, 8), datetime.date(2014, 5, 8)]
+
+
+def test_invalid_until_is_ignored_when_repeat_wins() -> None:
+    bills, messages, _rents = _run_with_errors("[MONTHLY REPEAT 2 TIMES UNTIL 2014-99-99]")
+    assert messages == []
+    assert [t.date for t in bills] == [datetime.date(2014, 3, 8), datetime.date(2014, 4, 8)]
+
+
+@pytest.mark.parametrize(
+    ("marker", "message"),
+    [
+        (
+            "[YEARLY REPEAT 9000 TIMES]",
+            "Forecast recurrence requests 9000 occurrences, exceeding the YEARLY maximum of 1200.",
+        ),
+        (
+            "[MONTHLY REPEAT 1201 TIMES]",
+            "Forecast recurrence requests 1201 occurrences, exceeding the MONTHLY maximum of 1200.",
+        ),
+        (
+            "[WEEKLY REPEAT 10001 TIMES]",
+            "Forecast recurrence requests 10001 occurrences, exceeding the WEEKLY maximum of 10000.",
+        ),
+        (
+            "[DAILY REPEAT 40001 TIMES]",
+            "Forecast recurrence requests 40001 occurrences, exceeding the DAILY maximum of 40000.",
+        ),
+        ("[DAILY UNTIL 2200-12-31]", "Forecast recurrence exceeds the DAILY maximum of 40000 occurrences."),
+        ("[MONTHLY UNTIL 2200-12-31]", "Forecast recurrence exceeds the MONTHLY maximum of 1200 occurrences."),
+        ("[DAILY SKIP 100000000000000 TIMES REPEAT 2 TIMES]", "Forecast recurrence exceeds the supported date range."),
+        ("[YEARLY SKIP 99 TIMES REPEAT 100 TIMES]", "Forecast recurrence exceeds the supported date range."),
+    ],
+)
+def test_unbounded_recurrences_are_refused_not_cut_short(marker: str, message: str) -> None:
+    bills, messages, rents = _run_with_errors(marker)
+    assert messages == [f"Forecast template was not expanded: {message}"]
+    assert [t.narration for t in bills] == [f"Bill {marker}"]
+    assert len(rents) == 2
+
+
+@pytest.mark.parametrize(
+    ("marker", "count"),
+    [("[MONTHLY REPEAT 1200 TIMES]", 1200), ("[YEARLY REPEAT 1200 TIMES]", 1200), ("[MONTHLY UNTIL 2113-12-31]", 1198)],
+)
+def test_recurrences_up_to_the_limit_expand(marker: str, count: int) -> None:
+    bills, messages, _rents = _run_with_errors(marker)
+    assert messages == []
+    assert len(bills) == count
 
 
 # ---------------------------------------------------------------------------

@@ -17,22 +17,25 @@
 # SOFTWARE.
 from __future__ import annotations
 
+import re
 from collections import namedtuple
 from datetime import date
-from typing import TYPE_CHECKING
+from decimal import Decimal
 
 from beancount.core.amount import Amount
 from beancount.core.data import Directive, Transaction
 from dateutil.relativedelta import relativedelta
 
 
-if TYPE_CHECKING:  # pragma: no cover
-    from decimal import Decimal
-
-
 __plugins__ = ["amortize_over"]
 
 AmortizationError = namedtuple("AmortizationError", "source message entry")
+
+# 1200 periods is 100 years. The value is ledger data, so an absurd one must
+# fail on its own transaction rather than stall every load.
+MAX_AMORTIZE_MONTHS = 1200
+
+_WHOLE_NUMBER_TEXT = re.compile(r"[+-]?\d+(?:\.\d+)?")
 
 
 def amortize_over(
@@ -71,6 +74,12 @@ def amortize_over(
     Note that transactions are not included past today's date.  For example,
     if the above transactions are processed on a date of 2017/07/25, the
     transaction dated 2017/08/01 is not included.
+
+    Each transaction is amortized on its own. One that cannot be (not exactly
+    two postings, or ``amortize_months`` that is not a whole number from 1 to
+    1200, written as a number or as digits in a string) stays in the ledger
+    unchanged and is reported at its own line; every other one still splits.
+    The rules and messages match the hosted ledger service's port.
     """
     new_entries: list[Directive] = []
     errors: list[AmortizationError] = []
@@ -89,44 +98,67 @@ def amortize_over(
 
 
 def split_amount(amount: Decimal, periods: int) -> list[Decimal]:
-    if periods == 1:
-        return [amount]
-    amount_this_period = amount / periods
-    amount_this_period = amount_this_period.quantize(amount)
-    return [amount_this_period, *split_amount(amount - amount_this_period, periods - 1)]
+    """Split ``amount`` into ``periods`` parts quantized like it, summing to it exactly."""
+    parts: list[Decimal] = []
+    remainder = amount
+    for remaining in range(periods, 1, -1):
+        part = (remainder / remaining).quantize(amount)
+        parts.append(part)
+        remainder -= part
+    parts.append(remainder)
+    return parts
+
+
+def _whole_months(value: object) -> int | None:
+    """Read ``amortize_months`` as a whole number, or None when it is not one."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        if _WHOLE_NUMBER_TEXT.fullmatch(text) is None:
+            return None
+        value = Decimal(text)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, Decimal) and value.is_finite() and value == value.to_integral_value():
+        return int(value)
+    return None
+
+
+def _refused(entry: Transaction, message: str) -> tuple[list[Transaction], list[AmortizationError]]:
+    """Keep ``entry`` as written and report why it was not amortized."""
+    return [entry], [AmortizationError(entry.meta, message, entry)]
 
 
 def amortize_transaction(entry: Transaction) -> tuple[list[Transaction], list[AmortizationError]]:
-    new_entries: list[Transaction] = []
-    errors: list[AmortizationError] = []
-
     if len(entry.postings) != 2:
-        error = AmortizationError(
-            entry.meta,
-            "Amortized transactions must have exactly two postings.",
-            entry,
-        )
-        errors.append(error)
-        return new_entries, errors
-
-    periods: int = entry.meta["amortize_months"]
+        return _refused(entry, "Amortized transactions must have exactly two postings.")
 
     first_posting_units = entry.postings[0].units
     if first_posting_units is None or first_posting_units.number is None:
-        error = AmortizationError(
-            entry.meta,
-            "First posting must have units specified.",
+        return _refused(entry, "First posting must have units specified.")
+
+    periods = _whole_months(entry.meta["amortize_months"])
+    if periods is None or periods < 1:
+        return _refused(entry, "amortize_months must be a positive integer.")
+    if periods > MAX_AMORTIZE_MONTHS:
+        return _refused(
             entry,
+            f"amortize_months is {periods}, which exceeds the maximum of {MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.",
         )
-        errors.append(error)
-        return new_entries, errors
 
     amount = abs(first_posting_units.number)
     currency = first_posting_units.currency
 
     monthly_amounts = split_amount(amount, periods)
 
+    new_entries: list[Transaction] = []
+    today = date.today()
     for n_month, monthly_number in enumerate(monthly_amounts):
+        new_date = entry.date + relativedelta(months=n_month)
+        if new_date > today:
+            # Later copies only get later, so none of them is included either.
+            break
         new_postings = []
         for posting in entry.postings:
             new_monthly_number = monthly_number
@@ -136,12 +168,11 @@ def amortize_transaction(entry: Transaction) -> tuple[list[Transaction], list[Am
             new_posting = posting._replace(units=Amount(number=new_monthly_number, currency=currency))
             new_postings.append(new_posting)
 
-        new_narration = f"{entry.narration} ({n_month + 1}/{periods})"
-        new_entry = entry._replace(
-            narration=new_narration,
-            postings=new_postings,
-            date=entry.date + relativedelta(months=n_month),
+        new_entries.append(
+            entry._replace(
+                narration=f"{entry.narration} ({n_month + 1}/{periods})",
+                postings=new_postings,
+                date=new_date,
+            )
         )
-        if new_entry.date <= date.today():
-            new_entries.append(new_entry)
-    return new_entries, errors
+    return new_entries, []

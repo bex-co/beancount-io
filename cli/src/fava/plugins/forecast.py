@@ -25,6 +25,13 @@ postings, tags, links, metadata); only the date and the narration (with the
 marker stripped) change. ``#``-flagged transactions without a valid marker
 are passed through untouched.
 
+Each template expands on its own. One that cannot (an UNTIL that is not a
+real calendar date, a recurrence that leaves the years 1-9999, or one that
+asks for more occurrences than its frequency's limit) stays in the ledger as
+written and is reported at its own line, while every other template still
+expands. The limits and messages match the hosted ledger service's port of
+this plugin, so one ledger reads the same in both places.
+
 This is a from-scratch MIT-licensed reimplementation of the marker
 convention established by the ``beancount.plugins.forecast`` example plugin
 that shipped with Beancount v2; it is drop-in compatible with ledgers that
@@ -37,6 +44,7 @@ License: MIT
 from __future__ import annotations
 
 import datetime
+import itertools
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -44,12 +52,13 @@ from typing import TYPE_CHECKING
 from beancount.core import data
 from dateutil import rrule
 
+from fava.helpers import BeancountError
+
 
 if TYPE_CHECKING:  # pragma: no cover
     from typing import Literal
 
     from fava.beans.types import BeancountOptions
-    from fava.helpers import BeancountError
 
     _Frequency = Literal[0, 1, 2, 3]
 
@@ -65,6 +74,26 @@ _FREQUENCIES: dict[str, _Frequency] = {
     "MONTHLY": rrule.MONTHLY,
     "YEARLY": rrule.YEARLY,
 }
+
+# The most occurrences one template may expand to. DAILY allows roughly a
+# century; a template past its limit is refused rather than cut short.
+_OCCURRENCE_LIMITS: dict[str, int] = {
+    "DAILY": 40_000,
+    "WEEKLY": 10_000,
+    "MONTHLY": 1_200,
+    "YEARLY": 1_200,
+}
+
+_CALENDAR_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
+
+
+class ForecastError(BeancountError):
+    """A template that could not be expanded; it stays in the ledger as written."""
+
+
+class _InvalidRecurrence(ValueError):
+    """Why one template's marker cannot be expanded."""
+
 
 _MARKER = re.compile(
     r"(?P<narration>^.*)"
@@ -83,28 +112,50 @@ class _Recurrence:
     """A parsed narration recurrence marker."""
 
     narration: str
+    frequency_name: str
     frequency: _Frequency
     interval: int
     count: int | None
     until: datetime.date | None
 
 
+def _parse_until(raw: str) -> datetime.date:
+    """Read an UNTIL bound, which must be a real calendar date."""
+    match = _CALENDAR_DATE.fullmatch(raw)
+    if match is not None:
+        try:
+            return datetime.date(int(match[1]), int(match[2]), int(match[3]))
+        except ValueError:
+            pass
+    msg = f"Invalid forecast UNTIL date: {raw}"
+    raise _InvalidRecurrence(msg)
+
+
 def _parse_marker(narration: str) -> _Recurrence | None:
-    """Parse the trailing ``[...]`` recurrence marker, if there is one."""
+    """Parse the trailing ``[...]`` recurrence marker, if there is one.
+
+    Raises ``_InvalidRecurrence`` for a marker that cannot be expanded.
+    """
     match = _MARKER.search(narration)
     if match is None:
         return None
+    frequency_name = match["frequency"]
+    limit = _OCCURRENCE_LIMITS[frequency_name]
     count = int(match["repeat"]) if match["repeat"] else None
+    if count is not None and count > limit:
+        msg = f"Forecast recurrence requests {count} occurrences, exceeding the {frequency_name} maximum of {limit}."
+        raise _InvalidRecurrence(msg)
     until: datetime.date | None = None
     if count is None:
         if match["until"]:
-            until = datetime.datetime.strptime(match["until"], "%Y-%m-%d").date()
+            until = _parse_until(match["until"])
         else:
             until = datetime.date(datetime.date.today().year, 12, 31)
     skips = int(match["skip"]) if match["skip"] else 0
     return _Recurrence(
         narration=match["narration"].strip(),
-        frequency=_FREQUENCIES[match["frequency"]],
+        frequency_name=frequency_name,
+        frequency=_FREQUENCIES[frequency_name],
         interval=skips + 1,
         count=count,
         until=until,
@@ -112,7 +163,13 @@ def _parse_marker(narration: str) -> _Recurrence | None:
 
 
 def _occurrences(template: data.Transaction, recurrence: _Recurrence) -> list[data.Transaction]:
-    """Instantiate the template once per recurrence date."""
+    """Instantiate the template once per recurrence date.
+
+    Raises ``_InvalidRecurrence`` when the recurrence exceeds its frequency's
+    limit or runs past the year 9999 before reaching its REPEAT count, where
+    ``rrule`` would otherwise stop silently.
+    """
+    limit = _OCCURRENCE_LIMITS[recurrence.frequency_name]
     rule = rrule.rrule(
         recurrence.frequency,
         dtstart=template.date,
@@ -120,24 +177,40 @@ def _occurrences(template: data.Transaction, recurrence: _Recurrence) -> list[da
         count=recurrence.count,
         until=recurrence.until,
     )
-    return [template._replace(date=occurrence.date(), narration=recurrence.narration) for occurrence in rule]
+    dates = [occurrence.date() for occurrence in itertools.islice(rule, limit + 1)]
+    if len(dates) > limit:
+        msg = f"Forecast recurrence exceeds the {recurrence.frequency_name} maximum of {limit} occurrences."
+        raise _InvalidRecurrence(msg)
+    if recurrence.count is not None and len(dates) < recurrence.count:
+        msg = "Forecast recurrence exceeds the supported date range."
+        raise _InvalidRecurrence(msg)
+    return [template._replace(date=date, narration=recurrence.narration) for date in dates]
 
 
 def forecast_plugin(entries: list[data.Directive], _options_map: BeancountOptions) -> tuple[list[data.Directive], list[BeancountError]]:
     """Expand ``#``-flagged template transactions into recurring copies."""
     regular: list[data.Directive] = []
     generated: list[data.Directive] = []
+    errors: list[BeancountError] = []
     for entry in entries:
         if not (isinstance(entry, data.Transaction) and entry.flag == FORECAST_FLAG):
             regular.append(entry)
             continue
-        recurrence = _parse_marker(entry.narration or "")
-        if recurrence is None:
+        try:
+            recurrence = _parse_marker(entry.narration or "")
+            occurrences = None if recurrence is None else _occurrences(entry, recurrence)
+        except (ValueError, OverflowError) as error:
+            # One bad template must not undo every other one: keep it as
+            # written, in the generated section, and name it in the error.
+            generated.append(entry)
+            errors.append(ForecastError(entry.meta, f"Forecast template was not expanded: {error}", entry))
+            continue
+        if occurrences is None:
             # Markerless `#` transactions sort in with the generated entries,
             # after all regular ones — matches the ordering of the original
             # beancount v2 plugin, which downstream consumers rely on.
             generated.append(entry)
             continue
-        generated.extend(_occurrences(entry, recurrence))
+        generated.extend(occurrences)
     generated.sort(key=data.entry_sortkey)
-    return regular + generated, []
+    return regular + generated, errors
