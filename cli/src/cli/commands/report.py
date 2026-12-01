@@ -109,11 +109,14 @@ AllowErrorsOpt = Annotated[
 
 
 _FALLBACK_FRACTIONAL_DIGITS = 2
-"""Fractional digits for a currency the ledger never names, usually a conversion target.
+"""Fractional digits for a currency the engine's `display_precision` does not name.
 
 With no display context to infer from, human tables fall back to cents —
 the same floor they use everywhere else — so a conversion can never print
-an unbounded repeating expansion. JSON callers keep the exact value.
+an unbounded repeating expansion. The reports that take `--conversion` get
+the target named by the engine, at these digits widened until each nonzero
+figure keeps two significant digits (w1/390), so `0.000129 BTC` reads
+`0.00013 BTC` rather than `0.00 BTC`. JSON callers keep the exact value.
 """
 
 

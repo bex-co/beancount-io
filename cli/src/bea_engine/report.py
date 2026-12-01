@@ -21,7 +21,7 @@ from typing import Any
 
 from bea_engine import protocol
 from bea_engine.ledger.text import checked_operating_currencies, fold_account, regex_reads_otherwise
-from bea_engine.query import format_error
+from bea_engine.query import _UNWRITTEN_DIGITS, _significant_places, format_error
 
 KINDS = (
     "overview",
@@ -103,7 +103,8 @@ def answer(
             f"or an uppercase Beancount currency such as USD.{hint}"
         )
     if kind == "balances":
-        return _balances(file, accounts or [], conversion=conversion, time=time, allow_errors=allow_errors)
+        data = _balances(file, accounts or [], conversion=conversion, time=time, allow_errors=allow_errors)
+        return _with_unwritten_precision(data)
     if kind not in KINDS:
         raise protocol.UsageError(f"Unknown report kind {kind!r}. Choose one of: {', '.join(KINDS)}.")
     if interval not in INTERVALS:
@@ -128,16 +129,6 @@ def answer(
     filtered, resolved_conversion, ledger_errors = _load(file, account, time, conversion, allow_errors)
     if time is not None:
         _refuse_window_outside_time(filtered.period, bounds, ledger_errors)
-    if kind == "overview":
-        return _overview(filtered, resolved_conversion, interval, allow_errors, ledger_errors)
-    if kind == "income-statement":
-        return _income_statement(filtered, resolved_conversion, interval, allow_errors, ledger_errors)
-    if kind == "balance-sheet":
-        return _balance_sheet(filtered, resolved_conversion, interval, allow_errors, ledger_errors)
-    if kind == "holdings":
-        return _holdings(filtered, resolved_conversion, group_by, allow_errors, ledger_errors)
-    if kind == "register":
-        return _register(filtered, resolved_conversion, allow_errors, ledger_errors)
     if kind == "capital-gains":
         return _capital_gains(filtered, bounds, ledger_errors)
     if kind == "cash-flow":
@@ -150,7 +141,19 @@ def answer(
             return _cash_flow(filtered, bounds, ledger_errors, cash_context)
     if kind == "budget":
         return _budget(filtered, interval, ledger_errors)
-    return _trial_balance(filtered, resolved_conversion, allow_errors, ledger_errors)
+    if kind == "overview":
+        data = _overview(filtered, resolved_conversion, interval, allow_errors, ledger_errors)
+    elif kind == "income-statement":
+        data = _income_statement(filtered, resolved_conversion, interval, allow_errors, ledger_errors)
+    elif kind == "balance-sheet":
+        data = _balance_sheet(filtered, resolved_conversion, interval, allow_errors, ledger_errors)
+    elif kind == "holdings":
+        data = _holdings(filtered, resolved_conversion, group_by, allow_errors, ledger_errors)
+    elif kind == "register":
+        data = _register(filtered, resolved_conversion, allow_errors, ledger_errors)
+    else:
+        data = _trial_balance(filtered, resolved_conversion, allow_errors, ledger_errors)
+    return _with_unwritten_precision(data)
 
 
 # Below this depth the tree cannot have overrun the recursion limit: encoding
@@ -2726,6 +2729,63 @@ def _headline(balance: Mapping[str, Decimal], conversion: str) -> dict[str, Deci
 def _display_precision(filtered: Any) -> dict[str, int]:
     """Fractional digits per currency, for the frontend's human amount rounding (`written_precision`)."""
     return written_precision(filtered.ledger.all_entries, filtered.ledger.options)
+
+
+#: Payload amounts no text table prints: a holding's quote is a rate, and a
+#: failed balance assertion's row shows what was asserted, not the difference.
+_UNPRINTED_KEYS = frozenset({"price", "difference"})
+
+
+def _with_unwritten_precision(data: dict[str, Any]) -> dict[str, Any]:
+    """`data` with `display_precision` naming each currency its figures use that the ledger never writes (w1/390).
+
+    Such a currency, usually a `--conversion` target the ledger only quotes,
+    had no precision, so the text tables printed it at two decimals: at
+    `price BTC 95000.00 USD` a 12.30 USD lunch read `0.00 BTC` and a whole
+    300 USD holding `0.00 BTC`. It now prints at those two decimals widened
+    until every nonzero figure in it keeps two significant digits, the rule
+    `bea query`'s text tables follow (`query._significant_places`, w1/385):
+    `0.00013 BTC`. One precision per currency per report, so its columns line
+    up and the totals the frontend foots from printed figures stay exact.
+    What a sum holds past a quotient's residue counts as nothing, so an
+    adjustment of `1E-28 BTC` widens nothing. A currency the ledger writes
+    keeps its written precision. Only the text tables read this map; JSON and
+    CSV keep every digit.
+    """
+    written = data.get("display_precision")
+    if written is None:
+        return data
+    precision = dict(written)
+    for currency, number in _printed_amounts(data):
+        if currency not in written and number.is_finite():
+            places = precision.get(currency, _UNWRITTEN_DIGITS)
+            precision[currency] = _significant_places(number, places, summed=True)
+    return data | {"display_precision": precision}
+
+
+def _printed_amounts(value: Any) -> Iterator[tuple[str, Decimal]]:
+    """Every `(currency, number)` in a report payload that its text table prints.
+
+    Amounts come as `{currency: number}` balances and `{number, currency}`
+    objects. An account tree prints each node's balance with its children,
+    not its own, and the keys in `_UNPRINTED_KEYS` print no amount.
+    """
+    if isinstance(value, Mapping):
+        if "balance_children" in value and "children" in value:
+            yield from _printed_amounts(value["balance_children"])
+            yield from _printed_amounts(value["children"])
+        elif isinstance(value.get("currency"), str) and "number" in value:
+            if isinstance(value["number"], Decimal):
+                yield value["currency"], value["number"]
+        else:
+            for key, item in value.items():
+                if isinstance(item, Decimal):
+                    yield key, item
+                elif key not in _UNPRINTED_KEYS:
+                    yield from _printed_amounts(item)
+    elif isinstance(value, list | tuple):
+        for item in value:
+            yield from _printed_amounts(item)
 
 
 def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dict[str, int]:

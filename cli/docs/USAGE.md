@@ -1159,8 +1159,8 @@ after a run of ten zeros or nines are that residue, so those read `0.00 USD`
 and `-4.50 USD`, and a zero prints without a sign. The rule applies only to
 sums: a `0.000000000012 USD` price keeps its twelve decimals. A currency no
 posting names, such as a `convert()` target the ledger only quotes, shows two
-decimals, as the reports do. A quotient rounded to its column's decimals still
-keeps at least two significant digits, so a nonzero value never prints as
+decimals. A quotient rounded to its column's decimals still keeps at least two
+significant digits, as in the reports, so a nonzero value never prints as
 zero: in a cents ledger with `price BTC 95000.00 USD` and `price EUR 1.0857
 USD`, `convert()` of `1800.00 USD` reads `1657.92 EUR` and `0.019 BTC`, and of
 `25.00 USD` reads `23.03 EUR` and `0.00026 BTC`. A currency's amounts in one
@@ -2176,8 +2176,12 @@ Only its value's digits count: `2.5 FUND {10000 JPY}` infers `-25000.0 JPY`, a
 whole number, so a whole-yen ledger still prints whole yen. Its precision is bounded by the transaction's written numbers: division noise
 from a total price such as `3 HOOL @@ 1000 JPY` does not add decimal places.
 A currency no posting names — usually a `--conversion` target — has no
-precision to infer and renders with two decimals; `--json` keeps the exact
-value either way. The per-unit figures, `report holdings`' AVG COST and
+precision to infer and renders with two decimals, widened until every nonzero
+figure the report prints in it keeps two significant digits, the rule `bea
+query` follows. With `price BTC 95000.00 USD`, `-x BTC` prints a 12.30 USD
+lunch as `0.00013 BTC` rather than `0.00 BTC`, and every BTC figure in that
+report, totals included, shares those five decimals; a `-x EUR` report stays
+in cents. `--json` and `--format csv` keep the exact value either way. The per-unit figures, `report holdings`' AVG COST and
 `report register`'s COST column, also keep the digits their lots were costed in,
 so a `{0.0042 USD}` lot shows `0.0042 USD` rather than `0.00 USD`, and a
 `{0.30 USD}` lot in a whole-dollar ledger shows `0.30 USD`. A per-unit cost
