@@ -25,7 +25,8 @@ const DATE_VALUE = new RegExp(`^${SOURCE_DATE}$`, "u");
 const TAG_VALUE = /^#[A-Za-z0-9\-_/.]+$/u;
 const ACCOUNT_VALUE =
   /^[A-Z\P{ASCII}][A-Za-z0-9\-\P{ASCII}]*(?::[A-Z0-9\P{ASCII}][A-Za-z0-9\-\P{ASCII}]*)+$/u;
-const CURRENCY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
+/** A currency as Beancount's lexer reads one. */
+export const CURRENCY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const CURRENCY_VALUE = new RegExp(`^${CURRENCY}$`, "u");
 const AMOUNT_VALUE = new RegExp(`^(.*?)[ \\t]*${CURRENCY}$`, "u");
 /** A number as Beancount lexes it: `5`, `1,000.50`, `5.`. */
@@ -37,7 +38,7 @@ const DATE_TOKEN = new RegExp(`^${SOURCE_DATE}`, "u");
  * (`1,000`, `-5`, `(2-2)`, `1/3`), each operation under Python's 28-digit
  * decimal context, or `undefined` when `text` is not one or divides by zero.
  */
-function numberValue(text: string): BigNumber | undefined {
+export function numberValue(text: string): BigNumber | undefined {
   let rest = text.trim();
   const skip = () => {
     rest = rest.trimStart();
@@ -263,25 +264,44 @@ export function withStockClosingMarkers(
   return changed ? result : files;
 }
 
+/** A posting `check_closing` marked: a zero balance follows the day after. */
+export interface ClosingPosting {
+  /** The transaction's date. */
+  date: string;
+  account: string;
+  currency: string;
+}
+
 /**
  * Take the `closing` key off each posting `check_closing` marked, as
  * Beancount's plugin deletes it, so BQL's `meta('closing')` and the journal
  * read nothing there; the engine keeps it. Every true marker reads `TRUE`
  * after {@link withStockClosingMarkers}, and a false one keeps its key, as in
- * Beancount. In place, so each directive keeps its identity.
+ * Beancount. In place, so each directive keeps its identity. Returns the
+ * marked postings, which nothing in the stream records once the key is gone.
  */
 export function dropClosingMarkers(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
-): void {
-  if (!runsCheckClosing(files, entryPoint)) return;
+): ClosingPosting[] {
+  if (!runsCheckClosing(files, entryPoint)) return [];
+  const marked: ClosingPosting[] = [];
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     for (const posting of directive.postings) {
       if (posting.meta?.closing !== true) continue;
       delete posting.meta.closing;
       if (Object.keys(posting.meta).length === 0) delete posting.meta;
+      const currency = posting.units?.currency;
+      if (currency !== undefined) {
+        marked.push({
+          date: directive.date,
+          account: posting.account,
+          currency,
+        });
+      }
     }
   }
+  return marked;
 }

@@ -80,6 +80,7 @@ import { sellGainsErrors } from "./sell-gains";
 import { reconcileLeafOnlyErrors } from "./leafonly";
 import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
+import { duplicateBalanceErrors } from "./duplicate-balances";
 import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
 import { SOURCE_DATE } from "./source-date";
 import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
@@ -791,7 +792,7 @@ async function parseLedgerFilesUncached(
     (await withLedger(engineFiles, entryPoint, snapshotOf));
   // Beancount's check_closing takes the key off the posting it marks; the
   // engine's keeps it (w31/191).
-  dropClosingMarkers(raw.directives, files, entryPoint);
+  const closingPostings = dropClosingMarkers(raw.directives, files, entryPoint);
   // Stock adds each included file's operating currencies to the entry file's
   // (w31/182).
   const ledgerOptions: LedgerOptions = {
@@ -1076,6 +1077,12 @@ async function parseLedgerFilesUncached(
   );
   // After the pad recheck, whose second run reports the engine's words again.
   errors = reconcileCheckDrainedErrors(errors, directives, files, entryPoint);
+  // Stock allows one balance figure per account, currency and day, counting
+  // the plugins' zero balances, raw mode too (w31/193).
+  errors = [
+    ...errors,
+    ...duplicateBalanceErrors(directives, files, entryPoint, closingPostings),
+  ];
 
   errors = withBalanceErrorDates(errors, engineFiles);
   // The engine's meta is a hash map; show it as written (w21/778).

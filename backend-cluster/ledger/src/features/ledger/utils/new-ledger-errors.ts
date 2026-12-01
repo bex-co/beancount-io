@@ -42,12 +42,16 @@ const MIXED_ACCOUNT =
  * - `noduplicates`' "Duplicate entry: …" for a balance, note or event, on
  *   the later copy by date and line, whatever their file (`noduplicates.ts`,
  *   w31/128).
+ * - "Duplicate balance assertion with different amounts", on each later
+ *   balance of the day by line, whatever its file (`duplicate-balances.ts`,
+ *   w31/193). The message names no account or day.
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
   /^Currency '[^']*' is used both with and without cost$/,
   /^Disagreeing price entries$/,
   /^Duplicate entry: /,
+  /^Duplicate balance assertion with different amounts$/,
 ];
 
 /** Whether an error with this matching message matches in any file. */

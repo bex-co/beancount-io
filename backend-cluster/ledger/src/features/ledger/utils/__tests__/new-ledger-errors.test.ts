@@ -348,6 +348,27 @@ describe("a plugin error a write moves to another file", () => {
     ).toEqual([]);
   });
 
+  // w31/193: a day's balances sort by line alone, so a line written above
+  // one moves the conflict onto the other one's file.
+  it("is not new when the later of a day's two balance figures is in another file", () => {
+    const figure = (filename: string, lineno: number) =>
+      at(
+        "Duplicate balance assertion with different amounts",
+        filename,
+        lineno,
+      );
+    expect(
+      newLedgerErrors([figure("inc.bean", 2)], [figure("main.bean", 3)]),
+    ).toEqual([]);
+    const second = figure("main.bean", 9);
+    expect(
+      newLedgerErrors(
+        [figure("inc.bean", 2)],
+        [figure("main.bean", 3), second],
+      ),
+    ).toEqual([second]);
+  });
+
   it("counts a second currency held both ways as new", () => {
     const bnd = mixedCost("BND", "main.bean", 120);
     expect(

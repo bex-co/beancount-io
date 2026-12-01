@@ -223,7 +223,13 @@ describe("dropClosingMarkers", () => {
 
   it("takes the key off each marked posting, as check_closing does", () => {
     const directive = repayment();
-    dropClosingMarkers([directive], { "main.bean": PLUGIN }, "main.bean");
+    // Each marked posting, whose zero balance the duplicate rule counts.
+    expect(
+      dropClosingMarkers([directive], { "main.bean": PLUGIN }, "main.bean"),
+    ).toEqual([
+      { date: "2026-08-31", account: "Liabilities:Loan", currency: "USD" },
+      { date: "2026-08-31", account: "Liabilities:Other", currency: "USD" },
+    ]);
     expect(directive).toEqual({
       ...repayment(),
       postings: [
@@ -248,7 +254,9 @@ describe("dropClosingMarkers", () => {
 
   it("keeps every key without check_closing", () => {
     const directive = repayment();
-    dropClosingMarkers([directive], { "main.bean": "" }, "main.bean");
+    expect(
+      dropClosingMarkers([directive], { "main.bean": "" }, "main.bean"),
+    ).toEqual([]);
     expect(directive).toEqual(repayment());
   });
 });

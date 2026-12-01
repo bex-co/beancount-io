@@ -108,6 +108,7 @@ import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
 import { verifyCompoundCostInterpolation } from "./compound-cost-interpolation";
 import { verifyPercentFlags } from "./percent-flags";
+import { verifyDuplicateBalances } from "./duplicate-balances";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9007,6 +9008,7 @@ poptag #qa-pushed
   await verifyBareTotalCostSale();
   await verifyCompoundCostInterpolation();
   await verifyPercentFlags();
+  await verifyDuplicateBalances();
 
   console.log("\nAll rustledger engine checks passed.");
 }
