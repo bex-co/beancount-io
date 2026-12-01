@@ -58,16 +58,20 @@ describe("SearchControlCombobox", () => {
     const input = screen.getByPlaceholderText("Select year");
     fireEvent.focus(input);
 
-    await waitFor(() => {
-      const options = screen.getAllByRole("option");
-
-      // Verify that hierarchical items are rendered in order
-      // Note: Currently the indent is fixed at 8px in the component
-      // The indent property is calculated but not yet applied to the styling
-      expect(options[0]).toHaveTextContent("income");
-      expect(options[1]).toHaveTextContent("income:work");
-      expect(options[2]).toHaveTextContent("income:work:salary");
-    });
+    const options = await screen.findAllByRole("option");
+    // A root keeps the list's own padding. Each level below it indents from
+    // the leading edge: a physical `padding-left` pads the trailing side under
+    // dir="rtl", which left every Persian option flush (w3/659).
+    expect(
+      options.map((option) => [
+        option.textContent,
+        option.getAttribute("style"),
+      ]),
+    ).toEqual([
+      ["income", null],
+      ["income:work", "padding-inline-start: 16px;"],
+      ["income:work:salary", "padding-inline-start: 24px;"],
+    ]);
   });
 
   it("should call onChange when value changes", async () => {

@@ -425,7 +425,7 @@ export function Combobox({
                   )}
                   style={
                     option.indent
-                      ? { paddingLeft: `${8 + option.indent * 8}px` }
+                      ? { paddingInlineStart: `${8 + option.indent * 8}px` }
                       : undefined
                   }
                 >
