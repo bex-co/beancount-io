@@ -133,7 +133,11 @@ collapse. The wrapper sets `inert` the moment the section collapses and defers
 collapsed content leaves the tab order immediately. `use-charts-visibility.ts`
 holds the cookie-backed state and the section id (`<reportKey>-charts`); it
 lives apart from the components because `react-refresh/only-export-components`
-forbids exporting a hook beside them.
+forbids exporting a hook beside them. `report-chart-frame.tsx` owns the shell
+every statement chart renders (legend-aware canvas plus the reader's period
+data), and `report-chart-option.ts` beside it owns the framed ECharts option
+the shell takes; a chart keeps only its own series, tooltip and period data so
+the frame can never drift between Cash Flow and Income Statement copies.
 
 ## Chart Library
 

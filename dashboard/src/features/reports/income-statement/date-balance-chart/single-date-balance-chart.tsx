@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { ReactECharts } from "@/common/components/react-echarts";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import type {
@@ -10,22 +9,14 @@ import type {
   TooltipComponentOption,
 } from "echarts";
 import { sortUsdFirst } from "@/common/lib/utils/sort";
-import { getChartColors } from "@/common/lib/chart/color";
+import type { ChartPeriodSeries } from "../../components/chart-period-table";
+import { ReportChartFrame } from "../../components/report-chart-frame";
 import {
-  type BaseChartProps,
-  createEmptyChartOption,
-  periodBalanceText,
-} from "./utils";
-import {
-  createCommonAxisConfig,
-  createCommonGridConfig,
-} from "@/common/lib/chart/cartesian-config";
+  createEmptyStatementChart,
+  createStatementChartOption,
+} from "../../components/report-chart-option";
+import { type BaseChartProps, periodBalanceText } from "./utils";
 import { formatDateAxis } from "@/common/lib/chart/chart";
-import { useLegendSelection } from "../../lib/legend-selection";
-import {
-  ChartPeriodTable,
-  type ChartPeriodSeries,
-} from "../../components/chart-period-table";
 /**
  * Single Date Balance Chart component
  * Displays data as a bar chart with multiple commodities shown separately
@@ -46,11 +37,7 @@ export function SingleDateBalanceChart({
     units: string[];
   } => {
     if (!data || data.length === 0) {
-      return {
-        chartOption: createEmptyChartOption(),
-        periodSeries: [],
-        units: [],
-      };
+      return createEmptyStatementChart();
     }
 
     // Extract all unique commodities from the data
@@ -135,8 +122,6 @@ export function SingleDateBalanceChart({
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
 
-    const { xAxis, yAxis } = createCommonAxisConfig(dates, interval);
-
     return {
       units: commodityList,
       periodSeries: commodityList.map((unit) => ({
@@ -145,55 +130,26 @@ export function SingleDateBalanceChart({
           periodBalanceText(item.balance[unit], inverted),
         ),
       })),
-      chartOption: {
+      chartOption: createStatementChartOption({
+        dates,
+        interval,
         tooltip,
-        legend: {
-          data: commodityList,
-          bottom: 0,
-          type: "scroll",
-          pageButtonItemGap: 5,
-        },
-        grid: { ...createCommonGridConfig(), right: "24px" },
-        xAxis: {
-          ...(xAxis as object),
-          axisLabel: {
-            ...((xAxis as { axisLabel?: object }).axisLabel ?? {}),
-            hideOverlap: true,
-          },
-        },
-        yAxis,
+        legendData: commodityList,
         series: seriesData,
-        color: getChartColors(),
-        animation: true,
-        animationDuration: 1000,
-        animationEasing: "cubicOut",
-      },
+      }),
     };
   }, [data, interval, primarySeries, inverted, formatNum]);
-  // The reader's units, else the primary unit, else the first unit the chart
-  // has: a scope without the primary unit must not start all hidden (w4/997).
-  const { chartOption, onLegendSelectChanged } = useLegendSelection(
-    built.chartOption,
-    built.units,
-    primarySeries,
-    { legendSelection, onLegendSelectionChange },
-  );
 
   return (
-    <div className="w-full">
-      <ReactECharts
-        option={chartOption}
-        style={{ height: "250px", width: "100%" }}
-        className="w-full"
-        onLegendSelectChanged={onLegendSelectChanged}
-      />
-      {labelledBy && (
-        <ChartPeriodTable
-          data={data}
-          series={built.periodSeries}
-          labelledBy={labelledBy}
-        />
-      )}
-    </div>
+    <ReportChartFrame
+      data={data}
+      chartOption={built.chartOption}
+      units={built.units}
+      primarySeries={primarySeries}
+      periodSeries={built.periodSeries}
+      labelledBy={labelledBy}
+      legendSelection={legendSelection}
+      onLegendSelectionChange={onLegendSelectionChange}
+    />
   );
 }

@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { ReactECharts } from "@/common/components/react-echarts";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
 import type {
   EChartsOption,
@@ -10,20 +9,13 @@ import type {
 } from "echarts";
 import { getChartColors } from "@/common/lib/chart/color";
 import { formatDateAxis } from "@/common/lib/chart/chart";
-import { useLegendSelection } from "../../lib/legend-selection";
+import type { ChartPeriodSeries } from "../../components/chart-period-table";
+import { ReportChartFrame } from "../../components/report-chart-frame";
 import {
-  ChartPeriodTable,
-  type ChartPeriodSeries,
-} from "../../components/chart-period-table";
-import {
-  type BaseChartProps,
-  createEmptyChartOption,
-  periodBalanceText,
-} from "./utils";
-import {
-  createCommonAxisConfig,
-  createCommonGridConfig,
-} from "@/common/lib/chart/cartesian-config";
+  createEmptyStatementChart,
+  createStatementChartOption,
+} from "../../components/report-chart-option";
+import { type BaseChartProps, periodBalanceText } from "./utils";
 
 /**
  * Stacked Date Balance Chart component
@@ -47,11 +39,7 @@ export function StackDateBalanceChart({
     units: string[];
   } => {
     if (!data || data.length === 0) {
-      return {
-        chartOption: createEmptyChartOption(),
-        periodSeries: [],
-        units: [],
-      };
+      return createEmptyStatementChart();
     }
 
     // Extract all unique currencies and accounts from accountBalances
@@ -180,60 +168,29 @@ export function StackDateBalanceChart({
       }) as TooltipComponentFormatterCallback<TooltipComponentFormatterCallbackParams>,
     };
 
-    const { xAxis, yAxis } = createCommonAxisConfig(dates, interval);
-
     return {
       units: currencyList,
       periodSeries,
-      chartOption: {
+      chartOption: createStatementChartOption({
+        dates,
+        interval,
         tooltip,
-        legend: {
-          data: currencyList,
-          bottom: 0,
-          type: "scroll",
-          pageButtonItemGap: 5,
-        },
-        grid: { ...createCommonGridConfig(), right: "24px" },
-        xAxis: {
-          ...(xAxis as object),
-          axisLabel: {
-            ...((xAxis as { axisLabel?: object }).axisLabel ?? {}),
-            hideOverlap: true,
-          },
-        },
-        yAxis,
+        legendData: currencyList,
         series: seriesData,
-        color: getChartColors(),
-        animation: true,
-        animationDuration: 1000,
-        animationEasing: "cubicOut",
-      },
+      }),
     };
   }, [data, interval, primarySeries, inverted, formatNum]);
-  // The reader's units, else the primary unit, else the first unit the chart
-  // has: a scope without the primary unit must not start all hidden (w4/997).
-  const { chartOption, onLegendSelectChanged } = useLegendSelection(
-    built.chartOption,
-    built.units,
-    primarySeries,
-    { legendSelection, onLegendSelectionChange },
-  );
 
   return (
-    <div className="w-full">
-      <ReactECharts
-        option={chartOption}
-        style={{ height: "250px", width: "100%" }}
-        className="w-full"
-        onLegendSelectChanged={onLegendSelectChanged}
-      />
-      {labelledBy && (
-        <ChartPeriodTable
-          data={data}
-          series={built.periodSeries}
-          labelledBy={labelledBy}
-        />
-      )}
-    </div>
+    <ReportChartFrame
+      data={data}
+      chartOption={built.chartOption}
+      units={built.units}
+      primarySeries={primarySeries}
+      periodSeries={built.periodSeries}
+      labelledBy={labelledBy}
+      legendSelection={legendSelection}
+      onLegendSelectionChange={onLegendSelectionChange}
+    />
   );
 }
