@@ -34,6 +34,11 @@ def fixed_values(values: Iterable[str]) -> Callable[[str], list[str]]:
 
 complete_shell = fixed_values(_SHELLS)
 
+#: `--flag` on `add`, `update` and `list transaction` offers complete and
+#: incomplete. Beancount's other one-character flags are accepted, but rarely
+#: what a user is after; the listing filter gained it late (w1/412).
+complete_transaction_flag = fixed_values(("*", "!"))
+
 
 def _shell(ctx: Any) -> str:
     # The root parser has read all global flags before an eager callback runs,

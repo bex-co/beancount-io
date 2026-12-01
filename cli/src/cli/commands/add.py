@@ -21,7 +21,7 @@ import typer
 
 from cli import context, output
 from cli.amounts import check_decimal_notation, json_float_default, parse_decimal_number, ungrouped
-from cli.completion import fixed_values
+from cli.completion import complete_transaction_flag, fixed_values
 from cli.errors import UsageError
 from cli.rows import parse_json, read_text
 from cli.single_value import SingleValueCommand
@@ -37,9 +37,6 @@ class _SingleValueCommand(SingleValueCommand):
 
 
 _BOOKING_METHODS = ("STRICT", "STRICT_WITH_SIZE", "NONE", "FIFO", "LIFO", "HIFO")
-#: Completed for `--flag`: complete and incomplete. Beancount's other
-#: one-character flags are accepted, but rarely what a user is after.
-_TRANSACTION_FLAGS = ("*", "!")
 
 IntoOpt = Annotated[
     Path | None,
@@ -177,7 +174,7 @@ def add_transaction(
     narration_arg: Annotated[str | None, typer.Argument(help="Narration; --narration means the same")] = None,
     date: Annotated[str | None, typer.Option("--date", help="Transaction date YYYY-MM-DD; defaults to today")] = None,
     flag: Annotated[
-        str, typer.Option("--flag", help="Transaction flag", autocompletion=fixed_values(_TRANSACTION_FLAGS))
+        str, typer.Option("--flag", help="Transaction flag", autocompletion=complete_transaction_flag)
     ] = "*",
     payee: Annotated[str | None, typer.Option("--payee", help="Payee")] = None,
     narration: Annotated[

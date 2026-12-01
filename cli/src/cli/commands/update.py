@@ -18,7 +18,7 @@ import typer
 
 from cli import context, output
 from cli.amounts import json_float_default
-from cli.completion import fixed_values
+from cli.completion import complete_transaction_flag
 from cli.errors import BeaError, UsageError
 from cli.rows import parse_json, read_text
 from cli.single_value import SingleValueCommand
@@ -33,7 +33,6 @@ class _SingleValueCommand(SingleValueCommand):
     advice = "Pass it once; repeat the command for another entry."
 
 
-_TRANSACTION_FLAGS = ("*", "!")
 IntoOpt = Annotated[
     Path | None,
     typer.Option(
@@ -113,7 +112,7 @@ def update_transaction(
     ] = None,
     flag: Annotated[
         str | None,
-        typer.Option("--flag", help="Transaction flag", autocompletion=fixed_values(_TRANSACTION_FLAGS)),
+        typer.Option("--flag", help="Transaction flag", autocompletion=complete_transaction_flag),
     ] = None,
     tag: Annotated[list[str] | None, typer.Option("--tag", help="Tag to add (repeat for multiple)")] = None,
     narration: Annotated[str | None, typer.Option("--narration", "-n", help="Replacement narration")] = None,

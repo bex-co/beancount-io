@@ -9,6 +9,9 @@ In bash the `--flag` value `*` still became the folder's file names: Typer's
 script globs its candidates, and bash globs the inserted word again when the
 command runs. Bash gets the value backslash-escaped instead (w1/404), checked
 in a real `bash --norc`.
+
+`list transaction --flag`, the filter for the review queue `bea import` leaves,
+had no completion at all and still offered file names (w1/412).
 """
 
 from __future__ import annotations
@@ -42,10 +45,12 @@ def _complete(shell: str, line: str) -> str:
         ("bea --shell ", ["bash", "zsh", "fish", "powershell", "pwsh"]),
         ("bea add open --booking ", ["STRICT", "STRICT_WITH_SIZE", "NONE", "FIFO", "LIFO", "HIFO"]),
         ("bea add transaction --flag ", ["*", "!"]),
+        ("bea update transaction --flag ", ["*", "!"]),
+        ("bea list transaction --flag ", ["*", "!"]),
         ("bea engine enable ", ["beangulp", "beanprice"]),
         ("bea price ", ["status", "refresh", "export"]),
     ],
-    ids=["format", "shell", "booking", "flag", "engine-enable", "price"],
+    ids=["format", "shell", "booking", "flag", "update-flag", "list-flag", "engine-enable", "price"],
 )
 def test_a_fixed_vocabulary_completes_its_values(line: str, values: list[str]) -> None:
     offered = _complete("zsh", line)
@@ -72,6 +77,7 @@ offer() { COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _bea_completion bea; echo "
 offer bea query --format ''
 offer bea add transaction --flag ''
 offer bea update transaction --flag ''
+offer bea list transaction --flag ''
 eval "set -- --flag ${COMPREPLY[0]}"
 echo "$# $2"
 """
@@ -93,4 +99,4 @@ def test_bash_keeps_the_flag_values_literal_in_a_folder_of_files(tmp_path: Path)
         stdin=subprocess.DEVNULL,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.splitlines() == ["text csv beancount", r"\* !", r"\* !", "2 *"], result.stderr
+    assert result.stdout.splitlines() == ["text csv beancount", r"\* !", r"\* !", r"\* !", "2 *"], result.stderr

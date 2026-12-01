@@ -25,6 +25,7 @@ from typing import Annotated, Any
 import typer
 
 from cli import context, output
+from cli.completion import complete_transaction_flag
 from cli.errors import UsageError
 from cli.single_value import SingleValueCommand
 from cli.utils import (
@@ -652,7 +653,12 @@ def transactions(
     from_date: FromDateOpt = None,
     to_date: ToDateOpt = None,
     account: AccountFilterOpt = None,
-    flag: Annotated[str | None, typer.Option("--flag", help="Transaction flag, e.g. '!' for entries to review")] = None,
+    flag: Annotated[
+        str | None,
+        typer.Option(
+            "--flag", help="Transaction flag, e.g. '!' for entries to review", autocompletion=complete_transaction_flag
+        ),
+    ] = None,
     search: Annotated[
         list[str] | None,
         typer.Option(
