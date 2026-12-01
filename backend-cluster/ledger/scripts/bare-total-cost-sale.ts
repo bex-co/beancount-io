@@ -128,7 +128,12 @@ type JournalRow = {
   }>;
 };
 
-async function surfaces(name: string, source: string) {
+/**
+ * What a ledger's errors, journal (the `sell` and `cover` entries), trial
+ * balance and BQL lots and balances read through the real services. Shared
+ * with `compound-cost-interpolation.ts` (w31/189).
+ */
+export async function surfaces(name: string, source: string) {
   const files = { "main.bean": source };
   const repo = fileMapRepoFactory(files) as never;
   const params = {
@@ -188,7 +193,9 @@ async function surfaces(name: string, source: string) {
 }
 
 /** An inventory cell, as the shell returns it. */
-const units = (number: string, currency: string) => ({ [currency]: number });
+export const units = (number: string, currency: string) => ({
+  [currency]: number,
+});
 
 export async function verifyBareTotalCostSale(): Promise<void> {
   // The raw engine still books a bare total against the sale's date. Once it

@@ -3,6 +3,7 @@ import {
   commentSkippedLines,
   parseableFiles,
   withCompoundTotalCosts,
+  withCurrencyOnlyCompoundCosts,
   withLeadingZeros,
   withoutOptionsWithTrailers,
   withStockToleranceFromCost,
@@ -361,6 +362,130 @@ describe("withCompoundTotalCosts", () => {
       "main.bean": "2026-08-22 *\n  Assets:Broker  -5 VTI {{500 USD,}}\n",
     };
     expect(parseableFiles(malformed, "main.bean")).toBe(malformed);
+  });
+});
+
+/**
+ * w31/189. rustledger 0.24 read the number a compound cost leaves out as zero,
+ * so `10 VTI {# 5 USD}` paid with 1005 USD booked a 0.50 USD lot and was
+ * refused unbalanced, and a sale written that way found no lot; the engine
+ * reads the currency-only cost Beancount books it as. The live booking is
+ * checked in `scripts/compound-cost-interpolation.ts`.
+ */
+describe("withCurrencyOnlyCompoundCosts", () => {
+  it("blanks the number and `#` of a compound with one number left out, keeping every column", () => {
+    const source = [
+      '2026-08-21 * "buy"',
+      "  Assets:Broker  10 VTI {# 5 USD}",
+      "  Assets:Broker  10 VTI {100 # USD}",
+      '  Assets:Broker  10 VTI {# 5 USD, "c1"}',
+      '  Assets:Broker  10 VTI {"c1", 2026-01-15, # 5 USD}',
+      "  Assets:Broker  10 VTI {2026-01-15,100 # USD} @ 101 USD ; fee in cost",
+      "  Assets:Broker  10 VTI {# 5 USD, *}",
+      '  Assets:Broker  10 VTI {# 5 USD, "a#b}"}',
+      "  Assets:Broker  10 VTI { # 1,000.50 USD }",
+      "  Assets:Broker  10 VTI {#\t(2+3)\t/QA.B_1}",
+      "  Assets:Broker  10 VTI {# -(-5) * 2 USD}",
+      "  Assets:Broker  10 VTI {# +5USD}",
+      "  Assets:Broker  10 VTI {100# USD}",
+      "  Assets:Broker  10 VTI {(200 / 2) # USD}",
+      "  Assets:Broker  -10 VTI {# 5 USD} @ 120 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    const rewritten = withCurrencyOnlyCompoundCosts(source).split("\n");
+    expect(rewritten).toEqual([
+      '2026-08-21 * "buy"',
+      "  Assets:Broker  10 VTI {    USD}",
+      "  Assets:Broker  10 VTI {      USD}",
+      '  Assets:Broker  10 VTI {    USD, "c1"}',
+      '  Assets:Broker  10 VTI {"c1", 2026-01-15,     USD}',
+      "  Assets:Broker  10 VTI {2026-01-15,      USD} @ 101 USD ; fee in cost",
+      "  Assets:Broker  10 VTI {    USD, *}",
+      '  Assets:Broker  10 VTI {    USD, "a#b}"}',
+      "  Assets:Broker  10 VTI {            USD }",
+      "  Assets:Broker  10 VTI {        /QA.B_1}",
+      "  Assets:Broker  10 VTI {            USD}",
+      "  Assets:Broker  10 VTI {    USD}",
+      "  Assets:Broker  10 VTI {     USD}",
+      "  Assets:Broker  10 VTI {            USD}",
+      "  Assets:Broker  -10 VTI {    USD} @ 120 USD",
+      "  Assets:Cash",
+      "",
+    ]);
+    rewritten.forEach((line, at) =>
+      expect(line).toHaveLength(source.split("\n")[at].length),
+    );
+  });
+
+  it("leaves both numbers out, both written, a `#` lexed as a tag, a malformed number and a second amount alone", () => {
+    const source = [
+      '2026-08-21 * "buy"',
+      "  Assets:Broker  10 VTI {# USD}",
+      "  Assets:Broker  10 VTI {100 # 5 USD}",
+      "  Assets:Broker  10 VTI {0 # 500 USD}",
+      "  Assets:Broker  10 VTI {{# 5 USD}}",
+      "  Assets:Broker  10 VTI {{500 USD}}",
+      "  Assets:Broker  10 VTI {100.5 USD}",
+      "  Assets:Broker  10 VTI {#5 USD}",
+      "  Assets:Broker  10 VTI {100#USD}",
+      "  Assets:Broker  10 VTI {100 #USD}",
+      "  Assets:Broker  10 VTI {#-5 USD}",
+      "  Assets:Broker  10 VTI {# 5 5 USD}",
+      "  Assets:Broker  10 VTI {# 2026-01-01 USD}",
+      "  Assets:Broker  10 VTI {# 1000/2/5 USD}",
+      "  Assets:Broker  10 VTI {# (5 USD}",
+      "  Assets:Broker  10 VTI {# 5) USD}",
+      "  Assets:Broker  10 VTI {# () USD}",
+      "  Assets:Broker  10 VTI {# 5 ** 2 USD}",
+      "  Assets:Broker  10 VTI {# 5 + USD}",
+      "  Assets:Broker  10 VTI {# 5}",
+      "  Assets:Broker  10 VTI {# 5 USD EUR}",
+      "  Assets:Broker  10 VTI {# 5 USD, 100 USD}",
+      "  Assets:Broker  10 VTI {# 5 USD,}",
+      '  Assets:Broker  10 VTI {# 5 USD,,"c1"}',
+      "  Assets:Broker  10 VTI {# 5 USD *}",
+      '  Assets:Broker  10 VTI {"c1" # 5 USD}',
+      "  Assets:Broker  10 VTI {# 5 # 5 USD}",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(withCurrencyOnlyCompoundCosts(source)).toBe(source);
+  });
+
+  it("leaves a compound cost inside a string or a comment alone", () => {
+    const source = [
+      '2026-08-21 * "buy 10 VTI {# 5 USD}" #tag',
+      '  memo: "a',
+      '  10 VTI {# 5 USD} b"',
+      '  memo2: "x {',
+      '  # 5 USD, \\"c1\\"} y"',
+      "  Assets:Cash  1 USD ; was {# 5 USD}",
+      "; Assets:Broker  10 VTI {# 5 USD}",
+      "  Assets:Broker  10 VTI {# 5 USD ; x}",
+      '  Assets:Broker  10 VTI {# 5 USD, "c1',
+      '  "}',
+      "  Equity:Open",
+      "",
+    ].join("\n");
+    expect(withCurrencyOnlyCompoundCosts(source)).toBe(source);
+  });
+
+  it("is applied to the files the engine parses, after a leading zero and a total cost, keeping lines", () => {
+    const files = {
+      "main.bean": 'include "b.bean"\n',
+      "b.bean":
+        '2026-08-21 *\n  Assets:Broker  10 VTI {# .5 USD, "c1"}\n  Assets:Broker  -5 VTI {{500 USD}}\n  Assets:Cash\n',
+    };
+    expect(parseableFiles(files, "main.bean")).toEqual({
+      "main.bean": 'include "b.bean"\n',
+      "b.bean":
+        '2026-08-21 *\n  Assets:Broker  10 VTI {      USD, "c1"}\n  Assets:Broker  -5 VTI {0 # 500 USD}\n  Assets:Cash\n',
+    });
+    const tagged = {
+      "main.bean": "2026-08-21 *\n  Assets:Broker  10 VTI {#5 USD}\n",
+    };
+    expect(parseableFiles(tagged, "main.bean")).toBe(tagged);
   });
 });
 

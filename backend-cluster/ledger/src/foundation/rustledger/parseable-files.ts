@@ -228,6 +228,122 @@ export function withCompoundTotalCosts(source: string): string {
   );
 }
 
+/**
+ * A per-unit cost on one line holding one `#`, its labels matched whole and
+ * with no `;` outside them: `{# 5 USD, "c1"}`, its inside captured. A total
+ * `{{…}}` is not one.
+ */
+const COMPOUND_COST = String.raw`(?<!\{)\{(?!\{)((?:[^{}#;"\n]|"(?:[^"\\\n]|\\.)*")*#(?:[^{}#;"\n]|"(?:[^"\\\n]|\\.)*")*)\}(?!\})`;
+const COMPOUND_COST_OR_TOKEN_RE = new RegExp(
+  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${COMPOUND_COST}`,
+  "gu",
+);
+/** `#` as Beancount lexes it: not the start of a tag (`#5`, `#USD`). */
+const HASH = String.raw`#(?![A-Za-z0-9_\-/.])`;
+/**
+ * A compound amount with one number left out, `# 5 USD` or `100 # USD`: what
+ * comes before the currency, then the number written, captured.
+ */
+const ONE_NUMBER_COMPOUND_RE = new RegExp(
+  String.raw`^(\s*(?:${HASH}([^#]*?)|([^#]*?)${HASH})\s*)\/?[A-Z][A-Z0-9'._-]*\s*$`,
+  "u",
+);
+/** A date, which Beancount's lexer prefers to a number it starts with. */
+const DATE_TOKEN_RE = /^\d{4,}[-/]\d+[-/]\d+/u;
+/** A number as Beancount lexes it: `5`, `1,000.50`, `5.`. */
+const NUMBER_TOKEN_RE = /^(?:\d[\d,]*\d|\d)(?:\.\d*)?/u;
+
+/**
+ * Whether `text` is one number or one expression of numbers, signs, `+ - * /`
+ * and balanced parentheses, as Beancount's grammar reads a cost number, so a
+ * malformed one is never blanked out of its syntax error.
+ */
+function isNumberExpression(text: string): boolean {
+  let rest = text.trim();
+  let depth = 0;
+  let operand = true;
+  while (rest !== "") {
+    const next = rest[0];
+    if (operand && (next === "-" || next === "+" || next === "(")) {
+      if (next === "(") depth += 1;
+      rest = rest.slice(1);
+    } else if (operand) {
+      const number = NUMBER_TOKEN_RE.exec(rest);
+      if (number === null || DATE_TOKEN_RE.test(rest)) return false;
+      rest = rest.slice(number[0].length);
+      operand = false;
+    } else if (next === ")" && depth > 0) {
+      depth -= 1;
+      rest = rest.slice(1);
+    } else if ("+-*/".includes(next)) {
+      operand = true;
+      rest = rest.slice(1);
+    } else {
+      return false;
+    }
+    rest = rest.trimStart();
+  }
+  return !operand && depth === 0;
+}
+
+/**
+ * The cost `{…}` with inside `inner` with its compound amount's number and
+ * `#` blanked, or `undefined` when `inner` is not one compound amount with
+ * exactly one number written and any labels, dates or `*` between single
+ * commas.
+ */
+function currencyOnlyCompoundCost(inner: string): string | undefined {
+  const commas = [...inner.matchAll(COST_COMMA_RE)]
+    .filter((match) => match[1] !== undefined)
+    .map((match) => match.index);
+  const starts = [0, ...commas.map((at) => at + 1)];
+  const parts = starts.map((start, at) =>
+    inner.slice(start, commas[at] ?? inner.length),
+  );
+  const compounds = parts.map((part) => ONE_NUMBER_COMPOUND_RE.exec(part));
+  const amount = compounds.findIndex((compound) => compound !== null);
+  const compound = compounds[amount];
+  if (
+    !compound ||
+    !isNumberExpression(compound[2] ?? compound[3]) ||
+    parts.some((part, at) => at !== amount && !COST_OTHER_PART_RE.test(part))
+  ) {
+    return undefined;
+  }
+  const head = compound[1].length;
+  const start = starts[amount];
+  return `{${inner.slice(0, start)}${" ".repeat(head)}${inner.slice(start + head)}}`;
+}
+
+/**
+ * `source` with each compound cost that leaves one of its two numbers out
+ * (`{# 5 USD}`, `{100 # USD, "c1"}`) written as the currency-only cost
+ * `{USD}`, its labels, dates and `*` kept in place. Beancount leaves the
+ * number out (`MISSING`) and fills it from the transaction's balance: a buy of
+ * `10 VTI {# 5 USD}` paid with 1005 USD is a 100.50 USD lot, as `{USD}` is,
+ * and a sale matches its lot by currency, date and label only, as `{USD}`
+ * does. rustledger 0.24 reads the missing number as zero (upstream keeps that
+ * on purpose, rustledger#1943), so that buy booked a 0.50 USD lot and was
+ * refused `Transaction does not balance`, and such a sale found no lot
+ * (w31/189). The number and `#` become spaces, so no line or column moves.
+ *
+ * Left as written: `{# USD}` with both numbers out, a full `{100 # 5 USD}`, a
+ * `#` Beancount lexes as a tag (`{#5 USD}`, `{100 #USD}`), a malformed number,
+ * a second amount, and strings and `;` comments. A short opened with the form
+ * (`-10 VTI {# 5 USD}`) reads at the cost its proceeds give, where Beancount
+ * refuses it unbalanced by twice the total written: the text cannot tell it
+ * from a sale. The live check is `scripts/compound-cost-interpolation.ts`.
+ */
+export function withCurrencyOnlyCompoundCosts(source: string): string {
+  if (!source.includes("#")) return source;
+  return source.replace(
+    COMPOUND_COST_OR_TOKEN_RE,
+    (token, inner: string | undefined) =>
+      (inner === undefined ? undefined : currencyOnlyCompoundCost(inner)) ??
+      token,
+  );
+}
+
 type Posting = Extract<
   DirectiveJson,
   { type: "transaction" }
@@ -267,9 +383,11 @@ export function withTotalCostsRead(
  * Beancount skips read as comments, an option with text after its value read
  * as a blank line, a number without its leading zero given one,
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a total cost
- * written as the compound Beancount reads it as, and a hidden file no include
- * reaches is left out, since the engine's glob matches `y/.draft.bean` for
- * `include "y/*.bean"` where Beancount's skips it (w21/657).
+ * written as the compound Beancount reads it as, a compound cost with a number
+ * left out written as the currency-only cost Beancount books it as, and a
+ * hidden file no include reaches is left out, since the engine's glob matches
+ * `y/.draft.bean` for `include "y/*.bean"` where Beancount's skips it
+ * (w21/657).
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
   const hidden = Object.keys(files).some(isHiddenRepoPath);
@@ -286,10 +404,12 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     const text =
       content === UNDECODABLE_SOURCE
         ? ""
-        : withCompoundTotalCosts(
-            withStockToleranceFromCost(
-              withLeadingZeros(
-                withoutOptionsWithTrailers(commentSkippedLines(content)),
+        : withCurrencyOnlyCompoundCosts(
+            withCompoundTotalCosts(
+              withStockToleranceFromCost(
+                withLeadingZeros(
+                  withoutOptionsWithTrailers(commentSkippedLines(content)),
+                ),
               ),
             ),
           );

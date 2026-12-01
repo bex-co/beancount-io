@@ -106,6 +106,7 @@ import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
+import { verifyCompoundCostInterpolation } from "./compound-cost-interpolation";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -8672,6 +8673,7 @@ poptag #qa-pushed
   await verifyOrphanedBudget();
   await verifyAverageSaleNotBooked();
   await verifyBareTotalCostSale();
+  await verifyCompoundCostInterpolation();
 
   console.log("\nAll rustledger engine checks passed.");
 }
