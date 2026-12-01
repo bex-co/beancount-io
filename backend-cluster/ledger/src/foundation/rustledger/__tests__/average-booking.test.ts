@@ -1,5 +1,5 @@
 import type { DirectiveJson } from "@rustledger/wasm";
-import { averageBookingErrors } from "../average-booking";
+import { averageBookingErrors, mayBookAverage } from "../average-booking";
 
 /**
  * w21/708: Beancount 3.2 refuses a sale from an AVERAGE position ("AVERAGE
@@ -42,8 +42,10 @@ const buys = [
 ];
 const sell = trade("2024-06-01", "Sell", "-10", "150");
 /** The check over `source` as the ledger's one file. */
-const check = (directives: DirectiveJson[], source = "") =>
+const refusals = (directives: DirectiveJson[], source = "") =>
   averageBookingErrors(directives, { "main.bean": source }, "main.bean");
+const check = (directives: DirectiveJson[], source = "") =>
+  refusals(directives, source).errors;
 
 describe("averageBookingErrors", () => {
   it("refuses a sale from an account opened AVERAGE, as Beancount does", () => {
@@ -51,6 +53,23 @@ describe("averageBookingErrors", () => {
     expect(errors.map((e) => [e.code, e.message])).toEqual([
       ["BOOK", 'AVERAGE method is not supported (2024-06-01, "Sell")'],
     ]);
+  });
+
+  // w31/183: Beancount books no refused sale, so no balance may count it.
+  it("returns each refused sale, for the snapshot to mark it not booked", () => {
+    const later = trade("2024-07-01", "Sell", "-5", "150");
+    const { errors, refused } = refusals([
+      open("Assets:Broker", "AVERAGE"),
+      ...buys,
+      sell,
+      later,
+    ]);
+    expect(refused).toHaveLength(errors.length);
+    expect(refused[0]).toBe(sell);
+    expect(refused[1]).toBe(later);
+    expect(
+      refusals([open("Assets:Broker", "FIFO"), ...buys, sell]).refused,
+    ).toEqual([]);
   });
 
   it("is placed on the sale's line, where bean-check reports it", () => {
@@ -197,5 +216,17 @@ describe("averageBookingErrors", () => {
     expect(errors.map((e) => e.message)).toEqual([
       'AVERAGE method is not supported (2024-03-02, "Cover")',
     ]);
+  });
+
+  it("is worth running only on a ledger that names AVERAGE", () => {
+    expect(
+      mayBookAverage({
+        "main.bean": 'include "broker.bean"',
+        "broker.bean": '2024-01-01 open Assets:Broker VTI "AVERAGE"',
+      }),
+    ).toBe(true);
+    expect(
+      mayBookAverage({ "main.bean": '2024-01-01 open Assets:Broker "FIFO"' }),
+    ).toBe(false);
   });
 });

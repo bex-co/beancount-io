@@ -1,0 +1,205 @@
+import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
+
+/**
+ * w31/183: a sale from an AVERAGE position was reported "AVERAGE method is not
+ * supported", as Beancount 3.2 reports it, yet every number counted it: the
+ * engine books it at the average cost, and neither the snapshot nor BQL left
+ * it out, because both matched only the engine's own `BOOK` errors. Beancount
+ * books no such sale. The engine is stubbed with the booked stream it returns
+ * for the source it is given (WASM-free); the live check is the same fixture
+ * through the real engine in `verify:rustledger`.
+ */
+const queried: string[] = [];
+let directivesRead = 0;
+
+const SOURCE = [
+  '2026-08-30 open Assets:Broker "AVERAGE"',
+  '2026-08-30 open Assets:Fifo "FIFO"',
+  "2026-08-30 open Assets:Cash USD",
+  "",
+  '2026-08-30 * "buy"',
+  "  Assets:Broker  2 QAVTI {100 USD}",
+  "  Assets:Fifo  2 QAFF {100 USD}",
+  "  Assets:Cash  -400 USD",
+  "",
+  '2026-08-31 * "average sell"',
+  "  Assets:Broker  -1 QAVTI {}",
+  "  Assets:Cash  120 USD",
+  "",
+  '2026-08-31 * "fifo sell"',
+  "  Assets:Fifo  -1 QAFF {}",
+  "  Assets:Cash  120 USD",
+].join("\n");
+
+const open = (account: string, booking: string): DirectiveJson => ({
+  type: "open",
+  date: "2026-08-30",
+  account,
+  currencies: [],
+  booking,
+});
+const lot = (account: string, number: string, currency: string) => ({
+  account,
+  units: { number, currency },
+  cost: {
+    number: { kind: "per_unit" as const, value: "100" },
+    currency: "USD",
+    date: "2026-08-30",
+  },
+});
+const cash = (number: string) => ({
+  account: "Assets:Cash",
+  units: { number, currency: "USD" },
+});
+const transaction = (
+  date: string,
+  narration: string,
+  postings: Extract<DirectiveJson, { type: "transaction" }>["postings"],
+): DirectiveJson => ({
+  type: "transaction",
+  date,
+  flag: "*",
+  narration,
+  tags: [],
+  links: [],
+  postings,
+});
+
+/** What the engine books for `text`: every entry it still holds, sales included. */
+function booked(text: string): DirectiveJson[] {
+  return [
+    open("Assets:Broker", "AVERAGE"),
+    open("Assets:Fifo", "FIFO"),
+    {
+      type: "open",
+      date: "2026-08-30",
+      account: "Assets:Cash",
+      currencies: ["USD"],
+    },
+    transaction("2026-08-30", "buy", [
+      lot("Assets:Broker", "2", "QAVTI"),
+      lot("Assets:Fifo", "2", "QAFF"),
+      cash("-400"),
+    ]),
+    ...(text.includes("average sell")
+      ? [
+          transaction("2026-08-31", "average sell", [
+            lot("Assets:Broker", "-1", "QAVTI"),
+            cash("120"),
+          ]),
+        ]
+      : []),
+    ...(text.includes("fifo sell")
+      ? [
+          transaction("2026-08-31", "fifo sell", [
+            lot("Assets:Fifo", "-1", "QAFF"),
+            cash("120"),
+          ]),
+        ]
+      : []),
+  ];
+}
+
+jest.mock("@/foundation/rustledger/loader", () => ({
+  loadRustledger: async () => ({
+    Ledger: {
+      fromFiles: (files: Record<string, string>, entryPoint: string) => {
+        const text = files[entryPoint];
+        const directives = () => {
+          directivesRead += 1;
+          return booked(text);
+        };
+        return {
+          isValid: () => true,
+          getErrors: () => [],
+          getOptions: () =>
+            ({ title: null, operating_currencies: ["USD"] }) as LedgerOptions,
+          getDirectives: directives,
+          expandPads: () => ({
+            directives: directives(),
+            padding_transactions: [],
+            errors: [],
+          }),
+          directiveCount: () => booked(text).length,
+          query: () => {
+            queried.push(text);
+            return { columns: ["value"], rows: [["1"]], errors: [] };
+          },
+          free: () => undefined,
+        };
+      },
+    },
+  }),
+}));
+
+import {
+  clearLedgerSnapshotCache,
+  clearQueryLedgerCache,
+  parseLedgerFilesInProcess,
+  queryLedgerFilesResultInProcess,
+} from "@/foundation/rustledger/engine";
+import { isUnbookedDirective } from "@/foundation/rustledger/plugins/provenance";
+
+beforeEach(() => {
+  queried.length = 0;
+  directivesRead = 0;
+  clearLedgerSnapshotCache();
+  clearQueryLedgerCache();
+});
+
+const sale = (directives: readonly DirectiveJson[], narration: string) =>
+  directives.find(
+    (directive) =>
+      directive.type === "transaction" && directive.narration === narration,
+  )!;
+
+describe("a sale from an AVERAGE position", () => {
+  it("is reported on its line and left out of every balance in the snapshot", async () => {
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": SOURCE },
+      "main.bean",
+    );
+    expect(
+      snapshot.errors.map((error) => [error.code, error.line, error.message]),
+    ).toEqual([["BOOK", 10, "AVERAGE method is not supported"]]);
+    expect(isUnbookedDirective(sale(snapshot.directives, "average sell"))).toBe(
+      true,
+    );
+    // A sale from a FIFO account in the same ledger is booked.
+    expect(isUnbookedDirective(sale(snapshot.directives, "fifo sell"))).toBe(
+      false,
+    );
+    expect(snapshot.unbooked).toEqual(
+      snapshot.directives.map(
+        (directive) =>
+          directive.type === "transaction" &&
+          directive.narration === "average sell",
+      ),
+    );
+  });
+
+  it("is not in the source a BQL query runs over, which keeps its lines", async () => {
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": SOURCE },
+      "main.bean",
+      "SELECT account",
+    );
+    expect(queried).toHaveLength(1);
+    const ran = queried[0];
+    expect(ran).not.toContain("average sell");
+    expect(ran).not.toContain("-1 QAVTI");
+    expect(ran).toContain("fifo sell");
+    expect(ran.split("\n")).toHaveLength(SOURCE.split("\n").length);
+  });
+
+  it("costs a ledger that never names AVERAGE no read of its directives", async () => {
+    const fifo = SOURCE.replace('"AVERAGE"', '"FIFO"');
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": fifo },
+      "main.bean",
+      "SELECT account",
+    );
+    expect(queried).toEqual([fifo]);
+    expect(directivesRead).toBe(0);
+  });
+});

@@ -104,6 +104,7 @@ import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyProjectedIncludes } from "./projected-includes";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyOrphanedBudget } from "./orphaned-budget";
+import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -8564,6 +8565,7 @@ poptag #qa-pushed
   await verifyEditErrorLines();
   await verifyProjectedEditLines();
   await verifyOrphanedBudget();
+  await verifyAverageSaleNotBooked();
 
   console.log("\nAll rustledger engine checks passed.");
 }

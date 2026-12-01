@@ -51,6 +51,10 @@ function saleLocator(files: FileMap, entryPoint: string) {
  * file, the entry's date and narration at the end), which `locateBookErrors`
  * puts on the transaction's line where it can.
  *
+ * Beancount leaves the refused sale out of its booked entries, so no balance
+ * counts it. The sales come back with their errors, for the snapshot to mark
+ * them not booked as it marks the engine's own failures (w31/183).
+ *
  * `directives` is the booked stream in date order; `files[entryPoint]` holds
  * the ledger's options, `booking_method` among them.
  */
@@ -58,7 +62,7 @@ export function averageBookingErrors(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
-): BeancountError[] {
+): { errors: BeancountError[]; refused: DirectiveJson[] } {
   // The last one wins, as the engine says when an option is set twice; the
   // first was read, so AVERAGE then FIFO raised a false error (w21/722).
   const byDefault =
@@ -70,12 +74,13 @@ export function averageBookingErrors(
       average.add(directive.account);
     }
   }
-  if (average.size === 0) return [];
+  if (average.size === 0) return { errors: [], refused: [] };
 
   // Units held at cost, per account and commodity, as booked so far.
   const held = new Map<string, number>();
   const locate = saleLocator(files, entryPoint);
   const errors: BeancountError[] = [];
+  const refused: DirectiveJson[] = [];
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     let sale: { account: string; units: Units } | null = null;
@@ -92,6 +97,7 @@ export function averageBookingErrors(
       held.set(key, before + units);
     }
     if (sale === null) continue;
+    refused.push(directive);
     const at = locate(directive.date, sale.account, sale.units);
     errors.push({
       message: at
@@ -108,5 +114,14 @@ export function averageBookingErrors(
       severity: "error",
     });
   }
-  return errors;
+  return { errors, refused };
+}
+
+/**
+ * Whether any file names the AVERAGE method, which {@link averageBookingErrors}
+ * needs the booked stream to act on. A ledger that never writes it is spared
+ * reading every directive out of the engine.
+ */
+export function mayBookAverage(files: FileMap): boolean {
+  return Object.values(files).some((text) => text.includes(AVERAGE));
 }

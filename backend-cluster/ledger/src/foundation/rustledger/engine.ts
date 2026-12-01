@@ -46,7 +46,7 @@ import {
   stripUnavailablePlugins,
 } from "./plugins/strip";
 import { reconcileDocumentErrors } from "./document-validation";
-import { averageBookingErrors } from "./average-booking";
+import { averageBookingErrors, mayBookAverage } from "./average-booking";
 import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts } from "./auto-accounts";
@@ -928,7 +928,10 @@ async function parseLedgerFilesUncached(
   errors = reconcileDocumentErrors(errors, options.repoPaths);
   errors = locateOptionErrors(reconcileOptionErrors(errors), files, entryPoint);
   // Beancount refuses a sale from an AVERAGE position; rustledger books it.
-  errors = [...errors, ...averageBookingErrors(directives, files, entryPoint)];
+  // Refused, the sale is not booked, so no balance counts it (w31/183).
+  const average = averageBookingErrors(directives, files, entryPoint);
+  average.refused.forEach(markUnbookedDirective);
+  errors = [...errors, ...average.errors];
   errors = [...errors, ...zeroUnitsAtCost];
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
   // the engine weighs the total at face value (w31/174).
@@ -1307,7 +1310,9 @@ export async function queryLedgerFilesResultInProcess(
 
 /**
  * `files` without the transactions that fail booking, or as given when none
- * does. The probe parse is the one the query reuses when nothing is dropped.
+ * does: the engine's own failures, and the AVERAGE sales Beancount refuses
+ * while the engine books them (w31/183). The probe parse is the one the query
+ * reuses when nothing is dropped.
  */
 async function withoutUnbookedSource(
   files: FileMap,
@@ -1330,7 +1335,12 @@ async function withoutUnbookedSource(
         entryPoint,
       );
     },
-    (ledger) => ledger.getErrors().filter((error) => error.code === "BOOK"),
+    (ledger) => [
+      ...ledger.getErrors().filter((error) => error.code === "BOOK"),
+      ...(mayBookAverage(files)
+        ? averageBookingErrors(ledger.getDirectives(), files, entryPoint).errors
+        : []),
+    ],
   );
   if (bookErrors.length === 0) return files;
   return withoutUnbookedTransactions(files, bookErrors, entryPoint) ?? files;
