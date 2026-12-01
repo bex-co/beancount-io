@@ -854,6 +854,53 @@ async function verifyCostColumnSign(): Promise<void> {
 }
 
 /**
+ * The engine's `cost_label` (w31/209) reads NULL on a posting held without a
+ * cost, where stock reads `''`, so the query path runs `STOCK_COST_LABEL` in
+ * its place (`cost-label-column.ts`). The BQL oracle pins the answers against
+ * stock; this raw check turns red once the engine reads `''` itself: then the
+ * rewrite can go.
+ */
+async function verifyCostLabelWithoutCost(): Promise<void> {
+  const files = {
+    "main.bean": readFileSync(
+      join(__dirname, "bql-oracle", "fixtures", "cost-label.bean"),
+      "utf8",
+    ),
+  };
+  const query =
+    "SELECT date, account, cost_label WHERE account = 'Assets:Broker' OR date = 2026-01-02 ORDER BY date, account";
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query(query),
+  );
+  deepStrictEqual(
+    JSON.stringify(raw.rows),
+    JSON.stringify([
+      ["2026-01-02", "Assets:Cash", null],
+      ["2026-01-02", "Equity:Opening", null],
+      ["2026-01-03", "Assets:Broker", "grant-1"],
+      ["2026-01-04", "Assets:Broker", null],
+      ["2026-01-05", "Assets:Broker", "grant-1"],
+    ]),
+    "the raw engine still reads cost_label NULL without a cost, so the cost_label rewrite is load-bearing",
+  );
+  const piped = await queryLedgerFiles(files, "main.bean", query);
+  deepStrictEqual(
+    JSON.stringify(piped.rows.map((row) => Object.values(row))),
+    JSON.stringify([
+      ["2026-01-02", "Assets:Cash", ""],
+      ["2026-01-02", "Equity:Opening", ""],
+      ["2026-01-03", "Assets:Broker", "grant-1"],
+      ["2026-01-04", "Assets:Broker", null],
+      ["2026-01-05", "Assets:Broker", "grant-1"],
+    ]),
+    "the query path reads cost_label '' without a cost and NULL on a lot without a label",
+  );
+  console.log(
+    "✓ cost_label reads '' on a posting held without a cost and NULL on an unlabelled lot, as stock (w31/209)",
+  );
+}
+
+/**
  * RAW WASM validity — deliberately BYPASSES the sanitization pre-pass
  * (`neutralizeIncludedOptionsAndPlugins` + fava-plugin stripping) that the
  * production `parseLedgerFiles` pipeline applies. Used below to CONTRAST raw
@@ -9026,6 +9073,8 @@ poptag #qa-pushed
   await verifyPostingCostFilters();
   // w31/163: the engine's cost column drops a reduction's sign.
   await verifyCostColumnSign();
+  // w31/209: the engine reads cost_label NULL without a cost.
+  await verifyCostLabelWithoutCost();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   await verifyBqlOracle();

@@ -43,7 +43,7 @@ import type { QueryResult } from "@rustledger/wasm";
 const SELECT_STMT = /\bselect\b/i;
 
 /** Stock 0.2.0 columns per engine-known table (see doc comment). */
-const TABLE_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
+export const TABLE_COLUMNS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   Object.entries({
     entries: [
       "accounts", "date", "day", "description", "filename", "flag", "id",

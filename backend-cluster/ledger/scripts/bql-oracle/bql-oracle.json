@@ -238,6 +238,369 @@
       "query": "SELECT account, sum(cost) WHERE cost_number IS NOT NULL GROUP BY account",
       "source": "w31/163"
     },
+    "cost-label-cells": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "cost_label"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT date, account, cost_label ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "2026-01-02",
+          "Equity:Opening",
+          ""
+        ],
+        [
+          "2026-01-03",
+          "Assets:Broker",
+          "grant-1"
+        ],
+        [
+          "2026-01-03",
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "2026-01-04",
+          "Assets:Broker",
+          null
+        ],
+        [
+          "2026-01-04",
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          "grant-1"
+        ],
+        [
+          "2026-01-05",
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "2026-01-05",
+          "Income:Gains",
+          ""
+        ],
+        [
+          "2026-01-06",
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "2026-01-06",
+          "Assets:Euro",
+          ""
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-distinct": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "cost_label"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT DISTINCT cost_label ORDER BY cost_label",
+      "rows": [
+        [
+          null
+        ],
+        [
+          ""
+        ],
+        [
+          "grant-1"
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-equals-empty": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT count(*) AS n WHERE cost_label = ''",
+      "rows": [
+        [
+          8
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-from-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "cost_label"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT account, cost_label FROM narration WHERE cost_label = '' ORDER BY account",
+      "rows": [
+        [
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "Assets:Cash",
+          ""
+        ],
+        [
+          "Assets:Euro",
+          ""
+        ],
+        [
+          "Equity:Opening",
+          ""
+        ],
+        [
+          "Income:Gains",
+          ""
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-group": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "cost_label"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT cost_label, count(*) AS n GROUP BY cost_label ORDER BY cost_label",
+      "rows": [
+        [
+          null,
+          1
+        ],
+        [
+          "",
+          8
+        ],
+        [
+          "grant-1",
+          2
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-group-unselected": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT account, count(*) AS n GROUP BY account, cost_label ORDER BY account, cost_label",
+      "rows": [
+        [
+          "Assets:Broker",
+          1
+        ],
+        [
+          "Assets:Broker",
+          2
+        ],
+        [
+          "Assets:Cash",
+          5
+        ],
+        [
+          "Assets:Euro",
+          1
+        ],
+        [
+          "Equity:Opening",
+          1
+        ],
+        [
+          "Income:Gains",
+          1
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-held-without-cost": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT account, count(*) AS n WHERE cost_number IS NULL GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Cash",
+          5
+        ],
+        [
+          "Assets:Euro",
+          1
+        ],
+        [
+          "Equity:Opening",
+          1
+        ],
+        [
+          "Income:Gains",
+          1
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-in-expression": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "u"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT upper(cost_label) AS u, count(*) AS n GROUP BY u ORDER BY u",
+      "rows": [
+        [
+          null,
+          1
+        ],
+        [
+          "",
+          8
+        ],
+        [
+          "GRANT-1",
+          2
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-is-null": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "u"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT account, units(sum(position)) AS u WHERE cost_label IS NULL GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            "5 QAVT"
+          ]
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-not-equal": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT count(*) AS n WHERE cost_label != 'grant-1'",
+      "rows": [
+        [
+          8
+        ]
+      ],
+      "source": "w31/209"
+    },
+    "cost-label-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "cost_label"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "cost-label.bean",
+      "query": "SELECT cost_label, count(*) AS n FROM (SELECT cost_label FROM postings) GROUP BY cost_label ORDER BY cost_label",
+      "rows": [
+        [
+          null,
+          1
+        ],
+        [
+          "",
+          8
+        ],
+        [
+          "grant-1",
+          2
+        ]
+      ],
+      "source": "w31/209"
+    },
     "cost-sign-per-posting": {
       "columns": [
         {
@@ -4675,5 +5038,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "f6f3143cc2836b7271ab18c676ff52e44cf26a3a596c14b8c841153d691b60b4"
+  "sourceHash": "d1b77435a20209f4549c167c2d7474536adc67cdc740476f7e0e5983cfeaa7fe"
 }

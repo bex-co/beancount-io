@@ -1,0 +1,153 @@
+import { STOCK_COST_LABEL, withStockCostLabel } from "../cost-label-column";
+
+/**
+ * w31/209: stock reads `''` for a posting held without a cost, the engine
+ * NULL. The rewrite's answers are pinned against stock beanquery by the BQL
+ * oracle (`scripts/bql-oracle/`, `source: w31/209`); these pin its text.
+ */
+const E = STOCK_COST_LABEL;
+
+describe("withStockCostLabel", () => {
+  it.each([
+    [
+      "SELECT cost_label, count(*) AS n GROUP BY cost_label ORDER BY cost_label",
+      `SELECT ${E} AS cost_label, count(*) AS n GROUP BY cost_label ORDER BY cost_label`,
+    ],
+    [
+      "SELECT count(*) AS n WHERE cost_label = ''",
+      `SELECT count(*) AS n WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT account, units(sum(position)) AS u WHERE cost_label IS NULL GROUP BY account",
+      `SELECT account, units(sum(position)) AS u WHERE ${E} IS NULL GROUP BY account`,
+    ],
+    [
+      "SELECT DISTINCT cost_label ORDER BY cost_label",
+      `SELECT DISTINCT ${E} AS cost_label ORDER BY cost_label`,
+    ],
+    [
+      "SELECT date, cost_label FROM postings WHERE cost_label != 'x'",
+      `SELECT date, ${E} AS cost_label FROM postings WHERE ${E} != 'x'`,
+    ],
+    [
+      "SELECT date, cost_label FROM #postings",
+      `SELECT date, ${E} AS cost_label FROM #postings`,
+    ],
+    // An aliased or nested reference keeps the user's name for the column.
+    [
+      "SELECT upper(cost_label) AS u, cost_label AS l",
+      `SELECT upper(${E}) AS u, ${E} AS l`,
+    ],
+    // No alias named cost_label: GROUP BY, ORDER BY and HAVING read the column.
+    [
+      "SELECT account, count(*) AS n GROUP BY account, cost_label ORDER BY cost_label",
+      `SELECT account, count(*) AS n GROUP BY account, ${E} ORDER BY ${E}`,
+    ],
+    [
+      "SELECT account, count(*) AS n GROUP BY account HAVING first(cost_label) = ''",
+      `SELECT account, count(*) AS n GROUP BY account HAVING first(${E}) = ''`,
+    ],
+    // A FROM that filters postings keeps postings as the rows; the FROM
+    // clause itself is left as written.
+    [
+      "SELECT cost_label FROM narration WHERE cost_label = ''",
+      `SELECT ${E} AS cost_label FROM narration WHERE ${E} = ''`,
+    ],
+    [
+      "SELECT cost_label FROM year = 2026",
+      `SELECT ${E} AS cost_label FROM year = 2026`,
+    ],
+    [
+      "SELECT cost_label FROM OPEN ON 2026-01-01",
+      `SELECT ${E} AS cost_label FROM OPEN ON 2026-01-01`,
+    ],
+    [
+      "SELECT cost_label FROM has_account('Assets:Broker')",
+      `SELECT ${E} AS cost_label FROM has_account('Assets:Broker')`,
+    ],
+    [
+      "SELECT count(*) FROM cost_label = '' WHERE cost_label IS NULL",
+      `SELECT count(*) FROM cost_label = '' WHERE ${E} IS NULL`,
+    ],
+    // The inner SELECT is rewritten; its outer reads the inner's column.
+    [
+      "SELECT cost_label, count(*) FROM (SELECT date, cost_label FROM narration) WHERE cost_label IS NULL GROUP BY cost_label",
+      `SELECT cost_label, count(*) FROM (SELECT date, ${E} AS cost_label FROM narration) WHERE cost_label IS NULL GROUP BY cost_label`,
+    ],
+    [
+      "SELECT cost_label FROM (SELECT cost_label)",
+      `SELECT cost_label FROM (SELECT ${E} AS cost_label)`,
+    ],
+    // Literals, functions and other words that contain the name.
+    [
+      "SELECT cost_label AS l WHERE narration = 'cost_label' AND my_cost_label = 1",
+      `SELECT ${E} AS l WHERE narration = 'cost_label' AND my_cost_label = 1`,
+    ],
+  ])("rewrites %p", (query, expected) => {
+    expect(withStockCostLabel(query)).toBe(expected);
+  });
+
+  it.each([
+    // Not the column at all.
+    "SELECT account, count(*) GROUP BY account",
+    "SELECT 'cost_label' AS s",
+    'SELECT "cost_label" AS s',
+    "SELECT cost_label_x, x_cost_label",
+    "SELECT cost_label(account)",
+    // Another table: not a column there; the engine's error stays.
+    "SELECT cost_label FROM #entries",
+    "SELECT cost_label FROM entries",
+    "SELECT cost_label FROM accounts",
+    "SELECT cost_label FROM prices",
+    // An unknown FROM name or shape: unproven, left alone.
+    "SELECT cost_label FROM nosuchtable",
+    "SELECT cost_label FROM (year = 2026)",
+    // Qualified, an alias declaration, PIVOT BY, a bare FROM fold.
+    "SELECT p.cost_label FROM postings p",
+    "SELECT payee AS cost_label",
+    "SELECT count(*) FROM cost_label",
+    // Not a SELECT.
+    "JOURNAL 'Assets:Broker'",
+    "PRINT FROM cost_label",
+    // Unterminated literal: the engine reports it.
+    "SELECT cost_label WHERE narration = 'x",
+  ])("leaves %p as written", (query) => {
+    expect(withStockCostLabel(query)).toBe(query);
+  });
+
+  it("leaves GROUP BY, ORDER BY and HAVING to a user's cost_label alias", () => {
+    expect(
+      withStockCostLabel(
+        "SELECT payee AS cost_label, count(*) WHERE cost_label IS NULL GROUP BY cost_label ORDER BY cost_label",
+      ),
+    ).toBe(
+      `SELECT payee AS cost_label, count(*) WHERE ${E} IS NULL GROUP BY cost_label ORDER BY cost_label`,
+    );
+  });
+
+  it("leaves PIVOT BY naming the SELECT column", () => {
+    expect(
+      withStockCostLabel(
+        "SELECT account, cost_label, count(*) GROUP BY account, cost_label PIVOT BY account, cost_label",
+      ),
+    ).toBe(
+      `SELECT account, ${E} AS cost_label, count(*) GROUP BY account, cost_label PIVOT BY account, cost_label`,
+    );
+  });
+
+  it("reads clause keywords in any case and keeps a terminator", () => {
+    expect(withStockCostLabel("select cost_label where cost_label is null;")).toBe(
+      `select ${E} AS cost_label where ${E} is null;`,
+    );
+  });
+
+  it("rewrites inside a window's parentheses", () => {
+    expect(
+      withStockCostLabel(
+        "SELECT account, row_number() OVER (PARTITION BY cost_label ORDER BY date) AS r",
+      ),
+    ).toBe(
+      `SELECT account, row_number() OVER (PARTITION BY ${E} ORDER BY date) AS r`,
+    );
+  });
+});

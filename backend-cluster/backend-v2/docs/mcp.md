@@ -1923,6 +1923,15 @@ components, so `parent(account)` agrees; a chain does not:
 `WHERE root(account, 2) = account`). See the
 [ledger notes](../../ledger/README.md#bql-parent-and-leaf-at-a-root).
 
+`cost_label` reads as it does in stock: `''` on a posting held without a cost
+(cash, income, expenses), NULL on a lot without a label, and the label
+otherwise. So `WHERE cost_label IS NULL` finds the lots that have no label,
+and `WHERE cost_number IS NULL` finds the postings held without a cost. The
+engine itself reads NULL for both, and the query path rewrites the column in
+`SELECT`, `WHERE`, `GROUP BY`, `ORDER BY` and `HAVING`. It does not rewrite a
+`FROM cost_label …` filter. See the
+[ledger notes](../../ledger/README.md#bql-cost_label-without-a-cost).
+
 On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
 one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
 there. Metadata and payees read as on a ledger without a pad: a quoted

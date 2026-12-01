@@ -353,6 +353,40 @@ but stock reads it the other way round, so a query that must run on both uses
 fails once an engine bump reads the edges as stock does, and
 `parent-root-workaround` pins the `root()` spelling (w31/164).
 
+## BQL `cost_label` without a cost
+
+Stock beanquery reads `cost_label` as `cost.label if cost else ''`: a posting
+held without a cost (cash, income, expenses, a price conversion) reads `''`, a
+lot without a label reads NULL, and a labelled lot reads its label. The pinned
+engine reads NULL for the first two alike. So `WHERE cost_label IS NULL`, meant
+to find the lots without a label, also matched every posting held without a
+cost, `WHERE cost_label = ''` matched nothing, and `GROUP BY cost_label` merged
+the two groups. `coalesce(cost_label, '')` cannot fix it, because it would turn
+an unlabelled lot's NULL into `''` too. But `cost_currency` is NULL exactly on
+the postings held without a cost, and `grep('^$', text)` reads `''` for an
+empty text and NULL for any other, on both engines. So the query path runs
+
+```sql
+coalesce(cost_label, grep('^$', coalesce(cost_currency, '')))
+```
+
+in place of the column (`cost-label-column.ts`, w31/209). It does this after
+the guards, so they still read the query as written. The rewrite covers the
+SELECT list, where an unaliased `cost_label` keeps its name, and `WHERE`,
+`GROUP BY`, `ORDER BY` and `HAVING`, in every SELECT over postings. A
+`FROM (SELECT …)` gets the rewrite in its inner query, and the outer query
+reads the inner query's column. A `GROUP BY`, `ORDER BY` or `HAVING` in a
+SELECT that names an alias `cost_label`, and every `PIVOT BY`, read the alias,
+as in stock. The `FROM` clause is left as written: `FROM cost_label = ''`
+filters on the engine's NULL, and a `FROM` predicate differs from stock anyway
+(w6/blocked/023). `WHERE cost_number IS NULL` selects the postings held
+without a cost on both engines, with or without the rewrite.
+
+The oracle queries `cost-label-*` (fixture `cost-label.bean`) pin the answers
+against stock. `yarn verify:rustledger` fails its "raw engine still reads
+cost_label NULL without a cost" check once an engine bump reads `''`. The
+rewrite can go then.
+
 ## BQL on a ledger with a `pad`
 
 A ledger with a `pad` is not queried as written. Its parsed entries, with the

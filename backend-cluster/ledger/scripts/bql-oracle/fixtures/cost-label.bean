@@ -1,0 +1,30 @@
+; w31/209: a labelled lot, an unlabelled lot, a sale from the labelled one,
+; and postings held without a cost (cash, income, a price conversion).
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Assets:Euro EUR
+2026-01-01 open Assets:Broker
+2026-01-01 open Equity:Opening
+2026-01-01 open Income:Gains
+
+2026-01-02 * "Fund"
+  Assets:Cash        1000.00 USD
+  Equity:Opening
+
+2026-01-03 * "Vest grant-1"
+  Assets:Broker      10 QAVT {50.00 USD, "grant-1"}
+  Assets:Cash        -500.00 USD
+
+2026-01-04 * "Buy without a label"
+  Assets:Broker      5 QAVT {52.00 USD}
+  Assets:Cash        -260.00 USD
+
+2026-01-05 * "Sell from grant-1"
+  Assets:Broker      -2 QAVT {"grant-1"} @ 60.00 USD
+  Assets:Cash        120.00 USD
+  Income:Gains
+
+2026-01-06 * "Convert"
+  Assets:Euro        90.00 EUR @@ 100.00 USD
+  Assets:Cash        -100.00 USD

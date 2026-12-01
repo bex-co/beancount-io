@@ -163,6 +163,7 @@ import { stringConcatError } from "./string-concat-guard";
 import { dateArithmeticError } from "./date-arithmetic-guard";
 import { dateLiteralError } from "./date-literal-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
+import { withStockCostLabel } from "./cost-label-column";
 import {
   aggregateOperatingCurrencies,
   OPTION_LINE_RE,
@@ -1643,17 +1644,17 @@ export async function queryLedgerFilesResultInProcess(
           dateArithmeticError(query) ??
           mixedComparisonError(query);
         if (refused !== undefined) return refused;
-        const result = ledger.query(query);
+        // After the guards, which read the user's spelling (w31/209).
+        const run = (text: string) => ledger.query(withStockCostLabel(text));
+        const result = run(query);
         // Preserve engine diagnostics for invalid grouping keys before checking
         // whether a successful query would return arbitrary first-row values.
         if (result.errors.some((error) => error.severity === "error"))
           return result;
         return (
           groupByCoverageError(query) ??
-          collapsedCostOfSumError(query, result, (probe) =>
-            ledger.query(probe),
-          ) ??
-          unresolvedNameError(query, result, (probe) => ledger.query(probe)) ??
+          collapsedCostOfSumError(query, result, run) ??
+          unresolvedNameError(query, result, run) ??
           result
         );
       } catch (error) {

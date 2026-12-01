@@ -951,5 +951,71 @@
     "ledger": "joinstr-order.bean",
     "source": "w31/197",
     "query": "SELECT account, joinstr(other_accounts) AS o, other_accounts AS s"
+  },
+  {
+    "id": "cost-label-cells",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT date, account, cost_label ORDER BY date, account"
+  },
+  {
+    "id": "cost-label-group",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT cost_label, count(*) AS n GROUP BY cost_label ORDER BY cost_label"
+  },
+  {
+    "id": "cost-label-equals-empty",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT count(*) AS n WHERE cost_label = ''"
+  },
+  {
+    "id": "cost-label-is-null",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT account, units(sum(position)) AS u WHERE cost_label IS NULL GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "cost-label-not-equal",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT count(*) AS n WHERE cost_label != 'grant-1'"
+  },
+  {
+    "id": "cost-label-distinct",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT DISTINCT cost_label ORDER BY cost_label"
+  },
+  {
+    "id": "cost-label-in-expression",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT upper(cost_label) AS u, count(*) AS n GROUP BY u ORDER BY u"
+  },
+  {
+    "id": "cost-label-group-unselected",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT account, count(*) AS n GROUP BY account, cost_label ORDER BY account, cost_label"
+  },
+  {
+    "id": "cost-label-from-column",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT account, cost_label FROM narration WHERE cost_label = '' ORDER BY account"
+  },
+  {
+    "id": "cost-label-subquery",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT cost_label, count(*) AS n FROM (SELECT cost_label FROM postings) GROUP BY cost_label ORDER BY cost_label"
+  },
+  {
+    "id": "cost-label-held-without-cost",
+    "ledger": "cost-label.bean",
+    "source": "w31/209",
+    "query": "SELECT account, count(*) AS n WHERE cost_number IS NULL GROUP BY account ORDER BY account"
   }
 ]
