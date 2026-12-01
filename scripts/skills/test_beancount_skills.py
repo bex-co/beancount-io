@@ -57,6 +57,54 @@ def load(name: str, filename: str):
 skills = load("beancount_skills", "beancount-skills.py")
 
 
+def reported_version(command: list[str]) -> str | None:
+    """The version `bea --version` prints, or None when it does not run."""
+    try:
+        shown = subprocess.run(
+            [*command, "--version"], capture_output=True, text=True, timeout=120,
+            stdin=subprocess.DEVNULL, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    found = re.search(r"\b(\d+\.\d+\.\d+\S*)", shown.stdout + shown.stderr)
+    return found.group(1) if shown.returncode == 0 and found else None
+
+
+def bea_under_test(ci_check) -> list[str]:
+    """The bea these tests run: the one on PATH, unless it is another release than this checkout.
+
+    `SKILLS_BEA=published` (CI's leg against the published minimum) keeps the
+    PATH bea whatever it reports. Otherwise the tests mean this checkout's bea,
+    and an older release installed first on PATH (a `uv tool` or Homebrew bea)
+    fails them for reasons unrelated to the change under test, which once cost
+    two /loopx workers their time. Then they run the checkout's bea, and say so.
+    """
+    bea = ci_check.find_bea()
+    if os.environ.get("SKILLS_BEA") == "published":
+        return bea
+    declared = re.search(
+        r'^version\s*=\s*"([^"]+)"', (ci_check.CLI_PROJECT / "pyproject.toml").read_text(encoding="utf-8"), re.M
+    )
+    running = reported_version(bea)
+    if declared is None or running is None or running == declared.group(1):
+        return bea
+    local = ci_check.CLI_PROJECT / ".venv" / ("Scripts/bea.exe" if os.name == "nt" else "bin/bea")
+    checkout = [str(local)] if local.exists() else ["uv", "run", "--project", str(ci_check.CLI_PROJECT), "bea"]
+    if reported_version(checkout) is None:
+        print(
+            f"warning: {shlex.join(bea)} is bea {running}, not this checkout's {declared.group(1)}, and the "
+            "checkout's bea does not run (uv sync --all-groups in cli/); results may not match CI",
+            file=sys.stderr,
+        )
+        return bea
+    print(
+        f"note: {shlex.join(bea)} is bea {running}, not this checkout's {declared.group(1)}; testing "
+        f"{shlex.join(checkout)} instead (SKILLS_BEA=published tests the one on PATH)",
+        file=sys.stderr,
+    )
+    return checkout
+
+
 def scratch_dir() -> tempfile.TemporaryDirectory:
     scratch = SCRIPTS_DIR / "tmp"
     scratch.mkdir(exist_ok=True)
@@ -1288,7 +1336,7 @@ class TestFirstQueryWalkthrough(unittest.TestCase):
         ci_check = load("ci_check", "ci-check.py")
         with contextlib.redirect_stderr(io.StringIO()):
             try:
-                bea = ci_check.find_bea()
+                bea = bea_under_test(ci_check)
             except SystemExit:
                 self.skipTest("bea is not available")
         with scratch_dir() as tmp:
@@ -1353,7 +1401,7 @@ class TestExistingLedgerGuide(unittest.TestCase):
         ci_check = load("ci_check", "ci-check.py")
         with contextlib.redirect_stderr(io.StringIO()):
             try:
-                bea = ci_check.find_bea()
+                bea = bea_under_test(ci_check)
             except SystemExit:
                 self.skipTest("bea is not available")
         # Absolute, so the `bea` shim on PATH below cannot run itself.
@@ -1446,7 +1494,7 @@ class TestBeaRecipes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.ci_check = load("ci_check", "ci-check.py")
-        cls.bea = cls.ci_check.find_bea()
+        cls.bea = bea_under_test(cls.ci_check)
         # Keep the executable available even if its directory also has bean-*.
         cls.bea[0] = shutil.which(cls.bea[0]) or cls.bea[0]
         # The CI leg against the published minimum release sets this; the
