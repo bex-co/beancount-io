@@ -356,6 +356,39 @@ def _held_through(entries: list[Any], account: str, date: datetime.date) -> dict
     return {currency: number for currency, number in held.items() if number != 0}
 
 
+def _held_before_append(
+    entries: list[Any], account: str, date: datetime.date, target: Path, start: int
+) -> dict[str, Decimal]:
+    """`_held_through` as a row appended to `target` from line `start` on, dated `date`, books against it.
+
+    Beancount orders one day's entries by line number, whichever file holds
+    them, so a same-day entry in another file at or past that line number
+    books after the row and holds nothing for its sale, though it counts by
+    the end of the day (w1/402). The target's existing lines all precede it.
+    """
+    resolved: dict[str, bool] = {}
+
+    def ahead(entry: Any) -> bool:
+        if entry.date != date:
+            return True
+        name = str(entry.meta.get("filename", ""))
+        if name not in resolved:
+            resolved[name] = Path(name).resolve() == target
+        return resolved[name] or int(entry.meta.get("lineno") or 0) < start
+
+    return _held_through([entry for entry in entries if ahead(entry)], account, date)
+
+
+def _append_start(file: Path, into: Path | None) -> tuple[Path, int]:
+    """The resolved destination of a write and the line its first appended entry starts on."""
+    target = write.destination(file, into).resolve()
+    try:
+        original = target.read_bytes() if target.exists() else b""
+    except OSError:
+        return target, 0  # The batch validation names what is wrong with the file.
+    return target, write.appended_spans(original, [""])[0][0]
+
+
 def _added(held: Decimal | None, number: Decimal) -> Decimal:
     """`held + number` as Beancount's inventory adds: a first value or a zero is taken as is.
 
@@ -2393,11 +2426,11 @@ def _booking_order(
     the ledger, and the first that books wins. When none does, the rule's
     order stands and its refusal is the one reported.
     """
-    ordered = _same_day_purchases_first(valid, file=file)
+    ordered = _same_day_purchases_first(valid, file=file, into=into)
     if file is None:
         return ordered
     # Only a batch whose same-day rows could book another way is tried at all.
-    eager = _same_day_purchases_first(valid, file=file, eager=True)
+    eager = _same_day_purchases_first(valid, file=file, into=into, eager=True)
 
     def books(candidate: list[tuple[int, Any]]) -> bool:
         try:
@@ -2517,24 +2550,26 @@ def _built_booking_order(
 
 
 def _same_day_purchases_first(
-    valid: list[tuple[int, Any]], *, file: Path | None = None, eager: bool = False
+    valid: list[tuple[int, Any]], *, file: Path | None = None, into: Path | None = None, eager: bool = False
 ) -> list[tuple[int, Any]]:
     """`valid` with each day's sales at cost after that day's purchases of the same lots (w5/543).
 
-    Beancount books one date's entries in file order, and rows are appended
-    in input order, so a broker export or a newest-first listing that put a
-    same-day sale before the buy it closes found no lot: refused with `{}`,
-    booked as a short position with an explicit cost. A row selling a
-    commodity at cost that another row of the same date buys at cost into
-    the same account moves after that date's other rows, keeping the slots
-    each date held, and after any other moved row that buys a lot it sells;
-    nothing else changes order.
+    Beancount books one date's entries in line-number order, whichever file
+    holds them, and rows are appended in input order, so a broker export or a
+    newest-first listing that put a same-day sale before the buy it closes
+    found no lot: refused with `{}`, booked as a short position with an
+    explicit cost. A row selling a commodity at cost that another row of the
+    same date buys at cost into the same account moves after that date's
+    other rows, keeping the slots each date held, and after any other moved
+    row that buys a lot it sells; nothing else changes order.
 
     A sale that already books in input order stays where it is: the ledger
-    holds the lot through its date, or an earlier row bought it — a row of
-    the same date listed before it that stays put itself, or any earlier date
-    anywhere in the input, since rows book chronologically. Only a sale with
-    no position to book against moves after its same-day purchase (w5/730).
+    holds the lot ahead of the appended rows, or an earlier row bought it — a
+    row of the same date listed before it that stays put itself, or any
+    earlier date anywhere in the input, since rows book chronologically. Only
+    a sale with no position to book against moves after its same-day purchase
+    (w5/730). A same-day purchase in another file that sorts after the rows
+    is no such position (w1/402).
 
     `eager` drops that test: every sale with a same-day purchase of its lot
     moves behind it, and a purchase whose units are left to booking counts.
@@ -2572,15 +2607,20 @@ def _same_day_purchases_first(
         for directive in by_date[date]:
             accumulated |= lots(directive, negative=False)
     entries: list[Any] | None = None
+    appended_at: tuple[Path, int] | None = None
     held_cache: dict[tuple[str, Any], dict[str, Decimal]] = {}
 
     def file_holds(account: str, currency: str, date: Any) -> bool:
-        nonlocal entries
+        nonlocal entries, appended_at
         key = (account, date)
         if key not in held_cache:
             if entries is None:
                 entries = _batch_holdings(file)
-            held_cache[key] = _held_through(entries, account, date)
+            if file is None or not entries:
+                held_cache[key] = {}
+            else:
+                appended_at = appended_at or _append_start(file, into)
+                held_cache[key] = _held_before_append(entries, account, date, *appended_at)
         return held_cache[key].get(currency, Decimal(0)) != 0
 
     ordered = list(valid)

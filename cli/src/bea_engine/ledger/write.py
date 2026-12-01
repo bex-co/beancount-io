@@ -1992,6 +1992,224 @@ def _booked_self_costs(entries: list[Any], filenames: dict[Path, Path], target: 
     return refused
 
 
+@dataclass(frozen=True)
+class EarlySale:
+    """A new sale that books ahead of a same-day purchase of its lot, where it finds too little to sell (w1/402)."""
+
+    account: str
+    currency: str
+    date: datetime.date
+    source: Path
+    lineno: int
+    purchase: Path
+    purchase_line: int
+
+
+class EarlySaleRejected(CandidateRejected):
+    """New sales that would book before a same-day purchase in another file, which a write refuses (w1/402).
+
+    Beancount orders one day's transactions by line number alone, whatever
+    file holds them, so a sale appended at line 5 of a short root books before
+    a purchase at line 5 or later of an include. A full sale then opened a
+    short that the purchase covered: exit 0, a passing check, and a
+    capital-gains report that listed no sale and asked for a price on the
+    purchase. A partial sale broke the purchase instead, and `{}` failed with
+    a bare "Too many missing numbers". `--into` the purchase's file appends
+    after it, which is the remedy; the destination is never picked silently.
+    """
+
+    def __init__(self, early: list[EarlySale], root: Path) -> None:
+        records = []
+        for item in early:
+            into = os.path.relpath(item.purchase, root.parent)
+            records.append(
+                _ErrorRecord(
+                    "early sale",
+                    f"Proposed append (not written): {item.source}:{item.lineno} sells {item.currency} from "
+                    f"{item.account} on {item.date} ahead of that day's purchase at "
+                    f"{item.purchase}:{item.purchase_line}. Beancount books one day's transactions by line "
+                    "number, whichever file holds them, so the sale finds too little of the lot to sell there.",
+                    item.lineno,
+                    [f"Append it after that purchase: rerun with --into {shlex.quote(into)}."],
+                    item.source,
+                )
+            )
+        super().__init__(
+            "A sale would book before a purchase made the same day in another file; nothing was written.",
+            details=_collapse_repeats(records),
+            locations=[(item.source, item.lineno) for item in early],
+            records=records,
+        )
+
+
+def _early_sales(
+    entries: list[Any],
+    errors: list[Any],
+    filenames: Mapping[Path, Path],
+    candidate: Path,
+    target: Path,
+    lines: int,
+) -> list[EarlySale]:
+    """The sales appended past `target`'s first `lines` lines that book ahead of a same-day purchase of their lot.
+
+    One is refused when a transaction of the same date in another file sorts
+    after it, buying into the account and commodity it sells at a cost its own
+    can match, and the matching lots held before it come to less than it
+    sells: a sale the earlier holdings cover books the same wherever it lands
+    (w5/730), and a purchase of another lot could not fill it. Booking drops a
+    posting group it could not book, so each side is read as written: the
+    appended transactions from `candidate`'s new lines, an existing one from
+    the entry a load error names, when there is one.
+    """
+    from beancount.core.data import Transaction
+    from beancount.parser import parser
+
+    appended: dict[int, Any] = {}
+    tail = b"\n".join(lexer_lines(candidate.read_bytes())[lines:]).decode("utf-8", errors="replace")
+    for entry in parser.parse_string(tail)[0]:
+        if isinstance(entry, Transaction):
+            appended[lines + int(entry.meta["lineno"])] = entry
+    if not appended:
+        return []
+    resolved: dict[str, Path] = {}
+
+    def source(entry: Any) -> Path:
+        name = str(entry.meta.get("filename", ""))
+        if name not in resolved:
+            path = Path(name)
+            resolved[name] = filenames.get(path, path).resolve()
+        return resolved[name]
+
+    def key(entry: Any) -> tuple[str, Any]:
+        return str(entry.meta.get("filename", "")), entry.meta.get("lineno")
+
+    written: dict[tuple[str, Any], Any] = {}
+    for error in errors:
+        named = getattr(error, "entry", None)
+        if isinstance(named, Transaction):
+            written.setdefault(key(named), named)
+
+    def own(entry: Any) -> bool:
+        return entry.meta.get("lineno") in appended and source(entry) == target
+
+    def at_cost(entry: Any, negative: bool) -> list[Any]:
+        # The entry's postings at cost that sell (negative) or buy, as written.
+        as_written = appended[entry.meta["lineno"]] if own(entry) else written.get(key(entry), entry)
+        return [
+            posting
+            for posting in as_written.postings
+            if posting.cost is not None
+            and isinstance(number := getattr(posting.units, "number", None), Decimal)
+            and number
+            and (number < 0) == negative
+        ]
+
+    transactions = [entry for entry in entries if isinstance(entry, Transaction)]
+    sales = [
+        (at, entry, sold) for at, entry in enumerate(transactions) if own(entry) and (sold := at_cost(entry, True))
+    ]
+    if not sales:
+        return []
+    dates = {entry.date for _, entry, _ in sales}
+    # Same-day transactions in load order, then any an error alone still holds.
+    position: dict[tuple[str, Any], int] = {}
+    same_day: dict[tuple[str, Any], Any] = {}
+    for at, entry in enumerate(transactions):
+        if entry.date in dates:
+            position[key(entry)] = at
+            same_day[key(entry)] = entry
+    for found, entry in written.items():
+        if entry.date in dates:
+            same_day.setdefault(found, entry)
+
+    def sorts_after(other: Any, at: int, sale: Any) -> bool:
+        placed = position.get(key(other))
+        if placed is not None:
+            return placed > at
+        return int(other.meta.get("lineno") or 0) > int(sale.meta["lineno"])
+
+    def buys(other: Any, sold: Any, wanted: tuple[Any, ...]) -> bool:
+        return any(
+            bought.account == sold.account
+            and bought.units.currency == sold.units.currency
+            and _lot_matches(wanted, _cost_terms(bought.cost, bought.units, other.date))
+            for bought in at_cost(other, False)
+        )
+
+    # Each sold posting a same-day purchase of its lot sorts after, with the
+    # last such purchase: appending after it books the sale after them all.
+    pending: list[tuple[int, Any, Any, tuple[Any, ...], Any]] = []
+    for at, sale, sold in sales:
+        later = [
+            other
+            for other in same_day.values()
+            if other.date == sale.date and not own(other) and sorts_after(other, at, sale)
+        ]
+        for posting in sold:
+            wanted = _cost_terms(posting.cost, posting.units)
+            buyers = [other for other in later if buys(other, posting, wanted)]
+            if buyers:
+                last = max(buyers, key=lambda other: (position.get(key(other), -1), int(other.meta.get("lineno") or 0)))
+                pending.append((at, sale, posting, wanted, last))
+    if not pending:
+        return []
+    # The booked lots ahead of the last such sale, in the accounts and commodities sold.
+    watched = {(posting.account, posting.units.currency) for _, _, posting, _, _ in pending}
+    history: dict[tuple[str, str], list[tuple[int, Any, datetime.date]]] = {}
+    for at, entry in enumerate(transactions[: max(at for at, *_ in pending)]):
+        for posting in entry.postings:
+            lot = (posting.account, getattr(posting.units, "currency", ""))
+            if (
+                posting.cost is not None
+                and lot in watched
+                and isinstance(getattr(posting.units, "number", None), Decimal)
+            ):
+                history.setdefault(lot, []).append((at, posting, entry.date))
+    early: list[EarlySale] = []
+    for at, sale, posting, wanted, purchase in pending:
+        held = sum(
+            (
+                lot.units.number
+                for placed, lot, day in history.get((posting.account, posting.units.currency), [])
+                if placed < at and _lot_matches(wanted, _cost_terms(lot.cost, lot.units, day))
+            ),
+            Decimal(0),
+        )
+        if held < -posting.units.number:
+            early.append(
+                EarlySale(
+                    posting.account,
+                    posting.units.currency,
+                    sale.date,
+                    source(sale),
+                    int(sale.meta["lineno"]),
+                    source(purchase),
+                    int(purchase.meta["lineno"]),
+                )
+            )
+    return early
+
+
+def _cost_terms(cost: Any, units: Any, date: datetime.date | None = None) -> tuple[Any, ...]:
+    """A cost's per-unit number, currency, date and label, each None where it leaves that part open.
+
+    A total is spread over the units as booking does, and a lot without a
+    date takes `date`, its transaction's, as booking dates a new lot.
+    """
+    number = getattr(cost, "number", getattr(cost, "number_per", None))
+    total = getattr(cost, "number_total", None)
+    count = getattr(units, "number", None)
+    if isinstance(total, Decimal) and isinstance(count, Decimal) and count:
+        number = ((number if isinstance(number, Decimal) else Decimal(0)) * abs(count) + total) / abs(count)
+    terms = (number, getattr(cost, "currency", None), getattr(cost, "date", None) or date, getattr(cost, "label", None))
+    return tuple(term if isinstance(term, Decimal | str | datetime.date) and term != "" else None for term in terms)
+
+
+def _lot_matches(wanted: tuple[Any, ...], held: tuple[Any, ...]) -> bool:
+    """Whether a lot can be the one a sale's cost names: every part both name agrees."""
+    return all(part is None or other is None or part == other for part, other in zip(wanted, held, strict=True))
+
+
 def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
     """One line per distinct problem, naming the other lines it occurs on.
 
@@ -2749,8 +2967,14 @@ def validate_candidate(
         inspect(entries, filenames)
     if appended_costs:
         target = file.resolve()
-        if refused := _booked_self_costs(entries, filenames, target, len(original_lines.get(target, []))):
+        existing_lines = len(original_lines.get(target, []))
+        if refused := _booked_self_costs(entries, filenames, target, existing_lines):
             raise SelfCostRejected(refused)
+        # Judged before the load's errors are read: a sale booked ahead of its
+        # purchase broke the purchase, or failed to infer its own cost, and
+        # upstream's words for that blamed the wrong line (w1/402).
+        if early := _early_sales(entries, errors, filenames, candidate, target, existing_lines):
+            raise EarlySaleRejected(early, ledger)
     type_errors = managed_load.data_type_errors(entries, options)
     errors = _in_line_order([*errors, *type_errors])
     original_line_counts = {path: len(lines) for path, lines in original_lines.items()}

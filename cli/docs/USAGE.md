@@ -1555,6 +1555,18 @@ import and to `bea format -i`, which replaces the file itself rather than
 handing it to upstream's formatter. A read-only root can still validate a
 writable `--into` file.
 
+Beancount books one day's transactions in line-number order, whichever file
+holds them, so an entry appended near the top of a short root books ahead of a
+same-day entry further down an include. A sale at cost that would book ahead of
+a same-day purchase of its lot in another file (the same account and commodity,
+at a cost the sale's own can match), with too little of that lot held ahead of
+it, would open a short position the purchase then covers, or fail to book. It
+is refused instead: `add transaction`, `add transactions` (where `--partial`
+rejects that row) and `import --apply` exit **1** with every file unchanged,
+naming the purchase's `file:line` and the remedy, `--into` the purchase's file,
+which appends after it. The destination is never chosen for you. A sale the
+holdings ahead of it already cover is written where it lands.
+
 Payees, narrations, lot labels, string metadata, and the string fields of
 `note`, `event`, and `custom` are written on one line: runs of CR/LF line breaks become spaces
 in single adds, bulk JSON, and imports, so a pasted multi-line value can never
@@ -1979,13 +1991,17 @@ Beancount's reason, so `--partial` still writes the others.
 
 Validation includes accounting errors, not just JSON shape. The whole batch is
 tried first so a sale can use a purchase appearing later in the input. Beancount
-books one date's entries in file order, so within a date a row selling a
+books one date's entries in line-number order, whichever file holds them, and
+rows are appended in input order, so within a date a row selling a
 commodity at cost that another row buys at cost into the same account that day
 is written after that day's other rows, and after any such row that buys what
 it sells — a broker export listing a same-day sale first still books it against
 the purchase, and a sale listed before the transfer that fills its account
 follows that transfer instead of opening a short; rows otherwise keep their input
-order. When that order does not book, a same-day order is built row by row,
+order. A same-day purchase already in another file, at a line number past the
+one the rows start on, books after them and holds nothing for their sales; a
+sale only it could fill is refused, naming it (see split ledgers above). When
+that order does not book, a same-day order is built row by row,
 backing up when an early row (a transfer or sale that opens a short) would
 strand the rest, so a newest-first custody chain or a split listed after its
 sale still books whole. Partial
