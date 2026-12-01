@@ -1,13 +1,13 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { OPTION_LINE_RE } from "../beancount-options";
 import { isSkippedLine } from "../parseable-files";
+import { refusedPlugin } from "../plugin-typos";
 import { endsInsideString } from "../source-slice";
 import { PLUGIN_LINE_RE, decodeStringLiteral } from "./collect-plugins";
 import { pluginError } from "./types";
 
 /** The python-only plugin namespace the WASM engine cannot run (emits `E8005`). */
 const FAVA_PREFIX = "fava.plugins.";
-const UNAVAILABLE_UNREALIZED = "beancount.plugins.unrealized";
 
 interface StrippedPlugin {
   name: string;
@@ -43,7 +43,13 @@ export function stripFavaPlugins(
   );
 }
 
-/** Beancount 3 removed this plugin. Rustledger's alias only emits warnings. */
+/**
+ * Blank each `plugin` line stock Beancount cannot import (see
+ * {@link refusedPlugin}) before the engine reads it, so the engine's native
+ * plugin of that name never runs, and report it as an error on its line.
+ * The check path and the query path both read the blanked source, so reports
+ * match `bean-query` on the same file (w31/172).
+ */
 export function stripUnavailablePlugins(
   files: FileMap,
   entryPoint: string,
@@ -51,18 +57,19 @@ export function stripUnavailablePlugins(
   const { strippedFiles, stripped } = stripPluginLines(
     files,
     entryPoint,
-    (name) => name === UNAVAILABLE_UNREALIZED,
+    (name) => refusedPlugin(name) !== null,
   );
   return {
     strippedFiles,
-    errors: stripped.map(({ name, line }) =>
-      pluginError(`Unavailable plugin "${name}" in Beancount 3`, {
+    errors: stripped.map(({ name, line }) => {
+      const { message, hint } = refusedPlugin(name)!;
+      return pluginError(message, {
         code: "E8005",
         file: entryPoint,
         line,
-        hint: "The Balance Sheet's At Market Value view shows unrealized gains under Equity:Unrealized by default.",
-      }),
-    ),
+        hint,
+      });
+    }),
   };
 }
 

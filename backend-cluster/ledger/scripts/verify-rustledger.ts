@@ -1169,6 +1169,145 @@ async function verifyUnavailableUnrealizedPlugin(): Promise<void> {
 }
 
 /**
+ * w31/172: a `plugin` name stock Beancount 3.2.3 cannot import ran the
+ * engine's native plugin of that name and read clean, so `rename_accounts`
+ * renamed accounts in every hosted report while bean-check refused the line.
+ */
+async function verifyEngineOnlyPluginsRefused(): Promise<void> {
+  const main = "main.bean";
+  const rename =
+    "plugin \"beancount.plugins.rename_accounts\" \"{'Expenses:Qa20261130:Probe': 'Expenses:Qa20261130:Renamed'}\"";
+  const source = [
+    'option "operating_currency" "USD"',
+    "2026-01-01 commodity USD",
+    "2026-01-01 open Assets:Cash USD",
+    "2026-08-30 open Expenses:Qa20261130:Probe USD",
+    '2026-08-30 * "qa-20261130-plugin probe"',
+    "  Expenses:Qa20261130:Probe  1.00 USD",
+    "  Assets:Cash",
+    "",
+  ].join("\n");
+  const opened = (directives: readonly DirectiveJson[]) =>
+    directives.flatMap((d) => (d.type === "open" ? [d.account] : []));
+
+  // The cue to drop the rule: the raw engine still runs its own plugin.
+  const raw = await withLedger({ [main]: `${rename}\n${source}` }, main, (l) =>
+    l.getDirectives(),
+  );
+  assert(
+    opened(raw).includes("Expenses:Qa20261130:Renamed"),
+    "the raw engine still runs its native rename_accounts for a name stock cannot import",
+  );
+
+  const checked = await parseLedgerFiles({ [main]: `${rename}\n${source}` }, main);
+  assert(
+    !checked.valid &&
+      checked.errors.length === 1 &&
+      checked.errors[0]!.code === "E8005" &&
+      checked.errors[0]!.file === main &&
+      checked.errors[0]!.line === 1 &&
+      checked.errors[0]!.message ===
+        'Unknown plugin "beancount.plugins.rename_accounts": Beancount.io can\'t run this plugin',
+    "the service reports beancount.plugins.rename_accounts unknown on its line",
+  );
+  assert(
+    opened(checked.directives).includes("Expenses:Qa20261130:Probe") &&
+      !opened(checked.directives).includes("Expenses:Qa20261130:Renamed"),
+    "the check path keeps the account bean-check keeps",
+  );
+  const queried = await queryLedgerFilesResult(
+    { [main]: `${rename}\n${source}` },
+    main,
+    "SELECT account, sum(position) AS total WHERE account ~ 'Qa20261130' GROUP BY account",
+  );
+  assert(
+    queried.errors.length === 0 &&
+      queried.rows.length === 1 &&
+      queried.rows[0]![0] === "Expenses:Qa20261130:Probe",
+    `BQL reads Expenses:Qa20261130:Probe as bean-query does (got ${JSON.stringify(queried.rows)})`,
+  );
+
+  // The live report's rows: each reads invalid, with the error on its line.
+  for (const name of [
+    "beancount.plugins.rename_accounts",
+    "rename_accounts",
+    "beancount.plugins.effective_date",
+    "effective_date",
+    "beancount.plugins.box_accrual",
+    "beancount.plugins.long_short",
+    "beancount.plugins.document_discovery",
+    "beancount.plugins.valuation",
+    "beancount.plugins.gain_loss",
+    "beancount.plugins.auto_tag",
+    "auto_tag",
+    "generate_base_ccy_prices",
+    "rx_txn_plugin",
+    "beancount.plugins.forecast",
+    "beancount.plugins.split_expenses",
+    "split_expenses",
+    "beancount.plugins.zerosum",
+    "noduplicates",
+    "leafonly",
+    "unrealized",
+    "beancount.plugins.tag_pending",
+    "beancount.plugins.valid_commodities",
+    "beancount.plugins.mark_unverified",
+    "beancount.plugins.divert_expenses",
+  ]) {
+    const result = await parseLedgerFiles(
+      { [main]: `plugin "${name}"\n${source}` },
+      main,
+    );
+    assert(
+      !result.valid &&
+        result.errors.length === 1 &&
+        result.errors[0]!.code === "E8005" &&
+        result.errors[0]!.line === 1 &&
+        result.errors[0]!.message.includes(`plugin "${name}"`),
+      `plugin "${name}" reads invalid on its line`,
+    );
+  }
+
+  // What stock imports still loads: its 18 modules, and the fava plugins the
+  // service runs itself.
+  for (const name of [
+    ...[
+      "auto",
+      "auto_accounts",
+      "check_average_cost",
+      "check_closing",
+      "check_commodity",
+      "check_drained",
+      "close_tree",
+      "coherent_cost",
+      "commodity_attr",
+      "currency_accounts",
+      "implicit_prices",
+      "leafonly",
+      "noduplicates",
+      "nounused",
+      "onecommodity",
+      "pedantic",
+      "sellgains",
+      "unique_prices",
+    ].map((module) => `beancount.plugins.${module}`),
+    "fava.plugins.amortize_over",
+    "fava.plugins.forecast",
+    "fava.plugins.link_documents",
+    "fava.plugins.tag_discovered_documents",
+  ]) {
+    const result = await parseLedgerFiles(
+      { [main]: `plugin "${name}"\n${source}` },
+      main,
+    );
+    assert(
+      result.valid && result.errors.length === 0,
+      `plugin "${name}" still loads clean (got ${JSON.stringify(result.errors.map((e) => e.message))})`,
+    );
+  }
+}
+
+/**
  * A quoted string may span physical lines — unindented, blank and date-like
  * lines inside it are content (w4/m34). Each such entry must resolve its
  * complete source block, and the source-details marker probe must not land
@@ -2042,6 +2181,7 @@ async function main(): Promise<void> {
   await verifyTrialBalanceRounding();
   await verifyWindowedPlaintextExport();
   await verifyUnavailableUnrealizedPlugin();
+  await verifyEngineOnlyPluginsRefused();
   await verifyJournalRoundTrip();
 
   const paddedSnapshot = await parseLedgerFiles(
@@ -7092,7 +7232,7 @@ async function main(): Promise<void> {
   // found", the code it also spends on a missing document; it was dropped
   // with the document checks, so a typo silently turned the plugin off.
   for (const [name, hint] of [
-    ["noduplicate", 'Did you mean "noduplicates"?'],
+    ["noduplicate", 'Did you mean "beancount.plugins.noduplicates"?'],
     ["qa_nonexistent_plugin", null],
   ] as const) {
     const pluginFiles: FileMap = {
@@ -7117,17 +7257,22 @@ async function main(): Promise<void> {
       checked.valid === false &&
         reported?.line === 1 &&
         (reported?.hint ?? null) === hint,
-      `plugin "${name}" is reported unknown at its line${hint ? " with the nearest native plugin" : ""}`,
+      `plugin "${name}" is reported unknown at its line${hint ? " with the nearest shipped module" : ""}`,
     );
   }
+  // Stock imports only the qualified name: bare `noduplicates` is refused
+  // (w31/172), so the name that loads clean is Beancount's own.
   const knownPlugin = await parseLedgerFiles(
-    { "main.bean": 'plugin "noduplicates"\n2026-01-01 open Assets:Cash USD\n' },
+    {
+      "main.bean":
+        'plugin "beancount.plugins.noduplicates"\n2026-01-01 open Assets:Cash USD\n',
+    },
     "main.bean",
     { repoPaths: ["main.bean"] } as never,
   );
   assert(
     knownPlugin.errors.length === 0,
-    'a real native plugin ("noduplicates") still loads without an error',
+    'a shipped plugin ("beancount.plugins.noduplicates") still loads without an error',
   );
 
   // The strict camp (w23/m14/t004): the engine still errors on a NULL argument

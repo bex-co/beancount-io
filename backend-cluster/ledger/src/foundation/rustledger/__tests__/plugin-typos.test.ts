@@ -1,76 +1,118 @@
-import type { BeancountError } from "@rustledger/wasm";
-import { explainUnknownPlugins } from "../plugin-typos";
+import { refusedPlugin } from "../plugin-typos";
 
-// w21/902: a misspelled built-in plugin read as a missing engine feature.
-const error = (name: string): BeancountError => ({
-  message: `Python plugin "${name}" requires the python-plugins feature`,
-  code: "E8005",
-  phase: "validate",
-  hint: null,
-  file: "main.bean",
-  line: 3,
-  column: 1,
-  end_line: null,
-  end_column: null,
-  severity: "error",
-});
+const unknown = (name: string) =>
+  `Unknown plugin "${name}": Beancount.io can't run this plugin`;
 
-describe("explainUnknownPlugins", () => {
+describe("refusedPlugin", () => {
+  // w21/902: a misspelled built-in plugin read as a missing engine feature.
   it("names a typo as unknown and suggests the plugin it is near", () => {
-    const [result] = explainUnknownPlugins([
-      error("beancount.plugins.auto_acounts"),
-    ]);
-    expect(result!.message).toBe(
-      'Unknown plugin "beancount.plugins.auto_acounts": Beancount.io can\'t run this plugin',
-    );
-    expect(result!.hint).toBe(
-      'Did you mean "beancount.plugins.auto_accounts"?',
-    );
-    expect([result!.file, result!.line, result!.code]).toEqual([
-      "main.bean",
-      3,
-      "E8005",
-    ]);
+    expect(refusedPlugin("beancount.plugins.auto_acounts")).toEqual({
+      message: unknown("beancount.plugins.auto_acounts"),
+      hint: 'Did you mean "beancount.plugins.auto_accounts"?',
+    });
   });
 
   it("offers no suggestion for a name near nothing", () => {
-    const [result] = explainUnknownPlugins([
-      error("beancount.plugins.zzzzzzzzzzzz"),
-    ]);
-    expect(result!.message.startsWith("Unknown plugin")).toBe(true);
-    expect(result!.hint).toBe(null);
-  });
-
-  it("leaves a real plugin and other modules as the engine said", () => {
-    const real = error("beancount.plugins.check_closing");
-    const mine = error("my_plugins.rules");
-    expect(explainUnknownPlugins([real, mine])).toEqual([real, mine]);
-  });
-
-  // w1/208: a bare name the engine does not know came as E8001 "Plugin not
-  // found" and was dropped as a missing document, so the typo went unreported.
-  it("names an unknown bare plugin and suggests the native one it is near", () => {
-    const notFound = (name: string): BeancountError => ({
-      ...error(name),
-      code: "E8001",
-      message: `Plugin not found: "${name}"`,
-    });
-    const [typo, unknown] = explainUnknownPlugins([
-      notFound("noduplicate"),
-      notFound("qa_nonexistent_plugin"),
-    ]);
-    expect(typo).toMatchObject({
-      message:
-        'Unknown plugin "noduplicate": Beancount.io can\'t run this plugin',
-      hint: 'Did you mean "noduplicates"?',
-      code: "E8001",
-      file: "main.bean",
-      line: 3,
-    });
-    expect(unknown).toMatchObject({
-      message:
-        'Unknown plugin "qa_nonexistent_plugin": Beancount.io can\'t run this plugin',
+    expect(refusedPlugin("beancount.plugins.zzzzzzzzzzzz")).toEqual({
+      message: unknown("beancount.plugins.zzzzzzzzzzzz"),
       hint: null,
     });
+  });
+
+  // w1/208: a bare name the engine does not know was dropped as a missing
+  // document. The hint names the spelling Beancount imports.
+  it("names an unknown bare plugin and suggests the shipped module", () => {
+    expect(refusedPlugin("noduplicate")).toEqual({
+      message: unknown("noduplicate"),
+      hint: 'Did you mean "beancount.plugins.noduplicates"?',
+    });
+    expect(refusedPlugin("qa_nonexistent_plugin")).toEqual({
+      message: unknown("qa_nonexistent_plugin"),
+      hint: null,
+    });
+  });
+
+  // w31/172: the engine runs these natively; stock Beancount 3.2.3 cannot
+  // import any of them.
+  it("refuses a bare stock module, pointing at its beancount.plugins name", () => {
+    expect(refusedPlugin("noduplicates")).toEqual({
+      message: unknown("noduplicates"),
+      hint: 'Did you mean "beancount.plugins.noduplicates"?',
+    });
+    expect(refusedPlugin("leafonly")?.hint).toBe(
+      'Did you mean "beancount.plugins.leafonly"?',
+    );
+  });
+
+  it("refuses the engine's own plugins in either spelling", () => {
+    for (const name of [
+      "beancount.plugins.rename_accounts",
+      "rename_accounts",
+      "beancount.plugins.effective_date",
+      "effective_date",
+      "beancount.plugins.box_accrual",
+      "beancount.plugins.long_short",
+      "beancount.plugins.document_discovery",
+      "beancount.plugins.valuation",
+      "beancount.plugins.gain_loss",
+      "beancount.plugins.auto_tag",
+      "generate_base_ccy_prices",
+      "rx_txn_plugin",
+      "beancount.plugins.forecast",
+    ]) {
+      expect(refusedPlugin(name)?.message).toBe(unknown(name));
+    }
+  });
+
+  it("refuses Beancount 2 modules that 3.2.3 no longer ships", () => {
+    for (const module of [
+      "divert_expenses",
+      "mark_unverified",
+      "split_expenses",
+      "tag_pending",
+      "valid_commodities",
+      "zerosum",
+    ]) {
+      const name = `beancount.plugins.${module}`;
+      expect(refusedPlugin(name)?.message).toBe(unknown(name));
+    }
+  });
+
+  // w5/1186: Beancount 3 removed unrealized; the bare name is the same plugin.
+  it("keeps unrealized's own message in both spellings", () => {
+    for (const name of ["beancount.plugins.unrealized", "unrealized"]) {
+      const refused = refusedPlugin(name);
+      expect(refused?.message).toBe(
+        `Unavailable plugin "${name}" in Beancount 3`,
+      );
+      expect(refused?.hint).toContain("At Market Value");
+    }
+  });
+
+  it("leaves the 18 shipped modules, fava plugins and other modules alone", () => {
+    for (const module of [
+      "auto",
+      "auto_accounts",
+      "check_average_cost",
+      "check_closing",
+      "check_commodity",
+      "check_drained",
+      "close_tree",
+      "coherent_cost",
+      "commodity_attr",
+      "currency_accounts",
+      "implicit_prices",
+      "leafonly",
+      "noduplicates",
+      "nounused",
+      "onecommodity",
+      "pedantic",
+      "sellgains",
+      "unique_prices",
+    ]) {
+      expect(refusedPlugin(`beancount.plugins.${module}`)).toBeNull();
+    }
+    expect(refusedPlugin("fava.plugins.link_documents")).toBeNull();
+    expect(refusedPlugin("my_plugins.rules")).toBeNull();
   });
 });

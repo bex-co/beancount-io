@@ -1,12 +1,6 @@
-import type { BeancountError } from "@rustledger/wasm";
-
-const PYTHON_PLUGIN =
-  /^Python plugin "(.*)" requires the python-plugins feature$/u;
-/** A bare name the engine has no native plugin for (w1/208). */
-const PLUGIN_NOT_FOUND = /^Plugin not found: "(.*)"$/u;
 const BUILTIN_PREFIX = "beancount.plugins.";
 
-/** The plugin modules Beancount ships under `beancount.plugins`. */
+/** The plugin modules stock Beancount 3.2.3 ships under `beancount.plugins`. */
 const BEANCOUNT_PLUGINS = [
   "auto",
   "auto_accounts",
@@ -18,20 +12,14 @@ const BEANCOUNT_PLUGINS = [
   "coherent_cost",
   "commodity_attr",
   "currency_accounts",
-  "divert_expenses",
   "implicit_prices",
   "leafonly",
-  "mark_unverified",
   "noduplicates",
   "nounused",
   "onecommodity",
   "pedantic",
   "sellgains",
-  "split_expenses",
-  "tag_pending",
   "unique_prices",
-  "valid_commodities",
-  "zerosum",
 ];
 
 /** Edit distance between two short names. */
@@ -52,44 +40,38 @@ function distance(left: string, right: string): number {
 }
 
 /**
- * Name a misspelled built-in plugin. The engine reports any plugin it cannot
- * run as `Python plugin "beancount.plugins.auto_acounts" requires the
- * python-plugins feature`, which reads as a missing feature, not a typo. A
- * `beancount.plugins` name that is not one Beancount ships becomes an unknown
- * plugin, with the nearest real one as the hint when it is within two edits
- * (w21/902). A real plugin the engine cannot run keeps its message.
+ * Why Beancount.io refuses `plugin "<name>"`, or `null` when it leaves the
+ * line to run. Beancount imports the name as a Python module, so it can run
+ * only `beancount.plugins.<m>` for a module it ships; any other name is
+ * `Error importing`. The engine instead runs a native plugin of that name,
+ * bare or under `beancount.plugins.` (`rename_accounts`, `effective_date`,
+ * `noduplicates`), so a line stock refuses read clean and changed every
+ * report (w31/172). Each such name is refused here, with the shipped module
+ * nearest it as the hint (w21/902, w1/208). `unrealized`, which Beancount 3
+ * removed, keeps its own message (w5/1186). `fava.plugins.*` and other
+ * modules' paths are not this function's to refuse.
  */
-export function explainUnknownPlugins(
-  errors: BeancountError[],
-): BeancountError[] {
-  return errors.map((error) => {
-    // A bare name the engine does not know: `plugin "noduplicate"` (w1/208).
-    const bare = PLUGIN_NOT_FOUND.exec(error.message)?.[1];
-    if (bare !== undefined) return unknownPlugin(error, bare, bare, "");
-    const name = PYTHON_PLUGIN.exec(error.message)?.[1];
-    if (name === undefined || !name.startsWith(BUILTIN_PREFIX)) return error;
-    const module = name.slice(BUILTIN_PREFIX.length);
-    if (BEANCOUNT_PLUGINS.includes(module)) return error;
-    return unknownPlugin(error, name, module, BUILTIN_PREFIX);
-  });
-}
-
-/** `name` is unknown; suggest the shipped module nearest `module`. */
-function unknownPlugin(
-  error: BeancountError,
+export function refusedPlugin(
   name: string,
-  module: string,
-  prefix: string,
-): BeancountError {
+): { message: string; hint: string | null } | null {
+  const bare = !name.includes(".");
+  if (!bare && !name.startsWith(BUILTIN_PREFIX)) return null;
+  const module = bare ? name : name.slice(BUILTIN_PREFIX.length);
+  if (!bare && BEANCOUNT_PLUGINS.includes(module)) return null;
+  if (module === "unrealized") {
+    return {
+      message: `Unavailable plugin "${name}" in Beancount 3`,
+      hint: "The Balance Sheet's At Market Value view shows unrealized gains under Equity:Unrealized by default.",
+    };
+  }
   const nearest = BEANCOUNT_PLUGINS.map(
     (known) => [known, distance(module, known)] as const,
   ).sort((left, right) => left[1] - right[1])[0];
   return {
-    ...error,
     message: `Unknown plugin "${name}": Beancount.io can't run this plugin`,
     hint:
       nearest !== undefined && nearest[1] <= 2
-        ? `Did you mean "${prefix}${nearest[0]}"?`
-        : error.hint,
+        ? `Did you mean "${BUILTIN_PREFIX}${nearest[0]}"?`
+        : null,
   };
 }

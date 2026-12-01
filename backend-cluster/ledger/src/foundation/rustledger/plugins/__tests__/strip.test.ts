@@ -79,7 +79,7 @@ describe("stripFavaPlugins", () => {
 });
 
 describe("stripUnavailablePlugins", () => {
-  it("blanks the qualified alias and reports its original source line", () => {
+  it("blanks unrealized in both spellings and reports its original source line", () => {
     const files = {
       "main.bean": [
         'plugin "unrealized"',
@@ -91,13 +91,96 @@ describe("stripUnavailablePlugins", () => {
 
     const result = stripUnavailablePlugins(files, "main.bean");
     expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
-      'plugin "unrealized"',
+      "",
       'plugin "beancount.plugins.implicit_prices"',
       "",
       "2026-01-01 open Assets:Cash",
     ]);
     expect(result.errors).toMatchObject([
-      { code: "E8005", severity: "error", file: "main.bean", line: 3 },
+      {
+        code: "E8005",
+        severity: "error",
+        file: "main.bean",
+        line: 1,
+        message: 'Unavailable plugin "unrealized" in Beancount 3',
+      },
+      {
+        code: "E8005",
+        severity: "error",
+        file: "main.bean",
+        line: 3,
+        message:
+          'Unavailable plugin "beancount.plugins.unrealized" in Beancount 3',
+      },
+    ]);
+  });
+
+  // w31/172: the engine runs its own plugin for each of these names, where
+  // stock Beancount 3.2.3 cannot import the module at all.
+  it("blanks every name stock Beancount cannot import, keeping what it can", () => {
+    const files = {
+      "main.bean": [
+        "plugin \"beancount.plugins.rename_accounts\" \"{'A:B': 'A:C'}\"",
+        'plugin "noduplicates"',
+        'plugin "beancount.plugins.tag_pending"',
+        'plugin "beancount.plugins.noduplicates"',
+        'plugin "fava.plugins.link_documents"',
+        'plugin "my_plugins.rules"',
+        'plugin "effective_date"',
+      ].join("\n"),
+    };
+
+    const result = stripUnavailablePlugins(files, "main.bean");
+    expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
+      "",
+      "",
+      "",
+      'plugin "beancount.plugins.noduplicates"',
+      'plugin "fava.plugins.link_documents"',
+      'plugin "my_plugins.rules"',
+      "",
+    ]);
+    expect(
+      result.errors.map(({ code, file, line, message, hint }) => ({
+        code,
+        file,
+        line,
+        message,
+        hint,
+      })),
+    ).toEqual([
+      {
+        code: "E8005",
+        file: "main.bean",
+        line: 1,
+        message:
+          'Unknown plugin "beancount.plugins.rename_accounts": Beancount.io can\'t run this plugin',
+        hint: null,
+      },
+      {
+        code: "E8005",
+        file: "main.bean",
+        line: 2,
+        message:
+          'Unknown plugin "noduplicates": Beancount.io can\'t run this plugin',
+        hint: 'Did you mean "beancount.plugins.noduplicates"?',
+      },
+      {
+        code: "E8005",
+        file: "main.bean",
+        line: 3,
+        message:
+          'Unknown plugin "beancount.plugins.tag_pending": Beancount.io can\'t run this plugin',
+        hint: null,
+      },
+      {
+        code: "E8005",
+        file: "main.bean",
+        line: 7,
+        message:
+          'Unknown plugin "effective_date": Beancount.io can\'t run this plugin',
+        hint: null,
+      },
     ]);
   });
 
