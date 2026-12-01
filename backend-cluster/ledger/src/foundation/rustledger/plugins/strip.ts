@@ -166,11 +166,14 @@ function stripPluginLines(
  *
  * Beancount reads `option`/`plugin` directives ONLY from the top-level
  * entry-point file — the same ones in `include`d files are silently ignored
- * (verified live; see {@link "./collect-plugins".collectLedgerPlugins}). The
- * rustledger WASM instead applies them from every file, which can invalidate an
- * otherwise-valid ledger: e.g. an included `option "name_assets" "Actif"` renames
- * the Assets root, so the entry-point's `Assets:Cash` postings fail with `E1005`
- * even though real Beancount would have ignored the included option entirely.
+ * (verified live; see {@link "./collect-plugins".collectLedgerPlugins}), with
+ * one exception: its loader adds each included file's `operating_currency` to
+ * the entry file's. The parse adds those itself, in stock's order (see
+ * `aggregateOperatingCurrencies`, w31/182). The rustledger WASM instead applies
+ * every option from every file, which can invalidate an otherwise-valid
+ * ledger: e.g. an included `option "name_assets" "Actif"` renames the Assets
+ * root, so the entry-point's `Assets:Cash` postings fail with `E1005` even
+ * though real Beancount would have ignored the included option entirely.
  *
  * Each matched directive line is blanked **in place** (not removed) so every
  * other directive's line number — and therefore the source location of any

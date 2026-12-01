@@ -1,4 +1,5 @@
 import {
+  aggregateOperatingCurrencies,
   deriveBeancountOptions,
   deriveReportAccounts,
   validityOptionLines,
@@ -443,5 +444,108 @@ describe("validityOptionLines", () => {
         'option "booking_method" "FIFO"\noption "booking_method" "STRICT"\n',
       ),
     ).toEqual([]);
+  });
+});
+
+// w31/182: stock's loader adds each included file's operating currencies to
+// the entry file's (`aggregate_options_map`). Every expected list is what
+// stock Beancount 3.2.3's `loader.load_file` returns for the same files.
+describe("aggregateOperatingCurrencies", () => {
+  const option = (currency: string) =>
+    `option "operating_currency" "${currency}"`;
+
+  it("appends an included file's currency to the entry file's", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        ["USD"],
+        {
+          "main.bean": `${option("USD")}\ninclude "settings.bean"\n`,
+          "settings.bean": `${option("EUR")}\n`,
+        },
+        "main.bean",
+      ),
+    ).toEqual(["USD", "EUR"]);
+  });
+
+  it("reads a currency declared only in an included file", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        [],
+        {
+          "main.bean":
+            'option "title" "EUR household"\ninclude "settings.bean"\n',
+          "settings.bean": `${option("EUR")}\n`,
+        },
+        "main.bean",
+      ),
+    ).toEqual(["EUR"]);
+  });
+
+  it("reads the files breadth first, as stock's loader does, and drops repeats", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        ["USD", "GBP", "USD"],
+        {
+          "main.bean": [
+            option("USD"),
+            'include "a.bean"',
+            'include "b.bean"',
+            option("GBP"),
+            option("USD"),
+          ].join("\n"),
+          "a.bean": `${option("EUR")}\ninclude "c.bean"\n`,
+          "b.bean": `${option("CHF")}\n`,
+          "c.bean": `${option("JPY")}\n${option("USD")}\n`,
+        },
+        "main.bean",
+      ),
+    ).toEqual(["USD", "GBP", "EUR", "CHF", "JPY"]);
+  });
+
+  it("expands a glob include in sorted order, relative to the including file", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        [],
+        {
+          "main.bean": 'include "countries/*.bean"\n',
+          "countries/us.bean": `${option("USD")}\n`,
+          "countries/de.bean": `${option("EUR")}\n`,
+        },
+        "main.bean",
+      ),
+    ).toEqual(["EUR", "USD"]);
+  });
+
+  it("reads option lines as stock does and skips what it skips", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        ["USD"],
+        {
+          "main.bean": 'include "s.bean"\n',
+          "s.bean": [
+            `  ${option("IND")}`,
+            `${option("CMT")} ; note`,
+            '2026-01-01 note Assets:Bank "a note',
+            option("INSTRING"),
+            'still the note"',
+            `* ${option("ORG")}`,
+            `;${option("SEMI")}`,
+            'option"operating_currency""TIGHT"',
+            'option "operating_currency" "ESC\\"Q"',
+          ].join("\n"),
+        },
+        "main.bean",
+      ),
+    ).toEqual(["USD", "IND", "CMT", "TIGHT", 'ESC"Q']);
+  });
+
+  it("ignores a file the entry point does not include", () => {
+    const files = {
+      "main.bean": `${option("USD")}\n`,
+      "loose.bean": `${option("EUR")}\n`,
+    };
+    expect(aggregateOperatingCurrencies(["USD"], files, "main.bean")).toEqual([
+      "USD",
+    ]);
   });
 });

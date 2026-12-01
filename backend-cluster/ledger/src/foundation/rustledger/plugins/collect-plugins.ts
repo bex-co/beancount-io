@@ -21,8 +21,9 @@
  * replicating Beancount's lexer/grammar semantics for the `plugin` directive.
  *
  * ENTRY-POINT FILE ONLY (critical parity detail):
- * Beancount collects `plugin` (and `option`) directives ONLY from the top-level
- * entry-point file — directives of these kinds in `include`d files are silently
+ * Beancount collects `plugin` (and `option`, save `operating_currency`, w31/182)
+ * directives ONLY from the top-level entry-point file — directives of these
+ * kinds in `include`d files are silently
  * ignored (verified live: `plugin "..."` in an included file does NOT appear in
  * `options_map["plugin"]`; only the main file's plugins do). Callers therefore
  * pass the entry-point file's source (`files[entryPoint]`), NOT a concatenation

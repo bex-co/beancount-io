@@ -1,5 +1,8 @@
+import type { FileMap } from "@rustledger/wasm";
 import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
+import { isSkippedLine } from "./parseable-files";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
+import { endsInsideString, stockLoadOrder } from "./source-slice";
 import { DEFAULT_CLAMP_ACCOUNTS, type ClampAccountOptions } from "./time-clamp";
 import {
   DEFAULT_TOLERANCE_MULTIPLIER,
@@ -25,10 +28,11 @@ import {
  * `render_commas -> true` override, see
  * `fava/beans/beancount_defaults.py::apply_platform_option_defaults`).
  *
- * `title` and `operating_currency` are taken directly from the WASM-parsed
- * values (`input.title` / `input.operatingCurrencies`) since the engine already
- * resolves those correctly, including `option` overrides and multiple
- * `operating_currency` directives.
+ * `title` and `operating_currency` are taken directly from the parsed
+ * snapshot (`input.title` / `input.operatingCurrencies`): the engine resolves
+ * the title and the entry file's operating currencies, and the parse appends
+ * each included file's, as stock does (see
+ * {@link aggregateOperatingCurrencies}).
  */
 
 /**
@@ -112,6 +116,51 @@ interface ParsedOption {
   value: string;
 }
 
+/**
+ * The ledger's operating currencies as stock Beancount's loader resolves
+ * them (`aggregate_options_map`): the entry file's, then each included
+ * file's in the order the loader reads the files, without duplicates. This
+ * is the one option stock takes from an included file; the engine reads
+ * none, as every other is ignored there (w31/182).
+ *
+ * `entryCurrencies` are the engine's, from the entry file alone.
+ */
+export function aggregateOperatingCurrencies(
+  entryCurrencies: readonly string[],
+  files: FileMap,
+  entryPoint: string,
+): string[] {
+  const currencies = [...entryCurrencies];
+  const declaresOne = Object.entries(files).some(
+    ([path, source]) =>
+      path !== entryPoint && source?.includes("operating_currency") === true,
+  );
+  if (declaresOne) {
+    for (const path of stockLoadOrder(files, entryPoint).slice(1)) {
+      currencies.push(...declaredOperatingCurrencies(files[path] ?? ""));
+    }
+  }
+  return [...new Set(currencies)];
+}
+
+/** One file's `operating_currency` values, in source order. */
+function declaredOperatingCurrencies(source: string): string[] {
+  const currencies: string[] = [];
+  let inString = false;
+  for (const line of source.split(/\r\n|\r|\n/u)) {
+    if (!inString && isSkippedLine(line)) continue;
+    const startsInsideString = inString;
+    inString = endsInsideString(line, inString);
+    const match = startsInsideString ? null : OPTION_LINE_RE.exec(line);
+    if (
+      match !== null &&
+      decodeStringLiteral(match[1]) === "operating_currency"
+    )
+      currencies.push(decodeStringLiteral(match[2]));
+  }
+  return currencies;
+}
+
 function scanOptions(source: string): ParsedOption[] {
   const results: ParsedOption[] = [];
   source.split(/\r\n|\r|\n/u).forEach((line) => {
@@ -128,7 +177,7 @@ function scanOptions(source: string): ParsedOption[] {
 export interface DeriveBeancountOptionsInput {
   /** Ledger title as resolved by the WASM engine (`null` when unset). */
   title: string | null;
-  /** Operating currencies as resolved by the WASM engine (in source order). */
+  /** The snapshot's operating currencies, included files' too (w31/182). */
   operatingCurrencies: string[];
   /**
    * Raw ledger source text. When provided it is scanned for `option` directives

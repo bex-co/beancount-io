@@ -1568,7 +1568,10 @@ the same ten camel-case fields: `title`, `nameAssets`, `nameEquity`,
 `accountCurrentEarnings`, `renderCommas`, and `operatingCurrency`. Values are
 what the ledger resolves, Beancount's defaults included, so no option lines
 need parsing. `operatingCurrency` lists the currencies the ledger declares it
-reports in, and may be empty. It is not the `currencies` vocabulary, which
+reports in, and may be empty. As in Beancount's loader, it takes them from
+included files too: the entry file's first, then each included file's in load
+order, without repeats. Every other option counts only where the entry file
+sets it. It is not the `currencies` vocabulary, which
 lists every currency a posting uses. The read follows the same reports-read
 access as the statements. It is a resource only: no tool returns it, and the
 `getLedgerContext` vocabulary does not include it.

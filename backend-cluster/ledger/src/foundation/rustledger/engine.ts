@@ -127,7 +127,10 @@ import { groupByCoverageError } from "./group-by-coverage-guard";
 import { stringConcatError } from "./string-concat-guard";
 import { dateArithmeticError } from "./date-arithmetic-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
-import { OPTION_LINE_RE } from "./beancount-options";
+import {
+  aggregateOperatingCurrencies,
+  OPTION_LINE_RE,
+} from "./beancount-options";
 import { directiveToText } from "./journal-serialize";
 import {
   buildSourceDetailsProbe,
@@ -744,10 +747,11 @@ async function parseLedgerFilesUncached(
   const hasHandledPlugin =
     applyTs && declared.some((name) => HANDLED_PLUGIN_NAMES.has(name));
 
-  // Beancount reads option/plugin ONLY from the entry point; the WASM applies
-  // them from included files too, which can invalidate an otherwise-valid ledger
-  // (e.g. an included `option "name_assets"` renames a root so entry-point
-  // postings fail E1005). Blank those included directives (line-preserving) first.
+  // Beancount reads option/plugin ONLY from the entry point, save the operating
+  // currencies added below; the WASM applies them from included files too,
+  // which can invalidate an otherwise-valid ledger (e.g. an included `option
+  // "name_assets"` renames a root so entry-point postings fail E1005). Blank
+  // those included directives (line-preserving) first.
   const { strippedFiles: scoped, errors: unavailablePlugins } =
     stripUnavailablePlugins(
       neutralizeIncludedOptionsAndPlugins(files, entryPoint),
@@ -766,6 +770,16 @@ async function parseLedgerFilesUncached(
   const raw =
     (await snapshotBookedInStockOrder(engineFiles, entryPoint)) ??
     (await withLedger(engineFiles, entryPoint, snapshotOf));
+  // Stock adds each included file's operating currencies to the entry file's
+  // (w31/182).
+  const ledgerOptions: LedgerOptions = {
+    ...raw.options,
+    operating_currencies: aggregateOperatingCurrencies(
+      raw.options.operating_currencies ?? [],
+      files,
+      entryPoint,
+    ),
+  };
   // An entry's own key wins over an open `pushmeta` of it in Beancount; the
   // engine lets the push win (w31/028).
   if (sourceMayShadowPushedMeta(engineFiles)) {
@@ -860,7 +874,7 @@ async function parseLedgerFilesUncached(
   // Whether the balances were checked on the plugins' transformed stream.
   let validatedTransformed = false;
   if (applyTs && stripResult) {
-    const applied = applyPlugins(declared, directives, raw.options, {
+    const applied = applyPlugins(declared, directives, ledgerOptions, {
       today: options.today ?? localTodayStr(),
     });
     directives = applied.directives;
@@ -1071,7 +1085,7 @@ async function parseLedgerFilesUncached(
   // accidental top-level mutation must throw instead of corrupting neighbors.
   return Object.freeze({
     valid: !errors.some((error) => error.severity === "error"),
-    options: raw.options,
+    options: ledgerOptions,
     errors: Object.freeze(errors) as BeancountError[],
     directives: Object.freeze(directives) as DirectiveJson[],
     directiveCount: directives.length,

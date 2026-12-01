@@ -698,23 +698,56 @@ export function loadedFiles(files: FileMap, entryPoint: string): string[] {
     if (visited.has(file) || files[file] === undefined) return;
     visited.add(file);
     order.push(file);
-    for (const target of extractIncludeTargets(files[file])) {
-      if (isUrlIncludeTarget(target)) continue;
-      const resolved = resolveIncludeTarget(file, target);
-      if (isGlob(resolved)) {
-        const pattern = globToRegExp(resolved);
-        if (!pattern) continue;
-        Object.keys(files)
-          .filter((candidate) => globBudget.test(pattern, candidate))
-          .sort()
-          .forEach(visit);
-      } else {
-        visit(resolved);
-      }
-    }
+    includedBy(file, files, globBudget).forEach(visit);
   };
   visit(entryPoint);
   return order;
+}
+
+/**
+ * The files the entry point loads, in the order stock Beancount's loader
+ * reads them: breadth first, each file's includes queued behind every file
+ * already waiting (`beancount/loader.py`, `_load`). Stock aggregates the
+ * operating currencies in this order (w31/182).
+ */
+export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
+  if (files[entryPoint] === undefined) return [];
+  const order = [entryPoint];
+  const seen = new Set(order);
+  const globBudget = new GlobWorkBudget();
+  for (let next = 0; next < order.length; next += 1) {
+    for (const file of includedBy(order[next], files, globBudget)) {
+      if (seen.has(file) || files[file] === undefined) continue;
+      seen.add(file);
+      order.push(file);
+    }
+  }
+  return order;
+}
+
+/** The files one file includes, in declaration order, a glob's sorted. */
+function includedBy(
+  file: string,
+  files: FileMap,
+  globBudget: GlobWorkBudget,
+): string[] {
+  const included: string[] = [];
+  for (const target of extractIncludeTargets(files[file] ?? "")) {
+    if (isUrlIncludeTarget(target)) continue;
+    const resolved = resolveIncludeTarget(file, target);
+    if (isGlob(resolved)) {
+      const pattern = globToRegExp(resolved);
+      if (!pattern) continue;
+      included.push(
+        ...Object.keys(files)
+          .filter((candidate) => globBudget.test(pattern, candidate))
+          .sort(),
+      );
+    } else {
+      included.push(resolved);
+    }
+  }
+  return included;
 }
 
 /**

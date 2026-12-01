@@ -2284,6 +2284,101 @@ async function verifyLoneElidedPosting(): Promise<void> {
 }
 
 /**
+ * w31/182: stock Beancount 3.2.3's loader adds each included file's
+ * `operating_currency` to the entry file's, files in its breadth-first load
+ * order, without duplicates (`aggregate_options_map`). Each `stock` list is
+ * `loader.load_file("main.bean")[2]["operating_currency"]` on the same files.
+ * The engine reads no option from an included file, so the parse adds them.
+ */
+async function verifyIncludedOperatingCurrencies(): Promise<void> {
+  const household = {
+    "main.bean": [
+      'option "title" "EUR household"',
+      'include "settings.bean"',
+      "",
+      "2026-01-01 open Assets:Bank EUR",
+      "2026-01-01 open Assets:Broker VTI",
+      "2026-01-01 open Assets:Broker:Cash USD",
+      "2026-01-01 open Equity:Opening",
+      '2026-01-02 * "Opening"',
+      "  Assets:Bank  1000.00 EUR",
+      "  Assets:Broker:Cash  1000.00 USD",
+      "  Equity:Opening",
+      '2026-01-03 * "Buy VTI"',
+      "  Assets:Broker  5 VTI {100.00 USD}",
+      "  Assets:Broker:Cash  -500.00 USD",
+      "2026-06-30 price VTI 120.00 USD",
+      "2026-06-30 price USD 0.90 EUR",
+      "",
+    ].join("\n"),
+    "settings.bean": 'option "operating_currency" "EUR"\n',
+  };
+  const cases: Array<[string, FileMap, string[]]> = [
+    [
+      "an entry file's USD and an included file's EUR",
+      {
+        "main.bean": [
+          'option "operating_currency" "USD"',
+          'include "settings.bean"',
+          "2026-01-01 open Assets:Bank USD",
+          "",
+        ].join("\n"),
+        "settings.bean": 'option "operating_currency" "EUR"\n',
+      },
+      ["USD", "EUR"],
+    ],
+    ["a currency declared only in an included file", household, ["EUR"]],
+    [
+      "nested includes, breadth first, a repeat dropped",
+      {
+        "main.bean": [
+          'option "operating_currency" "USD"',
+          'include "a.bean"',
+          'include "b.bean"',
+          'option "operating_currency" "GBP"',
+          "2026-01-01 open Assets:Bank USD",
+          "",
+        ].join("\n"),
+        "a.bean": 'option "operating_currency" "EUR"\ninclude "c.bean"\n',
+        "b.bean": 'option "operating_currency" "CHF"\n',
+        "c.bean":
+          'option "operating_currency" "JPY"\noption "operating_currency" "USD"\n',
+      },
+      ["USD", "GBP", "EUR", "CHF", "JPY"],
+    ],
+  ];
+  for (const [label, files, stock] of cases) {
+    const snapshot = await parseLedgerFiles(files, "main.bean");
+    deepStrictEqual(
+      snapshot.options.operating_currencies,
+      stock,
+      `${label}: ${JSON.stringify(snapshot.options.operating_currencies)}`,
+    );
+    assert(
+      snapshot.valid,
+      `${label} reads ${JSON.stringify(stock)}, as stock's loader does`,
+    );
+  }
+  // With no `conversion`, a report values in that currency, as `bea report
+  // holdings` does: the 5 VTI at 120.00 USD, at 0.90 EUR, are 540.00 EUR.
+  const finance = new LedgerFinanceService(
+    fileMapRepoFactory(household) as never,
+    {} as never,
+  );
+  const sheet = await finance.getBalanceSheet({
+    ledgerId: "synthetic/included-operating-currency",
+    userId: undefined,
+  });
+  const broker = sheet.assets_hierarchy_data.children.find(
+    (node) => node.account === "Assets:Broker",
+  )?.balance;
+  assert(
+    Object.keys(broker ?? {}).join() === "EUR" && Number(broker?.EUR) === 540,
+    `a ledger whose currency is declared only in an included file reports in it, not USD (got ${JSON.stringify(broker)})`,
+  );
+}
+
+/**
  * w31/139: stock bean-check 3.2.3 keeps the last value of a scalar option set
  * twice, and reads any value of `render_commas` and
  * `infer_tolerance_from_cost` (`on` turns the second one on), all without a
@@ -7625,6 +7720,7 @@ async function main(): Promise<void> {
   await verifyTypedOpenBooking();
   await verifyLoneElidedPosting();
   await verifyStockOptionSpellings();
+  await verifyIncludedOperatingCurrencies();
   await verifyZeroUnitsAtCost();
   await verifyTotalRounding();
 
