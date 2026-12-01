@@ -2587,7 +2587,15 @@ raw text. Posting `tags` and `links` are refused (w23/171). An `open` takes
 `booking`, one of the six methods beancount books with (`STRICT`,
 `STRICT_WITH_SIZE`, `NONE`, `FIFO`, `LIFO`, `HIFO`); anything else is refused,
 `AVERAGE` included, because stock beancount cannot reduce a position booked
-that way (w31/146). A `balance` takes `tolerance`, a plain-decimal slack
+that way (w31/146). Two purchases into one account and commodity on the same
+day, written in two files, are booked here in load order (the entry point's
+first, then each include's), where stock books a day by line number alone
+across files. So a FIFO, LIFO or STRICT sale can take another lot than
+`bean-check` and `bea` take, and the check, holdings, capital gains and BQL
+follow that lot. Keep an account's same-day purchases in one file (w31/176;
+see the
+[ledger notes](../../ledger/README.md#booking-same-day-lots-in-two-files)).
+A `balance` takes `tolerance`, a plain-decimal slack
 rendered `~`. A `pad` takes `sourceAccount`.
 A budget's account must be one the ledger opens, a parent of one (a budget on
 `Expenses:Food` covers its children), or one the same call opens. bean-check

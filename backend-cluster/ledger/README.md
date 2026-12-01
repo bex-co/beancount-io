@@ -483,6 +483,40 @@ cost or a price, or two elided postings, is still an error, as it is in stock.
 posting" check once the engine stops reporting it, which is the cue to delete
 the rule.
 
+## Booking: same-day lots in two files
+
+Stock sorts a day's entries by type and then by line number alone, with no file
+name in the key (`entry_sortkey`), and books them in that order. The pinned
+engine sorts and books inside `Ledger.fromFiles`, in load order: the entry
+point's entries first, then each included file's, depth first. Two purchases
+into one account and commodity on the same day, written in two files, are
+therefore booked in the other order whenever the file loaded later has its
+purchase on a lower line. A later FIFO, LIFO or STRICT reduction (a sale
+written `{}`) then takes another lot than `bean-check` and `bea` take. With
+`lots.bean` (included from `main.bean`) buying `5 QAVTI {200 USD}` on line 1
+and `main.bean` buying `5 QAVTI {100 USD}` on line 4, both on 2026-03-02, a
+FIFO sale of 5 QAVTI takes:
+
+| Reader | Lot sold | Lot left | `Income:Gains` |
+| --- | --- | --- | --- |
+| `bean-check`, `bean-query`, `bea` | `{200 USD}` | `5 QAVTI {100 USD}` | 500 USD (a loss) |
+| REST, GraphQL and MCP | `{100 USD}` | `5 QAVTI {200 USD}` | none |
+
+The check, holdings, capital gains and BQL all follow the engine's lot. A sale
+that names its lot by cost can be refused here and accepted by stock, or the
+other way round: after that FIFO sale, `-5 QAVTI {100 USD}` reads "No matching
+lot" here and checks clean in stock. HIFO, and a sale that names a lot's cost,
+agree as long as the costs differ. The journal still lists a day in stock's
+order (w21/134), so it shows the 200 USD lot bought first while the sale took
+the 100 USD one. A single file is unaffected, because its load order is its
+line order.
+
+The service cannot reorder the booking: the engine has booked every lot before
+any directive reaches `restoreEntrySortOrder`, and it takes no sort option.
+Keep an account's same-day purchases in one file. `yarn verify:rustledger`
+fails its "engine still books … same-day lots" checks once an engine bump books
+as stock does; then this section goes (w31/176).
+
 ## BQL `meta` dialects
 
 The `meta` column reports dtype `object` on both tables at every

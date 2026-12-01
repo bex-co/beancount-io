@@ -357,6 +357,109 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
   );
 }
 
+/**
+ * w31/176: stock books a day's transactions by line number alone, across
+ * files (`entry_sortkey` holds no file name). The engine sorts and books
+ * inside `Ledger.fromFiles` in load order: the entry point's entries, then
+ * each include's, depth first. `restoreEntrySortOrder` puts the directives
+ * back in stock's order only after booking, so the journal lists the 200 USD
+ * buy first while the FIFO sale took the 100 USD lot. Stock takes the 200 USD
+ * lot in both two-file layouts below. The two-file checks fail once an
+ * engine bump books as stock does: then expect 200 there and drop the limit
+ * from the ledger README and backend-v2's `docs/mcp.md`.
+ */
+async function verifyCrossFileLotOrder(): Promise<void> {
+  const opens = [
+    '2026-01-01 open Assets:Broker QAVTI "FIFO"',
+    "2026-01-01 open Equity:Funding USD",
+    "2026-01-01 open Income:Gains USD",
+  ];
+  const buy = (narration: string, cost: number) => [
+    `2026-03-02 * "${narration}"`,
+    `  Assets:Broker   5 QAVTI {${cost} USD}`,
+    `  Equity:Funding  -${5 * cost} USD`,
+  ];
+  const sale = [
+    '2026-04-01 * "sell FIFO"',
+    "  Assets:Broker   -5 QAVTI {}",
+    "  Equity:Funding   500 USD",
+    "  Income:Gains",
+  ];
+  const text = (...lines: string[][]) => `${lines.flat().join("\n")}\n`;
+  const book = async (files: FileMap) => {
+    const snapshot = await parseLedgerFiles(files, "main.bean");
+    deepStrictEqual(snapshot.errors, []);
+    const transactions = snapshot.directives.filter(
+      (directive) => directive.type === "transaction",
+    );
+    const sold = transactions
+      .find((directive) => directive.narration === "sell FIFO")
+      ?.postings.find((posting) => posting.account === "Assets:Broker");
+    return {
+      order: transactions.map((directive) => directive.narration),
+      soldCost: sold?.cost?.number,
+    };
+  };
+  const lot = (value: string) => ({ kind: "per_unit", value });
+
+  // The included file's buy on line 1, the entry point's on line 4.
+  deepStrictEqual(
+    await book({
+      "main.bean": text(
+        ['option "operating_currency" "USD"', 'include "lots.bean"', ""],
+        buy("buy at 100", 100),
+        sale,
+      ),
+      "lots.bean": text(buy("buy at 200", 200), opens),
+    }),
+    {
+      order: ["buy at 200", "buy at 100", "sell FIFO"],
+      soldCost: lot("100"),
+    },
+    "the engine still books an included file's same-day lot after the entry point's, where stock books by line number (w31/176)",
+  );
+  // `z.bean` is included first with its buy on line 4, `y.bean` on line 1.
+  deepStrictEqual(
+    await book({
+      "main.bean": text(
+        [
+          'option "operating_currency" "USD"',
+          'include "z.bean"',
+          'include "y.bean"',
+        ],
+        opens,
+        sale,
+      ),
+      "z.bean": text([";", ";", ";"], buy("buy at 100", 100)),
+      "y.bean": text(buy("buy at 200", 200)),
+    }),
+    {
+      order: ["buy at 200", "buy at 100", "sell FIFO"],
+      soldCost: lot("100"),
+    },
+    "the engine still books two included files' same-day lots in include order, where stock books by line number (w31/176)",
+  );
+  // In one file, load order is line order, and the engine agrees with stock.
+  deepStrictEqual(
+    await book({
+      "main.bean": text(
+        opens,
+        buy("buy at 200", 200),
+        buy("buy at 100", 100),
+        sale,
+      ),
+    }),
+    {
+      order: ["buy at 200", "buy at 100", "sell FIFO"],
+      soldCost: lot("200"),
+    },
+    "in one file the engine books same-day lots by line, as stock does",
+  );
+  console.log(
+    "✓ the engine still books same-day lots in two files in include order; one file agrees with stock (w31/176)",
+  );
+}
+
 async function verifyPostingCostFilters(): Promise<void> {
   const source = `2026-01-01 open Assets:Broker ITOT
 2026-01-01 open Assets:Cash USD
@@ -8110,6 +8213,8 @@ poptag #qa-pushed
   await verifyChainedPriceLookup();
   // w31/166: and the price row order backend-v2's holdings settle from.
   await verifyHoldingsPriceOrder();
+  // w31/176: and the engine's booking order for same-day lots across files.
+  await verifyCrossFileLotOrder();
 
   // w23/m41: replay the reports against the same stock answers.
   await verifyReportOracle();
