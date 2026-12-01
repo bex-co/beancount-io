@@ -118,10 +118,12 @@ def sync_detailed(
     """Get one account's register
 
      One account's dated entries with a running balance, oldest first — each entry with the subtree
-    postings behind it. `account` names a parent account or a regular expression resolving to one
-    subtree; `conversion` takes a currency or `units` (default: the operating currency when the ledger
-    declares exactly one, else each row's held currencies). A time window carries the opening balance
-    forward.
+    postings behind it. A posting held at cost names its lot by `cost` number, currency, date and
+    `label` (`{100 USD, "grant-1"}`; null without one), which tells apart lots with the same cost and
+    date, such as two grants vested on one day. `account` names a parent account or a regular expression
+    resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
+    when the ledger declares exactly one, else each row's held currencies). A time window carries the
+    opening balance forward.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -168,10 +170,12 @@ def sync(
     """Get one account's register
 
      One account's dated entries with a running balance, oldest first — each entry with the subtree
-    postings behind it. `account` names a parent account or a regular expression resolving to one
-    subtree; `conversion` takes a currency or `units` (default: the operating currency when the ledger
-    declares exactly one, else each row's held currencies). A time window carries the opening balance
-    forward.
+    postings behind it. A posting held at cost names its lot by `cost` number, currency, date and
+    `label` (`{100 USD, "grant-1"}`; null without one), which tells apart lots with the same cost and
+    date, such as two grants vested on one day. `account` names a parent account or a regular expression
+    resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
+    when the ledger declares exactly one, else each row's held currencies). A time window carries the
+    opening balance forward.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -213,10 +217,12 @@ async def asyncio_detailed(
     """Get one account's register
 
      One account's dated entries with a running balance, oldest first — each entry with the subtree
-    postings behind it. `account` names a parent account or a regular expression resolving to one
-    subtree; `conversion` takes a currency or `units` (default: the operating currency when the ledger
-    declares exactly one, else each row's held currencies). A time window carries the opening balance
-    forward.
+    postings behind it. A posting held at cost names its lot by `cost` number, currency, date and
+    `label` (`{100 USD, "grant-1"}`; null without one), which tells apart lots with the same cost and
+    date, such as two grants vested on one day. `account` names a parent account or a regular expression
+    resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
+    when the ledger declares exactly one, else each row's held currencies). A time window carries the
+    opening balance forward.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -261,10 +267,12 @@ async def asyncio(
     """Get one account's register
 
      One account's dated entries with a running balance, oldest first — each entry with the subtree
-    postings behind it. `account` names a parent account or a regular expression resolving to one
-    subtree; `conversion` takes a currency or `units` (default: the operating currency when the ledger
-    declares exactly one, else each row's held currencies). A time window carries the opening balance
-    forward.
+    postings behind it. A posting held at cost names its lot by `cost` number, currency, date and
+    `label` (`{100 USD, "grant-1"}`; null without one), which tells apart lots with the same cost and
+    date, such as two grants vested on one day. `account` names a parent account or a regular expression
+    resolving to one subtree; `conversion` takes a currency or `units` (default: the operating currency
+    when the ledger declares exactly one, else each row's held currencies). A time window carries the
+    opening balance forward.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

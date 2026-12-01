@@ -299,6 +299,10 @@ class RegisterArgs {
   conversion?: string;
 }
 
+/** A lot label (w1/408, w1/409): what tells two lots with one cost and date apart. */
+const LOT_LABEL_DESCRIPTION =
+  'The lot\'s label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.';
+
 @ObjectType()
 class RegisterCost {
   @Field(() => String)
@@ -309,6 +313,12 @@ class RegisterCost {
 
   @Field(() => String)
   date: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description: LOT_LABEL_DESCRIPTION,
+  })
+  label?: string | null;
 }
 
 @ObjectType()
@@ -381,10 +391,6 @@ class RegisterData {
   @Field(() => [RegisterRow])
   rows: RegisterRow[];
 }
-
-/** A lot label (w1/408): what tells two lots with one cost and date apart. */
-const LOT_LABEL_DESCRIPTION =
-  'The lot\'s label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.';
 
 @ArgsType()
 class CapitalGainsArgs {

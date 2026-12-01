@@ -104,7 +104,12 @@ describe("resolveRegisterConversion", () => {
 describe("mapRegisterRows", () => {
   const txn = (
     date: string,
-    postings: { account: string; number: string; cost?: string }[],
+    postings: {
+      account: string;
+      number: string;
+      cost?: string;
+      label?: string | null;
+    }[],
   ): AccountJournalEntryPublic => ({
     entry: {
       date,
@@ -123,6 +128,9 @@ describe("mapRegisterRows", () => {
                 number: posting.cost,
                 currency: "USD",
                 date: "2021-01-01",
+                ...(posting.label === undefined
+                  ? {}
+                  : { label: posting.label }),
               },
       })),
     },
@@ -219,6 +227,56 @@ describe("mapRegisterRows", () => {
       number: "150.00",
       currency: "USD",
       date: "2021-01-01",
+      label: null,
     });
+  });
+
+  // w1/409: a lot label is what tells apart lots with the same cost and
+  // date, such as two grants vested on one day — the CLI's w1/407.
+  it("names each lot's label, so two grants vested on one day read apart", () => {
+    const rows = mapRegisterRows(
+      [
+        txn("2024-03-01", [
+          {
+            account: "Assets:Broker",
+            number: "-1",
+            cost: "100.00",
+            label: "grant-1",
+          },
+          {
+            account: "Assets:Broker",
+            number: "-1",
+            cost: "100.00",
+            label: "grant-2",
+          },
+          // The ledger service answers an unlabelled lot as null; an older
+          // payload may leave the key out. Both read as no label.
+          {
+            account: "Assets:Broker",
+            number: "-1",
+            cost: "100.00",
+            label: null,
+          },
+          { account: "Assets:Broker", number: "-1", cost: "100.00" },
+        ]),
+      ],
+      "Assets:Broker",
+    );
+    expect(rows[0]!.postings.map((posting) => posting.cost)).toEqual([
+      {
+        number: "100.00",
+        currency: "USD",
+        date: "2021-01-01",
+        label: "grant-1",
+      },
+      {
+        number: "100.00",
+        currency: "USD",
+        date: "2021-01-01",
+        label: "grant-2",
+      },
+      { number: "100.00", currency: "USD", date: "2021-01-01", label: null },
+      { number: "100.00", currency: "USD", date: "2021-01-01", label: null },
+    ]);
   });
 });

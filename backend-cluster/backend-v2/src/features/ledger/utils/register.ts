@@ -27,6 +27,10 @@ import {
  * asserted figure is `asserted` (with the account it names), and a failed
  * one carries Fava's `diff_amount`, accumulated minus asserted, as
  * `difference` — the CLI's `asserted` / `difference` (w1/289).
+ *
+ * A posting's `cost` carries the lot's label (`{100 USD, "grant-1"}`), null
+ * without one, which tells apart lots with the same cost and date, such as
+ * two grants vested on one day (w1/409, the CLI's w1/407).
  */
 
 type RegisterMoney = { number: string; currency: string };
@@ -34,7 +38,12 @@ type RegisterMoney = { number: string; currency: string };
 type RegisterPosting = {
   account: string;
   amount: RegisterMoney;
-  cost: { number: string; currency: string; date: string } | null;
+  cost: {
+    number: string;
+    currency: string;
+    date: string;
+    label: string | null;
+  } | null;
 };
 
 type RegisterAssertion = RegisterMoney & { account: string };
@@ -146,6 +155,7 @@ function mapPosting(posting: JournalPostingPublic): RegisterPosting {
             number: posting.cost.number,
             currency: posting.cost.currency,
             date: posting.cost.date,
+            label: posting.cost.label ?? null,
           },
   };
 }
