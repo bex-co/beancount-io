@@ -22,10 +22,13 @@ cost the whole run. The shapes:
 - a relative target that climbs with `..` after a `cd` or `pushd`;
 - a target that combines `..` with a glob, or globs across more than one
   directory level;
-- a relative glob whose folder is the project directory or one of its parents.
+- a relative glob whose folder is the project directory or one of its parents;
+- a target that starts with a variable this command does not set and goes at
+  most one folder deeper (`"$PWD/$D"`, `$TMPDIR/x`): if the variable is empty,
+  the rm reaches `/` or a top-level folder. `R=/abs; rm -rf $R/x` passes.
 
-Replaying every Bash command of 44 local worker transcripts refused exactly the
-two that stalled. The check also has a rule for targets built from a command
+Replaying the 274 `rm`-bearing Bash commands in this checkout's local worker
+transcripts refuses exactly the two that stalled. The check also has a rule for targets built from a command
 substitution (`rm -rf "$(cat path)"`), but this build ran such a command in
 seconds, so it is not refused here. Anything the hook cannot parse is let
 through: Claude Code's own check still runs.
@@ -42,12 +45,15 @@ import re
 import shlex
 import sys
 
-SEPARATORS = {";", "&&", "||", "|", "&", "|&", ";;", "\n", "(", ")"}
+# shlex groups adjacent punctuation (`()`, `);`, `&&`), so any run of these is a separator.
+PUNCTUATION = set(";&|()\n")
 # Words that leave the next word in command position.
 TRANSPARENT = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "until", "time", "nohup",
                "sudo", "command", "builtin", "exec"}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 GLOB = re.compile(r"[*?[]")
+# A target that starts with a variable expansion: the variable, and what follows it.
+EXPANSION = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-])\}|([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-]))(.*)", re.S)
 
 REWRITE = (
     "Claude Code would hold this command for a safety approval, and a background agent "
@@ -69,15 +75,23 @@ def words(command: str) -> list[str] | None:
         return None
 
 
-def removals(tokens: list[str]) -> list[tuple[bool, list[str]]]:
-    """Each `rm`/`rmdir` in TOKENS: whether a `cd` came before it, and its operands."""
-    found: list[tuple[bool, list[str]]] = []
+def is_separator(token: str) -> bool:
+    return bool(token) and set(token) <= PUNCTUATION
+
+
+def removals(tokens: list[str]) -> list[tuple[bool, frozenset[str], list[str]]]:
+    """Each `rm`/`rmdir` in TOKENS: whether a `cd` came before it, the variables
+    assigned before it, and its operands."""
+    found: list[tuple[bool, frozenset[str], list[str]]] = []
     moved = False
+    assigned: set[str] = set()
     at_command = True
     i = 0
     while i < len(tokens):
         token = tokens[i]
-        if token in SEPARATORS:
+        if ASSIGNMENT.match(token):  # NAME=value, also after export, local, or readonly
+            assigned.add(token.split("=", 1)[0])
+        if is_separator(token):
             at_command = True
             i += 1
             continue
@@ -95,7 +109,7 @@ def removals(tokens: list[str]) -> list[tuple[bool, list[str]]]:
             operands: list[str] = []
             flags_done = False
             i += 1
-            while i < len(tokens) and tokens[i] not in SEPARATORS:
+            while i < len(tokens) and not is_separator(tokens[i]):
                 arg = tokens[i]
                 i += 1
                 if not flags_done and arg == "--":
@@ -106,14 +120,23 @@ def removals(tokens: list[str]) -> list[tuple[bool, list[str]]]:
                     continue  # a redirection, or the `$` of a split `$(`
                 else:
                     operands.append(arg)
-            found.append((moved, operands))
+            found.append((moved, frozenset(assigned), operands))
             continue
         i += 1
     return found
 
 
-def problem(target: str, moved: bool, cwd: str, project: str) -> str | None:
+def problem(target: str, moved: bool, cwd: str, project: str, assigned: frozenset[str] = frozenset()) -> str | None:
     """Why Claude Code's check would hold this target, or None."""
+    expansion = EXPANSION.fullmatch(target)
+    if expansion:
+        name = expansion.group(1) or expansion.group(2)
+        rest = expansion.group(3)
+        if name not in assigned and re.fullmatch(r"/?|/[^/]+/?", rest):
+            return (
+                f"it starts with ${name}, which this command does not set, so if that is empty "
+                "the rm reaches `/` or a top-level folder"
+            )
     relative = not target.startswith(("/", "~", "$"))
     has_glob = bool(GLOB.search(target))
     climbs = ".." in target.split("/")
@@ -145,9 +168,9 @@ def verdict(payload: dict) -> str | None:
         return None
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else ""
     project = os.environ.get("CLAUDE_PROJECT_DIR", "")
-    for moved, operands in removals(tokens):
+    for moved, assigned, operands in removals(tokens):
         for target in operands:
-            why = problem(target, moved, cwd, project)
+            why = problem(target, moved, cwd, project, assigned)
             if why:
                 return f"Refused before it ran: `rm` target '{target}': {why}. {REWRITE}"
     return None

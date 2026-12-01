@@ -85,6 +85,17 @@ class RefusedTest(unittest.TestCase):
         self.assertIn("mktemp -d", text)
         self.assertIn("background agent", text)
 
+    def test_a_variable_this_command_does_not_set(self) -> None:
+        # The orchestrator's own cleanup stalled on the first one (2026-12-01).
+        for command, name in (
+            ('D=.internal/x; rm -rf "$PWD/$D"', "$PWD"),
+            ("rm -rf $TMPDIR/scratch", "$TMPDIR"),
+            ('rm -rf "${HOME}"', "$HOME"),
+            ("cleanup() { rm -rf $1/; }", "$1"),
+        ):
+            with self.subTest(command=command):
+                self.assertIn(f"starts with {name}, which this command does not set", reason(command))
+
     def test_sudo_and_flags_do_not_hide_the_target(self) -> None:
         self.assertIsNotNone(reason("cd x && sudo rm -rf -- *"))
 
@@ -98,6 +109,14 @@ class AllowedTest(unittest.TestCase):
             "R=/work/repo/.internal/qa; rm -rf $R/hh $R/run-*.log",
             'rm -rf "$R/sub/books"',
             "cd /work/repo && rm -rf /work/repo/.internal/qa/x",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(reason(command))
+
+    def test_a_variable_set_in_the_command_or_a_deeper_path(self) -> None:
+        for command in (
+            "export R=/work/repo/.internal/qa; rm -rf \"$R/sub\"",
+            "rm -rf $HOME/.cache/bea-test",
         ):
             with self.subTest(command=command):
                 self.assertIsNone(reason(command))
