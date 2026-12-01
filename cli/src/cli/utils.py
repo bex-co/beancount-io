@@ -70,6 +70,17 @@ def inert_diff(diff: str) -> str:
     return "\t".join(inert_text(part) for part in diff.split("\t"))
 
 
+def beancount_string(text: str) -> str:
+    """`text` as a Beancount string literal: quoted, with a backslash or quote escaped.
+
+    How a lot label reads wherever `bea` names a lot (`list transaction`, the
+    register's COST, capital gains' ACQUIRED), so a label holding a quote or a
+    backslash is one string, spelled as the ledger and `--details` spell it
+    (w5/060, w1/407).
+    """
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
 def _escape_controls(text: str) -> str:
     """Every control character as a visible `\\xNN` (`\\uNNNN` past Latin-1). The one place that mapping lives."""
     return CONTROL_CHARACTERS.sub(_visible_escape, text)

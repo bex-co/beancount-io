@@ -27,6 +27,7 @@ from cli.utils import (
     RawPath,
     account_filter,
     atomic_write,
+    beancount_string,
     refuse_blank_filter,
     single_line,
     strip_padding,
@@ -858,8 +859,12 @@ def _row_cells(
     cost_cell = ""
     if cost is not None:
         cost_cell = _per_unit_cost(cost, conversion, precision, cost_digits)
-        if cost["date"]:
-            cost_cell += f" ({cost['date']})"
+        # The label tells apart lots with the same cost and date (w1/407).
+        lot = [str(cost["date"])] if cost["date"] else []
+        if cost.get("label") is not None:
+            lot.append(beancount_string(str(cost["label"])))
+        if lot:
+            cost_cell += f" ({', '.join(lot)})"
     cells = [str(row["date"])]
     if show_account:
         cells.append(row["account"])
@@ -920,7 +925,7 @@ def capital_gains(
                 str(row["sold"]),
                 row["account"],
                 row["commodity"],
-                "" if row["acquired"] is None else str(row["acquired"]),
+                _acquired(row),
                 _held(row),
                 _money(row["quantity"], conversion, precision),
                 _money(row["proceeds"], conversion, precision),
@@ -963,6 +968,18 @@ def _unpriced_note(unpriced: list[dict[str, Any]]) -> None:
         )
     typer.echo("")
     typer.echo(note)
+
+
+def _acquired(row: dict[str, Any]) -> str:
+    """The acquisition date, then the lot's label when it has one, as `list transaction` spells it (w1/407).
+
+    Two lots with the same cost and date, such as two grants vested on one
+    day, are told apart only by their labels.
+    """
+    parts = [] if row["acquired"] is None else [str(row["acquired"])]
+    if row.get("label") is not None:
+        parts.append(beancount_string(str(row["label"])))
+    return " ".join(parts)
 
 
 def _held(row: dict[str, Any]) -> str:

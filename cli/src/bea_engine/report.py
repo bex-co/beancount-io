@@ -1266,8 +1266,10 @@ def _register(filtered: Any, conversion: str, allow_errors: bool, ledger_errors:
                     "payee": row.transaction.payee,
                     "narration": row.transaction.narration,
                     "amount": {"number": posting.units.number, "currency": posting.units.currency},
+                    # The label tells apart lots with the same cost and date,
+                    # such as two grants vested on one day (w1/407).
                     "cost": (
-                        {"number": cost.number, "currency": cost.currency, "date": cost.date}
+                        {"number": cost.number, "currency": cost.currency, "date": cost.date, "label": cost.label}
                         if cost is not None
                         else None
                     ),
@@ -1418,7 +1420,8 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
 
     A closed lot is a reducing posting that carries both. FIFO vs
     specific-lot is the ledger's own booking — Beancount matched the lot at
-    load, and the posting's cost names it, acquisition date included.
+    load, and the posting's cost names it, acquisition date and label
+    included.
     Proceeds and basis stay in their own currencies, and totals never sum
     across currencies. The one-year boundary is the acquisition date's
     anniversary, a calendar date with no jurisdiction rules attached
@@ -1468,11 +1471,16 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             existing = lots.get((units.currency, cost))
             before = existing.units.number if existing is not None else Decimal(0)
             acquired: date | None = cost.date
+            # A lot label tells apart lots with the same cost and date, such
+            # as two grants vested on one day (w1/407).
+            label: str | None = cost.label
             net_key = (posting.account, units.currency, cost.currency)
             net = held_nets.get(net_key, Decimal(0))
             held_nets[net_key] = net + units.number
             if not _runs_against(before, units.number) and _runs_against(net, units.number):
-                before, acquired = net, _named_lot_date(lots, units, cost)
+                before, named = net, _named_lot(lots, units, cost)
+                acquired = named.date if named is not None else None
+                label = named.label if named is not None else label
             lots.add_position(posting)
             if not _runs_against(before, units.number):
                 continue
@@ -1494,6 +1502,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                             "account": posting.account,
                             "commodity": units.currency,
                             "acquired": acquired,
+                            "label": label,
                             "quantity": {"number": quantity, "currency": units.currency},
                             "cost": {"number": cost.number, "currency": cost.currency},
                         }
@@ -1532,6 +1541,7 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
                     "account": posting.account,
                     "commodity": units.currency,
                     "acquired": acquired,
+                    "label": label,
                     "sold": entry.date,
                     "held_days": held,
                     "long_held": long_held,
@@ -1577,14 +1587,15 @@ def _runs_against(held: Decimal, units: Decimal) -> bool:
     return held != 0 and (held > 0) != (units > 0)
 
 
-def _named_lot_date(lots: Any, units: Any, cost: Any) -> date | None:
-    """The acquisition date of the one held lot a reduction by cost alone names, or None with none or several.
+def _named_lot(lots: Any, units: Any, cost: Any) -> Any:
+    """The cost of the one held lot a reduction by cost alone names, or None with none or several.
 
     That lot is on the other side of the posting, at its cost number and
-    currency, and has its label when the posting names one (w1/323).
+    currency, and has its label when the posting names one (w1/323). Its
+    date is the acquisition date and its label the one the row carries.
     """
-    dates = [
-        position.cost.date
+    named = [
+        position.cost
         for position in lots
         if position.units.currency == units.currency
         and _runs_against(position.units.number, units.number)
@@ -1592,7 +1603,7 @@ def _named_lot_date(lots: Any, units: Any, cost: Any) -> date | None:
         and position.cost.currency == cost.currency
         and (cost.label is None or position.cost.label == cost.label)
     ]
-    return dates[0] if len(dates) == 1 else None
+    return named[0] if len(named) == 1 else None
 
 
 def _offset_in_entry(postings: Any, units: Any) -> bool:

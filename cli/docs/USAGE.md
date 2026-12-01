@@ -2377,14 +2377,23 @@ sums to the balance. The asserted figure is `asserted`; text reads
 `difference` is Beancount's accumulated minus asserted (`-10.00 USD` when the
 account held 10.00 USD less); a passing one has `difference: null`. CSV
 carries both in the trailing `asserted`, `asserted_currency` and
-`difference` columns. The text table adds an ACCOUNT
+`difference` columns. COST names the lot behind a posting as `list
+transaction` does: the per-unit cost, then its date and label
+(`100.00 USD (2024-02-01, "grant-1")`), so lots with the same cost and date,
+such as two grants vested on one day, read apart. `--json` carries
+`cost.date` and `cost.label` (`null` without a label), CSV `cost_date` and
+`cost_label`. The text table adds an ACCOUNT
 column whenever a row posted below the requested account, even when every
 row hit the same subaccount. A market value from a stale
 managed quote reads `1,700 USD (stale)`; under `--json` each group names the
 source behind its quotes in `price_source` / `conversion_source`.
 `capital-gains` lists one row per closed lot — acquired and sold dates,
 quantity, proceeds, basis, and gain — with `--from-date / --to-date`
-bounding the sales (both ends inclusive). Gain is proceeds minus basis,
+bounding the sales (both ends inclusive). A lot's label follows its acquired
+date, spelled as in `list transaction` (`2024-02-01 "grant-1"`), so sales
+from two lots with the same cost and date, such as two grants vested on one
+day, are told apart; `--json` and CSV carry it as `label` (`null` or empty
+without one). Gain is proceeds minus basis,
 positive for a gain and negative for a loss: the opposite of the Beancount
 sign on the booked gains posting (`Income:Gains -300.00 USD` books a 300 USD
 gain). No figure in the report is an account balance, so the text heading
@@ -2402,9 +2411,9 @@ names a lot's cost but not its date (`-5 ABC {100 USD} @ 200 USD`) is dated
 its own day and closes no held lot by key; it is read as reducing the
 account's net holding of that commodity in that cost currency, up to that
 holding (any excess still opens a short), at the posting's own cost and
-price, the gain the transaction booked. Its acquired date is that of the one
+price, the gain the transaction booked. Its acquired date and label are those of the one
 held lot at the same cost number (and label, when named); with none, as for
-an average cost such as `{125 USD}`, or several, it is empty and the gain
+an average cost such as `{125 USD}`, or several, `acquired` is empty and the gain
 totals under holding unknown. Name the lot's date (`{100 USD, 2025-01-10}`)
 to keep the acquisition date. A reduction without a price states no
 proceeds, so it is never a row. Splits and own-account transfers are such reductions, and the
@@ -2414,7 +2423,7 @@ so the report names it instead of totalling short: text ends with
 `1 lot reduction without a price is not counted: main.bean:25 (add @ PRICE to
 report it as a sale).` (never a bare `No sales.`), `--json` lists each under
 `unpriced_reductions` (date, `file`, `line`, account, commodity, acquired,
-quantity and per-unit `cost`), and CSV adds it as a row with empty proceeds,
+label, quantity and per-unit `cost`), and CSV adds it as a row with empty proceeds,
 basis and gain and its location in `unpriced_at`.
 `cash-flow` is a direct-method statement at cost: operating, investing and
 financing rows explain the change in cash and cash equivalents over `--time`

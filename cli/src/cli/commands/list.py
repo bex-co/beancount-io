@@ -27,7 +27,15 @@ import typer
 from cli import context, output
 from cli.errors import UsageError
 from cli.single_value import SingleValueCommand
-from cli.utils import account_filter, fold_account, inert_text, parse_opt_date, refuse_blank_filter, single_line
+from cli.utils import (
+    account_filter,
+    beancount_string,
+    fold_account,
+    inert_text,
+    parse_opt_date,
+    refuse_blank_filter,
+    single_line,
+)
 
 list_app = typer.Typer(help="List directives from a local .bean file", no_args_is_help=True, rich_markup_mode=None)
 
@@ -117,10 +125,7 @@ def _cost(cost: dict[str, Any]) -> str:
     if cost.get("date"):
         parts.append(str(cost["date"]))
     if cost.get("label") is not None:
-        # Beancount's string escaping, so a label holding a quote or a
-        # backslash still reads as one string — the spelling `--details` shows.
-        label = str(cost["label"]).replace("\\", "\\\\").replace('"', '\\"')
-        parts.append(f'"{label}"')
+        parts.append(beancount_string(str(cost["label"])))
     return "{" + ", ".join(parts) + "}"
 
 

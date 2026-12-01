@@ -177,7 +177,7 @@ def test_register_carries_lot_cost(tmp_path: Path) -> None:
     data = _engine(_write(tmp_path, LEDGER), "register", "--account", "Assets:Brokerage")
     row, closing = data["rows"]
     assert row["amount"] == {"number": "10", "currency": "VTI"}
-    assert row["cost"] == {"number": "150", "currency": "USD", "date": "2026-01-05"}
+    assert row["cost"] == {"number": "150", "currency": "USD", "date": "2026-01-05", "label": None}
     assert row["balance"] == {"USD": "1500"}
     assert closing["entry"] == "closing"
     assert closing["balance"] == {"USD": "1700"}

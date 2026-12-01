@@ -23,7 +23,9 @@ tie-out. Show the same lot fields, holding buckets and totals; do not require
 another runtime or invent a gain to compensate for the missing report.
 
 It lists one row per closed lot — account, commodity, acquired and sold
-dates, held days, quantity, proceeds, basis, and gain — and buckets the
+dates, held days, quantity, proceeds, basis, and gain, plus (after `bea`
+0.5.0) the lot's `label`, which tells apart lots with the same cost and date,
+such as two grants vested on one day; show it with its row — and buckets the
 totals into held one year or less vs more than one year (by calendar
 date, with no tax rules attached: a lot is long only when it sold after
 the acquisition date's anniversary, so a lot held exactly one year is

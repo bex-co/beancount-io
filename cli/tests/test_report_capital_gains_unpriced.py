@@ -126,6 +126,7 @@ def test_json_lists_the_unpriced_sale_and_not_the_transfer(tmp_path: Path) -> No
             "account": "Assets:Broker",
             "commodity": "AAPL",
             "acquired": "2024-01-10",
+            "label": None,
             "quantity": {"number": "5", "currency": "AAPL"},
             "cost": {"number": "150.00", "currency": "USD"},
         }

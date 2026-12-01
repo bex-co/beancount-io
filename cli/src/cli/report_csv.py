@@ -180,6 +180,7 @@ def _register(data: Mapping[str, Any]) -> Table:
         "cost",
         "cost_currency",
         "cost_date",
+        "cost_label",
         "balance_currency",
         "balance",
         "asserted",
@@ -190,7 +191,7 @@ def _register(data: Mapping[str, Any]) -> Table:
     for line, row in enumerate(data["rows"], start=1):
         amount = _one_amount(row["amount"])
         cost = row["cost"]
-        cost_cells = [*_one_amount(cost), _text(cost.get("date")) if cost else ""]
+        cost_cells = [*_one_amount(cost), *(_text(cost.get(key)) if cost else "" for key in ("date", "label"))]
         # A balance assertion moves nothing: `amount` stays empty so the
         # column sums to the balance, and the asserted figure (with the
         # difference when it failed) has its own columns (w1/289).
@@ -220,6 +221,7 @@ def _capital_gains(data: Mapping[str, Any]) -> Table:
         "account",
         "commodity",
         "acquired",
+        "label",
         "held_days",
         "term",
         "quantity",
@@ -242,6 +244,7 @@ def _capital_gains(data: Mapping[str, Any]) -> Table:
                 _text(row["account"]),
                 _text(row["commodity"]),
                 _text(row["acquired"]),
+                _text(row.get("label")),
                 _text(row["held_days"]),
                 term,
                 _text(row["quantity"]["number"]),
@@ -263,6 +266,7 @@ def _capital_gains(data: Mapping[str, Any]) -> Table:
                 _text(item["account"]),
                 _text(item["commodity"]),
                 _text(item["acquired"]),
+                _text(item.get("label")),
                 "",
                 "",
                 _text(item["quantity"]["number"]),
@@ -310,7 +314,9 @@ def _budget(data: Mapping[str, Any]) -> Table:
 
 
 #: Columns holding user text, which `--spreadsheet-safe` neutralizes.
-_TEXT_COLUMNS = frozenset({"item", "account", "covered_by", "commodity", "payee", "narration", "unpriced_at"})
+_TEXT_COLUMNS = frozenset(
+    {"item", "account", "covered_by", "commodity", "payee", "narration", "unpriced_at", "label", "cost_label"}
+)
 
 _TABLES: dict[str, Callable[[Mapping[str, Any]], Table]] = {
     "overview": _overview,
