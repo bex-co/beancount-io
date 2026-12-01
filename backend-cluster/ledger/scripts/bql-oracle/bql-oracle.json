@@ -1829,6 +1829,299 @@
       ],
       "source": "w23/016"
     },
+    "meta-literals-cells": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "object",
+          "name": "ref"
+        },
+        {
+          "dtype": "object",
+          "name": "po"
+        },
+        {
+          "dtype": "object",
+          "name": "batch"
+        },
+        {
+          "dtype": "object",
+          "name": "months"
+        },
+        {
+          "dtype": "object",
+          "name": "effective"
+        }
+      ],
+      "ledger": "meta-literals.bean",
+      "query": "SELECT narration, payee, entry_meta('ref') AS ref, meta('po') AS po, entry_meta('batch') AS batch, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Assets:Cash' ORDER BY date",
+      "rows": [
+        [
+          "quoted probe",
+          "",
+          "00123",
+          "0007",
+          null,
+          "3",
+          "2025-03-01"
+        ],
+        [
+          "bare probe",
+          null,
+          "123",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "pushed probe",
+          null,
+          null,
+          null,
+          "0099",
+          null,
+          null
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-cells-pad": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "object",
+          "name": "ref"
+        },
+        {
+          "dtype": "object",
+          "name": "po"
+        },
+        {
+          "dtype": "object",
+          "name": "batch"
+        },
+        {
+          "dtype": "object",
+          "name": "months"
+        },
+        {
+          "dtype": "object",
+          "name": "effective"
+        }
+      ],
+      "ledger": "meta-literals-pad.bean",
+      "query": "SELECT narration, payee, entry_meta('ref') AS ref, meta('po') AS po, entry_meta('batch') AS batch, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Assets:Cash' ORDER BY date",
+      "rows": [
+        [
+          "quoted probe",
+          "",
+          "00123",
+          "0007",
+          null,
+          "3",
+          "2025-03-01"
+        ],
+        [
+          "bare probe",
+          null,
+          "123",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "pushed probe",
+          null,
+          null,
+          null,
+          "0099",
+          null,
+          null
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-empty-payee-filter": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "meta-literals.bean",
+      "query": "SELECT count(*) AS n WHERE payee = '' AND narration = 'quoted probe'",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-empty-payee-filter-pad": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "meta-literals-pad.bean",
+      "query": "SELECT count(*) AS n WHERE payee = '' AND narration = 'quoted probe'",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-note": {
+      "columns": [
+        {
+          "dtype": "object",
+          "name": "num"
+        }
+      ],
+      "ledger": "meta-literals.bean",
+      "query": "SELECT meta('num-str') AS num FROM entries WHERE type = 'note'",
+      "rows": [
+        [
+          "0042"
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-note-pad": {
+      "columns": [
+        {
+          "dtype": "object",
+          "name": "num"
+        }
+      ],
+      "ledger": "meta-literals-pad.bean",
+      "query": "SELECT meta('num-str') AS num FROM entries WHERE type = 'note'",
+      "rows": [
+        [
+          "0042"
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-pad-entries": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "meta-literals.bean",
+      "query": "SELECT date, type FROM entries WHERE type = 'pad'",
+      "rows": [],
+      "source": "w31/179"
+    },
+    "meta-literals-pad-entries-pad": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "meta-literals-pad.bean",
+      "query": "SELECT date, type FROM entries WHERE type = 'pad'",
+      "rows": [
+        [
+          "2026-09-02",
+          "pad"
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-quoted-date-decimal-filter": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "meta-literals.bean",
+      "query": "SELECT count(*) AS n WHERE entry_meta('due') = '2025-03-01' AND entry_meta('ref-dec') = '1.50'",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-quoted-date-decimal-filter-pad": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "meta-literals-pad.bean",
+      "query": "SELECT count(*) AS n WHERE entry_meta('due') = '2025-03-01' AND entry_meta('ref-dec') = '1.50'",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-quoted-number-filter": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "meta-literals.bean",
+      "query": "SELECT count(*) AS n WHERE entry_meta('ref') = '00123'",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "source": "w31/179"
+    },
+    "meta-literals-quoted-number-filter-pad": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "meta-literals-pad.bean",
+      "query": "SELECT count(*) AS n WHERE entry_meta('ref') = '00123'",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "source": "w31/179"
+    },
     "meta-postings": {
       "columns": [
         {
@@ -4077,5 +4370,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "6d6c59ceb3fcdf1499a9c8815336358bb7d5428363b5408c15a69d8690785e45"
+  "sourceHash": "50e05e605fcbe3235e56e84bd4b7d9511505079aac854ee7dc9e6344e32b0d85"
 }

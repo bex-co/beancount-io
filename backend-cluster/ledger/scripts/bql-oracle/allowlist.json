@@ -501,5 +501,38 @@
       ".pm/w31/done/164.md"
     ],
     "note": "Stock's leaf('') is NULL and the engine's is ''; leaf('Assets') agrees. The engine fix is upstream."
+  },
+  {
+    "id": "meta-literals-cells",
+    "differences": [
+      "dtype"
+    ],
+    "references": [
+      ".pm/w31/done/179.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree without a pad: \"00123\" stays text, 3 a number, 2025-03-01 a date, and the empty payee ''."
+  },
+  {
+    "id": "meta-literals-cells-pad",
+    "differences": [
+      "dtype"
+    ],
+    "references": [
+      ".pm/w31/done/179.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree with a pad: \"00123\" stays text, 3 a number, 2025-03-01 a date, and the empty payee ''."
+  },
+  {
+    "id": "meta-literals-pad-entries-pad",
+    "differences": [
+      "row-count"
+    ],
+    "references": [
+      ".pm/w31/done/179.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "A ledger with a pad is queried over its re-rendered stream, which leaves the pad out so the engine does not pad twice (w21/323), so FROM entries has no pad row where stock has one. The padding transaction itself is there."
   }
 ]

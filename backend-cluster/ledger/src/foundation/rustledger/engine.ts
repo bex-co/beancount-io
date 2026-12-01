@@ -135,6 +135,10 @@ import {
   type EntrySourceDetails,
   type SourceSyntax,
 } from "./source-slice";
+import {
+  quotedMetaInSource,
+  type QuotedMetaLookup,
+} from "./source-meta-quoting";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
 
 const UNSUPPORTED_JS_INTEGER_MESSAGE =
@@ -398,8 +402,13 @@ interface MaterializedDirectiveStream {
 function materializeDirectiveStreamWithSourceMap(
   directives: DirectiveJson[],
   entryPointSource: string | undefined,
-  materializeOptions: { omitPadDirectives?: boolean } = {},
+  materializeOptions: {
+    omitPadDirectives?: boolean;
+    /** Keep a quoted number- or date-shaped meta value a string (w31/179). */
+    quotedMeta?: QuotedMetaLookup;
+  } = {},
 ): MaterializedDirectiveStream {
+  const { quotedMeta } = materializeOptions;
   const optionLines = (entryPointSource ?? "")
     .split(/\r\n|\r|\n/u)
     .filter((line) => OPTION_LINE_RE.test(line));
@@ -415,7 +424,13 @@ function materializeDirectiveStreamWithSourceMap(
           directive.type !== "pad",
       )
       .map((directive) => ({
-        text: directiveToText(directive),
+        // The engine reads this text back: an empty payee stays `""`.
+        text: directiveToText(directive, {
+          keepEmptyPayee: true,
+          quotedInSource:
+            quotedMeta &&
+            ((key, value) => quotedMeta(directive.date, key, value)),
+        }),
         source: getDirectiveSourceLocation(directive),
       })),
   ];
@@ -1118,6 +1133,33 @@ export async function queryLedgerFilesResult(
   return getRustledgerWorkerPool().query(files, entryPoint, query);
 }
 
+/**
+ * The stream BQL reads for a parse, built once while the parse stays cached:
+ * reading the source for quoted metadata and writing every entry out again
+ * cost more than the query itself on a large ledger.
+ */
+const queryStreams = new WeakMap<LedgerSnapshot, MaterializedDirectiveStream>();
+
+function queryStreamOf(
+  snapshot: LedgerSnapshot,
+  files: FileMap,
+  entryPoint: string,
+): MaterializedDirectiveStream {
+  let stream = queryStreams.get(snapshot);
+  if (stream === undefined) {
+    stream = materializeDirectiveStreamWithSourceMap(
+      snapshot.directives,
+      files[entryPoint],
+      {
+        omitPadDirectives: true,
+        quotedMeta: quotedMetaInSource(files, entryPoint),
+      },
+    );
+    queryStreams.set(snapshot, stream);
+  }
+  return stream;
+}
+
 /** Worker-local implementation; request-path callers use queryLedgerFilesResult. */
 export async function queryLedgerFilesResultInProcess(
   files: FileMap,
@@ -1148,10 +1190,10 @@ export async function queryLedgerFilesResultInProcess(
     // does (w31/178).
     sourceBooksLotsOutOfOrder(files, entryPoint);
   const materialized = needsMaterializedStream
-    ? materializeDirectiveStreamWithSourceMap(
-        (await parseLedgerFilesInProcess(files, entryPoint)).directives,
-        files[entryPoint],
-        { omitPadDirectives: true },
+    ? queryStreamOf(
+        await parseLedgerFilesInProcess(files, entryPoint),
+        files,
+        entryPoint,
       )
     : undefined;
   const sanitizedFiles = materialized?.files ?? strippedFiles;

@@ -1900,6 +1900,13 @@ components, so `parent(account)` agrees; a chain does not:
 `WHERE root(account, 2) = account`). See the
 [ledger notes](../../ledger/README.md#bql-parent-and-leaf-at-a-root).
 
+On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
+one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
+there. Metadata and payees read as on a ledger without a pad: a quoted
+`ref: "00123"` stays the string `"00123"`, and `* "" "Rent"` keeps the payee
+`""`. See the
+[ledger notes](../../ledger/README.md#bql-on-a-ledger-with-a-pad).
+
 ```json
 { "ok": true, "result": "tool-specific payload" }
 ```

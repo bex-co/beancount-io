@@ -304,6 +304,37 @@ but stock reads it the other way round, so a query that must run on both uses
 fails once an engine bump reads the edges as stock does, and
 `parent-root-workaround` pins the `root()` spelling (w31/164).
 
+## BQL on a ledger with a `pad`
+
+A ledger with a `pad` is not queried as written. Its parsed entries, with the
+padding the statements show, are written out again as one file, and the query
+runs over that file (w21/323). The same happens for a ledger with a handled
+Fava plugin, a tagged document, a pushed key that an entry also writes
+(w31/028), one commodity quoted on one day in two files (w31/177), or
+same-day lots in two files out of stock's order (w31/178).
+
+The engine's parse turns a number or a date in metadata into text, so writing
+the entry out again cannot tell `ref: "00123"` from `ref: 00123`. The service
+reads that from the source, by the entry's date, the key and the value
+(`source-meta-quoting.ts`). So `entry_meta('ref')` stays the string `"00123"`,
+and a bare `3` or `2025-03-01` stays a number or a date, with or without a
+pad, as in stock. A transaction written `* "" "Rent"` keeps its empty payee,
+so `WHERE payee = ''` finds it on both (w31/179). If one key has the same
+value written both ways on one date, the value is read as a number or a date
+when it looks like one, which is what the plaintext export writes.
+
+The file is built once for each cached parse, not once for each query. On a
+4.3 MB ledger of 37,000 transactions, each with two quoted number-shaped
+values, a query once the parse is cached takes about 170 ms. The same ledger
+without its pad, queried as written, takes about 195 ms (in process,
+Node 22).
+
+One gap remains. The pad is left out of that file, because the engine would
+otherwise pad a second time. So `FROM entries` has no `pad` row where stock
+has one. The padding transaction (`flag = 'P'`) is there. The BQL oracle's
+`meta-literals` pair of fixtures pins both behaviors, and allowlists the
+missing row.
+
 ## Validation: stock errors the engine does not raise
 
 These things stock `bean-check` refuses load without an error in the pinned
@@ -517,9 +548,10 @@ The second run happens only when a day has postings at cost of one commodity
 to one account in two files, and the engine's order of that day's transactions
 differs from stock's. Checking that costs about 1 ms on a 2.7 MB ledger. On a
 2.7 MB ledger with 37,230 transactions and such a day every day of a year, a
-parse takes 1.2 s instead of 0.7 s, and a query 420 ms instead of 105 ms once
-the parse is cached (in process, Node 22). The query cost is that of a ledger
-with a `pad`.
+parse takes 1.2 s instead of 0.7 s, and a query took 420 ms instead of 105 ms
+once the parse was cached (in process, Node 22). The query cost is that of a
+ledger with a `pad`, and the stream such a query reads is now built once per
+cached parse (w31/179), so only the first query pays for it.
 
 The engine's booking stays when the two runs cannot be matched entry for entry
 (a plugin adds a transaction, or the stock-ordered file does not parse). Two

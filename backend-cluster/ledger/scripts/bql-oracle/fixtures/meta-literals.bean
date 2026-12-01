@@ -1,0 +1,31 @@
+; BQL reads metadata as stock does with and without a pad (w31/179):
+; meta-literals-pad.bean is this file with a pad appended.
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Expenses:Food:Coffee USD
+2026-01-01 open Equity:Opening-Balances USD
+
+2026-08-30 * "" "quoted probe"
+  ref: "00123"
+  ref-dec: "1.50"
+  due: "2025-03-01"
+  months: 3
+  effective: 2025-03-01
+  Assets:Cash                 -1.00 USD
+    po: "0007"
+  Expenses:Food:Coffee         1.00 USD
+
+2026-08-30 note Assets:Cash "a note"
+  num-str: "0042"
+
+2026-08-31 * "bare probe"
+  ref: 123
+  Assets:Cash                 -1.00 USD
+  Expenses:Food:Coffee         1.00 USD
+
+pushmeta batch: "0099"
+2026-09-01 * "pushed probe"
+  Assets:Cash                 -1.00 USD
+  Expenses:Food:Coffee         1.00 USD
+popmeta batch:

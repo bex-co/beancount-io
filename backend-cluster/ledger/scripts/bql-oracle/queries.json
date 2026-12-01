@@ -813,5 +813,77 @@
     "ledger": "main.bean",
     "source": "w31/164",
     "query": "SELECT root(account, 1) AS top, sum(number) AS s WHERE root(account, 2) = account GROUP BY top ORDER BY top"
+  },
+  {
+    "id": "meta-literals-cells",
+    "ledger": "meta-literals.bean",
+    "source": "w31/179",
+    "query": "SELECT narration, payee, entry_meta('ref') AS ref, meta('po') AS po, entry_meta('batch') AS batch, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Assets:Cash' ORDER BY date"
+  },
+  {
+    "id": "meta-literals-quoted-number-filter",
+    "ledger": "meta-literals.bean",
+    "source": "w31/179",
+    "query": "SELECT count(*) AS n WHERE entry_meta('ref') = '00123'"
+  },
+  {
+    "id": "meta-literals-quoted-date-decimal-filter",
+    "ledger": "meta-literals.bean",
+    "source": "w31/179",
+    "query": "SELECT count(*) AS n WHERE entry_meta('due') = '2025-03-01' AND entry_meta('ref-dec') = '1.50'"
+  },
+  {
+    "id": "meta-literals-empty-payee-filter",
+    "ledger": "meta-literals.bean",
+    "source": "w31/179",
+    "query": "SELECT count(*) AS n WHERE payee = '' AND narration = 'quoted probe'"
+  },
+  {
+    "id": "meta-literals-note",
+    "ledger": "meta-literals.bean",
+    "source": "w31/179",
+    "query": "SELECT meta('num-str') AS num FROM entries WHERE type = 'note'"
+  },
+  {
+    "id": "meta-literals-pad-entries",
+    "ledger": "meta-literals.bean",
+    "source": "w31/179",
+    "query": "SELECT date, type FROM entries WHERE type = 'pad'"
+  },
+  {
+    "id": "meta-literals-cells-pad",
+    "ledger": "meta-literals-pad.bean",
+    "source": "w31/179",
+    "query": "SELECT narration, payee, entry_meta('ref') AS ref, meta('po') AS po, entry_meta('batch') AS batch, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Assets:Cash' ORDER BY date"
+  },
+  {
+    "id": "meta-literals-quoted-number-filter-pad",
+    "ledger": "meta-literals-pad.bean",
+    "source": "w31/179",
+    "query": "SELECT count(*) AS n WHERE entry_meta('ref') = '00123'"
+  },
+  {
+    "id": "meta-literals-quoted-date-decimal-filter-pad",
+    "ledger": "meta-literals-pad.bean",
+    "source": "w31/179",
+    "query": "SELECT count(*) AS n WHERE entry_meta('due') = '2025-03-01' AND entry_meta('ref-dec') = '1.50'"
+  },
+  {
+    "id": "meta-literals-empty-payee-filter-pad",
+    "ledger": "meta-literals-pad.bean",
+    "source": "w31/179",
+    "query": "SELECT count(*) AS n WHERE payee = '' AND narration = 'quoted probe'"
+  },
+  {
+    "id": "meta-literals-note-pad",
+    "ledger": "meta-literals-pad.bean",
+    "source": "w31/179",
+    "query": "SELECT meta('num-str') AS num FROM entries WHERE type = 'note'"
+  },
+  {
+    "id": "meta-literals-pad-entries-pad",
+    "ledger": "meta-literals-pad.bean",
+    "source": "w31/179",
+    "query": "SELECT date, type FROM entries WHERE type = 'pad'"
   }
 ]

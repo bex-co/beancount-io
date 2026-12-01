@@ -620,6 +620,11 @@ function escapeString(value: string): string {
 const NUMBER_LITERAL_RE = /^-?\d+(\.\d+)?$/;
 const DATE_LITERAL_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Whether `directiveToText` guesses a string meta value is a number or date. */
+export function looksLikeMetaLiteral(value: string): boolean {
+  return NUMBER_LITERAL_RE.test(value) || DATE_LITERAL_RE.test(value);
+}
+
 /**
  * How `directiveToText` treats string metadata. Re-serializing a parsed entry
  * must guess (see above); a caller's own entry states its values as strings,
@@ -628,6 +633,16 @@ const DATE_LITERAL_RE = /^\d{4}-\d{2}-\d{2}$/;
 export interface DirectiveTextOptions {
   /** Quote every string meta value, never reading it as a number or date. */
   readonly literalStringMeta?: boolean;
+  /**
+   * Whether the source wrote a number- or date-shaped value in quotes, for a
+   * stream the engine reads back (w31/179). `undefined` leaves it to the guess.
+   */
+  readonly quotedInSource?: (key: string, value: string) => boolean | undefined;
+  /**
+   * Write an empty payee as `""`. Stock's printer leaves it out, and the
+   * engine then reads the payee as NULL instead of `""` (w31/179).
+   */
+  readonly keepEmptyPayee?: boolean;
 }
 
 /** Port of beancount `EntryPrinter.write_metadata` (excluding filename/lineno/dunder). */
@@ -645,7 +660,8 @@ function renderMetadata(
     if (typeof value === "string") {
       valueStr =
         !options.literalStringMeta &&
-        (NUMBER_LITERAL_RE.test(value) || DATE_LITERAL_RE.test(value))
+        looksLikeMetaLiteral(value) &&
+        options.quotedInSource?.(key, value) !== true
           ? value
           : `"${escapeString(value)}"`;
     } else if (typeof value === "boolean") {
@@ -749,10 +765,14 @@ function renderTransaction(
   options: DirectiveTextOptions,
 ): string {
   const header: string[] = [];
-  if (directive.payee) header.push(`"${escapeString(directive.payee)}"`);
+  const payee =
+    directive.payee || (options.keepEmptyPayee && directive.payee === "")
+      ? directive.payee
+      : undefined;
+  if (payee !== undefined) header.push(`"${escapeString(payee)}"`);
   if (directive.narration) {
     header.push(`"${escapeString(directive.narration)}"`);
-  } else if (directive.payee) {
+  } else if (payee !== undefined) {
     header.push('""');
   }
   [...directive.tags].sort().forEach((tag) => header.push(`#${tag}`));
