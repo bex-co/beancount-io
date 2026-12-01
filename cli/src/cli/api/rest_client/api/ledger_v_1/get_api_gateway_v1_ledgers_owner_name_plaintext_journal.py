@@ -126,9 +126,10 @@ def sync_detailed(
     """Read Beancount journal text with account, time, and expression filters
 
      Read Beancount journal text with account, time, and expression filters. The text holds the ledger's
-    transactions, balance assertions and pads only, with no open, close, commodity, price, event, note,
-    document or custom directives, so it is not a copy of the ledger: read the ledger's source files or
-    its archive for that.
+    transactions, balance assertions and pads only, under a header of the options that decide how they
+    balance and book and the open directive of each account that names a booking method; it has no other
+    open, close, commodity, price, event, note, document or custom directives, so it is not a copy of
+    the ledger: read the ledger's source files or its archive for that.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -183,9 +184,10 @@ def sync(
     """Read Beancount journal text with account, time, and expression filters
 
      Read Beancount journal text with account, time, and expression filters. The text holds the ledger's
-    transactions, balance assertions and pads only, with no open, close, commodity, price, event, note,
-    document or custom directives, so it is not a copy of the ledger: read the ledger's source files or
-    its archive for that.
+    transactions, balance assertions and pads only, under a header of the options that decide how they
+    balance and book and the open directive of each account that names a booking method; it has no other
+    open, close, commodity, price, event, note, document or custom directives, so it is not a copy of
+    the ledger: read the ledger's source files or its archive for that.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -235,9 +237,10 @@ async def asyncio_detailed(
     """Read Beancount journal text with account, time, and expression filters
 
      Read Beancount journal text with account, time, and expression filters. The text holds the ledger's
-    transactions, balance assertions and pads only, with no open, close, commodity, price, event, note,
-    document or custom directives, so it is not a copy of the ledger: read the ledger's source files or
-    its archive for that.
+    transactions, balance assertions and pads only, under a header of the options that decide how they
+    balance and book and the open directive of each account that names a booking method; it has no other
+    open, close, commodity, price, event, note, document or custom directives, so it is not a copy of
+    the ledger: read the ledger's source files or its archive for that.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -290,9 +293,10 @@ async def asyncio(
     """Read Beancount journal text with account, time, and expression filters
 
      Read Beancount journal text with account, time, and expression filters. The text holds the ledger's
-    transactions, balance assertions and pads only, with no open, close, commodity, price, event, note,
-    document or custom directives, so it is not a copy of the ledger: read the ledger's source files or
-    its archive for that.
+    transactions, balance assertions and pads only, under a header of the options that decide how they
+    balance and book and the open directive of each account that names a booking method; it has no other
+    open, close, commodity, price, event, note, document or custom directives, so it is not a copy of
+    the ledger: read the ledger's source files or its archive for that.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

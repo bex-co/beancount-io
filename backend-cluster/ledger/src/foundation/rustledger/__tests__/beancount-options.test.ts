@@ -1,6 +1,7 @@
 import {
   deriveBeancountOptions,
   deriveReportAccounts,
+  validityOptionLines,
 } from "@/foundation/rustledger/beancount-options";
 import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
 
@@ -379,5 +380,68 @@ describe("deriveReportAccounts", () => {
       operatingCurrencies: [],
     });
     expect(roots.assets).toBe("Assets");
+  });
+});
+
+// w31/175: the plaintext export's header re-states the options that decide
+// whether its transactions balance and book, as the source sets them.
+describe("validityOptionLines", () => {
+  it("writes nothing for a ledger on Beancount's defaults", () => {
+    expect(validityOptionLines(undefined)).toEqual([]);
+    expect(
+      validityOptionLines(
+        [
+          'option "operating_currency" "USD"',
+          'option "booking_method" "STRICT"',
+          'option "tolerance_multiplier" "0.5"',
+          'option "infer_tolerance_from_cost" "FALSE"',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("writes each tolerance default, the multiplier and from-cost", () => {
+    expect(
+      validityOptionLines(
+        [
+          'option "inferred_tolerance_default" "*:0.001"',
+          'option "inferred_tolerance_default" "USD:0.01"',
+          'option "inferred_tolerance_default" "USD:0.050"',
+          'option "infer_tolerance_from_cost" "on"',
+          'option "tolerance_multiplier" "0.9"',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'option "inferred_tolerance_default" "*:0.001"',
+      'option "inferred_tolerance_default" "USD:0.05"',
+      'option "tolerance_multiplier" "0.9"',
+      'option "infer_tolerance_from_cost" "TRUE"',
+    ]);
+  });
+
+  it("writes the multiplier under stock's name, the last declaration winning", () => {
+    expect(
+      validityOptionLines('option "inferred_tolerance_multiplier" "1.2"\n'),
+    ).toEqual(['option "tolerance_multiplier" "1.2"']);
+    expect(
+      validityOptionLines(
+        'option "inferred_tolerance_multiplier" "1.2"\noption "tolerance_multiplier" "0.5"\n',
+      ),
+    ).toEqual([]);
+  });
+
+  it("writes the last valid booking method and skips an unknown one", () => {
+    expect(
+      validityOptionLines(
+        'option "booking_method" "NONE"\noption "booking_method" "BOGUS"\n',
+      ),
+    ).toEqual(['option "booking_method" "NONE"']);
+    expect(
+      validityOptionLines(
+        'option "booking_method" "FIFO"\noption "booking_method" "STRICT"\n',
+      ),
+    ).toEqual([]);
   });
 });

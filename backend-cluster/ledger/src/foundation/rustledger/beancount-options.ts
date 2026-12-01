@@ -1,6 +1,12 @@
 import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { DEFAULT_CLAMP_ACCOUNTS, type ClampAccountOptions } from "./time-clamp";
+import {
+  DEFAULT_TOLERANCE_MULTIPLIER,
+  scanInferredToleranceDefaults,
+  scanInferToleranceFromCost,
+  scanToleranceMultiplier,
+} from "./tolerance-options";
 
 /**
  * A faithful port of the subset of Beancount's option handling that backs
@@ -267,4 +273,55 @@ export function deriveReportAccounts(input: {
       conversionCurrency: DEFAULT_CLAMP_ACCOUNTS.conversionCurrency,
     },
   };
+}
+
+/** Beancount's `Booking` names, the values `booking_method` accepts. */
+const BOOKING_METHODS = new Set([
+  "STRICT",
+  "STRICT_WITH_SIZE",
+  "NONE",
+  "AVERAGE",
+  "FIFO",
+  "LIFO",
+  "HIFO",
+]);
+
+const quoted = (text: string) =>
+  `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+/**
+ * The `option` lines that decide whether the ledger's transactions balance
+ * and book, for each one its entry point sets away from Beancount's default:
+ * `booking_method` (the last valid name wins, an unknown one is refused and
+ * changes nothing), one `inferred_tolerance_default` per currency (`*`
+ * included), `tolerance_multiplier` (under stock 3.2.3's name, whichever
+ * spelling set it) and `infer_tolerance_from_cost`. A text that holds the
+ * ledger's transactions without them re-checks against the defaults: a
+ * transaction balanced within the ledger's tolerance reads unbalanced, and a
+ * reduction booked `NONE` reads as a lot match that fails (w31/175). The CLI's
+ * export writes the same options (w5/474).
+ */
+export function validityOptionLines(source: string | undefined): string[] {
+  if (source === undefined) return [];
+  const lines: string[] = [];
+  const option = (name: string, value: string) =>
+    lines.push(`option "${name}" ${quoted(value)}`);
+  let booking = "STRICT";
+  for (const { name, value } of scanOptions(source)) {
+    if (name === "booking_method" && BOOKING_METHODS.has(value)) {
+      booking = value;
+    }
+  }
+  if (booking !== "STRICT") option("booking_method", booking);
+  for (const [currency, tolerance] of scanInferredToleranceDefaults([source])) {
+    option("inferred_tolerance_default", `${currency}:${tolerance.toFixed()}`);
+  }
+  const multiplier = scanToleranceMultiplier([source]);
+  if (!multiplier.isEqualTo(DEFAULT_TOLERANCE_MULTIPLIER)) {
+    option("tolerance_multiplier", multiplier.toFixed());
+  }
+  if (scanInferToleranceFromCost([source])) {
+    option("infer_tolerance_from_cost", "TRUE");
+  }
+  return lines;
 }

@@ -1365,9 +1365,14 @@ is refused with `BAD_USER_INPUT` naming the fix (quote the whole value, with a
 `key:` outside the quotes, or drop a stray `#`/`^` after a colon), never
 silently treated as match-all or match-none.
 Plaintext journal's text holds the ledger's transactions, balance assertions and
-pads only, the same text the dashboard's Export journal downloads: no `open`,
-`close`, `commodity`, `price`, `event`, `note`, `document` or `custom`
-directives. It is not a copy of the ledger, and its `total` is not
+pads only, the same text the dashboard's Export journal downloads: no `close`,
+`commodity`, `price`, `event`, `note`, `document` or `custom` directives, and
+no `open` but one kind. Its header re-states the options that decide how the
+entries balance and book (`booking_method`, `inferred_tolerance_default`,
+`tolerance_multiplier`, `infer_tolerance_from_cost`, where the ledger sets them)
+and keeps the `open` of each account that names a booking method, so a ledger
+that checks clean exports text that checks clean (w31/175); `auto_accounts`
+opens every other account. It is not a copy of the ledger, and its `total` is not
 `listLedgerEntries`'s: a ledger's prices, and with them every market valuation,
 its commodity declarations, events, custom directives, closes and real open dates
 are absent. Read `source-files` (or `readLedgerFiles`), or the archive, for a full

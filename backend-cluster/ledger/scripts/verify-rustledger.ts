@@ -1115,6 +1115,106 @@ async function verifyWindowedPlaintextExport(): Promise<void> {
   );
 }
 
+/**
+ * w31/175: the export re-states the options that decide whether its
+ * transactions balance and book, and the `open` of an account that names a
+ * booking method. Each fixture checks clean as written, and its export
+ * (whole, and a `time` window that summarizes the lots before it) re-checks
+ * clean; without the header's options and opens each one is refused.
+ */
+async function verifyPlaintextExportValidityOptions(): Promise<void> {
+  const sale = (date: string, account: string, cost: string) =>
+    [
+      `${date} * "sell"`,
+      `  ${account}  -1 QAFX {${cost} USD}`,
+      `  Assets:Cash  ${cost} USD`,
+    ].join("\n");
+  const fixtures: Record<string, string> = {
+    "tolerance default": [
+      'option "inferred_tolerance_default" "USD:0.05"',
+      "2026-01-01 open Assets:Cash",
+      '2026-03-05 * "fx"',
+      "  Assets:Fx     3 QAEU @ 1.01 USD",
+      "  Assets:Cash  -3 USD",
+    ].join("\n"),
+    "product default *:0.001": [
+      'option "inferred_tolerance_default" "*:0.001"',
+      '2026-03-02 * "buy"',
+      "  Assets:Stock  12 QAS @ 33.3333 USD",
+      "  Assets:Cash  -400 USD",
+    ].join("\n"),
+    "tolerance multiplier": [
+      'option "tolerance_multiplier" "1.2"',
+      '2026-03-02 * "fx"',
+      "  Assets:Fx  1 QAEU @ 1.011 USD",
+      "  Assets:Cash  -1.00 USD",
+    ].join("\n"),
+    "renamed multiplier": [
+      'option "inferred_tolerance_multiplier" "1.2"',
+      '2026-03-02 * "fx"',
+      "  Assets:Fx  1 QAEU @ 1.011 USD",
+      "  Assets:Cash  -1.00 USD",
+    ].join("\n"),
+    "tolerance from cost": [
+      'option "infer_tolerance_from_cost" "TRUE"',
+      '2026-03-02 * "buy"',
+      "  Assets:Stock  1.5 QAS {33.3333 USD}",
+      "  Assets:Cash  -50 USD",
+    ].join("\n"),
+    "ledger-wide NONE": [
+      'option "booking_method" "NONE"',
+      '2026-01-02 * "buy"',
+      "  Assets:Broker  2 QAFX {100 USD}",
+      "  Assets:Cash  -200 USD",
+      sale("2026-01-04", "Assets:Broker", "120"),
+      sale("2026-03-04", "Assets:Broker", "130"),
+    ].join("\n"),
+    "open-level NONE": [
+      '2026-01-01 open Assets:Broker QAFX "NONE"',
+      '2026-01-02 * "buy"',
+      "  Assets:Broker  2 QAFX {100 USD}",
+      "  Assets:Cash  -200 USD",
+      sale("2026-01-04", "Assets:Broker", "120"),
+      sale("2026-03-04", "Assets:Broker", "130"),
+    ].join("\n"),
+  };
+  const errorsOf = async (text: string) =>
+    (
+      await parseLedgerFilesInProcess({ "main.bean": text }, "main.bean")
+    ).errors
+      .filter((error) => error.severity !== "warning")
+      .map((error) => error.message);
+  for (const [name, body] of Object.entries(fixtures)) {
+    const source = `plugin "beancount.plugins.auto_accounts"\n${body}\n`;
+    // The old spelling draws stock's notice, which the export (written under
+    // the new one) does not repeat.
+    deepStrictEqual(
+      await errorsOf(source),
+      name === "renamed multiplier" ? ["Renamed to 'tolerance_multiplier'."] : [],
+      `${name}: the source checks clean`,
+    );
+    const journal = new LedgerJournalService(
+      singleFileRepoFactory(source) as never,
+      {} as never,
+    );
+    for (const time of [undefined, "2026-03"]) {
+      const { content } = await journal.plaintextJournal({
+        ledgerId: "synthetic/options",
+        userId: undefined,
+        query: time ? { time } : undefined,
+      });
+      const errors = await errorsOf(content);
+      assert(
+        errors.length === 0,
+        `${name}: the export (time ${time ?? "none"}) re-checks clean (got ${JSON.stringify(errors)}):\n${content}`,
+      );
+    }
+  }
+  console.log(
+    "✓ the plaintext export keeps the tolerance and booking options (w31/175)",
+  );
+}
+
 async function verifyUnavailableUnrealizedPlugin(): Promise<void> {
   const plugin = 'plugin "beancount.plugins.unrealized" "Unrealized"';
   const source = [
@@ -2418,6 +2518,7 @@ async function main(): Promise<void> {
   await verifyTrialBalanceAdjustment();
   await verifyTrialBalanceRounding();
   await verifyWindowedPlaintextExport();
+  await verifyPlaintextExportValidityOptions();
   await verifyUnavailableUnrealizedPlugin();
   await verifyEngineOnlyPluginsRefused();
   await verifyDottedPluginPathsRefused();

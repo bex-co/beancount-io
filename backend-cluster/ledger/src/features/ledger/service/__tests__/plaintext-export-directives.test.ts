@@ -79,7 +79,9 @@ describe("plaintextExportDirectives", () => {
   // transactions, balance assertions and pads only
   // (`backend-v2/.../plaintext-journal-scope.ts`, `docs/mcp.md`). This pins the
   // scope they describe: every other directive type is left out, so widening
-  // the export fails here and sends the author to correct that sentence.
+  // the export fails here and sends the author to correct that sentence. The
+  // header's `open` of an account that names a booking method (w31/175) is the
+  // one the sentence allows; `plaintext-journal-header.test.ts` pins it.
   it("keeps transactions, balances and pads and no other directive type", () => {
     const types = [
       "transaction",

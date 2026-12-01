@@ -78,6 +78,7 @@ import {
   type ReplacedSourceRange,
   type ReportAccounts,
   UNDECODABLE_SOURCE,
+  validityOptionLines,
 } from "@/foundation/rustledger";
 import {
   loadCachedFileMapForRepo,
@@ -1241,7 +1242,21 @@ export class LedgerJournalService implements ILedgerJournalService {
     content += `option "name_equity" "${roots.equity}"\n`;
     content += `option "name_income" "${roots.income}"\n`;
     content += `option "name_expenses" "${roots.expenses}"\n`;
+    // The tolerance and booking options too, and the `open` of each account
+    // that names its own booking method, since `auto_accounts` opens the rest
+    // with the default: without them a ledger that checks clean exported text
+    // that does not balance or book (w31/175). They lead every page.
+    for (const line of validityOptionLines(
+      snapshot.files[snapshot.entryPoint],
+    )) {
+      content += `${line}\n`;
+    }
     content += 'plugin "beancount.plugins.auto_accounts"\n\n';
+    const bookingOpens = snapshot.directives.filter(
+      (directive) => directive.type === "open" && directive.booking,
+    );
+    for (const open of bookingOpens) content += directiveToText(open);
+    if (bookingOpens.length > 0) content += "\n";
 
     const exported = plaintextExportDirectives(filtered, {
       windowed: Boolean(query?.time),
