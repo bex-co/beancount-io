@@ -1,4 +1,4 @@
-"""Unbalanced stock reductions get a cost-lot hint, not FX (w3/303)."""
+"""Unbalanced stock reductions get a cost-lot hint, not FX (w3/303, w1/398)."""
 
 from __future__ import annotations
 
@@ -59,7 +59,9 @@ def test_stock_reduction_hint_prefers_cost_lot(tmp_path: Path) -> None:
     )
     assert result.returncode != 0
     text = result.stdout + result.stderr
-    assert "{100 USD}" in text or "cost lot" in text.lower() or "market price" in text.lower()
+    # A price alone would book an uncosted short beside the lot (w1/398).
+    assert "'Assets:Broker -1 HOOL {} @ 100 USD'" in text
+    assert "market price" not in text.lower()
     assert "100 EUR @ 1.08 USD" not in text
 
 

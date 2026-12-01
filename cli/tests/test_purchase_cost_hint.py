@@ -29,7 +29,7 @@ LEDGER = """option "operating_currency" "USD"
 """
 HELD = LEDGER + '\n2026-01-05 * "Buy"\n  Assets:Broker:HOOL  2 HOOL {100 USD}\n  Assets:Broker:Cash\n'
 EXCHANGE = "For a currency exchange, use a price annotation"
-REDUCTION = "For a commodity or stock reduction"
+REDUCTION = "For a sale of shares held at cost"
 RATE_PAID = "price the HOOL leg at the rate paid"
 
 

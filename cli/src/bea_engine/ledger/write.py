@@ -2821,6 +2821,11 @@ def validate_candidate(
     pad_locations: set[tuple[Any, Any]] | None = None
     source_line_counts: dict[Path, int] = {}
 
+    # Each account's postings at a cost, in load order, and its booking
+    # method: what a sale hint needs to name a lot `{}` cannot (w1/398).
+    lot_postings: dict[tuple[str, str], list[tuple[Any, Any]]] = {}
+    bookings: dict[str, Any] = {}
+
     def _held_at_cost(entry: Any) -> set[str]:
         # Commodities an entry other than `entry` holds at cost, so "held
         # elsewhere" is a lookup over an index built once per load.
@@ -2828,10 +2833,46 @@ def validate_candidate(
         if cost_holders is None:
             cost_holders = {}
             for prior in entries:
+                if isinstance(prior, Open):
+                    bookings[prior.account] = prior.booking
                 for posting in getattr(prior, "postings", []) or []:
                     if posting.cost is not None and posting.units is not None:
                         cost_holders.setdefault(posting.units.currency, set()).add(id(prior))
+                        lot_postings.setdefault((posting.account, posting.units.currency), []).append((prior, posting))
         return {currency for currency, holders in cost_holders.items() if holders != {id(entry)}}
+
+    def _sale_lot(entry: Any, posting: Any) -> str:
+        # The lot a sale example reduces. `{}` books against the only lot, the
+        # whole holding, or the lot FIFO-like booking picks. STRICT booking
+        # finds it ambiguous among several lots and NONE never accepts it, so
+        # those name one held lot, the oldest that covers the sale (w1/398).
+        from beancount.core.data import Booking
+        from beancount.core.inventory import Inventory
+        from beancount.core.position import Cost
+        from beancount.utils.misc_utils import escape_string
+
+        _held_at_cost(entry)  # builds lot_postings and bookings
+        booking = bookings.get(posting.account) or options.get("booking_method")
+        if booking not in (Booking.STRICT, Booking.STRICT_WITH_SIZE, Booking.NONE):
+            return "{}"
+        inventory = Inventory()
+        for prior, held in lot_postings.get((posting.account, posting.units.currency), ()):
+            if prior is entry or prior.date > entry.date:
+                break
+            if isinstance(held.cost, Cost):
+                inventory.add_amount(held.units, held.cost)
+        lots = [lot for lot in inventory if lot.cost is not None and lot.units.number > 0]
+        sold = -posting.units.number
+        whole = len(lots) == 1 or sum(lot.units.number for lot in lots) == sold
+        if not lots or (whole and booking is not Booking.NONE):
+            return "{}"
+        lot = next((lot for lot in lots if lot.units.number >= sold), lots[0])
+        details = [f"{format(lot.cost.number, 'f')} {lot.cost.currency}"]
+        if lot.cost.date:
+            details.append(lot.cost.date.isoformat())
+        if lot.cost.label:
+            details.append(f'"{escape_string(lot.cost.label)}"')  # type: ignore[no-untyped-call]
+        return "{" + ", ".join(details) + "}"
 
     roots = ledger_roots(options)
     records: list[_ErrorRecord] = []
@@ -3148,7 +3189,9 @@ def validate_candidate(
                         opened,
                         operating_defaults=operating_defaults if appended else None,
                         purchases=purchases,
-                        held_at_cost=_held_at_cost(error.entry) if purchases else set(),
+                        held_at_cost=_held_at_cost(error.entry),
+                        sale_lot=_sale_lot,
+                        income=options.get("name_income", "Income"),
                     )
                     hints.append(
                         interpolated or _currency_widen_hint(invalid["currency"], opened, filenames, original_lines)
@@ -3266,26 +3309,28 @@ def validate_candidate(
                     held_with_cost = _held_at_cost(error.entry)
                     # Only a leg taking units away reduces a lot: a bare leg
                     # adding them is a purchase, whose cost the hint names
-                    # instead of a sale example (w1/396).
-                    reducing_held_lot = any(
-                        posting.units is not None
-                        and isinstance(posting.units.number, Decimal)
-                        and posting.units.number < 0
-                        and posting.units.currency in held_with_cost
-                        and posting.cost is None
-                        and posting.price is None
-                        for posting in error.entry.postings
-                    )
+                    # instead of a sale example (w1/396). A price alone books
+                    # a sale as a new uncosted short beside the lot, so the
+                    # sale form names the lot and a gains leg (w1/398).
+                    sales = [
+                        posting
+                        for posting in _bare_reductions(error.entry.postings)
+                        if posting.units.currency in held_with_cost
+                    ]
                     purchases = _purchase_legs(error.entry.postings, options)
                     exchange = (
                         "For a currency exchange, use a price annotation with the actual exchange rate: "
                         "for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
                     )
-                    if reducing_held_lot:
+                    if sales:
                         hints.append(
-                            "For a commodity or stock reduction, attach a cost lot or a market price: "
-                            "for example, 'Assets:Broker -1 HOOL {100 USD}' or "
-                            "'Assets:Broker -1 HOOL @ 100 USD' against cash."
+                            _sale_hint(
+                                error.entry,
+                                sales,
+                                [_sale_lot(error.entry, posting) for posting in sales],
+                                income=options.get("name_income", "Income"),
+                                currency=next(iter(options.get("operating_currency") or ()), None),
+                            )
                         )
                     elif purchases:
                         hints.append(_purchase_hint(purchases, residual))
@@ -4272,6 +4317,77 @@ def _purchase_hint(purchases: Sequence[Any], residual: Any) -> str:
     return f"For a purchase, record the cost per unit: {examples}."
 
 
+def _bare_reductions(postings: Iterable[Any]) -> list[Any]:
+    """Legs the user wrote that take units away with neither a cost nor a price (w1/398)."""
+    return [
+        posting
+        for posting in postings
+        if posting.units is not None
+        and isinstance(posting.units.number, Decimal)
+        and posting.units.number < 0
+        and posting.cost is None
+        and posting.price is None
+        and not (posting.meta or {}).get("__automatic__")
+    ]
+
+
+def _sale_hint(
+    entry: Any,
+    sales: Sequence[Any],
+    lots: Sequence[str],
+    *,
+    income: str,
+    currency: str | None = None,
+    gains: str | None = None,
+    cash: str | None = None,
+) -> str:
+    """Name the sale form the guides use: the lot, the sale price, and a gains leg with no amount (w1/398).
+
+    A price alone (`-4 HOOL @ 120 USD`) books a new uncosted short beside the
+    lot, so the sale reduces nothing and its gain is never booked. One sale
+    against one proceeds currency gets the proceeds stated divided by its
+    units, when that divides exactly; anything else gets a placeholder, in
+    `currency` when no leg states the proceeds. `gains` is a gains leg already
+    written without an amount; `cash` is a leg Beancount filled in, which
+    needs the proceeds written so the gains leg can take the rest.
+    """
+    from beancount.core.convert import get_weight
+
+    sold = {posting.units.currency for posting in sales}
+    received: dict[str, Decimal] = {}
+    for posting in entry.postings:
+        if (
+            any(posting is sale for sale in sales)
+            or (posting.meta or {}).get("__automatic__")
+            or posting.units is None
+            or not isinstance(posting.units.number, Decimal)
+            or posting.account.split(":", 1)[0] == income
+        ):
+            continue
+        weight = get_weight(posting)  # type: ignore[no-untyped-call]
+        if weight.currency not in sold:
+            received[weight.currency] = received.get(weight.currency, Decimal(0)) + weight.number
+    paid = [name for name, number in received.items() if number > 0]
+    proceeds = paid[0] if len(paid) == 1 else currency or "CURRENCY"
+    prices = [f"PRICE {proceeds}"] * len(sales)
+    if len(sales) == 1 and len(paid) == 1:
+        units = -sales[0].units.number
+        per_unit = received[proceeds] / units
+        if per_unit * units == received[proceeds]:
+            prices = [f"{format(per_unit, 'f')} {proceeds}"]
+    legs = [
+        shlex.quote(f"{sale.account} {format(sale.units.number, 'f')} {sale.units.currency} {lot} @ {price}")
+        for sale, lot, price in zip(sales, lots, prices, strict=True)
+    ]
+    if cash is not None:
+        legs.append(shlex.quote(f"{cash} PROCEEDS {proceeds}"))
+    legs.append(f"'{gains}' with no amount" if gains else f"an income account such as '{income}:Gains' with no amount")
+    return (
+        "For a sale of shares held at cost, reduce the lot and price it, with a gains leg to balance: "
+        f"{', '.join(legs[:-1])} and {legs[-1]}."
+    )
+
+
 def _interpolated_leg_hint(
     entry: Any,
     account: str,
@@ -4281,6 +4397,8 @@ def _interpolated_leg_hint(
     operating_defaults: dict[int, list[str] | None] | None = None,
     purchases: Sequence[Any] = (),
     held_at_cost: set[str] | frozenset[str] = frozenset(),
+    sale_lot: Callable[[Any, Any], str] | None = None,
+    income: str = "Income",
 ) -> str | None:
     """Advice for a leg Beancount filled in, in a currency its account does not take.
 
@@ -4291,7 +4409,10 @@ def _interpolated_leg_hint(
     default, naming that guess beats pricing advice (w5/804). A leg among
     `purchases` is shares bought for cash and is told to record its cost; the
     price stays as the alternative only while its commodity is not already in
-    `held_at_cost` (w1/396).
+    `held_at_cost` (w1/396). A bare leg taking away units of a commodity in
+    `held_at_cost` is a sale, told to reduce the lot `sale_lot(entry, leg)`
+    names, priced, with a gains leg under `income`; a price alone would leave
+    the lot whole (w1/398).
     """
     from beancount.core.convert import get_weight
     from beancount.utils.misc_utils import escape_string
@@ -4327,6 +4448,7 @@ def _interpolated_leg_hint(
         f"in {target}, "
     )
     remedies = []
+    sales = []
     for posting in entry.postings:
         if (
             (posting.meta or {}).get("__automatic__")
@@ -4363,6 +4485,8 @@ def _interpolated_leg_hint(
                 remedies.append(
                     f"for a currency exchange, price the {posting.units.currency} leg at the rate paid: {example}"
                 )
+        elif posting.units.number < 0 and posting.price is None and posting.units.currency in held_at_cost:
+            sales.append(posting)
         elif posting.price is not None and posting.units.currency == target:
             # Re-pricing a leg already in the target cannot help: its price is
             # what moved the weight out of the target (w1/276).
@@ -4375,6 +4499,22 @@ def _interpolated_leg_hint(
         else:
             example = shlex.quote(f"{leg} @ RATE {target}")
             remedies.append(f"price the {posting.units.currency} leg at the rate paid: {example}")
+    if sales:
+        # The leg Beancount filled is the gains leg when it is income, and
+        # otherwise the cash, which needs the proceeds written.
+        own_income = account.split(":", 1)[0] == income
+        sale = _sale_hint(
+            entry,
+            sales,
+            [sale_lot(entry, posting) if sale_lot else "{}" for posting in sales],
+            income=income,
+            currency=None if target == "CURRENCY" else target,
+            gains=account if own_income else None,
+            cash=None if own_income else account,
+        )
+        if not remedies:
+            return f"{account} was given no amount, so Beancount filled in {currency} from the other legs. {sale}"
+        return prefix + "; ".join(remedies) + ". " + sale
     return prefix + ("; ".join(remedies) + "." if remedies else f"review the other legs' prices and costs in {target}.")
 
 

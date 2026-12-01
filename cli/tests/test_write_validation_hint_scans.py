@@ -191,7 +191,7 @@ def test_failed_assertion_refusal_still_points_at_each_existing_assertion(
 
 
 EXCHANGE = "For a currency exchange, use a price annotation"
-REDUCTION = "For a commodity or stock reduction, attach a cost lot or a market price"
+REDUCTION = "For a sale of shares held at cost, reduce the lot and price it"
 SALE = '2001-02-01 * "sell"\n  Assets:Broker  -1 HOOL\n  Assets:Bank  100 USD\n'
 
 
