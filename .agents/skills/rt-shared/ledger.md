@@ -121,6 +121,7 @@ newest first.
 
 ### Skipped
 
+- 2026-12-01 ledger balance-tolerance siblings of the pad-tolerance multiplier fix (this run) — engine's own balance verdicts agree with stock on the probed multiplier cases (mult 10 passes a 0.005 gap with no pad; mult 0.0 pads it), and the transaction-balance precheck plus the total-rounding recheck already thread `scanToleranceMultiplier`; only `dropPaddingWithinTolerance` hardcoded 0.5.
 - 2026-12-01 cli `treeify.py` delegation guards (`_decide_pattern` column vote, `_cell_aligned` restore, arg-forwarding/output guards) — read in full, every branch pins a past w5/xxx fix with a regression test; no divergence.
 - 2026-11-30 dashboard budget vs mobile `budgetHasEnded` close-day twin sweep — dashboard budget has no close-date/`endsOn`/Update-hiding concept at all, so the strict-`<` fix stays mobile-only with no drift guard; swept, nothing to mirror.
 - 2026-11-30 dashboard `makeAccountMatcher` regex branch vs ledger `makeMatcher` (same `searchParams.account` string) — full-width/`(?P<>)`/`(?i)` patterns matched server-side but selected nothing locally, dropping every filtered row's amount (the w21/113 symptom); ported the ledger's folds + translations, shipped this run with a 136-cell differential battery identical on both sides; plain branch and invalid-regex fallback already agreed; no further divergence.

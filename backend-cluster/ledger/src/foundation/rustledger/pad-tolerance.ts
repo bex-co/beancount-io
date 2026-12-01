@@ -2,21 +2,27 @@ import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { indexBlocks, type BlockIndex } from "./block-index";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { DEFAULT_TOLERANCE_MULTIPLIER } from "./tolerance-options";
 
 type Balance = Extract<DirectiveJson, { type: "balance" }>;
 type Pad = Extract<DirectiveJson, { type: "pad" }>;
 
 /**
- * Beancount's `get_balance_tolerance`: the explicit `~` tolerance, else half
- * of twice the asserted amount's last decimal place (the default
- * `inferred_tolerance_multiplier` of 0.5), else zero for a whole number.
+ * Beancount's `get_balance_tolerance`: the explicit `~` tolerance, else the
+ * asserted amount's last decimal place times twice the ledger's
+ * `tolerance_multiplier` (stock 3.2.3 reads it from the options map; the
+ * deprecated `inferred_tolerance_multiplier` is its alias), else zero for a
+ * whole number.
  */
-function balanceTolerance(balance: Balance): BigNumber {
+function balanceTolerance(
+  balance: Balance,
+  multiplier: BigNumber = DEFAULT_TOLERANCE_MULTIPLIER,
+): BigNumber {
   if (balance.tolerance) return new BigNumber(balance.tolerance);
   // The written scale: "100.00" has two places, which BigNumber drops.
   const places = balance.amount.number.split(".")[1]?.length ?? 0;
   return places > 0
-    ? new BigNumber(0.5).times(2).times(new BigNumber(10).pow(-places))
+    ? multiplier.times(2).times(new BigNumber(10).pow(-places))
     : new BigNumber(0);
 }
 
@@ -108,14 +114,19 @@ export function padLocator(
  * no padding gets rustledger's own "Unused Pad entry" (E2003), as an exactly
  * zero difference already does.
  *
- * `directives` is the sorted stream without padding, as the merge sees it.
- * `balances` maps each kept padding to the balance it fills, an object of
- * `directives`.
+ * `multiplier` is the ledger's effective `tolerance_multiplier`, which
+ * Beancount's inferred tolerance scales with: under a zero multiplier a 0.01
+ * gap on a 2-place assertion pads, and under a wide one a gap inside the
+ * widened tolerance leaves the pad unused. The caller reads it from the entry
+ * point, as the transaction-balance precheck does. `directives` is the sorted
+ * stream without padding, as the merge sees it. `balances` maps each kept
+ * padding to the balance it fills, an object of `directives`.
  */
 export function dropPaddingWithinTolerance(
   directives: DirectiveJson[],
   paddingTransactions: DirectiveJson[],
   files: FileMap,
+  multiplier: BigNumber = DEFAULT_TOLERANCE_MULTIPLIER,
 ): {
   paddingTransactions: DirectiveJson[];
   errors: BeancountError[];
@@ -165,7 +176,7 @@ export function dropPaddingWithinTolerance(
       posting?.units &&
       new BigNumber(posting.units.number)
         .abs()
-        .isLessThanOrEqualTo(balanceTolerance(balance))
+        .isLessThanOrEqualTo(balanceTolerance(balance, multiplier))
     ) {
       if (!dropped.has(padIndex)) dropped.set(padIndex, true);
       continue;

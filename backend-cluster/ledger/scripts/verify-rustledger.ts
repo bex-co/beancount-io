@@ -112,6 +112,7 @@ import { verifyInterpolationRounding } from "./interpolation-rounding";
 import { verifyPercentFlags } from "./percent-flags";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyPadAtCost } from "./pad-at-cost";
+import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
 import { verifyUnbookedChecks } from "./unbooked-checks";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
@@ -9059,6 +9060,7 @@ poptag #qa-pushed
   await verifyPercentFlags();
   await verifyDuplicateBalances();
   await verifyPadAtCost();
+  await verifyPadToleranceMultiplier();
   await verifyUnbookedChecks();
   await verifyCostCurrencyInference();
   await verifyInterpolationRounding();
