@@ -157,6 +157,38 @@ def test_existing_agent_files_are_kept_byte_for_byte(tmp_path: Path) -> None:
     assert (books / "AGENTS.md").read_bytes() == written
 
 
+def test_a_kept_agents_file_without_claude_md_gets_the_bridge_as_a_next_step(tmp_path: Path) -> None:
+    """w1/389: Claude Code reads CLAUDE.md; the bridge is offered, never written unasked."""
+    books = _books(tmp_path)
+    (books / "AGENTS.md").write_bytes(b"# Ledger rules\n\nUse bea.\n")
+    before = _digests(books)
+    run = bea(["--no-input", "init", "--existing", str(books)], tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert (
+        "AGENTS.md already exists; left unchanged, and CLAUDE.md was not written. "
+        "For Claude Code, add a CLAUDE.md containing exactly @AGENTS.md."
+    ) in run.stderr
+    assert "does not import AGENTS.md" not in run.stderr
+    assert (books / "AGENTS.md").read_bytes() == b"# Ledger rules\n\nUse bea.\n"
+    assert not (books / "CLAUDE.md").exists()
+    assert _digests(books) == before
+    again = bea(["--no-input", "--json", "init", "--existing", str(books)], tmp_path)
+    assert again.returncode == 0, again.stderr
+    assert json.loads(again.stdout)["data"]["agent_files"] == {"AGENTS.md": "kept", "CLAUDE.md": "skipped"}
+    assert not (books / "CLAUDE.md").exists()
+
+
+def test_a_kept_agents_file_beside_a_bridge_draws_no_step(tmp_path: Path) -> None:
+    books = _books(tmp_path)
+    (books / "AGENTS.md").write_bytes(b"# Ledger rules\n")
+    (books / "CLAUDE.md").write_bytes(b"@AGENTS.md\n")
+    run = bea(["--no-input", "init", "--existing", str(books)], tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert "AGENTS.md already exists; left unchanged, and CLAUDE.md was not written.\n" in run.stderr
+    assert "For Claude Code" not in run.stderr
+    assert (books / "CLAUDE.md").read_bytes() == b"@AGENTS.md\n"
+
+
 def test_a_ledger_with_errors_gets_its_files_and_a_count(tmp_path: Path) -> None:
     books = _books(tmp_path, root=ROOT + '\n2025-02-01 * "Unknown"\n  Expenses:Nope  1 EUR\n  Assets:Bank:Checking\n')
     before = _digests(books)
@@ -216,6 +248,7 @@ def test_writing_both_files_keeps_the_baseline_text(tmp_path: Path) -> None:
     assert run.returncode == 0, run.stderr
     assert "The ledger loads with 1 error today; AGENTS.md asks agents to add none." in run.stderr
     assert "does not import AGENTS.md" not in run.stderr
+    assert "already exists" not in run.stderr and "For Claude Code" not in run.stderr
     assert "Wrote AGENTS.md and CLAUDE.md beside the ledger." in run.stdout
 
 

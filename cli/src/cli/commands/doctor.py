@@ -907,6 +907,13 @@ def doctor_guidance(
             f"warning: {claude} does not import AGENTS.md, so Claude Code reads different instructions "
             "than other agents. Add a line containing exactly @AGENTS.md."
         )
+    elif agents.is_file() and not claude.is_file():
+        # Claude Code reads CLAUDE.md, not AGENTS.md: without the bridge it
+        # never sees this ledger's conventions (w1/389).
+        findings.append(
+            f"warning: {claude} is missing, so Claude Code does not read AGENTS.md. "
+            "Add a CLAUDE.md containing exactly @AGENTS.md."
+        )
     # Warn only: the check never creates or changes files, and always exits 0.
     output.utf8_stdout()
     if findings:

@@ -434,16 +434,19 @@ def _report_agent_files(result: dict[str, str], folder: Path) -> None:
     """Say which agent files were written and which already existed.
 
     A CLAUDE.md bea did not write gets the `bea doctor guidance` import check,
-    so a user learns when Claude Code will not read AGENTS.md (w1/263).
+    so a user learns when Claude Code will not read AGENTS.md (w1/263). A kept
+    AGENTS.md with no CLAUDE.md gets the bridge as a next step, not written
+    unasked (w1/389).
     """
     made = [name for name, state in result.items() if state == "created"]
     if made:
         output.success(f"Wrote {' and '.join(made)} beside the ledger.")
+    claude = folder / "CLAUDE.md"
     if result["AGENTS.md"] == "kept":
-        output.note("AGENTS.md already exists; left unchanged, and CLAUDE.md was not written.")
+        bridge = "" if claude.is_file() else " For Claude Code, add a CLAUDE.md containing exactly @AGENTS.md."
+        output.note(f"AGENTS.md already exists; left unchanged, and CLAUDE.md was not written.{bridge}")
     elif result["CLAUDE.md"] == "kept":
         output.note("CLAUDE.md already exists; left unchanged.")
-    claude = folder / "CLAUDE.md"
     if result["CLAUDE.md"] != "created" and claude.is_file() and not claude_reads_agents(claude, folder / "AGENTS.md"):
         output.note(
             "CLAUDE.md does not import AGENTS.md, so Claude Code reads different instructions than other agents. "

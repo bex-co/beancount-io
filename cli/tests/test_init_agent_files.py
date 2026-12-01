@@ -77,6 +77,12 @@ def test_a_ledger_name_with_a_space_gets_a_check_command_that_runs(tmp_path: Pat
     assert bea(argv, folder).returncode == 0
 
 
+BRIDGE_STEP = (
+    "AGENTS.md already exists; left unchanged, and CLAUDE.md was not written. "
+    "For Claude Code, add a CLAUDE.md containing exactly @AGENTS.md."
+)
+
+
 def test_an_existing_agents_file_is_untouched_and_no_bridge_is_written_unasked(tmp_path: Path) -> None:
     folder = tmp_path / "keep"
     folder.mkdir()
@@ -86,6 +92,20 @@ def test_an_existing_agents_file_is_untouched_and_no_bridge_is_written_unasked(t
     assert (folder / "AGENTS.md").read_text() == "my own rules\n"
     assert not (folder / "CLAUDE.md").exists()
     assert "AGENTS.md already exists; left unchanged" in done.stderr
+    # w1/389: the bridge is offered as the next step, not written.
+    assert BRIDGE_STEP in done.stderr
+
+
+def test_a_kept_agents_file_beside_a_bridge_draws_no_step(tmp_path: Path) -> None:
+    folder = tmp_path / "keep"
+    folder.mkdir()
+    (folder / "AGENTS.md").write_text("my own rules\n")
+    (folder / "CLAUDE.md").write_text("@AGENTS.md\n")
+    done = bea(["--no-input", "init", str(folder), "--currency", "USD", "--agent-files"], tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert "AGENTS.md already exists; left unchanged, and CLAUDE.md was not written.\n" in done.stderr
+    assert "For Claude Code" not in done.stderr
+    assert "does not import AGENTS.md" not in done.stderr
 
 
 def test_an_existing_claude_file_is_never_replaced(tmp_path: Path) -> None:
@@ -124,6 +144,7 @@ def test_writing_both_files_draws_no_import_hint(tmp_path: Path) -> None:
     _, run = _init(tmp_path, "--agent-files")
     assert run.returncode == 0, run.stderr
     assert "does not import AGENTS.md" not in run.stderr
+    assert "already exists" not in run.stderr and "For Claude Code" not in run.stderr
 
 
 def test_json_reports_what_happened_to_each_file(tmp_path: Path) -> None:

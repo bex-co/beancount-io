@@ -1,7 +1,8 @@
 """`bea doctor guidance` warns about a ledger directory's agent files (w21/1011).
 
-No AGENTS.md, or a CLAUDE.md that does not import it, draws a warning;
-a pointing CLAUDE.md beside an AGENTS.md is clean. The check never
+No AGENTS.md, a CLAUDE.md that does not import it, or no CLAUDE.md beside an
+AGENTS.md (w1/389) draws a warning; a pointing CLAUDE.md beside an AGENTS.md
+is clean. The check never
 creates or changes files and always exits 0.
 """
 
@@ -56,7 +57,33 @@ def test_missing_agents_md_warns(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
     assert "AGENTS.md is missing" in proc.stdout
     assert f"bea init --existing {ledger}" in proc.stdout
+    # `init --existing` writes both files: one warning, one remedy.
+    assert "CLAUDE.md is missing" not in proc.stdout
     assert sorted(p.name for p in ledger.parent.iterdir()) == before
+
+
+BRIDGE_WARNING = (
+    "CLAUDE.md is missing, so Claude Code does not read AGENTS.md. Add a CLAUDE.md containing exactly @AGENTS.md."
+)
+
+
+def test_agents_md_without_claude_md_warns(tmp_path: Path) -> None:
+    """w1/389: Claude Code reads CLAUDE.md, so a lone AGENTS.md is never read there."""
+    ledger = _books(tmp_path, agents="# Ledger rules\n\nUse bea.\n")
+    proc = _bea(tmp_path, "doctor", "guidance", str(ledger))
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout == f"warning: {ledger.parent}{os.sep}{BRIDGE_WARNING}\n"
+    assert "agent guidance OK" not in proc.stdout
+    assert sorted(p.name for p in ledger.parent.iterdir()) == ["AGENTS.md", "main.bean"]
+    assert (ledger.parent / "AGENTS.md").read_text() == "# Ledger rules\n\nUse bea.\n"
+
+
+def test_dangling_claude_md_link_warns_as_missing(tmp_path: Path) -> None:
+    ledger = _books(tmp_path, agents="# conventions\n")
+    (ledger.parent / "CLAUDE.md").symlink_to("gone.md")
+    proc = _bea(tmp_path, "doctor", "guidance", str(ledger))
+    assert proc.returncode == 0, proc.stderr
+    assert BRIDGE_WARNING in proc.stdout
 
 
 def test_pointing_claude_md_is_clean(tmp_path: Path) -> None:

@@ -661,8 +661,14 @@ item at its `file:line` with one next step:
 
 Nothing else changes: no ledger file is written, an existing `AGENTS.md` or
 `CLAUDE.md` is kept byte for byte (as with `--agent-files`), and no Git
-repository is created or staged. A ledger with errors still gets its files;
-the command says how many errors it loads with and exits **0**. In JSON mode
+repository is created or staged. Claude Code reads `CLAUDE.md`, not
+`AGENTS.md`, so when an `AGENTS.md` is kept and no `CLAUDE.md` exists, the
+note says what to add: a `CLAUDE.md` containing exactly `@AGENTS.md`. A
+`CLAUDE.md` that exists but does not import `AGENTS.md` is named the same way.
+`bea doctor guidance ROOT` checks the folder later, warning about either case
+and about a missing `AGENTS.md`; it writes nothing and exits **0**. A ledger
+with errors still gets its files; the command says how many errors it loads
+with and exits **0**. In JSON mode
 `data` holds the root, `files`, `operating_currencies`, `open_accounts`,
 `plugins` (each with its `file` and `line`, `loaded`, `source`:
 `beancount`, `beside-ledger` or `package`, and `replacement`, the bundled

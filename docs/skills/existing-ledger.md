@@ -80,6 +80,10 @@ editor or with an agent once you approve each change.
 
 If you already have an `AGENTS.md` or `CLAUDE.md`, it is kept byte for byte
 and `bea` says so. To start over, move yours aside and run the command again.
+Claude Code reads `CLAUDE.md`, not `AGENTS.md`. If you keep an `AGENTS.md`
+and have no `CLAUDE.md`, `bea` does not write one for you: add a `CLAUDE.md`
+containing exactly `@AGENTS.md`, as `bea` suggests. To check the folder at
+any time, run `bea doctor guidance household.beancount`.
 
 When no root is named, `bea init --existing .` uses `main.bean` or
 `main.beancount` in the folder, or the one ledger file there that no other
