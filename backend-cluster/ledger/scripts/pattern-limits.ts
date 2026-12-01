@@ -51,7 +51,10 @@ export async function verifyPatternLimits(): Promise<void> {
     taskTimeoutMs: 5_000,
   });
   try {
-    await pool.warmup();
+    // Start both workers before the clock does: a worker's own start (the
+    // ts-node transpile and the WASM load, about two seconds on CI) is not
+    // time a pattern held it.
+    await Promise.all([pool.warmup(), pool.warmup()]);
     const plain = await pool.parse(ledgerWith(""), "main.bean");
     const started = Date.now();
     const checkCommodity = settled(
