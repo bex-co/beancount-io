@@ -1295,6 +1295,14 @@ class WatchTest(WatchFixture):
         out, _ = proc.communicate(timeout=30)
         self.assertEqual(proc.returncode, 0, out)
 
+    def test_a_result_holding_a_unicode_line_separator_still_answers_its_call(self) -> None:
+        # json.dumps escapes U+2028; Claude Code writes it raw, and splitlines() breaks on it.
+        answer = record("user", [tool_result("t1")], 1100).replace('"ok"', '"memo\u2028line\u2029end"')
+        self.assertIn("\u2028", answer)
+        self.write_transcript(record("assistant", [tool_use("t1")], 1200, stop="tool_use"), answer)
+        result = self.run_guard("diagnose", str(self.transcript), session=A)
+        self.assertEqual(json.loads(result.stdout)["open_calls"], [])
+
     def test_a_recent_open_call_is_not_a_stall_yet(self) -> None:
         self.write_transcript(record("assistant", [tool_use("t1")], 300, stop="tool_use"))
         proc = self.watch_in_background()

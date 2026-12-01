@@ -658,7 +658,9 @@ def read_transcript(path: object) -> dict:
             if stat.st_size > TRANSCRIPT_TAIL:
                 handle.seek(stat.st_size - TRANSCRIPT_TAIL)
                 handle.readline()  # drop the partial first line
-            lines = handle.read().decode("utf-8", "replace").splitlines()
+            # One record per "\n". Never splitlines(): JSON strings may hold a raw
+            # U+2028 or U+2029, which splitlines() would break a record on.
+            lines = handle.read().decode("utf-8", "replace").split("\n")
     except OSError:
         return facts
     facts["readable"] = True
