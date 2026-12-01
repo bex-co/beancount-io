@@ -329,29 +329,47 @@ too.
 
 ## BQL `parent()` and `leaf()` at a root
 
-Stock's `parent()` of a one-component name is `''` (`parent('Assets')`), and
-NULL only for an empty name; its `leaf('')` is NULL. The pinned engine reverses
-both edges: `parent('Assets')` is NULL and `leaf('')` is `''`. A real account
-has two or more components, so `parent(account)` and `leaf(account)` agree
-with stock. The split shows in a `parent()` chain: on `Assets:Cash`,
-`parent(parent(account))` is `''` in stock and NULL here. So
-`WHERE parent(parent(account)) = ''` matches nothing, the two-component
-accounts group under NULL instead of `''`, and
-`DISTINCT parent(parent(parent(account)))` gives one NULL row where stock gives
-`''` and NULL. No rewrite repairs it in the shell: the engine has no `CASE`,
-and `coalesce(parent(x), '')` would turn `parent('')` into `''` where stock
-keeps NULL.
+Stock's `parent()` is the text before the last `:`. That is `''` for a
+one-component name (`parent('Assets')`) and NULL for an empty one. Stock's
+`leaf('')` is NULL. The pinned engine reverses both edges: `parent('Assets')`
+is NULL and `leaf('')` is `''`. A real account has two or more components, so
+`parent(account)` and `leaf(account)` agree with stock. A chain did not: on
+`Assets:Cash`, `parent(parent(account))` is `''` in stock and was NULL here. So
+`WHERE parent(parent(account)) = ''` matched nothing, the two-component
+accounts grouped under NULL instead of `''`, and
+`DISTINCT parent(parent(parent(account)))` gave one NULL row where stock gives
+`''` and NULL (w31/164).
 
-Roll accounts up with `root(account, n)`, which agrees with stock for every
-`n`: `GROUP BY root(account, 1)` groups by top-level account, and
-`WHERE root(account, 2) = account` keeps the two-component accounts. Meanwhile
-`parent(parent(account)) IS NULL` matches here what `= ''` matches in stock,
-but stock reads it the other way round, so a query that must run on both uses
-`root()`. The oracle queries `parent-root-equals-empty`, `parent-root-is-null`,
-`parent-root-distinct`, `parent-root-group`, `parent-leaf-literals` and
-`leaf-empty-literal` are allowlisted for this, so `yarn verify:rustledger`
-fails once an engine bump reads the edges as stock does, and
-`parent-root-workaround` pins the `root()` spelling (w31/164).
+The engine has no `CASE`, and `coalesce(parent(x), '')` would also turn
+`parent('')` into `''`. But `grepn(pattern, text, n)` reads a group of the
+first match, and reads NULL when nothing matches or the text is NULL. So the
+query path runs each call as stock reads it (`parent-leaf-functions.ts`,
+w31/210):
+
+```sql
+-- parent(x)
+grepn('(?s)^(.*?)(?::[^:]*|[^:]+)$', x, 1)
+-- leaf(x)
+leaf(grep('(?s).+', x))
+```
+
+The lazy group stops before the last `:` (`A:B:C` gives `A:B`, `A:` gives `A`),
+and reads `''` when there is no `:`. An empty text matches neither branch.
+`grep('(?s).+', x)` passes a text with any characters whole, and reads NULL
+for an empty one. Each passes its argument once, so each call in a chain adds
+a fixed length. The rewrite covers every clause, every table and every
+subquery, and runs after the guards, so they read the query as written. If
+the rewritten query fails, the query runs again as written, so `parent(1)`
+reports PARENT and not GREPN. An unaliased call keeps its column name.
+The names come from the query as written, run on an empty ledger. That also
+names a `PIVOT BY` key column.
+
+`root(account, n)` agrees with stock with or without the rewrite. The oracle
+queries from w31/164 and w31/210 (`parent-*`, `leaf-*`) pin the answers
+against stock, and every query that calls `parent()` or `leaf()` fails with
+the rewrite turned off. `yarn verify:rustledger` fails its "raw engine still
+reads parent('Assets') NULL" check once an engine bump reads either edge as
+stock does. The rewrite can go then.
 
 ## BQL `cost_label` without a cost
 

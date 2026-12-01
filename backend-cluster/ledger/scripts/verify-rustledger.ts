@@ -901,6 +901,51 @@ async function verifyCostLabelWithoutCost(): Promise<void> {
 }
 
 /**
+ * The engine reads `parent()` of a one-component name as NULL and `leaf('')`
+ * as `''` (w31/164), where stock reads `''` and NULL, so the query path runs
+ * both through `parent-leaf-functions.ts` (w31/210). The BQL oracle pins the
+ * answers against stock. This raw check turns red once the engine reads
+ * either edge as stock does, and the rewrite can go then. The query path also
+ * keeps the column name of an unaliased call.
+ */
+async function verifyStockParentLeaf(): Promise<void> {
+  const files = {
+    "main.bean": readFileSync(
+      join(__dirname, "bql-oracle", "fixtures", "main.bean"),
+      "utf8",
+    ),
+  };
+  const query =
+    "SELECT parent('Assets'), leaf(''), parent(''), parent('A:B:C'), leaf('A:B') LIMIT 1";
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query(query),
+  );
+  deepStrictEqual(
+    JSON.stringify(raw.rows),
+    JSON.stringify([[null, "", null, "A:B", "B"]]),
+    "the raw engine still reads parent('Assets') NULL and leaf('') '', so the parent()/leaf() rewrite is load-bearing",
+  );
+  const piped = await queryLedgerFilesResult(files, "main.bean", query);
+  deepStrictEqual(
+    JSON.stringify({ columns: piped.columns, rows: piped.rows }),
+    JSON.stringify({
+      columns: [
+        "parent('Assets')",
+        "leaf('')",
+        "parent('')",
+        "parent('A:B:C')",
+        "leaf('A:B')",
+      ],
+      rows: [["", null, null, "A:B", "B"]],
+    }),
+    "the query path reads parent('Assets') '' and leaf('') NULL, as stock, under the names the query wrote",
+  );
+  console.log(
+    "✓ parent() of a one-component name reads '' and leaf('') NULL, as stock (w31/210)",
+  );
+}
+
+/**
  * RAW WASM validity — deliberately BYPASSES the sanitization pre-pass
  * (`neutralizeIncludedOptionsAndPlugins` + fava-plugin stripping) that the
  * production `parseLedgerFiles` pipeline applies. Used below to CONTRAST raw
@@ -9075,6 +9120,8 @@ poptag #qa-pushed
   await verifyCostColumnSign();
   // w31/209: the engine reads cost_label NULL without a cost.
   await verifyCostLabelWithoutCost();
+  // w31/210: the engine reverses parent() and leaf() at a root.
+  await verifyStockParentLeaf();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   await verifyBqlOracle();

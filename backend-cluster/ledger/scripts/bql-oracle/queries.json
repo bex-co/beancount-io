@@ -1017,5 +1017,65 @@
     "ledger": "cost-label.bean",
     "source": "w31/209",
     "query": "SELECT account, count(*) AS n WHERE cost_number IS NULL GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "parent-chain-unaliased",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT parent(parent(account)), count(*) AS n GROUP BY parent(parent(account)) ORDER BY parent(parent(account))"
+  },
+  {
+    "id": "parent-chain-three",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT count(*) AS n WHERE parent(parent(parent(account))) = ''"
+  },
+  {
+    "id": "parent-chain-in-expression",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT length(parent(parent(account))) AS len, count(*) AS n GROUP BY len ORDER BY len"
+  },
+  {
+    "id": "parent-chain-subquery",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT p, count(*) AS n FROM (SELECT parent(parent(account)) AS p) GROUP BY p ORDER BY p"
+  },
+  {
+    "id": "parent-chain-upper-case",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT PARENT(Parent(account)) AS p, count(*) AS n GROUP BY p ORDER BY p"
+  },
+  {
+    "id": "parent-edge-literals",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT parent('A:') AS a, parent(':') AS b, parent('A::B') AS c, parent(':B') AS d, parent('Assets') AS e LIMIT 1"
+  },
+  {
+    "id": "leaf-edge-literals",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT leaf(':') AS a, leaf('A:') AS b, leaf('A:B') AS c, leaf('') AS d LIMIT 1"
+  },
+  {
+    "id": "parent-leaf-unaliased",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT leaf(''), parent('Assets') LIMIT 1"
+  },
+  {
+    "id": "parent-chain-pivot-key",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT parent(parent(account)), year, count(*) GROUP BY 1, 2 ORDER BY 1, 2 PIVOT BY 1, 2"
+  },
+  {
+    "id": "parent-chain-pivot-values",
+    "ledger": "main.bean",
+    "source": "w31/210",
+    "query": "SELECT year, parent(parent(account)), count(*) GROUP BY 1, 2 ORDER BY 1, 2 PIVOT BY 1, 2"
   }
 ]

@@ -2421,6 +2421,37 @@
       ],
       "source": "w31/197"
     },
+    "leaf-edge-literals": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "a"
+        },
+        {
+          "dtype": "str",
+          "name": "b"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        },
+        {
+          "dtype": "str",
+          "name": "d"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT leaf(':') AS a, leaf('A:') AS b, leaf('A:B') AS c, leaf('') AS d LIMIT 1",
+      "rows": [
+        [
+          "",
+          "",
+          "B",
+          null
+        ]
+      ],
+      "source": "w31/210"
+    },
     "leaf-empty-literal": {
       "columns": [
         {
@@ -2974,6 +3005,220 @@
       ],
       "source": "w23/166"
     },
+    "parent-chain-in-expression": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "len"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT length(parent(parent(account))) AS len, count(*) AS n GROUP BY len ORDER BY len",
+      "rows": [
+        [
+          0,
+          15
+        ],
+        [
+          6,
+          7
+        ]
+      ],
+      "source": "w31/210"
+    },
+    "parent-chain-pivot-key": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "parent(parent(account))/year"
+        },
+        {
+          "dtype": "int",
+          "name": "2025"
+        },
+        {
+          "dtype": "int",
+          "name": "2026"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT parent(parent(account)), year, count(*) GROUP BY 1, 2 ORDER BY 1, 2 PIVOT BY 1, 2",
+      "rows": [
+        [
+          "",
+          5,
+          10
+        ],
+        [
+          "Assets",
+          3,
+          4
+        ]
+      ],
+      "source": "w31/210"
+    },
+    "parent-chain-pivot-values": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "year/parent(parent(account))"
+        },
+        {
+          "dtype": "int",
+          "name": ""
+        },
+        {
+          "dtype": "int",
+          "name": "Assets"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT year, parent(parent(account)), count(*) GROUP BY 1, 2 ORDER BY 1, 2 PIVOT BY 1, 2",
+      "rows": [
+        [
+          2025,
+          5,
+          3
+        ],
+        [
+          2026,
+          10,
+          4
+        ]
+      ],
+      "source": "w31/210"
+    },
+    "parent-chain-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "p"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT p, count(*) AS n FROM (SELECT parent(parent(account)) AS p) GROUP BY p ORDER BY p",
+      "rows": [
+        [
+          "",
+          15
+        ],
+        [
+          "Assets",
+          7
+        ]
+      ],
+      "source": "w31/210"
+    },
+    "parent-chain-three": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) AS n WHERE parent(parent(parent(account))) = ''",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "source": "w31/210"
+    },
+    "parent-chain-unaliased": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "parent(parent(account))"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT parent(parent(account)), count(*) AS n GROUP BY parent(parent(account)) ORDER BY parent(parent(account))",
+      "rows": [
+        [
+          "",
+          15
+        ],
+        [
+          "Assets",
+          7
+        ]
+      ],
+      "source": "w31/210"
+    },
+    "parent-chain-upper-case": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "p"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT PARENT(Parent(account)) AS p, count(*) AS n GROUP BY p ORDER BY p",
+      "rows": [
+        [
+          "",
+          15
+        ],
+        [
+          "Assets",
+          7
+        ]
+      ],
+      "source": "w31/210"
+    },
+    "parent-edge-literals": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "a"
+        },
+        {
+          "dtype": "str",
+          "name": "b"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        },
+        {
+          "dtype": "str",
+          "name": "d"
+        },
+        {
+          "dtype": "str",
+          "name": "e"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT parent('A:') AS a, parent(':') AS b, parent('A::B') AS c, parent(':B') AS d, parent('Assets') AS e LIMIT 1",
+      "rows": [
+        [
+          "A",
+          "",
+          "A:",
+          "",
+          ""
+        ]
+      ],
+      "source": "w31/210"
+    },
     "parent-leaf-literals": {
       "columns": [
         {
@@ -3104,6 +3349,27 @@
         ]
       ],
       "source": "w31/164"
+    },
+    "parent-leaf-unaliased": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "leaf('')"
+        },
+        {
+          "dtype": "str",
+          "name": "parent('Assets')"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT leaf(''), parent('Assets') LIMIT 1",
+      "rows": [
+        [
+          null,
+          ""
+        ]
+      ],
+      "source": "w31/210"
     },
     "parent-root-distinct": {
       "columns": [
@@ -5038,5 +5304,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "d1b77435a20209f4549c167c2d7474536adc67cdc740476f7e0e5983cfeaa7fe"
+  "sourceHash": "0dbd0448882ff191a12a16256bd0e3c4f48161c546dee01bbc3187633e66cc6a"
 }

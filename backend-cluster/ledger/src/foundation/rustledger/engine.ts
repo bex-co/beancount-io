@@ -15,7 +15,7 @@ import { padAtCostErrors } from "./pad-at-cost";
 import { errorsHiddenByUnusedPads } from "./pad-recheck";
 import { countsRefused, withBalanceVerdictsOf } from "./unbooked-checks";
 import { withBalanceErrorDates } from "./balance-error-dates";
-import { loadRustledger } from "./loader";
+import { loadRustledger, type RustledgerModule } from "./loader";
 import { queryResultToRecords, type QueryRecordsResult } from "./mappers";
 import { buildSnapshotCacheKey, CoalescingLruCache } from "./snapshot-cache";
 import { LedgerHandleCache } from "./ledger-handle-cache";
@@ -164,6 +164,7 @@ import { dateArithmeticError } from "./date-arithmetic-guard";
 import { dateLiteralError } from "./date-literal-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
 import { withStockCostLabel } from "./cost-label-column";
+import { withStockParentLeaf } from "./parent-leaf-functions";
 import {
   aggregateOperatingCurrencies,
   OPTION_LINE_RE,
@@ -1597,17 +1598,16 @@ export async function queryLedgerFilesResultInProcess(
   });
   // A `%` flag is read as its stand-in in the engine's flag columns (w31/192).
   const percentFlag = percentFlagStandIn(queryFiles);
+  const mod = await loadRustledger();
   // QueryResult is plain JSON copied out of the WASM, so it stays valid after
   // the ledger is released/evicted.
   const answer = await queryLedgerCache.withLedger(
     key,
-    async () => {
-      const mod = await loadRustledger();
-      return mod.Ledger.fromFiles(
+    async () =>
+      mod.Ledger.fromFiles(
         parseableFiles(queryFiles, queryEntryPoint),
         queryEntryPoint,
-      );
-    },
+      ),
     (ledger) => {
       if (stream !== undefined) {
         const parseErrors = ledger
@@ -1645,7 +1645,7 @@ export async function queryLedgerFilesResultInProcess(
           mixedComparisonError(query);
         if (refused !== undefined) return refused;
         // After the guards, which read the user's spelling (w31/209).
-        const run = (text: string) => ledger.query(withStockCostLabel(text));
+        const run = (text: string) => queryAsStock(mod, ledger, text);
         const result = run(query);
         // Preserve engine diagnostics for invalid grouping keys before checking
         // whether a successful query would return arbitrary first-row values.
@@ -1668,6 +1668,36 @@ export async function queryLedgerFilesResultInProcess(
     },
   );
   return withPercentFlagCells(answer, percentFlag);
+}
+
+/**
+ * `ledger.query(query)` with the columns and functions the engine reads
+ * differently read as stock reads them: `cost_label` (w31/209), `parent()`
+ * and `leaf()` (w31/210). If the rewritten query fails, the query runs again
+ * as written, so the error reads the user's spelling. If it succeeds, it keeps
+ * the column names the engine gives the query as written. The engine names an
+ * unaliased column after its expression, and the user wrote
+ * `parent(account)`. Those names come from the same query on an empty ledger,
+ * which evaluates no row. Only a PIVOT BY takes columns from the rows: the
+ * empty ledger names its key column, and the value columns keep their names.
+ */
+function queryAsStock(
+  mod: RustledgerModule,
+  ledger: Ledger,
+  query: string,
+): QueryResult {
+  const rewritten = withStockParentLeaf(withStockCostLabel(query));
+  if (rewritten === query) return ledger.query(query);
+  const result = ledger.query(rewritten);
+  if (result.errors.some((error) => error.severity === "error")) {
+    return ledger.query(query);
+  }
+  const { columns } = mod.query("", query) as QueryResult;
+  if (columns.length > result.columns.length) return result;
+  return {
+    ...result,
+    columns: [...columns, ...result.columns.slice(columns.length)],
+  };
 }
 
 /**

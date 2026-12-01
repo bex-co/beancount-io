@@ -9,16 +9,25 @@
  */
 export type ArgSpan = { start: number; end: number };
 
+/** One call: where its name starts, and its argument spans. */
+export type CallSpan = { start: number; args: ArgSpan[] };
+
 export function callArgSpans(query: string, name: string): ArgSpan[][] {
+  return callSpans(query, name).map((call) => call.args);
+}
+
+/** Every call to `name`, with the offset of its name (w31/210's rewrite). */
+export function callSpans(query: string, name: string): CallSpan[] {
   const blanked = query.replace(
     /'[^']*'|"[^"]*"/g,
     (m) => m[0] + " ".repeat(m.length - 2) + m[0],
   );
   const call = new RegExp(`(?<![\\w.$])${name}\\s*\\(`, "gi");
-  const calls: ArgSpan[][] = [];
+  const calls: CallSpan[] = [];
   for (const match of blanked.matchAll(call)) {
-    const spans = splitArgs(blanked, (match.index as number) + match[0].length);
-    if (spans !== undefined) calls.push(spans);
+    const start = match.index as number;
+    const args = splitArgs(blanked, start + match[0].length);
+    if (args !== undefined) calls.push({ start, args });
   }
   return calls;
 }

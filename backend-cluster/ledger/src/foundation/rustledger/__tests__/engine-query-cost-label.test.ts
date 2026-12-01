@@ -30,6 +30,8 @@ jest.mock("@/foundation/rustledger/loader", () => ({
         free: () => undefined,
       }),
     },
+    // The column names of the query as written, on an empty ledger.
+    query: () => ({ columns: ["n"], rows: [], errors: [] }),
   }),
 }));
 
