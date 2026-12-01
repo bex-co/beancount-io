@@ -150,34 +150,81 @@ export function withoutOptionsWithTrailers(source: string): string {
   );
 }
 
-/** A total cost with only a number and a currency: `{{500 USD}}`. */
-const BARE_TOTAL_COST = String.raw`\{\{[ \t]*(\d[\d,]*(?:\.\d*)?)[ \t]+(\/?[A-Z][A-Z0-9'._-]*)[ \t]*\}\}`;
-const BARE_TOTAL_COST_RE = new RegExp(BARE_TOTAL_COST, "u");
-const BARE_TOTAL_COST_OR_TOKEN_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${BARE_TOTAL_COST}`,
+/**
+ * A total cost on one line, its labels matched whole and with no `#` or `;`
+ * outside them: `{{500 USD, "lotA"}}`, its inside captured.
+ */
+const TOTAL_COST = String.raw`\{\{((?:[^{}#;"\n]|"(?:[^"\\\n]|\\.)*")*)\}\}`;
+const TOTAL_COST_OR_TOKEN_RE = new RegExp(
+  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${TOTAL_COST}`,
   "gu",
 );
+/** A label or a date read whole, a number with its thousands commas, or a comma. */
+const COST_COMMA_RE = /"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\d[\d,]*\d|(,)/gu;
+/** A cost's label, date or merge `*`, alone between its commas. */
+const COST_OTHER_PART_RE =
+  /^\s*(?:"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\*)\s*$/u;
+/**
+ * A cost's amount: a number, or an expression of numbers, then a currency,
+ * the space between them optional (`500 USD`, `500USD`, `(250*2) USD`,
+ * `+500 USD`), and not a date.
+ */
+const COST_AMOUNT_PART_RE =
+  /^\s*(?!\d{4,}[-/]\d+[-/]\d)[-+(]*\d[\d,.+\-*/() \t]*?\/?[A-Z][A-Z0-9'._-]*\s*$/u;
 
 /**
- * `source` with each total cost that has no date, label or per-unit number
- * (`{{500 USD}}`) written as the compound `{0 # 500 USD}`. Beancount reads
- * the two as one `CostSpec(number_per=0, number_total=500)`. rustledger 0.24
- * books a reduction written the first way against the sale's date, so
+ * The compound `{… 0 # T C …}` Beancount reads the total cost `{{…}}` with
+ * inside `inner` as, or `undefined` when `inner` is not a list of one amount
+ * and any labels, dates or `*` between single commas, so a cost that is a
+ * syntax error, has no number or names no currency stays as written.
+ */
+function compoundTotalCost(inner: string): string | undefined {
+  const commas = [...inner.matchAll(COST_COMMA_RE)]
+    .filter((match) => match[1] !== undefined)
+    .map((match) => match.index);
+  const starts = [0, ...commas.map((at) => at + 1)];
+  const parts = starts.map((start, at) =>
+    inner.slice(start, commas[at] ?? inner.length),
+  );
+  const amounts = parts.flatMap((part, at) =>
+    COST_AMOUNT_PART_RE.test(part) ? [at] : [],
+  );
+  if (
+    amounts.length !== 1 ||
+    parts.some(
+      (part, at) => at !== amounts[0] && !COST_OTHER_PART_RE.test(part),
+    )
+  ) {
+    return undefined;
+  }
+  const amount = parts[amounts[0]];
+  const at = starts[amounts[0]] + amount.length - amount.trimStart().length;
+  return `{${inner.slice(0, at)}0 # ${inner.slice(at)}}`;
+}
+
+/**
+ * `source` with each total cost (`{{500 USD}}`, `{{500 USD, "lotA"}}`,
+ * `{{500USD}}`, `{{(250*2) USD}}`) written as the compound `{0 # 500 USD}`
+ * with its labels, dates and `*` kept in place. Beancount reads the two as one
+ * `CostSpec(number_per=0, number_total=500)`. rustledger 0.24 books a
+ * reduction written the first way against the sale's date, so
  * `-5 VTI {{500 USD}}` found no lot, was refused `No matching lot` and left
  * out of every balance, and a positive one that covers a short panicked the
- * engine; the compound books the lot whose per-unit cost is the total over
- * the units, and refuses a total that matches none, as stock does (w31/187).
- * A buy books the same either way. Strings and `;` comments are matched whole
- * and left as they are; no line moves. Upstream fixed the booking after 0.24
+ * engine, failing the whole load; the compound books the lot whose per-unit
+ * cost is the total over the units, and refuses a total that matches none, as
+ * stock does (w31/187, w31/188). A buy books the same either way. A total that
+ * is already a compound, has no currency or is a syntax error (`{{500 USD,}}`)
+ * stays as written. Strings and `;` comments are matched whole and left as
+ * they are; no line moves. Upstream fixed the booking after 0.24
  * (rustledger#2306, #2325); the live check in `scripts/bare-total-cost-sale.ts`
  * (`verify:rustledger`) shows when the engine no longer needs this.
  */
 export function withCompoundTotalCosts(source: string): string {
-  if (!BARE_TOTAL_COST_RE.test(source)) return source;
+  if (!source.includes("{{")) return source;
   return source.replace(
-    BARE_TOTAL_COST_OR_TOKEN_RE,
-    (token, number: string | undefined, currency: string | undefined) =>
-      number === undefined ? token : `{0 # ${number} ${currency}}`,
+    TOTAL_COST_OR_TOKEN_RE,
+    (token, inner: string | undefined) =>
+      (inner === undefined ? undefined : compoundTotalCost(inner)) ?? token,
   );
 }
 
@@ -219,7 +266,7 @@ export function withTotalCostsRead(
  * The files the engine parses: undecodable sources read as empty files, lines
  * Beancount skips read as comments, an option with text after its value read
  * as a blank line, a number without its leading zero given one,
- * `infer_tolerance_from_cost` spelled as Beancount reads it, a bare total cost
+ * `infer_tolerance_from_cost` spelled as Beancount reads it, a total cost
  * written as the compound Beancount reads it as, and a hidden file no include
  * reaches is left out, since the engine's glob matches `y/.draft.bean` for
  * `include "y/*.bean"` where Beancount's skips it (w21/657).

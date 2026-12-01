@@ -11,7 +11,10 @@
  * The answers below are stock `bean-check` and `bean-query`'s on the same
  * text: the bare total books, a total no lot matches (`{{505 USD}}`) is still
  * refused, and a buy and a short written with a total book as before. The
- * refused sale keeps its total cost in the journal (101 USD a unit).
+ * refused sale keeps its total cost in the journal (101 USD a unit). The
+ * other spellings of a total (a label, no space, an expression) book the same
+ * way, and a cover written with a labelled total no longer panics the engine
+ * and fails the load (w31/188).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -60,6 +63,47 @@ const LEDGER = [
 
 /** The same ledger with a sale whose total matches no lot. */
 const WRONG = LEDGER.replace("{{500 USD}}", "{{505 USD}}");
+
+/** A sale and a cover with a total written with a label, no space or an expression. */
+const SPELLINGS = [
+  "2026-08-20 open Assets:Broker",
+  "2026-08-20 open Assets:Short",
+  "2026-08-20 open Assets:Cash USD",
+  "2026-08-20 open Income:Gains USD",
+  "2026-08-20 open Equity:Opening-Balances",
+  "",
+  '2026-08-20 * "fund"',
+  "  Assets:Cash  2000 USD",
+  "  Equity:Opening-Balances",
+  "",
+  '2026-08-21 * "buy"',
+  '  Assets:Broker  10 QAVTI {100 USD, "lotA"}',
+  "  Assets:Broker  10 QAVTB {100 USD}",
+  "  Assets:Cash  -2000 USD",
+  "",
+  '2026-08-21 * "short"',
+  '  Assets:Short  -4 QASH {{100 USD, "s1"}}',
+  "  Assets:Cash  100 USD",
+  "",
+  '2026-08-22 * "sell"',
+  '  Assets:Broker  -5 QAVTI {{500 USD, "lotA"}}',
+  "  Assets:Broker  -2 QAVTB {{200USD}}",
+  "  Assets:Broker  -3 QAVTB {{(150*2) USD}}",
+  "  Assets:Cash  1100 USD",
+  "  Income:Gains",
+  "",
+  '2026-08-22 * "cover"',
+  '  Assets:Short  2 QASH {{50 USD, "s1"}}',
+  "  Assets:Cash  -60 USD",
+  "  Income:Gains",
+  "",
+].join("\n");
+
+/** The same ledger with a labelled total that matches no lot. */
+const WRONG_SPELLING = SPELLINGS.replace(
+  '{{500 USD, "lotA"}}',
+  '{{505 USD, "lotA"}}',
+);
 
 type Tree = {
   account: string;
@@ -219,7 +263,81 @@ export async function verifyBareTotalCostSale(): Promise<void> {
     },
     "a bare total cost that matches no lot is still refused and counted nowhere, as stock refuses it (w31/187)",
   );
+
+  const spelledLots = (qavti: string, qavtb: string) => [
+    [
+      "Assets:Broker",
+      "QAVTB",
+      "100",
+      units(qavtb, "QAVTB"),
+      units(`${Number(qavtb) * 100}`, "USD"),
+    ],
+    [
+      "Assets:Broker",
+      "QAVTI",
+      "100",
+      units(qavti, "QAVTI"),
+      units(`${Number(qavti) * 100}`, "USD"),
+    ],
+    ["Assets:Short", "QASH", "25", units("-2", "QASH"), units("-50", "USD")],
+  ];
+  deepStrictEqual(
+    await surfaces("spellings", SPELLINGS),
+    {
+      errors: [],
+      sales: {
+        sell: {
+          notBooked: false,
+          cost: [
+            "100 USD 2026-08-21",
+            "100 USD 2026-08-21",
+            "100 USD 2026-08-21",
+          ],
+        },
+        cover: { notBooked: false, cost: ["25 USD 2026-08-21"] },
+      },
+      trial: {
+        "Assets:Broker": { QAVTB: "5", QAVTI: "5" },
+        "Assets:Cash": { USD: "1140" },
+        "Assets:Short": { QASH: "-2" },
+        "Income:Gains": { USD: "-90" },
+      },
+      lots: spelledLots("5", "5"),
+      balances: [
+        ["Assets:Cash", units("1140", "USD")],
+        ["Income:Gains", units("-90", "USD")],
+      ],
+    },
+    "a sale and a cover written with a labelled, unspaced or computed total book against the matching lot, as stock does (w31/188)",
+  );
+  deepStrictEqual(
+    await surfaces("spellings-refused", WRONG_SPELLING),
+    {
+      errors: [
+        [20, 'No matching lot for QAVTI in Assets:Broker (2026-08-22, "sell")'],
+      ],
+      sales: {
+        sell: {
+          notBooked: true,
+          cost: ["101 USD ", "100 USD ", "100 USD "],
+        },
+        cover: { notBooked: false, cost: ["25 USD 2026-08-21"] },
+      },
+      trial: {
+        "Assets:Broker": { QAVTB: "10", QAVTI: "10" },
+        "Assets:Cash": { USD: "40" },
+        "Assets:Short": { QASH: "-2" },
+        "Income:Gains": { USD: "10" },
+      },
+      lots: spelledLots("10", "10"),
+      balances: [
+        ["Assets:Cash", units("40", "USD")],
+        ["Income:Gains", units("10", "USD")],
+      ],
+    },
+    "a labelled total that matches no lot is still refused and counted nowhere, as stock refuses it (w31/188)",
+  );
   console.log(
-    "✓ a sale written with a bare total cost books against its lot, and one matching no lot is refused, as stock (w31/187)",
+    "✓ a sale written with a total cost, in any spelling, books against its lot, and one matching no lot is refused, as stock (w31/187, w31/188)",
   );
 }

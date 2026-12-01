@@ -236,10 +236,11 @@ describe("withoutOptionsWithTrailers", () => {
 });
 
 /**
- * w31/187. rustledger 0.24 booked a reduction written with a bare total cost
- * against the sale's date, so `-5 VTI {{500 USD}}` found no lot; the engine
- * reads the compound `{0 # 500 USD}` Beancount reads it as. The live booking
- * is checked in `scripts/bare-total-cost-sale.ts`.
+ * w31/187, w31/188. rustledger 0.24 booked a reduction written with a total
+ * cost against the sale's date, so `-5 VTI {{500 USD}}` found no lot, and a
+ * cover of a short written that way panicked the engine; the engine reads the
+ * compound `{0 # 500 USD}` Beancount reads it as, in every spelling of a
+ * total. The live booking is checked in `scripts/bare-total-cost-sale.ts`.
  */
 describe("withCompoundTotalCosts", () => {
   it("writes a total cost with only a number and a currency as the compound", () => {
@@ -254,24 +255,72 @@ describe("withCompoundTotalCosts", () => {
     expect(withCompoundTotalCosts(source).split("\n")).toEqual([
       '2026-08-22 * "sell"',
       "  Assets:Broker  -5 VTI {0 # 500 USD}",
-      "  Assets:Broker  -5 VTI {0 # 1,000.50 USD} @ 120 USD ; sold",
+      "  Assets:Broker  -5 VTI { 0 # 1,000.50 USD } @ 120 USD ; sold",
       "  Assets:Broker  2 VTI {0 # 50 /QA.B_1}",
       "  Assets:Cash",
       "",
     ]);
   });
 
-  it("leaves a total with a date, label, per-unit part, sign or no currency alone", () => {
+  it("writes a total with a label, date or merge, no space, an expression or a sign as the compound, before its amount", () => {
     const source = [
       '2026-08-22 * "sell"',
-      "  Assets:Broker  -5 VTI {{500 USD, 2026-08-21}}",
-      '  Assets:Broker  -5 VTI {{500 USD, "lot"}}',
-      "  Assets:Broker  -5 VTI {{500 USD *}}",
-      "  Assets:Broker  -5 VTI {100 # 500 USD}",
-      "  Assets:Broker  -5 VTI {100 USD}",
+      '  Assets:Broker  -5 VTI {{500 USD, "lotA"}}',
+      '  Assets:Broker  -5 VTI {{ 500 USD , "lot#A}}" }}',
+      '  Assets:Broker  -5 VTI {{5,000 USD,"lotA"}}',
+      '  Assets:Broker  -5 VTI {{"lotA", 500 USD}}',
+      '  Assets:Broker  -5 VTI {{500 USD, "lotA", 2026-08-21}}',
+      "  Assets:Broker  -5 VTI {{2026-08-21,500 USD}}",
+      "  Assets:Broker  -5 VTI {{500 USD, *}}",
+      "  Assets:Broker  -5 VTI {{500USD}}",
+      "  Assets:Broker  -5 VTI {{(250*2) USD}}",
+      "  Assets:Broker  -5 VTI {{250*2 USD}}",
+      "  Assets:Broker  -5 VTI {{1000 / 2 USD}}",
+      "  Assets:Broker  -5 VTI {{-(-500) USD}}",
+      "  Assets:Broker  -5 VTI {{+500 USD}}",
       "  Assets:Broker  -5 VTI {{-500 USD}}",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(withCompoundTotalCosts(source).split("\n")).toEqual([
+      '2026-08-22 * "sell"',
+      '  Assets:Broker  -5 VTI {0 # 500 USD, "lotA"}',
+      '  Assets:Broker  -5 VTI { 0 # 500 USD , "lot#A}}" }',
+      '  Assets:Broker  -5 VTI {0 # 5,000 USD,"lotA"}',
+      '  Assets:Broker  -5 VTI {"lotA", 0 # 500 USD}',
+      '  Assets:Broker  -5 VTI {0 # 500 USD, "lotA", 2026-08-21}',
+      "  Assets:Broker  -5 VTI {2026-08-21,0 # 500 USD}",
+      "  Assets:Broker  -5 VTI {0 # 500 USD, *}",
+      "  Assets:Broker  -5 VTI {0 # 500USD}",
+      "  Assets:Broker  -5 VTI {0 # (250*2) USD}",
+      "  Assets:Broker  -5 VTI {0 # 250*2 USD}",
+      "  Assets:Broker  -5 VTI {0 # 1000 / 2 USD}",
+      "  Assets:Broker  -5 VTI {0 # -(-500) USD}",
+      "  Assets:Broker  -5 VTI {0 # +500 USD}",
+      "  Assets:Broker  -5 VTI {0 # -500 USD}",
+      "  Assets:Cash",
+      "",
+    ]);
+  });
+
+  it("leaves a per-unit or compound cost, a total with no number or currency, and a malformed total alone", () => {
+    const source = [
+      '2026-08-22 * "sell"',
+      "  Assets:Broker  -5 VTI {100 # 500 USD}",
+      "  Assets:Broker  -5 VTI {{0 # 500 USD}}",
+      "  Assets:Broker  -5 VTI {100 USD}",
+      '  Assets:Broker  -5 VTI {500 USD, "lotA"}',
       "  Assets:Broker  -5 VTI {{500}}",
-      "  Assets:Broker  -5 VTI {{(400 + 100) USD}}",
+      "  Assets:Broker  -5 VTI {{USD}}",
+      '  Assets:Broker  -5 VTI {{"lotA"}}',
+      "  Assets:Broker  -5 VTI {{2026-08-21}}",
+      "  Assets:Broker  -5 VTI {{}}",
+      "  Assets:Broker  -5 VTI {{500 USD,}}",
+      "  Assets:Broker  -5 VTI {{,500 USD}}",
+      '  Assets:Broker  -5 VTI {{500 USD,,"lotA"}}',
+      "  Assets:Broker  -5 VTI {{500 USD *}}",
+      "  Assets:Broker  -5 VTI {{500 USD, 600 USD}}",
+      "  Assets:Broker  -5 VTI {{1000/4/2 USD}}",
       "  Assets:Cash",
       "",
     ].join("\n");
@@ -283,8 +332,14 @@ describe("withCompoundTotalCosts", () => {
       '2026-08-22 * "sold -5 VTI {{500 USD}}"',
       '  memo: "a',
       '  -5 VTI {{500 USD}} b"',
+      '  memo2: "x {{',
+      '  500 USD, \\"lotA\\"}} y"',
       "  Assets:Cash  1 USD ; was {{500 USD}}",
+      '  Assets:Cash  1 USD ; was {{500 USD, "lotA"}}',
       "; Assets:Broker  -5 VTI {{500 USD}}",
+      "  Assets:Broker  -5 VTI {{500 USD ; x}}",
+      '  Assets:Broker  -5 VTI {{500 USD, "lotA',
+      '  "}}',
       "  Equity:Open",
       "",
     ].join("\n");
@@ -295,18 +350,17 @@ describe("withCompoundTotalCosts", () => {
     const files = {
       "main.bean": 'include "b.bean"\n',
       "b.bean":
-        "2026-08-22 *\n  Assets:Broker  -5 VTI {{.5 USD}}\n  Assets:Cash\n",
+        '2026-08-22 *\n  Assets:Broker  -5 VTI {{.5 USD, "lotA"}}\n  Assets:Cash\n',
     };
     expect(parseableFiles(files, "main.bean")).toEqual({
       "main.bean": 'include "b.bean"\n',
       "b.bean":
-        "2026-08-22 *\n  Assets:Broker  -5 VTI {0 # 0.5 USD}\n  Assets:Cash\n",
+        '2026-08-22 *\n  Assets:Broker  -5 VTI {0 # 0.5 USD, "lotA"}\n  Assets:Cash\n',
     });
-    const dated = {
-      "main.bean":
-        "2026-08-22 *\n  Assets:Broker  -5 VTI {{500 USD, 2026-08-21}}\n",
+    const malformed = {
+      "main.bean": "2026-08-22 *\n  Assets:Broker  -5 VTI {{500 USD,}}\n",
     };
-    expect(parseableFiles(dated, "main.bean")).toBe(dated);
+    expect(parseableFiles(malformed, "main.bean")).toBe(malformed);
   });
 });
 
