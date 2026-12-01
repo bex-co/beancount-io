@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import type { DirectiveJson } from "@rustledger/wasm";
 import { dropPaddingWithinTolerance } from "../pad-tolerance";
 
@@ -113,5 +114,37 @@ describe("dropPaddingWithinTolerance", () => {
       dropPaddingWithinTolerance([pad, balance("100")], [whole], files)
         .paddingTransactions,
     ).toEqual([whole]);
+  });
+
+  // Stock's get_balance_tolerance reads options_map["tolerance_multiplier"],
+  // so the inferred half-unit scales with the ledger's option: at 0.0 a 0.01
+  // gap on a 2-place assertion pads, while the hardcoded 0.5 dropped it as
+  // within 0.01 and reported the pad unused.
+  it("pads what stock pads under a zero tolerance_multiplier", () => {
+    const kept = padding("0.01");
+    const result = dropPaddingWithinTolerance(
+      [pad, balance("100.01")],
+      [kept],
+      files,
+      new BigNumber("0.0"),
+    );
+    expect(result.paddingTransactions).toEqual([kept]);
+    expect(result.errors).toEqual([]);
+  });
+
+  // At a multiplier of 10 the same gap is within stock's tolerance (0.02 for
+  // 3 places): stock inserts no padding and reports the pad unused, while the
+  // hardcoded 0.5 kept the engine's padding with no error.
+  it("leaves unused the padding stock would not insert under a wide multiplier", () => {
+    const result = dropPaddingWithinTolerance(
+      [pad, balance("100.005")],
+      [padding("0.005")],
+      files,
+      new BigNumber("10"),
+    );
+    expect(result.paddingTransactions).toEqual([]);
+    expect(result.errors.map((error) => error.message)).toEqual([
+      "Unused Pad entry",
+    ]);
   });
 });

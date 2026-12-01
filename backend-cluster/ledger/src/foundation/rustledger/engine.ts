@@ -54,6 +54,7 @@ import {
   costCurrencyRefusals,
   mayLeaveCostCurrencyUnsettled,
 } from "./cost-currency";
+import { scanToleranceMultiplier } from "./tolerance-options";
 import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts } from "./auto-accounts";
@@ -1133,10 +1134,15 @@ async function parseLedgerFilesUncached(
       uncounted = refused;
     }
   }
+  // The inferred balance tolerance scales with the ledger's
+  // `tolerance_multiplier`, as stock's `get_balance_tolerance` does; the
+  // option lives in the entry point alone (w31/103), like the transaction
+  // precheck and the rounding recheck read it.
   const padding = dropPaddingWithinTolerance(
     directives,
     paddingTransactions,
     engineFiles,
+    scanToleranceMultiplier([files[entryPoint] ?? ""]),
   );
   errors = [
     ...errors,
