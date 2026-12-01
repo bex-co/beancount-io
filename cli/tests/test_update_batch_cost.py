@@ -109,14 +109,19 @@ class TestLoads:
         assert any("Balance failed for 'Expenses:Dining'" in line for line in data["rows"][40]["details"])
         assert validations.call_count <= 2 * math.ceil(math.log2(ROWS)) + 3
 
-    def test_rows_that_fail_only_together_are_still_named_together(
+    def test_rows_that_fail_only_together_refuse_the_later_row_alone(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Rows 3 and 9 pass alone and break the ledger together; row 20 fails alone.
+        # Rows 3 and 9 pass alone and break the ledger together; row 20 fails
+        # alone. Every other row writes, where all 63 rows that passed alone
+        # were rejected as failing together and named in every reason (w1/388).
         ledger = _ledger(tmp_path, ROWS)
         real = updating._validate_text
+        loads = 0
 
         def together(target: Path, snapshot: Any, new_text: str, **kwargs: Any) -> list[str]:
+            nonlocal loads
+            loads += 1
             if '* "Shop 3"' in new_text and '* "Shop 9"' in new_text:
                 raise protocol.LedgerError("The pair never loads together; nothing was written.")
             return real(target, snapshot, new_text, **kwargs)
@@ -126,13 +131,46 @@ class TestLoads:
         rows[20] = {"id": "id-20", "account": "Expenses:Typo"}
         data = updating.answer(ledger, "transactions", {"rows": rows})
         statuses = [row["status"] for row in data["rows"]]
-        assert statuses.count("ok") == 0
+        assert [index for index, status in enumerate(statuses) if status != "ok"] == [9, 20]
         assert data["rows"][20]["reason"] == "Row 21: The change would leave the ledger invalid."
-        named = ", ".join(f"row {i + 1}" for i in range(ROWS) if i != 20)
         assert (
-            data["rows"][0]["reason"]
-            == f"Row 1: valid alone, but {named} fail together: The pair never loads together."
+            data["rows"][9]["reason"]
+            == "Row 10: valid alone, but fails together with row 4, which is kept: The pair never loads together."
         )
+        # Two halvings and the search for row 10's partner; a trial per row was ROWS + 2.
+        assert loads <= 3 * math.ceil(math.log2(ROWS)) + 6
+
+    def test_a_conflicting_pair_among_unrelated_rows_refuses_only_the_pair(self, tmp_path: Path) -> None:
+        # w1/388: one pair that cannot share an account under `onecommodity`
+        # rejected all 52 rows of the batch, and apply wrote none of the 50
+        # unrelated ones.
+        ledger = tmp_path / "main.bean"
+        ledger.write_text(
+            'option "operating_currency" "USD"\n'
+            'plugin "beancount.plugins.onecommodity" "^Expenses:Travel$"\n'
+            "2020-01-01 open Assets:Checking USD\n"
+            "2020-01-01 open Assets:EurCard EUR\n"
+            "2020-01-01 open Expenses:Uncategorized\n"
+            "2020-01-01 open Expenses:Groceries\n"
+            "2020-01-01 open Expenses:Travel\n"
+            '\n2021-01-01 ! "Hotel Paris"\n  import-id: "h1"\n  Expenses:Uncategorized 120.00 EUR\n  Assets:EurCard\n'
+            '\n2021-01-02 ! "Hotel NYC"\n  import-id: "h2"\n  Expenses:Uncategorized 200.00 USD\n  Assets:Checking\n'
+            + _entries(50)
+        )
+        rows = [
+            {"id": "h1", "account": "Expenses:Travel", "flag": "*"},
+            {"id": "h2", "account": "Expenses:Travel", "flag": "*"},
+            *({"id": f"id-{i}", "account": "Expenses:Groceries", "flag": "*"} for i in range(50)),
+        ]
+        preview = updating.answer(ledger, "transactions", {"rows": rows})
+        assert (preview["ready"], preview["rejected"]) == (51, 1)
+        reason = preview["rows"][1]["reason"]
+        assert reason.startswith("Row 2: valid alone, but fails together with row 1, which is kept:")
+        with pytest.raises(protocol.LedgerError) as caught:
+            updating.answer(ledger, "transactions", {"rows": rows}, apply=True)
+        assert caught.value.result is not None
+        assert caught.value.result["rejected_rows"] == [1]
+        assert ledger.read_text().count("Expenses:Groceries 5.00 USD") == 50
 
     def test_rows_that_load_together_are_written_together_beside_a_rejected_row(self, tmp_path: Path) -> None:
         # Each of the first two rows breaks the assertion alone and keeps it

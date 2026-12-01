@@ -165,10 +165,10 @@ class TestEngineBatch:
         calls = 0
 
         def fail_fourth(candidate: Path, target: Path, **kwargs: Any) -> list[str]:
-            # Per-file (2), the second file beside the first (1), then the write loop: its second file is the 5th.
+            # One judgment per file, the second beside the first (2), then the write loop: its second file is the 4th.
             nonlocal calls
             calls += 1
-            if calls == 5:
+            if calls == 4:
                 raise protocol.LedgerError("the second file no longer validates")
             return real_validate(candidate, target, **kwargs)
 
@@ -275,9 +275,10 @@ class TestEngineBatch:
             assert json.loads(completed.stdout)["error"]["category"] == "usage"
         assert ledger.read_text() == LEDGER
 
-    def test_rows_failing_together_are_rejected_with_a_way_forward(
+    def test_rows_failing_together_write_the_first_and_refuse_the_second(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        # w1/388: both rows were refused, so a pair that conflicts wrote neither.
         ledger = _ledger(tmp_path)
         real_validate = updating._validate_text
 
@@ -287,9 +288,12 @@ class TestEngineBatch:
             return real_validate(target, snapshot, new_text, **kwargs)
 
         monkeypatch.setattr(updating, "_validate_text", failing_together)
-        with pytest.raises(protocol.LedgerError, match="Updated 0 of 2 transactions"):
+        with pytest.raises(protocol.LedgerError, match="Updated 1 of 2 transactions") as caught:
             updating.answer(ledger, "transactions", {"rows": ROWS}, apply=True)
-        assert ledger.read_text() == LEDGER
+        assert caught.value.result is not None
+        assert (caught.value.result["written_rows"], caught.value.result["rejected_rows"]) == ([0], [1])
+        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Uncategorized 5.00 USD" in ledger.read_text()
 
     def test_a_ledger_rejected_row_says_why_on_preview_and_apply(self, tmp_path: Path) -> None:
         # w1/258: the row carried only "would leave the ledger invalid; nothing
@@ -327,11 +331,12 @@ class TestEngineBatch:
 
         monkeypatch.setattr(updating, "_validate_text", failing_together)
         data = updating.answer(ledger, "transactions", {"rows": ROWS}, apply=False)
-        for number, row in enumerate(data["rows"], start=1):
-            assert row["reason"] == (
-                f"Row {number}: valid alone, but row 1, row 2 fail together: The change would leave the ledger invalid."
-            )
-            assert row["details"] == [f"{ledger}:7: the pair never loads together"]
+        assert [row["status"] for row in data["rows"]] == ["ok", "rejected"]
+        assert data["rows"][1]["reason"] == (
+            "Row 2: valid alone, but fails together with row 1, which is kept: "
+            "The change would leave the ledger invalid."
+        )
+        assert data["rows"][1]["details"] == [f"{ledger}:7: the pair never loads together"]
 
     @pytest.mark.parametrize(
         ("message", "expected"),

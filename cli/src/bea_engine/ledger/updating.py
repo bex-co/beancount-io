@@ -838,24 +838,20 @@ def _plan_rows(
     root: Path,
     into: Path | None = None,
     csv: bool = False,
-) -> tuple[list[_RowPlan], list[str], list[int], dict[int, _Rejection], bool]:
+) -> tuple[list[_RowPlan], dict[int, _Rejection], bool]:
     """Resolve and plan every row.
 
-    Returns the plans, the `Row N` detail lines, the rejected 0-based indexes,
-    the per-row reasons, and whether any row failed its own shape (which earns
-    the answer an example row). A row that resolves but changes nothing plans
-    to no edits; it reports `unchanged`, never rejected.
+    Returns the plans, each rejected row's reason by 0-based index, and
+    whether any row failed its own shape (which earns the answer an example
+    row). A row that resolves but changes nothing plans to no edits; it
+    reports `unchanged`, never rejected.
     """
     plans: list[_RowPlan] = []
-    rejected: list[str] = []
-    rejected_rows: list[int] = []
     reasons: dict[int, _Rejection] = {}
     schema_rejects = False
     seen: dict[tuple[str, int], int] = {}
 
     def refuse(index: int, reason: str, *, schema: bool = False) -> None:
-        rejected.append(reason)
-        rejected_rows.append(index)
         reasons[index] = _Rejection(reason, [])
         nonlocal schema_rejects
         schema_rejects = schema_rejects or schema
@@ -907,7 +903,12 @@ def _plan_rows(
                 summary=summary,
             )
         )
-    return plans, rejected, rejected_rows, reasons, schema_rejects
+    return plans, reasons, schema_rejects
+
+
+def _rejection_lines(reasons: dict[int, _Rejection]) -> list[str]:
+    """Every rejected row's `Row N` reason with its located errors beneath it, in row order."""
+    return [line for index in sorted(reasons) for line in (reasons[index].reason, *reasons[index].details)]
 
 
 def _merge_edits(plans: Sequence[_RowPlan]) -> dict[int, str | None]:
@@ -955,86 +956,72 @@ def _validate_plans(
     plans: list[_RowPlan],
     file_lines: dict[Path, list[str]],
     snapshot: ledger_write.LedgerSnapshot,
-    rejected: list[str],
-    rejected_rows: list[int],
     reasons: dict[int, _Rejection],
     *,
     allow_errors: bool,
 ) -> dict[Path, list[_RowPlan]]:
-    """Validate every file's combined rewrite, attributing failures to rows.
+    """Each file's rows that write, giving every other row its reason in `reasons`.
 
-    Each file's rows validate together first: one load per file, not per row.
-    When a file's combination fails, the rows that fail alone are rejected
-    (`_judge_file` finds them without a load per row); survivors that pass
-    alone but fail together are rejected with the combined error and a way
-    forward, never silently dropped. Validation details are already
-    `file:line` located, so they join the answer verbatim beneath their
-    `Row N` line.
+    Apply writes the files in path order, each once, and validates each beside
+    the ledger the earlier ones left, so each file's rows are judged beside
+    the rows kept in the files before it: two edits in two files that pass
+    alone but jointly break a rule (`onecommodity`) refuse the later one here
+    too, instead of the preview calling both ready (w5/1081). Validation
+    details are already `file:line` located, so they join the answer verbatim
+    beneath their `Row N` line.
     """
     by_file: dict[Path, list[_RowPlan]] = {}
     for plan in plans:
-        by_file.setdefault(plan.target, []).append(plan)
+        if plan.edits:
+            by_file.setdefault(plan.target, []).append(plan)
     valid: dict[Path, list[_RowPlan]] = {}
+    earlier: list[_RowPlan] = []
     for target in sorted(by_file):
-        file_plans = [plan for plan in by_file[target] if plan.edits]
-        if not file_plans:
-            continue
-        alone, survivors, together = _judge_file(
-            target, file_plans, file_lines[target], snapshot, allow_errors=allow_errors
-        )
-        for plan in file_plans:
-            if plan.index in alone:
-                reasons[plan.index] = rejection = _ledger_rejection(plan.index, alone[plan.index])
-                rejected.append(rejection.reason)
-                rejected.extend(rejection.details)
-                rejected_rows.append(plan.index)
-        if not survivors:
-            continue
-        if together is None:
-            valid[target] = survivors
-            continue
-        joined = ", ".join(f"row {plan.index + 1}" for plan in survivors)
-        for plan in survivors:
-            reason = f"Row {plan.index + 1}: valid alone, but {joined} fail together: {_batch_text(str(together))}"
-            rejected.append(reason)
-            rejected_rows.append(plan.index)
-            reasons[plan.index] = _Rejection(reason, list(together.details))
-        rejected.extend(together.details)
-    return _validate_cumulatively(
-        valid, file_lines, snapshot, rejected, rejected_rows, reasons, allow_errors=allow_errors
-    )
+        kept = _judge_rows(target, by_file[target], earlier, file_lines, snapshot, reasons, allow_errors=allow_errors)
+        if kept:
+            valid[target] = kept
+            earlier.extend(kept)
+    return valid
 
 
-def _judge_file(
+def _judge_rows(
     target: Path,
     plans: list[_RowPlan],
-    lines: list[str],
+    earlier: list[_RowPlan],
+    file_lines: dict[Path, list[str]],
     snapshot: ledger_write.LedgerSnapshot,
+    reasons: dict[int, _Rejection],
     *,
     allow_errors: bool,
-) -> tuple[dict[int, protocol.LedgerError], list[_RowPlan], protocol.LedgerError | None]:
-    """One file's rows that fail alone, the rest, and what the rest meet together (None when they load).
+) -> list[_RowPlan]:
+    """One file's rows that write beside `earlier`, the rows kept before it; each other row gets its reason.
 
     Trying every row alone cost a ledger load per row, so one bad row among
     500 cost 500 loads (w1/374). The rows are judged as `add transactions
     --partial` judges its rows instead: the rows whose lines the combined
-    refusal locates are tried alone and the rest retried together (w5/123),
-    and an error no row's lines hold (an assertion the rows break between
-    them) is searched by halving the rows in order (w5/537) until that costs
-    more than a trial per row would (w5/720). Rows that load together are
-    written together, as a batch without the refused rows writes them, even
-    one that fails alone: two rows moving an amount between two asserted
-    accounts each fail alone and pass together. Only when a row passes alone
-    yet breaks the rows before it is every row tried alone, so that the rows
-    named as failing together each pass alone.
+    refusal locates are tried alone and the rest retried together (w5/123);
+    what remains is scanned forward, keeping every leading run that loads and
+    refusing the row that breaks it, found by halving the rows in order
+    (w5/537) until that costs more than judging the rest in order would
+    (w5/720). Rows that load together are written together, even one that
+    fails alone: two rows moving an amount between two asserted accounts each
+    fail alone and pass together. A refused row that passes alone fails only
+    beside rows kept before it, and its reason names the fewest of those it
+    fails with; the rows outside that conflict still write, where every row
+    that passed alone used to be rejected as failing together (w1/388).
     """
+    lines = file_lines[target]
     trials: dict[frozenset[int], protocol.LedgerError | None] = {}
 
     def trial(subset: Sequence[_RowPlan]) -> protocol.LedgerError | None:
         key = frozenset(plan.index for plan in subset)
         if key not in trials:
+            by_file: dict[Path, list[_RowPlan]] = {target: []}
+            for plan in subset:
+                by_file.setdefault(plan.target, []).append(plan)
+            texts = {path: _combined_text(file_lines[path], _merge_edits(group)) for path, group in by_file.items()}
             try:
-                _validate_text(target, snapshot, _combined_text(lines, _merge_edits(subset)), allow_errors=allow_errors)
+                _validate_text(target, snapshot, texts.pop(target), allow_errors=allow_errors, earlier=texts)
             except protocol.LedgerError as exc:
                 # Kept past this frame, so without the frames, each holding a
                 # loaded ledger, that raised it.
@@ -1044,49 +1031,96 @@ def _judge_file(
                 trials[key] = None
         return trials[key]
 
-    failed: dict[int, protocol.LedgerError] = {}
+    def partners(context: list[_RowPlan], plan: _RowPlan) -> list[_RowPlan]:
+        """The fewest rows of `context`, which loads, that `plan`, which loads alone, fails beside.
 
-    def fails_alone(plan: _RowPlan) -> bool:
-        found = trial([plan])
-        if found is not None:
-            failed[plan.index] = found
-        return found is not None
+        Each round halves for the shortest leading run of `context` the named
+        rows fail beside and names its last row, then searches the run before
+        that row until the named rows fail by themselves.
+        """
+        named = [plan]
+        pool = context
+        while trial(named) is None:
+            # `named` with pool[:low] loads; `named` with pool[:high] does not.
+            low, high = 0, len(pool)
+            while high - low > 1:
+                middle = (low + high) // 2
+                if trial([*pool[:middle], *named]) is None:
+                    low = middle
+                else:
+                    high = middle
+            named.append(pool[low])
+            pool = pool[:low]
+        return sorted(named[1:], key=lambda partner: partner.index)
+
+    refused: set[int] = set()
+    searching = 0
+
+    def refuse_alone(plan: _RowPlan) -> bool:
+        alone = trial([plan])
+        if alone is not None:
+            reasons[plan.index] = _ledger_rejection(plan.index, alone)
+            refused.add(plan.index)
+        return alone is not None
+
+    def refuse(plan: _RowPlan, context: list[_RowPlan], together: protocol.LedgerError) -> None:
+        """Refuse `plan`, which meets `together` beside `context`, the rows kept before it."""
+        nonlocal searching
+        if refuse_alone(plan):
+            return
+        before = len(trials)
+        reasons[plan.index] = _together_rejection(plan.index, partners(context, plan), together)
+        refused.add(plan.index)
+        searching += len(trials) - before
 
     rest = plans
-    error = trial(rest)
+    error = trial([*earlier, *rest])
     while error is not None:
-        if not [plan for plan in _named_plans(error, rest, lines, target) if fails_alone(plan)]:
+        if not [plan for plan in _named_plans(error, rest, lines, target) if refuse_alone(plan)]:
             break
-        rest = [plan for plan in rest if plan.index not in failed]
-        error = trial(rest) if rest else None
-    kept: list[_RowPlan] = []
+        rest = [plan for plan in rest if plan.index not in refused]
+        error = trial([*earlier, *rest]) if rest else None
+    kept = list(earlier)
     halvings = math.ceil(math.log2(max(len(rest), 2)))
     overspend = 0
     while rest and error is not None:
         if overspend > halvings + 1:
             for plan in rest:
-                fails_alone(plan)
+                found = trial([*kept, plan])
+                if found is None:
+                    kept.append(plan)
+                else:
+                    refuse(plan, kept, found)
             break
-        # `kept` with rest[:low] loads; `kept` with rest[:high] does not.
-        spent = len(trials)
+        # `kept` with rest[:low] loads; `kept` with rest[:high] meets `error`.
+        spent, searched = len(trials), searching
         low, high = 0, len(rest)
         while high - low > 1:
             middle = (low + high) // 2
-            if trial([*kept, *rest[:middle]]) is None:
+            found = trial([*kept, *rest[:middle]])
+            if found is None:
                 low = middle
             else:
-                high = middle
-        if not fails_alone(rest[low]):
-            for plan in plans:
-                fails_alone(plan)
-            break
+                high, error = middle, found
+        refuse(rest[low], [*kept, *rest[:low]], error)
         kept.extend(rest[:low])
         rest = rest[low + 1 :]
         error = trial([*kept, *rest]) if rest else None
-        # Loads spent past the rows decided, floored, as `--partial` counts them.
-        overspend = max(0, overspend + len(trials) - spent - (low + 1))
-    survivors = [plan for plan in plans if plan.index not in failed]
-    return failed, survivors, trial(survivors) if survivors else None
+        # Loads spent past the rows decided, floored, as `--partial` counts
+        # them; naming a refused row's partners costs the same either way.
+        overspend = max(0, overspend + len(trials) - spent - (searching - searched) - (low + 1))
+    return [plan for plan in plans if plan.index not in refused]
+
+
+def _together_rejection(index: int, partners: list[_RowPlan], together: protocol.LedgerError) -> _Rejection:
+    """A row valid alone that fails beside the kept `partners`, with the errors they meet (w1/388)."""
+    names = [f"row {plan.index + 1}" for plan in partners]
+    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+    which = "which is kept" if len(names) == 1 else "which are kept"
+    return _Rejection(
+        f"Row {index + 1}: valid alone, but fails together with {listed}, {which}: {_batch_text(str(together))}",
+        list(together.details),
+    )
 
 
 def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list[str], target: Path) -> list[_RowPlan]:
@@ -1106,42 +1140,6 @@ def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list
         if lineno is not None and 1 <= lineno <= len(written) and Path(source).resolve() == target
     }
     return [plan for plan in plans if plan.index in named]
-
-
-def _validate_cumulatively(
-    valid: dict[Path, list[_RowPlan]],
-    file_lines: dict[Path, list[str]],
-    snapshot: ledger_write.LedgerSnapshot,
-    rejected: list[str],
-    rejected_rows: list[int],
-    reasons: dict[int, _Rejection],
-    *,
-    allow_errors: bool,
-) -> dict[Path, list[_RowPlan]]:
-    """Judge each file beside the files written before it, as apply does.
-
-    Apply writes the files in order and validates each against the ledger the
-    earlier ones left, so two edits that pass alone but jointly break a rule
-    (`onecommodity`) reject the later file there. The preview now says so too,
-    instead of calling both ready (w5/1081).
-    """
-    kept: dict[Path, list[_RowPlan]] = {}
-    earlier: dict[Path, str] = {}
-    for target in sorted(valid):
-        combined = _combined_text(file_lines[target], _merge_edits(valid[target]))
-        if earlier:
-            try:
-                _validate_text(target, snapshot, combined, allow_errors=allow_errors, earlier=earlier)
-            except protocol.LedgerError as exc:
-                for plan in valid[target]:
-                    reasons[plan.index] = _ledger_rejection(plan.index, exc)
-                    rejected.append(reasons[plan.index].reason)
-                    rejected_rows.append(plan.index)
-                rejected.extend(exc.details)
-                continue
-        kept[target] = valid[target]
-        earlier[target] = combined
-    return kept
 
 
 def _differs(plans: list[_RowPlan], file_texts: dict[Path, str], marks: dict[Path, bool]) -> dict[Path, FileDiffer]:
@@ -1312,12 +1310,8 @@ def _transactions(
         ledger, options = load()
         snapshot = ledger_write.LedgerSnapshot.capture(file)
         file_texts, file_lines, marks = files(snapshot)
-        plans, rejected, rejected_rows, reasons, schema_rejects = _plan_rows(
-            ledger, options, rows, file_lines, root=file, into=into, csv=csv
-        )
-        valid = _validate_plans(
-            plans, file_lines, snapshot, rejected, rejected_rows, reasons, allow_errors=allow_errors
-        )
+        plans, reasons, schema_rejects = _plan_rows(ledger, options, rows, file_lines, root=file, into=into, csv=csv)
+        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors)
         diffs = "".join(
             _file_diff(
                 file_texts[target],
@@ -1338,7 +1332,7 @@ def _transactions(
             row_payload,
             diffs,
             written=0,
-            rejected_rows=rejected_rows,
+            rejected_rows=sorted(reasons),
             unchanged_rows=unchanged_rows,
             warnings=notes,
         )
@@ -1346,14 +1340,10 @@ def _transactions(
     with ledger_write.locked_graph(file, file, deciding=True) as snapshot:
         ledger, options = load(snapshot)
         file_texts, file_lines, marks = files(snapshot)
-        plans, rejected, rejected_rows, reasons, schema_rejects = _plan_rows(
-            ledger, options, rows, file_lines, root=file, into=into, csv=csv
-        )
+        plans, reasons, schema_rejects = _plan_rows(ledger, options, rows, file_lines, root=file, into=into, csv=csv)
         # Every file validates before any file writes, so a validation failure
         # never leaves half the batch behind.
-        valid = _validate_plans(
-            plans, file_lines, snapshot, rejected, rejected_rows, reasons, allow_errors=allow_errors
-        )
+        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors)
         # Each candidate stages beside the real file it replaces, which a
         # symbolic link can put outside every member's directory.
         for directory in dict.fromkeys(
@@ -1390,7 +1380,7 @@ def _transactions(
                 # An earlier file is already replaced: "nothing was written"
                 # was false, and the answer named no row (w5/1040).
                 unwritten = sorted(
-                    plan.index for plan in plans if plan.index not in written_rows and plan.index not in rejected_rows
+                    plan.index for plan in plans if plan.index not in written_rows and plan.index not in reasons
                 )
                 raise protocol.AuthError(
                     f"Ledger file is read-only or not writable: {target}. {len(written_rows)} of {len(rows)} rows "
@@ -1400,7 +1390,7 @@ def _transactions(
                         "written": len(written_rows),
                         "written_rows": sorted(written_rows),
                         "unwritten_rows": unwritten,
-                        "rejected_rows": rejected_rows,
+                        "rejected_rows": sorted(reasons),
                     },
                 ) from exc
             new_text = ("\ufeff" if marks[target] else "") + combined
@@ -1412,9 +1402,6 @@ def _transactions(
                 except protocol.LedgerError as exc:
                     for plan in file_plans:
                         reasons[plan.index] = _ledger_rejection(plan.index, exc)
-                        rejected.append(reasons[plan.index].reason)
-                        rejected_rows.append(plan.index)
-                    rejected.extend(exc.details)
                     continue
                 try:
                     snapshot.verify()
@@ -1425,7 +1412,7 @@ def _transactions(
                         result={
                             "written": len(written_rows),
                             "written_rows": sorted(written_rows),
-                            "rejected_rows": rejected_rows,
+                            "rejected_rows": sorted(reasons),
                         },
                     ) from exc
             written_rows.extend(plan.index for plan in file_plans)
@@ -1442,13 +1429,15 @@ def _transactions(
             for target in sorted(valid)
             if all(plan.index in written_rows for plan in valid[target])
         )
-        if rejected_rows:
+        if reasons:
+            # Listed in row order, as the rows are, whichever check refused
+            # each one.
             raise refuse_partial(
                 row_payload,
-                rejected,
+                _rejection_lines(reasons),
                 written=len(written_rows),
                 written_rows=written_rows,
-                rejected_rows=rejected_rows,
+                rejected_rows=sorted(reasons),
                 unchanged_rows=unchanged_rows,
                 schema_rejects=schema_rejects,
             )

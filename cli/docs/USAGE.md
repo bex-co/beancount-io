@@ -2146,9 +2146,14 @@ when it rejects rows: each rejection shows in its row status and in the
 `rejected` count (`data.rejected` under `--json`), so a script that previews
 before applying checks that count, not the exit status. A rejected row's
 `reason` says what failed and its `details` list the located ledger errors
-behind it, which the text preview prints beneath the row. Fix the rejected
-rows and run the same mapping again: a row it already applied reports
-`unchanged`, so the rerun exits 0 once every row is valid.
+behind it, which the text preview prints beneath the row. Rows are judged in
+the order apply writes them: file by file in path order, and in mapping order
+within a file. When rows each pass alone but break the ledger together (two
+currencies in a `onecommodity` account, two moves past a toleranced balance
+assertion), the row that breaks the rows kept before it is rejected, and its
+reason names the kept rows it fails with; every row outside the conflict still
+writes. Fix the rejected rows and run the same mapping again: a row it already
+applied reports `unchanged`, so the rerun exits 0 once every row is valid.
 
 ## Reports
 
