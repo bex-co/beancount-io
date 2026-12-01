@@ -230,3 +230,58 @@ def test_a_plain_id_names_no_file(nested: Path) -> None:
     assert str(caught.value) == (
         "No transaction with import-id, ref, or bank ID 'nope' in this ledger. Nothing was written."
     )
+
+
+# Lines 5-11 are "Memo"'s own: postings, a posting's metadata, a string that
+# runs onto an unindented line, an indented comment between metadata lines.
+# The trailing indented comment (12) and the blank line (13) are nobody's.
+OWN_LINES = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Checking
+2026-01-01 open Expenses:Uncategorized
+
+2026-01-02 ! "Memo"
+  Assets:Checking -5.00 USD
+  Expenses:Uncategorized 5.00 USD
+    note: "first
+second"
+    ; between
+    kk: "v"
+  ; trailing
+
+2026-01-03 * "Bare"
+  memo: "no postings"
+2026-01-04 * "Last"
+  Assets:Checking -1.00 USD
+  Expenses:Uncategorized
+"""
+
+
+@pytest.mark.parametrize(
+    ("line", "narration"),
+    [(5, "Memo"), (6, "Memo"), (7, "Memo"), (8, "Memo"), (9, "Memo"), (10, "Memo"), (11, "Memo")]
+    + [(14, "Bare"), (15, "Bare"), (16, "Last"), (17, "Last"), (18, "Last")],
+)
+def test_any_line_of_a_transaction_names_it(tmp_path: Path, line: int, narration: str) -> None:
+    """`bea query` gives a posting's own line, never the header's (w1/392)."""
+    file = tmp_path / "main.bean"
+    file.write_text(OWN_LINES)
+    assert updating.locate_transaction(_entries(file), f"{file}:{line}").narration == narration
+
+
+@pytest.mark.parametrize("line", [1, 2, 4, 12, 13, 19])
+def test_a_line_outside_every_transaction_is_still_refused(tmp_path: Path, line: int) -> None:
+    file = tmp_path / "main.bean"
+    file.write_text(OWN_LINES)
+    with pytest.raises(protocol.UsageError, match=f"No transaction at {file}:{line}; the line holds no transaction"):
+        updating.locate_transaction(_entries(file), f"{file}:{line}")
+
+
+def test_a_trailing_colon_is_the_same_location(ledger: Path) -> None:
+    """`file:line:` is how `bea query`'s `location` and `bea check` spell it (w1/392)."""
+    assert updating.locate_transaction(_entries(ledger), f"{ledger}:8:").narration == "Mystery Shop"
+
+
+def test_a_posting_line_of_an_included_file_names_its_transaction(nested: Path) -> None:
+    entry = updating.locate_transaction(_entries(nested), "2026/jan.bean:3:", nested)
+    assert entry.narration == "Mystery"

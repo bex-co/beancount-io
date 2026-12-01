@@ -135,8 +135,10 @@ def update_transaction(
     account it belongs to. The entry is located by its import-id (a merged
     transfer's import-id-2 included), by a ref metadata value, by a bank ID
     (the bank_id, fitid, transaction_id or imported_id an import kept), or
-    by file:line; an id shared by two entries is refused rather than guessed
-    at. Only the entry's own lines change, so the diff stays reviewable:
+    by file:line on any of its lines, such as a posting's location as bea
+    query prints it; an id shared by two entries is refused rather than
+    guessed at. Only the entry's own lines change, so the diff stays
+    reviewable:
 
     \b
       bea update transaction --id 9f2c --account Expenses:Groceries --flag '*'

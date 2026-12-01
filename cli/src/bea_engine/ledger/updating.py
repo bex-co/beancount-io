@@ -5,9 +5,10 @@ metadata every bea import stamps, the `ref` metadata bank importers use, or
 the bank's own ID that bea's import keeps beside its import-id (`bank_id`,
 `fitid`, ...). Any may repeat across entries — a re-imported statement, a
 transfer both of whose legs carry the bank's reference — so a repeated value
-is refused rather than guessed at, and `file:line` names the entry outright. Only entries written
-in a ledger file resolve: a plugin-synthesized row has no source lines to
-rewrite.
+is refused rather than guessed at, and `file:line` names the entry outright:
+any of its own lines, such as the posting location `bea query` prints. Only
+entries written in a ledger file resolve: a plugin-synthesized row has no
+source lines to rewrite.
 
 A rewrite touches only the entry's own lines — its header for a flag,
 narration or tags, its posting lines for an account retarget — so neighbours
@@ -58,8 +59,11 @@ def _location_shape(id_text: str) -> tuple[str, int] | None:
     """The `(file, line)` an id is shaped as, or None when it names no line.
 
     The split is on the last colon, so a Windows drive letter survives it.
+    One trailing colon is Beancount's own `file:line:` spelling, the one
+    `bea query`'s `location` and every `bea check` error print; read as an id,
+    it sent a copied location to the import-id lookup (w1/392).
     """
-    path_text, separator, line_text = id_text.rpartition(":")
+    path_text, separator, line_text = id_text.removesuffix(":").rpartition(":")
     # `isdecimal`, not `isdigit`: a superscript `²` or circled `②` is a digit
     # `int()` cannot read, and an id such as `statement:²` crashed the lookup
     # (w5/1041); it is metadata to match, not a line number.
@@ -202,6 +206,52 @@ def _ambiguous(id_text: str, key: str, matches: list[Any]) -> protocol.UsageErro
 # The id tiers a row's id is looked up in, in order.
 _ID_TIERS = (IMPORT_ID_KEYS, ("ref",), BANK_ID_KEYS)
 
+# One logical line: runs to the first line break outside a string, a comment
+# included, so a metadata string that spans lines belongs to its key's line.
+_LOGICAL_LINE = re.compile(r'(?:[^"\n;]|"(?:[^"\\]|\\.)*")*(?:;[^\n]*)?', re.DOTALL)
+
+
+def _own_end(entry: Any, lines: list[str], limit: int) -> int:
+    """The last 1-based line of the transaction's own text, at most `limit`.
+
+    The entry runs from its header past its last posting line to that
+    posting's metadata: the indented lines below it, each continuing while a
+    string it opens is unclosed. An indented comment between them belongs to
+    the entry; a blank line or an unindented one ends it, as it ends the
+    transaction for the parser.
+    """
+    meta = entry.meta or {}
+    source, start = meta.get("filename"), int(meta["lineno"])
+    # Only the lines the postings were parsed from: a plugin's posting may
+    # name another place.
+    posted = [
+        lineno
+        for posting in entry.postings
+        if (posting.meta or {}).get("filename") == source
+        and isinstance(lineno := (posting.meta or {}).get("lineno"), int)
+        and start < lineno <= limit
+    ]
+    anchor = max([start, *posted])
+
+    def logical_end(number: int) -> int:
+        text = "\n".join(lines[number - 1 : limit])
+        matched = _LOGICAL_LINE.match(text)
+        return number + text.count("\n", 0, matched.end() if matched else 0)
+
+    end = logical_end(anchor)
+    number = end + 1
+    while number <= limit:
+        line = lines[number - 1]
+        body = line.lstrip(" \t")
+        if body == line or not body.strip():
+            break
+        if body.startswith(";"):
+            number += 1
+            continue
+        end = logical_end(number)
+        number = end + 1
+    return min(end, limit)
+
 
 class EntryIndex:
     """What locating a transaction and spanning its lines read, computed once per load.
@@ -220,6 +270,7 @@ class EntryIndex:
         self._at_line: dict[int, list[Any]] = {}
         self._tiers: list[dict[str, list[Any]]] = [{} for _ in _ID_TIERS]
         written: dict[str, list[int]] = {}
+        starts: dict[str, set[int]] = {}
         for entry in entries:
             # Synthesized entries never resolve and never bound a span, so a
             # plugin row stamped inside one cannot truncate the edit.
@@ -230,16 +281,55 @@ class EntryIndex:
             if not isinstance(entry, Transaction):
                 continue
             self._at_line.setdefault(meta["lineno"], []).append(entry)
+            starts.setdefault(meta["filename"], set()).add(meta["lineno"])
             for keys, tier in zip(_ID_TIERS, self._tiers, strict=True):
                 for value in dict.fromkeys(value for key in keys for value in _metadata_values(entry, key)):
                     tier.setdefault(value, []).append(entry)
         self._written = {key: sorted(numbers) for key, numbers in written.items()}
+        # Each file's transaction header lines, as the parser named the file.
+        self._starts = {filename: sorted(numbers) for filename, numbers in starts.items()}
+        self._lines: dict[str, list[str] | None] = {}
+
+    def _file_lines(self, filename: str) -> list[str] | None:
+        """The file's lines as the lexer counts them, or None when it cannot be read as text."""
+        if filename not in self._lines:
+            try:
+                text, _ = _decode(Path(filename), Path(filename).read_bytes())
+            except (OSError, protocol.LedgerError):
+                self._lines[filename] = None
+            else:
+                self._lines[filename] = text.split("\n")
+        return self._lines[filename]
+
+    def _holding(self, path: Path, lineno: int) -> list[Any]:
+        """The on-disk transactions in `path` whose own lines include `lineno`.
+
+        A posting's location, the one `bea query` prints, a metadata line and
+        a posting's metadata all name their transaction (w1/392). Transactions
+        never overlap, so only the last one starting at or before the line can
+        hold it. The lines are read from the file only to tell where that
+        entry ends; the edit itself is planned against the loaded snapshot.
+        """
+        for filename, numbers in self._starts.items():
+            at = bisect.bisect_right(numbers, lineno) - 1
+            if at < 0 or not _same_path(path, filename):
+                continue
+            lines = self._file_lines(filename)
+            if lines is None:
+                continue
+            start = numbers[at]
+            matches = [entry for entry in self._at_line[start] if _same_location(entry, path, start)]
+            last = self.span(matches[0], len(lines))[1]
+            if any(lineno <= _own_end(entry, lines, last) for entry in matches):
+                return matches
+        return []
 
     def locate(self, id_text: str, root: Path | None = None) -> Any:
         """The one on-disk transaction `id_text` names.
 
-        `file:line` resolves by location, its path read from the working
-        directory and then from the folder of `root`, the root ledger; anything
+        `file:line` (or `file:line:`) resolves by location, its path read from
+        the working directory and then from the folder of `root`, the root
+        ledger, and its line any of the transaction's own lines; anything
         else resolves by import-id (`IMPORT_ID_KEYS`, a merged transfer's
         `import-id-2` included) first, `ref` second, and a bank ID
         (`BANK_ID_KEYS`) third, so an import-id always wins when a `ref` or a bank
@@ -252,6 +342,11 @@ class EntryIndex:
         if location is not None:
             path, lineno = location
             matches = [entry for entry in self._at_line.get(lineno, ()) if _same_location(entry, path, lineno)]
+            if not matches:
+                # Only the header line resolved, a line `bea query` never
+                # prints; the location it gives for the review-queue leg is
+                # the posting's own (w1/392).
+                matches = self._holding(path, lineno)
             if len(matches) > 1:
                 raise _ambiguous(f"{path}:{lineno}", "location", matches)
             if matches:

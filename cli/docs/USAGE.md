@@ -2102,6 +2102,14 @@ validates the edit as the apply does: one the ledger would refuse (an unknown
 account, say) prints its diff and the ledger error and exits **1**, and
 `--json` keeps the diff in `error.result`.
 
+The line in `file:line` may be any of the transaction's own lines: its
+header, a metadata line, a posting, or a posting's metadata. So the location
+`bea query "SELECT location WHERE account = 'Expenses:Uncategorized'"` prints
+for the review-queue leg, such as `/home/me/books/main.bean:30:`, works as
+`--id` (or a batch's `id` cell) exactly as printed, Beancount's trailing colon
+included. A line on no transaction (a blank line, a comment between entries,
+another directive) is refused.
+
 A relative path in `file:line` is read from the working directory first and
 then from the root ledger's folder, the base `--into`, `include` lines and
 the `WRITTEN IN` listings use: run from the folder holding `books/`,
