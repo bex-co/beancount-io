@@ -950,6 +950,52 @@ number and every error line matches stock. `yarn verify:rustledger` (`scripts/in
 pins stock's answers on the parse and BQL, and fails its raw-engine check once
 the engine stops booking the night `-87.496 USD`, the cue to drop the rewrite.
 
+## Booking: a total price on a sale split across lots
+
+Stock's parser turns a `@@` total price into a per-unit one before anything is
+booked: it divides the total by the posting's `|units|` in Python's `Decimal`
+context. When booking then splits a sale over several lots, every lot's
+posting keeps that one per-unit price. The pinned engine splits first and
+divides the total by each lot's own units, so `-4 QARXT {} @@ 60 USD` across
+two 2-unit lots read `@ 30 USD` on both legs where stock reads `@ 15 USD`,
+and a 3 + 1 split of `@@ 70 USD` read `23.33… USD` and `70 USD` where stock
+reads `17.5 USD` on both. A reduction weighs at cost, so the balances and the
+check stayed right, but every reading of the price did not: the journal and
+BQL's `price` read 30, backend-v2's capital gains took 2 × 30 per lot and
+reported a 76 USD gain for a sale the ledger books at 16, `sellgains` refused
+the correct sale (`(120 USD) vs. (60 USD)`), and `implicit_prices` drew a
+30 USD price, so `value()` and `getprice()` valued the units still held at
+twice what stock does (w31/206).
+
+`withSplitTotalPrices` (`split-total-prices.ts`) reads the booked stream for
+two or more consecutive legs of a written `@@` posting: its account,
+commodity and price currency, each at cost and priced at the total over its
+own units, adding up to its units. It writes stock's per-unit price over that
+total (`@@ 60 USD` becomes `@ 15 USD`, at the exponent Python's division
+leaves, so `@@ 60.00 USD` becomes `@ 15.00 USD`), and the parse books the
+source again. Every later booking of the parse reads that source, so the
+journal, Entry Context and entry IDs, `sellgains` and `implicit_prices` read
+stock's price. BQL's probe parse finds the same legs and the query runs over
+the source so written. No line moves. A `@@` that books one lot, a purchase
+at a total price, and a `@` price split across lots are left as written.
+
+Checked against stock 3.2.3 on 800 random ledgers of buys, `@@` and `@` sales
+and short covers under `FIFO`, `LIFO`, `HIFO`, `STRICT` and `NONE`, with and
+without `implicit_prices` and `sellgains`: the priced postings, BQL's `price`
+column and `#prices` of 196 that differed match stock in all 800, and the
+error lines of 59 more match. Ten whose error lines matched only by chance
+(the per-lot price refused them as `(5000 USD) vs. (1000 USD)`) now read
+clean where stock's `sellgains` refuses a 28-digit remainder, such as
+`(999.9999999999999999999999996 USD) vs. (1000 USD)`; a `@@` sale of one lot
+already reads clean there, because `sell-gains.ts` takes a tolerance from the
+interpolated gains leg, which stock skips. On a 20,000-transaction ledger
+with 400 such sales, a parse takes 0.63 s instead of 0.42 s and an uncached
+query 0.37 s instead of 0.17 s; with 400 `@@` sales of one lot, 0.43 s and
+0.24 s (in process, Node 22). `yarn verify:rustledger`
+(`scripts/split-total-prices.ts`) pins stock's answers on the parse, the
+journal and BQL, and fails its raw-engine check once the engine divides the
+total before it splits, the cue to drop the rule.
+
 ## Booking: same-day lots in two files
 
 Stock sorts a day's entries by type and then by line number alone, with no file

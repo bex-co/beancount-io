@@ -116,6 +116,7 @@ import { reconcileNounusedErrors } from "./nounused";
 import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
 import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
+import { maySplitTotalPrice, withSplitTotalPrices } from "./split-total-prices";
 import {
   locateBookErrors,
   loneElidedTransactions,
@@ -398,9 +399,11 @@ async function snapshotBookedInHeldCurrencies(
  * {@link snapshotBookedInHeldCurrencies}, and when a transaction's sale fails
  * in one currency group, booked again with that group's postings commented
  * out, so the transaction keeps its other groups, as stock books it
- * (w31/201). `files` is the source booked, which every later booking of the
- * parse reads, and `refused` the errors those transactions keep, for the
- * caller to report without marking them not booked.
+ * (w31/201); then, when the engine split a `@@` sale across lots, booked
+ * again with stock's per-unit price written over the total (w31/206).
+ * `files` is the source booked, which every later booking of the parse
+ * reads, and `refused` the errors those transactions keep, for the caller to
+ * report without marking them not booked.
  */
 async function snapshotBookedByGroup(
   files: FileMap,
@@ -418,13 +421,24 @@ async function snapshotBookedByGroup(
     held.files,
     entryPoint,
   );
-  if (groups === undefined) {
-    return { files: held.files, snapshot: first, refused: [] };
-  }
+  const grouped =
+    groups === undefined
+      ? { files: held.files, snapshot: first, refused: [] }
+      : {
+          files: groups.files,
+          snapshot: await snapshotBooked(groups.files, entryPoint),
+          refused: groups.errors,
+        };
+  const priced = withSplitTotalPrices(
+    grouped.snapshot.directives,
+    grouped.files,
+    entryPoint,
+  );
+  if (priced === undefined) return grouped;
   return {
-    files: groups.files,
-    snapshot: await snapshotBooked(groups.files, entryPoint),
-    refused: groups.errors,
+    ...grouped,
+    files: priced,
+    snapshot: await snapshotBooked(priced, entryPoint),
   };
 }
 
@@ -964,7 +978,8 @@ async function parseLedgerFilesUncached(
   // sale after a refused transaction without its lots (w31/200), a cost
   // currency left to the account's lots in their currency (w31/202), and a
   // transaction whose sale fails in one currency group with its other groups
-  // (w31/201): from here on the engine reads the source so written.
+  // (w31/201), and a `@@` sale split across lots at stock's per-unit price
+  // (w31/206): from here on the engine reads the source so written.
   const booked = await snapshotBookedByGroup(
     withStockClosingMarkers(
       runPluginBundlesAsMembers(
@@ -1659,8 +1674,10 @@ export async function queryLedgerFilesResultInProcess(
  * does: the engine's own failures, and the AVERAGE sales (w31/183) and the
  * costs of a currency it cannot tell (w31/198) Beancount refuses while the
  * engine books them. A transaction whose sale fails in one currency group
- * loses that group's postings alone, as the snapshot books it (w31/201). The
- * probe parse is the one the query reuses when nothing else is dropped.
+ * loses that group's postings alone, as the snapshot books it (w31/201), and
+ * a `@@` sale the engine split across lots reads stock's per-unit price,
+ * written over the total as the snapshot writes it (w31/206). The probe parse
+ * is the one the query reuses when nothing else is dropped or written.
  * `movesLots` says whether a refused transaction the engine booked moved lots
  * that a later one books against (w31/200): blanked out, the later one may
  * book another lot or fail; or whether the engine booked a cost in another
@@ -1673,11 +1690,12 @@ async function withoutUnbookedSource(
 ): Promise<{ files: FileMap; movesLots: boolean }> {
   const probe = await probeBookErrors(files, entryPoint, true);
   // Probed again without the failed groups, for what else fails.
-  const source = probe.groups ?? files;
-  const { bookErrors, movesLots } =
+  const grouped = probe.groups ?? files;
+  const { bookErrors, movesLots, priced } =
     probe.groups === undefined
       ? probe
-      : await probeBookErrors(source, entryPoint, false);
+      : await probeBookErrors(grouped, entryPoint, false);
+  const source = priced ?? grouped;
   if (bookErrors.length === 0) return { files: source, movesLots };
   return {
     files:
@@ -1691,7 +1709,9 @@ async function withoutUnbookedSource(
  * ledger's refusals, and whether a refused transaction moved lots (see
  * {@link withoutUnbookedSource}). With `byGroup`, `groups` is instead the
  * source with each sale that fails in one currency group commented out, when
- * there is one (w31/201).
+ * there is one (w31/201). Otherwise `priced` is the source with stock's
+ * per-unit price written over each `@@` sale the engine split across lots,
+ * when there is one (w31/206).
  */
 async function probeBookErrors(
   files: FileMap,
@@ -1701,6 +1721,7 @@ async function probeBookErrors(
   bookErrors: BeancountError[];
   movesLots: boolean;
   groups?: FileMap;
+  priced?: FileMap;
 }> {
   const key = buildSnapshotCacheKey({
     files,
@@ -1725,7 +1746,11 @@ async function probeBookErrors(
       const refuses = mayRefuseBookedLots(files, entryPoint);
       const regroups = byGroup && mayFailOneGroup(errors, files, entryPoint);
       if (!refuses && !regroups) {
-        return { bookErrors: engine, movesLots: false };
+        return {
+          bookErrors: engine,
+          movesLots: false,
+          priced: splitTotalPriceSource(ledger, files, entryPoint),
+        };
       }
       const directives = ledger.getDirectives();
       const groups = regroups
@@ -1734,7 +1759,13 @@ async function probeBookErrors(
       if (groups !== undefined) {
         return { bookErrors: [], movesLots: false, groups: groups.files };
       }
-      if (!refuses) return { bookErrors: engine, movesLots: false };
+      const priced = splitTotalPriceSource(
+        ledger,
+        files,
+        entryPoint,
+        directives,
+      );
+      if (!refuses) return { bookErrors: engine, movesLots: false, priced };
       // The refusals read the accounts' lots in stock's order.
       const ordered = restoreEntrySortOrder(directives, files, entryPoint);
       const found = ledgerRefusals(ordered, errors, files, entryPoint);
@@ -1757,9 +1788,39 @@ async function probeBookErrors(
           // (w31/203).
           withMatchedLotCosts({ directives, errors }, files, entryPoint) !==
             undefined,
+        priced,
       };
     },
   );
+}
+
+/** Each probed ledger's {@link splitTotalPriceSource}, `null` for none. */
+const splitTotalPriceSources = new WeakMap<Ledger, FileMap | null>();
+
+/**
+ * `files` with stock's per-unit price written over each `@@` sale the engine
+ * split across lots in `ledger`, its booking of `files`, as the snapshot
+ * writes it (w31/206); `undefined` when it split none. Read once per live
+ * ledger, as every query on it probes it again.
+ */
+function splitTotalPriceSource(
+  ledger: Ledger,
+  files: FileMap,
+  entryPoint: string,
+  directives?: DirectiveJson[],
+): FileMap | undefined {
+  if (!maySplitTotalPrice(files, entryPoint)) return undefined;
+  let priced = splitTotalPriceSources.get(ledger);
+  if (priced === undefined) {
+    priced =
+      withSplitTotalPrices(
+        directives ?? ledger.getDirectives(),
+        files,
+        entryPoint,
+      ) ?? null;
+    splitTotalPriceSources.set(ledger, priced);
+  }
+  return priced ?? undefined;
 }
 
 /**

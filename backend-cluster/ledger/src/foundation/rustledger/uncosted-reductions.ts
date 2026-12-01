@@ -789,7 +789,7 @@ export function withMatchedLotCosts(
 }
 
 /** `lines` joined with the line breaks `original` used, each one kept. */
-function rejoin(original: string, lines: readonly string[]): string {
+export function rejoin(original: string, lines: readonly string[]): string {
   const breaks = original.match(/\r\n|\n|\r/gu) ?? [];
   return lines.map((line, index) => line + (breaks[index] ?? "")).join("");
 }

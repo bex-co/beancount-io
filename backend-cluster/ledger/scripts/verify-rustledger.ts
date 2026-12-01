@@ -119,6 +119,7 @@ import { verifyCurrencyGroups } from "./currency-groups";
 import { verifyUncostedReductions } from "./uncosted-reductions";
 import { verifyPluginsOverRefused } from "./plugins-over-refused";
 import { verifyPluginOrder } from "./plugin-order";
+import { verifySplitTotalPrices } from "./split-total-prices";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9074,6 +9075,7 @@ poptag #qa-pushed
   await verifyPluginsOverRefused();
   await verifyPluginOrder();
   await verifyInterpolationRounding();
+  await verifySplitTotalPrices();
 
   console.log("\nAll rustledger engine checks passed.");
 }
