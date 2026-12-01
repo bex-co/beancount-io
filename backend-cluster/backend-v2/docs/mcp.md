@@ -2590,7 +2590,11 @@ writes do the same for a budget they add: `createLedgerFiles`,
 `updateLedgerFiles` and REST `PUT …/files/{path}` name it at its `file:line`
 among `newErrors`, and an `open` in the written files counts as opened. A
 budget the written files already held never blocks, kept or moved to another
-file, as an error the ledger already had never does (w31/168).
+file, as an error the ledger already had never does (w31/168). The reverse
+counts too: a file write, `deleteLedgerFiles`, or REST `DELETE …/files/{path}`
+that drops the only `open` of a budget's account (or of every account under
+it) names that budget, in whichever file it stays, at its `file:line` among
+`newErrors`, unless another loaded file still opens the account (w31/169).
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in

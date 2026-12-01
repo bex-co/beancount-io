@@ -169,7 +169,8 @@ export function unopenedBudgetAccount(
 /**
  * The `custom "budget"` accounts a whole ledger file declares, each with the
  * 1-based line its directive starts on, and the accounts its `open`
- * directives open: what a file write adds is read from these (w31/168).
+ * directives open: what a file write adds or orphans is read from these
+ * (w31/168, w31/169).
  */
 export function fileBudgetAccounts(text: string): {
   budgets: { line: number; account: string }[];

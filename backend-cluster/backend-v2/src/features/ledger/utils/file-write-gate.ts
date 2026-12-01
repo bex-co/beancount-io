@@ -72,7 +72,9 @@ export function overlaysOf(
 /** What the gate needs of the ledger services, REST and MCP alike. */
 export interface FileWriteGateServices {
   ledgerRepo: Pick<ILedgerRepoService, "checkProjectedFiles"> &
-    Partial<Pick<ILedgerRepoService, "getFilesContent">>;
+    Partial<
+      Pick<ILedgerRepoService, "getFilesContent" | "projectedSourceFiles">
+    >;
   ledgerData?: {
     getErrors?: (params: {
       ledgerId: string;
@@ -86,59 +88,123 @@ export interface FileWriteGateServices {
   ledgerAccount?: Pick<ILedgerAccountService, "getAccounts">;
 }
 
+/** A file's budgets and opens, as {@link fileBudgetAccounts} reads them. */
+type ReadFile = { path: string } & ReturnType<typeof fileBudgetAccounts>;
+
 /**
- * The budgets a file write adds for an account the ledger does not open, as
- * new errors at their line in the written file (w31/168). bean-check never
- * reads a `custom "budget"` account, so a budget on a misspelt one committed
- * with "No new bean-check errors" and matched no report; the entry writes
- * already refused it (w23/071, w31/094, w31/096). Only a budget on an account
- * the written files did not budget before counts, so a write that keeps or
- * moves a budget the ledger already had passes, as an error it already had
- * does. An account counts as opened when the ledger has it, has one under it,
- * or an `open` in the written files opens it.
+ * The files the ledger loads after the write, other than those it writes, as
+ * they stand; `undefined` when the composition cannot list them.
+ */
+async function unwrittenLoadedFiles(
+  { ledgerRepo }: FileWriteGateServices,
+  identity: Identity,
+  ledgerId: string,
+  overlays: FileOverlay[],
+): Promise<ReadFile[] | undefined> {
+  if (!ledgerRepo.projectedSourceFiles || !ledgerRepo.getFilesContent)
+    return undefined;
+  const writing = new Set(overlays.map(({ path }) => path));
+  const paths = (
+    await ledgerRepo.projectedSourceFiles({ ledgerId, identity, overlays })
+  ).filter((path) => !writing.has(path));
+  if (paths.length === 0) return [];
+  const files = await ledgerRepo.getFilesContent({ ledgerId, identity, paths });
+  return files.map(({ path, content }) => ({
+    path,
+    ...fileBudgetAccounts(content),
+  }));
+}
+
+/**
+ * The budgets a file write leaves on an account the ledger does not open, as
+ * new errors at their line (w31/168, w31/169). bean-check never reads a
+ * `custom "budget"` account, so a budget on a misspelt one committed with "No
+ * new bean-check errors" and matched no report; the entry writes already
+ * refused it (w23/071, w31/094, w31/096). Two budgets count:
+ *
+ * - one the write adds: on an account the written files did not budget
+ *   before, so a write that keeps or moves a budget the ledger already had
+ *   passes, as an error it already had does;
+ * - one anywhere in the ledger whose account the write unopens: a write or
+ *   delete that drops the only `open` of its account, or of every account
+ *   under it, orphans a budget that matched before.
+ *
+ * An account counts as opened when the ledger has it, has one under it, or an
+ * `open` in the written files opens it, unless the write drops the `open` its
+ * files held and no other file the ledger loads opens it. The rest of the
+ * ledger is read only when the write drops an `open`.
  */
 async function unopenedBudgets(
   services: FileWriteGateServices,
   identity: Identity,
   ledgerId: string,
-  overlays: readonly FileOverlay[],
+  overlays: FileOverlay[],
 ): Promise<BeanCheckError[]> {
   const { ledgerRepo, ledgerAccount } = services;
   if (!ledgerAccount || !ledgerRepo.getFilesContent) return [];
-  const written = overlays.flatMap(({ path, content }) =>
+  const written: ReadFile[] = overlays.flatMap(({ path, content }) =>
     content === null ? [] : [{ path, ...fileBudgetAccounts(content) }],
   );
-  if (written.every(({ budgets }) => budgets.length === 0)) return [];
   // The written files as they stand; a file the write creates is not there.
-  const current = await ledgerRepo.getFilesContent({
-    ledgerId,
-    identity,
-    paths: overlays.map(({ path }) => path),
-  });
-  const budgeted = new Set(
-    current.flatMap(({ content }) =>
-      fileBudgetAccounts(content).budgets.map(({ account }) => account),
-    ),
-  );
-  const added = written.flatMap(({ path, budgets }) =>
-    budgets
-      .filter(({ account }) => !budgeted.has(account))
-      .map((budget) => ({ path, ...budget })),
-  );
-  if (added.length === 0) return [];
-  const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
-  const opened = [
-    ...(await ledgerAccount.getAccounts(
-      ledgerOwner,
-      ledgerName,
-      undefined,
+  const current = (
+    await ledgerRepo.getFilesContent({
+      ledgerId,
       identity,
-    )),
-    ...written.flatMap((file) => file.opened),
+      paths: overlays.map(({ path }) => path),
+    })
+  ).map(({ content }) => fileBudgetAccounts(content));
+  const budgeted = new Set(
+    current.flatMap(({ budgets }) => budgets.map(({ account }) => account)),
+  );
+  const reopened = new Set(written.flatMap(({ opened }) => opened));
+  const dropped = new Set(
+    current
+      .flatMap(({ opened }) => opened)
+      .filter((account) => !reopened.has(account)),
+  );
+  const rest =
+    dropped.size === 0
+      ? []
+      : await unwrittenLoadedFiles(services, identity, ledgerId, overlays);
+  // An account another loaded file still opens stays opened; without the
+  // loaded files, no dropped `open` is known to be the last.
+  const gone = new Set(
+    rest === undefined
+      ? []
+      : [...dropped].filter(
+          (account) => !rest.some(({ opened }) => opened.includes(account)),
+        ),
+  );
+  const budgets = [
+    ...written.flatMap(({ path, budgets: held }) =>
+      held.map((budget) => ({
+        path,
+        ...budget,
+        added: !budgeted.has(budget.account),
+      })),
+    ),
+    ...(gone.size === 0 ? [] : (rest ?? [])).flatMap(
+      ({ path, budgets: held }) =>
+        held.map((budget) => ({ path, ...budget, added: false })),
+    ),
   ];
-  return added.flatMap(({ path, line, account }) => {
+  if (gone.size === 0 && !budgets.some(({ added }) => added)) return [];
+  const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+  const before = await ledgerAccount.getAccounts(
+    ledgerOwner,
+    ledgerName,
+    undefined,
+    identity,
+  );
+  const opened = [
+    ...before.filter((account) => !gone.has(account)),
+    ...reopened,
+  ];
+  return budgets.flatMap(({ path, line, account, added }) => {
     const message = unopenedBudgetAccount(account, opened);
-    return message === undefined
+    // A budget that matched nothing before is an error the ledger had.
+    return message === undefined ||
+      (!added && unopenedBudgetAccount(account, before) !== undefined)
       ? []
       : [{ message, source: `${path}:${line}` }];
   });
