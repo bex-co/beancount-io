@@ -209,7 +209,9 @@ def test_an_explicit_quantity_keeps_its_default_dated_lot(tmp_path: Path) -> Non
     )
     (row,) = _data(_bea(tmp_path, book, "list", "transaction", "--search", "Trade"))
     assert row["postings"][1]["units"] == {"number": "2", "currency": "HOOL"}
-    assert row["postings"][1]["cost"]["date"] == "2024-01-02"
+    # The line names no date, so the one booking gave the lot is left open
+    # (w1/406); the replay's transaction date dates it the same way again.
+    assert row["postings"][1]["cost"]["date"] is None
 
     copy, replayed = _replay(tmp_path, [row])
 

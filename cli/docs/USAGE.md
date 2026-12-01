@@ -1371,7 +1371,16 @@ a stated quantity's lot with the transaction date, so two such purchases
 would no longer form the one lot a later partial sale reduces). It refuses
 the row (`Row N, postings.<i>.units`) when the stated number is not what
 booking then interpolates, as when another posting was edited; drop the key
-to write the number as stated instead. `--details`
+to write the number as stated instead. A lot date the line leaves to booking
+is `null` in JSON, as `add transaction --json` reports it: booking dates the
+lot a purchase opens or extends with its own transaction's date, so
+`3 HOOL {100.00 USD}` lists `"date": null`, and a row replayed under a new
+date opens a lot dated that day instead of growing the original lot, which
+would make every new share look as old as the first. An unedited replay books
+the same lot. A date the line writes (`{100.00 USD, 2024-06-01}`) is listed,
+and so is the date of a lot a posting reduces (`-6 HOOL {}`), which selects
+the lot sold. The table and `--details` show every lot date as the ledger
+holds it. `--details`
 labels its output as transactions rendered in Beancount syntax and shows every
 posting and its metadata, including inferred amounts; only an undated lot's
 inferred quantity is left open, so the text reloads as the same lot. Amounts

@@ -568,15 +568,105 @@ def _number_left_open(posting: Any) -> bool:
     `__automatic__` as it does an omitted number. `_inferred_units` says
     which postings are asked.
     """
+    from beancount.core.amount import Amount as BcAmount
+    from beancount.core.number import MISSING
+
+    written = _written_posting(posting)
+    if written is None:
+        return False
+    # The parser leaves an absent number MISSING, which the typed fields hide.
+    # A bare `Assets:Cash` has no units at all, which the parser leaves MISSING
+    # itself; `Assets:Cash  USD` leaves only the number MISSING (w1/327).
+    units: Any = written.units
+    return units is MISSING or (isinstance(units, BcAmount) and getattr(units, "number", None) is MISSING)
+
+
+def _lot_dates_left_open(ledger: Sequence[Any], listed: Sequence[Any]) -> dict[int, list[bool]]:
+    """Per listed transaction (by `id`), per posting: whether its lot date is one booking supplied (w1/406).
+
+    Booking dates the lot a posting opens or extends with the transaction's
+    date when the line names none, so a listing that reported it said the
+    ledger wrote it: replayed under another date, a purchase extended last
+    month's lot instead of opening its own, and every new share's holding
+    period was wrong. Such a date is left open, as `add transaction --json`
+    reports it, and an unedited replay books the same lot again.
+
+    A posting that reduces a lot keeps its date, which selects the lot sold,
+    and so does a line that wrote one. Whether a posting reduces is booking's
+    own test, run on the booked entries in `ledger` order: the account held
+    that lot with the opposite sign before it, counting the reductions earlier
+    in the same transaction. A posting no ledger line spells (a plugin's)
+    keeps its date.
+    """
+    candidates = {
+        id(entry): open_dates
+        for entry in listed
+        if any(open_dates := [_dated_like_booking(entry, posting) for posting in entry.postings])
+    }
+    if not candidates:
+        return {}
+    held: dict[tuple[str, str, Any], Decimal] = {}
+    found: dict[int, list[bool]] = {}
+    for entry in ledger:
+        if not isinstance(entry, Transaction):
+            continue
+        lots = [_lot(posting) for posting in entry.postings]
+        reduced: dict[tuple[str, str, Any], Decimal] = {}
+        adds = []
+        for lot in lots:
+            if lot is None:
+                adds.append(False)
+                continue
+            key, number = lot
+            before = held.get(key, Decimal(0)) + reduced.get(key, Decimal(0))
+            reduces = before != 0 and (before > 0) != (number > 0)
+            if reduces:
+                reduced[key] = reduced.get(key, Decimal(0)) + number
+            adds.append(not reduces)
+        dated = candidates.get(id(entry))
+        if dated is not None:
+            found[id(entry)] = [
+                booked and added and _lot_date_left_open(posting)
+                for booked, added, posting in zip(dated, adds, entry.postings, strict=True)
+            ]
+            if len(found) == len(candidates):
+                break
+        for lot in lots:
+            if lot is not None:
+                held[lot[0]] = held.get(lot[0], Decimal(0)) + lot[1]
+    return found
+
+
+def _dated_like_booking(entry: Any, posting: Any) -> bool:
+    """Whether a posting holds a lot dated with its own transaction's date, as booking dates an undated one."""
+    return _lot(posting) is not None and posting.cost.date == entry.date
+
+
+def _lot(posting: Any) -> tuple[tuple[str, str, Any], Decimal] | None:
+    """The account, commodity and cost that name a posting's lot, and its units; None held without a cost."""
+    units = posting.units
+    if posting.cost is None or units is None or not isinstance(units.number, Decimal):
+        return None
+    return (posting.account, units.currency, posting.cost), units.number
+
+
+def _lot_date_left_open(posting: Any) -> bool:
+    """Whether the ledger line a posting was read from writes a cost with no date."""
+    written = _written_posting(posting)
+    return written is not None and written.cost is not None and written.cost.date is None
+
+
+def _written_posting(posting: Any) -> Any:
+    """The posting as its ledger line spells it, parsed before booking; None when no line spells it."""
     meta = posting.meta or {}
     filename = meta.get("filename")
     lineno = meta.get("lineno")
     if not filename or not isinstance(lineno, int) or isinstance(lineno, bool) or lineno < 1:
-        return False
+        return None
     lines = _source_lines(str(filename))
     if lines is None or lineno > len(lines):
-        return False
-    return _line_leaves_number_open(_posting_text(lines, lineno - 1), unicodedata.normalize("NFC", posting.account))
+        return None
+    return _parsed_posting(_posting_text(lines, lineno - 1), unicodedata.normalize("NFC", posting.account))
 
 
 def _posting_text(lines: Sequence[str], index: int) -> str:
@@ -595,27 +685,17 @@ def _posting_text(lines: Sequence[str], index: int) -> str:
 
 
 @cache
-def _line_leaves_number_open(line: str, account: str) -> bool:
-    """Whether `line` parses as a posting to `account` whose units have no number.
-
-    A bare `Assets:Cash` has no units at all, which the parser leaves MISSING
-    itself; `Assets:Cash  USD` leaves only the number MISSING (w1/327).
-    """
-    from beancount.core.amount import Amount as BcAmount
-    from beancount.core.number import MISSING
+def _parsed_posting(line: str, account: str) -> Any:
+    """The posting to `account` that `line` spells, parsed alone; None when it spells no such posting."""
     from beancount.parser import parser
 
     if not line[:1].isspace():
-        return False  # A plugin's posting can point at its transaction's own line.
+        return None  # A plugin's posting can point at its transaction's own line.
     entries, _, _ = parser.parse_string(f"2000-01-01 *\n{line}\n")
     if len(entries) != 1 or not isinstance(entries[0], Transaction) or len(entries[0].postings) != 1:
-        return False
+        return None
     (parsed,) = entries[0].postings
-    # The parser leaves an absent number MISSING, which the typed fields hide.
-    units: Any = parsed.units
-    return unicodedata.normalize("NFC", parsed.account) == account and (
-        units is MISSING or (isinstance(units, BcAmount) and getattr(units, "number", None) is MISSING)
-    )
+    return parsed if unicodedata.normalize("NFC", parsed.account) == account else None
 
 
 def metadata_to_json(meta: dict[str, Any] | None) -> dict[str, Any]:
@@ -635,11 +715,15 @@ def metadata_to_json(meta: dict[str, Any] | None) -> dict[str, Any]:
     return result
 
 
-def _to_transaction(entry: Any, shared: frozenset[tuple[str, int]] = frozenset()) -> TransactionHeader:
+def _to_transaction(
+    entry: Any, shared: frozenset[tuple[str, int]] = frozenset(), open_dates: Sequence[bool] = ()
+) -> TransactionHeader:
+    """A loaded transaction as its listing row; `open_dates` marks the lot dates left to booking (w1/406)."""
     # A loaded transaction may legitimately have no postings (Beancount accepts
     # one), so reads use the header model; only input requires a posting.
     postings = []
-    for p, inferred in zip(entry.postings, _inferred_units(entry), strict=True):
+    open_dates = open_dates or [False] * len(entry.postings)
+    for p, inferred, date_open in zip(entry.postings, _inferred_units(entry), open_dates, strict=True):
         cost = None
         if p.cost is not None:
             cost = Cost(
@@ -648,6 +732,7 @@ def _to_transaction(entry: Any, shared: frozenset[tuple[str, int]] = frozenset()
                 date=p.cost.date,
                 label=p.cost.label,
             )
+            cost._date_left_open = date_open
         price = None
         if p.price is not None:
             number = p.price.number
@@ -703,7 +788,14 @@ def list_transactions(
     tags: list[str] | None = None,
     links: list[str] | None = None,
     shared: frozenset[tuple[str, int]] = frozenset(),
+    ledger: Sequence[Any] | None = None,
 ) -> list[TransactionHeader]:
+    """The transactions the filters select, up to `limit`, in the order `entries` walks them.
+
+    `ledger` is every loaded entry in booking order, when `entries` is a
+    filtered or reversed walk of them: which postings reduce a lot depends on
+    what the ledger held before each one.
+    """
     # The same fold account filters use, so Turkish `İ`/`ı` match `i` (w1/132).
     terms = [_search_key(term or "") for term in search or []]
     wanted_tags = {_nfc(tag.lstrip("#")) for tag in tags or []}
@@ -726,10 +818,11 @@ def list_transactions(
             continue
         if wanted_links and not wanted_links.issubset({_nfc(link) for link in entry.links or ()}):
             continue
-        results.append(_to_transaction(entry, shared))
+        results.append(entry)
         if len(results) >= limit:
             break
-    return results
+    open_dates = _lot_dates_left_open(entries if ledger is None else ledger, results)
+    return [_to_transaction(entry, shared, open_dates.get(id(entry), ())) for entry in results]
 
 
 def _search_key(text: str) -> str:

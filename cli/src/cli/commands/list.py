@@ -149,6 +149,24 @@ def _matching_postings(item: dict[str, Any], account: str) -> list[dict[str, Any
     return [p for p in item["postings"] if account in fold_account(p["account"])]
 
 
+def _replayable(item: dict[str, Any]) -> dict[str, Any]:
+    """A transaction row as JSON reports it: a lot date booking supplied is null (w1/406).
+
+    Booking dates the lot a posting opens or extends with the transaction's
+    date when the line names none. Reported as written, a row replayed under
+    another date extended last month's lot instead of opening its own, so JSON
+    leaves it null, as `add transaction --json` does. The table keeps it.
+    """
+    postings = []
+    for posting in item.get("postings") or []:
+        cost = posting.get("cost")
+        if cost and cost.get("date_left_open"):
+            cost = {key: value for key, value in cost.items() if key != "date_left_open"}
+            posting = {**posting, "cost": {**cost, "date": None}}
+        postings.append(posting)
+    return {**item, "postings": postings}
+
+
 SPECS: dict[str, _Spec] = {
     "transaction": _Spec(
         headers=["DATE", "FLAG", "PAYEE", "NARRATION", "POSTINGS"],
@@ -398,6 +416,8 @@ def _run(name: str, spec: _Spec, limit: int, allow_errors: bool, *, details: boo
     if ctx.json_output:
         # `postings` stays the whole entry — an agent needs the counterparty legs
         # to read it. `--account` adds the narrowed list the human column shows.
+        if name == "transaction":
+            items = [_replayable(item) for item in items]
         if name == "transaction" and (folded := fold_account(filters.get("account") or "")):
             items = [{**item, "matching_postings": _matching_postings(item, folded)} for item in items]
         output.emit(

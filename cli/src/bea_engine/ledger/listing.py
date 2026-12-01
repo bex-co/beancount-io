@@ -46,6 +46,11 @@ def _row(item: Any) -> dict[str, Any]:
     A transaction's units opt in to `inferred` the same way: only a posting
     whose number the ledger line leaves to booking carries it, so bulk input
     can write that line number-less again (w5/1018, w1/327).
+
+    A lot date booking supplied, the line naming none, keeps its date and
+    gains `date_left_open`: the table shows the date, and the frontend's JSON
+    reports it as null, so a replay under another date opens its own lot
+    (w1/406).
     """
     data: dict[str, Any] = item.model_dump(mode="json")
     if item.generated:
@@ -53,6 +58,8 @@ def _row(item: Any) -> dict[str, Any]:
     for posting, row in zip(getattr(item, "postings", ()), data.get("postings") or (), strict=False):
         if posting.units is not None and posting.units.inferred:
             row["units"]["inferred"] = True
+        if posting.cost is not None and posting.cost.date_left_open:
+            row["cost"]["date_left_open"] = True
     return data
 
 
@@ -111,6 +118,10 @@ def answer(
     shared = reader.shared_locations(entries)
     if shared:
         filters["shared"] = shared
+    if directive_type == "transaction":
+        # Booking order, whatever the walk below keeps: whether a posting
+        # reduces a lot depends on what the ledger held before it (w1/406).
+        filters["ledger"] = entries
     if on_disk_only:
         # Before the limit: truncation must count answerable rows, not rows
         # the filter is about to drop.

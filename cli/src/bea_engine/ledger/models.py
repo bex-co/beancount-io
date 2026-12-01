@@ -14,6 +14,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    PrivateAttr,
     ValidationInfo,
     model_validator,
 )
@@ -192,6 +193,13 @@ class Cost(BaseModel):
     Because every field is optional, an unknown key must be refused: dropping
     a misspelled `number_per` left the valid selector `{USD}`, and booking then
     sold whichever lot it chose.
+
+    A listing marks a `date` booking supplied because the ledger line names
+    none (`date_left_open`): the lot a posting opens or extends takes its
+    transaction's date. `--details` and the table show it, as the ledger
+    holds it; JSON reports it as null, as `add transaction --json` does, so a
+    row replayed under another date opens a lot of its own (w1/406). The mark
+    is private: input never sets it.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -200,6 +208,12 @@ class Cost(BaseModel):
     currency: Commodity | None = None
     date: LedgerDate | None = None
     label: str | None = None
+    _date_left_open: bool = PrivateAttr(default=False)
+
+    @property
+    def date_left_open(self) -> bool:
+        """Whether booking supplied `date`, the ledger line naming none."""
+        return self._date_left_open
 
     @model_validator(mode="after")
     def total_names_its_currency(self) -> Cost:
