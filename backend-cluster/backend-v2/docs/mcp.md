@@ -1647,7 +1647,10 @@ through `getLedgerBalanceSheet`.
 Balance-sheet equity includes the selected period's income and expenses in
 `Equity:Earnings:Current`, using the ledger's configured `name_equity` and
 `account_current_earnings` names. Time-filtered reports carry earlier earnings
-in previous earnings.
+in `Equity:Earnings:Previous` and summarize each account's earlier activity
+against `Equity:Opening-Balances`, named from the ledger's `name_equity`,
+`account_previous_earnings` and `account_previous_balances`, as `bea` and Fava
+do.
 Equity chart points include earnings through each interval end. This is a
 report-only view: it writes no closing transactions and leaves the journal,
 income statement, and trial balance unchanged. Account and advanced filters

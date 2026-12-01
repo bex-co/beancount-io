@@ -3,7 +3,7 @@ import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
 import { isSkippedLine } from "./parseable-files";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { endsInsideString, stockLoadOrder } from "./source-slice";
-import { DEFAULT_CLAMP_ACCOUNTS, type ClampAccountOptions } from "./time-clamp";
+import type { ClampAccountOptions } from "./time-clamp";
 import {
   DEFAULT_TOLERANCE_MULTIPLIER,
   scanInferredToleranceDefaults,
@@ -38,7 +38,7 @@ import {
 /**
  * Platform default values (Beancount's `OPTIONS_DEFAULTS` plus fava-slim's
  * `render_commas -> true` override). Only the fields consumed by
- * `BeancountOptionsPublic` are listed.
+ * `BeancountOptionsPublic` and {@link ClampOnlyOptions} are listed.
  */
 const DEFAULTS = {
   title: "Beancount",
@@ -50,6 +50,9 @@ const DEFAULTS = {
   account_current_conversions: "Conversions:Current",
   account_current_earnings: "Earnings:Current",
   render_commas: true,
+  account_previous_earnings: "Earnings:Previous",
+  account_previous_balances: "Opening-Balances",
+  conversion_currency: "NOTHING",
 } as const;
 
 /**
@@ -63,7 +66,7 @@ const ROOT_ACCOUNT_RE = /^[\p{Lu}][\p{L}\p{Nd}-]*$/u;
  * Leaf/component-name validator — mirrors Beancount's
  * `account.ACC_COMP_NAME_RE` (`[\p{Lu}\p{Nd}][\p{L}\p{Nd}\-]*`). `is_valid_leaf`
  * splits on ":" and requires every component to match. Used for the
- * `account_current_*` options.
+ * `account_current_*` and `account_previous_*` options.
  */
 const LEAF_COMPONENT_RE = /^[\p{Lu}\p{Nd}][\p{L}\p{Nd}-]*$/u;
 
@@ -182,24 +185,32 @@ export interface DeriveBeancountOptionsInput {
   /**
    * Raw ledger source text. When provided it is scanned for `option` directives
    * to recover overrides the WASM does not surface (`name_*`,
-   * `account_current_*`, `render_commas`). When omitted, platform defaults are
-   * used for those fields.
+   * `account_current_*`, `account_previous_*`, `conversion_currency`,
+   * `render_commas`). When omitted, platform defaults are used for those fields.
    */
   source?: string;
 }
 
 /**
- * Derive the public `BeancountOptions` DTO for `getLedgerOptions`.
- *
- * Matches fava-slim/Beancount exactly for the common case: default values,
- * plus any valid `option` override present in the source. Invalid overrides are
- * ignored (falling back to the default) exactly as Beancount does — an invalid
- * account name for a `name_*`/`account_current_*` option produces a load error
- * and leaves the default in place.
+ * The options only the period clamp reads (`summarize.clamp_opt`): the leaves
+ * of the previous-earnings and previous-balances accounts, and the currency a
+ * conversion leg is priced in. The public options DTO leaves them out, as
+ * fava-slim's does.
  */
-export function deriveBeancountOptions(
-  input: DeriveBeancountOptionsInput,
-): BeancountOptionsPublic {
+interface ClampOnlyOptions {
+  account_previous_earnings: string;
+  account_previous_balances: string;
+  conversion_currency: string;
+}
+
+/**
+ * The ledger's options as Beancount resolves them from its `option` lines:
+ * the public DTO, and the ones only the period clamp reads.
+ */
+function resolveOptions(input: DeriveBeancountOptionsInput): {
+  options: BeancountOptionsPublic;
+  clamp: ClampOnlyOptions;
+} {
   const result: BeancountOptionsPublic = {
     title: input.title ?? DEFAULTS.title,
     name_assets: DEFAULTS.name_assets,
@@ -212,8 +223,13 @@ export function deriveBeancountOptions(
     render_commas: DEFAULTS.render_commas,
     operating_currency: [...input.operatingCurrencies],
   };
+  const clamp: ClampOnlyOptions = {
+    account_previous_earnings: DEFAULTS.account_previous_earnings,
+    account_previous_balances: DEFAULTS.account_previous_balances,
+    conversion_currency: DEFAULTS.conversion_currency,
+  };
 
-  if (input.source === undefined) return result;
+  if (input.source === undefined) return { options: result, clamp };
 
   // Setters keyed by option name, each strongly typed to the target field.
   // A root-account setter validates with `is_valid_root`; a leaf setter with
@@ -236,6 +252,11 @@ export function deriveBeancountOptions(
     (value: string): void => {
       if (isValidLeafAccount(value)) result[field] = value;
     };
+  const setPreviousLeaf =
+    (field: "account_previous_earnings" | "account_previous_balances") =>
+    (value: string): void => {
+      if (isValidLeafAccount(value)) clamp[field] = value;
+    };
 
   const setters: Record<string, (value: string) => void> = {
     name_assets: setRoot("name_assets"),
@@ -245,8 +266,15 @@ export function deriveBeancountOptions(
     name_expenses: setRoot("name_expenses"),
     account_current_conversions: setLeaf("account_current_conversions"),
     account_current_earnings: setLeaf("account_current_earnings"),
+    account_previous_earnings: setPreviousLeaf("account_previous_earnings"),
+    account_previous_balances: setPreviousLeaf("account_previous_balances"),
     render_commas: (value: string): void => {
       result.render_commas = parseBoolean(value);
+    },
+    // Stock declares this option without a converter, so any value is taken
+    // as written; the engine reports none either.
+    conversion_currency: (value: string): void => {
+      clamp.conversion_currency = value;
     },
   };
 
@@ -256,7 +284,22 @@ export function deriveBeancountOptions(
     if (Object.hasOwn(setters, name)) setters[name](value);
   });
 
-  return result;
+  return { options: result, clamp };
+}
+
+/**
+ * Derive the public `BeancountOptions` DTO for `getLedgerOptions`.
+ *
+ * Matches fava-slim/Beancount exactly for the common case: default values,
+ * plus any valid `option` override present in the source. Invalid overrides are
+ * ignored (falling back to the default) exactly as Beancount does — an invalid
+ * account name for a `name_*`/`account_current_*` option produces a load error
+ * and leaves the default in place.
+ */
+export function deriveBeancountOptions(
+  input: DeriveBeancountOptionsInput,
+): BeancountOptionsPublic {
+  return resolveOptions(input).options;
 }
 
 /** The report/root account names a ledger's `option` directives resolve to. */
@@ -288,17 +331,19 @@ export interface ReportAccounts {
  * instead of assuming the beancount defaults.
  *
  * The synthetic-entry equity accounts are `<name_equity>` joined with the
- * beancount default leaves (`Earnings:Previous`, `Opening-Balances`), except the
- * current-earnings and current-conversions leaves, which
- * `deriveBeancountOptions` surfaces and honors when overridden. The rarer
- * `account_previous_*` / `conversion_currency` overrides keep beancount defaults.
+ * ledger's `account_current_earnings`, `account_previous_earnings`,
+ * `account_previous_balances` and `account_current_conversions` leaves, and
+ * conversion legs are priced in its `conversion_currency`, as stock's
+ * `clamp_opt` reads them (`options.get_previous_accounts` /
+ * `get_current_accounts`), so a time-filtered report books the period's
+ * opening summaries and earlier earnings where `bea` and Fava do (w31/186).
  */
 export function deriveReportAccounts(input: {
   source: string | undefined;
   operatingCurrencies: string[];
   title?: string | null;
 }): ReportAccounts {
-  const opts = deriveBeancountOptions({
+  const { options: opts, clamp } = resolveOptions({
     source: input.source,
     operatingCurrencies: input.operatingCurrencies,
     title: input.title ?? null,
@@ -316,10 +361,10 @@ export function deriveReportAccounts(input: {
       nameIncome: opts.name_income,
       nameExpenses: opts.name_expenses,
       accountCurrentEarnings: `${equity}:${opts.account_current_earnings}`,
-      accountPreviousEarnings: `${equity}:Earnings:Previous`,
-      accountPreviousBalances: `${equity}:Opening-Balances`,
+      accountPreviousEarnings: `${equity}:${clamp.account_previous_earnings}`,
+      accountPreviousBalances: `${equity}:${clamp.account_previous_balances}`,
       accountCurrentConversions: `${equity}:${opts.account_current_conversions}`,
-      conversionCurrency: DEFAULT_CLAMP_ACCOUNTS.conversionCurrency,
+      conversionCurrency: clamp.conversion_currency,
     },
   };
 }

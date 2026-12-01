@@ -126,11 +126,11 @@ function formatScaled(decimal: ScaledDecimal): string {
 }
 
 /**
- * The beancount option account names used by `clamp_opt`, defaulted to
- * beancount's `OPTIONS_DEFAULTS` (the rustledger WASM does not expose overrides
- * of these; see `ledger-finance-service.ts::ROOTS`). Each is `<name_equity>` +
- * the leaf option, joined with `:` (`options.get_previous_accounts` /
- * `get_current_accounts`).
+ * The beancount option account names used by `clamp_opt`. The rustledger WASM
+ * does not expose them, so `deriveReportAccounts` (`beancount-options.ts`)
+ * reads them from the ledger's `option` lines; these defaults are beancount's
+ * `OPTIONS_DEFAULTS`. Each is `<name_equity>` + the leaf option, joined with
+ * `:` (`options.get_previous_accounts` / `get_current_accounts`).
  *
  * beancount defaults (`beancount/parser/options.py`):
  *   name_equity                    = "Equity"
@@ -161,7 +161,7 @@ export interface ClampAccountOptions {
 }
 
 /** beancount `OPTIONS_DEFAULTS` for the clamp account names. */
-export const DEFAULT_CLAMP_ACCOUNTS: ClampAccountOptions = {
+const DEFAULT_CLAMP_ACCOUNTS: ClampAccountOptions = {
   nameIncome: "Income",
   nameExpenses: "Expenses",
   accountCurrentEarnings: "Equity:Earnings:Current",

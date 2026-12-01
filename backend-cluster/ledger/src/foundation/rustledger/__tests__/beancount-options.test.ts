@@ -382,6 +382,89 @@ describe("deriveReportAccounts", () => {
     });
     expect(roots.assets).toBe("Assets");
   });
+
+  // w31/186: stock's `clamp_opt` names the previous-earnings and
+  // previous-balances accounts and the conversion currency from the ledger's
+  // options. Each expectation is stock 3.2.3's `get_previous_accounts` and
+  // `conversion_currency` for the same text.
+  it.each([
+    {
+      name: "renamed previous accounts and conversion currency",
+      source:
+        'option "account_previous_earnings" "Retained-Earnings"\n' +
+        'option "account_previous_balances" "OpeningBalances"\n' +
+        'option "conversion_currency" "ZERO"\n',
+      earnings: "Equity:Retained-Earnings",
+      balances: "Equity:OpeningBalances",
+      currency: "ZERO",
+    },
+    {
+      name: "a renamed equity root",
+      source:
+        'option "name_equity" "Capital"\n' +
+        'option "account_previous_earnings" "Retained:Prior"\n',
+      earnings: "Capital:Retained:Prior",
+      balances: "Capital:Opening-Balances",
+      currency: "NOTHING",
+    },
+    {
+      name: "invalid leaves, which keep the defaults",
+      source:
+        'option "account_previous_earnings" "retained"\n' +
+        'option "account_previous_balances" "Bad Name"\n',
+      earnings: "Equity:Earnings:Previous",
+      balances: "Equity:Opening-Balances",
+      currency: "NOTHING",
+    },
+    {
+      name: "the last valid value",
+      source:
+        'option "account_previous_earnings" "First"\n' +
+        'option "account_previous_earnings" "Second"\n' +
+        'option "account_previous_earnings" "bad"\n',
+      earnings: "Equity:Second",
+      balances: "Equity:Opening-Balances",
+      currency: "NOTHING",
+    },
+    {
+      name: "a conversion currency taken as written",
+      source: 'option "conversion_currency" "bad value"\n',
+      earnings: "Equity:Earnings:Previous",
+      balances: "Equity:Opening-Balances",
+      currency: "bad value",
+    },
+    {
+      name: "an option line with text after its value",
+      source: 'option "account_previous_earnings" "Retained" extra\n',
+      earnings: "Equity:Earnings:Previous",
+      balances: "Equity:Opening-Balances",
+      currency: "NOTHING",
+    },
+  ])(
+    "resolves the clamp's previous accounts for $name",
+    ({ source, earnings, balances, currency }) => {
+      const { clamp } = deriveReportAccounts({
+        source,
+        operatingCurrencies: ["USD"],
+      });
+      expect(clamp.accountPreviousEarnings).toBe(earnings);
+      expect(clamp.accountPreviousBalances).toBe(balances);
+      expect(clamp.conversionCurrency).toBe(currency);
+    },
+  );
+
+  it("keeps the clamp-only options out of the public options DTO", () => {
+    expect(
+      deriveBeancountOptions({
+        title: null,
+        operatingCurrencies: [],
+        source:
+          'option "account_previous_earnings" "Retained"\n' +
+          'option "account_previous_balances" "Opening"\n' +
+          'option "conversion_currency" "ZERO"\n',
+      }),
+    ).toEqual(DEFAULT_OPTIONS);
+  });
 });
 
 // w31/175: the plaintext export's header re-states the options that decide
