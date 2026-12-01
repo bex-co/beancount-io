@@ -117,8 +117,8 @@ GraphQL and MCP and needs a rule for results past 2^53, so it is not done
 Stock beanquery concatenates strings with `+` (`'a' + 'b'` → `ab`), but the
 pinned engine only adds numbers and refuses str `+` str. There is no
 `concat()` spelling on either side and no engine spelling to rewrite to
-(`||` is a syntax error, `concat()` is unknown, `joinstr` joins with a
-`", "` separator), so BQL here has no string-concat spelling at all:
+(`||` is a syntax error, `concat()` is unknown, `joinstr` only joins the
+members of one set), so BQL here has no string-concat spelling at all:
 concatenate outside the query. The refusal names the limitation
 (`String concatenation with + is not supported …`, w23/154) instead of the
 engine's generic numeric hint. Engine support is tracked upstream
@@ -289,6 +289,43 @@ the groups `Shop | ` and `Shop` stay apart. Filter and group on `payee` and
 `description-filter` is allowlisted for this, so `yarn verify:rustledger`
 fails once an engine bump joins the parts as stock does. The stripping can go
 then (w31/161).
+
+## BQL `joinstr()` separator
+
+Stock beanquery joins a set with a bare comma: `joinstr(other_accounts)` reads
+`Assets:Bank:Savings,Assets:Cash,Equity:Opening-Balances`, the same as
+`bea query`. The pinned engine joins with a comma and a space
+(`Assets:Bank:Savings, Assets:Cash, Equity:Opening-Balances`). A set's members
+never hold `, `: tags and links have no spaces or commas, and account names
+have no spaces. So the shell splits a selected `joinstr(<set column>)` cell on
+`, ` and joins it with `,`, bare or aliased (`joinstr(tags) AS t`), in the
+structured and the text result. The set columns are `tags`, `links`,
+`other_accounts` and `accounts`. A NULL stays NULL and an empty set reads `""`.
+Each engine text maps to exactly one stock text, so a `GROUP BY` or `DISTINCT`
+on the call keeps the engine's groups, and both separators sort before any
+character a member can hold, so an `ORDER BY` keeps its order.
+
+Two things still read the engine's text: a `WHERE` on the call and an
+expression over it (`upper(joinstr(tags))`, `length(joinstr(tags))`).
+`WHERE joinstr(other_accounts) = 'Assets:Cash,Income:Salary'` matches nothing,
+because the engine compares `Assets:Cash, Income:Salary`. Test membership
+instead (`WHERE 'Assets:Cash' IN other_accounts`), which agrees with stock.
+
+The members keep the engine's order. Stock sorts `other_accounts` by name,
+and the engine joins it in posting order. In a transaction whose postings are
+written `Income:Salary`, `Assets:Cash`, `Assets:Bank`, the `Assets:Bank`
+posting reads `Income:Salary,Assets:Cash` here and `Assets:Cash,Income:Salary`
+in stock. The shell does not sort the cell: the engine groups by its own
+order, so sorting would print one key twice under `GROUP BY` or `DISTINCT`.
+The bare `other_accounts` column is sorted and agrees. Stock's order for
+`tags` and `links` is a Python set's and not stable, so only their separator
+can match.
+
+The oracle queries `joinstr-filter` and `joinstr-member-order` are allowlisted
+for these two differences, so `yarn verify:rustledger` fails once an engine
+bump joins with `,` or sorts the accounts. When `joinstr-filter` fails, the
+rewrite can go (w31/197). The refusal of a second argument (w23/186) names `,`
+too.
 
 ## BQL `parent()` and `leaf()` at a root
 

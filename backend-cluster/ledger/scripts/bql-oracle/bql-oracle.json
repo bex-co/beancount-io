@@ -1787,6 +1787,277 @@
       ],
       "source": "w23/165"
     },
+    "joinstr-distinct": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "joinstr(other_accounts)"
+        }
+      ],
+      "ledger": "joinstr.bean",
+      "query": "SELECT DISTINCT joinstr(other_accounts) ORDER BY 1",
+      "rows": [
+        [
+          "Assets:Bank:Checking,Assets:Bank:Savings,Assets:Cash"
+        ],
+        [
+          "Assets:Bank:Checking,Assets:Bank:Savings,Equity:Opening-Balances"
+        ],
+        [
+          "Assets:Bank:Checking,Assets:Cash"
+        ],
+        [
+          "Assets:Bank:Checking,Assets:Cash,Equity:Opening-Balances"
+        ],
+        [
+          "Assets:Bank:Checking,Income:Salary"
+        ],
+        [
+          "Assets:Bank:Savings,Assets:Cash,Equity:Opening-Balances"
+        ],
+        [
+          "Assets:Cash"
+        ],
+        [
+          "Assets:Cash,Income:Salary"
+        ],
+        [
+          "Income:Salary"
+        ]
+      ],
+      "source": "w31/197"
+    },
+    "joinstr-filter": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "joinstr.bean",
+      "query": "SELECT count(*) WHERE joinstr(other_accounts) = 'Assets:Bank:Savings,Assets:Cash,Equity:Opening-Balances'",
+      "rows": [
+        [
+          1
+        ]
+      ],
+      "source": "w31/197"
+    },
+    "joinstr-from-entries": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "joinstr(tags)"
+        },
+        {
+          "dtype": "str",
+          "name": "joinstr(links)"
+        }
+      ],
+      "ledger": "joinstr.bean",
+      "query": "SELECT date, joinstr(tags), joinstr(links) FROM entries WHERE type = 'transaction'",
+      "rows": [
+        [
+          "2026-01-01",
+          "",
+          ""
+        ],
+        [
+          "2026-01-02",
+          "pay",
+          "payslip-1"
+        ],
+        [
+          "2026-01-03",
+          "",
+          ""
+        ]
+      ],
+      "source": "w31/197"
+    },
+    "joinstr-grouped": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "o"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "joinstr.bean",
+      "query": "SELECT joinstr(other_accounts) AS o, count(*) AS n GROUP BY o ORDER BY o",
+      "rows": [
+        [
+          "Assets:Bank:Checking,Assets:Bank:Savings,Assets:Cash",
+          1
+        ],
+        [
+          "Assets:Bank:Checking,Assets:Bank:Savings,Equity:Opening-Balances",
+          1
+        ],
+        [
+          "Assets:Bank:Checking,Assets:Cash",
+          1
+        ],
+        [
+          "Assets:Bank:Checking,Assets:Cash,Equity:Opening-Balances",
+          1
+        ],
+        [
+          "Assets:Bank:Checking,Income:Salary",
+          1
+        ],
+        [
+          "Assets:Bank:Savings,Assets:Cash,Equity:Opening-Balances",
+          1
+        ],
+        [
+          "Assets:Cash",
+          1
+        ],
+        [
+          "Assets:Cash,Income:Salary",
+          1
+        ],
+        [
+          "Income:Salary",
+          1
+        ]
+      ],
+      "source": "w31/197"
+    },
+    "joinstr-member-order": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "o"
+        },
+        {
+          "dtype": "set",
+          "name": "s"
+        }
+      ],
+      "ledger": "joinstr-order.bean",
+      "query": "SELECT account, joinstr(other_accounts) AS o, other_accounts AS s",
+      "rows": [
+        [
+          "Income:Salary",
+          "Assets:Bank,Assets:Cash",
+          [
+            "Assets:Bank",
+            "Assets:Cash"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          "Assets:Bank,Income:Salary",
+          [
+            "Assets:Bank",
+            "Income:Salary"
+          ]
+        ],
+        [
+          "Assets:Bank",
+          "Assets:Cash,Income:Salary",
+          [
+            "Assets:Cash",
+            "Income:Salary"
+          ]
+        ]
+      ],
+      "source": "w31/197"
+    },
+    "joinstr-other-accounts": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "o"
+        },
+        {
+          "dtype": "set",
+          "name": "s"
+        }
+      ],
+      "ledger": "joinstr.bean",
+      "query": "SELECT date, joinstr(other_accounts) AS o, other_accounts AS s WHERE account = 'Assets:Bank:Checking'",
+      "rows": [
+        [
+          "2026-01-01",
+          "Assets:Bank:Savings,Assets:Cash,Equity:Opening-Balances",
+          [
+            "Assets:Bank:Savings",
+            "Assets:Cash",
+            "Equity:Opening-Balances"
+          ]
+        ],
+        [
+          "2026-01-02",
+          "Assets:Cash,Income:Salary",
+          [
+            "Assets:Cash",
+            "Income:Salary"
+          ]
+        ]
+      ],
+      "source": "w31/197"
+    },
+    "joinstr-unaliased": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "joinstr(other_accounts)"
+        },
+        {
+          "dtype": "str",
+          "name": "JOINSTR( tags )"
+        },
+        {
+          "dtype": "str",
+          "name": "joinstr(links)"
+        }
+      ],
+      "ledger": "joinstr.bean",
+      "query": "SELECT date, joinstr(other_accounts), JOINSTR( tags ), joinstr(links) WHERE account = 'Assets:Cash'",
+      "rows": [
+        [
+          "2026-01-01",
+          "Assets:Bank:Checking,Assets:Bank:Savings,Equity:Opening-Balances",
+          "",
+          ""
+        ],
+        [
+          "2026-01-02",
+          "Assets:Bank:Checking,Income:Salary",
+          "pay",
+          "payslip-1"
+        ],
+        [
+          "2026-01-03",
+          "Income:Salary",
+          "",
+          ""
+        ]
+      ],
+      "source": "w31/197"
+    },
     "leaf-empty-literal": {
       "columns": [
         {
@@ -4404,5 +4675,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "77656f753e8a3d187d2f58d75e9d6e6228713086dcb4d2ce458ca870b1bbce91"
+  "sourceHash": "f6f3143cc2836b7271ab18c676ff52e44cf26a3a596c14b8c841153d691b60b4"
 }

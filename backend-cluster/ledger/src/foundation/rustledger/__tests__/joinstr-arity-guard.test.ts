@@ -17,6 +17,14 @@ describe("joinstrArityError (w23/186)", () => {
     });
   });
 
+  it('names stock\'s "," separator, not the engine\'s ", " (w31/197)', () => {
+    const error = joinstrArityError("SELECT joinstr(tags, ',')")?.errors[0];
+    expect(error?.message).toContain('which joins with ",".');
+    expect(error?.hint).toBe(
+      'Pass only the set: joinstr(other_accounts) joins with ",".',
+    );
+  });
+
   it("reports how many arguments were given", () => {
     expect(
       joinstrArityError("SELECT joinstr(tags, ',', 'x')")?.errors[0].message,

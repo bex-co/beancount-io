@@ -13,7 +13,9 @@ import { callArgSpans } from "./bql-call-args";
  * refused before the query runs, naming the one-argument form that works.
  * Zero arguments abstain: the engine refuses those itself. Remove once the
  * engine joins with the separator; the live check in
- * `scripts/verify-rustledger.ts` shows when.
+ * `scripts/verify-rustledger.ts` shows when. The refusal names stock's `","`:
+ * the shell rewrites the engine's `", "` in a selected one-argument `joinstr`
+ * (w31/197, `ledger-shell-mappers.ts`).
  */
 export function joinstrArityError(query: string): QueryResult | undefined {
   const bad = callArgSpans(query, "joinstr").find((args) => args.length > 1);
@@ -23,10 +25,10 @@ export function joinstrArityError(query: string): QueryResult | undefined {
     rows: [],
     errors: [
       {
-        message: `joinstr takes one argument on this query engine, but ${bad.length} were given: it appends the extra arguments to the list as elements instead of joining with them, so the result is wrong. Use joinstr(set), which joins with ", ".`,
+        message: `joinstr takes one argument on this query engine, but ${bad.length} were given: it appends the extra arguments to the list as elements instead of joining with them, so the result is wrong. Use joinstr(set), which joins with ",".`,
         code: null,
         phase: "query",
-        hint: 'Pass only the set: joinstr(other_accounts) joins with ", ".',
+        hint: 'Pass only the set: joinstr(other_accounts) joins with ",".',
         file: null,
         line: null,
         column: null,

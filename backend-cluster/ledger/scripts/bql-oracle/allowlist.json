@@ -534,5 +534,25 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "A ledger with a pad is queried over its re-rendered stream, which leaves the pad out so the engine does not pad twice (w21/323), so FROM entries has no pad row where stock has one. The padding transaction itself is there."
+  },
+  {
+    "id": "joinstr-filter",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/197.md"
+    ],
+    "note": "The engine's joinstr joins with ', ', so the filter compares 'Assets:Bank:Savings, Assets:Cash, Equity:Opening-Balances' with stock's comma-only text and counts no row, where stock counts 1. The shell rewrites the separator in a selected joinstr(<set column>) cell only; a WHERE or an expression over it still sees the engine's text until the engine joins with ',' (upstream)."
+  },
+  {
+    "id": "joinstr-member-order",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/197.md"
+    ],
+    "note": "Stock's other_accounts is a sorted list, so joinstr(other_accounts) joins the accounts in name order (Assets:Bank,Assets:Cash). The engine joins them in posting order (Assets:Cash,Assets:Bank once the shell has rewritten the separator). The shell does not sort the cell: two transactions with the same accounts in different orders are different groups to the engine, and sorting would print the same key twice under GROUP BY or DISTINCT. The bare other_accounts column is sorted and agrees (upstream)."
   }
 ]

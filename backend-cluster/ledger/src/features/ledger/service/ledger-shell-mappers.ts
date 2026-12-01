@@ -383,46 +383,85 @@ function stockDescription(cell: CellValue): CellValue {
   return text;
 }
 
+const ENGINE_JOINSTR_SEPARATOR = ", ";
+const STOCK_JOINSTR_SEPARATOR = ",";
+
 /**
- * Whether a result column is the bare `description` column: unaliased, or an
- * alias whose SELECT item is that column alone (`description AS d`). An alias
- * named `description` over anything else (`payee AS description`) is not, and
- * neither is an expression over the column (`upper(description)`), whose
- * value the engine computed from its own text.
+ * Stock beanquery's `joinstr(values)` is `','.join(values)`; the pinned engine
+ * joins with a hardcoded `", "`, so `joinstr(other_accounts)` read
+ * `Assets:Bank:Savings, Assets:Cash` where stock and `bea` read
+ * `Assets:Bank:Savings,Assets:Cash` (w31/197). Only applied to a set column's
+ * members, which never hold `", "`: tags and links have no spaces or commas,
+ * and account names have no spaces. So the split recovers the members exactly,
+ * and one engine text maps to one stock text.
  */
-function isDescriptionColumn(
-  name: string,
-  heads: ReadonlyMap<string, string>,
-): boolean {
-  const normalized = name.toLowerCase();
-  const head = heads.get(normalized);
-  const source =
-    head === undefined
-      ? normalized
-      : head
-          .replace(/^(?:distinct|all)\s+/iu, "")
-          .trim()
-          .toLowerCase();
-  return source === "description";
+function stockJoinstr(cell: CellValue): CellValue {
+  if (typeof cell !== "string") return cell;
+  return cell.split(ENGINE_JOINSTR_SEPARATOR).join(STOCK_JOINSTR_SEPARATOR);
 }
 
-/** The result with each bare `description` cell as stock prints it. */
-function withStockDescriptions(
+/** `joinstr(<set column>)` alone, as a lowercased SELECT item source. */
+const JOINSTR_OF_COLUMN = /^joinstr\s*\(\s*([a-z_][\w$]*)\s*\)$/u;
+
+/**
+ * What a result column's SELECT item is, lowercased: the column's own name,
+ * or for an alias the item it names (`description AS d` → `description`),
+ * without a leading DISTINCT or ALL.
+ */
+function selectItemSource(
+  name: string,
+  heads: ReadonlyMap<string, string>,
+): string {
+  const normalized = name.toLowerCase();
+  const head = heads.get(normalized);
+  return head === undefined
+    ? normalized
+    : head
+        .replace(/^(?:distinct|all)\s+/iu, "")
+        .trim()
+        .toLowerCase();
+}
+
+/**
+ * How a result column's cells become stock's text, if they need to. Two items
+ * qualify, bare or aliased:
+ *
+ * - the `description` column (w31/161). An alias named `description` over
+ *   anything else (`payee AS description`) does not.
+ * - one `joinstr` call over a set column (w31/197): `joinstr(tags)`,
+ *   `JOINSTR( other_accounts ) AS o`.
+ *
+ * An expression over either (`upper(description)`, `length(joinstr(tags))`)
+ * does not: its value is computed from the engine's text.
+ */
+function stockCellRewrite(
+  name: string,
+  heads: ReadonlyMap<string, string>,
+): ((cell: CellValue) => CellValue) | undefined {
+  const source = selectItemSource(name, heads);
+  if (source === "description") return stockDescription;
+  const joined = JOINSTR_OF_COLUMN.exec(source)?.[1];
+  if (joined !== undefined && SET_COLUMNS.has(joined)) return stockJoinstr;
+  return undefined;
+}
+
+/**
+ * The result with each selected `description` and `joinstr(<set column>)`
+ * cell as stock prints it, for both renderers.
+ */
+function withStockStrings(
   result: QueryResult,
   heads: ReadonlyMap<string, string>,
 ): QueryResult {
-  const columns = new Set(
-    result.columns.flatMap((name, index) =>
-      isDescriptionColumn(name, heads) ? [index] : [],
-    ),
-  );
-  if (columns.size === 0) return result;
+  const rewrites = result.columns.map((name) => stockCellRewrite(name, heads));
+  if (rewrites.every((rewrite) => rewrite === undefined)) return result;
   return {
     ...result,
     rows: result.rows.map((row) =>
-      row.map((cell, index) =>
-        columns.has(index) ? stockDescription(cell) : cell,
-      ),
+      row.map((cell, index) => {
+        const rewrite = rewrites[index];
+        return rewrite === undefined ? cell : rewrite(cell);
+      }),
     ),
   };
 }
@@ -436,7 +475,7 @@ export function queryResultToShellResult(
   aliases: ReadonlyMap<string, string> = EMPTY_ALIASES,
   heads: ReadonlyMap<string, string> = EMPTY_ALIASES,
 ): ShellQueryResult {
-  const result = withStockDescriptions(engineResult, heads);
+  const result = withStockStrings(engineResult, heads);
   const types = result.columns.map((name, index) => ({
     name,
     dtype: classifyColumnDtype(result.rows, index, name, aliases, heads),
@@ -559,7 +598,7 @@ export function queryResultToText(
   aliases: ReadonlyMap<string, string> = EMPTY_ALIASES,
   heads: ReadonlyMap<string, string> = EMPTY_ALIASES,
 ): string {
-  const result = withStockDescriptions(engineResult, heads);
+  const result = withStockStrings(engineResult, heads);
   if (result.columns.length === 0 || result.rows.length === 0) return "";
 
   const headers = result.columns.map((name) =>

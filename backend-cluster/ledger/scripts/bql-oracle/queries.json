@@ -909,5 +909,47 @@
     "ledger": "main.bean",
     "source": "w31/196",
     "query": "SELECT count(*) AS n WHERE date <= 2026-06-30"
+  },
+  {
+    "id": "joinstr-other-accounts",
+    "ledger": "joinstr.bean",
+    "source": "w31/197",
+    "query": "SELECT date, joinstr(other_accounts) AS o, other_accounts AS s WHERE account = 'Assets:Bank:Checking'"
+  },
+  {
+    "id": "joinstr-unaliased",
+    "ledger": "joinstr.bean",
+    "source": "w31/197",
+    "query": "SELECT date, joinstr(other_accounts), JOINSTR( tags ), joinstr(links) WHERE account = 'Assets:Cash'"
+  },
+  {
+    "id": "joinstr-from-entries",
+    "ledger": "joinstr.bean",
+    "source": "w31/197",
+    "query": "SELECT date, joinstr(tags), joinstr(links) FROM entries WHERE type = 'transaction'"
+  },
+  {
+    "id": "joinstr-grouped",
+    "ledger": "joinstr.bean",
+    "source": "w31/197",
+    "query": "SELECT joinstr(other_accounts) AS o, count(*) AS n GROUP BY o ORDER BY o"
+  },
+  {
+    "id": "joinstr-distinct",
+    "ledger": "joinstr.bean",
+    "source": "w31/197",
+    "query": "SELECT DISTINCT joinstr(other_accounts) ORDER BY 1"
+  },
+  {
+    "id": "joinstr-filter",
+    "ledger": "joinstr.bean",
+    "source": "w31/197",
+    "query": "SELECT count(*) WHERE joinstr(other_accounts) = 'Assets:Bank:Savings,Assets:Cash,Equity:Opening-Balances'"
+  },
+  {
+    "id": "joinstr-member-order",
+    "ledger": "joinstr-order.bean",
+    "source": "w31/197",
+    "query": "SELECT account, joinstr(other_accounts) AS o, other_accounts AS s"
   }
 ]

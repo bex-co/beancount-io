@@ -1,0 +1,10 @@
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Income:Salary USD
+
+2026-01-02 * "Employer" "postings not in account order"
+  Income:Salary  -4 USD
+  Assets:Cash     1 USD
+  Assets:Bank     3 USD

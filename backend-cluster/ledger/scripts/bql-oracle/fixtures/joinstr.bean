@@ -1,0 +1,22 @@
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Bank:Savings USD
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Equity:Opening-Balances USD
+2026-01-01 open Income:Salary USD
+
+2026-01-01 * "Opening" "opening balances"
+  Assets:Bank:Checking   100 USD
+  Assets:Bank:Savings     50 USD
+  Assets:Cash             25 USD
+  Equity:Opening-Balances
+
+2026-01-02 * "Employer" "pay" #pay ^payslip-1
+  Assets:Bank:Checking   10 USD
+  Assets:Cash             5 USD
+  Income:Salary
+
+2026-01-03 * "Employer" "cash bonus"
+  Assets:Cash   1 USD
+  Income:Salary
