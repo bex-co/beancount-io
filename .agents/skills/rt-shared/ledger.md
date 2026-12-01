@@ -35,7 +35,6 @@ newest first.
 
 ### Deferred
 
-- 2026-11-27 ledger `LedgerEntryService` (`backend-cluster/ledger/src/features/ledger/service/ledger-entry-service.ts`, wired in `api/service-context.ts:37` but no reader of the `entry` slot and no test references it; its local `LedgerEntryInput` duplicates the shared `foundation/ledger-api-types` types) — needs the dead-code proof (knip/coverage) before deleting; the duplicated local input types go with it.
 - 2026-11-19 backend-v2 expired TEMPORARY `__Host-authSess` retirement shim (`src/server/middleware/orphaned-host-cookie-middleware.ts`, mounted in `src/server/start-server.ts:114-127`, test in `src/server/middleware/__tests__/orphaned-host-cookie-middleware.test.ts`) — marked safe-to-delete after 2026-10-21; confirm no stranded-window tokens remain, then delete shim + mount + test. 2026-11-20 re-check: still mounted and reachable on every production request (not dead code); default JWT lifetime is 365 days (`config.ts:527`), so stranded tokens may still be valid — the repo alone cannot prove the window is empty.
 - 2026-11-19 ledger `getUserApiClient` on `IGiteaClientFactory`/`RequestScopedGiteaClientFactory` (`backend-cluster/ledger/src/foundation/clients/gitea-client-factory.ts`) — zero callers in ledger (every service uses `getPublicApiClient`), but the method is live in the backend-v2 donor (`ledger-workflow.ts` ×4, `commits-service.ts` ×2 per 2026-11-20 re-check); decide transplant fidelity vs removal.
 
