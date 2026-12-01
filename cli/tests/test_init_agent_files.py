@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,22 @@ def test_a_custom_ledger_name_and_a_preset_are_described_truthfully(tmp_path: Pa
     opened = set(re.findall(r"^\d{4}-\d\d-\d\d open (\S+)", target.read_text(), re.MULTILINE))
     listed = set(re.search(r"Accounts opened: (.+)\.\n", agents).group(1).split(", "))  # type: ignore[union-attr]
     assert listed == opened
+
+
+def test_a_ledger_name_with_a_space_gets_a_check_command_that_runs(tmp_path: Path) -> None:
+    """w1/387: the AGENTS.md check command quoted the root bare, so it split in two and exited 2."""
+    folder = tmp_path / "books"
+    folder.mkdir()
+    run = bea(["--no-input", "init", str(folder / "My Ledger.bean"), "--currency", "USD", "--agent-files"], tmp_path)
+    assert run.returncode == 0, run.stderr
+    agents = (folder / "AGENTS.md").read_text()
+    assert "run `bea --file 'My Ledger.bean' check` from this folder" in agents
+    # The prose names the file as it is.
+    assert "The root file is `My Ledger.bean`" in agents
+    command = re.search(r"run `([^`]+)` from this folder", agents).group(1)  # type: ignore[union-attr]
+    program, *argv = shlex.split(command)
+    assert program == "bea"
+    assert bea(argv, folder).returncode == 0
 
 
 def test_an_existing_agents_file_is_untouched_and_no_bridge_is_written_unasked(tmp_path: Path) -> None:
@@ -122,6 +139,6 @@ def test_the_embedded_template_is_the_skills_template() -> None:
     assert fenced is not None
     skill_text = fenced.group(1).replace("{{CURRENCY}}", "{currency}").replace("{{ACCOUNTS}}", "{accounts}")
     skill_text = skill_text.replace("`main.bean`", "`{root}`")
-    # The skill's text keeps `main.bean` literal in the check command; the CLI substitutes the root.
-    skill_text = skill_text.replace("bea --file main.bean check", "bea --file {root} check")
+    # The skill's text keeps `main.bean` literal in the check command; the CLI fills in the quoted root.
+    skill_text = skill_text.replace("bea --file main.bean check", "{check}")
     assert AGENTS_TEMPLATE == skill_text

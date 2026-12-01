@@ -2516,11 +2516,14 @@ def write_through_root(file: Path, into: Path | None) -> tuple[Path, Path | None
             # and a false one written; the refusal never said which root
             # judged it. Ask instead (w5/775), whether the roots include the
             # leaf directly or through a shared year index (w1/384).
+            # Both values are quoted as the read-side hints quote them: a root
+            # under `My Books/` split into two words when copied (w1/387).
             listed = ", ".join(str(top) for top in tops)
-            into_example = Path(os.path.relpath(file.resolve(), tops[0].parent))
+            into_example = os.path.relpath(file.resolve(), tops[0].parent)
             raise UsageError(
                 f"{file.name} is included by more than one root ledger: {listed}. Say which ledger "
-                f"to check the write against: bea --file {tops[0]} <command> --into {into_example}."
+                f"to check the write against: bea --file {shlex.quote(str(tops[0]))} <command> "
+                f"--into {shlex.quote(into_example)}."
             )
         if not tops:
             return file, into, None

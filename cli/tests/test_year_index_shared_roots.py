@@ -12,6 +12,7 @@ entries counted. Renaming either file changed the judge.
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -95,6 +96,31 @@ def test_two_roots_above_a_year_index_refuse_naming_both(tmp_path: Path, backup:
         assert str(books / "main.bean") in flat and str(books / backup) in flat
         assert "--into 2026/jan.bean" in flat
         assert jan.read_text() == JAN
+
+
+def test_the_two_roots_refusal_quotes_a_recipe_that_runs_when_copied(tmp_path: Path) -> None:
+    """w1/387: `--file` and `--into` went out bare, so a folder like `My Books/` split into two words."""
+    books = tmp_path / "My Books"
+    (books / "2026 Q1").mkdir(parents=True)
+    (books / "2026 Q1" / "index.bean").write_text('include "jan.bean"\n')
+    (books / "2026 Q1" / "jan.bean").write_text(JAN)
+    opening = OPENING.replace('include "2026/index.bean"', 'include "2026 Q1/index.bean"')
+    for name in ("main.bean", "backup.bean"):
+        (books / name).write_text(opening)
+    balance = ["add", "balance", "-a", "Assets:Cash", "--amount", "100 USD", "--date", "2026-02-01"]
+
+    refused = _bea(books, "--file", "2026 Q1/jan.bean", *balance)
+
+    assert refused.returncode == 2, refused.stderr
+    flat = " ".join(refused.stderr.split())
+    backup = shlex.quote(str(books / "backup.bean"))
+    assert f"bea --file {backup} <command> --into '2026 Q1/jan.bean'." in flat
+    recipe = shlex.split(flat.split("check the write against: ", 1)[1].removesuffix("."))
+    assert recipe[:3] == ["bea", "--file", str(books / "backup.bean")]
+    at = recipe.index("<command>")
+    done = _bea(books, *recipe[1:at], *balance, *recipe[at + 1 :])
+    assert done.returncode == 0, done.stderr
+    assert "2026-02-01 balance Assets:Cash  100 USD" in (books / "2026 Q1" / "jan.bean").read_text()
 
 
 def test_update_under_two_roots_refuses_instead_of_naming_one(tmp_path: Path) -> None:

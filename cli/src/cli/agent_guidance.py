@@ -28,7 +28,7 @@ itself).
 - Operating currency: {currency}. Accounts opened: {accounts}.
 - Propose every write first and wait for an explicit yes before changing
   files.
-- After any change, run `bea --file {root} check` from this folder. The
+- After any change, run `{check}` from this folder. The
   root check must pass before anything counts as done.
 - Import rules and per-source mappings live in the
   `;; beancount-import config` block at the top of `{root}`, recorded
@@ -78,8 +78,17 @@ def _create(path: Path, text: str) -> bool:
 
 
 def write_agent_files(ledger: Path, currency: str, accounts: list[str]) -> dict[str, str]:
-    """Create `AGENTS.md` and the one-line `CLAUDE.md` bridge beside a new `ledger`."""
-    agents = AGENTS_TEMPLATE.format(root=ledger.name, currency=currency, accounts=", ".join(accounts) or "none")
+    """Create `AGENTS.md` and the one-line `CLAUDE.md` bridge beside a new `ledger`.
+
+    The check command quotes the root as `--existing` does: `My Ledger.bean`
+    bare split into two arguments and the copied command failed (w1/387).
+    """
+    agents = AGENTS_TEMPLATE.format(
+        root=ledger.name,
+        check=check_command(ledger.name, pythonpath=False),
+        currency=currency,
+        accounts=", ".join(accounts) or "none",
+    )
     return _write_pair(ledger.parent, agents)
 
 
