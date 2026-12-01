@@ -302,6 +302,7 @@ async function fixture(
     files,
     state,
     change,
+    sourceFiles,
     listTools: () => client.listTools(),
     call: async (
       surface: string,
@@ -2199,3 +2200,101 @@ describe("rename annotation follows its real effects", () => {
     }
   });
 });
+
+// w31/170: a rename moves a file's text unchanged and refuses every rename
+// that would take it, or a file it includes, out of what the ledger loads, so
+// it cannot drop the only `open` a budget relies on. Every way it could is
+// refused with nothing written; the renames that commit leave the `open` in a
+// loaded file, byte for byte.
+describe.each(["rest", "gql", "mcp"])(
+  "a rename never unloads the only open of a budgeted account via %s (w31/170)",
+  (surface) => {
+    const OPEN = "2026-01-01 open Expenses:Food:Groceries USD\n";
+    const ledger = {
+      "main.bean": 'include "books/index.bean"\ninclude "budgets.bean"\n',
+      "books/index.bean": 'include "accounts.bean"\n',
+      "books/accounts.bean": OPEN,
+      "budgets.bean":
+        '2026-09-01 custom "budget" Expenses:Food:Groceries "monthly" 500.00 USD\n',
+    };
+    /** The loaded files that hold the `open`, as the include closure reaches them. */
+    const loadedOpens = (f: Awaited<ReturnType<typeof fixture>>) =>
+      f.sourceFiles().filter((path) => f.files.get(path)?.content === OPEN);
+
+    it("refuses moving the open's file, or the file that includes it, out of the closure", async () => {
+      const f = await fixture(identity, ledger);
+      try {
+        expect(loadedOpens(f)).toEqual(["books/accounts.bean"]);
+        const before = [...f.files];
+        // Still included by books/index.bean.
+        const included = await f.call(
+          surface,
+          "books/accounts.bean",
+          "accounts.bean",
+        );
+        // Its relative include would name accounts.bean from the root.
+        const includer = await f.call(
+          surface,
+          "books/index.bean",
+          "index.bean",
+        );
+        for (const refused of [included, includer]) {
+          expect(refused).toMatchObject({
+            success: false,
+            code: "BAD_USER_INPUT",
+            message: expect.stringContaining("updateIncludes: true"),
+          });
+        }
+        expect([...f.files]).toEqual(before);
+        expect(f.change).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses moving it out of a glob include", async () => {
+      const f = await fixture(identity, {
+        "main.bean": 'include "accounts/*.bean"\n',
+        "accounts/food.bean": OPEN,
+      });
+      try {
+        const refused = await f.call(
+          surface,
+          "accounts/food.bean",
+          "food.bean",
+        );
+        expect(refused).toMatchObject({
+          success: false,
+          code: "BAD_USER_INPUT",
+          message: expect.stringContaining(
+            "is included by the glob in main.bean",
+          ),
+        });
+        expect(f.change).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      ["books/accounts.bean", "accounts.bean"],
+      ["books/index.bean", "index.bean"],
+    ])(
+      "commits %s -> %s with updateIncludes, the open still loaded",
+      async (oldPath, newPath) => {
+        const f = await fixture(identity, ledger);
+        try {
+          const result = await f.call(surface, oldPath, newPath, {
+            updateIncludes: true,
+          });
+          expect(result.success).toBe(true);
+          expect(f.change).toHaveBeenCalledTimes(1);
+          expect(loadedOpens(f)).toHaveLength(1);
+          expect(f.sourceFiles()).toContain("budgets.bean");
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);

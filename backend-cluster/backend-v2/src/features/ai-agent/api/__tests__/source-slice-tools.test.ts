@@ -7,6 +7,8 @@ const IDENTITY: Identity = {
   scopes: new Set(["ledger.read", "ledger.write"]),
 };
 const LEDGER_ID = "alice/personal";
+/** The ledger's projection, which every entry write returns (w23/161). */
+const CLEAN = { errorsBefore: 0, errorsAfter: 0, newErrors: [], valid: true };
 
 function context(ledgerJournal: unknown) {
   return {
@@ -26,6 +28,7 @@ describe("SOURCE_SLICE_EXECUTORS", () => {
       entryHash: "hash-old",
       newSha256sum: "newsum",
       newEntryHash: "hash-new",
+      validation: CLEAN,
     });
     const result = await SOURCE_SLICE_EXECUTORS.update(
       context({ updateSourceSlice }),
@@ -58,6 +61,7 @@ describe("SOURCE_SLICE_EXECUTORS", () => {
     const deleteMultiSourceSlices = jest.fn().mockResolvedValue({
       message: "Deleted",
       deletedCount: 2,
+      validation: CLEAN,
     });
     const entries = [
       { entryHash: "h1", sha256sum: "s1" },
@@ -86,6 +90,7 @@ describe("SOURCE_SLICE_EXECUTORS", () => {
       message: "Deleted",
       deletedCount: 1,
       files: ["2026/a.bean", "2026/a.bean"],
+      validation: CLEAN,
     });
     const result = await SOURCE_SLICE_EXECUTORS.delete_many(
       context({ deleteMultiSourceSlices }),
@@ -105,43 +110,46 @@ describe("SOURCE_SLICE_EXECUTORS", () => {
     expect(result.result).not.toHaveProperty("files");
   });
 
-  // w31/128: deleting the first of two uncosted VTI holdings moves
-  // coherent_cost's error to the other, in another file. The commit's re-read
-  // named the error the ledger already had as new.
-  it("delete reports no new error when it moves a coherent_cost error to another file", async () => {
-    const mixedCost = (filename: string, lineno: number) => ({
-      message: "Currency 'VTI' is used both with and without cost",
-      source: { filename, lineno },
-      code: "PLUGIN",
-    });
+  // A commit reports the ledger's projection, as REST and GraphQL do, never
+  // a read of the ledger's errors after it. Diffed by message and file, that
+  // read named an error a delete moved to another file as new (w31/128), and
+  // it never saw a budget the delete orphaned, which the ledger reports
+  // (w31/170).
+  it("a commit reports the ledger's verdict without reading the errors after it", async () => {
+    const orphaned = {
+      message:
+        "budget account Expenses:Food:Groceries is not opened in this ledger, nor is any account under it",
+      source: "budgets.bean:2",
+    };
     const deleteSourceSlice = jest.fn().mockResolvedValue({
       message: "Entry deleted successfully",
       entryHash: "h1",
-      files: ["main.bean"],
+      files: ["accounts.bean"],
       dryRun: false,
       validation: {
-        errorsBefore: 1,
+        errorsBefore: 0,
         errorsAfter: 1,
-        newErrors: [],
-        valid: true,
+        newErrors: [orphaned],
+        valid: false,
       },
     });
     const ctx = context({ deleteSourceSlice });
-    ctx.services.ledgerData.getErrors = jest
-      .fn()
-      .mockResolvedValueOnce([mixedCost("main.bean", 98)])
-      .mockResolvedValueOnce([mixedCost("qa-other.bean", 3)]);
     const result = await SOURCE_SLICE_EXECUTORS.delete(ctx, {
       ledger: LEDGER_ID,
       entryHash: "h1",
       sha256sum: "s1",
+      allowInvalid: true,
     });
     if (!result.ok) throw new Error("expected ok");
     expect(result.result.validation).toEqual({
-      errorsBefore: 1,
+      errorsBefore: 0,
       errorsAfter: 1,
-      newErrors: [],
-      valid: true,
+      newErrors: [orphaned],
+      valid: false,
     });
+    expect(String(result.result.summary)).toBe(
+      `Deleted entry h1. 1 new bean-check error: ${orphaned.message} (budgets.bean:2)`,
+    );
+    expect(ctx.services.ledgerData.getErrors).not.toHaveBeenCalled();
   });
 });

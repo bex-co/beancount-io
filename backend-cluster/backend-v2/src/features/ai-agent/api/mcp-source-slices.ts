@@ -22,14 +22,8 @@ import {
   toolOutputSchema,
   withWriteOutcome,
 } from "../tools/types";
-import {
-  summarizeWrite,
-  withPostWriteValidation,
-} from "@/features/ledger/utils/write-validation";
-import type {
-  ReportedProjection,
-  WriteValidation,
-} from "@/features/ledger/utils/bean-check-errors";
+import { summarizeWrite } from "@/features/ledger/utils/write-validation";
+import type { ReportedProjection } from "@/features/ledger/utils/bean-check-errors";
 import {
   resolveMcpLedger,
   ledgerSelection,
@@ -132,11 +126,13 @@ export const SOURCE_SLICE_OPERATION_OUTPUTS = {
 /**
  * Runs one entry-source write, then reports it the way every write tool does:
  * a summary, the result, the touched entry hashes, and bean-check's verdict.
- * A preview commits nothing, so no post-write read can see what the write
- * would break: its verdict is the ledger's projection, not a diff of a
- * no-op write (w23/161). A commit is re-checked after it lands, as before,
- * unless `projected` says the ledger's projection is the verdict for the
- * commit too.
+ * The verdict is the ledger's projection, preview or commit, as REST and
+ * GraphQL relay it. A preview commits nothing, so no post-write read can see
+ * what it would break (w23/161). A commit lands exactly the files its
+ * projection checked, or runs again from its load (w31/131), and only the
+ * ledger knows which lines moved (w31/126) and which budget a dropped `open`
+ * orphans (w31/170): a read after the commit saw neither, and reported a
+ * forced commit that orphaned a budget as clean.
  */
 function validated<
   T extends {
@@ -145,33 +141,13 @@ function validated<
     validation: ReportedProjection;
   },
 >(
-  context: McpRequestContext,
-  ledgerId: string,
-  projected: boolean,
   write: () => Promise<T>,
   summarize: (written: T) => string,
   hashes: (written: T) => string[],
 ) {
-  const run = async (): Promise<{ written: T; validation: WriteValidation }> =>
-    projected
-      ? write().then((written) => ({
-          written,
-          validation: written.validation,
-        }))
-      : withPostWriteValidation(
-          context.services,
-          context.identity,
-          ledgerId,
-          write,
-        );
-  return run().then(({ written, validation }) => {
+  return write().then((written) => {
     // The service spells the echo dryRun; MCP publishes dry_run (w23/m7/t003).
-    const {
-      files,
-      dryRun: echoed,
-      validation: _projection,
-      ...result
-    } = written;
+    const { files, dryRun: echoed, validation, ...result } = written;
     return {
       ok: true as const,
       result: {
@@ -200,9 +176,6 @@ export const SOURCE_SLICE_EXECUTORS = {
         DRY_RUN_NAMES,
       ) === true;
     return validated(
-      context,
-      ledgerId,
-      dryRun,
       () =>
         context.services.ledgerJournal.updateSourceSlice({
           identity: context.identity,
@@ -238,9 +211,6 @@ export const SOURCE_SLICE_EXECUTORS = {
         DRY_RUN_NAMES,
       ) === true;
     return validated(
-      context,
-      ledgerId,
-      dryRun,
       () =>
         context.services.ledgerJournal.deleteSourceSlice({
           identity: context.identity,
@@ -272,9 +242,6 @@ export const SOURCE_SLICE_EXECUTORS = {
       resolveFlagAlias({ primary: dry_run, legacy: dryRun }, DRY_RUN_NAMES) ===
       true;
     return validated(
-      context,
-      ledgerId,
-      dryPreview,
       () =>
         context.services.ledgerJournal.deleteMultiSourceSlices({
           identity: context.identity,
@@ -301,15 +268,7 @@ export const SOURCE_SLICE_EXECUTORS = {
       SOURCE_SLICE_OPERATION_SCHEMAS.move.parse(input);
     const ledgerId = resolveMcpLedger(context, ledger);
     const params = moveEntriesParams(args);
-    // A move's verdict is the ledger's, committed or not: only the ledger
-    // knows which lines moved, so only it can tell an error that went with
-    // its entry to toPath from a new one. Re-read by message and file after
-    // the commit, that error read as new, while REST and GraphQL relayed the
-    // ledger's verdict (w31/126).
     return validated(
-      context,
-      ledgerId,
-      true,
       () =>
         context.services.ledgerJournal.moveSourceSlices({
           identity: context.identity,

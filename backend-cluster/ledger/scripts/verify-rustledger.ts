@@ -105,6 +105,7 @@ import {
 import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyProjectedIncludes } from "./projected-includes";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
+import { verifyOrphanedBudget } from "./orphaned-budget";
 import { BadUserInputError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -7646,6 +7647,7 @@ poptag #qa-pushed
   await verifyKnownPlacedErrors();
   await verifyEditErrorLines();
   await verifyProjectedEditLines();
+  await verifyOrphanedBudget();
 
   console.log("\nAll rustledger engine checks passed.");
 }

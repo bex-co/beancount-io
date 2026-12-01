@@ -486,7 +486,10 @@ entry that already has an error reports none as new; a second copy of its
 message, or an error the move causes elsewhere such as a balance assertion
 it breaks, still counts. Only the ledger knows which lines moved, so MCP
 reports the ledger's verdict for a committed move as well as its preview, as
-REST and GraphQL do (w31/126).
+REST and GraphQL do (w31/126). The entry edits and deletes report it too:
+`updateEntrySource`, `deleteEntrySource` and `deleteEntrySources` commit
+exactly what their projection checked (w31/131), and a budget they orphan is
+an error only the ledger reports, not the errors resource (w31/170).
 
 `renameLedgerFile` and `revertCommit` project bean-check the same way but
 never refuse the commit for new errors: each reports the verdict, in the
@@ -2595,6 +2598,18 @@ counts too: a file write, `deleteLedgerFiles`, or REST `DELETE …/files/{path}`
 that drops the only `open` of a budget's account (or of every account under
 it) names that budget, in whichever file it stays, at its `file:line` among
 `newErrors`, unless another loaded file still opens the account (w31/169).
+So do the entry writes: an `updateEntrySource` that edits that `open` into
+another account or another directive, and a `deleteEntrySource` or
+`deleteEntrySources` that removes it while the budget stays, are refused with
+`VALIDATION_FAILED` naming the budget at its `file:line`, and preview as
+`valid: false` with it in `newErrors`, unless `allowInvalid` records them;
+REST and GraphQL do the same. An edit that keeps the `open` (another date,
+more currencies) passes, as does deleting the budget with it (w31/170).
+`renameLedgerFile` cannot drop one: it moves a file's text unchanged, and a
+rename that would take that file, or a file it includes, out of what the
+ledger loads is refused unless `updateIncludes` rewrites the include lines in
+the same commit; `moveEntrySources` refuses a `toPath` the ledger does not
+load.
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in

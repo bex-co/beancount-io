@@ -105,6 +105,7 @@ import {
   type MovedLines,
   type ProjectedLedgerErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
+import { orphanedBudgets } from "@/features/ledger/utils/orphaned-budgets";
 import type { CacheHelper } from "@/shared/cache";
 import { logger } from "@/shared/logger";
 import {
@@ -815,6 +816,10 @@ export class LedgerJournalService implements ILedgerJournalService {
    *
    * Given the lines a move carries to another file (`moved`), an error the
    * ledger had inside them is the same error in that file (w31/126).
+   *
+   * A budget the write orphans is a new error too, at its line: bean-check
+   * never reads a `custom "budget"` account, so dropping the only `open` it
+   * relies on read as clean (w31/170, {@link orphanedBudgets}).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,
@@ -830,11 +835,25 @@ export class LedgerJournalService implements ILedgerJournalService {
       toBeancountErrorsPublic(
         (await parseLedgerFiles(fileMap, entryPoint, { repoPaths })).errors,
       );
-    const projection = await projectNewLedgerErrors(
+    const checked = await projectNewLedgerErrors(
       await errorsOf(projected),
       () => errorsOf(files),
       moved,
     );
+    const orphaned = orphanedBudgets(
+      files,
+      projected,
+      entryPoint,
+      transforms.keys(),
+    );
+    const projection: ProjectedLedgerErrors =
+      orphaned.length === 0
+        ? checked
+        : {
+            errorsBefore: checked.errorsBefore,
+            errorsAfter: checked.errorsAfter + orphaned.length,
+            newErrors: [...checked.newErrors, ...orphaned],
+          };
     const current = edits ? atLinesBeforeEdits(projection, edits) : projection;
     if (!allowInvalid) refuseProjectedErrors(current, action);
     return dryRun ? current : projection;

@@ -59,6 +59,14 @@ const ENTRY2 = "22".repeat(16);
 const ENTRY1_UPDATED = "33".repeat(16);
 const ENTRY_OTHER = "44".repeat(16);
 const ENTRY1_DUP = `${ENTRY1}:1`;
+/** The groceries `open`, and the budget on it at budgets.bean:2 (w31/170). */
+const ENTRY_OPEN = "55".repeat(16);
+const ENTRY_BUDGET = "66".repeat(16);
+const GROCERIES_OPEN = "2026-01-01 open Expenses:Food:Groceries USD\n";
+const GROCERIES_BUDGET =
+  '2026-09-01 custom "budget" Expenses:Food:Groceries "monthly" 500.00 USD\n';
+const ORPHANED =
+  "budget account Expenses:Food:Groceries is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee";
 const ENTRY_HASH_FORMAT_ERROR =
   "entryHash must be an entry_hash from list output: 32 lowercase hex digits, with a :<n> suffix on a repeated entry";
 const SHA256_FORMAT_ERROR =
@@ -92,6 +100,8 @@ async function fixture(caller = identity) {
     [ENTRY1, original],
     [ENTRY2, "; second\n"],
     [ENTRY1_DUP, original],
+    [ENTRY_OPEN, GROCERIES_OPEN],
+    [ENTRY_BUDGET, GROCERIES_BUDGET],
   ]);
   const state = {
     writable: true,
@@ -122,39 +132,70 @@ async function fixture(caller = identity) {
   // every write envelope, naming the would-be error when the write adds one.
   const BALANCE_MESSAGE =
     "Balance failed for Assets:Cash: expected 49.75 USD, got 73.25 USD";
-  function projected(body: { allowInvalid?: boolean }) {
-    return state.breaks && body.allowInvalid === true
-      ? {
-          errors_before: 0,
-          errors_after: 1,
-          new_errors: [
+  type NewError = {
+    message: string;
+    source: { filename: string; lineno: number };
+  };
+  // The ledger service's budget check (w31/170): a write that drops the
+  // groceries `open` and keeps its budget orphans the budget at
+  // budgets.bean:2; the ledger's own tests and live check pin the rule.
+  function orphans(refs: Ref[], newContent?: string): NewError[] {
+    const writes = (hash: string) =>
+      refs.some((ref) => ref.entry_hash === hash);
+    const reopens = newContent?.includes(" open Expenses:Food:Groceries ");
+    return writes(ENTRY_OPEN) && !reopens && !writes(ENTRY_BUDGET)
+      ? [{ message: ORPHANED, source: { filename: "budgets.bean", lineno: 2 } }]
+      : [];
+  }
+  function projected(
+    body: { allowInvalid?: boolean },
+    orphaned: NewError[] = [],
+  ) {
+    const broken =
+      state.breaks && body.allowInvalid === true
+        ? [
             {
               message: BALANCE_MESSAGE,
               source: { filename: "main.bean", lineno: 84 },
               code: "E2001",
             },
-          ],
-        }
-      : { errors_before: 0, errors_after: 0, new_errors: [] };
+          ]
+        : [];
+    const added = [...broken, ...orphaned];
+    return {
+      errors_before: 0,
+      errors_after: added.length,
+      new_errors: added,
+    };
   }
   // The ledger service's pre-commit projection (w21/m1): an edit or delete
   // that adds a bean-check error is refused unless the caller allows it.
   function refuseBreaking(
     body: { allowInvalid?: boolean },
     action: "update" | "delete",
+    orphaned: NewError[] = [],
   ) {
-    if (!state.breaks || body.allowInvalid === true) return;
+    const named = [
+      ...(state.breaks ? [BALANCE_FAILED] : []),
+      ...orphaned.map(
+        ({ message, source }) =>
+          `${message} (${source.filename}:${source.lineno})`,
+      ),
+    ];
+    if (named.length === 0 || body.allowInvalid === true) return;
     const subject = action === "update" ? "this edit" : "this deletion";
-    const error = `${subject} would introduce 1 new bean-check error: ${BALANCE_FAILED}`;
+    const detail = named.join("; ");
+    const error = `${subject} would introduce ${named.length} new bean-check error${named.length === 1 ? "" : "s"}: ${detail}`;
     throw new FavaApiError(error, 400, {
       error,
       code: "NEW_LEDGER_ERRORS",
-      details: { count: 1, detail: BALANCE_FAILED, action },
+      details: { count: named.length, detail, action },
     });
   }
   const deleteSourceSlice = jest.fn(async (_owner, _name, ref: Ref) => {
     validate(ref);
-    refuseBreaking(ref, "delete");
+    const orphaned = orphans([ref]);
+    refuseBreaking(ref, "delete", orphaned);
     if (ref.dryRun === true) {
       return envelope({
         message: `Would delete entry ${ref.entry_hash}`,
@@ -163,7 +204,7 @@ async function fixture(caller = identity) {
         preview: [
           { path: "main.bean", text: slices.get(ref.entry_hash) ?? "" },
         ],
-        ...projected(ref),
+        ...projected(ref, orphaned),
       });
     }
     slices.delete(ref.entry_hash);
@@ -172,7 +213,7 @@ async function fixture(caller = identity) {
       entry_hash: ref.entry_hash,
       files: ["main.bean"],
       ...(state.commit && { commit: state.commit }),
-      ...projected(ref),
+      ...projected(ref, orphaned),
     });
   });
   const deleteMultiSourceSlices = jest.fn(
@@ -182,7 +223,8 @@ async function fixture(caller = identity) {
       body: { entries: Ref[]; allowInvalid?: boolean; dryRun?: boolean },
     ) => {
       body.entries.forEach(validate);
-      refuseBreaking(body, "delete");
+      const orphaned = orphans(body.entries);
+      refuseBreaking(body, "delete", orphaned);
       if (body.dryRun === true) {
         const hashes = body.entries.map((ref) => ref.entry_hash);
         return envelope({
@@ -193,7 +235,7 @@ async function fixture(caller = identity) {
             path: "main.bean",
             text: slices.get(ref.entry_hash) ?? "",
           })),
-          ...projected(body),
+          ...projected(body, orphaned),
         });
       }
       body.entries.forEach((ref) => slices.delete(ref.entry_hash));
@@ -203,7 +245,7 @@ async function fixture(caller = identity) {
         // Each rewritten file once, as the ledger service reports them.
         files: ["main.bean", "2026/imports.bean"],
         ...(state.commit && { commit: state.commit }),
-        ...projected(body),
+        ...projected(body, orphaned),
       });
     },
   );
@@ -221,7 +263,8 @@ async function fixture(caller = identity) {
           details: null,
         });
       }
-      refuseBreaking(body, "update");
+      const orphaned = orphans([body], body.new_content);
+      refuseBreaking(body, "update", orphaned);
       // The ledger service's commit-boundary check (w0/m6): the replacement
       // would take a free ledger past its directive limit.
       if (state.limited) {
@@ -242,7 +285,7 @@ async function fixture(caller = identity) {
           new_entry_hash: ENTRY1_UPDATED,
           files: ["2026/imports.bean"],
           preview: [{ path: "2026/imports.bean", text: body.new_content }],
-          ...projected(body),
+          ...projected(body, orphaned),
         });
       }
       slices.set(body.entry_hash, body.new_content);
@@ -257,7 +300,7 @@ async function fixture(caller = identity) {
         new_entry_hash: ENTRY1_UPDATED,
         files: ["2026/imports.bean"],
         ...(state.commit && { commit: state.commit }),
-        ...projected(body),
+        ...projected(body, orphaned),
       });
     },
   );
@@ -2110,6 +2153,150 @@ describe.each(["rest", "gql", "mcp"])(
         expect(result.success).toBe(true);
         expect(f.slices.get(ENTRY1)).toBe(text);
         expect(f.getLedgerAccounts).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w31/170: the ledger service refuses an entry edit or delete that drops the
+// only `open` a budget relies on, naming the budget at its line, as the file
+// writes do (w31/169). Every surface relays the refusal and the preview
+// alike, and an edit that keeps the `open` commits.
+describe.each(["rest", "gql", "mcp"])(
+  "an entry write that orphans a budget via %s (w31/170)",
+  (surface) => {
+    const AT_BUDGET = `${ORPHANED} (budgets.bean:2)`;
+    const openRef = { entryHash: ENTRY_OPEN, sha256sum: hash(GROCERIES_OPEN) };
+    const drops: Record<Operation, Record<string, unknown>> = {
+      delete: openRef,
+      delete_many: { entries: [openRef] },
+      update: {
+        ...openRef,
+        newContent: GROCERIES_OPEN.replace("Groceries", "Grocery"),
+      },
+    };
+    const dryFlag = surface === "mcp" ? { dry_run: true } : { dryRun: true };
+
+    it.each(Object.keys(operations) as Operation[])(
+      "%s previews the budget as a new error at its line, changing nothing",
+      async (operation) => {
+        const f = await fixture();
+        const before = [...f.slices];
+        try {
+          const result = await f.call(surface, operation, {
+            ...drops[operation],
+            ...dryFlag,
+          });
+          expect(result.success).toBe(true);
+          expect([...f.slices]).toEqual(before);
+          const body = result.result as Record<string, any>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            errorsBefore: 0,
+            errorsAfter: 1,
+            valid: false,
+            newErrors: [{ message: ORPHANED, source: "budgets.bean:2" }],
+          });
+          if (surface === "mcp") {
+            expect(body.summary).toContain(
+              `1 new bean-check error: ${AT_BUDGET}`,
+            );
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each(Object.keys(operations) as Operation[])(
+      "%s is refused VALIDATION_FAILED naming the budget, changing nothing",
+      async (operation) => {
+        const f = await fixture();
+        const before = [...f.slices];
+        const subject = operation === "update" ? "this edit" : "this deletion";
+        const message = expect.stringContaining(
+          `${subject} would introduce 1 new bean-check error: ${AT_BUDGET}`,
+        );
+        try {
+          const result = await f.call(surface, operation, drops[operation]);
+          expect(result.success).toBe(false);
+          expect([...f.slices]).toEqual(before);
+          if (surface === "rest") {
+            expect(result.status).toBe(400);
+            expect(result.result).toMatchObject({
+              ok: false,
+              error: {
+                code: "VALIDATION_FAILED",
+                message,
+                metadata: { field: "entry", newLedgerErrors: AT_BUDGET },
+              },
+            });
+          } else if (surface === "gql") {
+            expect(result.errors?.[0]?.originalError).toMatchObject({
+              category: "VALIDATION_FAILED",
+              message,
+              metadata: { field: "entry", newLedgerErrors: AT_BUDGET },
+            });
+          } else {
+            expect(result.full).toMatchObject({
+              ok: false,
+              error: {
+                code: "VALIDATION_FAILED",
+                message,
+                hint: expect.stringContaining("allowInvalid: true"),
+                newLedgerErrors: AT_BUDGET,
+              },
+            });
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("commits an edit that keeps the open, then the open deleted with its budget", async () => {
+      const f = await fixture();
+      const redated = GROCERIES_OPEN.replace("2026-01-01", "2025-12-01");
+      try {
+        const kept = await f.call(surface, "update", {
+          ...openRef,
+          newContent: redated,
+        });
+        expect(kept.success).toBe(true);
+        expect(f.slices.get(ENTRY_OPEN)).toBe(redated);
+        const both = await f.call(surface, "delete_many", {
+          entries: [
+            { entryHash: ENTRY_OPEN, sha256sum: hash(redated) },
+            { entryHash: ENTRY_BUDGET, sha256sum: hash(GROCERIES_BUDGET) },
+          ],
+        });
+        expect(both.success).toBe(true);
+        expect(f.slices.has(ENTRY_OPEN)).toBe(false);
+        expect(f.slices.has(ENTRY_BUDGET)).toBe(false);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("commits the delete with allowInvalid and reports the budget", async () => {
+      const f = await fixture();
+      try {
+        const result = await f.call(
+          surface,
+          "delete",
+          { ...openRef, allowInvalid: true },
+          "errorsBefore errorsAfter newErrors { message source } valid",
+        );
+        expect(result.success).toBe(true);
+        expect(f.slices.has(ENTRY_OPEN)).toBe(false);
+        const body = result.result as Record<string, any>;
+        expect(surface === "mcp" ? body.validation : body).toMatchObject({
+          errorsBefore: 0,
+          errorsAfter: 1,
+          valid: false,
+          newErrors: [{ message: ORPHANED, source: "budgets.bean:2" }],
+        });
       } finally {
         await f.close();
       }
