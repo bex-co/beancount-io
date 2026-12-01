@@ -1,7 +1,7 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { headerNarration, indexBlocks } from "./block-index";
+import { checkRuns, type CheckRun } from "./check-runs";
 import { patternRefusal } from "./pattern-complexity";
-import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
@@ -17,13 +17,16 @@ const HEADER = new RegExp(
 );
 
 type Kind = "units" | "cost";
-/** Beancount's sort key for an entry, and where it is written. */
+/**
+ * Beancount's sort key for an entry, and where it is written: nowhere for a
+ * balance check_drained made after a close close_tree made (line 0).
+ */
 type Place = {
   date: string;
   order: number;
   line: number;
   seq: number;
-  file: string;
+  file: string | null;
 };
 
 const later = (a: Place, b: Place) =>
@@ -151,13 +154,14 @@ function bookedEntries(
  * plugin runs (`PLUGINS_POST`), so no padding is among them. A transaction
  * holds what it booked: one the ledger refused holds nothing, and an elided
  * posting stock dropped for a zero residual is not held (w31/204). One found
- * in no entry holds what its lines name.
+ * in no entry holds what its lines name. A zero balance check_drained made
+ * before this run sorts on its close's line, the day after (w31/205).
  */
 function lastPlaces(
   files: FileMap,
   entryPoint: string,
   mixed: Map<Kind, Map<string, string[]>>,
-  entries: readonly DirectiveJson[],
+  { entries, drained }: CheckRun,
 ): Map<string, Place> {
   const places = new Map<string, Place>();
   if ([...mixed.values()].every((accounts) => accounts.size === 0)) {
@@ -169,6 +173,15 @@ function lastPlaces(
     const last = places.get(key);
     if (last === undefined || later(at, last)) places.set(key, at);
   };
+  for (const [balance, at] of drained) {
+    hold("units", balance.account, {
+      date: balance.date,
+      order: -1,
+      line: at?.line ?? 0,
+      seq: -1,
+      file: at?.file ?? null,
+    });
+  }
   const written: Written[] = [];
   const index = indexBlocks(files);
   let seq = 0;
@@ -236,8 +249,11 @@ export function reconcileOneCommodityErrors(
   files: FileMap,
   entryPoint: string,
 ): BeancountError[] {
-  const configs = beancountPluginRuns(files[entryPoint], "onecommodity");
-  if (configs.length === 0) return [...errors];
+  // Each run reads the stream at its place among the plugins: before
+  // check_drained, none of its zero balances (w31/205).
+  const runs = checkRuns("onecommodity", entries, files, entryPoint);
+  if (runs.length === 0) return [...errors];
+  const configs = runs.map((run) => run.config);
   let patterns: (RegExp | null)[];
   try {
     // Sticky, so a pattern matches from the account's start, as `re.match`.
@@ -270,9 +286,9 @@ export function reconcileOneCommodityErrors(
   });
   if (refused.length > 0) return [...errors, ...refused];
   const reconciled = errors.filter((error) => !RUSTLEDGER.test(error.message));
-  for (const pattern of patterns) {
-    const mixed = mixedAccounts(entries, pattern);
-    const places = lastPlaces(files, entryPoint, mixed, entries);
+  for (const [index, run] of runs.entries()) {
+    const mixed = mixedAccounts(run.entries, patterns[index] ?? null);
+    const places = lastPlaces(files, entryPoint, mixed, run);
     for (const [kind, label] of [
       ["units", "currency"],
       ["cost", "cost currency"],
@@ -285,8 +301,8 @@ export function reconcileOneCommodityErrors(
           phase: "plugin",
           hint: null,
           file: at?.file ?? null,
-          line: at?.line ?? null,
-          column: at ? 1 : null,
+          line: at?.file ? at.line : null,
+          column: at?.file ? 1 : null,
           end_line: null,
           end_column: null,
           severity: "error",

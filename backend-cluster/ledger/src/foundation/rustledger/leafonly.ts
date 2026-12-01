@@ -1,6 +1,6 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { openLocations } from "./block-index";
-import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { checkRuns } from "./check-runs";
 import { isUnbookedDirective } from "./plugins/provenance";
 
 /** rustledger's own finding, once per posting and without a location. */
@@ -67,37 +67,43 @@ export function reconcileLeafOnlyErrors(
   files: FileMap,
   entryPoint: string,
 ): BeancountError[] {
-  const runs = beancountPluginRuns(files[entryPoint], "leafonly");
+  // Each run reads the stream at its place among the plugins: before
+  // close_tree, the parent close it drops and none it adds (w31/205).
+  const runs = checkRuns("leafonly", directives, files, entryPoint);
   if (runs.length === 0) return [...errors];
-  const held = heldBy(directives);
-  const accounts = [...held.keys()];
-  const parents = accounts
-    .filter((account) =>
-      accounts.some((other) => other.startsWith(`${account}:`)),
-    )
-    .filter((account) =>
-      held.get(account)!.some((type) => type !== "open" && type !== "balance"),
-    )
-    .sort(byComponents);
-  const opens = parents.length > 0 ? openLocations(files, entryPoint) : null;
+  const parents = runs.map(({ entries }) => {
+    const held = heldBy(entries);
+    const accounts = [...held.keys()];
+    return accounts
+      .filter((account) =>
+        accounts.some((other) => other.startsWith(`${account}:`)),
+      )
+      .filter((account) =>
+        held
+          .get(account)!
+          .some((type) => type !== "open" && type !== "balance"),
+      )
+      .sort(byComponents);
+  });
+  const opens = parents.some((accounts) => accounts.length > 0)
+    ? openLocations(files, entryPoint)
+    : null;
   return [
     ...errors.filter((error) => !RUSTLEDGER.test(error.message)),
-    ...runs
-      .flatMap(() => parents)
-      .map((account): BeancountError => {
-        const at = opens?.get(account);
-        return {
-          message: `Non-leaf account '${account}' has postings on it`,
-          code: "PLUGIN",
-          phase: "plugin",
-          hint: null,
-          file: at?.file ?? null,
-          line: at?.line ?? null,
-          column: at ? 1 : null,
-          end_line: null,
-          end_column: null,
-          severity: "error",
-        };
-      }),
+    ...parents.flat().map((account): BeancountError => {
+      const at = opens?.get(account);
+      return {
+        message: `Non-leaf account '${account}' has postings on it`,
+        code: "PLUGIN",
+        phase: "plugin",
+        hint: null,
+        file: at?.file ?? null,
+        line: at?.line ?? null,
+        column: at ? 1 : null,
+        end_line: null,
+        end_column: null,
+        severity: "error",
+      };
+    }),
   ];
 }

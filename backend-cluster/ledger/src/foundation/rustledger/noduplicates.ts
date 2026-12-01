@@ -1,6 +1,6 @@
-import type { BeancountError, FileMap } from "@rustledger/wasm";
+import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
-import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { checkRuns, type CheckRun } from "./check-runs";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { includeTraversalOrder, loadedFiles } from "./source-slice";
 
@@ -86,32 +86,39 @@ const TYPE_NAMES: Record<string, string> = {
   event: "Event",
 };
 
+/** An entry `noduplicates` compares, where it sorts and its text. */
+interface Compared {
+  /** `null` for a balance check_drained made after close_tree's close. */
+  file: string | null;
+  line: number;
+  date: string;
+  rank: number;
+  seq: number;
+  kind: string;
+  text: string;
+}
+
 /**
  * `noduplicates` flags every directive but a price that repeats an earlier one
  * (`hash_entries`, metadata aside), on the later copy. The engine compares
  * transactions only, so a duplicated balance, note or event read as healthy
  * where bean-check refuses it (w21/847). Entries compare as their source text
  * does, files in load order; Beancount's own wording prints both entries'
- * internals, so this names the type and the repeated line.
+ * internals, so this names the type and the repeated line. A run after
+ * `check_drained` compares its zero balances too, each on its close's line,
+ * so a written `0` balance the day after a close repeats one (w31/205).
  */
 export function duplicateEntryErrors(
   files: FileMap,
   entryPoint: string,
+  directives: readonly DirectiveJson[] = [],
 ): BeancountError[] {
-  const runs = beancountPluginRuns(files[entryPoint], "noduplicates");
+  const runs = checkRuns("noduplicates", directives, files, entryPoint);
   if (runs.length === 0) return [];
   const index = indexBlocks(files);
   // Beancount compares the sorted entries (date, type rank, line), so the copy
   // it flags is the later one by that order, whichever file it is in.
-  const found: {
-    file: string;
-    line: number;
-    date: string;
-    rank: number;
-    seq: number;
-    kind: string;
-    text: string;
-  }[] = [];
+  const found: Compared[] = [];
   for (const file of loadedFiles(files, entryPoint)) {
     for (const block of index.blocks(file)) {
       const match = OTHER_DUPLICATES.exec(block.text);
@@ -127,34 +134,48 @@ export function duplicateEntryErrors(
       });
     }
   }
-  found.sort(
-    (a, b) =>
-      (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
-      a.rank - b.rank ||
-      a.line - b.line ||
-      a.seq - b.seq,
-  );
-  const seen = new Set<string>();
-  const errors: BeancountError[] = [];
-  for (const entry of found) {
-    if (!seen.has(entry.text)) {
-      seen.add(entry.text);
-      continue;
-    }
-    runs.forEach(() =>
-      errors.push({
-        message: `Duplicate entry: ${TYPE_NAMES[entry.kind]}: ${entry.text}`,
-        code: "PLUGIN",
-        phase: "plugin",
-        hint: null,
-        file: entry.file,
-        line: entry.line,
-        column: 1,
-        end_line: null,
-        end_column: null,
-        severity: "error",
-      }),
+  const repeats = (entries: Compared[]) => {
+    entries.sort(
+      (a, b) =>
+        (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
+        a.rank - b.rank ||
+        a.line - b.line ||
+        a.seq - b.seq,
     );
-  }
-  return errors;
+    const seen = new Set<string>();
+    return entries.filter((entry) => {
+      if (seen.has(entry.text)) return true;
+      seen.add(entry.text);
+      return false;
+    });
+  };
+  const written = repeats([...found]);
+  /** check_drained's zero balances, on their close's line. */
+  const madeBy = (drained: CheckRun["drained"]) =>
+    [...drained].map(([balance, at]): Compared => ({
+      file: at?.file ?? null,
+      line: at?.line ?? 0,
+      date: balance.date,
+      rank: -1,
+      seq: -1,
+      kind: "balance",
+      text: `${balance.date} balance ${balance.account} 0 ${balance.amount.currency}`,
+    }));
+  // Each run reports again, as bean-check does for a plugin declared twice.
+  return runs
+    .flatMap(({ drained }) =>
+      drained.size === 0 ? written : repeats([...found, ...madeBy(drained)]),
+    )
+    .map((entry): BeancountError => ({
+      message: `Duplicate entry: ${TYPE_NAMES[entry.kind]}: ${entry.text}`,
+      code: "PLUGIN",
+      phase: "plugin",
+      hint: null,
+      file: entry.file,
+      line: entry.file === null ? null : entry.line,
+      column: entry.file === null ? null : 1,
+      end_line: null,
+      end_column: null,
+      severity: "error",
+    }));
 }

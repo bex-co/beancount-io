@@ -118,6 +118,7 @@ import { verifyRefusedLots } from "./refused-lots";
 import { verifyCurrencyGroups } from "./currency-groups";
 import { verifyUncostedReductions } from "./uncosted-reductions";
 import { verifyPluginsOverRefused } from "./plugins-over-refused";
+import { verifyPluginOrder } from "./plugin-order";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9071,6 +9072,7 @@ poptag #qa-pushed
   await verifyCurrencyGroups();
   await verifyUncostedReductions();
   await verifyPluginsOverRefused();
+  await verifyPluginOrder();
   await verifyInterpolationRounding();
 
   console.log("\nAll rustledger engine checks passed.");

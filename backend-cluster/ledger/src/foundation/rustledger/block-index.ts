@@ -109,8 +109,8 @@ function accountLocations(
   files: FileMap,
   entryPoint: string,
   pattern: RegExp,
+  index: BlockIndex,
 ): Map<string, { file: string; line: number }> {
-  const index = indexBlocks(files);
   const found = new Map<string, { file: string; line: number }>();
   for (const file of includeTraversalOrder(files, entryPoint)) {
     for (const block of index.blocks(file)) {
@@ -127,8 +127,9 @@ function accountLocations(
 export function openLocations(
   files: FileMap,
   entryPoint: string,
+  index: BlockIndex = indexBlocks(files),
 ): Map<string, { file: string; line: number }> {
-  return accountLocations(files, entryPoint, OPEN);
+  return accountLocations(files, entryPoint, OPEN, index);
 }
 
 /**
@@ -138,8 +139,9 @@ export function openLocations(
 export function closeLocations(
   files: FileMap,
   entryPoint: string,
+  index: BlockIndex = indexBlocks(files),
 ): Map<string, { file: string; line: number }> {
-  return accountLocations(files, entryPoint, CLOSE);
+  return accountLocations(files, entryPoint, CLOSE, index);
 }
 
 /**

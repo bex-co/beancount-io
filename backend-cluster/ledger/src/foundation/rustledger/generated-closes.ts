@@ -4,6 +4,7 @@ import {
   entryLocator,
   indexBlocks,
   openLocations,
+  type BlockIndex,
 } from "./block-index";
 import { collectLedgerPlugins } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
@@ -26,9 +27,10 @@ const OPENS_EVERY_ACCOUNT = new Set([
  * so declared before auto_accounts it keeps no close of an account the source
  * does not open (w21/775). Every close stands without close_tree.
  */
-function closeTreeKeeps(
+export function closeTreeKeeps(
   files: FileMap,
   entryPoint: string,
+  index?: BlockIndex,
 ): (account: string) => boolean {
   const plugins = collectLedgerPlugins(files[entryPoint]);
   const at = plugins.indexOf("beancount.plugins.close_tree");
@@ -38,7 +40,7 @@ function closeTreeKeeps(
   ) {
     return () => true;
   }
-  const opened = openLocations(files, entryPoint);
+  const opened = openLocations(files, entryPoint, index);
   return (account) => opened.has(account);
 }
 

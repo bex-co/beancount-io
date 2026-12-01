@@ -2,7 +2,7 @@ import BigNumber from "bignumber.js";
 import type { AmountValue, DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { perUnitFromTotalCost } from "./total-cost";
 import { roundWithPythonDecimalContext } from "./decimal-context";
-import { utcDate } from "./utc-date";
+import { shiftIsoDate } from "./utc-date";
 
 /**
  * In-process port of beancount's `summarize.clamp_opt` — the summarization that
@@ -769,20 +769,10 @@ function describeBalance(positions: Position[]): string {
 // ── date helper ──────────────────────────────────────────────────────────────
 
 /** `date - 1 day`, as an ISO `YYYY-MM-DD` string (UTC, no TZ drift). */
-function previousDay(date: string): string {
-  const [y, m, d] = date.split("-").map((p) => Number.parseInt(p, 10));
-  const dt = utcDate(y, m - 1, d - 1);
-  const pad = (n: number, w: number): string => String(n).padStart(w, "0");
-  return `${pad(dt.getUTCFullYear(), 4)}-${pad(dt.getUTCMonth() + 1, 2)}-${pad(dt.getUTCDate(), 2)}`;
-}
+const previousDay = (date: string): string => shiftIsoDate(date, -1);
 
 /** `date + 1 day`, as an ISO `YYYY-MM-DD` string (UTC, no TZ drift). */
-function nextDay(date: string): string {
-  const [y, m, d] = date.split("-").map((p) => Number.parseInt(p, 10));
-  const dt = utcDate(y, m - 1, d + 1);
-  const pad = (n: number, w: number): string => String(n).padStart(w, "0");
-  return `${pad(dt.getUTCFullYear(), 4)}-${pad(dt.getUTCMonth() + 1, 2)}-${pad(dt.getUTCDate(), 2)}`;
-}
+const nextDay = (date: string): string => shiftIsoDate(date, 1);
 
 // ── Tree.cap (public) ────────────────────────────────────────────────────────
 

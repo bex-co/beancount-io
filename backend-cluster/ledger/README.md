@@ -466,12 +466,36 @@ its date and narration with one the engine failed stays counted, as the
 balances count it (`book-errors.ts`). Checked against stock 3.2.3 on 1,000
 random ledgers that declare these plugins and 1,850 ledgers of earlier corpora:
 the plugin errors of 432 more match stock's, none that matched differs, and the
-balances, BQL and prices are unchanged. Of the 5 still off, 4 declare a check
-twice, before and after `close_tree` or `check_drained`, an older difference,
-and 1 is such a twin. `yarn verify:rustledger`
+balances, BQL and prices are unchanged. Of the 5 still off, 4 declared a check
+twice, before and after `close_tree` or `check_drained`, an older difference
+(w31/205, below), and 1 is such a twin. `yarn verify:rustledger`
 (`scripts/plugins-over-refused.ts`) pins stock's errors and a write preview's
 new ones for each plugin over a refused sale, and the place of an error beside
 an elided posting.
+
+Each check also reads the stream as it stands at its place among the plugins
+(w31/205). Stock runs them in the order declared, a bundle's in its own
+(`pedantic` drains last), each over what the ones before it left; the engine
+runs them all before any check is reconciled. So a check declared before
+`close_tree` reads the parent close it drops and none of the closes it adds,
+one before `check_drained` none of its zero balances, and one declared on both
+sides reports what each run reads (`check-runs.ts`). That moves four checks:
+`nounused` reports a child only close_tree closes in its earlier run alone,
+`leafonly` a parent close_tree drops before it and a non-leaf child it closes
+after it, `onecommodity` counts a currency only the open names once drained and
+places the error on the close, where the balance sorts, and `noduplicates`
+reports a written `0` balance the day after a close as a repeat of the drained
+one. The balances are stock's, made again from the booked stream: the engine's
+`check_drained` also drains a currency only a balance names, and a second run
+drains again. A balance drained after a close close_tree made has no line, as
+in stock. Checked against stock 3.2.3 on 1,200 random ledgers that declare
+these checks around the two plugins and 1,569 ledgers of earlier corpora: the
+plugin errors of 87 more match stock's (4 of them declare each plugin once),
+none that matched differs, and no other error changes. Each stream is worked
+out once per parse: a 20,000-transaction ledger that declares `pedantic`,
+`close_tree` and two checks parses in about 740 ms, against 725 ms before.
+`yarn verify:rustledger` (`scripts/plugin-order.ts`) pins stock's errors and a
+write preview's new ones for each of the four.
 
 `pad-at-cost.ts` checks the padding the ledger keeps, so where that padding
 still differs from stock's, its errors follow the ledger's: stock lets a

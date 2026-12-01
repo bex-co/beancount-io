@@ -1218,7 +1218,7 @@ async function parseLedgerFilesUncached(
   // Beancount places these plugins' errors; leafonly once per account (w21/740).
   errors = reconcileLeafOnlyErrors(errors, directives, files, entryPoint);
   errors = locateDuplicateErrors(errors, files, entryPoint);
-  errors = [...errors, ...duplicateEntryErrors(files, entryPoint)];
+  errors = [...errors, ...duplicateEntryErrors(files, entryPoint, directives)];
   errors = [...errors, ...midCurrencyToleranceErrors(files, entryPoint)];
   // Stock refuses an unquoted booking method, a second commodity directive, a
   // metadata key repeated on a transaction or posting, a posting's negative

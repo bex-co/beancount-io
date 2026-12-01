@@ -134,7 +134,7 @@ export function collectLedgerPluginDeclarations(
   return plugins;
 }
 
-/** The plugins each of Beancount's bundles runs. */
+/** The plugins each of Beancount's bundles runs, in its order (`combine_plugins`). */
 const BUNDLES = new Map([
   ["beancount.plugins.auto", new Set(["auto_accounts", "implicit_prices"])],
   [
@@ -154,6 +154,25 @@ const BUNDLES = new Map([
 ]);
 
 /**
+ * Every plugin the entry point runs, in the order stock runs them: a bundle
+ * (`auto` or `pedantic`) as the plugins it combines, in its own order and
+ * with no config.
+ */
+export function beancountPluginSteps(
+  entryPointSource: string | undefined,
+): { name: string; config: string | null }[] {
+  return collectLedgerPluginDeclarations(entryPointSource).flatMap((plugin) => {
+    const bundle = BUNDLES.get(plugin.name);
+    return bundle === undefined
+      ? [plugin]
+      : [...bundle].map((member) => ({
+          name: `beancount.plugins.${member}`,
+          config: null,
+        }));
+  });
+}
+
+/**
  * The config of each run of Beancount's `beancount.plugins.<name>` the entry
  * point declares (`null` without one): its own declarations, and one with no
  * config per bundle that runs it (`auto` or `pedantic`).
@@ -162,8 +181,7 @@ export function beancountPluginRuns(
   entryPointSource: string | undefined,
   name: string,
 ): (string | null)[] {
-  return collectLedgerPluginDeclarations(entryPointSource).flatMap((plugin) => {
-    if (plugin.name === `beancount.plugins.${name}`) return [plugin.config];
-    return BUNDLES.get(plugin.name)?.has(name) === true ? [null] : [];
-  });
+  return beancountPluginSteps(entryPointSource)
+    .filter((step) => step.name === `beancount.plugins.${name}`)
+    .map((step) => step.config);
 }
