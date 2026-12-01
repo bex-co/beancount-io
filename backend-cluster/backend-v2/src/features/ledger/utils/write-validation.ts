@@ -2,6 +2,7 @@ import { logger } from "@/shared/logger";
 import type { Identity } from "@/server/api/identity";
 import {
   gateFileWrite,
+  unopenedBudgets,
   type FileOverlay,
   type FileWriteGateServices,
 } from "./file-write-gate";
@@ -133,11 +134,66 @@ async function projectedWriteValidation(
 }
 
 /**
+ * The budgets a commit strands, read before it commits ({@link unopenedBudgets}),
+ * or why they could not be read.
+ */
+async function tryUnopenedBudgets(
+  services: FileWriteGateServices,
+  identity: Identity,
+  ledgerId: string,
+  overlays: FileOverlay[],
+): Promise<{ errors: BeanCheckError[] } | { failure: string }> {
+  try {
+    return {
+      errors: await unopenedBudgets(services, identity, ledgerId, overlays),
+    };
+  } catch (error) {
+    validationLogger.warn("Budget check before the commit failed", {
+      ledgerId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { failure: checkFailureMessage(error) };
+  }
+}
+
+/**
+ * A commit's verdict with the budgets it strands added as new errors, as its
+ * preview's projection adds them. A verdict that could not be read stays
+ * unverified, and so does one whose budgets could not be.
+ */
+function withStrandedBudgets(
+  validation: WriteValidation,
+  budgets: { errors: BeanCheckError[] } | { failure: string },
+): WriteValidation {
+  if (validation.checked === false) return validation;
+  if ("failure" in budgets) {
+    return {
+      ...validation,
+      valid: false,
+      checked: false,
+      checkError: budgets.failure,
+    };
+  }
+  if (budgets.errors.length === 0) return validation;
+  return {
+    errorsBefore: validation.errorsBefore,
+    errorsAfter: validation.errorsAfter + budgets.errors.length,
+    newErrors: [...validation.newErrors, ...budgets.errors],
+    valid: false,
+  };
+}
+
+/**
  * Run a write that previews by projection and commits by reading the ledger
- * back: the rename and the revert (w1/236, w23/m42). A preview's `run` gets the
- * hook that receives the files the write would leave, and the verdict is
- * bean-check over them; a commit's verdict is the ledger's errors before and
- * after, with the files the write moves carried to their new path.
+ * back: the rename and the revert (w1/236, w23/m42). `run` hands the hook the
+ * files the write would leave, and awaits it before it commits. A preview's
+ * verdict is bean-check over those files; a commit's is the ledger's errors
+ * before and after, with the files the write moves carried to their new path.
+ *
+ * The errors read never sees a `custom "budget"` whose account the write
+ * leaves unopened (w31/170), so given the services that read budgets, a
+ * commit checks them over the same files before it writes them, and its
+ * verdict names each budget the preview names (w31/171).
  */
 export async function runWriteWithValidation<T>(params: {
   services: FileWriteGateServices & Partial<ValidationServices>;
@@ -146,21 +202,33 @@ export async function runWriteWithValidation<T>(params: {
   previewing: boolean;
   renames?: FileRenames;
   run: (
-    onProjectedFiles: ((overlays: FileOverlay[]) => void) | undefined,
+    onProjectedFiles: (overlays: FileOverlay[]) => Promise<void>,
   ) => Promise<T>;
 }): Promise<{ written: T; validation: WriteValidation }> {
   const { services, identity, ledgerId, previewing, renames, run } = params;
   if (!previewing) {
-    return withPostWriteValidation(
+    let budgets: { errors: BeanCheckError[] } | { failure: string } = {
+      errors: [],
+    };
+    const { written, validation } = await withPostWriteValidation(
       services,
       identity,
       ledgerId,
-      () => run(undefined),
+      () =>
+        run(async (overlays) => {
+          budgets = await tryUnopenedBudgets(
+            services,
+            identity,
+            ledgerId,
+            overlays,
+          );
+        }),
       renames,
     );
+    return { written, validation: withStrandedBudgets(validation, budgets) };
   }
   let projected: FileOverlay[] = [];
-  const written = await run((overlays) => {
+  const written = await run(async (overlays) => {
     projected = overlays;
   });
   return {

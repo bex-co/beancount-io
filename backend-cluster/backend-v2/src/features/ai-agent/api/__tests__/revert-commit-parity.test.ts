@@ -661,6 +661,160 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     });
   });
 
+  // w31/171: bean-check never reads a `custom "budget"` account, and neither
+  // does the ledger's errors read, so undoing the commit that added the `open`
+  // a later budget relies on committed as clean and left a budget no report
+  // matches. A revert reports new errors rather than refusing them, so it
+  // commits and names the budget at its line, as its preview does.
+  describe("reverting a commit that strands a budget (w31/171)", () => {
+    const OTHERS =
+      "2026-01-01 open Expenses:Food:Coffee USD\n2026-01-01 open Expenses:Food:Restaurants USD\n";
+    const GROCERIES = "2026-01-01 open Expenses:Food:Groceries USD\n";
+    const BUDGET =
+      '2026-09-01 custom "budget" Expenses:Food:Groceries "monthly" 500.00 USD\n';
+    const MAIN = `include "budgets.bean"\n${OTHERS}`;
+    const OPENED: Snapshot = {
+      "main.bean": `${MAIN}${GROCERIES}`,
+      "budgets.bean": "* Budgets\n",
+    };
+    const BUDGETED: Snapshot = {
+      ...OPENED,
+      "budgets.bean": `* Budgets\n${BUDGET}`,
+    };
+    /** c0 opens the others, c1 opens groceries, c2 budgets groceries. */
+    const HISTORY = [{ ...OPENED, "main.bean": MAIN }, OPENED, BUDGETED];
+    const ORPHANED = {
+      message:
+        "budget account Expenses:Food:Groceries is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Restaurants",
+      source: "budgets.bean:2",
+    };
+    const INVALID = {
+      errorsBefore: 0,
+      errorsAfter: 1,
+      newErrors: [ORPHANED],
+      valid: false,
+    };
+    const CLEAN = {
+      errorsBefore: 0,
+      errorsAfter: 0,
+      newErrors: [],
+      valid: true,
+    };
+
+    it("previews undoing the budget's only open as invalid, naming the budget's line", async () => {
+      const f = await fixture(HISTORY);
+      try {
+        const answer = await f.call(surface, { sha: "c1", dryRun: true });
+        expect(common(answer)).toMatchObject({
+          ok: true,
+          files: [{ path: "main.bean", change: "updated" }],
+          commit: undefined,
+          validation: INVALID,
+        });
+        if (surface === "mcp") {
+          expect(answer.result?.summary).toContain(
+            `1 new bean-check error: ${ORPHANED.message} (budgets.bean:2)`,
+          );
+        }
+        expect(f.snapshot()).toEqual(BUDGETED);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("commits the undo and reports the stranded budget, as the preview did", async () => {
+      const f = await fixture(HISTORY);
+      try {
+        const answer = await f.call(surface, { sha: "c1" });
+        expect(common(answer)).toMatchObject({
+          ok: true,
+          commit: "c3",
+          validation: INVALID,
+        });
+        if (surface === "mcp") {
+          expect(answer.result?.summary).toContain(
+            `1 new bean-check error: ${ORPHANED.message} (budgets.bean:2)`,
+          );
+        }
+        expect(f.snapshot()).toEqual({ ...BUDGETED, "main.bean": MAIN });
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("reports a budget the undo restores on an account a later commit unopened", async () => {
+      // c1 dropped the budget, c2 then dropped its `open`: undoing c1 brings
+      // the budget back on an account nothing opens.
+      const f = await fixture([
+        BUDGETED,
+        OPENED,
+        { ...OPENED, "main.bean": MAIN },
+      ]);
+      try {
+        for (const dryRun of [true, false]) {
+          const answer = await f.call(surface, { sha: "c1", dryRun });
+          expect(common(answer)).toMatchObject({
+            ok: true,
+            files: [{ path: "budgets.bean", change: "updated" }],
+            validation: INVALID,
+          });
+        }
+        expect(f.snapshot()).toEqual({ ...BUDGETED, "main.bean": MAIN });
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      [
+        "another loaded file still opens the account",
+        HISTORY.map((snapshot) => ({
+          ...snapshot,
+          "budgets.bean": `${GROCERIES}${snapshot["budgets.bean"]}`,
+        })),
+        "c1",
+      ],
+      // Undoing the budget's own commit takes the budget with it.
+      ["the undo removes the budget itself", HISTORY, "c2"],
+      [
+        "the budget is on a parent another opened account is under",
+        HISTORY.map((snapshot) => ({
+          ...snapshot,
+          "budgets.bean": snapshot["budgets.bean"]!.replace(
+            "Expenses:Food:Groceries",
+            "Expenses:Food",
+          ),
+        })),
+        "c1",
+      ],
+      // A budget that matched nothing before is an error the ledger had.
+      [
+        "the budget matched no opened account before",
+        HISTORY.map((snapshot) => ({
+          ...snapshot,
+          "budgets.bean": snapshot["budgets.bean"]!.replace(
+            "Expenses:Food:Groceries",
+            "Expenses:Food:Grocery",
+          ),
+        })),
+        "c1",
+      ],
+    ])("reports the undo clean when %s", async (_kind, history, sha) => {
+      for (const dryRun of [true, false]) {
+        const f = await fixture(history);
+        try {
+          const answer = await f.call(surface, { sha, dryRun });
+          expect(common(answer)).toMatchObject({
+            ok: true,
+            validation: CLEAN,
+          });
+        } finally {
+          await f.close();
+        }
+      }
+    });
+  });
+
   // w31/150: a rename moves the ledger's bank mappings with the account, so
   // undoing it puts them back, or the next sync posts to an account that no
   // ledger file opens any more.

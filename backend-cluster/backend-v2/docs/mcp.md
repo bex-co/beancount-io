@@ -497,7 +497,9 @@ preview and in the commit alike, and takes no `allowInvalid`. A file rename
 projects over the files the move would leave, and the moved file's own errors
 go with it to its new path, so renaming a file that carries errors reports
 none as new. A revert projects over the files the undo would leave; it is
-refused for a conflict with a later commit, never for new errors. It carries
+refused for a conflict with a later commit, never for new errors. Its commit
+checks the budgets over those files before it writes them, since the errors
+read after it never sees a budget it strands (w31/171). It carries
 no entry map, so undoing a move reports an error a moved entry already had as
 new, in the file it returns to; `errorsBefore` and `errorsAfter` stay equal. The bank
 tools and the lifecycle and collaborator tools preview a summary (a sync
@@ -2609,7 +2611,13 @@ more currencies) passes, as does deleting the budget with it (w31/170).
 rename that would take that file, or a file it includes, out of what the
 ledger loads is refused unless `updateIncludes` rewrites the include lines in
 the same commit; `moveEntrySources` refuses a `toPath` the ledger does not
-load.
+load. `revertCommit` can: undoing the commit that added the only `open` a later
+budget relies on, or the one that removed a budget whose `open` a later commit
+dropped, leaves a budget no report matches. A revert never refuses for new
+errors, so it commits and names that budget at its `file:line` among
+`newErrors`, with `valid: false`, in the preview and the commit alike; REST
+`POST …/revert-commit` and GraphQL `revertLedgerCommit` report the same
+(w31/171).
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in

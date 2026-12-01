@@ -10,10 +10,11 @@ import { posix } from "node:path";
  * commit, answering with its sha as the ledger service does. bean-check is a
  * rule instead of an engine: a line reading `BAD` is an error in any file the
  * include graph from `main.bean` reaches, an include naming no file is one
- * too, and so is a `balance` of an account no loaded file `open`s. That is
- * enough to tell a preview's verdict from a commit's, and to see a delete
- * strand an entry, and nothing more; what the real engine decides (balance
- * amounts, lot matching) is not modeled.
+ * too, and so is a `balance` of an account no loaded file `open`s. The
+ * ledger's accounts are the ones those `open`s name. That is enough to tell a
+ * preview's verdict from a commit's, and to see a delete strand an entry, and
+ * nothing more; what the real engine decides (balance amounts, lot matching)
+ * is not modeled.
  */
 export type Snapshot = Record<string, string>;
 
@@ -63,9 +64,21 @@ const ERROR_MESSAGE = "Account Expenses:Nope was never opened";
 const OPEN = /^\d{4}-\d{2}-\d{2} open (\S+)/;
 const BALANCE = /^\d{4}-\d{2}-\d{2} balance (\S+)/;
 
+/** The accounts an `open` in a loaded file opens. */
+function openedIn(files: ReadonlyMap<string, string>): Set<string> {
+  return new Set(
+    loadedFiles(files).flatMap((path) =>
+      (files.get(path) ?? "")
+        .split("\n")
+        .flatMap((line) => OPEN.exec(line)?.[1] ?? []),
+    ),
+  );
+}
+
 /**
  * The ledger service's `errors`: a `BAD` line, an include that names nothing,
- * or a `balance` of an account no loaded file opens.
+ * or a `balance` of an account no loaded file opens. Like bean-check, it never
+ * reads a `custom "budget"` account.
  */
 function errorsOf(files: ReadonlyMap<string, string>) {
   const errors: {
@@ -73,13 +86,7 @@ function errorsOf(files: ReadonlyMap<string, string>) {
     source: { filename: string; lineno: number };
   }[] = [];
   const loaded = loadedFiles(files);
-  const opened = new Set(
-    loaded.flatMap((path) =>
-      (files.get(path) ?? "")
-        .split("\n")
-        .flatMap((line) => OPEN.exec(line)?.[1] ?? []),
-    ),
-  );
+  const opened = openedIn(files);
   for (const path of loaded) {
     (files.get(path) ?? "").split("\n").forEach((line, index) => {
       const source = { filename: path, lineno: index + 1 };
@@ -196,6 +203,13 @@ export function createFakeLedger(history: Snapshot[]) {
           _n: string,
           body: { files: { path: string; content: string | null }[] },
         ) => envelope(loadedFiles(withOverlays(body.files))),
+        // The accounts the loaded files open, keyed as the ledger service keys them.
+        getLedgerAccounts: async () =>
+          envelope(
+            Object.fromEntries(
+              [...openedIn(head().files)].map((account) => [account, {}]),
+            ),
+          ),
       },
       ledgers: {
         changeLedgerFiles: change,

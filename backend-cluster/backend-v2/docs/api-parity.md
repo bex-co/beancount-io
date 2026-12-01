@@ -293,7 +293,8 @@ than a wrong sha. `revertCommit` (REST `POST …/revert-commit`, GraphQL
 contents as one new commit, previews with `dry_run`/`dryRun`, and refuses with
 `CONFLICT` when a later commit changed any of those files. The three surfaces
 agree on the preview, the commit, the conflict, an unknown commit, a root
-commit and a credential that may not write: `revert-commit-parity.test.ts`
+commit, a credential that may not write, and a budget the undo strands, which
+each names at its `file:line` without refusing (w31/171): `revert-commit-parity.test.ts`
 runs the real workflow over a repository with a commit history
 (`fake-ledger.ts`) through each surface. The `commit` field is asserted on the
 ledger service's `change-files` and entries and slice endpoints, and on each

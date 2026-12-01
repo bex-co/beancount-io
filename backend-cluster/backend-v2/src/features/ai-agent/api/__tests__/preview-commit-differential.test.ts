@@ -135,6 +135,8 @@ type Case = {
   after?: Record<string, string>;
   /** The ledger's current errors cannot be read, so new cannot be told from existing. */
   baselineFails?: true;
+  /** The new errors both verdicts name, where agreeing on none would hide the bug. */
+  newErrors?: { message: string; source: string }[];
 };
 
 const CASES: Case[] = [
@@ -281,6 +283,39 @@ const CASES: Case[] = [
     after: { "main.bean": "; empty\n" },
   },
   {
+    // w31/171: the errors read after the commit never sees a stranded budget,
+    // so the commit checks budgets over the files it writes, as the preview.
+    name: "reverting the commit that opened a budget's account names the budget the same way",
+    initial: [
+      { "main.bean": 'include "budgets.bean"\n', "budgets.bean": "; none\n" },
+      {
+        "main.bean":
+          'include "budgets.bean"\n2026-01-01 open Expenses:Food:Groceries USD\n',
+        "budgets.bean": "; none\n",
+      },
+      {
+        "main.bean":
+          'include "budgets.bean"\n2026-01-01 open Expenses:Food:Groceries USD\n',
+        "budgets.bean":
+          '2026-09-01 custom "budget" Expenses:Food:Groceries "monthly" 500.00 USD\n',
+      },
+    ],
+    tool: "revertCommit",
+    args: { sha: "c1" },
+    newErrors: [
+      {
+        message:
+          "budget account Expenses:Food:Groceries is not opened in this ledger, nor is any account under it",
+        source: "budgets.bean:1",
+      },
+    ],
+    after: {
+      "main.bean": 'include "budgets.bean"\n',
+      "budgets.bean":
+        '2026-09-01 custom "budget" Expenses:Food:Groceries "monthly" 500.00 USD\n',
+    },
+  },
+  {
     // A later commit built on the file: reverting would discard it.
     name: "reverting a commit a later commit built on is refused the same way",
     initial: [
@@ -316,6 +351,11 @@ describe.each(CASES)("$tool: $name", (c) => {
       if (c.baselineFails) {
         expect(verdict(previewed)).toMatchObject({
           validation: { checked: false, valid: false, newErrors: [] },
+        });
+      }
+      if (c.newErrors) {
+        expect(verdict(previewed)).toMatchObject({
+          validation: { valid: false, newErrors: c.newErrors },
         });
       }
       // A preview writes nothing; the commit writes what the case says.

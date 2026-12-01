@@ -133,8 +133,11 @@ async function unwrittenLoadedFiles(
  * `open` in the written files opens it, unless the write drops the `open` its
  * files held and no other file the ledger loads opens it. The rest of the
  * ledger is read only when the write drops an `open`.
+ *
+ * It reads the ledger as it stands, so a write that commits first and reads
+ * its verdict back (the revert) runs it before the commit (w31/171).
  */
-async function unopenedBudgets(
+export async function unopenedBudgets(
   services: FileWriteGateServices,
   identity: Identity,
   ledgerId: string,

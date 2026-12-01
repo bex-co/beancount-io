@@ -1394,37 +1394,90 @@ export class LedgerWorkflow implements ILedgerWorkflow {
    * The ledger's own checks, as the write-verdict helpers read them: the
    * current errors through the data service, and bean-check over projected
    * files through the ledger service. The write is authorized by the caller.
+   *
+   * `budgets` adds what the budget check reads: the ledger's accounts, the
+   * written files as they stand and the files the ledger would load. Only the
+   * revert can strand a budget (w31/171); a file rename moves a file's text
+   * unchanged and refuses to unload it (w31/170), so it skips those reads.
    */
   private validationServices(
     ledgerId: string,
     identity: Identity,
+    { budgets = false }: { budgets?: boolean } = {},
   ): FileWriteGateServices {
+    const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+    const client = () =>
+      this.favaClientFactory.getPublicApiClient(ledgerId, identity.userId);
+    // `null` projects a deletion.
+    const projected = (overlays: FileOverlay[]) => ({
+      files: overlays.map((overlay) => ({
+        path: overlay.path,
+        content:
+          overlay.content === null
+            ? null
+            : Buffer.from(overlay.content, "utf8").toString("base64"),
+      })),
+    });
+    const checkProjectedFiles = async ({
+      overlays,
+    }: {
+      overlays: FileOverlay[];
+    }) =>
+      unwrapFavaResponse(
+        (await client()).reports.checkProjectedErrors(
+          ledgerOwner,
+          ledgerName,
+          projected(overlays),
+        ),
+        "check projected files",
+      );
+    if (!budgets) {
+      return {
+        ledgerData: this.ledgerDataService,
+        ledgerRepo: { checkProjectedFiles },
+      };
+    }
     return {
       ledgerData: this.ledgerDataService,
       ledgerRepo: {
-        checkProjectedFiles: async ({ overlays }) => {
-          const favaApiClient = await this.favaClientFactory.getPublicApiClient(
-            ledgerId,
-            identity.userId,
-          );
-          const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
-          return unwrapFavaResponse(
-            favaApiClient.reports.checkProjectedErrors(
+        checkProjectedFiles,
+        // A file the write creates is not there, so it is not returned.
+        getFilesContent: async ({ paths }) =>
+          (
+            await unwrapFavaResponse(
+              (await client()).ledgers.getLedgerFilesContent(
+                ledgerOwner,
+                ledgerName,
+                { files: [...new Set(paths)] },
+              ),
+              "read ledger files",
+            )
+          ).map((file) => ({
+            path: file.path,
+            sha: file.sha,
+            content: decodeFileContent(file).content,
+          })),
+        projectedSourceFiles: async ({ overlays }) =>
+          unwrapFavaResponse(
+            (await client()).reports.getProjectedSourceFiles(
               ledgerOwner,
               ledgerName,
-              {
-                files: overlays.map((overlay) => ({
-                  path: overlay.path,
-                  content:
-                    overlay.content === null
-                      ? null
-                      : Buffer.from(overlay.content, "utf8").toString("base64"),
-                })),
-              },
+              projected(overlays),
             ),
-            "check projected files",
-          );
-        },
+            "list projected source files",
+          ),
+      },
+      ledgerAccount: {
+        getAccounts: async () =>
+          Object.keys(
+            await unwrapFavaResponse(
+              (await client()).reports.getLedgerAccounts(
+                ledgerOwner,
+                ledgerName,
+              ),
+              "get ledger accounts",
+            ),
+          ),
       },
     };
   }
@@ -1474,7 +1527,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     identity: Identity;
     ledgerId: string;
     input: RenameLedgerFileCommand;
-    onProjectedFiles?: (overlays: FileOverlay[]) => void;
+    onProjectedFiles: (overlays: FileOverlay[]) => Promise<void>;
   }): Promise<Omit<RenameLedgerFileResult, "validation">> {
     await this.authorization.authorizeOrThrow({
       principal: identity,
@@ -1701,7 +1754,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     }
 
     const dryRun = input.dryRun === true;
-    onProjectedFiles?.(overlaysOf(files));
+    await onProjectedFiles(overlaysOf(files));
     const changeOptions: LedgerChangeFilesOptions = {
       files,
       message: input.message ?? `Rename ${input.oldPath} → ${input.newPath}`,
@@ -1743,8 +1796,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     ledgerId: string;
     input: RevertLedgerCommitCommand;
   }): Promise<RevertLedgerCommitResult> {
+    // Undoing the commit that added an `open`, or removed a budget, can leave
+    // a budget on an account nothing opens: the verdict names it (w31/171).
     const { written, validation } = await runWriteWithValidation({
-      services: this.validationServices(ledgerId, identity),
+      services: this.validationServices(ledgerId, identity, { budgets: true }),
       identity,
       ledgerId,
       previewing: input.dryRun === true,
@@ -1763,7 +1818,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     identity: Identity;
     ledgerId: string;
     input: RevertLedgerCommitCommand;
-    onProjectedFiles?: (overlays: FileOverlay[]) => void;
+    onProjectedFiles: (overlays: FileOverlay[]) => Promise<void>;
   }): Promise<Omit<RevertLedgerCommitResult, "validation">> {
     await this.authorization.authorizeOrThrow({
       principal: identity,
@@ -1887,7 +1942,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
         subject,
         files: modifiedTexts(files, atRevisions),
       })) ?? [];
-    onProjectedFiles?.(overlaysOf(plan.operations));
+    await onProjectedFiles(overlaysOf(plan.operations));
     const summary = {
       sha: commitSha,
       subject,
