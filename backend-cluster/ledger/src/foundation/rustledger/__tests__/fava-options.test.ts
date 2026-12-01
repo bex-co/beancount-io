@@ -201,15 +201,37 @@ describe("parseFavaOptions", () => {
     expect(parseFavaOptions(directives)).toEqual(golden.fye_feb28);
   });
 
-  it("accepts 00-31 as a fiscal year end (December of the previous year)", () => {
-    // The donor's `parse_fye_string` accepts month 0; the time filter must
-    // honor the same string this option re-renders as.
+  it("refuses a fiscal year end month outside 1-24 -> default (w31/211)", () => {
+    // Fava 1.31's `FiscalYearEnd.__init__` raises "Invalid fiscal year end
+    // month", so the option keeps `12-31`, as `bea` does (w5/809).
+    for (const value of ["00-31", "25-31", "99-31"]) {
+      const directives: DirectiveJson[] = [
+        customStrings("fava-option", "2016-01-01", "fiscal-year-end", value),
+      ];
+      expect(parseFavaOptions(directives).fiscal_year_end).toEqual({
+        month: 12,
+        day: 31,
+      });
+    }
+  });
+
+  it("accepts months 13-24 as a year end in the next calendar year", () => {
+    for (const value of ["13-31", "15-31", "24-31"]) {
+      const directives: DirectiveJson[] = [
+        customStrings("fava-option", "2016-01-01", "fiscal-year-end", value),
+      ];
+      const parsed = parseFavaOptions(directives).fiscal_year_end;
+      expect(formatFiscalYearEnd(parsed)).toBe(value);
+    }
+    // The day is checked against the month of the year: `14-29` is
+    // February 29, which 2001 does not have.
     const directives: DirectiveJson[] = [
-      customStrings("fava-option", "2016-01-01", "fiscal-year-end", "00-31"),
+      customStrings("fava-option", "2016-01-01", "fiscal-year-end", "14-29"),
     ];
-    const parsed = parseFavaOptions(directives).fiscal_year_end;
-    expect(parsed).toEqual({ month: 0, day: 31 });
-    expect(formatFiscalYearEnd(parsed)).toBe("00-31");
+    expect(parseFavaOptions(directives).fiscal_year_end).toEqual({
+      month: 12,
+      day: 31,
+    });
   });
 
   it("parses a single conversion currency into a one-element list", () => {

@@ -3,6 +3,7 @@ import type { DirectiveJson, MetaValueJson } from "@rustledger/wasm";
 import { collectLedgerAccounts } from "./account-list";
 import { writtenScale } from "./decimal-context";
 import { documentFilePath } from "./document-validation";
+import { END_OF_YEAR, fiscalYearOf, parseFyeString } from "./fiscal-year";
 import { settlePriceDays, type PriceQuote } from "./price-map";
 import { directiveStringList } from "./source-slice";
 
@@ -64,28 +65,23 @@ class ExponentialDecayRanker {
   }
 }
 
+/**
+ * Port of Fava's `get_active_years`: the calendar years under the default
+ * year end, otherwise `FY<n>` for each fiscal year `fiscalYearOf` puts a
+ * directive in — the same rule the `FY<n>` time filter uses, so every listed
+ * period holds the entries it was listed for (w31/211).
+ */
 function activeYears(
   directives: DirectiveJson[],
   fiscalYearEnd: string,
 ): string[] {
-  const [month, day] = fiscalYearEnd
-    .split("-", 2)
-    .map((part) => Number.parseInt(part, 10));
-  const calendarYear = month === 12 && day === 31;
+  const fye = parseFyeString(fiscalYearEnd) ?? END_OF_YEAR;
+  const calendarYear =
+    fye.month === END_OF_YEAR.month && fye.day === END_OF_YEAR.day;
   const years = new Set<number>();
-
   directives.forEach((directive) => {
-    const [year, entryMonth, entryDay] = directive.date
-      .split("-", 3)
-      .map((part) => Number.parseInt(part, 10));
-    const fiscalYear =
-      !calendarYear &&
-      (entryMonth > month || (entryMonth === month && entryDay > day))
-        ? year + 1
-        : year;
-    years.add(fiscalYear);
+    years.add(fiscalYearOf(fye, directive.date));
   });
-
   return [...years]
     .sort((left, right) => right - left)
     .map((year) => (calendarYear ? String(year) : `FY${year}`));

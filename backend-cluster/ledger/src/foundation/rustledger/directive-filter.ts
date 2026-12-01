@@ -2,6 +2,14 @@ import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
+import {
+  END_OF_YEAR,
+  fiscalYearOf,
+  monthOfYear,
+  parseFyeString,
+  yearOffset,
+  type FiscalYearEnd,
+} from "./fiscal-year";
 import { directiveStringList } from "./source-slice";
 import { utcDate } from "./utc-date";
 import { bookedCostPerUnit } from "./lot-inventory";
@@ -1132,25 +1140,6 @@ const FY_QUARTER_RE = /^fy(\d{4})-q([1234])$/;
 const VARIABLE_RE =
   /\(?(fiscal_year|year|fiscal_quarter|quarter|month|week|day)(?:([-+])(\d+))?\)?/g;
 
-interface FiscalYearEnd {
-  month: number;
-  day: number;
-}
-
-const END_OF_YEAR: FiscalYearEnd = { month: 12, day: 31 };
-
-function monthOfYear(fye: FiscalYearEnd): number {
-  // Python floor-mod (`(month - 1) % 12 + 1`): month 0 is December of the
-  // previous year, months above 12 a fiscal-year offset. JavaScript `%`
-  // truncates toward zero, so adjust — same shape as `parseFiscalYearEnd`
-  // in `fava-options.ts`, which mirrors the donor's validation formula.
-  return ((((fye.month - 1) % 12) + 12) % 12) + 1;
-}
-
-function yearOffset(fye: FiscalYearEnd): number {
-  return Math.floor((fye.month - 1) / 12);
-}
-
 // ── minimal UTC date arithmetic (avoids TZ drift; matches datetime.date) ──────
 
 /**
@@ -1244,23 +1233,6 @@ function monthOffset(dateStr: string, months: number): string {
   return ymd(newYear, newMonth + 1, clampedDay);
 }
 
-function parseFyeString(fye: string): FiscalYearEnd | undefined {
-  const match = /^(\d{2})-(\d{2})$/.exec(fye);
-  if (!match) return undefined;
-  const month = Number.parseInt(match[1], 10);
-  const day = Number.parseInt(match[2], 10);
-  // Fava validates the day against the normalized month-of-year
-  // (`datetime.date(2001, (month - 1) % 12 + 1, day)`): month 0 is December
-  // of the previous year and months above 12 are a fiscal-year offset
-  // (`15-31` means March 31 in the following year). Validate the calendar
-  // day against the normalized month while returning the original offset
-  // month — mirroring `parseFiscalYearEnd` in `fava-options.ts`, which
-  // already accepts `00-31` from the same ledger option.
-  const normalizedMonth = ((((month - 1) % 12) + 12) % 12) + 1;
-  if (day < 1 || day > daysInMonth(2001, normalizedMonth)) return undefined;
-  return { month, day };
-}
-
 function hasQuarters(fye: FiscalYearEnd): boolean {
   // Fava: (date(2001, month_of_year, day) + ONE_DAY).day == 1 — i.e. the fiscal
   // year ends on the last day of a month.
@@ -1337,14 +1309,9 @@ function substitute(input: string, fye: FiscalYearEnd, today: string): string {
     const offset = sign === "+" ? mod : -mod;
 
     if (interval === "fiscal_year") {
-      // `02-28` is February's last day (`getFiscalPeriod` starts the next
-      // year on March 1 in leap years too), so leap day is still in the
-      // year that ends on it (w5/966).
-      const endDay =
-        monthOfYear(fye) === 2 && fye.day === 28 ? daysInMonth(ty, 2) : fye.day;
-      const afterFye =
-        tm > monthOfYear(fye) || (tm === monthOfYear(fye) && td > endDay);
-      const year = ty + (afterFye ? 1 : 0) - yearOffset(fye);
+      // The year `years` lists today under (w31/211); under `02-28` leap
+      // day stays in the year that ends on it (w5/966).
+      const year = fiscalYearOf(fye, today);
       result = result.replace(complete, `FY${padYear(year + offset)}`);
     } else if (interval === "year") {
       result = result.replace(complete, padYear(ty + offset));
@@ -1353,11 +1320,8 @@ function substitute(input: string, fye: FiscalYearEnd, today: string): string {
         throw new TimeFilterParseError(input);
       }
       const target = monthOffset(ymd(ty, tm, 1), offset * 3);
-      const [tgy, tgm] = target
-        .split("-")
-        .map((part) => Number.parseInt(part, 10));
-      const afterFye = tgm > monthOfYear(fye);
-      const year = tgy + (afterFye ? 1 : 0) - yearOffset(fye);
+      const tgm = Number.parseInt(target.split("-")[1], 10);
+      const year = fiscalYearOf(fye, target);
       // Fava: `(target.month - fye.month_of_year - 1) // 3 % 4 + 1` — the
       // months-since-fiscal-year-start, floor-divided by 3 (a quarter is three
       // months), then Python-mod 4. `Math.floor` matches Python `//` for the

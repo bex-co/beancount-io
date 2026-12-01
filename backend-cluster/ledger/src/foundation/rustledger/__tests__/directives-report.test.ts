@@ -7,6 +7,7 @@ import {
   commodityPairsWithPrices,
   entriesCountPerType,
 } from "../directives-report";
+import { parseDateRange } from "../directive-filter";
 
 // A representative parsed ledger covering the directive arms the reports read.
 const DIRECTIVES: DirectiveJson[] = [
@@ -198,6 +199,59 @@ describe("collectAttributes", () => {
       "FY2024",
       "FY2023",
     ]);
+  });
+
+  describe("fiscal years as Fava 1.31 numbers them (w31/211)", () => {
+    const dated = (dates: string[]): DirectiveJson[] =>
+      dates.map((date) => ({
+        type: "transaction",
+        date,
+        flag: "*",
+        narration: "x",
+        tags: [],
+        links: [],
+        postings: [],
+      }));
+    const DATES = ["2026-01-15", "2026-03-31", "2026-05-01", "2028-02-29"];
+    // Fava 1.31 `get_active_years` for one entry on each of `DATES`.
+    const FAVA: Record<string, string[]> = {
+      "15-31": ["FY2025", "FY2025", "FY2026", "FY2027"],
+      "13-31": ["FY2025", "FY2026", "FY2026", "FY2028"],
+      "24-31": ["FY2025", "FY2025", "FY2025", "FY2027"],
+      "02-28": ["FY2026", "FY2027", "FY2027", "FY2028"],
+      "06-30": ["FY2026", "FY2026", "FY2026", "FY2028"],
+      "12-31": ["2026", "2026", "2026", "2028"],
+    };
+
+    for (const [fye, expected] of Object.entries(FAVA)) {
+      it(`lists each entry under its ${fye} year, whose FY period holds it`, () => {
+        DATES.forEach((date, index) => {
+          const [label] = collectAttributes(dated([date]), fye).years;
+          expect(label).toBe(expected[index]);
+          const period = parseDateRange(label, fye);
+          expect(period).toBeDefined();
+          expect(date >= period!.begin && date < period!.end).toBe(true);
+        });
+      });
+    }
+
+    it("lists both fiscal years of a January-August ledger under 15-31", () => {
+      const months = ["01", "02", "03", "04", "05", "06", "07", "08"];
+      const directives = dated(months.map((month) => `2026-${month}-10`));
+      expect(collectAttributes(directives, "15-31").years).toEqual([
+        "FY2026",
+        "FY2025",
+      ]);
+    });
+
+    it("keeps calendar years for a month outside 1-24", () => {
+      for (const fye of ["00-31", "25-31", "99-31"]) {
+        expect(collectAttributes(dated(DATES), fye).years).toEqual([
+          "2028",
+          "2026",
+        ]);
+      }
+    });
   });
 
   it("includes a posting cost currency but not declaration-only currencies", () => {

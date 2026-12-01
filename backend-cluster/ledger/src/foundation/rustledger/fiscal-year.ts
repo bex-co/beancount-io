@@ -1,0 +1,64 @@
+import { utcDate } from "./utc-date";
+
+/**
+ * Fava 1.31's `FiscalYearEnd` (`fava/util/date.py`): the month and day a
+ * fiscal year ends on. The month runs from 1 to 24; one above 12 ends the
+ * year in the following calendar year (Japan's `15-31`: FY2025 runs from
+ * 2025-04-01 to 2026-03-31). The `fiscal-year-end` option, the `FY` time
+ * filter and the `years` vocabulary all read this one copy, so the year a
+ * date is listed under is the year whose period holds it (w31/211).
+ */
+export interface FiscalYearEnd {
+  month: number;
+  day: number;
+}
+
+/** Fava's default, `END_OF_YEAR = FiscalYearEnd(12, 31)`: calendar years. */
+export const END_OF_YEAR: FiscalYearEnd = { month: 12, day: 31 };
+
+/** The month of the year the fiscal year ends in (`month_of_year`). */
+export function monthOfYear(fye: FiscalYearEnd): number {
+  return ((fye.month - 1) % 12) + 1;
+}
+
+/** How many years the end lies past its fiscal year's number (`year_offset`). */
+export function yearOffset(fye: FiscalYearEnd): number {
+  return Math.floor((fye.month - 1) / 12);
+}
+
+/**
+ * Port of `parse_fye_string`: an `MM-DD` whose month is 1–24 and whose day
+ * exists in that month of the (non-leap) year 2001. Anything else is
+ * `undefined`, and the caller keeps the calendar year, as Fava 1.31 does
+ * (`FiscalYearEnd.__init__` refuses a month outside 1–24, and so does `bea`,
+ * w5/809).
+ */
+export function parseFyeString(value: string): FiscalYearEnd | undefined {
+  const match = /^(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return undefined;
+  const fye = { month: Number(match[1]), day: Number(match[2]) };
+  if (fye.month < 1 || fye.month > 24) return undefined;
+  const daysInMonth = utcDate(2001, monthOfYear(fye), 0).getUTCDate();
+  if (fye.day < 1 || fye.day > daysInMonth) return undefined;
+  return fye;
+}
+
+/**
+ * Port of `FiscalYearEnd.fiscal_year`: the fiscal year a `YYYY-MM-DD` date is
+ * in. The year starts on the day after the end, in month-of-year terms, so
+ * `15-31` puts 2026-01-15 in FY2025 and `02-28` keeps leap day 2028-02-29 in
+ * FY2028, whose period ends on February's last day.
+ */
+export function fiscalYearOf(fye: FiscalYearEnd, date: string): number {
+  const [year, month, day] = date
+    .split("-", 3)
+    .map((part) => Number.parseInt(part, 10));
+  const start = utcDate(2001, monthOfYear(fye) - 1, fye.day + 1);
+  const startMonth = start.getUTCMonth() + 1;
+  const afterStart =
+    month > startMonth || (month === startMonth && day >= start.getUTCDate());
+  // Only a December 31 end starts the next year on January 1, where every
+  // date is on or after the start and none moves forward.
+  const wraps = startMonth < monthOfYear(fye);
+  return year + (afterStart && !wraps ? 1 : 0) - yearOffset(fye);
+}

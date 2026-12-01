@@ -1,5 +1,6 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import type { FavaOptionsPublic } from "@/foundation/ledger-api-types";
+import { parseFyeString } from "./fiscal-year";
 
 /**
  * Fava's ledger options, parsed from `Custom` directives — a port of fava-slim's
@@ -34,8 +35,9 @@ import type { FavaOptionsPublic } from "@/foundation/ledger-api-types";
  *     raises `ValueError` -> field kept at default.
  *   - TUPLE_OPTS (`conversion_currencies`): `tuple(value.strip().split(" "))`.
  *   - STR_OPTS: assigned as-is.
- *   - `fiscal_year_end`: `parse_fye_string` (`MM-DD`); an invalid value raises
- *     `InvalidFiscalYearEndOptionError` -> default `12-31` kept.
+ *   - `fiscal_year_end`: `parse_fye_string` (`MM-DD`, month 1–24); an
+ *     invalid value raises `InvalidFiscalYearEndOptionError` -> default
+ *     `12-31` kept.
  *   - `language`/`locale`: assigned as-is (fava-slim's `set_language`/`set_locale`
  *     perform no validation despite the unused validation error classes).
  *   - `collapse_pattern`: appended; the endpoint returns the raw pattern strings.
@@ -84,9 +86,6 @@ type StrKey = (typeof STR_KEYS)[number];
 const BOOL_KEY_SET: ReadonlySet<string> = new Set(BOOL_KEYS);
 const INT_KEY_SET: ReadonlySet<string> = new Set(INT_KEYS);
 const STR_KEY_SET: ReadonlySet<string> = new Set(STR_KEYS);
-
-/** `MM-DD` matcher for `parse_fye_string`. */
-const FYE_RE = /^(\d{2})-(\d{2})$/;
 
 /**
  * Render a `FiscalYearEnd` back to the `MM-DD` string the date/time filter
@@ -145,26 +144,6 @@ function parsePythonInt(value: string): number | null {
 }
 
 /**
- * Port of `parse_fye_string` (`fava/util/date.py`): a `MM-DD` string is valid
- * iff `datetime.date(2001, (month - 1) % 12 + 1, day)` is a real date. Returns
- * the `{ month, day }` (the *raw* month, as stored on `FiscalYearEnd`) or `null`.
- */
-function parseFiscalYearEnd(
-  value: string,
-): { month: number; day: number } | null {
-  const match = FYE_RE.exec(value);
-  if (!match) return null;
-  const month = Number(match[1]);
-  const day = Number(match[2]);
-  // `datetime.date(2001, (month - 1) % 12 + 1, day)` — validate the day against
-  // the normalized month-of-year in the (non-leap) year 2001.
-  const monthOfYear = ((((month - 1) % 12) + 12) % 12) + 1;
-  const daysInMonth = new Date(Date.UTC(2001, monthOfYear, 0)).getUTCDate();
-  if (day < 1 || day > daysInMonth) return null;
-  return { month, day };
-}
-
-/**
  * Parse Fava's ledger options out of a parsed rustledger snapshot. Scans every
  * `Custom` directive whose type is `"fava-option"` and produces the
  * `FavaOptionsPublic` DTO the `getLedgerFavaOptions` endpoint returns.
@@ -212,7 +191,7 @@ export function parseFavaOptions(
     }
 
     if (key === "fiscal_year_end") {
-      const fye = parseFiscalYearEnd(rawValue);
+      const fye = parseFyeString(rawValue);
       // Invalid -> Python raises InvalidFiscalYearEndOptionError; keep default.
       if (fye) options.fiscal_year_end = fye;
       return;
