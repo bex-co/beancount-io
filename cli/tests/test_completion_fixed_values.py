@@ -4,6 +4,11 @@
 verbs completed as file names, and Typer's fish formatter wrapped long option
 help onto lines without a tab, which fish offered as candidates. Driven
 through the Click/Typer completion protocol; nothing is installed.
+
+In bash the `--flag` value `*` still became the folder's file names: Typer's
+script globs its candidates, and bash globs the inserted word again when the
+command runs. Bash gets the value backslash-escaped instead (w1/404), checked
+in a real `bash --norc`.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from pathlib import Path
 import pytest
 
 BEA = shutil.which("bea", path=str(Path(__file__).resolve().parents[1] / ".venv" / "bin"))
+BASH = shutil.which("bash")
 
 pytestmark = pytest.mark.skipif(BEA is None, reason="needs the bea console script")
 
@@ -56,3 +62,35 @@ def test_fish_gets_one_candidate_per_line() -> None:
     lines = [line for line in _complete("fish", "bea list transaction --").splitlines() if line]
     assert lines
     assert all("\t" in line for line in lines), [line for line in lines if "\t" not in line]
+
+
+# Each line: the candidates bash keeps in COMPREPLY. The last line runs the
+# first `--flag` candidate the way bash runs a completed command line.
+_BASH_COMPLETIONS = r"""
+eval "$(bea --show-completion --shell bash)"
+offer() { COMP_WORDS=("$@"); COMP_CWORD=$(($# - 1)); _bea_completion bea; echo "${COMPREPLY[*]}"; }
+offer bea query --format ''
+offer bea add transaction --flag ''
+offer bea update transaction --flag ''
+eval "set -- --flag ${COMPREPLY[0]}"
+echo "$# $2"
+"""
+
+
+@pytest.mark.skipif(BASH is None, reason="needs bash")
+def test_bash_keeps_the_flag_values_literal_in_a_folder_of_files(tmp_path: Path) -> None:
+    for name in ("AGENTS.md", "CLAUDE.md", "main.bean"):
+        (tmp_path / name).touch()
+    assert BASH is not None and BEA is not None
+    env = {**os.environ, "PATH": f"{Path(BEA).parent}{os.pathsep}{os.environ['PATH']}", "BEA_NO_UPDATE_NOTIFIER": "1"}
+    result = subprocess.run(
+        [BASH, "--norc", "--noprofile", "-c", _BASH_COMPLETIONS],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        stdin=subprocess.DEVNULL,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == ["text csv beancount", r"\* !", r"\* !", "2 *"], result.stderr

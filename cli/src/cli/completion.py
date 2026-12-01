@@ -1,11 +1,14 @@
 """Completion callbacks with an explicit shell when detection is unavailable."""
 
+import os
 from collections.abc import Callable, Iterable
 from typing import Any
 
 from cli.errors import UsageError
 
 _SHELLS = ("bash", "zsh", "fish", "powershell", "pwsh")
+
+_BASH_GLOB_ESCAPES = str.maketrans({"*": r"\*", "?": r"\?", "[": r"\["})
 
 
 def fixed_values(values: Iterable[str]) -> Callable[[str], list[str]]:
@@ -17,7 +20,14 @@ def fixed_values(values: Iterable[str]) -> Callable[[str], list[str]]:
     words = tuple(values)
 
     def complete(incomplete: str) -> list[str]:
-        return [word for word in words if word.startswith(incomplete)]
+        offered = [word for word in words if word.startswith(incomplete)]
+        if os.environ.get("_BEA_COMPLETE") == "complete_bash":
+            # Typer's bash script assigns `COMPREPLY=( $(...) )` unquoted, so
+            # bash globbed a bare `*` into the folder's file names, and would
+            # glob it again when the completed command ran. `\*` survives the
+            # script and runs as a literal `*` (w1/404).
+            return [word.translate(_BASH_GLOB_ESCAPES) for word in offered]
+        return offered
 
     return complete
 
