@@ -12,7 +12,6 @@ import { LedgerDataService } from "@/features/ledger/service/ledger-data-service
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
-import { LedgerEntryService } from "@/features/ledger/service/ledger-entry-service";
 
 /**
  * Per-request service construction: the transplanted donor services are
@@ -34,7 +33,6 @@ export function servicesForRequest(ctx: Context) {
     journal: new LedgerJournalService(factory, cache, directiveLimit),
     shell: new LedgerShellService(factory, cache),
     account: new LedgerAccountService(factory, cache),
-    entry: new LedgerEntryService(factory, cache, directiveLimit),
   };
 }
 
