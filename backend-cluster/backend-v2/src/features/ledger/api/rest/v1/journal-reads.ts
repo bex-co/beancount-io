@@ -2,6 +2,7 @@ import { z } from "@/shared/zod-openapi-setup";
 import { assertNoNulDeep } from "@/shared/assert-no-nul";
 import { booleanQuery, intQuery } from "@/server/rest/v1-schemas";
 import { INCLUDE_SOURCE_DESCRIPTION } from "@/features/ledger/utils/include-source-description";
+import { JOURNAL_FILTER_DESCRIPTION } from "@/features/ledger/utils/journal-filter-description";
 import { JOURNAL_KINDS } from "@/features/ledger/utils/journal-kinds";
 import {
   resolveFilterAccount,
@@ -20,7 +21,9 @@ import { PLAINTEXT_JOURNAL_SCOPE } from "@/features/ledger/utils/plaintext-journ
 const filters = z
   .object({
     account: z.string().optional(),
-    filter: z.string().optional(),
+    // The same contract the GraphQL journal inputs and the MCP tool publish
+    // (w31/180): before this, the REST journal reads described no filter.
+    filter: z.string().optional().describe(JOURNAL_FILTER_DESCRIPTION),
     time: z
       .string()
       .optional()

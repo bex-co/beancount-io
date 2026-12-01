@@ -16,6 +16,7 @@ import {
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { formatError } from "@/server/graphql/format-error";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
+import { generateV1OpenAPIDocument } from "@/server/rest/openapi-registry";
 import {
   startV1TestServer,
   pinnedReadToken,
@@ -121,6 +122,7 @@ async function fixture() {
     },
     tool: (args: Record<string, unknown>) =>
       client.callTool({ name: "listLedgerEntries", arguments: args }),
+    listTools: () => client.listTools(),
     gql: (source: string) =>
       graphql({
         schema,
@@ -862,6 +864,81 @@ describe("documented filter examples", () => {
       }
       const [first, ...others] = f.journal.getJournal.mock.calls;
       for (const call of others) expect(call).toEqual(first);
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+/**
+ * w31/180. A filter word or value is Fava's case-insensitive regular
+ * expression, so a card processor's payee as an import writes it,
+ * `SQ *COFFEE`, matched nothing when quoted as written, and the description
+ * said "there are no escape sequences". Every surface publishes the rule and
+ * the escape; the ledger evaluator's tests prove the example matches.
+ */
+describe("the published filter description", () => {
+  const RULE =
+    "Words and values are case-insensitive regular expressions that match a substring";
+  const ESCAPE =
+    'a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\` literal (`payee:"SQ \\*COFFEE"`)';
+
+  it("says values are regular expressions and shows the escape, on every surface", async () => {
+    const f = await fixture();
+    try {
+      const described: Record<string, unknown> = {};
+      const { tools } = await f.listTools();
+      const tool = tools.find((entry) => entry.name === "listLedgerEntries");
+      const properties = tool?.inputSchema.properties as
+        | Record<string, { description?: string }>
+        | undefined;
+      described["MCP listLedgerEntries"] = properties?.filter?.description;
+
+      const paths = generateV1OpenAPIDocument().paths ?? {};
+      for (const read of ["journal", "plaintext-journal", "account-journal"]) {
+        const parameters = paths[
+          `/api-gateway/v1/ledgers/{owner}/{name}/${read}`
+        ]?.get?.parameters as
+          | Array<{ name?: string; description?: string }>
+          | undefined;
+        described[`REST GET …/${read}`] = parameters?.find(
+          (parameter) => parameter.name === "filter",
+        )?.description;
+      }
+
+      for (const input of [
+        "JournalQueryInput",
+        "PlaintextJournalQueryInput",
+        "AccountJournalQueryInput",
+      ]) {
+        const gql = await f.gql(
+          `__type(name: "${input}") { inputFields { name description } }`,
+        );
+        expect(gql.errors).toBeUndefined();
+        const fields = (
+          gql.data?.__type as {
+            inputFields: Array<{ name: string; description: string | null }>;
+          }
+        ).inputFields;
+        described[`GraphQL ${input}`] = fields.find(
+          (field) => field.name === "filter",
+        )?.description;
+      }
+
+      for (const [surface, description] of Object.entries(described)) {
+        expect([surface, description]).toEqual([
+          surface,
+          expect.stringContaining(RULE),
+        ]);
+        expect([surface, description]).toEqual([
+          surface,
+          expect.stringContaining(ESCAPE),
+        ]);
+        expect([surface, description]).toEqual([
+          surface,
+          expect.not.stringContaining("no escape sequences"),
+        ]);
+      }
     } finally {
       await f.close();
     }

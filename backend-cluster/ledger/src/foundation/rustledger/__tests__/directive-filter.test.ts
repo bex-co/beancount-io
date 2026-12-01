@@ -343,6 +343,62 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     });
   });
 
+  // w31/180: a word or `key:value` value is Fava's `Match`, a case-insensitive
+  // regular expression searched anywhere, so a card processor's payee as a
+  // bank import spells it (`SQ *COFFEE`) needs its `*` escaped. The served
+  // `filter` description (backend-v2 `journal-filter-description.ts`) shows
+  // `payee:"SQ \*COFFEE"`; these are its claims, run.
+  describe("values are regular expressions", () => {
+    const paid = (payee: string): DirectiveJson =>
+      ({
+        type: "transaction",
+        date: "2026-08-30",
+        flag: "*",
+        payee,
+        narration: "card",
+        tags: [],
+        links: [],
+        postings: [],
+      }) as unknown as DirectiveJson;
+    const square = paid("SQ *COFFEE");
+    const spaced = paid("SQ COFFEE");
+    const roasters = paid("SQ *COFFEE ROASTERS");
+    const amazon = paid("AMZN Mktp US*QA1");
+    const dunkin = paid("Dunkin (Main St)");
+    const cash = paid("Ca$h App");
+    const said = paid('Say "hi" Cafe');
+    const entries = [square, spaced, roasters, amazon, dunkin, cash, said];
+    const found = (filter: string): DirectiveJson[] =>
+      filterDirectives(entries, { filter });
+
+    it("matches a literal `*` only when it is escaped", () => {
+      expect(found('payee:"SQ \\*COFFEE"')).toEqual([square, roasters]);
+      expect(found('"SQ \\*COFFEE"')).toEqual([square, roasters]);
+      // Unescaped, `*` repeats the space before it: the payee as written is
+      // missed and a different one is found.
+      expect(found('payee:"SQ *COFFEE"')).toEqual([spaced]);
+      expect(found('"SQ *COFFEE"')).toEqual([spaced]);
+    });
+
+    it("matches case-insensitively, as a substring unless anchored", () => {
+      expect(found('payee:"sq \\*coffee"')).toEqual([square, roasters]);
+      expect(found('payee:"^SQ \\*COFFEE$"')).toEqual([square]);
+    });
+
+    it.each([
+      ["AMZN Mktp US*QA1", "AMZN Mktp US\\*QA1", amazon],
+      ["Dunkin (Main St)", "Dunkin \\(Main St\\)", dunkin],
+      ["Ca$h App", "Ca\\$h App", cash],
+    ])("finds %p escaped but not as written", (payee, escaped, entry) => {
+      expect(found(`payee:"${payee}"`)).toEqual([]);
+      expect(found(`payee:"${escaped}"`)).toEqual([entry]);
+    });
+
+    it("carries a double quote inside single quotes", () => {
+      expect(found(`payee:'Say "hi"'`)).toEqual([said]);
+    });
+  });
+
   it("matches tags and links carried by document directives", () => {
     const document: DirectiveJson = {
       type: "document",

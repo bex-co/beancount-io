@@ -1354,13 +1354,20 @@ The `filter` argument is a Fava advanced-filter expression, identical on REST,
 GraphQL, MCP tools, and MCP resources. `#tag` and `^link` match exactly; bare
 or `"quoted"` words match narration/payee (transactions) or comment (notes);
 `field:value` looks up `account` (posting accounts included), `tag`, `link`,
-`payee`, `narration`, `date`, or entry metadata; `field>100` compares amounts
-and bare `>100` matches posting units; both compare the absolute value, so
-thresholds are non-negative (`<0` matches nothing); `any(...)`/`all(...)` scope a
-test to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses group.
-Quote a value that starts with a digit or holds anything but letters, digits,
-`_` and `-` (a colon, a space, `.`, `&`, `!`) — `account:"Assets:Bank:Checking"`,
-`"AT&T"`, `date:"2026"` — there are no escape sequences. An unparseable filter
+`payee`, `narration`, `date`, or entry metadata. Words and values are
+case-insensitive regular expressions that match a substring, as in Fava: a
+backslash makes `. * + ? ( ) [ ] { } | ^ $ \` literal, and `^…$` matches the
+whole text. A card processor's payee as a bank import spells it, `SQ *COFFEE`,
+is found by `payee:"SQ \*COFFEE"`; quoted as written, its `*` repeats the space
+before it, and the payee is missed. Anchored, `payee:"^SQ \*COFFEE$"` takes that
+payee alone, not `SQ *COFFEE ROASTERS`.
+`field>100` compares amounts and bare `>100` posting units, both by absolute
+value (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings;
+`-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote a value
+that starts with a digit or holds anything but letters, digits, `_` and `-` (a
+colon, a space, `.`, `&`, `!`): `account:"Assets:Bank:Checking"`, `"AT&T"`,
+`date:"2026"`. Single quotes work too; a quoted value cannot contain its own
+quote mark, so `'say "hi"'` carries a double quote. An unparseable filter
 is refused with `BAD_USER_INPUT` naming the fix (quote the whole value, with a
 `key:` outside the quotes, or drop a stray `#`/`^` after a colon), never
 silently treated as match-all or match-none.
