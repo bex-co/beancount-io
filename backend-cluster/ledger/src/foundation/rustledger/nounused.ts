@@ -5,6 +5,7 @@ import {
   beancountPluginRuns,
   collectLedgerPlugins,
 } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
 
 const CHECKS = new Set([
   "beancount.plugins.nounused",
@@ -20,7 +21,8 @@ const RUSTLEDGER = /^Account '.*' is opened but never used$/u;
  * engine's says so as a warning, unlocated, which the server drops as advice
  * (w21/188), and its `pedantic` does not run it, so a ledger bean-check
  * refuses read as healthy (w21/739). Declared, its warnings are replaced by
- * Beancount's errors, over the booked stream (`directives`).
+ * Beancount's errors, over the booked stream (`directives`), without the
+ * transactions the ledger refuses.
  */
 export function reconcileNounusedErrors(
   errors: readonly BeancountError[],
@@ -44,6 +46,8 @@ export function reconcileNounusedErrors(
   const used = new Set<string>();
   for (const directive of directives) {
     if (directive.type === "open") opened.add(directive.account);
+    // Stock refuses it while booking, before any plugin sees it (w31/204).
+    else if (isUnbookedDirective(directive)) continue;
     else if (
       directive.type === "close" &&
       written !== null &&

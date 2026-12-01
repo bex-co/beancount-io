@@ -1,5 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { indexBlocks } from "./block-index";
+import { headerNarration, indexBlocks } from "./block-index";
 import { patternRefusal } from "./pattern-complexity";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
@@ -99,19 +99,77 @@ function mixedAccounts(
   );
 }
 
+type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+/** A written transaction: where it sorts, its date and narration, its lines. */
+type Written = { at: Place; key: string | undefined; lines: string[] };
+
+const entryKey = (date: string, narration: string) =>
+  `${date}\u0000${narration}`;
+
+/**
+ * The booked entry each written transaction is: the stream's transactions
+ * with its date and narration, in order, against the blocks with them in
+ * stock's order (line, then include order). A date and narration that more
+ * or fewer entries than blocks have (one a plugin made, a header over several
+ * lines) pairs none.
+ */
+function bookedEntries(
+  written: readonly Written[],
+  entries: readonly DirectiveJson[],
+): Map<Written, Transaction> {
+  const blocks = new Map<string, Written[]>();
+  for (const block of written) {
+    if (block.key === undefined) continue;
+    const list = blocks.get(block.key);
+    if (list === undefined) blocks.set(block.key, [block]);
+    else list.push(block);
+  }
+  const booked = new Map<string, Transaction[]>();
+  for (const entry of entries) {
+    if (entry.type !== "transaction") continue;
+    const key = entryKey(entry.date, entry.narration ?? "");
+    if (!blocks.has(key)) continue;
+    const list = booked.get(key);
+    if (list === undefined) booked.set(key, [entry]);
+    else list.push(entry);
+  }
+  const paired = new Map<Written, Transaction>();
+  for (const [key, list] of blocks) {
+    const found = booked.get(key);
+    if (found?.length !== list.length) continue;
+    list
+      .sort((a, b) => (later(a.at, b.at) ? 1 : later(b.at, a.at) ? -1 : 0))
+      .forEach((block, index) => paired.set(block, found[index]!));
+  }
+  return paired;
+}
+
 /**
  * Where Beancount places each account's error: the last entry, in its order
  * (date, then balances before transactions, then line, not file), that holds
  * the account; for costs, a posting at cost. Pads are expanded after the
- * plugin runs (`PLUGINS_POST`), so no padding is among them.
+ * plugin runs (`PLUGINS_POST`), so no padding is among them. A transaction
+ * holds what it booked: one the ledger refused holds nothing, and an elided
+ * posting stock dropped for a zero residual is not held (w31/204). One found
+ * in no entry holds what its lines name.
  */
 function lastPlaces(
   files: FileMap,
   entryPoint: string,
   mixed: Map<Kind, Map<string, string[]>>,
+  entries: readonly DirectiveJson[],
 ): Map<string, Place> {
-  const wanted = (kind: Kind, account: string) => mixed.get(kind)!.has(account);
   const places = new Map<string, Place>();
+  if ([...mixed.values()].every((accounts) => accounts.size === 0)) {
+    return places;
+  }
+  const hold = (kind: Kind, account: string, at: Place) => {
+    const key = `${kind} ${account}`;
+    if (!mixed.get(kind)!.has(account)) return;
+    const last = places.get(key);
+    if (last === undefined || later(at, last)) places.set(key, at);
+  };
+  const written: Written[] = [];
   const index = indexBlocks(files);
   let seq = 0;
   for (const file of includeTraversalOrder(files, entryPoint)) {
@@ -119,32 +177,43 @@ function lastPlaces(
       const [header = "", ...lines] = block.text.split("\n");
       const match = HEADER.exec(header);
       if (match === null) continue;
-      const [, written = "", balanced] = match;
-      const date = sourceDateOf(written)!;
-      const place = (order: number) => ({
+      const [, dated = "", balanced] = match;
+      const date = sourceDateOf(dated)!;
+      const at = {
         date,
-        order,
+        order: balanced === undefined ? 0 : -1,
         line: block.startLine + 1,
         seq: seq++,
         file,
-      });
-      const hold = (kind: Kind, account: string, at: Place) => {
-        const key = `${kind} ${account}`;
-        if (!wanted(kind, account)) return;
-        const last = places.get(key);
-        if (last === undefined || later(at, last)) places.set(key, at);
       };
       if (balanced !== undefined) {
-        hold("units", balanced, place(-1));
-      } else {
-        const at = place(0);
-        for (const line of lines) {
-          const account = POSTING.exec(line)?.[1];
-          if (account === undefined) continue;
-          hold("units", account, at);
-          if (line.includes("{")) hold("cost", account, at);
-        }
+        hold("units", balanced, at);
+        continue;
       }
+      const narration = headerNarration(block);
+      written.push({
+        at,
+        key: narration === undefined ? undefined : entryKey(date, narration),
+        lines,
+      });
+    }
+  }
+  const booked = bookedEntries(written, entries);
+  for (const block of written) {
+    const entry = booked.get(block);
+    if (entry !== undefined) {
+      if (isUnbookedDirective(entry)) continue;
+      for (const posting of entry.postings) {
+        hold("units", posting.account, block.at);
+        if (posting.cost) hold("cost", posting.account, block.at);
+      }
+      continue;
+    }
+    for (const line of block.lines) {
+      const account = POSTING.exec(line)?.[1];
+      if (account === undefined) continue;
+      hold("units", account, block.at);
+      if (line.includes("{")) hold("cost", account, block.at);
     }
   }
   return places;
@@ -203,7 +272,7 @@ export function reconcileOneCommodityErrors(
   const reconciled = errors.filter((error) => !RUSTLEDGER.test(error.message));
   for (const pattern of patterns) {
     const mixed = mixedAccounts(entries, pattern);
-    const places = lastPlaces(files, entryPoint, mixed);
+    const places = lastPlaces(files, entryPoint, mixed, entries);
     for (const [kind, label] of [
       ["units", "currency"],
       ["cost", "cost currency"],

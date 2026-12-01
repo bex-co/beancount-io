@@ -1202,6 +1202,10 @@ async function parseLedgerFilesUncached(
     ...errors,
     ...totalRoundingErrors(directives, errors, files, entryPoint),
   ];
+  // Stock books before any plugin runs, so its checking plugins never read a
+  // transaction the engine failed to book; marked now, as the refusals above
+  // are, the plugins below skip it (w31/204).
+  unbookedTransactions(errors, directives).forEach(markUnbookedDirective);
   // Beancount's unique_prices refuses only same-day prices that disagree.
   errors = reconcileUniquePriceErrors(errors, directives, files, entryPoint);
   // Beancount's onecommodity honours its opt-outs; rustledger's does not.

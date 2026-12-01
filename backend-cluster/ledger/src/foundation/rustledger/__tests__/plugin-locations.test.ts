@@ -4,6 +4,7 @@ import { reconcileCoherentCostErrors } from "../coherent-cost";
 import { reconcileCommodityAttrErrors } from "../commodity-attr";
 import { reconcileLeafOnlyErrors } from "../leafonly";
 import { locateDuplicateErrors } from "../noduplicates";
+import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
  * w21/740: built-in plugins' errors came back with no file or line, so their
@@ -117,6 +118,26 @@ describe("reconcileLeafOnlyErrors", () => {
       ]),
     ).toEqual([[4, "Non-leaf account 'Assets:Savings' has postings on it"]]);
   });
+
+  // w31/204: stock books before its plugins run, and a sale from the parent
+  // that fails to book leaves no posting on it.
+  it("skips a transaction the ledger refused, which stock's plugins never see", () => {
+    const sale = transaction("2024-01-03", [
+      ["Assets:Cash", "QAV"],
+      ["Assets:Cash:Sub", "USD"],
+    ]);
+    markUnbookedDirective(sale);
+    const ledger = [
+      open("Assets:Cash"),
+      open("Assets:Cash:Sub"),
+      transaction("2024-01-02", [["Assets:Cash:Sub", "QAV"]]),
+      sale,
+    ];
+    expect(check(ledger, [engine])).toEqual([]);
+    expect(check([...ledger.slice(0, -1), { ...sale }], [engine])).toEqual([
+      [2, "Non-leaf account 'Assets:Cash' has postings on it"],
+    ]);
+  });
 });
 
 describe("locateDuplicateErrors", () => {
@@ -220,6 +241,22 @@ describe("reconcileCoherentCostErrors", () => {
     expect(reconcile([], without)).toEqual([]);
     // Undeclared, nothing of the engine's is touched.
     expect(reconcile([engine], without)).toEqual([engine]);
+  });
+
+  // w31/204: a buy at cost that the ledger refuses holds no VTI at cost in
+  // stock, whose plugins run after booking.
+  it("skips a transaction the ledger refused, which stock's plugins never see", () => {
+    const refused = { ...stream[0]! };
+    markUnbookedDirective(refused);
+    const check = (directives: DirectiveJson[]) =>
+      reconcileCoherentCostErrors(
+        [],
+        directives,
+        { "main.bean": source },
+        "main.bean",
+      );
+    expect(check([refused, stream[1]!])).toEqual([]);
+    expect(placed(check([{ ...refused }, stream[1]!]))).toEqual([[5, VTI]]);
   });
 
   it("keeps the other errors when no currency is held both ways", () => {

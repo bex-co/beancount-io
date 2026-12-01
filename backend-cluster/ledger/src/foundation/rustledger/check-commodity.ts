@@ -1,6 +1,7 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { patternRefusal } from "./pattern-complexity";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
 
 /** rustledger's own finding, a warning, which the server does not show. */
 const RUSTLEDGER = /^commodity '.*' used but not declared$/u;
@@ -101,6 +102,8 @@ function checkCommodities(
         }
         break;
       case "transaction":
+        // Stock refuses it while booking, before any plugin sees it (w31/204).
+        if (isUnbookedDirective(directive)) break;
         for (const posting of directive.postings) {
           occur(posting.account, posting.units?.currency);
           occur(posting.account, posting.cost?.currency);
@@ -164,7 +167,8 @@ function checkCommodities(
  * ledger location (bean-check gives `<check_commodity>:0`). The engine's says
  * so as a warning, which the server drops as advice (w21/188), so a ledger
  * bean-check refuses read as healthy (w21/739). Declared, its warnings are
- * replaced by Beancount's errors, over the booked stream (`directives`).
+ * replaced by Beancount's errors, over the booked stream (`directives`),
+ * without the transactions the ledger refuses.
  */
 export function reconcileCheckCommodityErrors(
   errors: readonly BeancountError[],

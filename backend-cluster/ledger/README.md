@@ -437,6 +437,8 @@ The table lists these rules only. Other files that `engine.ts` calls
 reconcile what Beancount's booking (a sale from an AVERAGE position), its
 plugins (`noduplicates`, `coherent_cost`, `sellgains` and others) and its other
 pad checks refuse where the engine does not, and those are not listed here.
+The plugin checks read the booked stream as stock's plugins do, so they skip
+every transaction the ledger refuses (below).
 
 A transaction that failed to book moves no pad and no balance, as in stock,
 which books before its pad plugin and its balance checks run (w31/195). The
@@ -448,6 +450,28 @@ line for line, as BQL reads it, and the padding and the balance and unused-pad
 errors are that run's (`unbooked-checks.ts`). On a 20,000-transaction ledger
 that runs it, a parse takes about 550 ms instead of 450 ms; any other ledger
 skips it.
+
+Nor does any of stock's checking plugins read it, since they run after booking
+too (w31/204). `onecommodity`, `nounused`, `leafonly`, `coherent_cost`,
+`check_commodity` and `sellgains` skip every transaction the ledger refuses:
+one the engine failed to book (a sale larger than the lots, a failed
+interpolation), and one refused for `AVERAGE`, a cost currency or a position
+held without a cost (below). So a sale of a ticker the account never held adds
+no `More than one currency`, an account only a refused sale names is reported
+`Unused account`, and a refused sale from a parent account adds no `Non-leaf
+account`. `onecommodity` places its error on the last entry that holds the
+account as booked: a refused transaction holds nothing there, and neither does
+an elided posting stock drops for a zero residual. A transaction that shares
+its date and narration with one the engine failed stays counted, as the
+balances count it (`book-errors.ts`). Checked against stock 3.2.3 on 1,000
+random ledgers that declare these plugins and 1,850 ledgers of earlier corpora:
+the plugin errors of 432 more match stock's, none that matched differs, and the
+balances, BQL and prices are unchanged. Of the 5 still off, 4 declare a check
+twice, before and after `close_tree` or `check_drained`, an older difference,
+and 1 is such a twin. `yarn verify:rustledger`
+(`scripts/plugins-over-refused.ts`) pins stock's errors and a write preview's
+new ones for each plugin over a refused sale, and the place of an error beside
+an elided posting.
 
 `pad-at-cost.ts` checks the padding the ledger keeps, so where that padding
 still differs from stock's, its errors follow the ledger's: stock lets a
@@ -744,10 +768,10 @@ Stock refuses these transactions, the `AVERAGE` sales and the costs it cannot
 categorize (above) while it books, before any plugin runs. The engine had
 already drawn an `implicit_prices` price from each, which
 `refused-implicit-prices.ts` now takes out when nothing else implies it and no
-`price` directive writes it; and `sellgains` and `onecommodity` no longer read
-them. A ledger booked again without its refused transactions (above) takes its
-prices from that booking, so a sale that books only once a refused buy is gone
-draws its price.
+`price` directive writes it; and the checking plugins no longer read them
+(above). A ledger booked again without its refused transactions (above) takes
+its prices from that booking, so a sale that books only once a refused buy is
+gone draws its price.
 
 Checked against stock 3.2.3 and beanquery 0.2.0 on 1,050 random ledgers of lots
 in `FIFO`, `LIFO`, `HIFO`, `STRICT` and `NONE` accounts, sales written with and

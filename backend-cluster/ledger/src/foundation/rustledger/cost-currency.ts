@@ -1,7 +1,11 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { averageBookingErrors, mayBookAverage } from "./average-booking";
-import { indexBlocks, transactionPostings } from "./block-index";
+import {
+  headerNarration,
+  indexBlocks,
+  transactionPostings,
+} from "./block-index";
 import { unbookedTransactions } from "./book-errors";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
@@ -39,8 +43,6 @@ type Slot = string | typeof MISSING | null;
 /** A one-line cost spec's inside, `{{…}}`'s too. */
 const BRACED = /\{([^{}\n]*)\}/gu;
 const STRING = /"(?:[^"\\]|\\.)*"/gu;
-/** A string, its inside captured, or the `;` that starts a comment. */
-const QUOTED_OR_COMMENT = /"((?:[^"\\]|\\.)*)"|;/gu;
 /** The date and narration that end an engine `BOOK` error with no place. */
 const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
 
@@ -116,17 +118,6 @@ function textCostCurrencies(
 /** A transaction block's date and narration, the engine's `(date, "narration")`. */
 const entryKey = (date: string, narration: string): string =>
   `${date}\u0000${narration}`;
-
-/** The narration a one-line transaction header ends its strings with. */
-function headerNarration(block: SourceBlock): string | undefined {
-  if (block.headerEndLine !== block.startLine) return undefined;
-  let narration = "";
-  for (const token of block.text.split("\n")[0]!.matchAll(QUOTED_OR_COMMENT)) {
-    if (token[1] === undefined) break;
-    narration = unescape(token[1]);
-  }
-  return narration;
-}
 
 /** A transaction as its text can be found in the booked stream. */
 interface Written {

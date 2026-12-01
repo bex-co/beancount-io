@@ -1,6 +1,7 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { openLocations } from "./block-index";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
 
 /** rustledger's own finding, once per posting and without a location. */
 const RUSTLEDGER = /^Posting to non-leaf account '.*' - has child accounts$/u;
@@ -13,6 +14,8 @@ function heldBy(directives: readonly DirectiveJson[]): Map<string, string[]> {
   for (const directive of directives) {
     switch (directive.type) {
       case "transaction":
+        // Stock refuses it while booking, before any plugin sees it (w31/204).
+        if (isUnbookedDirective(directive)) break;
         for (const posting of directive.postings) {
           hold(posting.account, "posting");
         }
@@ -55,7 +58,8 @@ const byComponents = (a: string, b: string) => {
  * postings on it", once per account, on its `open` line. The engine's said
  * so once per posting, without a location, so a Notifications row could not
  * be opened and a parent with seven postings listed seven (w21/740). Declared,
- * its errors are replaced by Beancount's, over the booked stream.
+ * its errors are replaced by Beancount's, over the booked stream, without the
+ * transactions the ledger refuses.
  */
 export function reconcileLeafOnlyErrors(
   errors: readonly BeancountError[],

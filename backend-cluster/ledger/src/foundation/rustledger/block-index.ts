@@ -83,6 +83,23 @@ export function bodyLines(
   return found;
 }
 
+/** A string, its inside captured, or the `;` that starts a comment. */
+const QUOTED_OR_COMMENT = /"((?:[^"\\]|\\.)*)"|;/gu;
+
+/**
+ * The narration a one-line transaction header ends its strings with, as the
+ * engine's `narration` holds it; `undefined` for a header over several lines.
+ */
+export function headerNarration(block: SourceBlock): string | undefined {
+  if (block.headerEndLine !== block.startLine) return undefined;
+  let narration = "";
+  for (const token of block.text.split("\n")[0]!.matchAll(QUOTED_OR_COMMENT)) {
+    if (token[1] === undefined) break;
+    narration = token[1].replace(/\\(.)/gu, "$1");
+  }
+  return narration;
+}
+
 // A written `2026/08/30 close` is no close_tree close (w31/106).
 const OPEN = new RegExp(String.raw`^${SOURCE_DATE}\s+open\s+(\S+)`, "u");
 const CLOSE = new RegExp(String.raw`^${SOURCE_DATE}\s+close\s+(\S+)`, "u");

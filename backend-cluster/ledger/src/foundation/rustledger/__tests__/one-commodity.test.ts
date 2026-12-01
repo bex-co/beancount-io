@@ -23,11 +23,12 @@ const open = (
 const transaction = (
   date: string,
   postings: [string, string, string?][],
+  narration = "",
 ): DirectiveJson => ({
   type: "transaction",
   date,
   flag: "*",
-  narration: "",
+  narration,
   tags: [],
   links: [],
   postings: postings.map(([account, currency, cost]) => ({
@@ -226,6 +227,91 @@ describe("reconcileOneCommodityErrors", () => {
       [8, "More than one currency in account 'Assets:Savings': USD,EUR"],
       [5, "More than one cost currency in account 'Assets:Broker': USD,EUR"],
     ]);
+  });
+
+  // w31/204: stock places the error on the last entry its plugin reads, the
+  // booked one: a refused transaction holds nothing, and an elided posting
+  // dropped for a zero residual is not held.
+  describe("places the error on the last entry as booked", () => {
+    const usd = transaction(
+      "2024-01-04",
+      [
+        ["Expenses:Travel", "USD"],
+        ["Equity:Opening", "USD"],
+      ],
+      "Trip",
+    );
+    const eur = transaction(
+      "2024-01-05",
+      [
+        ["Expenses:Travel", "EUR"],
+        ["Equity:Opening", "EUR"],
+      ],
+      "Trip abroad",
+    );
+    const MIXED = [
+      [5, "More than one currency in account 'Expenses:Travel': USD,EUR"],
+      [5, "More than one currency in account 'Equity:Opening': USD,EUR"],
+    ];
+
+    it("not on a transaction the ledger refused", () => {
+      const source = [
+        PLUGIN,
+        ...travel,
+        '2024-01-06 * "Refused"',
+        "  Expenses:Travel  1 GBP {}",
+        "  Equity:Opening",
+      ].join("\n");
+      const refused = transaction(
+        "2024-01-06",
+        [["Expenses:Travel", "GBP", "USD"]],
+        "Refused",
+      );
+      markUnbookedDirective(refused);
+      expect(check([usd, eur, refused], source)).toEqual(MIXED);
+    });
+
+    it("not on an elided posting stock dropped for a zero residual", () => {
+      const source = [
+        PLUGIN,
+        ...travel,
+        '2024-01-06 * "Conversion"',
+        "  Assets:Cash  -1 QAW @ 11 USD",
+        "  Assets:Bank  11 USD",
+        "  Equity:Opening",
+      ].join("\n");
+      const conversion = transaction(
+        "2024-01-06",
+        [
+          ["Assets:Cash", "QAW"],
+          ["Assets:Bank", "USD"],
+        ],
+        "Conversion",
+      );
+      expect(check([usd, eur, conversion], source)).toEqual(MIXED);
+    });
+
+    it("telling twins apart by their order, and reading the text of one it cannot find", () => {
+      const source = [
+        PLUGIN,
+        ...travel,
+        '2024-01-05 * "Trip abroad"',
+        "  Expenses:Travel  1 GBP {}",
+        "  Equity:Opening",
+      ].join("\n");
+      const twin = transaction(
+        "2024-01-05",
+        [["Expenses:Travel", "GBP", "USD"]],
+        "Trip abroad",
+      );
+      markUnbookedDirective(twin);
+      expect(check([usd, eur, twin], source)).toEqual(MIXED);
+      // With no entry for the third block, its lines are read as written.
+      expect(check([usd, eur], source)).toEqual([
+        [8, "More than one currency in account 'Expenses:Travel': USD,EUR"],
+        [8, "More than one currency in account 'Equity:Opening': USD,EUR"],
+      ]);
+    });
   });
 
   it("leaves the engine's errors alone without Beancount's plugin", () => {

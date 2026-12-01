@@ -1,6 +1,7 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { entryLocator } from "./block-index";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
 
 /** A posting line's commodity, after its flag if it has one. */
 const POSTING =
@@ -20,7 +21,8 @@ type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
  * with no location; its `pedantic` does not run it. So a ledger bean-check
  * refuses read as healthy (w21/740), and one with a priced gift listed both
  * errors where bean-check lists one (w31/129). Declared, the engine's error is
- * replaced by Beancount's, over the booked stream (`directives`).
+ * replaced by Beancount's, over the booked stream (`directives`), without the
+ * transactions the ledger refuses.
  */
 export function reconcileCoherentCostErrors(
   errors: readonly BeancountError[],
@@ -34,7 +36,10 @@ export function reconcileCoherentCostErrors(
   const withCost = new Map<string, Transaction>();
   const withoutCost = new Map<string, Transaction>();
   for (const directive of directives) {
-    if (directive.type !== "transaction") continue;
+    // Stock refuses it while booking, before any plugin sees it (w31/204).
+    if (directive.type !== "transaction" || isUnbookedDirective(directive)) {
+      continue;
+    }
     for (const posting of directive.postings) {
       const currency = posting.units?.currency;
       if (currency === undefined) continue;

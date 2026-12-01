@@ -3,6 +3,7 @@ import { reconcileCheckCommodityErrors } from "../check-commodity";
 import { reconcileNounusedErrors } from "../nounused";
 import { reconcileOneCommodityErrors } from "../one-commodity";
 import { beancountPluginRuns } from "../plugins/collect-plugins";
+import { markUnbookedDirective } from "../plugins/provenance";
 import { reconcileUniquePriceErrors } from "../unique-prices";
 
 /**
@@ -107,6 +108,29 @@ describe("reconcileNounusedErrors", () => {
       ["warning", null, advice.message],
     ]);
   });
+
+  // w31/204: stock books before its plugins run, so an account named only by
+  // a sale that failed to book (one larger than the lots) is unused.
+  it("skips a transaction the ledger refused, which stock's plugins never see", () => {
+    const sale = transaction([
+      ["Assets:Cash", "USD"],
+      ["Assets:Unused", "USD"],
+    ]);
+    markUnbookedDirective(sale);
+    const unused = (directives: DirectiveJson[]) =>
+      shown(
+        reconcileNounusedErrors(
+          [],
+          directives,
+          { "main.bean": source("nounused") },
+          "main.bean",
+        ),
+      );
+    expect(unused([...stream, sale])).toEqual([
+      ["error", 3, "Unused account 'Assets:Unused'"],
+    ]);
+    expect(unused([...stream, { ...sale }])).toEqual([]);
+  });
 });
 
 describe("reconcileCheckCommodityErrors", () => {
@@ -190,6 +214,22 @@ describe("reconcileCheckCommodityErrors", () => {
       ["error", null, "Missing Commodity directive for 'USD' in 'Assets:Cash'"],
     ]);
     expect(check("")).toEqual([]);
+  });
+
+  // w31/204: a commodity a refused sale alone used in an account is not
+  // used there in stock, whose plugins run after booking.
+  it("skips a transaction the ledger refused, which stock's plugins never see", () => {
+    const sale = transaction([["Assets:Broker", "QAZ", "USD"]]);
+    markUnbookedDirective(sale);
+    const directives: DirectiveJson[] = [
+      { type: "commodity", date: "2024-01-01", currency: "USD" },
+      sale,
+      transaction([["Assets:Cash", "QAZ"]], "2024-01-03"),
+    ];
+    expect(check(declared, directives)).toEqual([
+      ["error", null, "Missing Commodity directive for 'QAZ' in 'Assets:Cash'"],
+    ]);
+    expect(check(declared, [directives[0]!, sale])).toEqual([]);
   });
 });
 
