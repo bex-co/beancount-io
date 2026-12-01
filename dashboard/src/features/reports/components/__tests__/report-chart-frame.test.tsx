@@ -1,0 +1,126 @@
+import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { EChartsOption } from "echarts";
+import { ReportChartFrame } from "../report-chart-frame";
+import {
+  createEmptyStatementChart,
+  createStatementChartOption,
+} from "../report-chart-option";
+
+const { captureOption } = vi.hoisted(() => ({ captureOption: vi.fn() }));
+
+vi.mock("@/common/components/react-echarts", () => ({
+  ReactECharts: ({ option }: { option: EChartsOption }) => {
+    captureOption(option);
+    return null;
+  },
+}));
+
+vi.mock("@/common/hooks/use-translations", () => ({
+  useTranslations: () => ({
+    t: (key: string) => key,
+    i18n: { language: "en", dir: () => "ltr" },
+  }),
+}));
+
+beforeEach(() => {
+  captureOption.mockClear();
+});
+
+const tooltip = { trigger: "axis" } as const;
+const series = [{ name: "USD", type: "bar", data: [1, 2] }] as const;
+
+describe("createStatementChartOption", () => {
+  it("frames a chart's own tooltip and series with the shared legend, grid, axes, colors and animation", () => {
+    const option = createStatementChartOption({
+      dates: ["2026-01-01", "2026-02-01"],
+      interval: "monthly",
+      tooltip: { ...tooltip },
+      legendData: ["USD", "EUR"],
+      series: [...series],
+    });
+
+    expect(option.tooltip).toEqual({ trigger: "axis" });
+    expect(option.legend).toMatchObject({
+      data: ["USD", "EUR"],
+      bottom: 0,
+      type: "scroll",
+      pageButtonItemGap: 5,
+    });
+    expect(option.grid).toMatchObject({ right: "24px" });
+    expect(
+      (option.xAxis as { axisLabel?: { hideOverlap?: boolean } }).axisLabel,
+    ).toMatchObject({ hideOverlap: true });
+    expect(option.yAxis).toBeDefined();
+    expect(option.series).toEqual([{ name: "USD", type: "bar", data: [1, 2] }]);
+    expect(option.color).toBeDefined();
+    expect(option.animation).toBe(true);
+    expect(option.animationDuration).toBe(1000);
+    expect(option.animationEasing).toBe("cubicOut");
+  });
+});
+
+describe("createEmptyStatementChart", () => {
+  it("returns the empty option with no period data and no units", () => {
+    expect(createEmptyStatementChart()).toEqual({
+      chartOption: { series: [] },
+      periodSeries: [],
+      units: [],
+    });
+  });
+});
+
+describe("ReportChartFrame", () => {
+  const frame = (props?: {
+    labelledBy?: string;
+    legendSelection?: Record<string, boolean>;
+    onLegendSelectionChange?: (selected: Record<string, boolean>) => void;
+  }) => (
+    <ReportChartFrame
+      data={[{ date: "2026-01-01" }, { date: "2026-02-01" }]}
+      chartOption={createStatementChartOption({
+        dates: ["2026-01-01", "2026-02-01"],
+        interval: "monthly",
+        tooltip: { ...tooltip },
+        legendData: ["USD", "EUR"],
+        series: [...series],
+      })}
+      units={["USD", "EUR"]}
+      primarySeries="USD"
+      periodSeries={[{ unit: "USD", values: ["1", "2"] }]}
+      {...props}
+    />
+  );
+
+  it("selects the primary unit alone by default", () => {
+    render(frame());
+
+    const legend = captureOption.mock.calls.at(-1)![0].legend as {
+      selected: Record<string, boolean>;
+    };
+    expect(legend.selected).toEqual({ USD: true, EUR: false });
+  });
+
+  it("honors the owner's legend choice", () => {
+    const onLegendSelectionChange = vi.fn();
+    render(
+      frame({
+        legendSelection: { USD: false, EUR: true },
+        onLegendSelectionChange,
+      }),
+    );
+
+    const legend = captureOption.mock.calls.at(-1)![0].legend as {
+      selected: Record<string, boolean>;
+    };
+    expect(legend.selected).toEqual({ USD: false, EUR: true });
+  });
+
+  it("reads the period data under the chart's heading, and hides it without one", () => {
+    const { rerender } = render(frame({ labelledBy: "chart-title" }));
+    expect(screen.getByRole("table")).toBeDefined();
+
+    rerender(frame());
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});

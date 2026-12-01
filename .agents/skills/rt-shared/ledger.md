@@ -56,6 +56,11 @@ newest first.
 
 ### Skipped
 
+- 2026-12-01 dashboard StackDateBalanceChart inline currency sort (primary-first, then alphabetical) vs `sortUsdFirst` (primary-first, data order elsewhere) — real ordering difference but no documented intent for legend order and no test pins it; changing it is a behavior change no test pins (STOP), left as-is.
+- 2026-12-01 backend-v2 `foundation/fava/Api.ts` vs `features/gitea/client/gitea-api.ts` — both swagger-typescript-api generated files for different APIs sharing the generator's runtime; generated output is regenerated, never hand-edited.
+- 2026-12-01 mobile form-screen `getStyles` (open-account/add-budget/create-ledger) + gift-icon pair + collaborator table pair — style boilerplate / different artwork (51px hand-gift vs 50px gift box) / deliberately composed settings embed; no shared-logic bug, below the value bar.
+- 2026-12-01 dashboard new-directive-dialog forms (open-account/note/balance/transaction) — only RHF boilerplate + submit shell still shared after `usePendingSubmit`/`useReportDirty`/`useEntryWrite` were factored; unifying the rest needs render-prop abstractions, more complex than the copies.
+
 - 2026-11-27 ledger ScaledDecimal family (`scaleOf`/`fromSource`/`normalizeEnginePerUnit` across `journal-running-balance.ts`, `time-clamp.ts`, `source-slice.ts`) — deliberately different precision models (Coefficient@40 + Decimal-context emulation vs Amount@28 per-op rounding, recently pinned by w31/117); unifying needs a numeric-tower abstraction, and the exponent-guard drift (`Math.max(...,0)` only in time-clamp) has no proven intent either way.
 - 2026-11-27 ledger service `loadSnapshot` tails (`ledger-data-service`/`ledger-finance-service`/`ledger-journal-service`/`ledger-account-service` parse+`deriveReportAccounts`+`formatFiscalYearEnd` core) — same skeleton but per-service extras (managedPrices/managedPricePaths/unrealized/title); parameterizing needs config, more complex than the copies.
 - 2026-11-27 ledger BQL scanner skeletons (`bql-from-fold` vs `bql-from-inner-tables` quote-scan loops; `bql-select-aliases` `scan` vs `window-from-guard` `topLevelWindowCall`) — same-family loops with different middles; extraction needs callbacks, more complex than the copies.
