@@ -78,6 +78,12 @@ import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
 import { SOURCE_DATE } from "./source-date";
 import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
+import {
+  rebookInStockOrder,
+  sourceBooksLotsOutOfOrder,
+  STOCK_ORDER_ENTRY_POINT,
+  stockOrderedLots,
+} from "./cross-file-lots";
 import { reconcileNounusedErrors } from "./nounused";
 import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
@@ -250,6 +256,43 @@ function snapshotOf(ledger: Ledger): ParsedLedgerSnapshot {
     directiveCount: ledger.directiveCount(),
     paddingTransactions: expandedPads.padding_transactions,
   };
+}
+
+/**
+ * The engine's snapshot of `files` with each transaction booked in stock's
+ * order, when two files hold one day's lots and the engine would book them in
+ * another (w31/178); `undefined` when its own booking already is stock's. A
+ * stock-ordered file the snapshot cannot be matched with leaves the engine's.
+ */
+async function snapshotBookedInStockOrder(
+  files: FileMap,
+  entryPoint: string,
+): Promise<ParsedLedgerSnapshot | undefined> {
+  const lots = stockOrderedLots(files, entryPoint);
+  if (lots === undefined) return undefined;
+  const raw = await withLedger(files, entryPoint, snapshotOf);
+  const stock = await withLedger(
+    lots.files,
+    STOCK_ORDER_ENTRY_POINT,
+    snapshotOf,
+  );
+  const booked = rebookInStockOrder(raw, stock, lots);
+  if (booked === undefined) return raw;
+  return {
+    ...booked,
+    valid: !booked.errors.some((error) => error.severity === "error"),
+  };
+}
+
+/** `files`' directives, booked as {@link snapshotBookedInStockOrder} books them. */
+async function bookedDirectives(
+  files: FileMap,
+  entryPoint: string,
+): Promise<DirectiveJson[]> {
+  return (
+    (await snapshotBookedInStockOrder(files, entryPoint))?.directives ??
+    withLedger(files, entryPoint, (ledger) => ledger.getDirectives())
+  );
 }
 
 const DIRECTIVE_SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {
@@ -704,15 +747,16 @@ async function parseLedgerFilesUncached(
     stripResult?.strippedFiles ?? scoped,
     entryPoint,
   );
-  const raw = await withLedger(engineFiles, entryPoint, snapshotOf);
+  // Same-day lots in two files are booked in stock's order (w31/178).
+  const raw =
+    (await snapshotBookedInStockOrder(engineFiles, entryPoint)) ??
+    (await withLedger(engineFiles, entryPoint, snapshotOf));
   // An entry's own key wins over an open `pushmeta` of it in Beancount; the
   // engine lets the push win (w31/028).
   if (sourceMayShadowPushedMeta(engineFiles)) {
     keepOwnMetaOverPushed(
       raw.directives,
-      await withLedger(withoutMetaStacks(engineFiles), entryPoint, (ledger) =>
-        ledger.getDirectives(),
-      ),
+      await bookedDirectives(withoutMetaStacks(engineFiles), entryPoint),
     );
   }
 
@@ -756,10 +800,10 @@ async function parseLedgerFilesUncached(
     const needsCompleteSourceIndex =
       options.includeSourceDetails === true || hasHandledPlugin;
     const sourceProbe = buildSourceDetailsProbe(engineFiles, files);
-    const probedDirectives = await withLedger(
+    // Booked as `raw` is, so an entry's ID hashes the lots it took.
+    const probedDirectives = await bookedDirectives(
       sourceProbe.files,
       entryPoint,
-      (ledger) => ledger.getDirectives(),
     );
     sourceDetails = sourceDetailsFromProbe(probedDirectives, sourceProbe, {
       syntaxOnly: !needsCompleteSourceIndex,
@@ -949,8 +993,10 @@ async function parseLedgerFilesUncached(
       // plugin moved failed against the untransformed postings (w21/704).
       (blanked, removed, standIns) => {
         if (!validatedTransformed) {
-          return withLedger(blanked, entryPoint, (ledger) =>
-            ledger.getErrors(),
+          return snapshotBookedInStockOrder(blanked, entryPoint).then(
+            (booked) =>
+              booked?.errors ??
+              withLedger(blanked, entryPoint, (ledger) => ledger.getErrors()),
           );
         }
         // Every used pad can be removed (w31/014): look each up once.
@@ -1097,7 +1143,10 @@ export async function queryLedgerFilesResultInProcess(
     // The engine's `entry_meta` lets a push override the entry's key (w31/028).
     sourceMayShadowPushedMeta(files) ||
     // The engine lists a day's prices in load order, stock by line (w31/177).
-    sourceQuotesOneDayInTwoFiles(files);
+    sourceQuotesOneDayInTwoFiles(files) ||
+    // And books a day's lots in that order; the snapshot books them as stock
+    // does (w31/178).
+    sourceBooksLotsOutOfOrder(files, entryPoint);
   const materialized = needsMaterializedStream
     ? materializeDirectiveStreamWithSourceMap(
         (await parseLedgerFilesInProcess(files, entryPoint)).directives,

@@ -163,7 +163,7 @@ function beforeComment(text: string): string {
 }
 
 /** The stacks open at one place in a file: tags in push order, each key's latest value. */
-interface PushScope {
+export interface PushScope {
   readonly tags: readonly string[];
   readonly meta: readonly (readonly [key: string, value: string])[];
 }
@@ -173,7 +173,7 @@ interface PushScope {
  * order. Beancount reads both by position and only within the file that holds
  * them: every file starts with empty stacks, so neither crosses an `include`.
  */
-class PushScopes {
+export class PushScopes {
   /** The pushed tags, in push order; `poptag` removes one occurrence (beancount's `list.remove`). */
   readonly tags: string[] = [];
   /** Each pushed key's values, latest last; `popmeta` pops the latest. */

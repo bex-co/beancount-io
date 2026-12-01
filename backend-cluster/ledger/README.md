@@ -491,42 +491,53 @@ engine sorts and books inside `Ledger.fromFiles`, in load order: the entry
 point's entries first, then each included file's, depth first. Two purchases
 into one account and commodity on the same day, written in two files, are
 therefore booked in the other order whenever the file loaded later has its
-purchase on a lower line. A later FIFO, LIFO or STRICT reduction (a sale
-written `{}`) then takes another lot than `bean-check` and `bea` take. With
-`lots.bean` (included from `main.bean`) buying `5 QAVTI {200 USD}` on line 1
-and `main.bean` buying `5 QAVTI {100 USD}` on line 4, both on 2026-03-02, a
-FIFO sale of 5 QAVTI takes:
+purchase on a lower line, and a later FIFO or LIFO sale (written `{}`) takes
+another lot than `bean-check` and `bea` take. With `lots.bean` (included from
+`main.bean`) buying `5 QAVTI {200 USD}` on line 1 and `main.bean` buying
+`5 QAVTI {100 USD}` on line 4, both on 2026-03-02, stock's FIFO sale of
+5 QAVTI takes the 200 USD lot, leaves `5 QAVTI {100 USD}` and books 500 USD to
+`Income:Gains`. The engine alone takes the 100 USD lot and books no gain
+(w31/176).
 
-| Reader | Lot sold | Lot left | `Income:Gains` |
-| --- | --- | --- | --- |
-| `bean-check`, `bean-query`, `bea` | `{200 USD}` | `5 QAVTI {100 USD}` | 500 USD (a loss) |
-| REST, GraphQL and MCP | `{100 USD}` | `5 QAVTI {200 USD}` | none |
+In one file load order is line order, so the service books such a ledger a
+second time from one file written in stock's order (`cross-file-lots.ts`,
+w31/178). That file holds the entry point's options and plugins, then every
+dated entry of every loaded file, byte for byte, sorted by date, type and line
+number, each inside the `pushtag` and `pushmeta` stacks open at its place.
+Each transaction's booked postings, the padding, and the checks of every dated
+entry (placed back on the file and line they came from) are taken from that
+run. The rest stays as the files as written give it: the directives' order,
+tags and metadata, the errors of options, includes and pushes, and
+a document's file check, whose path is read from the file that declares it.
+BQL then runs over the snapshot's materialized stream (w21/323), so the check,
+the journal, holdings, capital gains and BQL all read stock's lot: the sale
+above takes `{200 USD}`, and a later `-5 QAVTI {100 USD}` checks clean.
 
-The check, holdings, capital gains and BQL all follow the engine's lot. A sale
-that names its lot by cost can be refused here and accepted by stock, or the
-other way round: after that FIFO sale, `-5 QAVTI {100 USD}` reads "No matching
-lot" here and checks clean in stock. HIFO, and a sale that names a lot's cost,
-agree as long as the costs differ. The journal still lists a day in stock's
-order (w21/134), so it shows the 200 USD lot bought first while the sale took
-the 100 USD one. A single file is unaffected, because its load order is its
-line order.
+The second run happens only when a day has postings at cost of one commodity
+to one account in two files, and the engine's order of that day's transactions
+differs from stock's. Checking that costs about 1 ms on a 2.7 MB ledger. On a
+2.7 MB ledger with 37,230 transactions and such a day every day of a year, a
+parse takes 1.2 s instead of 0.7 s, and a query 420 ms instead of 105 ms once
+the parse is cached (in process, Node 22). The query cost is that of a ledger
+with a `pad`.
 
-The service cannot reorder the booking: the engine has booked every lot before
-any directive reaches `restoreEntrySortOrder`, and it takes no sort option.
-Keep an account's same-day purchases in one file. `yarn verify:rustledger`
-fails its "engine still books … same-day lots" checks once an engine bump books
-as stock does; then this section goes (w31/176).
+The engine's booking stays when the two runs cannot be matched entry for entry
+(a plugin adds a transaction, or the stock-ordered file does not parse). Two
+entries on the same line number of two files keep load order, where stock
+keeps its loader's breadth-first order. `yarn verify:rustledger` pins stock's
+answers for both two-file layouts and three-deep includes, and fails its "raw
+engine still books … in load order" check once an engine bump books as stock
+does, the cue to delete `cross-file-lots.ts` and this section.
 
-Same-day prices in two files do not share the limit. The engine lists a day's
+Same-day prices in two files are read the same way. The engine lists a day's
 `price` lines in load order too, and of two quotes of one pair on one day
 Beancount keeps the later line. With `prices.bean` quoting `QAPX 300 USD` on
 line 1 and `main.bean` quoting `QAPX 150 USD` on a later line, both on one day,
 BQL's `getprice`, `value` and `convert`, and the holdings that read its
-`prices` table, took 300 USD where stock takes 150. Prices are not booked, so
-the service can reorder them: a ledger that quotes one commodity on one day in
-two files runs its queries over its directives re-rendered as one file in
-stock's order, the stream a ledger with a `pad` is already queried over
-(w21/323). Every surface then reads 150 USD, as the statements and the
+`prices` table, took 300 USD where stock takes 150. A ledger that quotes one
+commodity on one day in two files runs its queries over its directives
+re-rendered as one file in stock's order, the stream a ledger with a `pad` is
+already queried over (w21/323). Every surface then reads 150 USD, as the statements and the
 `commodities` history always did (w31/177). `verifyHoldingsPriceOrder` pins
 both layouts.
 

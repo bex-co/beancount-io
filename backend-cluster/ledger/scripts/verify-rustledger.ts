@@ -452,15 +452,18 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
 }
 
 /**
- * w31/176: stock books a day's transactions by line number alone, across
- * files (`entry_sortkey` holds no file name). The engine sorts and books
- * inside `Ledger.fromFiles` in load order: the entry point's entries, then
- * each include's, depth first. `restoreEntrySortOrder` puts the directives
- * back in stock's order only after booking, so the journal lists the 200 USD
- * buy first while the FIFO sale took the 100 USD lot. Stock takes the 200 USD
- * lot in both two-file layouts below. The two-file checks fail once an
- * engine bump books as stock does: then expect 200 there and drop the limit
- * from the ledger README and backend-v2's `docs/mcp.md`.
+ * w31/176, w31/178: stock books a day's transactions by line number alone,
+ * across files (`entry_sortkey` holds no file name). The engine sorts and books
+ * inside `Ledger.fromFiles` in load order: the entry point's entries, then each
+ * include's, depth first. In one file load order is line order, so a ledger
+ * whose same-day lots the engine would book out of stock's order is booked
+ * again from its entries written as one file in stock's order
+ * (`cross-file-lots.ts`), and BQL reads that snapshot. Stock's answers, from
+ * `bean-check` and `bean-query` 3.2.3: in both two-file layouts the FIFO sale
+ * takes the 200 USD lot, `Income:Gains` is 500 USD and 5 QAVTI at 100 USD
+ * stay; a later `-5 QAVTI {100 USD}` checks clean and `-5 QAVTI {200 USD}`
+ * finds no lot. With `main` including `x` (which includes `v`) and then `w`,
+ * the lots on lines 2 (`w`), 3 (`v`) and 6 (`x`) are sold in that order.
  */
 async function verifyCrossFileLotOrder(): Promise<void> {
   const opens = [
@@ -473,48 +476,93 @@ async function verifyCrossFileLotOrder(): Promise<void> {
     `  Assets:Broker   5 QAVTI {${cost} USD}`,
     `  Equity:Funding  -${5 * cost} USD`,
   ];
-  const sale = [
+  const sale = (units = 5) => [
     '2026-04-01 * "sell FIFO"',
-    "  Assets:Broker   -5 QAVTI {}",
-    "  Equity:Funding   500 USD",
+    `  Assets:Broker   -${units} QAVTI {}`,
+    `  Equity:Funding   ${100 * units} USD`,
     "  Income:Gains",
   ];
   const text = (...lines: string[][]) => `${lines.flat().join("\n")}\n`;
-  const book = async (files: FileMap) => {
+  const book = async (name: string, files: FileMap) => {
     const snapshot = await parseLedgerFiles(files, "main.bean");
-    deepStrictEqual(snapshot.errors, []);
     const transactions = snapshot.directives.filter(
       (directive) => directive.type === "transaction",
     );
     const sold = transactions
       .find((directive) => directive.narration === "sell FIFO")
-      ?.postings.find((posting) => posting.account === "Assets:Broker");
+      ?.postings.filter((posting) => posting.account === "Assets:Broker")
+      .map((posting) => (posting.cost?.number as { value: string }).value);
+    const service = new LedgerShellService(
+      fileMapRepoFactory(files) as never,
+      {} as never,
+    );
+    const rowsOf = async (query: string) =>
+      (
+        await service.queryShell({
+          ledgerId: `synthetic/cross-file-lots-${name}`,
+          userId: undefined,
+          query,
+        })
+      ).table?.rows;
     return {
+      errors: snapshot.errors.map((error) => [
+        error.file,
+        error.line,
+        error.message,
+      ]),
       order: transactions.map((directive) => directive.narration),
-      soldCost: sold?.cost?.number,
+      sold,
+      bql: await rowsOf(
+        "SELECT account, sum(number) AS units, sum(cost(position)) AS cost WHERE account ~ 'Broker|Gains' GROUP BY account ORDER BY account",
+      ),
     };
   };
-  const lot = (value: string) => ({ kind: "per_unit", value });
+  const lotsFile = text(buy("buy at 200", 200), opens);
+  const main = (...after: string[][]) =>
+    text(
+      ['option "operating_currency" "USD"', 'include "lots.bean"', ""],
+      buy("buy at 100", 100),
+      sale(),
+      ...after,
+    );
+  const stock = (held: string, gains: string) => [
+    ["Assets:Broker", "5", { USD: held }],
+    ["Income:Gains", gains, { USD: gains }],
+  ];
 
+  // The engine alone still books the entry point's lot first. Once a bump
+  // books as stock does, delete `cross-file-lots.ts` and its README section.
+  deepStrictEqual(
+    await withLedger(
+      { "main.bean": main(), "lots.bean": lotsFile },
+      "main.bean",
+      (ledger) =>
+        ledger
+          .getDirectives()
+          .flatMap((directive) =>
+            directive.type === "transaction" &&
+            directive.narration === "sell FIFO"
+              ? [(directive.postings[0]?.cost?.number as { value: string }).value]
+              : [],
+          ),
+    ),
+    ["100"],
+    "the raw engine still books same-day lots from two files in load order (w31/176)",
+  );
   // The included file's buy on line 1, the entry point's on line 4.
   deepStrictEqual(
-    await book({
-      "main.bean": text(
-        ['option "operating_currency" "USD"', 'include "lots.bean"', ""],
-        buy("buy at 100", 100),
-        sale,
-      ),
-      "lots.bean": text(buy("buy at 200", 200), opens),
-    }),
+    await book("include", { "main.bean": main(), "lots.bean": lotsFile }),
     {
+      errors: [],
       order: ["buy at 200", "buy at 100", "sell FIFO"],
-      soldCost: lot("100"),
+      sold: ["200"],
+      bql: stock("500", "500"),
     },
-    "the engine still books an included file's same-day lot after the entry point's, where stock books by line number (w31/176)",
+    "an included file's same-day lot on line 1 is sold before the entry point's on line 4, as in stock (w31/178)",
   );
   // `z.bean` is included first with its buy on line 4, `y.bean` on line 1.
   deepStrictEqual(
-    await book({
+    await book("include-order", {
       "main.bean": text(
         [
           'option "operating_currency" "USD"',
@@ -522,35 +570,122 @@ async function verifyCrossFileLotOrder(): Promise<void> {
           'include "y.bean"',
         ],
         opens,
-        sale,
+        sale(),
       ),
       "z.bean": text([";", ";", ";"], buy("buy at 100", 100)),
       "y.bean": text(buy("buy at 200", 200)),
     }),
     {
+      errors: [],
       order: ["buy at 200", "buy at 100", "sell FIFO"],
-      soldCost: lot("100"),
+      sold: ["200"],
+      bql: stock("500", "500"),
     },
-    "the engine still books two included files' same-day lots in include order, where stock books by line number (w31/176)",
+    "two included files' same-day lots are sold by line number, not include order, as in stock (w31/178)",
+  );
+  // Depth first, `x` and `v` load before `w`; stock sells by line all the same.
+  deepStrictEqual(
+    await book("nested", {
+      "main.bean": text(
+        [
+          'option "operating_currency" "USD"',
+          'include "x.bean"',
+          'include "w.bean"',
+        ],
+        opens,
+        sale(10),
+      ),
+      "x.bean": text(
+        ['include "v.bean"', ";", ";", ";", ";"],
+        buy("buy at 300", 300),
+      ),
+      "v.bean": text([";", ";"], buy("buy at 200", 200)),
+      "w.bean": text([";"], buy("buy at 100", 100)),
+    }),
+    {
+      errors: [],
+      order: ["buy at 100", "buy at 200", "buy at 300", "sell FIFO"],
+      sold: ["100", "200"],
+      bql: stock("1500", "500"),
+    },
+    "same-day lots three includes deep are sold by line number, as in stock (w31/178)",
+  );
+  // The lot left is the 100 USD one: a sale that names it checks clean, and
+  // one that names the 200 USD lot finds none, on its own line (11).
+  const named = (cost: number) => [
+    '2026-04-02 * "sell named"',
+    `  Assets:Broker   -5 QAVTI {${cost} USD}`,
+    `  Equity:Funding   ${5 * cost} USD`,
+  ];
+  deepStrictEqual(
+    (
+      await book("named-100", {
+        "main.bean": main(named(100)),
+        "lots.bean": lotsFile,
+      })
+    ).errors,
+    [],
+    "a sale naming the 100 USD lot left checks clean, as in stock (w31/178)",
+  );
+  deepStrictEqual(
+    (
+      await book("named-200", {
+        "main.bean": main(named(200)),
+        "lots.bean": lotsFile,
+      })
+    ).errors,
+    [
+      [
+        "main.bean",
+        11,
+        'No matching lot for QAVTI in Assets:Broker (2026-04-02, "sell named")',
+      ],
+    ],
+    "a sale naming the 200 USD lot already sold finds no lot, on its line, as in stock (w31/178)",
   );
   // In one file, load order is line order, and the engine agrees with stock.
   deepStrictEqual(
-    await book({
+    await book("one-file", {
       "main.bean": text(
         opens,
         buy("buy at 200", 200),
         buy("buy at 100", 100),
-        sale,
+        sale(),
       ),
     }),
     {
+      errors: [],
       order: ["buy at 200", "buy at 100", "sell FIFO"],
-      soldCost: lot("200"),
+      sold: ["200"],
+      bql: stock("500", "500"),
     },
     "in one file the engine books same-day lots by line, as stock does",
   );
+  // The entry's detail opens on its own text, with the lot it took.
+  const journal = new LedgerJournalService(
+    fileMapRepoFactory({ "main.bean": main(), "lots.bean": lotsFile }) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/cross-file-lots", userId: undefined };
+  const row = (await journal.getJournal(params)).data.find(
+    (item) => item.narration === "sell FIFO",
+  ) as unknown as { entry_hash: string } | undefined;
+  const context =
+    row === undefined
+      ? undefined
+      : await journal.getContext({ ...params, entryHash: row.entry_hash });
+  deepStrictEqual(
+    {
+      slice: context?.slice.split("\n")[0],
+      cost: (
+        context?.entry as { postings?: Array<{ cost?: { number?: string } }> }
+      )?.postings?.[0]?.cost?.number,
+    },
+    { slice: '2026-04-01 * "sell FIFO"', cost: "200" },
+    "the sale's Entry Context opens its own text with the 200 USD lot (w31/178)",
+  );
   console.log(
-    "✓ the engine still books same-day lots in two files in include order; one file agrees with stock (w31/176)",
+    "✓ same-day lots in two files are booked by line number, as stock books them (w31/176, w31/178)",
   );
 }
 
@@ -8307,7 +8442,7 @@ poptag #qa-pushed
   await verifyChainedPriceLookup();
   // w31/166: and the price row order backend-v2's holdings settle from.
   await verifyHoldingsPriceOrder();
-  // w31/176: and the engine's booking order for same-day lots across files.
+  // w31/176, w31/178: and same-day lots across files, booked as stock does.
   await verifyCrossFileLotOrder();
 
   // w23/m41: replay the reports against the same stock answers.

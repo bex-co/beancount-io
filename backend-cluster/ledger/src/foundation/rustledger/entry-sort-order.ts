@@ -3,7 +3,9 @@ import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 
 /** Beancount's `SORT_ORDER`; every other directive sorts as a transaction. */
-const DIRECTIVE_SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {
+export const DIRECTIVE_SORT_ORDER: Partial<
+  Record<DirectiveJson["type"], number>
+> = {
   open: -2,
   balance: -1,
   document: 1,
@@ -25,10 +27,13 @@ const KEYWORD_TYPES = new Set<string>([
 ]);
 
 /** A dated header's keyword or flag; the date may be `2026/08/30` (w31/106). */
-const DATED_HEADER = new RegExp(String.raw`^${SOURCE_DATE}\s+(\S+)`, "u");
+export const DATED_HEADER = new RegExp(
+  String.raw`^${SOURCE_DATE}\s+(\S+)`,
+  "u",
+);
 
 /** The directive type a dated header line starts, from its keyword or flag. */
-function headerType(keyword: string): string {
+export function headerType(keyword: string): string {
   return KEYWORD_TYPES.has(keyword) ? keyword : "transaction";
 }
 
