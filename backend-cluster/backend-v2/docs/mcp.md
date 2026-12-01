@@ -2585,7 +2585,12 @@ never reads a `custom "budget"` account, so otherwise the budget would match no
 report. `addLedgerEntries`, `appendLedgerText`, and `updateEntrySource` refuse
 any other account on commit with `VALIDATION_FAILED` naming it and the nearest
 opened accounts, and report it as `valid: false` on a `dry_run` preview, unless
-`allowInvalid` records it anyway (w23/071, w23/221, w31/094, w31/096).
+`allowInvalid` records it anyway (w23/071, w23/221, w31/094, w31/096). The file
+writes do the same for a budget they add: `createLedgerFiles`,
+`updateLedgerFiles` and REST `PUT …/files/{path}` name it at its `file:line`
+among `newErrors`, and an `open` in the written files counts as opened. A
+budget the written files already held never blocks, kept or moved to another
+file, as an error the ledger already had never does (w31/168).
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in

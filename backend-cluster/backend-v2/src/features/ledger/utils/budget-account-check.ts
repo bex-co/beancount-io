@@ -1,7 +1,10 @@
 import { type FavaApiClient, unwrapFavaResponse } from "@/foundation/fava";
 import { ValidationError } from "@/shared/errors";
 import type { ReportedProjection } from "@/features/ledger/utils/bean-check-errors";
-import type { ParsedDirective } from "@/features/ledger/utils/directive-text";
+import {
+  directiveHeaders,
+  type ParsedDirective,
+} from "@/features/ledger/utils/directive-text";
 import { splitByteOrderMark } from "@/features/ledger/utils/byte-order-mark";
 import { isSkippedLine } from "@/features/ledger/utils/skipped-line";
 
@@ -16,9 +19,11 @@ interface BudgetAccountsFavaClient {
 
 /** Account tokens start with an uppercase, titlecase, or caseless letter (w31/081). */
 const ACCOUNT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
-const OPEN_ACCOUNT = /^\d{4}-\d{2}-\d{2}[ \t]+open[ \t]+([^\s";]+)/;
+// A date as Beancount's lexer reads one, `2026/09/01` and `2026-9-1` too
+// (w31/109): a file written through `updateLedgerFiles` may spell it so.
+const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+open[ \t]+([^\s";]+)/;
 const BUDGET_ACCOUNT =
-  /^\d{4}-\d{2}-\d{2}[ \t]+custom[ \t]+"budget"[ \t]+([^\s";]+)/;
+  /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+custom[ \t]+"budget"[ \t]+([^\s";]+)/;
 
 /**
  * First non-blank, non-comment line of a directive's text that Beancount
@@ -118,37 +123,70 @@ export async function checkBudgetAccountsExist(params: {
     ),
     ...openedInCall,
   ];
-  const under = (parent: string) => (candidate: string) =>
-    candidate === parent || candidate.startsWith(`${parent}:`);
   const openAction =
     field === "newContent"
       ? "open the account first"
       : "add its `open` to the same call";
   const hint = `Budget an account the ledger opens, or a parent of one; ${openAction}; or pass \`allowInvalid: true\` to record the budget anyway.`;
-  const issues: ValidationError[] = [];
-  for (const { index, account } of budgets) {
-    if (opened.some(under(account))) continue;
-    // The opened accounts beside it, under its deepest existing parent.
-    const segments = account.split(":");
-    let nearest: string[] = [];
-    for (let depth = segments.length - 1; depth > 0; depth -= 1) {
-      nearest = opened.filter(under(segments.slice(0, depth).join(":")));
-      if (nearest.length > 0) break;
-    }
-    const suggestion =
-      nearest.length > 0
-        ? `; nearest: ${[...new Set(nearest)].sort().slice(0, 3).join(", ")}`
-        : "";
-    issues.push(
-      new ValidationError(
-        field,
-        `${itemLabel} ${index}: budget account ${account} is not opened in this ledger, nor is any account under it${suggestion}`,
-        hint,
-        { [itemLabel]: index, account },
-      ),
-    );
+  return budgets.flatMap(({ index, account }) => {
+    const reason = unopenedBudgetAccount(account, opened);
+    return reason === undefined
+      ? []
+      : [
+          new ValidationError(field, `${itemLabel} ${index}: ${reason}`, hint, {
+            [itemLabel]: index,
+            account,
+          }),
+        ];
+  });
+}
+
+/**
+ * Why a budget on `account` matches nothing in `opened`, naming the opened
+ * accounts beside it under its deepest existing parent; `undefined` when the
+ * account is opened or is a parent of an opened one (w21/396).
+ */
+export function unopenedBudgetAccount(
+  account: string,
+  opened: readonly string[],
+): string | undefined {
+  const under = (parent: string) => (candidate: string) =>
+    candidate === parent || candidate.startsWith(`${parent}:`);
+  if (opened.some(under(account))) return undefined;
+  const segments = account.split(":");
+  let nearest: string[] = [];
+  for (let depth = segments.length - 1; depth > 0; depth -= 1) {
+    nearest = opened.filter(under(segments.slice(0, depth).join(":")));
+    if (nearest.length > 0) break;
   }
-  return issues;
+  const suggestion =
+    nearest.length > 0
+      ? `; nearest: ${[...new Set(nearest)].sort().slice(0, 3).join(", ")}`
+      : "";
+  return `budget account ${account} is not opened in this ledger, nor is any account under it${suggestion}`;
+}
+
+/**
+ * The `custom "budget"` accounts a whole ledger file declares, each with the
+ * 1-based line its directive starts on, and the accounts its `open`
+ * directives open: what a file write adds is read from these (w31/168).
+ */
+export function fileBudgetAccounts(text: string): {
+  budgets: { line: number; account: string }[];
+  opened: string[];
+} {
+  const budgets: { line: number; account: string }[] = [];
+  const opened: string[] = [];
+  for (const { line, kind, header } of directiveHeaders(text)) {
+    if (kind === "Open") {
+      const account = OPEN_ACCOUNT.exec(header)?.[1];
+      if (account && ACCOUNT_START.test(account)) opened.push(account);
+    } else if (kind === "Budget") {
+      const account = budgetAccountFromHeader(header);
+      if (account) budgets.push({ line, account });
+    }
+  }
+  return { budgets, opened };
 }
 
 /** A preview's projection with the budget findings added as new errors (w23/221, w31/094). */

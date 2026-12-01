@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import { AuthorizationService } from "@/server/api/authorization";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
@@ -37,6 +38,10 @@ async function fixture(opts: {
   current?: unknown[];
   projected: unknown[];
   readOnly?: boolean;
+  /** Files' text as they stand; any other path not starting `n` reads "; content". */
+  files?: Record<string, string>;
+  /** The accounts the ledger opens. */
+  accounts?: string[];
 }) {
   const identity: Identity = opts.readOnly
     ? { ...writer, scopes: new Set(["ledger.read"]) }
@@ -44,57 +49,65 @@ async function fixture(opts: {
   const changeLedgerFiles = jest.fn(async () => ({
     data: { success: true, data: {} },
   }));
-  const services = {
-    ledgerData: { getErrors: jest.fn().mockResolvedValue(opts.current ?? []) },
-    ledgerRepo: new LedgerRepoService(
-      {
-        getPublicApiClient: async () => ({
-          reports: {
-            checkProjectedErrors: async () => ({
-              data: { success: true, data: opts.projected },
-            }),
-          },
-          ledgers: {
-            changeLedgerFiles,
-            getLedgerFilesContent: async (
-              _owner: string,
-              _name: string,
-              { files }: { files: string[] },
-            ) => ({
-              data: {
-                success: true,
-                data: files
-                  .filter((path) => !path.startsWith("n"))
-                  .map((path) =>
-                    path === "FY2026"
-                      ? {
-                          path,
-                          name: path,
-                          type: "dir",
-                          sha: shaOf(path),
-                          content: null,
-                        }
-                      : {
-                          path,
-                          name: path,
-                          type: "file",
-                          sha: shaOf(path),
-                          content: "; content\n",
-                        },
-                  ),
-              },
-            }),
-            getLedgerDirContent: async () => ({
-              data: { success: true, data: [] },
-            }),
+  const authorization = new AuthorizationService(
+    { check: jest.fn().mockResolvedValue(true) },
+    jest.fn(),
+  );
+  const favaClients = {
+    getPublicApiClient: async () => ({
+      reports: {
+        checkProjectedErrors: async () => ({
+          data: { success: true, data: opts.projected },
+        }),
+        getLedgerAccounts: async () => ({
+          data: {
+            success: true,
+            data: Object.fromEntries(
+              (opts.accounts ?? []).map((account) => [account, {}]),
+            ),
           },
         }),
-      } as never,
-      new AuthorizationService(
-        { check: jest.fn().mockResolvedValue(true) },
-        jest.fn(),
-      ),
-    ),
+      },
+      ledgers: {
+        changeLedgerFiles,
+        getLedgerFilesContent: async (
+          _owner: string,
+          _name: string,
+          { files }: { files: string[] },
+        ) => ({
+          data: {
+            success: true,
+            data: files
+              .filter((path) => !path.startsWith("n"))
+              .map((path) =>
+                path === "FY2026"
+                  ? {
+                      path,
+                      name: path,
+                      type: "dir",
+                      sha: shaOf(path),
+                      content: null,
+                    }
+                  : {
+                      path,
+                      name: path,
+                      type: "file",
+                      sha: shaOf(path),
+                      content: opts.files?.[path] ?? "; content\n",
+                    },
+              ),
+          },
+        }),
+        getLedgerDirContent: async () => ({
+          data: { success: true, data: [] },
+        }),
+      },
+    }),
+  } as never;
+  const services = {
+    ledgerData: { getErrors: jest.fn().mockResolvedValue(opts.current ?? []) },
+    ledgerRepo: new LedgerRepoService(favaClients, authorization),
+    ledgerAccount: new LedgerAccountService(favaClients, authorization),
   };
   const rest = await startV1TestServer(
     { services } as unknown as AppLayers,
@@ -453,5 +466,205 @@ describe("a SHA-less delete checks target existence and file type on preview (w3
         newErrors: [],
       });
       expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+});
+
+// w31/168: bean-check never reads a `custom "budget"` account, so a file write
+// committed a budget on an account the ledger never opens as "No new
+// bean-check errors", while addLedgerEntries, appendLedgerText and
+// updateEntrySource refused the same line.
+describe("a file write that adds a budget on an unopened account is a new error", () => {
+  const OPENS = [
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Expenses:Food:Coffee USD",
+    "2026-01-01 open Expenses:Food:Restaurants USD",
+  ].join("\n");
+  const MAIN = `${OPENS}\n`;
+  const BUDGET = (account: string) =>
+    `2026-09-01 custom "budget" ${account} "monthly" 500.00 USD`;
+  const UNOPENED =
+    "budget account Expenses:Food:Grocery is not opened in this ledger, nor is any account under it; nearest: Expenses:Food:Coffee, Expenses:Food:Groceries, Expenses:Food:Restaurants";
+  const ledger = (files: Record<string, string> = { "main.bean": MAIN }) => ({
+    projected: [],
+    files,
+    accounts: [
+      "Expenses:Food:Groceries",
+      "Expenses:Food:Coffee",
+      "Expenses:Food:Restaurants",
+    ],
+  });
+  /** The three writes the note names, each adding `line` after the file's last. */
+  const writes = (line: string, file = MAIN) => ({
+    edit: {
+      files: [
+        {
+          path: "main.bean",
+          old_string: OPENS.split("\n").at(-1)!,
+          new_string: `${OPENS.split("\n").at(-1)}\n${line}`,
+        },
+      ],
+    },
+    whole: {
+      files: [
+        {
+          path: "main.bean",
+          content: `${file}${line}\n`,
+          sha: shaOf("main.bean"),
+        },
+      ],
+    },
+    put: { content: `${file}${line}\n`, sha: shaOf("main.bean") },
+  });
+
+  it("previews updateLedgerFiles (edit and whole content) and REST PUT as invalid, naming the account and its line", () =>
+    withFixture(ledger(), async (f) => {
+      const { edit, whole, put } = writes(BUDGET("Expenses:Food:Grocery"));
+      for (const args of [edit, whole]) {
+        const result = await f.mcp("updateLedgerFiles", {
+          ...args,
+          dry_run: true,
+        });
+        expect(result.isError).toBeFalsy();
+        const { validation } = (result.structuredContent as any).result;
+        expect(validation).toMatchObject({
+          valid: false,
+          newErrors: [{ message: UNOPENED, source: "main.bean:4" }],
+        });
+      }
+      const response = await f.send("PUT", "main.bean", {
+        ...put,
+        dryRun: true,
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        dryRun: true,
+        valid: false,
+        newErrors: [{ message: UNOPENED, source: "main.bean:4" }],
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+
+  it("refuses the commits VALIDATION_FAILED with nothing written", () =>
+    withFixture(ledger(), async (f) => {
+      const { edit, whole, put } = writes(BUDGET("Expenses:Food:Grocery"));
+      const created = {
+        files: [
+          {
+            path: "new-budgets.bean",
+            content: `${BUDGET("Expenses:Food:Grocery")}\n`,
+          },
+        ],
+      };
+      for (const [name, args] of [
+        ["updateLedgerFiles", edit],
+        ["updateLedgerFiles", whole],
+        ["createLedgerFiles", created],
+      ] as const) {
+        const result = await f.mcp(name, { ...args, dry_run: false });
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(UNOPENED),
+          },
+        });
+      }
+      const response = await f.send("PUT", "main.bean", put);
+      expect(response.status).toBe(400);
+      const body = (await response.json()) as any;
+      expect(body.error.code).toBe("VALIDATION_FAILED");
+      expect(body.error.message).toContain(UNOPENED);
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+
+  it("commits it with allow_invalid / allowInvalid, reporting the budget", () =>
+    withFixture(ledger(), async (f) => {
+      const { edit, put } = writes(BUDGET("Expenses:Food:Grocery"));
+      const result = await f.mcp("updateLedgerFiles", {
+        ...edit,
+        dry_run: false,
+        allow_invalid: true,
+      });
+      expect(result.isError).toBeFalsy();
+      const response = await f.send("PUT", "main.bean", {
+        ...put,
+        allowInvalid: true,
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        valid: false,
+        newErrors: [{ message: UNOPENED }],
+      });
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+    }));
+
+  it.each([
+    ["a parent of opened accounts", BUDGET("Expenses:Food")],
+    [
+      "an account the same write opens",
+      `2026-09-01 open Expenses:Food:Grocery USD\n${BUDGET("Expenses:Food:Grocery")}`,
+    ],
+  ])("previews a budget on %s as valid", (_kind, line) =>
+    withFixture(ledger(), async (f) => {
+      const { edit, whole, put } = writes(line);
+      for (const args of [edit, whole]) {
+        const result = await f.mcp("updateLedgerFiles", {
+          ...args,
+          dry_run: true,
+        });
+        expect(
+          (result.structuredContent as any).result.validation,
+        ).toMatchObject({ valid: true, newErrors: [] });
+      }
+      const response = await f.send("PUT", "main.bean", {
+        ...put,
+        dryRun: true,
+      });
+      expect(await response.json()).toMatchObject({
+        valid: true,
+        newErrors: [],
+      });
+    }),
+  );
+
+  // Errors the ledger already had never block: a budget the files already
+  // held stays as it was, kept or moved to another file.
+  it("passes a write that keeps or moves a budget the ledger already had", () => {
+    const orphan = `${MAIN}${BUDGET("Expenses:Food:Grocery")}\n`;
+    return withFixture(ledger({ "main.bean": orphan }), async (f) => {
+      const kept = writes("; groceries are budgeted above", orphan);
+      const result = await f.mcp("updateLedgerFiles", {
+        ...kept.whole,
+        dry_run: false,
+      });
+      expect(result.isError).toBeFalsy();
+      const moved = await f.mcp("updateLedgerFiles", {
+        files: [
+          { path: "main.bean", content: MAIN, sha: shaOf("main.bean") },
+          {
+            path: "budgets.bean",
+            content: `${BUDGET("Expenses:Food:Grocery")}\n`,
+            sha: shaOf("budgets.bean"),
+          },
+        ],
+        dry_run: false,
+      });
+      expect(moved.isError).toBeFalsy();
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("reads a budget dated as Beancount also reads dates, `2026/9/1`", () =>
+    withFixture(ledger(), async (f) => {
+      const line =
+        '2026/9/1 custom "budget" Expenses:Food:Grocery "monthly" 1 USD';
+      const response = await f.send("PUT", "main.bean", {
+        ...writes(line).put,
+        dryRun: true,
+      });
+      expect(await response.json()).toMatchObject({
+        valid: false,
+        newErrors: [{ message: UNOPENED, source: "main.bean:4" }],
+      });
     }));
 });

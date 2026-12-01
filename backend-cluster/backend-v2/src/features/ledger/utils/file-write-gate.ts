@@ -1,6 +1,12 @@
 import { NewLedgerErrorsError } from "@/shared/errors";
+import { parseLedgerId } from "@/shared/str";
 import type { Identity } from "@/server/api/identity";
+import type { ILedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import type { ILedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
+import {
+  fileBudgetAccounts,
+  unopenedBudgetAccount,
+} from "./budget-account-check";
 import {
   atCurrentLines,
   atLinesBeforeEdits,
@@ -65,13 +71,77 @@ export function overlaysOf(
 
 /** What the gate needs of the ledger services, REST and MCP alike. */
 export interface FileWriteGateServices {
-  ledgerRepo: Pick<ILedgerRepoService, "checkProjectedFiles">;
+  ledgerRepo: Pick<ILedgerRepoService, "checkProjectedFiles"> &
+    Partial<Pick<ILedgerRepoService, "getFilesContent">>;
   ledgerData?: {
     getErrors?: (params: {
       ledgerId: string;
       identity: Identity;
     }) => Promise<Parameters<typeof toBeanCheckErrors>[0]>;
   };
+  /**
+   * The ledger's accounts, for {@link unopenedBudgets}. A composition without
+   * them, or without `getFilesContent`, does not check budgets.
+   */
+  ledgerAccount?: Pick<ILedgerAccountService, "getAccounts">;
+}
+
+/**
+ * The budgets a file write adds for an account the ledger does not open, as
+ * new errors at their line in the written file (w31/168). bean-check never
+ * reads a `custom "budget"` account, so a budget on a misspelt one committed
+ * with "No new bean-check errors" and matched no report; the entry writes
+ * already refused it (w23/071, w31/094, w31/096). Only a budget on an account
+ * the written files did not budget before counts, so a write that keeps or
+ * moves a budget the ledger already had passes, as an error it already had
+ * does. An account counts as opened when the ledger has it, has one under it,
+ * or an `open` in the written files opens it.
+ */
+async function unopenedBudgets(
+  services: FileWriteGateServices,
+  identity: Identity,
+  ledgerId: string,
+  overlays: readonly FileOverlay[],
+): Promise<BeanCheckError[]> {
+  const { ledgerRepo, ledgerAccount } = services;
+  if (!ledgerAccount || !ledgerRepo.getFilesContent) return [];
+  const written = overlays.flatMap(({ path, content }) =>
+    content === null ? [] : [{ path, ...fileBudgetAccounts(content) }],
+  );
+  if (written.every(({ budgets }) => budgets.length === 0)) return [];
+  // The written files as they stand; a file the write creates is not there.
+  const current = await ledgerRepo.getFilesContent({
+    ledgerId,
+    identity,
+    paths: overlays.map(({ path }) => path),
+  });
+  const budgeted = new Set(
+    current.flatMap(({ content }) =>
+      fileBudgetAccounts(content).budgets.map(({ account }) => account),
+    ),
+  );
+  const added = written.flatMap(({ path, budgets }) =>
+    budgets
+      .filter(({ account }) => !budgeted.has(account))
+      .map((budget) => ({ path, ...budget })),
+  );
+  if (added.length === 0) return [];
+  const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
+  const opened = [
+    ...(await ledgerAccount.getAccounts(
+      ledgerOwner,
+      ledgerName,
+      undefined,
+      identity,
+    )),
+    ...written.flatMap((file) => file.opened),
+  ];
+  return added.flatMap(({ path, line, account }) => {
+    const message = unopenedBudgetAccount(account, opened);
+    return message === undefined
+      ? []
+      : [{ message, source: `${path}:${line}` }];
+  });
 }
 
 /**
@@ -80,6 +150,8 @@ export interface FileWriteGateServices {
  * that cannot be read cannot tell an error the write adds from one the ledger
  * already had, so the verdict says it was not checked and why, as the
  * post-write verdict does (w23/031), and nothing is refused on it (w23/233).
+ * A budget the write adds for an account the ledger does not open counts as a
+ * new error too ({@link unopenedBudgets}).
  *
  * Given the account the write renames (`account`), an error the ledger had
  * that names it matches its copy under the new name, in the preview and the
@@ -131,9 +203,10 @@ export async function gateFileWrite(
     }
   };
   // Independent reads: the baseline does not wait for the projection.
-  const [before, projectedErrors] = await Promise.all([
+  const [before, projectedErrors, budgetErrors] = await Promise.all([
     readBaseline(),
     services.ledgerRepo.checkProjectedFiles({ ledgerId, identity, overlays }),
+    unopenedBudgets(services, identity, ledgerId, overlays),
   ]);
   if ("failure" in before) {
     return {
@@ -143,12 +216,23 @@ export async function gateFileWrite(
       checkError: before.failure,
     };
   }
-  const projection = toWriteValidation(
+  const checked = toWriteValidation(
     before.errors,
     toBeanCheckErrors(projectedErrors),
     renames,
     account,
   );
+  // A budget on an unopened account is a new error like bean-check's own,
+  // as the entry writes' previews report it (w23/221, w31/168).
+  const projection: WriteValidation =
+    budgetErrors.length === 0
+      ? checked
+      : {
+          errorsBefore: checked.errorsBefore,
+          errorsAfter: checked.errorsAfter + budgetErrors.length,
+          newErrors: [...checked.newErrors, ...budgetErrors],
+          valid: false,
+        };
   let newErrors = projection.newErrors;
   if (droppedLines) newErrors = atCurrentLines(newErrors, droppedLines);
   if (edits) newErrors = atLinesBeforeEdits(newErrors, edits);

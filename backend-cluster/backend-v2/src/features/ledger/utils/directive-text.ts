@@ -587,6 +587,34 @@ function lineStartsInString(lines: readonly string[]): boolean[] {
   return starts;
 }
 
+/**
+ * The line each directive in a whole ledger file starts on, 1-based, with
+ * that line and the directive's kind: what a check of a file write reads
+ * (w31/168), where {@link parseDirectiveText} reads only text to append. A
+ * blank, a comment, an indented line, a line Beancount skips and a line inside
+ * a multi-line string start none, and the file is read past a leading
+ * byte-order mark, as the engine reads it (w31/100).
+ */
+export function directiveHeaders(
+  text: string,
+): { line: number; kind: ParsedDirective["kind"]; header: string }[] {
+  const lines = splitByteOrderMark(text)
+    .text.replace(/\r\n?/g, "\n")
+    .split("\n");
+  const startsInString = lineStartsInString(lines);
+  return lines.flatMap((header, index) => {
+    if (
+      startsInString[index] ||
+      isBlank(header) ||
+      isComment(header) ||
+      isContinuation(header)
+    )
+      return [];
+    const head = directiveHead(header);
+    return head ? [{ line: index + 1, kind: head.kind, header }] : [];
+  });
+}
+
 /** CRLF when the file's first line ends that way, else LF. */
 function lineEndingOf(content: string): "\r\n" | "\n" {
   const first = content.indexOf("\n");

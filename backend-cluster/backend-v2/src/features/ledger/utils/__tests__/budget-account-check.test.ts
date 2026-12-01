@@ -2,6 +2,7 @@ import { parseDirectiveText } from "@/features/ledger/utils/directive-text";
 import {
   checkBudgetAccountsExist,
   extractDirectiveBudgetAccounts,
+  fileBudgetAccounts,
   extractSingleBudgetAccount,
   withBudgetIssues,
 } from "@/features/ledger/utils/budget-account-check";
@@ -121,6 +122,35 @@ describe("extractSingleBudgetAccount", () => {
       ),
     ).toBeUndefined();
     expect(extractSingleBudgetAccount("; comment only\n")).toBeUndefined();
+  });
+});
+
+// w31/168: what a file write adds is read from the whole file it leaves.
+describe("fileBudgetAccounts", () => {
+  it("reads each budget's account and line, and the file's opens, as the engine reads them", () => {
+    const file = [
+      '\uFEFFoption "title" "Home"',
+      "* Budgets",
+      "2026-01-01 open Expenses:Food:Groceries USD",
+      '2026/9/1 custom "budget" Expenses:Food:Grocery "monthly" 500.00 USD',
+      '2026-09-01 * "Cafe" "A note',
+      '2026-09-01 custom "budget" Expenses:InAString "monthly" 1 USD',
+      '  still the note"',
+      "  Expenses:Food:Coffee 5 USD",
+      '; 2026-09-01 custom "budget" Expenses:Commented "monthly" 1 USD',
+      '# 2026-09-01 custom "budget" Expenses:Skipped "monthly" 1 USD',
+      '2026-09-01 custom "budget-note" Expenses:Other "x"',
+      '2026-09-01 custom "budget" "quoted" "monthly" 1 USD',
+      '2026-09-02\tcustom\t"budget"\tExpenses:日本\t"monthly"\t10000 JPY\r',
+      "",
+    ].join("\n");
+    expect(fileBudgetAccounts(file)).toEqual({
+      budgets: [
+        { line: 4, account: "Expenses:Food:Grocery" },
+        { line: 13, account: "Expenses:日本" },
+      ],
+      opened: ["Expenses:Food:Groceries"],
+    });
   });
 });
 
