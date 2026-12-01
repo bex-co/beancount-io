@@ -4,6 +4,7 @@ import {
   isHiddenRepoPath,
   UNDECODABLE_SOURCE,
 } from "./file-map-loader";
+import { withCostCurrencies } from "./cost-currency";
 import { SOURCE_DATE } from "./source-date";
 
 /**
@@ -509,7 +510,9 @@ export function withTotalCostsRead(
  * The files the engine parses: undecodable sources read as empty files, lines
  * Beancount skips read as comments, an option with text after its value read
  * as a blank line, a number without its leading zero given one,
- * `infer_tolerance_from_cost` spelled as Beancount reads it, a total cost
+ * `infer_tolerance_from_cost` spelled as Beancount reads it, a cost currency
+ * left out written in where the transaction's text gives it
+ * ({@link withCostCurrencies}), a total cost
  * written as the compound Beancount reads it as, a compound cost with a number
  * left out written as the currency-only cost Beancount books it as, a `%`
  * flag written as a flag the engine reads ({@link percentFlagStandIn}), and a
@@ -535,12 +538,17 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
         ? ""
         : withCurrencyOnlyCompoundCosts(
             withCompoundTotalCosts(
-              withStockToleranceFromCost(
-                withLeadingZeros(
-                  withoutOptionsWithTrailers(
-                    standIn === undefined
-                      ? commentSkippedLines(content)
-                      : withPercentFlags(commentSkippedLines(content), standIn),
+              withCostCurrencies(
+                withStockToleranceFromCost(
+                  withLeadingZeros(
+                    withoutOptionsWithTrailers(
+                      standIn === undefined
+                        ? commentSkippedLines(content)
+                        : withPercentFlags(
+                            commentSkippedLines(content),
+                            standIn,
+                          ),
+                    ),
                   ),
                 ),
               ),

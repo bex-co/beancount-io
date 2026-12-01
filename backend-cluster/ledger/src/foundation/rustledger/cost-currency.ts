@@ -1,0 +1,469 @@
+import BigNumber from "bignumber.js";
+import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { bodyLines, indexBlocks } from "./block-index";
+import {
+  postingCurrencies,
+  type PostingCurrencies,
+} from "./posting-syntax-errors";
+import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { loadedFiles, splitIntoBlocks, type SourceBlock } from "./source-slice";
+
+/**
+ * A sale written without its lot's currency (`-0.2 QABTCX {} @ 40000 USD`)
+ * books against lots in one cost currency only, the one Beancount gives it.
+ * Its `categorize_by_currency` (`booking_full.py`) takes the cost currency
+ * a cost spec leaves out from the posting's price, else from the
+ * transaction's one other currency when this is its only posting of unknown
+ * currency, else from the account's holdings when they are all in one cost
+ * currency, and refuses the transaction `Failed to categorize posting N`
+ * when none of the three settles it.
+ *
+ * rustledger 0.24 matches a reduction's lots on the cost spec's own fields, so
+ * an empty currency matched every lot: with one lot bought in EUR and one in
+ * USD, a FIFO sale for USD took the EUR lot and booked a gain in two
+ * currencies, a sale larger than the USD lots took both, and STRICT found two
+ * lots where stock finds one (w31/198). {@link withCostCurrencies} writes the
+ * currency of the first two rules into the braces before the engine books;
+ * the third is the engine's own answer, since every lot it can match is then
+ * in that currency. {@link costCurrencyRefusals} reports the transactions
+ * none of them settles, which stock leaves out of its entries.
+ */
+
+/** Stock's `MISSING`: a currency the text leaves out, apart from none at all. */
+const MISSING = Symbol("MISSING");
+type Slot = string | typeof MISSING | null;
+
+/** A transaction's first line: a date, then a flag or `txn`. */
+const TRANSACTION = new RegExp(
+  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
+  "u",
+);
+/** A body line that is no posting: metadata, a comment, tags or links. */
+const NOT_POSTING = /^\s*(?:;|[#^]|[a-z][A-Za-z0-9_-]*\s*:)/u;
+/** A one-line cost spec's inside, `{{…}}`'s too. */
+const BRACED = /\{([^{}\n]*)\}/gu;
+const STRING = /"(?:[^"\\]|\\.)*"/gu;
+/** A string, its inside captured, or the `;` that starts a comment. */
+const QUOTED_OR_COMMENT = /"((?:[^"\\]|\\.)*)"|;/gu;
+/** The date and narration that end an engine `BOOK` error with no place. */
+const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
+
+const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
+
+/** Whether `text` may hold a cost spec with no currency in it, labels aside. */
+function mayLeaveCostCurrencyOut(text: string): boolean {
+  if (!text.includes("{")) return false;
+  for (const match of text.matchAll(BRACED)) {
+    if (!/[A-Z]/u.test(match[1]!.replace(STRING, ""))) return true;
+  }
+  return false;
+}
+
+/**
+ * A transaction block's postings with their 1-based lines, or `null` when it
+ * is no transaction or a line that is no metadata, comment or tags does not
+ * read as a posting.
+ */
+function transactionPostings(
+  block: SourceBlock,
+): Array<{ line: number; read: PostingCurrencies }> | null {
+  if (!TRANSACTION.test(block.text)) return null;
+  const found: Array<{ line: number; read: PostingCurrencies }> = [];
+  for (const { line, text } of bodyLines(block)) {
+    if (text.trim() === "" || NOT_POSTING.test(text)) continue;
+    const read = postingCurrencies(text);
+    if (read === undefined) return null;
+    found.push({ line, read });
+  }
+  return found;
+}
+
+/**
+ * The cost currency stock's first two rules give each posting of one
+ * transaction whose cost spec leaves it out, by the posting's index, or
+ * `MISSING` where neither rule settles it: the posting's price currency, then
+ * the transaction's one other currency when this is its only posting of
+ * unknown currency (`categorize_by_currency`, `booking_full.py:296-399`).
+ */
+function textCostCurrencies(
+  postings: readonly PostingCurrencies[],
+): Map<number, string | typeof MISSING> {
+  const found = new Map<number, string | typeof MISSING>();
+  const groups = new Set<string>();
+  const unknown: Array<{ index: number; cost: Slot }> = [];
+  postings.forEach((posting, index) => {
+    if (posting.auto) return;
+    let cost: Slot = posting.cost ? (posting.cost.currency ?? MISSING) : null;
+    let price: Slot = posting.price
+      ? (posting.price.currency ?? MISSING)
+      : null;
+    if (cost === MISSING && typeof price === "string") cost = price;
+    if (price === MISSING && typeof cost === "string") price = cost;
+    const bucket =
+      typeof cost === "string"
+        ? cost
+        : typeof price === "string"
+          ? price
+          : cost === null && price === null
+            ? posting.units
+            : undefined;
+    if (bucket === undefined) unknown.push({ index, cost });
+    else groups.add(bucket);
+    if (posting.cost !== undefined && posting.cost.currency === undefined) {
+      found.set(index, cost as string | typeof MISSING);
+    }
+  });
+  const [only] = unknown;
+  if (unknown.length === 1 && groups.size === 1 && only!.cost === MISSING) {
+    found.set(only!.index, [...groups][0]!);
+  }
+  return found;
+}
+
+/** A transaction block's date and narration, the engine's `(date, "narration")`. */
+const entryKey = (date: string, narration: string): string =>
+  `${date}\u0000${narration}`;
+
+/** The narration a one-line transaction header ends its strings with. */
+function headerNarration(block: SourceBlock): string | undefined {
+  if (block.headerEndLine !== block.startLine) return undefined;
+  let narration = "";
+  for (const token of block.text.split("\n")[0]!.matchAll(QUOTED_OR_COMMENT)) {
+    if (token[1] === undefined) break;
+    narration = unescape(token[1]);
+  }
+  return narration;
+}
+
+/** A transaction as its text can be found in the booked stream. */
+interface Written {
+  file: string;
+  /** Its first line, 1-based. */
+  line: number;
+  date: string;
+  /** Its date and narration ({@link entryKey}). */
+  key: string;
+  /** Every posting's account. */
+  accounts: Set<string>;
+  /** The accounts of the postings that do not take the residual. */
+  written: Set<string>;
+}
+
+/** A transaction whose text leaves a cost currency no rule of its own settles. */
+interface Unsettled extends Written {
+  /** Those postings: index in the transaction, line and account. */
+  postings: Array<{ index: number; line: number; account: string }>;
+}
+
+/** `block` as {@link Written} reads it, or `undefined` when it cannot. */
+function written(
+  file: string,
+  block: SourceBlock,
+  postings: ReadonlyArray<{ read: PostingCurrencies }>,
+): Written | undefined {
+  const narration = headerNarration(block);
+  const date = sourceDateOf(block.text);
+  if (narration === undefined || date === undefined) return undefined;
+  return {
+    file,
+    line: block.startLine + 1,
+    date,
+    key: entryKey(date, narration),
+    accounts: new Set(postings.map(({ read }) => read.account)),
+    written: new Set(
+      postings.flatMap(({ read }) => (read.auto ? [] : [read.account])),
+    ),
+  };
+}
+
+/** What one text says of its cost currencies, read once for each text. */
+interface Scan {
+  /** The text with each currency its transactions give written in. */
+  rewritten: string;
+  /** Its transactions that leave one unsettled, `file` left blank. */
+  unsettled: Unsettled[];
+}
+
+/**
+ * The last texts read. `parseableFiles` hands a ledger's files over several
+ * times for one parse and for every query; on a 1.5 MB ledger with 5,000
+ * `{} @ … USD` sales, each read takes about 35 ms.
+ */
+const scans = new Map<string, Scan>();
+const SCANS_KEPT = 8;
+
+function scan(source: string): Scan {
+  const cached = scans.get(source);
+  if (cached !== undefined) return cached;
+  if (!mayLeaveCostCurrencyOut(source)) {
+    return { rewritten: source, unsettled: [] };
+  }
+  const unsettled: Unsettled[] = [];
+  let lines: string[] | undefined;
+  for (const block of splitIntoBlocks(source)) {
+    if (!block.isDated || !mayLeaveCostCurrencyOut(block.text)) continue;
+    const postings = transactionPostings(block);
+    if (postings === null) continue;
+    const left: Unsettled["postings"] = [];
+    const currencies = textCostCurrencies(postings.map(({ read }) => read));
+    for (const [index, currency] of currencies) {
+      const { line, read } = postings[index]!;
+      if (currency === MISSING) {
+        left.push({ index, line, account: read.account });
+        continue;
+      }
+      const insert = read.cost?.insert;
+      if (insert === undefined) continue;
+      lines ??= source.split("\n");
+      const text = lines[line - 1]!;
+      lines[line - 1] =
+        text.slice(0, insert.at) +
+        insert.before +
+        currency +
+        insert.after +
+        text.slice(insert.at);
+    }
+    const transaction = left.length > 0 && written("", block, postings);
+    if (transaction) unsettled.push({ ...transaction, postings: left });
+  }
+  const found = {
+    rewritten: lines === undefined ? source : lines.join("\n"),
+    unsettled,
+  };
+  if (scans.size >= SCANS_KEPT) scans.delete(scans.keys().next().value!);
+  scans.set(source, found);
+  return found;
+}
+
+/**
+ * `source` with each cost currency Beancount reads from the transaction's own
+ * text written into the cost spec that leaves it out: `{}` → `{USD}`,
+ * `{10}` → `{10 USD}`, `{2026-02-01}` → `{USD, 2026-02-01}`, `{{500}}` →
+ * `{{500 USD}}`. The currency comes from the posting's price (`@ 40000 USD`),
+ * or from the transaction's one other currency when this posting is its only
+ * one of unknown currency, as stock's `categorize_by_currency` takes it. No
+ * line moves. A transaction with a line that does not read as a posting, a
+ * merge cost (`{*}`) and a cost neither rule settles stay as written.
+ */
+export function withCostCurrencies(source: string): string {
+  return scan(source).rewritten;
+}
+
+/**
+ * Each loaded transaction that leaves a cost currency unsettled, with every
+ * other one written on its day under its date and narration, keyed by those;
+ * a transaction with no unsettled posting is a {@link Written} only.
+ */
+function unsettledTransactions(
+  files: FileMap,
+  entryPoint: string,
+): Map<string, Array<Unsettled | Written>> {
+  const order = loadedFiles(files, entryPoint);
+  const byKey = new Map<string, Array<Unsettled | Written>>();
+  const days = new Set<string>();
+  for (const file of order) {
+    for (const transaction of scan(files[file] ?? "").unsettled) {
+      byKey.set(transaction.key, []);
+      days.add(transaction.date);
+    }
+  }
+  if (byKey.size === 0) return byKey;
+  const index = indexBlocks(files);
+  for (const file of order) {
+    for (const block of index.blocks(file)) {
+      const date = sourceDateOf(block.text);
+      if (date === undefined || !days.has(date)) continue;
+      const postings = transactionPostings(block);
+      const found = postings && written(file, block, postings);
+      if (!found || !byKey.has(found.key)) continue;
+      const left = scan(files[file]!).unsettled.find(
+        ({ line }) => line === found.line,
+      );
+      byKey
+        .get(found.key)!
+        .push(left === undefined ? found : { ...left, file });
+    }
+  }
+  return byKey;
+}
+
+const unsettledCache = new WeakMap<
+  FileMap,
+  { entryPoint: string; found: ReturnType<typeof unsettledTransactions> }
+>();
+
+function cachedUnsettled(files: FileMap, entryPoint: string) {
+  const cached = unsettledCache.get(files);
+  if (cached?.entryPoint === entryPoint) return cached.found;
+  const found = unsettledTransactions(files, entryPoint);
+  unsettledCache.set(files, { entryPoint, found });
+  return found;
+}
+
+/**
+ * Whether any loaded transaction leaves a cost currency that its own text
+ * does not settle, which {@link costCurrencyRefusals} needs the booked stream
+ * to judge. Most ledgers write every cost currency, and skip reading it.
+ */
+export function mayLeaveCostCurrencyUnsettled(
+  files: FileMap,
+  entryPoint: string,
+): boolean {
+  return cachedUnsettled(files, entryPoint).size > 0;
+}
+
+/** Whether `transaction`'s text may be the source of `directive`. */
+function writes(transaction: Written, directive: DirectiveJson): boolean {
+  if (directive.type !== "transaction") return false;
+  const accounts = new Set(directive.postings.map(({ account }) => account));
+  return (
+    [...accounts].every((account) => transaction.accounts.has(account)) &&
+    [...transaction.written].every((account) => accounts.has(account))
+  );
+}
+
+type BookedPosting = Extract<
+  DirectiveJson,
+  { type: "transaction" }
+>["postings"][number];
+
+/** A booked cost's per-unit figure, as text that compares. */
+function perUnit(cost: NonNullable<BookedPosting["cost"]>): string {
+  const number = cost.number;
+  if (number?.kind === "per_unit") return new BigNumber(number.value).toFixed();
+  if (number?.kind === "per_unit_from_total") {
+    return new BigNumber(number.per_unit).toFixed();
+  }
+  return JSON.stringify(number ?? null);
+}
+
+/**
+ * The transactions Beancount refuses `Failed to categorize posting N`, each
+ * error on the posting's own line as stock places it: a cost spec with no
+ * currency that neither its price nor the transaction's other currency
+ * settles (those {@link withCostCurrencies} wrote in), in an account whose
+ * holdings before the transaction are in no cost currency or in more than one.
+ * Stock leaves the transaction out of its entries before it books it, so the
+ * engine's own errors on it (`replaced`: those on its first line, and a `BOOK`
+ * error that names its date and narration alone) give way, and the
+ * transactions come back to be marked not booked.
+ *
+ * `directives` is the booked stream in stock's order; `unbooked` the
+ * transactions it already leaves out, which hold nothing. A transaction is
+ * found by its date, narration and accounts; one its text cannot be told from
+ * another by is left as the engine booked it.
+ */
+export function costCurrencyRefusals(
+  directives: readonly DirectiveJson[],
+  errors: readonly BeancountError[],
+  files: FileMap,
+  entryPoint: string,
+  unbooked: ReadonlySet<DirectiveJson>,
+): {
+  errors: BeancountError[];
+  refused: DirectiveJson[];
+  replaced: Set<BeancountError>;
+} {
+  const found = {
+    errors: [] as BeancountError[],
+    refused: [] as DirectiveJson[],
+    replaced: new Set<BeancountError>(),
+  };
+  const byKey = cachedUnsettled(files, entryPoint);
+  if (byKey.size === 0) return found;
+
+  const candidates = new Map<string, DirectiveJson[]>();
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    const key = entryKey(directive.date, directive.narration ?? "");
+    if (!byKey.has(key)) continue;
+    const list = candidates.get(key) ?? [];
+    list.push(directive);
+    candidates.set(key, list);
+  }
+  const paired = new Map<DirectiveJson, Unsettled>();
+  for (const [key, transactions] of byKey) {
+    const stream = candidates.get(key) ?? [];
+    for (const transaction of transactions) {
+      if (!("postings" in transaction)) continue;
+      const matches = stream.filter((directive) =>
+        writes(transaction, directive),
+      );
+      if (matches.length !== 1) continue;
+      const rivals = transactions.filter((other) => writes(other, matches[0]!));
+      if (rivals.length === 1) paired.set(matches[0]!, transaction);
+    }
+  }
+  if (paired.size === 0) return found;
+
+  // Each account's lots at cost, as booked so far: units by lot.
+  const held = new Map<
+    string,
+    Map<string, { currency: string; units: BigNumber }>
+  >();
+  const costCurrencies = (account: string): Set<string> =>
+    new Set(
+      [...(held.get(account)?.values() ?? [])].map(({ currency }) => currency),
+    );
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    const transaction = paired.get(directive);
+    const failed = (transaction?.postings ?? []).filter(
+      ({ account }) => costCurrencies(account).size !== 1,
+    );
+    if (transaction !== undefined && failed.length > 0) {
+      found.refused.push(directive);
+      for (const posting of failed) {
+        found.errors.push({
+          message: `Failed to categorize posting ${posting.index + 1}`,
+          code: "BOOK",
+          phase: "validate",
+          hint: null,
+          file: transaction.file,
+          line: posting.line,
+          column: 1,
+          end_line: null,
+          end_column: null,
+          severity: "error",
+        });
+      }
+      const named = candidates.get(
+        entryKey(directive.date, directive.narration ?? ""),
+      );
+      for (const error of errors) {
+        if (error.severity !== "error" || error.phase === "parse") continue;
+        const entry = error.file ? null : BOOK_ENTRY.exec(error.message.trim());
+        const onIt =
+          (error.file === transaction.file &&
+            error.line === transaction.line) ||
+          (error.code === "BOOK" &&
+            entry !== null &&
+            named?.length === 1 &&
+            entryKey(entry[1]!, unescape(entry[2]!)) ===
+              entryKey(directive.date, directive.narration ?? ""));
+        if (onIt) found.replaced.add(error);
+      }
+      continue;
+    }
+    if (unbooked.has(directive)) continue;
+    for (const posting of directive.postings) {
+      const cost = posting.cost;
+      if (cost?.currency === undefined || posting.units === undefined) continue;
+      const lots = held.get(posting.account) ?? new Map();
+      held.set(posting.account, lots);
+      const key = [
+        posting.units.currency,
+        cost.currency,
+        perUnit(cost),
+        cost.date ?? "",
+        cost.label ?? "",
+      ].join("\u0000");
+      const units = (lots.get(key)?.units ?? new BigNumber(0)).plus(
+        posting.units.number,
+      );
+      if (units.isZero()) lots.delete(key);
+      else lots.set(key, { currency: cost.currency, units });
+    }
+  }
+  return found;
+}

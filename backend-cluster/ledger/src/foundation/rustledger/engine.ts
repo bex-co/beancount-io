@@ -31,6 +31,7 @@ import {
   HANDLED_PLUGIN_NAMES,
   inheritDirectiveSourceId,
   markGeneratedDirective,
+  isUnbookedDirective,
   markUnbookedDirective,
   seedDirectiveSourceIds,
   restoreDirectiveSourceIds,
@@ -49,6 +50,10 @@ import {
 } from "./plugins/strip";
 import { reconcileDocumentErrors } from "./document-validation";
 import { averageBookingErrors, mayBookAverage } from "./average-booking";
+import {
+  costCurrencyRefusals,
+  mayLeaveCostCurrencyUnsettled,
+} from "./cost-currency";
 import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts } from "./auto-accounts";
@@ -1013,6 +1018,21 @@ async function parseLedgerFilesUncached(
   const average = averageBookingErrors(directives, files, entryPoint);
   average.refused.forEach(markUnbookedDirective);
   errors = [...errors, ...average.errors];
+  // Beancount refuses a cost whose currency neither the transaction nor the
+  // account's holdings give; the engine matches lots in every currency
+  // (w31/198).
+  const uncategorized = costCurrencyRefusals(
+    directives,
+    errors,
+    files,
+    entryPoint,
+    new Set([...unbookedTransactions(errors, directives), ...average.refused]),
+  );
+  uncategorized.refused.forEach(markUnbookedDirective);
+  errors = [
+    ...errors.filter((error) => !uncategorized.replaced.has(error)),
+    ...uncategorized.errors,
+  ];
   errors = [...errors, ...zeroUnitsAtCost];
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
   // the engine weighs the total at face value (w31/174).
@@ -1088,11 +1108,12 @@ async function parseLedgerFilesUncached(
     const refused = new Set<DirectiveJson>([
       ...unbookedTransactions(errors, directives),
       ...average.refused,
+      ...uncategorized.refused,
     ]);
     const rechecked = countsRefused(
       directives,
       refused,
-      new Set(average.refused),
+      new Set([...average.refused, ...uncategorized.refused]),
     )
       ? await checkedWithoutRefused(
           directives,
@@ -1287,7 +1308,12 @@ function queryStreamOf(
   let stream = queryStreams.get(snapshot);
   if (stream === undefined) {
     stream = materializeDirectiveStreamWithSourceMap(
-      snapshot.directives,
+      // What the snapshot leaves out of every balance stays out of BQL:
+      // written out booked, a transaction refused for a cost currency stock
+      // cannot tell read as clean again (w31/198).
+      snapshot.directives.filter(
+        (directive) => !isUnbookedDirective(directive),
+      ),
       files[entryPoint],
       {
         omitPadDirectives: true,
@@ -1442,8 +1468,9 @@ export async function queryLedgerFilesResultInProcess(
 
 /**
  * `files` without the transactions that fail booking, or as given when none
- * does: the engine's own failures, and the AVERAGE sales Beancount refuses
- * while the engine books them (w31/183). The probe parse is the one the query
+ * does: the engine's own failures, and the AVERAGE sales (w31/183) and the
+ * costs of a currency it cannot tell (w31/198) Beancount refuses while the
+ * engine books them. The probe parse is the one the query
  * reuses when nothing is dropped.
  */
 async function withoutUnbookedSource(
@@ -1467,12 +1494,35 @@ async function withoutUnbookedSource(
         entryPoint,
       );
     },
-    (ledger) => [
-      ...ledger.getErrors().filter((error) => error.code === "BOOK"),
-      ...(mayBookAverage(files)
-        ? averageBookingErrors(ledger.getDirectives(), files, entryPoint).errors
-        : []),
-    ],
+    (ledger) => {
+      const errors = ledger.getErrors();
+      const average = mayBookAverage(files);
+      const unsettled = mayLeaveCostCurrencyUnsettled(files, entryPoint);
+      if (!average && !unsettled) {
+        return errors.filter((error) => error.code === "BOOK");
+      }
+      const directives = ledger.getDirectives();
+      const refusedAverage = average
+        ? averageBookingErrors(directives, files, entryPoint)
+        : { errors: [], refused: [] };
+      const uncategorized = unsettled
+        ? costCurrencyRefusals(
+            directives,
+            errors,
+            files,
+            entryPoint,
+            new Set([
+              ...unbookedTransactions(errors, directives),
+              ...refusedAverage.refused,
+            ]),
+          ).errors
+        : [];
+      return [
+        ...errors.filter((error) => error.code === "BOOK"),
+        ...refusedAverage.errors,
+        ...uncategorized,
+      ];
+    },
   );
   if (bookErrors.length === 0) return files;
   return withoutUnbookedTransactions(files, bookErrors, entryPoint) ?? files;

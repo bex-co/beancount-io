@@ -199,7 +199,8 @@ describe("a sale from an AVERAGE position", () => {
       "main.bean",
       "SELECT account",
     );
-    expect(queried).toEqual([fifo]);
+    // The cash leg gives each `{}` its currency (w31/198).
+    expect(queried).toEqual([fifo.replace(/\{\}/gu, "{USD}")]);
     expect(directivesRead).toBe(0);
   });
 });

@@ -392,10 +392,12 @@ the same error list `checkLedger`, the post-write report and the write gates
 read. Two scans in `src/foundation/rustledger/` read the source text for them:
 `stock-syntax-errors.ts` (w23/240, w31/120, w31/121, w31/148, w31/154, w31/157), which reads a posting's
 cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts`
-(w23/197). Four rules read the booked stream instead: `zero-units-at-cost.ts`
+(w23/197). Five rules read the booked stream instead: `zero-units-at-cost.ts`
 (w31/140), `total-rounding.ts` (w31/174), `duplicate-balances.ts`
-(w31/193), which reads the source only for a day whose figures differ, and
-`pad-at-cost.ts` (w31/194), which reads it only to place an error it found.
+(w31/193), which reads the source only for a day whose figures differ,
+`pad-at-cost.ts` (w31/194), which reads it only to place an error it found,
+and `cost-currency.ts` (w31/198), which reads the account's lots before a
+transaction whose text leaves a cost currency unsettled.
 Each row names the file whose rule finds it:
 
 | Code | Construct | Stock's message | Source |
@@ -425,6 +427,7 @@ Each row names the file whose rule finds it:
 | `ZERO_UNITS_AT_COST` | a posting of zero units at a cost with a number (`0 VTI {5 USD}`, `0.00 VTI {0 USD}`), on the posting's line; `0 VTI {}`, a date or a label alone, and `0 EUR @ 1.1 USD` stay clean, as in stock | `Amount is zero: "0 VTI"` | `zero-units-at-cost.ts` |
 | `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; and under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, and a ledger with `inferred_tolerance_default "*:0.001"` stay clean, as in stock | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
+| `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
 | `PAD_AT_COST` | a `pad` that fills a balance in a currency the account or a child account holds at cost (5 QAV bought at `{10 USD}`, then `pad` and `balance … 7 QAV`), once per lot in that currency, on the balance. The padding stays, without a cost, as in stock; the inventory is the account's and its children's just before the balance, in stock's order, earlier padding included. A balance in a currency held without cost stays clean, and raw mode pads nothing | `Attempt to pad an entry with cost for balance: (5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})` | `pad-at-cost.ts` |
 
 The table lists these rules only. Other files that `engine.ts` calls
@@ -585,6 +588,43 @@ cost or a price, or two elided postings, is still an error, as it is in stock.
 `yarn verify:rustledger` fails its "raw engine still refuses a lone elided
 posting" check once the engine stops reporting it, which is the cue to delete
 the rule.
+
+## Booking: a cost currency left out
+
+Stock decides the cost currency of a posting whose cost spec leaves it out
+before it books (`categorize_by_currency`): the posting's price currency
+(`-3 QAS {} @ 25 USD` is a USD cost), else the transaction's one other
+currency when the posting is its only one of unknown currency (`-3 QAS {}`
+against `75 USD` and an elided gain), else the account's lots when they are
+all in one cost currency. Only lots in that currency can match. The pinned
+engine matches a reduction's lots on the cost spec's own fields, so an empty
+currency matched lots in every cost currency. With a `{10 EUR}` lot bought
+before a `{30 USD}` one, a FIFO sale for USD took the EUR lot and booked
+30 EUR and -75 USD to `Income:Gains` where stock books 15 USD; a sale larger
+than the USD lots took both where stock refuses `Not enough lots to reduce`;
+and STRICT found two lots where stock finds one (w31/198).
+
+`withCostCurrencies` (`cost-currency.ts`, in the `parseableFiles` chain)
+writes the currency of the first two rules into the braces before the engine
+books: `{}` becomes `{USD}`, `{10}` `{10 USD}`, `{2026-02-01}`
+`{USD, 2026-02-01}` and `{{500}}` `{{500 USD}}`. No line moves. The third
+rule needs no rewrite: with one cost currency held, every lot the engine can
+match is in it. Where none of the three settles the currency,
+`costCurrencyRefusals` reports stock's `Failed to categorize posting N` on
+the posting's line (table above), drops the engine's own errors on that
+transaction and marks it not booked, so the balances, BQL and the pads leave
+it out. A transaction its date, narration and accounts cannot tell from a
+twin is left as the engine booked it. The snapshot still books a later sale
+against the lots of a refused buy, as it does after a refused AVERAGE sale,
+and a sale the engine could not book shows the currency written in.
+
+Checked against stock 3.2.3 on 800 random ledgers of lots in two cost
+currencies and sales in every cost spelling (`{}`, a number, a date, a label,
+the currency, with and without a price, against legs in one currency or two):
+97 that differed match stock's errors, BQL and trial balance now, and none that
+matched differs. `yarn verify:rustledger` (`scripts/cost-currency-inference.ts`)
+pins stock's answers, and fails its raw-engine check once the engine takes the
+USD lot for `{} @ 25 USD` itself, the cue to drop the rewrite.
 
 ## Booking: same-day lots in two files
 

@@ -541,9 +541,14 @@ const isOp = (token: Token | undefined, ...ops: Op[]) =>
 /** A posting line as stock's grammar reads it: units, a cost spec's tokens, a price. */
 interface ReadPosting {
   account: string;
+  /** Where the text after the account starts: tokens' offsets count from it. */
+  offset: number;
   units: { number?: Decimal; currency?: string };
-  /** The tokens inside `{…}` (`total`: `{{…}}`). */
-  cost?: { total: boolean; tokens: Token[] };
+  /**
+   * The tokens inside `{…}` (`total`: `{{…}}`), and where the inside starts
+   * and ends.
+   */
+  cost?: { total: boolean; tokens: Token[]; start: number; end: number };
   /** The `@` price (`total`: `@@`). */
   price?: { total: boolean; number?: Decimal; currency?: string };
 }
@@ -562,14 +567,23 @@ function readPosting(line: string): ReadPosting | null {
   if (at < 0) at = tokens.length;
   const units = incompleteAmount(tokens.slice(0, at));
   if (units === null) return null;
-  const read: ReadPosting = { account: account[1]!, units };
+  const read: ReadPosting = {
+    account: account[1]!,
+    offset: account[0].length,
+    units,
+  };
   if (isOp(tokens[at], "{", "{{")) {
     const total = isOp(tokens[at], "{{");
     const end = tokens.findIndex(
       (token, index) => index > at && isOp(token, "{", "{{", "}", "}}"),
     );
     if (end < 0 || !isOp(tokens[end], total ? "}}" : "}")) return null;
-    read.cost = { total, tokens: tokens.slice(at + 1, end) };
+    read.cost = {
+      total,
+      tokens: tokens.slice(at + 1, end),
+      start: tokens[at]!.end,
+      end: tokens[end]!.start,
+    };
     at = end + 1;
   }
   if (isOp(tokens[at], "@", "@@")) {
@@ -674,6 +688,87 @@ export function postingAmounts(line: string): PostingAmounts | undefined {
           },
         }),
   };
+}
+
+/** A posting line's currencies as stock's booking first reads them. */
+export interface PostingCurrencies {
+  account: string;
+  /** The account alone: stock's auto posting, which takes the residual. */
+  auto: boolean;
+  /** The units' currency, `undefined` where the line leaves it out. */
+  units: string | undefined;
+  /**
+   * The cost spec's currency, when the line has a cost spec, and where one
+   * left out is written into it: `before` the currency and `after` it, at
+   * offset `at` of the line. `insert` is left out for a merge cost (`{*}`).
+   */
+  cost?: {
+    currency: string | undefined;
+    insert?: { at: number; before: string; after: string };
+  };
+  /** The price's currency, when the line has a price. */
+  price?: { currency: string | undefined };
+}
+
+/**
+ * A posting line's units, cost and price currencies as stock's parser reads
+ * them, for `cost-currency.ts` (w31/198), or `undefined` when the line is not
+ * a posting stock reads. A cost's currency goes after its amount (`{10}` →
+ * `{10 USD}`), alone in an empty cost (`{}` → `{USD}`), and first in a cost
+ * of a date or a label only (`{2026-02-01}` → `{USD, 2026-02-01}`).
+ */
+export function postingCurrencies(line: string): PostingCurrencies | undefined {
+  const posting = readPosting(line);
+  if (posting === null) return undefined;
+  const { units, price } = posting;
+  const read: PostingCurrencies = {
+    account: posting.account,
+    auto:
+      units.number === undefined &&
+      units.currency === undefined &&
+      posting.cost === undefined &&
+      price === undefined,
+    units: units.currency,
+  };
+  if (posting.cost !== undefined) {
+    const { tokens, total, start, end } = posting.cost;
+    const found = costSpec(tokens, total);
+    if (found === null) return undefined;
+    const components: Token[][] = [[]];
+    for (const token of tokens) {
+      if (isOp(token, ",")) components.push([]);
+      else components.at(-1)!.push(token);
+    }
+    const merge = (component: Token[]) =>
+      component.length === 1 && isOp(component[0], "*");
+    const other = (component: Token[]) =>
+      merge(component) ||
+      (component.length === 1 &&
+        (component[0]!.kind === "date" || component[0]!.kind === "string"));
+    const amount = components.find(
+      (component) => component.length > 0 && !other(component),
+    );
+    const merged = components.some(merge);
+    const insert =
+      tokens.length === 0
+        ? { at: end, before: "", after: "" }
+        : amount !== undefined
+          ? { at: amount.at(-1)!.end, before: " ", after: "" }
+          : { at: start, before: "", after: ", " };
+    read.cost = {
+      currency: found.cost?.currency,
+      ...(merged
+        ? {}
+        : {
+            insert: {
+              ...insert,
+              at: insert.at + posting.offset,
+            },
+          }),
+    };
+  }
+  if (price !== undefined) read.price = { currency: price.currency };
+  return read;
 }
 
 /** Where stock's parser stands after a currency, and the tokens it lists as expected there. */

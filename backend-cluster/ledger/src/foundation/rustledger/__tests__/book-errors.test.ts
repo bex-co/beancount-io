@@ -295,6 +295,30 @@ describe("withoutUnbookedTransactions", () => {
     expect(out).toContain("QA Buy");
   });
 
+  it("blanks the whole transaction for an error on one of its postings (w31/198)", () => {
+    const categorize = {
+      ...book("Failed to categorize posting 2"),
+      file: "main.bean",
+      line: 5,
+    };
+    const out = withoutUnbookedTransactions(
+      { "main.bean": source.join("\n") },
+      [categorize],
+      "main.bean",
+    )!["main.bean"];
+    expect(out.split("\n")).toEqual([
+      source[0],
+      source[1],
+      "",
+      "",
+      "",
+      "",
+      "",
+      source[7],
+      source[8],
+    ]);
+  });
+
   it("changes nothing when no error can be placed on a transaction", () => {
     expect(
       withoutUnbookedTransactions(

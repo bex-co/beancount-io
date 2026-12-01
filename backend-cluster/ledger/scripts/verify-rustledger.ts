@@ -107,6 +107,7 @@ import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
 import { verifyCompoundCostInterpolation } from "./compound-cost-interpolation";
+import { verifyCostCurrencyInference } from "./cost-currency-inference";
 import { verifyPercentFlags } from "./percent-flags";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyPadAtCost } from "./pad-at-cost";
@@ -9058,6 +9059,7 @@ poptag #qa-pushed
   await verifyDuplicateBalances();
   await verifyPadAtCost();
   await verifyUnbookedChecks();
+  await verifyCostCurrencyInference();
 
   console.log("\nAll rustledger engine checks passed.");
 }

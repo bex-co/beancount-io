@@ -1,5 +1,6 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { splitIntoBlocks } from "./source-slice";
 
 /**
  * Put booking and interpolation errors on the transaction they are about.
@@ -214,7 +215,8 @@ export function loneElidedTransactions(
  * entry that failed booking is not in the ledger (w21/678). Returns undefined
  * when no error could be placed on a transaction, leaving the files as they
  * are. Blank lines keep every other line number, and so every other error's
- * place, where it was.
+ * place, where it was. An error on a posting's line (`Failed to categorize
+ * posting 1`, w31/198) blanks the transaction that holds it.
  */
 export function withoutUnbookedTransactions(
   files: Readonly<Record<string, string>>,
@@ -236,10 +238,24 @@ export function withoutUnbookedTransactions(
     lines.set(error.file!, set);
   }
   const result: Record<string, string> = { ...files };
-  for (const [file, heads] of lines) {
+  for (const [file, placed] of lines) {
     const content = files[file];
     if (content === undefined) continue;
     const text = content.split(/(\r\n|\n|\r)/u);
+    const heads = new Set<number>();
+    let blocks: ReturnType<typeof splitIntoBlocks> | undefined;
+    for (const line of placed) {
+      // A transaction's first line is not indented; its postings are.
+      if (!/^[ \t]/u.test(text[(line - 1) * 2] ?? "")) {
+        heads.add(line);
+        continue;
+      }
+      blocks ??= splitIntoBlocks(content);
+      const block = blocks.find(
+        ({ startLine, endLine }) => startLine < line - 1 && line - 1 < endLine,
+      );
+      if (block !== undefined) heads.add(block.startLine + 1);
+    }
     // `split` keeps the separators at odd indexes: lines are the even ones.
     let blanking = false;
     for (let i = 0, line = 1; i < text.length; i += 2, line++) {
