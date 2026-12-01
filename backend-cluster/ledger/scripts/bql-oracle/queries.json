@@ -885,5 +885,29 @@
     "ledger": "meta-literals-pad.bean",
     "source": "w31/179",
     "query": "SELECT date, type FROM entries WHERE type = 'pad'"
+  },
+  {
+    "id": "impossible-date-select",
+    "ledger": "main.bean",
+    "source": "w31/196",
+    "query": "SELECT date, 2026-06-31 AS cutoff WHERE account = 'Assets:Cash' ORDER BY date LIMIT 1"
+  },
+  {
+    "id": "impossible-date-where",
+    "ledger": "main.bean",
+    "source": "w31/196",
+    "query": "SELECT count(*) AS n WHERE date <= 2026-06-31"
+  },
+  {
+    "id": "impossible-date-open-on",
+    "ledger": "main.bean",
+    "source": "w31/196",
+    "query": "SELECT count(*) AS n FROM OPEN ON 2026-02-29"
+  },
+  {
+    "id": "month-end-date-where",
+    "ledger": "main.bean",
+    "source": "w31/196",
+    "query": "SELECT count(*) AS n WHERE date <= 2026-06-30"
   }
 ]

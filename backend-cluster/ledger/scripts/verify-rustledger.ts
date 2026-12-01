@@ -5459,6 +5459,51 @@ async function main(): Promise<void> {
     "the date_diff workaround answers through the guard",
   );
 
+  // Impossible date literals (w31/196): stock refuses `2026-06-31` while the
+  // raw engine reads it as `2026 - 06 - 31`, so the query path refuses it by
+  // name in every statement form. When the raw check fails, the engine has
+  // started refusing the literal itself and the guard can go.
+  const rawBadDate = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("SELECT 2026-06-31 AS cutoff LIMIT 1"),
+  );
+  assert(
+    JSON.stringify(rawBadDate.rows) === `[["1989"]]` &&
+      !rawBadDate.errors.some((e) => e.severity === "error"),
+    `raw engine still reads 2026-06-31 as 2026 - 06 - 31 = 1989 (the guard is load-bearing; got ${JSON.stringify(rawBadDate.rows)})`,
+  );
+  for (const query of [
+    "SELECT 2026-06-31 AS cutoff LIMIT 1",
+    "SELECT count(*) AS n WHERE date <= 2026-06-31",
+    "SELECT count(*) AS n FROM OPEN ON 2026-02-29",
+    "BALANCES FROM CLOSE ON 2026-04-31",
+    "JOURNAL 'Assets:Checking' FROM CLOSE ON 2026-09-31",
+  ]) {
+    const guardedBadDate = await queryLedgerFilesResult(
+      FILES,
+      "main.beancount",
+      query,
+    );
+    assert(
+      guardedBadDate.rows.length === 0 &&
+        guardedBadDate.errors.some(
+          (e) =>
+            e.severity === "error" &&
+            e.message.startsWith("invalid date literal 20"),
+        ),
+      `the query path refuses the impossible date by name: ${query}`,
+    );
+  }
+  for (const [query, rows] of [
+    ["SELECT count(*) AS n WHERE date <= 2024-01-31", `[{"n":4}]`],
+    ["SELECT count(*) AS n WHERE narration = '2026-06-31'", `[{"n":0}]`],
+  ] as const) {
+    const realDate = await queryLedgerFiles(FILES, "main.beancount", query);
+    assert(
+      JSON.stringify(realDate.rows) === rows,
+      `a real date and a quoted one still answer through the guard: ${query} (got ${JSON.stringify(realDate.rows)})`,
+    );
+  }
+
   // OPEN-scope summarization (w23/166, doc-minimum pins): stock's
   // `FROM OPEN ON <date>` leads with a synthetic opening-balances entry
   // dated `<date>−1`, while the engine evaluates a plain suffix filter.

@@ -139,6 +139,7 @@ import { collectLedgerCommodities } from "./cost-valuation";
 import { groupByCoverageError } from "./group-by-coverage-guard";
 import { stringConcatError } from "./string-concat-guard";
 import { dateArithmeticError } from "./date-arithmetic-guard";
+import { dateLiteralError } from "./date-literal-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
 import {
   aggregateOperatingCurrencies,
@@ -1390,7 +1391,9 @@ export async function queryLedgerFilesResultInProcess(
         }
       }
       try {
+        // An impossible date stops stock's parser before anything else does.
         const refused =
+          dateLiteralError(query) ??
           integerOverflowError(query) ??
           ordinalRangeError(query) ??
           windowFromError(query) ??

@@ -1689,6 +1689,24 @@
       ],
       "source": "w23/216"
     },
+    "impossible-date-open-on": {
+      "error": "other",
+      "ledger": "main.bean",
+      "query": "SELECT count(*) AS n FROM OPEN ON 2026-02-29",
+      "source": "w31/196"
+    },
+    "impossible-date-select": {
+      "error": "other",
+      "ledger": "main.bean",
+      "query": "SELECT date, 2026-06-31 AS cutoff WHERE account = 'Assets:Cash' ORDER BY date LIMIT 1",
+      "source": "w31/196"
+    },
+    "impossible-date-where": {
+      "error": "other",
+      "ledger": "main.bean",
+      "query": "SELECT count(*) AS n WHERE date <= 2026-06-31",
+      "source": "w31/196"
+    },
     "inner-entries": {
       "columns": [
         {
@@ -2147,6 +2165,22 @@
         ]
       ],
       "source": "w23/170"
+    },
+    "month-end-date-where": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) AS n WHERE date <= 2026-06-30",
+      "rows": [
+        [
+          18
+        ]
+      ],
+      "source": "w31/196"
     },
     "nbsp-count": {
       "columns": [
@@ -4370,5 +4404,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "50e05e605fcbe3235e56e84bd4b7d9511505079aac854ee7dc9e6344e32b0d85"
+  "sourceHash": "77656f753e8a3d187d2f58d75e9d6e6228713086dcb4d2ce458ca870b1bbce91"
 }

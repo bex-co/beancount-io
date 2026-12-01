@@ -149,6 +149,18 @@ the engine's generic numeric hint. Date comparisons are unaffected
 too (`7 - date`, `date + date`, `-date`). Engine overloads are tracked
 upstream (w23/blocked/022).
 
+## BQL date literals that are not a day
+
+Stock beanquery refuses a `YYYY-MM-DD` literal that names no calendar day
+(`2026-06-31`, `2026-02-29`, `2026-13-01`, `0000-01-01`) in every statement
+form. The pinned engine reads one as `2026 - 06 - 31`: the SELECT list
+answers `1989`, a comparison fails with `cannot compare values`, and
+`FROM OPEN ON` with `unexpected token 'ON'`. The query is refused before it
+runs instead, naming the literal, stock's reason and the nearest real day
+(`invalid date literal 2026-06-31: day is out of range for month. Write
+dates as YYYY-MM-DD …, for example 2026-06-30.`, w31/196). A date inside a
+string is text and is not checked.
+
 ## BQL `FROM OPEN ON` is suffix-only
 
 Stock's `FROM OPEN ON <date>` returns the postings from `<date>` onward
