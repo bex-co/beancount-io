@@ -59,12 +59,16 @@ TYPOGRAPHIC_MINUS = "\u2212"
 
 #: U+00A0 NO-BREAK SPACE, U+202F NARROW NO-BREAK SPACE and U+2009 THIN SPACE,
 #: the thousands separators statements and several European locales write
-#: (w1/399). Twin of `bea_engine.amounts.GROUP_SEPARATORS`, and the two
+#: (w1/399), and the Swiss and Liechtenstein apostrophe, as `'` or as the
+#: U+2019 RIGHT SINGLE QUOTATION MARK smart punctuation turns it into
+#: (w1/411). Twin of `bea_engine.amounts.GROUP_SEPARATORS`, and the two
 #: patterns below twins of its `_SPACED_NUMBER` and `_GROUPED_IN_THREES`: the
 #: two execution environments cannot import each other's modules.
-GROUP_SEPARATORS = "\u00a0\u202f\u2009"
-_SPACED_NUMBER = re.compile(r"(?<![\w.:#^',+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009](?=[0-9]))*\.?")
-_GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
+GROUP_SEPARATORS = "\u00a0\u202f\u2009'\u2019"
+_SPACED_NUMBER = re.compile(
+    r"(?<![\w.:#^'\u2019,+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
+)
+_GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
 
 
 def _without_group_separators(text: str) -> str:
@@ -72,7 +76,7 @@ def _without_group_separators(text: str) -> str:
 
 
 def _misgrouped(text: str) -> tuple[int, str] | None:
-    """The first no-break or thin space between digits that does not group them in threes.
+    """The first group separator between digits that does not group them in threes.
 
     Its index in `text`, and the number it sits in without the separators.
     """
@@ -84,7 +88,7 @@ def _misgrouped(text: str) -> tuple[int, str] | None:
 
 
 def _misgrouping(character: str, number: str) -> str:
-    """`holds U+202F (Narrow No-Break Space) between digits.` and the number to write instead."""
+    """`holds U+0027 (Apostrophe) between digits.` and the number to write instead."""
     label = unicodedata.name(character, "a Unicode space").title()
     example = f"1{character}250.00"
     return (
@@ -94,15 +98,21 @@ def _misgrouping(character: str, number: str) -> str:
 
 
 def ungrouped(text: str, subject: str) -> str:
-    """`text` with each number grouped in threes by a no-break or thin space written without it (w1/399).
+    """`text` with each number grouped in threes by a group separator written without it (w1/399, w1/411).
 
     `1<U+202F>250.00 USD` is one number, as `bea import` reads it, where a
-    plain `split` parts it into three words. Such a space anywhere else
-    between digits is refused, naming it, with `subject` naming the input.
+    plain `split` parts it into three words, and so is `1'250.00 USD`, which
+    the number check refused. Such a separator anywhere else between digits
+    is refused, naming it, with `subject` naming the input.
     """
     misplaced = _misgrouped(text)
     if misplaced is not None:
         raise UsageError(f"{subject} {_misgrouping(text[misplaced[0]], misplaced[1])}")
+    return _without_grouping(text)
+
+
+def _without_grouping(text: str) -> str:
+    """`text` without the separators that group its numbers in threes, leaving any other in place."""
     grouping = {
         found.start() + offset
         for found in _SPACED_NUMBER.finditer(text)
@@ -119,7 +129,7 @@ def parse_decimal_number(value: str) -> Decimal:
     Comma grouping is read as Beancount's own grammar reads it for
     `add balance` and `--posting`: groups of exactly three digits, dropped
     from the result, and so is grouping with a no-break or thin space
-    (w1/399). A leading U+2212 MINUS SIGN is the `-` it looks like, as
+    (w1/399) or an apostrophe (w1/411). A leading U+2212 MINUS SIGN is the `-` it looks like, as
     `bea import` reads it (w1/397). The engine twin in `bea_engine.amounts`
     has the same grammar and diagnostic; the two execution environments
     cannot import each other's modules.
@@ -132,7 +142,8 @@ def parse_decimal_number(value: str) -> Decimal:
     text = "-" + typed[1:] if typed.startswith(TYPOGRAPHIC_MINUS) else typed
     if re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", text):
         return Decimal(text.replace(",", ""))
-    # `1<U+202F>250.00`, grouped with a no-break or thin space, as `bea import` reads it (w1/399).
+    # `1<U+202F>250.00` or `1'250.00`, grouped with a no-break or thin space
+    # or an apostrophe, as `bea import` reads it (w1/399, w1/411).
     if _GROUPED_IN_THREES.fullmatch(text):
         return Decimal(_without_group_separators(text))
     misplaced = _misgrouped(text)
@@ -361,7 +372,9 @@ def check_decimal_notation(text: str) -> None:
     """
     # A cost label or comment may contain an exponent-looking string. Only
     # reject numeric tokens, leaving native arithmetic and quoted text alone.
-    unquoted = re.sub(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*', "", text)
+    # The engine reads a number grouped in threes (`1'000e5`) without its
+    # separators (w1/411), so both checks read it that way too.
+    unquoted = _without_grouping(re.sub(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*', "", text))
     match = re.search(r"(?<![\w.:#^'\-])[-+]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+(?![\w.])", unquoted)
     if match:
         raise UsageError(_SCIENTIFIC_NOTATION_MESSAGE.format(match[0]))
@@ -369,8 +382,10 @@ def check_decimal_notation(text: str) -> None:
     # which takes the whole engine process down and leaves nothing to attribute
     # to a posting. One amount's arithmetic is small enough to evaluate here,
     # so a computed divisor (`100/(2-2)`) is refused like a literal one (w1/274).
-    # The engine reads a U+2212 as `-` (w1/397), so `/−0` and `/(2−2)` are judged as it will read them.
-    if _divides_by_zero(re.sub(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*', " ", text).replace(TYPOGRAPHIC_MINUS, "-")):
+    # The engine reads a U+2212 as `-` (w1/397), so `/−0` and `/(2−2)` are judged as it will read them,
+    # and `/(1'000 - 1'000)` as the zero it is: it crashed the parser past this check.
+    masked = re.sub(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*', " ", text)
+    if _divides_by_zero(_without_grouping(masked).replace(TYPOGRAPHIC_MINUS, "-")):
         raise UsageError(
             f"Division by zero in {text.strip()!r}. Beancount evaluates amount arithmetic while parsing, "
             "and a zero divisor crashes it outright, so bea refuses the expression instead of sending it."

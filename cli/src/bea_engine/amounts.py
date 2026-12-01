@@ -33,18 +33,22 @@ exponent token below uses: after a letter, digit, `_`, `.`, `:`, `#`, `^`,
 
 _LEADING_TYPOGRAPHIC_MINUS = re.compile(r"^(\s*)\u2212")
 
-#: The spaces statements, PDFs, spreadsheets and chat answers group thousands
-#: with: U+00A0 NO-BREAK SPACE, U+202F NARROW NO-BREAK SPACE (the CLDR group
-#: separator for French) and U+2009 THIN SPACE (w1/399). Twin of
-#: `cli.amounts.GROUP_SEPARATORS`; keep the two in step.
-GROUP_SEPARATORS = "\u00a0\u202f\u2009"
+#: The characters statements, PDFs, spreadsheets and chat answers group
+#: thousands with: U+00A0 NO-BREAK SPACE, U+202F NARROW NO-BREAK SPACE (the
+#: CLDR group separator for French) and U+2009 THIN SPACE (w1/399), and the
+#: Swiss and Liechtenstein apostrophe, typed as `'` or turned by smart
+#: punctuation into U+2019 RIGHT SINGLE QUOTATION MARK (w1/411). `bea import`
+#: reads all five. Twin of `cli.amounts.GROUP_SEPARATORS`; keep the two in step.
+GROUP_SEPARATORS = "\u00a0\u202f\u2009'\u2019"
 
 #: A number token that may hold one of them between its digits. It starts
-#: where a number can: not after a name character, `.`, `,`, or a sign that
-#: follows one, where the digits belong to an account, currency, tag or
-#: another number and the space sits between fields.
-_SPACED_NUMBER = re.compile(r"(?<![\w.:#^',+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009](?=[0-9]))*\.?")
-_GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
+#: where a number can: not after a name character, `.`, `,`, an apostrophe,
+#: or a sign that follows one, where the digits belong to an account,
+#: currency, tag or another number and the space sits between fields.
+_SPACED_NUMBER = re.compile(
+    r"(?<![\w.:#^'\u2019,+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
+)
+_GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
 
 _ZERO_DIVISOR = re.compile(r"/\s*[-+]?(?:0+(?:\.0*)?|\.0+)(?![\d.]|[A-Z0-9'._-]*[A-Z])")
 #: Ledger text no amount arithmetic is in: strings, `;` comments, `#tag`
@@ -295,7 +299,8 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
     if grouping and re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", text):
         return Decimal(text.replace(",", ""))
     if grouping:
-        # `1<U+202F>250.00`, grouped with a no-break or thin space, as `bea import` reads it (w1/399).
+        # `1<U+202F>250.00` or `1'250.00`, grouped with a no-break or thin
+        # space or an apostrophe, as `bea import` reads it (w1/399, w1/411).
         if _GROUPED_IN_THREES.fullmatch(text):
             return Decimal(_without_group_separators(text))
         misplaced = misgrouped(text)
@@ -421,9 +426,9 @@ def grammar_spelling(text: str) -> str:
     reaches the grammar unchanged. Quoted strings and `;` comments stay as
     typed.
 
-    A no-break or thin space that groups a number's digits in threes
-    (`1<U+202F>250.00`) is dropped, as `bea import` reads it (w1/399); see
-    `group_separator_indexes`.
+    A no-break or thin space or an apostrophe that groups a number's digits
+    in threes (`1<U+202F>250.00`, `1'250.00`) is dropped, as `bea import`
+    reads it (w1/399, w1/411); see `group_separator_indexes`.
     """
 
     def respell(found: re.Match[str]) -> str:
@@ -433,7 +438,7 @@ def grammar_spelling(text: str) -> str:
 
 
 def ungrouped(text: str) -> str:
-    """`text` without the no-break or thin spaces that group its numbers in threes (w1/399)."""
+    """`text` without the group separators that group its numbers in threes (w1/399, w1/411)."""
     grouping = group_separator_indexes(text)
     return "".join(character for index, character in enumerate(text) if index not in grouping)
 
@@ -454,13 +459,16 @@ def _without_group_separators(text: str) -> str:
 
 
 def group_separator_indexes(text: str) -> frozenset[int]:
-    """Where a no-break or thin space groups a number's digits in threes, as in `1<U+202F>250.00` (w1/399).
+    """Where a group separator groups a number's digits in threes, as in `1<U+202F>250.00` (w1/399).
 
     Statements, PDFs, spreadsheets in several European locales and chat
-    answers group thousands with U+00A0, U+202F or U+2009, and `bea import`
-    reads that grouping as comma grouping is read. Between digits the
-    character cannot be a field separator: `--posting` refused it, saying to
-    retype it as a space, which made two numbers of one.
+    answers group thousands with U+00A0, U+202F or U+2009, Swiss and
+    Liechtenstein banks with an apostrophe (`1'250.00`, or `1’250.00` after
+    smart punctuation, w1/411), and `bea import` reads that grouping as comma
+    grouping is read. Between digits the character cannot be a field
+    separator: `--posting` refused a space there, saying to retype it as a
+    space, which made two numbers of one, and split an apostrophe off as a raw
+    `Invalid token`.
     """
     return frozenset(
         found.start() + offset
@@ -472,10 +480,10 @@ def group_separator_indexes(text: str) -> frozenset[int]:
 
 
 def misgrouped(text: str) -> tuple[int, str] | None:
-    """The first no-break or thin space between digits that does not group them in threes (`12<U+202F>50`).
+    """The first group separator between digits that does not group them in threes (`12<U+202F>50`, `12'50`).
 
     Returns its index in `text` and the number it sits in, written without
-    the separators, for a refusal that names the character (w1/399).
+    the separators, for a refusal that names the character (w1/399, w1/411).
     """
     for found, grouped in _spaced_numbers(text):
         if not grouped:
@@ -485,7 +493,7 @@ def misgrouped(text: str) -> tuple[int, str] | None:
 
 
 def space_name(character: str) -> str:
-    """`U+202F (Narrow No-Break Space)`: a character no terminal shows apart from a plain space."""
+    """`U+202F (Narrow No-Break Space)`: a character many terminals show like a plain space or apostrophe."""
     return f"U+{ord(character):04X} ({unicodedata.name(character, 'a Unicode space').title()})"
 
 
@@ -612,8 +620,10 @@ def refuse_zero_divisor(text: str) -> None:
     Slash currencies such as /0-J need a letter in their token; /0-5
     instead divides by zero.
     """
-    # The grammar reads a U+2212 as `-`, so `/−0` and `/(2−2)` must be seen as it reads them.
-    if _divides_by_zero(_QUOTED_OR_COMMENT.sub(" ", text).replace(TYPOGRAPHIC_MINUS, "-")):
+    # The grammar reads a U+2212 as `-` and a number grouped in threes without
+    # its separators, so `/−0`, `/(2−2)` and `/(1'000 - 1'000)` must be seen as
+    # it reads them: the last crashed the parser past the check (w1/411).
+    if _divides_by_zero(ungrouped(_QUOTED_OR_COMMENT.sub(" ", text)).replace(TYPOGRAPHIC_MINUS, "-")):
         raise ValueError(
             f"Division by zero in {text.strip()!r}. Beancount evaluates amount arithmetic while parsing, "
             "and a zero divisor crashes it outright, so bea refuses the expression instead of sending it."
@@ -630,9 +640,11 @@ def refuse_scientific_notation(text: str) -> None:
     input; a bulk row's amount fragment reaches the engine without passing
     it, and the grammar only reports the token's tail (`Invalid token:
     'e2'`) (w5/722). Quoted labels and comments are text, and the token rule
-    leaves native arithmetic alone, exactly as the frontend's does.
+    leaves native arithmetic alone, exactly as the frontend's does. A number
+    grouped in threes is read as the grammar reads it, so `1'000e5` is one
+    token (w1/411).
     """
-    match = _EXPONENT_TOKEN.search(_QUOTED_OR_COMMENT.sub("", text))
+    match = _EXPONENT_TOKEN.search(ungrouped(_QUOTED_OR_COMMENT.sub("", text)))
     if match is not None:
         require_decimal_notation(match[0])
 

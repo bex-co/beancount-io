@@ -582,9 +582,10 @@ same as `-`, is read as `-`. Comma grouping in threes (`1,000.00`, `65,432.10`) 
 for these values, as it is for `add balance` and `--posting`; numbers are
 written without the commas. Other comma placements (`1,50`, `12,34,567`) are
 refused naming the thousands separators. Grouping in threes with a no-break
-space (U+00A0), narrow no-break space (U+202F, the French group separator) or
-thin space (U+2009) is read the same way, as `bea import` reads it; the rules
-are under amount notation below. A well-grouped number refused for
+space (U+00A0), narrow no-break space (U+202F, the French group separator),
+thin space (U+2009) or an apostrophe (`1'250.00`, the Swiss separator, also as
+U+2019 `’` after smart punctuation) is read the same way, as `bea import`
+reads it; the rules are under amount notation below. A well-grouped number refused for
 something else (`$1,500.00`, `1,500.5.5`) gets the general notation message,
 and a comma after a posting or balance amount (`1,000.00 USD,`) is named as
 text that is not part of it.
@@ -1440,8 +1441,15 @@ character and showing the number without it (`1250.00`). Between fields in
 `--posting` — after an account, or between a number and its currency — it is
 still refused, naming it, because Beancount separates fields only with an
 ordinary space or tab; an ordinary space inside a number (`1 250.00`) is
-still a syntax error. Structured
-`units.number` values, which refuse comma grouping, refuse it too. Bulk JSON amounts must be decimal strings or
+still a syntax error. An apostrophe between digits, as Swiss and Liechtenstein
+banks group thousands (`1'250.00`, `-12'345'678.90`), or the right single
+quotation mark (U+2019, `1’250.00`) smart punctuation turns it into, follows
+the same rule on the same paths: grouping in threes is written without it,
+and anywhere else (`12'50.00`) it is refused naming it and showing
+`1250.00`. Quoted text, comments, account names and currencies keep it as
+typed. A number grouped either way is read whole inside amount arithmetic,
+so `10/(1'000 - 1'000)` is refused as a division by zero. Structured
+`units.number` values, which refuse comma grouping, refuse these separators too. Bulk JSON amounts must be decimal strings or
 integers — a JSON float such as `0.3` is refused naming the field, the row,
 and the string form to send, because the double already carries binary
 error. Bulk notation errors follow the normal row-validation and
@@ -1690,8 +1698,8 @@ nonnegative tolerance. This also works with `--pad-from`.
 Balance amounts accept pasted Unicode space separators, such as U+00A0
 (no-break space), and write ordinary spaces between tokens. Between digits a
 no-break, narrow no-break or thin space groups thousands instead
-(`-1<U+202F>250.00 ~ 0.01 EUR` is -1250.00), and is refused when it does not
-group them in threes.
+(`-1<U+202F>250.00 ~ 0.01 EUR` is -1250.00), as an apostrophe does
+(`5'000.00 CHF`), and is refused when it does not group them in threes.
 Concurrent CLI writers use persistent locks under `$XDG_CACHE_HOME/bea/locks`
 (default `~/.cache/bea/locks`), keyed by the identity of each file's
 directory plus its case-folded name, so every spelling of one path — `Books`

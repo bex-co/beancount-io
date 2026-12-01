@@ -1551,8 +1551,8 @@ def _price(
 # --------------------------------------------------------------------------- #
 
 
-def _refuse_unicode_space(number: int, posting_text: str) -> None:
-    """Refuse a space Beancount does not read as one, outside a quoted label.
+def _refuse_misread_separator(number: int, posting_text: str) -> None:
+    """Refuse a space Beancount does not read as one, or a misplaced group separator, outside a quoted label.
 
     A no-break space pasted from a web page or a statement between account and
     amount was read as part of the account, `Expenses:Food\xa05`, and the
@@ -1563,22 +1563,22 @@ def _refuse_unicode_space(number: int, posting_text: str) -> None:
     separator, never a field separator: in threes (`1<U+202F>250.00`) it is
     read as grouping, as `bea import` reads it, and anywhere else the refusal
     shows the number without it. Retyping it as a space made two numbers of
-    one (w1/399).
+    one (w1/399). An apostrophe between digits (`1'250.00`, `1’250.00`) is
+    the Swiss thousands separator and follows the same rule: out of place, the
+    lexer split the number at it and answered a raw `Invalid token` (w1/411).
     """
     grouping = group_separator_indexes(posting_text)
     misplaced = misgrouped(posting_text)
     quoted = False
     for position, character in enumerate(posting_text, start=1):
+        if misplaced is not None and misplaced[0] == position - 1:
+            raise protocol.UsageError(
+                f"--posting {number} holds {space_name(character)} between digits at character {position}: "
+                f"{posting_text!r}. {grouping_rule(character, misplaced[1])} Nothing was written."
+            )
         if character == '"':
             quoted = not quoted
-        elif not quoted and character.isspace() and character not in " \t":
-            if position - 1 in grouping:
-                continue
-            if misplaced is not None and misplaced[0] == position - 1:
-                raise protocol.UsageError(
-                    f"--posting {number} holds {space_name(character)} between digits at character {position}: "
-                    f"{posting_text!r}. {grouping_rule(character, misplaced[1])} Nothing was written."
-                )
+        elif not quoted and character.isspace() and character not in " \t" and position - 1 not in grouping:
             raise protocol.UsageError(
                 f"--posting {number} holds {space_name(character)} at character {position}: "
                 f"{posting_text!r}. Beancount separates fields only with an ordinary space or tab, so it would "
@@ -1605,7 +1605,7 @@ def _transaction(
                 f"--posting {number} contains a ';': {posting_text!r}. {COMMENT_HELP} "
                 "Use --meta for a transaction note. Nothing was written."
             )
-        _refuse_unicode_space(number, posting_text)
+        _refuse_misread_separator(number, posting_text)
         parts = posting_text.split()
         # Native posting flags are single characters; accounts never are.
         if parts and len(parts[0]) == 1:
