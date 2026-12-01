@@ -38,39 +38,87 @@ export function stripFavaPlugins(
   files: FileMap,
   entryPoint: string,
 ): StripResult {
-  return stripPluginLines(files, entryPoint, (name) =>
-    name.startsWith(FAVA_PREFIX),
-  );
+  const stripped: StrippedPlugin[] = [];
+  const strippedFiles = rewritePluginLines(files, entryPoint, (name, line) => {
+    if (!name.startsWith(FAVA_PREFIX)) return null;
+    stripped.push({ name, line });
+    return "";
+  });
+  return { strippedFiles, stripped };
+}
+
+const CURRENCY_ACCOUNTS = "beancount.plugins.currency_accounts";
+
+/** Stock's `currency_accounts.DEFAULT_BASE_ACCOUNT`. */
+const DEFAULT_CURRENCY_ACCOUNTS_BASE = "Equity:CurrencyAccounts";
+
+/**
+ * Stock's `account.is_valid`: a root component, then one or more `:`-joined
+ * components (`ACCOUNT_RE`, full match). It does not check the root against
+ * the ledger's five root names.
+ */
+const VALID_ACCOUNT_RE =
+  /^[\p{Lu}][\p{L}\p{Nd}-]*(?::[\p{Lu}\p{Nd}][\p{L}\p{Nd}-]*)+$/u;
+
+/**
+ * The base account stock's `currency_accounts` books its legs under: the
+ * config without surrounding space when that is a valid account name, and
+ * `Equity:CurrencyAccounts` otherwise.
+ */
+function currencyAccountsBase(config: string): string {
+  const base = config.trim();
+  return VALID_ACCOUNT_RE.test(base) ? base : DEFAULT_CURRENCY_ACCOUNTS_BASE;
 }
 
 /**
- * Blank each `plugin` line stock Beancount cannot import (see
- * {@link refusedPlugin}) before the engine reads it, so the engine's native
- * plugin of that name never runs, and report it as an error on its line.
- * The check path and the query path both read the blanked source, so reports
- * match `bean-query` on the same file (w31/172).
+ * Settle each entry-point `plugin` line the engine must not read as written,
+ * before it reads it. The check path and the query path both read the
+ * result, so reports match `bean-check` and `bean-query` on the same file.
+ *
+ * - A name stock Beancount cannot import (see {@link refusedPlugin}) is
+ *   blanked, so the engine's native plugin of that name never runs, and
+ *   reported as an error on its line (w31/172).
+ * - `currency_accounts` with no config is blanked and reported: stock's
+ *   plugin requires its config and fails, where the engine ran it with the
+ *   default base. A config that is not a valid account name
+ *   (`"CurrencyAccounts"`, `"Equity:trading"`) is handed to the engine as
+ *   `Equity:CurrencyAccounts`, stock's fallback, where the engine opened
+ *   accounts under the text as written (w31/190).
+ *
+ * Every line keeps its number.
  */
 export function stripUnavailablePlugins(
   files: FileMap,
   entryPoint: string,
 ): { strippedFiles: FileMap; errors: BeancountError[] } {
-  const { strippedFiles, stripped } = stripPluginLines(
+  const errors: BeancountError[] = [];
+  const report = (message: string, hint: string | null, line: number) =>
+    errors.push(
+      pluginError(message, { code: "E8005", file: entryPoint, line, hint }),
+    );
+  const strippedFiles = rewritePluginLines(
     files,
     entryPoint,
-    (name) => refusedPlugin(name) !== null,
+    (name, line, rawConfig) => {
+      const refused = refusedPlugin(name);
+      if (refused !== null) {
+        report(refused.message, refused.hint, line);
+        return "";
+      }
+      if (name !== CURRENCY_ACCOUNTS) return null;
+      if (rawConfig === undefined) {
+        report(
+          `Plugin "${name}" needs a configuration string: the base account for its currency accounts`,
+          `Add the base account as its config: plugin "${name}" "${DEFAULT_CURRENCY_ACCOUNTS_BASE}"`,
+          line,
+        );
+        return "";
+      }
+      const base = currencyAccountsBase(decodeStringLiteral(rawConfig));
+      return rawConfig === base ? null : `plugin "${name}" "${base}"`;
+    },
   );
-  return {
-    strippedFiles,
-    errors: stripped.map(({ name, line }) => {
-      const { message, hint } = refusedPlugin(name)!;
-      return pluginError(message, {
-        code: "E8005",
-        file: entryPoint,
-        line,
-        hint,
-      });
-    }),
-  };
+  return { strippedFiles, errors };
 }
 
 /**
@@ -128,16 +176,28 @@ export function runPluginBundlesAsMembers(
   return { ...files, [entryPoint]: [...lines, ...moved].join("\n") };
 }
 
-function stripPluginLines(
+/**
+ * Hand each `plugin` line Beancount reads in the entry-point file to
+ * `rewrite`, with its decoded name, its 1-based line number and its config
+ * literal as written (`undefined` without one), and put the line it returns
+ * in that line's place; `null` keeps the line. Beancount only reads `plugin`
+ * directives from the entry point (`include`d files are ignored). The FileMap
+ * comes back by reference when no line changed.
+ */
+function rewritePluginLines(
   files: FileMap,
   entryPoint: string,
-  shouldStrip: (name: string) => boolean,
-): StripResult {
+  rewrite: (
+    name: string,
+    line: number,
+    rawConfig: string | undefined,
+  ) => string | null,
+): FileMap {
   const source = files[entryPoint];
-  if (source === undefined) return { strippedFiles: files, stripped: [] };
+  if (source === undefined) return files;
 
-  const stripped: StrippedPlugin[] = [];
   const lines = source.split(/\r\n|\r|\n/u);
+  let changed = false;
   let inString = false;
   lines.forEach((line, index) => {
     // A line Beancount skips whole opens no string (w31/099).
@@ -146,18 +206,17 @@ function stripPluginLines(
     inString = endsInsideString(line, inString);
     const match = startsInsideString ? null : PLUGIN_LINE_RE.exec(line);
     if (match === null) return;
-    const name = decodeStringLiteral(match[1]);
-    if (shouldStrip(name)) {
-      stripped.push({ name, line: index + 1 });
-      lines[index] = "";
-    }
+    const replacement = rewrite(
+      decodeStringLiteral(match[1]),
+      index + 1,
+      match[2],
+    );
+    if (replacement === null) return;
+    lines[index] = replacement;
+    changed = true;
   });
 
-  if (stripped.length === 0) return { strippedFiles: files, stripped: [] };
-  return {
-    strippedFiles: { ...files, [entryPoint]: lines.join("\n") },
-    stripped,
-  };
+  return changed ? { ...files, [entryPoint]: lines.join("\n") } : files;
 }
 
 /**

@@ -1702,7 +1702,8 @@ async function verifyEngineOnlyPluginsRefused(): Promise<void> {
   }
 
   // What stock imports still loads: its 18 modules, and the fava plugins the
-  // service runs itself.
+  // service runs itself. `currency_accounts` takes its base account as its
+  // config; without one stock's plugin fails (w31/190).
   for (const name of [
     ...[
       "auto",
@@ -1729,8 +1730,11 @@ async function verifyEngineOnlyPluginsRefused(): Promise<void> {
     "fava.plugins.link_documents",
     "fava.plugins.tag_discovered_documents",
   ]) {
+    const config = name.endsWith(".currency_accounts")
+      ? ' "Equity:CurrencyAccounts"'
+      : "";
     const result = await parseLedgerFiles(
-      { [main]: `plugin "${name}"\n${source}` },
+      { [main]: `plugin "${name}"${config}\n${source}` },
       main,
     );
     assert(
@@ -1828,6 +1832,168 @@ async function verifyDottedPluginPathsRefused(): Promise<void> {
       typo.errors[0]!.hint ===
         'Did you mean "beancount.plugins.noduplicates"?',
     `plugin "beancount.plugin.noduplicates" reads unknown with the shipped module as its hint (got ${JSON.stringify(typo.errors.map((e) => [e.line, e.message, e.hint]))})`,
+  );
+}
+
+/**
+ * w31/190, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
+ * same text. Stock's `currency_accounts` falls back to
+ * `Equity:CurrencyAccounts` when its config is not a valid account name, and
+ * fails when it has no config. The engine booked the legs under the text as
+ * written, outside every root, and ran a config-less line with its default.
+ */
+async function verifyCurrencyAccountsBase(): Promise<void> {
+  const main = "main.bean";
+  const plugin = (config?: string) =>
+    `plugin "beancount.plugins.currency_accounts"${config === undefined ? "" : ` "${config}"`}`;
+  const source = [
+    'option "operating_currency" "USD"',
+    "2026-01-01 open Assets:Cash",
+    "2026-08-30 open Assets:Qa20261201R8:EUR EUR",
+    "2026-08-30 open Assets:Qa20261201R8:USD USD",
+    '2026-08-30 * "qa-20261201-r8 currency exchange"',
+    "  Assets:Qa20261201R8:EUR   100.00 EUR @ 1.10 USD",
+    "  Assets:Qa20261201R8:USD  -110.00 USD",
+    "",
+  ].join("\n");
+  const opened = (directives: readonly DirectiveJson[]) =>
+    directives.flatMap((d) => (d.type === "open" ? [d.account] : []));
+  const legs = async (text: string) =>
+    (
+      await queryLedgerFilesResult(
+        { [main]: text },
+        main,
+        "SELECT account, sum(position) AS total WHERE account !~ 'Qa2026' GROUP BY account ORDER BY account",
+      )
+    ).rows.map((row) => row[0]);
+
+  // The cue to drop the base rewrite: the raw engine still opens accounts
+  // under an invalid base as written.
+  const raw = await withLedger(
+    { [main]: `${plugin("CurrencyAccounts")}\n${source}` },
+    main,
+    (l) => l.getDirectives(),
+  );
+  assert(
+    opened(raw).includes("CurrencyAccounts:EUR"),
+    "the raw engine still books currency_accounts legs under an invalid base as written",
+  );
+
+  for (const [config, base] of [
+    ["CurrencyAccounts", "Equity:CurrencyAccounts"],
+    ["Equity:trading", "Equity:CurrencyAccounts"],
+    ["Equity:CA:", "Equity:CurrencyAccounts"],
+    ["", "Equity:CurrencyAccounts"],
+    ["Equity:Trading", "Equity:Trading"],
+    ["  Equity:Trading  ", "Equity:Trading"],
+  ] as const) {
+    const text = `${plugin(config)}\n${source}`;
+    const checked = await parseLedgerFiles({ [main]: text }, main);
+    assert(
+      checked.valid && checked.errors.length === 0,
+      `currency_accounts "${config}" checks clean, as bean-check does (got ${JSON.stringify(checked.errors.map((e) => e.message))})`,
+    );
+    const expected = [`${base}:EUR`, `${base}:USD`];
+    deepStrictEqual(
+      opened(checked.directives).filter((a) => !a.includes("Qa2026")),
+      ["Assets:Cash", ...expected],
+      `currency_accounts "${config}" opens the accounts bean-check opens`,
+    );
+    deepStrictEqual(
+      await legs(text),
+      expected,
+      `BQL under currency_accounts "${config}" reads ${base}, as bean-query does`,
+    );
+
+    const sheet = await new LedgerFinanceService(
+      singleFileRepoFactory(text) as never,
+      {} as never,
+    ).getBalanceSheet({
+      ledgerId: "synthetic/currency-accounts",
+      userId: undefined,
+      conversion: "at_cost",
+    });
+    for (const currency of ["EUR", "USD"]) {
+      const total = [
+        sheet.assets_hierarchy_data,
+        sheet.liabilities_hierarchy_data,
+        sheet.equity_hierarchy_data,
+      ].reduce(
+        (sum, node) => sum + Number(node.balance_children[currency] ?? "0"),
+        0,
+      );
+      assert(
+        Math.abs(total) < 1e-9,
+        `the balance sheet under currency_accounts "${config}" balances in ${currency} (got ${total})`,
+      );
+    }
+  }
+
+  // A renamed equity root keeps a valid base under it.
+  const capital = `option "name_equity" "Capital"\n${plugin("Capital:CA")}\n${source}`;
+  deepStrictEqual(
+    await legs(capital),
+    ["Capital:CA:EUR", "Capital:CA:USD"],
+    "BQL under currency_accounts \"Capital:CA\" with name_equity Capital reads Capital:CA, as bean-query does",
+  );
+
+  // No config: stock's plugin fails, and the transaction keeps its price
+  // with no neutralizing postings.
+  const bare = `${plugin()}\n${source}`;
+  const checked = await parseLedgerFiles({ [main]: bare }, main);
+  assert(
+    !checked.valid &&
+      checked.errors.length === 1 &&
+      checked.errors[0]!.code === "E8005" &&
+      checked.errors[0]!.file === main &&
+      checked.errors[0]!.line === 1 &&
+      checked.errors[0]!.hint ===
+        'Add the base account as its config: plugin "beancount.plugins.currency_accounts" "Equity:CurrencyAccounts"',
+    `currency_accounts with no config reads invalid on its line, as bean-check's failed plugin does (got ${JSON.stringify(checked.errors.map((e) => [e.line, e.message, e.hint]))})`,
+  );
+  deepStrictEqual(
+    opened(checked.directives).filter((a) => !a.includes("Qa2026")),
+    ["Assets:Cash"],
+    "currency_accounts with no config opens no currency account",
+  );
+  deepStrictEqual(
+    await legs(bare),
+    [],
+    "BQL under currency_accounts with no config reads no currency account, as bean-query does",
+  );
+
+  // Every write preview and gate diffs this error list.
+  const { factory } = committingRepo({ [main]: source });
+  const service = new LedgerDataService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/currency-accounts", userId: undefined };
+  const projected = await projectNewLedgerErrors(
+    await service.checkProjectedErrors({
+      ...params,
+      overlays: [
+        { path: main, content: Buffer.from(bare).toString("base64") },
+      ],
+    }),
+    () => service.getErrors(params),
+  );
+  assert(
+    projected.errorsBefore === 0 &&
+      projected.newErrors.length === 1 &&
+      projected.newErrors[0]?.source?.lineno === 1,
+    `adding currency_accounts with no config previews one new error on its line (got ${JSON.stringify(projected)})`,
+  );
+  let refusal: unknown;
+  try {
+    refuseProjectedErrors(projected, "update");
+  } catch (error) {
+    refusal = error;
+  }
+  assert(
+    refusal instanceof Error &&
+      refusal.message.includes(
+        'Plugin "beancount.plugins.currency_accounts" needs a configuration string',
+      ) &&
+      refusal.message.includes("(main.bean:1)"),
+    `the write is refused without allowInvalid, naming the plugin's line (got ${String(refusal)})`,
   );
 }
 
@@ -3055,6 +3221,7 @@ async function main(): Promise<void> {
   await verifyUnavailableUnrealizedPlugin();
   await verifyEngineOnlyPluginsRefused();
   await verifyDottedPluginPathsRefused();
+  await verifyCurrencyAccountsBase();
   await verifyJournalRoundTrip();
 
   const paddedSnapshot = await parseLedgerFiles(

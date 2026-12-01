@@ -220,6 +220,109 @@ describe("stripUnavailablePlugins", () => {
     expect(result.strippedFiles).toBe(files);
     expect(result.errors).toEqual([]);
   });
+
+  // w31/190: stock's currency_accounts books its legs under
+  // `Equity:CurrencyAccounts` when its config is not a valid account name,
+  // where the engine used the text as written.
+  describe("currency_accounts", () => {
+    const CURRENCY_ACCOUNTS = "beancount.plugins.currency_accounts";
+    const ledger = (pluginLine: string) => ({
+      "main.bean": [
+        'option "operating_currency" "USD"',
+        pluginLine,
+        "2026-01-01 open Assets:Cash",
+      ].join("\n"),
+    });
+
+    it.each([
+      ["no root", "CurrencyAccounts"],
+      ["a lower-case component", "Equity:trading"],
+      ["a lower-case root", "equity:Trading"],
+      ["a trailing colon", "Equity:CA:"],
+      ["a space inside", "Equity:Currency Accounts"],
+      ["an underscore", "Equity:Currency_Accounts"],
+      ["an empty config", ""],
+      ["a blank config", "   "],
+    ])(
+      "hands the engine Equity:CurrencyAccounts for a base with %s",
+      (_case, config) => {
+        const result = stripUnavailablePlugins(
+          ledger(`plugin "${CURRENCY_ACCOUNTS}" "${config}" ; trading`),
+          "main.bean",
+        );
+        expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
+          'option "operating_currency" "USD"',
+          `plugin "${CURRENCY_ACCOUNTS}" "Equity:CurrencyAccounts"`,
+          "2026-01-01 open Assets:Cash",
+        ]);
+        expect(result.errors).toEqual([]);
+      },
+    );
+
+    it.each([
+      "Equity:Trading",
+      "Capital:CA",
+      "Equity:CurrencyAccounts:Spot",
+      "Equity:2026",
+      "Équité:Währung-FX",
+    ])("leaves the valid base %s as written", (config) => {
+      const files = ledger(`plugin "${CURRENCY_ACCOUNTS}" "${config}"`);
+      const result = stripUnavailablePlugins(files, "main.bean");
+      expect(result.strippedFiles).toBe(files);
+      expect(result.errors).toEqual([]);
+    });
+
+    it("hands the engine a valid base without its surrounding space, as stock strips it", () => {
+      const result = stripUnavailablePlugins(
+        ledger(`plugin "${CURRENCY_ACCOUNTS}" "  Equity:Trading\\t"`),
+        "main.bean",
+      );
+      expect(result.strippedFiles["main.bean"].split("\n")[1]).toBe(
+        `plugin "${CURRENCY_ACCOUNTS}" "Equity:Trading"`,
+      );
+      expect(result.errors).toEqual([]);
+    });
+
+    it("blanks the plugin with no config and reports it on its line, as stock's plugin fails", () => {
+      const result = stripUnavailablePlugins(
+        ledger(`  plugin "${CURRENCY_ACCOUNTS}" ; no base`),
+        "main.bean",
+      );
+      expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
+        'option "operating_currency" "USD"',
+        "",
+        "2026-01-01 open Assets:Cash",
+      ]);
+      expect(result.errors).toEqual([
+        expect.objectContaining({
+          code: "E8005",
+          severity: "error",
+          phase: "plugin",
+          file: "main.bean",
+          line: 2,
+          message: `Plugin "${CURRENCY_ACCOUNTS}" needs a configuration string: the base account for its currency accounts`,
+          hint: `Add the base account as its config: plugin "${CURRENCY_ACCOUNTS}" "Equity:CurrencyAccounts"`,
+        }),
+      ]);
+    });
+
+    it("leaves the plugin in a comment, a string or an included file alone", () => {
+      const plugin = `plugin "${CURRENCY_ACCOUNTS}"`;
+      const files = {
+        "main.bean": [
+          `; ${plugin} "CurrencyAccounts"`,
+          '2026-01-01 note Assets:Cash "continued',
+          plugin,
+          'text"',
+          'include "included.bean"',
+        ].join("\n"),
+        "included.bean": `${plugin} "CurrencyAccounts"`,
+      };
+      const result = stripUnavailablePlugins(files, "main.bean");
+      expect(result.strippedFiles).toBe(files);
+      expect(result.errors).toEqual([]);
+    });
+  });
 });
 
 // w31/155: the engine has no `auto`, and its `pedantic` runs no check_drained.
