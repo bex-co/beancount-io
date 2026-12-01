@@ -2820,6 +2820,19 @@ def validate_candidate(
     last_inactive_dates: dict[str, Any] | None = None
     pad_locations: set[tuple[Any, Any]] | None = None
     source_line_counts: dict[Path, int] = {}
+
+    def _held_at_cost(entry: Any) -> set[str]:
+        # Commodities an entry other than `entry` holds at cost, so "held
+        # elsewhere" is a lookup over an index built once per load.
+        nonlocal cost_holders
+        if cost_holders is None:
+            cost_holders = {}
+            for prior in entries:
+                for posting in getattr(prior, "postings", []) or []:
+                    if posting.cost is not None and posting.units is not None:
+                        cost_holders.setdefault(posting.units.currency, set()).add(id(prior))
+        return {currency for currency, holders in cost_holders.items() if holders != {id(entry)}}
+
     roots = ledger_roots(options)
     records: list[_ErrorRecord] = []
     # Each record's text as the loader worded it, before any hint joined it,
@@ -3127,12 +3140,15 @@ def validate_candidate(
                 if pad_leg is not None:
                     hints.append(pad_leg)
                 else:
+                    purchases = _purchase_legs(error.entry.postings, options)
                     interpolated = _interpolated_leg_hint(
                         error.entry,
                         invalid["account"],
                         invalid["currency"],
                         opened,
                         operating_defaults=operating_defaults if appended else None,
+                        purchases=purchases,
+                        held_at_cost=_held_at_cost(error.entry) if purchases else set(),
                     )
                     hints.append(
                         interpolated or _currency_widen_hint(invalid["currency"], opened, filenames, original_lines)
@@ -3247,23 +3263,23 @@ def validate_candidate(
                 if redirect is not None:
                     hints.append(redirect)
                 else:
-                    # Which entries hold each commodity at cost, so "held by an
-                    # entry other than this one" is a lookup.
-                    if cost_holders is None:
-                        cost_holders = {}
-                        for prior in entries:
-                            for posting in getattr(prior, "postings", []) or []:
-                                if posting.cost is not None and posting.units is not None:
-                                    cost_holders.setdefault(posting.units.currency, set()).add(id(prior))
-                    held_with_cost = {
-                        currency for currency, holders in cost_holders.items() if holders != {id(error.entry)}
-                    }
+                    held_with_cost = _held_at_cost(error.entry)
+                    # Only a leg taking units away reduces a lot: a bare leg
+                    # adding them is a purchase, whose cost the hint names
+                    # instead of a sale example (w1/396).
                     reducing_held_lot = any(
                         posting.units is not None
+                        and isinstance(posting.units.number, Decimal)
+                        and posting.units.number < 0
                         and posting.units.currency in held_with_cost
                         and posting.cost is None
                         and posting.price is None
                         for posting in error.entry.postings
+                    )
+                    purchases = _purchase_legs(error.entry.postings, options)
+                    exchange = (
+                        "For a currency exchange, use a price annotation with the actual exchange rate: "
+                        "for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
                     )
                     if reducing_held_lot:
                         hints.append(
@@ -3271,11 +3287,14 @@ def validate_candidate(
                             "for example, 'Assets:Broker -1 HOOL {100 USD}' or "
                             "'Assets:Broker -1 HOOL @ 100 USD' against cash."
                         )
+                    elif purchases:
+                        hints.append(_purchase_hint(purchases, residual))
+                        # A first purchase reads exactly like an exchange; more
+                        # of a commodity already held at cost does not.
+                        if not all(posting.units.currency in held_with_cost for posting in purchases):
+                            hints.append(exchange)
                     else:
-                        hints.append(
-                            "For a currency exchange, use a price annotation with the actual exchange rate: "
-                            "for example, '100 EUR @ 1.08 USD' balances against '-108 USD'."
-                        )
+                        hints.append(exchange)
         if isinstance(error.entry, Document) and "File does not exist" in error.message:
             hints.append(
                 f"Relative document paths resolve from {source.parent}, the directory containing {source.name}."
@@ -4204,6 +4223,55 @@ def _operating_default_balance_hint(
     )
 
 
+def _purchase_legs(postings: Iterable[Any], options: Mapping[str, Any]) -> list[Any]:
+    """Legs that read as a purchase written without its cost (w1/396).
+
+    A purchase adds units of a commodity to an asset account with neither a
+    cost nor a price. A foreign-currency expense is not one, and neither is a
+    leg in an operating currency, which is cash.
+    """
+    operating = set(options.get("operating_currency") or ())
+    assets = options.get("name_assets", "Assets")
+    return [
+        posting
+        for posting in postings
+        if posting.units is not None
+        and isinstance(posting.units.number, Decimal)
+        and posting.units.number > 0
+        and posting.cost is None
+        and posting.price is None
+        and not (posting.meta or {}).get("__automatic__")
+        and posting.units.currency not in operating
+        and posting.account.split(":", 1)[0] == assets
+    ]
+
+
+def _purchase_hint(purchases: Sequence[Any], residual: Any) -> str:
+    """Name the cost a purchase should carry, worked out from the cash when it can be.
+
+    A price alone leaves shares with no cost basis, so a later sale of them
+    cannot reduce a lot (w1/396). One purchase against one cash currency gets
+    the cash stated divided by its units, when that divides exactly. Anything
+    else gets a placeholder: a rounded cost would not balance either.
+    """
+    bought = {posting.units.currency for posting in purchases}
+    paid = {
+        currency: -number
+        for currency in residual.currencies()
+        if currency not in bought and (number := residual.get_currency_units(currency).number) < 0
+    }
+    cash = next(iter(paid)) if len(paid) == 1 else "CURRENCY"
+    legs = [f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency}" for posting in purchases]
+    costs = [f"COST {cash}"] * len(legs)
+    if len(purchases) == 1 and len(paid) == 1 and len(residual.currencies()) == 2:
+        units = purchases[0].units
+        per_unit = paid[cash] / units.number
+        if residual.get_currency_units(units.currency).number == units.number and per_unit * units.number == paid[cash]:
+            costs = [f"{format(per_unit, 'f')} {cash}"]
+    examples = " and ".join(shlex.quote(f"{leg} {{{cost}}}") for leg, cost in zip(legs, costs, strict=True))
+    return f"For a purchase, record the cost per unit: {examples}."
+
+
 def _interpolated_leg_hint(
     entry: Any,
     account: str,
@@ -4211,6 +4279,8 @@ def _interpolated_leg_hint(
     opened: Any,
     *,
     operating_defaults: dict[int, list[str] | None] | None = None,
+    purchases: Sequence[Any] = (),
+    held_at_cost: set[str] | frozenset[str] = frozenset(),
 ) -> str | None:
     """Advice for a leg Beancount filled in, in a currency its account does not take.
 
@@ -4218,7 +4288,10 @@ def _interpolated_leg_hint(
     no amount, so the EUR came from the other legs, and widening the card's
     open is the wrong fix. The right one is a price on the leg the user wrote
     (w5/488). When the fill came from a leg whose own currency is an operating
-    default, naming that guess beats pricing advice (w5/804).
+    default, naming that guess beats pricing advice (w5/804). A leg among
+    `purchases` is shares bought for cash and is told to record its cost; the
+    price stays as the alternative only while its commodity is not already in
+    `held_at_cost` (w1/396).
     """
     from beancount.core.convert import get_weight
     from beancount.utils.misc_utils import escape_string
@@ -4283,6 +4356,13 @@ def _interpolated_leg_hint(
             remedies.append(
                 f"for a new lot, record the cost in {target} at the actual per-unit cost: {example}; {keep_lot}"
             )
+        elif any(posting is bought for bought in purchases):
+            remedies.append(f"for a purchase, record the cost per unit: {shlex.quote(f'{leg} {{COST {target}}}')}")
+            if posting.units.currency not in held_at_cost:
+                example = shlex.quote(f"{leg} @ RATE {target}")
+                remedies.append(
+                    f"for a currency exchange, price the {posting.units.currency} leg at the rate paid: {example}"
+                )
         elif posting.price is not None and posting.units.currency == target:
             # Re-pricing a leg already in the target cannot help: its price is
             # what moved the weight out of the target (w1/276).
