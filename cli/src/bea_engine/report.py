@@ -21,7 +21,7 @@ from typing import Any
 
 from bea_engine import protocol
 from bea_engine.ledger.text import checked_operating_currencies, fold_account, regex_reads_otherwise
-from bea_engine.query import _UNWRITTEN_DIGITS, _significant_places, format_error
+from bea_engine.query import _UNWRITTEN_DIGITS, _significant_places, format_error, format_errors
 
 KINDS = (
     "overview",
@@ -2049,7 +2049,7 @@ def _load(
     if conversion is not None:
         conversion = unicodedata.normalize("NFC", conversion)
     entries, errors, options = load_file(str(file))
-    ledger_errors = [format_error(error, ledger_file=file) for error in errors]
+    ledger_errors = format_errors(errors, file)
     if ledger_errors and not allow_errors:
         from bea_engine.ledger.write import root_read_hint
 

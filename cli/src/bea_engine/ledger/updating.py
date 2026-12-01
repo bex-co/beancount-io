@@ -50,7 +50,7 @@ from bea_engine.ledger.text import (
     single_line,
     unified_file_diff,
 )
-from bea_engine.query import format_error, same_file
+from bea_engine.query import format_errors, same_file
 
 TYPES = ("transaction", "transactions")
 
@@ -504,7 +504,7 @@ def _gate_load_errors(errors: list[Any], file: Path, *, allow_errors: bool) -> N
     neither that nothing was written nor the remedy (w1/378).
     """
     if errors and not allow_errors:
-        raise ledger_write.preexisting_refusal(errors, [format_error(error, ledger_file=file) for error in errors])
+        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file))
 
 
 def _generated(entry: Any, shared: frozenset[tuple[str, int]]) -> bool:

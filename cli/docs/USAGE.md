@@ -767,6 +767,9 @@ included it) is an include cycle: `FILE:LINE: include "PATTERN" leads back to
 PATH, which includes this file (an include cycle)`. Remove that include line.
 With bean-check's own options, the output stays `<load>:0: Duplicate filename
 parsed: "PATH"`.
+Beancount counts one error for each include behind such a message, so year
+files that each include a shared `accounts.bean` are one error apiece, each
+reported once at that file's own include line.
 A `pushtag` or `pushmeta` its file never closes is reported at that push, with
 the directive that closes it: `FILE:LINE: Unbalanced metadata key 'trip';
 leftover metadata 'Berlin'. Close it with `popmeta trip:` after the last entry

@@ -675,7 +675,7 @@ def _balance(
     from bea_engine import managed_load
     from bea_engine.ledger.models import Amount, BalanceDirective, PadDirective
     from bea_engine.ledger.reader import authored_entries
-    from bea_engine.query import format_error
+    from bea_engine.query import format_error, format_errors
 
     date = _date(request)
     number, currency, tolerance = _parse_balance_amount(_text(request, "amount"))
@@ -690,7 +690,7 @@ def _balance(
     target = write.destination(file, into)
     snapshot.require_target(target, into=into)
     before, errors, before_options = managed_load.load_file(file, snapshot=snapshot, check_types=True)
-    ledger_errors = [format_error(error, ledger_file=file) for error in errors]
+    ledger_errors = format_errors(errors, file)
 
     def _duplicate_answer(
         warnings: list[str], source: dict[str, Any], target_now: Path | None = None
@@ -1283,7 +1283,7 @@ def _price(
     from bea_engine.ledger.prices import quote_refusal
     from bea_engine.ledger.reader import authored_entries
     from bea_engine.managed_price_cache import managed_source_for_path
-    from bea_engine.query import format_error
+    from bea_engine.query import format_errors
 
     currency = _text(request, "currency")
     number = _decimal(request, "number")
@@ -1299,7 +1299,7 @@ def _price(
     target = write.destination(file, into)
     snapshot.require_target(target, into=into)
     entries, errors, options = managed_load.load_file(file, snapshot=snapshot, check_types=True)
-    ledger_errors = [format_error(error, ledger_file=file) for error in errors]
+    ledger_errors = format_errors(errors, file)
     if ledger_errors and strict_read:
         raise write.preexisting_refusal(errors, ledger_errors)
     local_prices: list[Price] = []

@@ -40,7 +40,7 @@ from bea_engine.ledger.text import (
 )
 from bea_engine.paths import expand_path
 from bea_engine.protocol import AuthError, ConflictError, LedgerError, StagingFailed, UsageError, notice
-from bea_engine.query import format_error, is_unlocated_include, same_file
+from bea_engine.query import format_error, include_occurrences, is_unlocated_include, same_file
 
 if TYPE_CHECKING:
     from beancount.parser.lexer import LexBuilder
@@ -2851,16 +2851,23 @@ def validate_candidate(
         if isinstance(error.entry, Balance)
         and str(getattr(error, "message", "")).startswith("Duplicate balance assertion")
     }
-    for index, error in enumerate(errors):
+
+    def _unstaged(error: Any) -> Any:
+        # The include walk reads the real files: a file loaded twice is
+        # quoted at its staged path, which the walk never reaches (w1/273).
+        if not is_unlocated_include(error):
+            return error
+        unstaged = error.message
+        for staged, original in filenames.items():
+            unstaged = unstaged.replace(str(staged), str(original))
+        return error._replace(message=unstaged)
+
+    shown = [_unstaged(error) for error in errors]
+    # Identical include errors are told apart once their paths are the real ones (w1/395).
+    occurrences = include_occurrences(shown)
+    for index, error in enumerate(shown):
         hints = []
-        if is_unlocated_include(error):
-            # The include walk reads the real files: a file loaded twice is
-            # quoted at its staged path, which the walk never reaches (w1/273).
-            unstaged = error.message
-            for staged, original in filenames.items():
-                unstaged = unstaged.replace(str(staged), str(original))
-            error = error._replace(message=unstaged)
-        message = format_error(error, ledger_file=ledger)
+        message = format_error(error, ledger_file=ledger, occurrence=occurrences[index])
         for staged, original in filenames.items():
             message = message.replace(str(staged), str(original))
         worded.append(message)
@@ -3369,6 +3376,10 @@ def validate_candidate(
         described = list(records)
         for index, position in pairs.items():
             current, record = before[position], records[index]
+            # An include error is already worded from the files on disk, and
+            # identical ones pair last to first, so its own wording stands (w1/395).
+            if is_unlocated_include(current):
+                continue
             text = format_error(current, ledger_file=ledger)
             if text == worded[index] or worded[index] not in record.message:
                 continue
@@ -3466,15 +3477,16 @@ def validate_candidate(
         # was written, so they are the ledger's as it stands: read from the
         # proposal, an assertion the rejected row would have moved said 92
         # where the books hold 100, or vanished (w5/1058).
+        standing = _in_line_order(before_errors or [])
         current = [
             _ErrorRecord(
                 getattr(error, "message", str(error)),
-                format_error(error, ledger_file=ledger),
+                format_error(error, ledger_file=ledger, occurrence=occurrence),
                 (error.source or {}).get("lineno"),
                 [],
                 Path((error.source or {}).get("filename", str(file))),
             )
-            for error in _in_line_order(before_errors or [])
+            for error, occurrence in zip(standing, include_occurrences(standing), strict=True)
         ]
         raise CandidateRejected(
             message,

@@ -52,7 +52,7 @@ from bea_engine.ledger.writer import (
 )
 from bea_engine.paths import expand_path
 from bea_engine.protocol import ConflictError, EngineError, LedgerError, UsageError, capturing
-from bea_engine.query import format_error
+from bea_engine.query import format_errors
 
 _IDENTITY_KINDS = {
     "bank_id": "bank",
@@ -260,7 +260,7 @@ def answer(
     if any(ledger_write.is_syntax_error(error) for error in errors) or (
         not allow_errors and not all(ledger_write.is_unused_open(error) for error in errors)
     ):
-        raise ledger_write.preexisting_refusal(errors, [format_error(error, ledger_file=file) for error in errors])
+        raise ledger_write.preexisting_refusal(errors, format_errors(errors, file))
 
     logs = io.StringIO()
     notes: list[str] = []

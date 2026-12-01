@@ -886,7 +886,7 @@ def price_status(
     with protocol.answering("price-status") as answer:
         from bea_engine import managed_load
         from bea_engine.ledger.write import LedgerSnapshot
-        from bea_engine.query import format_error
+        from bea_engine.query import format_errors
 
         ledger = _ledger(file)
         loaded = managed_load.load_with_sources(ledger)
@@ -894,7 +894,7 @@ def price_status(
         answer.data = {
             "sources": [managed_load.source_json(source) for source in loaded.sources],
             "refused": [{"url": url, "reason": reason} for url, reason in refused.items()],
-            "errors": [format_error(error, ledger_file=ledger) for error in loaded.errors],
+            "errors": format_errors(loaded.errors, ledger),
         }
 
 
@@ -912,7 +912,7 @@ def price_refresh(
     with protocol.answering("price-refresh") as answer:
         from bea_engine import managed_load
         from bea_engine.managed_price_cache import cache_write_problem, feed_dir, zero_next_refresh
-        from bea_engine.query import format_error
+        from bea_engine.query import format_errors
 
         root = _ledger(file)
         # The before-read never fails: it only records previous revisions, and
@@ -944,7 +944,7 @@ def price_refresh(
                 for url, source in sorted(after.items())
                 if source.revision != before.get(url)
             ],
-            "errors": [format_error(error, ledger_file=root) for error in loaded.errors],
+            "errors": format_errors(loaded.errors, root),
         }
 
 
@@ -972,7 +972,7 @@ def price_export(
     """
     with protocol.answering("price-export") as answer:
         from bea_engine import managed_load
-        from bea_engine.query import format_error
+        from bea_engine.query import format_errors
 
         ledger = _ledger(file)
         exported = managed_load.export_portable(ledger, output, allow_errors=allow_errors, force=force)
@@ -981,7 +981,7 @@ def price_export(
             "files": list(exported.files),
             "overwritten": list(exported.overwritten),
             "sources": [managed_load.source_json(source) for source in exported.sources],
-            "errors": [format_error(error, ledger_file=ledger) for error in exported.errors],
+            "errors": format_errors(exported.errors, ledger),
         }
 
 
@@ -1076,7 +1076,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
 
     from bea_engine.compat import is_reserved_location
     from bea_engine.managed_load import data_type_errors, is_booking_failure, is_valueless_custom
-    from bea_engine.query import format_error, is_plugin_failure, is_unlocated_include, unclosed_push
+    from bea_engine.query import format_error, format_errors, is_plugin_failure, is_unlocated_include, unclosed_push
     from fava.core.loader import load_file
 
     entries, errors, options = load_file(str(file))
@@ -1097,14 +1097,14 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         found = [*errors, *validation_errors]
         raise protocol.LedgerError(
             f"{file}: {len(found)} error(s).",
-            details=[*(format_error(error, ledger_file=file) for error in found), *([hint] if hint else [])],
+            details=[*format_errors(found, file), *([hint] if hint else [])],
         )
     failed = [format_error(error, ledger_file=file) for error in errors if is_plugin_failure(error)]
     unbookable = [format_error(error, ledger_file=file) for error in errors if is_booking_failure(error)]
     reserved = [format_error(error, ledger_file=file) for error in errors if is_reserved_location(error)]
     # bean-check reports an include that matches nothing (w1/269), or that
     # loads a file a second time (w1/273), at `<load>:0`: no file or line.
-    includes = [format_error(error, ledger_file=file) for error in errors if is_unlocated_include(error)]
+    includes = format_errors([error for error in errors if is_unlocated_include(error)], file)
     # A `custom` with no values fails bean-check's pad plugin at `<load>:0`,
     # and every balance a pad covers with it (w1/299).
     customs = [format_error(error, ledger_file=file) for error in errors if is_valueless_custom(error)]
@@ -1118,7 +1118,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         # which knows the options bean-check was given, picks the lines to show (w5/256).
         return {
             "valid": False,
-            "errors": [format_error(error, ledger_file=file) for error in errors],
+            "errors": format_errors(errors, file),
             "plugin_failures": failed,
             "booking_failures": unbookable,
             "valueless_customs": customs,

@@ -36,7 +36,7 @@ def describe(file: Path) -> dict[str, Any]:
     from beancount.core.data import Close, Open
 
     from bea_engine.managed_load import data_type_errors
-    from bea_engine.query import format_error, plugin_directive, plugin_failure
+    from bea_engine.query import format_error, include_occurrences, plugin_directive, plugin_failure
     from fava.core.loader import load_file
 
     loaded = load_file(str(file))
@@ -69,30 +69,36 @@ def describe(file: Path) -> dict[str, Any]:
         "operating_currencies": [str(value) for value in options.get("operating_currency") or ()],
         "open_accounts": sorted(opened - closed),
         "plugins": plugins,
-        "errors": [_error(error, file) for error in others],
+        "errors": [
+            _error(error, file, occurrence)
+            for error, occurrence in zip(others, include_occurrences(others), strict=True)
+        ],
         "beancount_version": beancount_version,
     }
 
 
-def _error(error: Any, root: Path) -> dict[str, Any]:
+def _error(error: Any, root: Path, occurrence: tuple[int, int] | None) -> dict[str, Any]:
     """One loader error as `{file, line, message, option}`, read from the error, not its rendering.
 
     `option` names an option this Beancount does not know, which is how a
     Beancount 2 option removed in Beancount 3 reads. An include the loader
     reports at `<load>:0` is located at the include that wrote it, and the
-    paths its message names read as "Needs attention" names locations (w1/284).
+    paths its message names read as "Needs attention" names locations (w1/284),
+    each of several identical ones at its own include (`occurrence`, w1/395).
     A `pushtag` or `pushmeta` never closed is located at the push (w1/345).
     """
     from bea_engine.query import format_error, include_error, unclosed_push
 
-    located = include_error(error, root, show=lambda path: _shown(path, root.parent)) or unclosed_push(error)
+    located = include_error(
+        error, root, show=lambda path: _shown(path, root.parent), occurrence=occurrence
+    ) or unclosed_push(error)
     if located is not None:
         filename, line, message = located
     else:
         source = getattr(error, "source", None) or {}
         filename, line = str(source.get("filename") or root), int(source.get("lineno") or 0)
         prefix = f"{source.get('filename', '<ledger>')}:{source.get('lineno', 0)}: "
-        message = format_error(error, ledger_file=root).removeprefix(prefix)
+        message = format_error(error, root, occurrence).removeprefix(prefix)
     raw = getattr(error, "message", None)
     match = _UNKNOWN_OPTION.match(raw) if isinstance(raw, str) else None
     return {"file": filename, "line": line, "message": message, "option": match[1] if match else None}

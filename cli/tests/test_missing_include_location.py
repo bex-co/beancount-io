@@ -96,20 +96,42 @@ def test_reads_and_the_write_refusal_carry_the_location(tmp_path: Path) -> None:
     assert (books / "main.bean").read_bytes() == before
 
 
-def test_a_root_include_and_every_includer_of_one_pattern_are_named(tmp_path: Path) -> None:
+def test_each_include_of_one_pattern_is_named_at_its_own_line(tmp_path: Path) -> None:
+    """Beancount reports one miss per include, all with one text: each is named once, at its own (w1/395)."""
     books = _books(tmp_path)
     (books / "main.bean").write_text('include "sub/a.bean"\ninclude "accounts.bean"\n')
+    expected = [
+        f'{books / "main.bean"}:2: include "accounts.bean" matches no file (looked for {books / "accounts.bean"})',
+        _located(books),
+    ]
+
+    as_json = _bea(tmp_path, "--json", "check")
+    plain = _bea(tmp_path, "check")
+
+    assert as_json.returncode == 1, as_json.stderr
+    assert json.loads(as_json.stderr)["error"]["details"] == expected
+    assert plain.returncode == 1
+    assert plain.stderr.splitlines() == [
+        f"Error: {books / 'main.bean'}: 2 error(s).",
+        *(f"  {line}" for line in expected),
+    ]
+
+
+def test_two_year_files_missing_one_include_are_two_lines(tmp_path: Path) -> None:
+    books = tmp_path / "books"
+    books.mkdir()
+    (books / "main.bean").write_text('include "2025.bean"\ninclude "2026.bean"\n')
+    for year in (2025, 2026):
+        (books / f"{year}.bean").write_text('include "prices.bean"\n')
+    books = books.resolve()
 
     result = _bea(tmp_path, "--json", "check")
 
     assert result.returncode == 1, result.stderr
-    details = json.loads(result.stderr)["error"]["details"]
-    assert len(details) == 2
-    expected = (
-        f'{books / "main.bean"}:2: include "accounts.bean" matches no file (looked for {books / "accounts.bean"})'
-        f"; also {books / 'sub' / 'a.bean'}:1 (looked for {books / 'sub' / 'accounts.bean'})"
-    )
-    assert details == [expected, expected]
+    assert json.loads(result.stderr)["error"]["details"] == [
+        f'{books / f"{year}.bean"}:1: include "prices.bean" matches no file (looked for {books / "prices.bean"})'
+        for year in (2025, 2026)
+    ]
 
 
 def test_native_options_keep_bean_check_output(tmp_path: Path) -> None:

@@ -58,7 +58,7 @@ import stat
 import sys
 import unicodedata
 import warnings
-from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import ConversionSyntax, Decimal, DecimalException, InvalidOperation, localcontext
@@ -436,7 +436,7 @@ def rows_answer(
     # Built only when a hint is printed: a query that succeeds asks nothing of the cwd.
     _REMEDY.set(lambda: _remedy_for(file, json_mode=True))
     conn = connect(file)
-    errors = _gate([format_error(error, ledger_file=file) for error in conn.errors], allow_errors, file)
+    errors = _gate(format_errors(conn.errors, file), allow_errors, file)
     cursor = _executed(conn, query_string, conn.execute, errors, file=file)
     rows = cursor.fetchall() if cursor.description is not None else []
     description = cursor.description
@@ -491,7 +491,7 @@ def text_answer(
         # upstream printing them to stderr too would report each one twice.
         shell = build_shell(file, buffer, format=format, numberify=numberify, show_errors=False)
         shell.spreadsheet_safe = spreadsheet_safe
-        errors = _gate([format_error(error, ledger_file=file) for error in shell.context.errors], allow_errors, file)
+        errors = _gate(format_errors(shell.context.errors, file), allow_errors, file)
         if output is not None:
             # Still before the query: refusing to write over the ledger being read
             # is a refusal, and a refusal has to happen before any work is done.
@@ -1534,7 +1534,7 @@ def _interactive_session(
     shell.spreadsheet_safe = spreadsheet_safe
     shell.debug = debug
     # After build_shell, which is what loads the ledger, and before cmdloop.
-    _gate([format_error(error, ledger_file=file) for error in shell.context.errors], allow_errors, file)
+    _gate(format_errors(shell.context.errors, file), allow_errors, file)
     # The policy outlives startup: `.reload` swaps in whatever the file holds
     # now, and every later query re-checks it (see PreciseShell.execute).
     shell.allow_errors = allow_errors
@@ -1704,7 +1704,7 @@ def build_shell(
                 # the failed one, not a partial answer to opt into.
                 raise protocol.LedgerError(self.reload_failure)
             if not self.allow_errors:
-                _gate([format_error(error, ledger_file=file) for error in self.context.errors], False, file)
+                _gate(format_errors(self.context.errors, file), False, file)
             statement = ""
             if isinstance(query, str):
                 _refuse_statement_tail(query)
@@ -1718,7 +1718,7 @@ def build_shell(
             return _compiled(
                 partial(super().execute, query, **kwargs),
                 statement,
-                lambda: [format_error(error, ledger_file=file) for error in self.context.errors],
+                lambda: format_errors(self.context.errors, file),
                 None if self.interactive else self.context,
             )
 
@@ -3521,7 +3521,41 @@ def is_plugin_failure(error: Any) -> bool:
     return plugin_failure(error) is not None
 
 
-def format_error(error: Any, ledger_file: Path | str | None = None) -> str:
+def format_errors(errors: Iterable[Any], ledger_file: Path | str | None = None) -> list[str]:
+    """Each of a load's errors as `format_error` words it, every include error at its own include.
+
+    Beancount reports one `<load>:0` error per include that loads a file
+    again or matches nothing, every one with the same text, so worded one at
+    a time they all named the first such include (w1/395).
+    """
+    listed = list(errors)
+    return [
+        format_error(error, ledger_file, occurrence)
+        for error, occurrence in zip(listed, include_occurrences(listed), strict=True)
+    ]
+
+
+def include_occurrences(errors: Sequence[Any]) -> list[tuple[int, int] | None]:
+    """For each error, `(k, n)` when it is the k-th of `n` `<load>:0` include errors with its text, else None.
+
+    That is what tells `include_error` which include an error stands for.
+    """
+    from collections import Counter
+
+    keys = [str(error.message) if is_unlocated_include(error) else None for error in errors]
+    totals = Counter(key for key in keys if key is not None)
+    seen: Counter[str] = Counter()
+    occurrences: list[tuple[int, int] | None] = []
+    for key in keys:
+        if key is None:
+            occurrences.append(None)
+            continue
+        occurrences.append((seen[key], totals[key]))
+        seen[key] += 1
+    return occurrences
+
+
+def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: tuple[int, int] | None = None) -> str:
     """One loader error as `file:line: message` — the frontend's detail line.
 
     Four loader messages arrive as internal Python artifacts and are rewritten
@@ -3531,7 +3565,9 @@ def format_error(error: Any, ledger_file: Path | str | None = None) -> str:
     at `<load>:0` too, a `pushtag` or `pushmeta` never closed at line 0 of
     its file (w1/345), and duplicate
     reports embed two whole `Transaction(...)` reprs. Anything unrecognized
-    keeps its legacy rendering rather than losing information.
+    keeps its legacy rendering rather than losing information. `occurrence`
+    places one of several identical include errors (see `include_error`);
+    `format_errors` supplies it for a whole load.
     """
     source = getattr(error, "source", None) or {}
     message = getattr(error, "message", error)
@@ -3542,7 +3578,7 @@ def format_error(error: Any, ledger_file: Path | str | None = None) -> str:
         duplicate = _duplicate_message(error, message)
         if duplicate is not None:
             return duplicate
-        located = include_error(error, ledger_file) or unclosed_push(error)
+        located = include_error(error, ledger_file, occurrence=occurrence) or unclosed_push(error)
         if located is not None:
             return f"{located[0]}:{located[1]}: {located[2]}"
         message = _booking_message(error, message)
@@ -3818,7 +3854,10 @@ def is_unlocated_include(error: Any) -> bool:
 
 
 def include_error(
-    error: Any, ledger_file: Path | str | None, show: Callable[[str], str] = str
+    error: Any,
+    ledger_file: Path | str | None,
+    show: Callable[[str], str] = str,
+    occurrence: tuple[int, int] | None = None,
 ) -> tuple[str, int, str] | None:
     """An include the loader reports at `<load>:0`, as `(file, line, message)` at the line that wrote it.
 
@@ -3826,11 +3865,17 @@ def include_error(
     matches nothing quotes its pattern relative to a directory it does not
     name (w1/269); a file loaded a second time, or an include leading back to
     a file already being loaded, names only that file (w1/273). The include
-    closure is walked again from the root as the loader walks it, and every
-    include behind this error is named. `file` is the including file's
-    absolute path; `show` renders every path the message names, so a caller
-    that locates errors itself, such as `describe` (w1/284), can name them
-    the way it names `file`.
+    closure is walked again from the root as the loader walks it. `file` is
+    the including file's absolute path; `show` renders every path the message
+    names, so a caller that locates errors itself, such as `describe`
+    (w1/284), can name them the way it names `file`.
+
+    The loader reports each such include once, in the order the walk meets
+    them, with one text for all of them. `occurrence` is `(k, n)` for the
+    k-th of the `n` errors with this text, and names the k-th include alone
+    (w1/395); the last error also names any the walk finds beyond the `n`,
+    and an error the walk has no include for keeps the loader's wording.
+    Without it, every include behind the text is named, the first one first.
     """
     message = getattr(error, "message", error)
     source = getattr(error, "source", None)
@@ -3858,6 +3903,9 @@ def include_error(
         ]
     else:
         return None
+    if occurrence is not None:
+        index, count = occurrence
+        lines = lines[index:] if index == count - 1 else lines[index : index + 1]
     if not lines:
         return None
     (path, line, what, why), *others = lines

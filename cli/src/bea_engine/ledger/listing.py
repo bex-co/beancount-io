@@ -15,7 +15,7 @@ from typing import Any
 
 from bea_engine import protocol
 from bea_engine.ledger import reader
-from bea_engine.query import format_error
+from bea_engine.query import format_errors
 
 # type name -> (reader, the one optional filter it accepts besides dates)
 _LISTERS: dict[str, tuple[str, str | None]] = {
@@ -126,7 +126,7 @@ def answer(
     data: dict[str, Any] = {
         "items": [_row(item) for item in items],
         "truncated": truncated,
-        "errors": [format_error(error, ledger_file=file) for error in errors],
+        "errors": format_errors(errors, file),
         "root_hint": _root_hint(file) if errors else None,
     }
     if details:
