@@ -109,7 +109,12 @@ import {
   locateIncludeAndPluginErrors,
   reportUrlIncludes,
 } from "./url-include-errors";
-import { parseableFiles, withTotalCostsRead } from "./parseable-files";
+import {
+  parseableFiles,
+  percentFlagStandIn,
+  readAsWritten,
+  withPercentFlagCells,
+} from "./parseable-files";
 import { reportUndecodableSources } from "./undecodable-sources";
 import { collapsedCostOfSumError } from "./cost-of-sum-guard";
 import { unresolvedNameError } from "./unresolved-name-guard";
@@ -234,7 +239,8 @@ export interface ParseLedgerOptions {
 /**
  * Parse `files` (a `path -> contents` map, with `include` resolved from
  * `entryPoint`) into a stateful WASM {@link Ledger}, run `fn` against it, and
- * ALWAYS release the ledger's native memory afterward.
+ * ALWAYS release the ledger's native memory afterward. `read` gives the
+ * engine's directives as Beancount reads `files` ({@link readAsWritten}).
  *
  * `fn` must fully materialize whatever it needs (the WASM accessors return
  * plain JSON) — do not return the live `Ledger` or lazy references to it, since
@@ -243,7 +249,7 @@ export interface ParseLedgerOptions {
 export async function withLedger<T>(
   files: FileMap,
   entryPoint: string,
-  fn: (ledger: Ledger) => T,
+  fn: (ledger: Ledger, read: DirectiveReader) => T,
 ): Promise<T> {
   const mod = await loadRustledger();
   const ledger = mod.Ledger.fromFiles(
@@ -251,20 +257,25 @@ export async function withLedger<T>(
     entryPoint,
   );
   try {
-    return fn(ledger);
+    return fn(ledger, (directives) => readAsWritten(directives, files));
   } finally {
     ledger.free();
   }
 }
 
+type DirectiveReader = (directives: DirectiveJson[]) => DirectiveJson[];
+
 /** Materialize the plain snapshot out of a live WASM ledger. */
-function snapshotOf(ledger: Ledger): ParsedLedgerSnapshot {
+function snapshotOf(
+  ledger: Ledger,
+  read: DirectiveReader,
+): ParsedLedgerSnapshot {
   const expandedPads = ledger.expandPads();
   return {
     valid: ledger.isValid(),
     errors: ledger.getErrors(),
     options: ledger.getOptions(),
-    directives: withTotalCostsRead(expandedPads.directives),
+    directives: read(expandedPads.directives),
     directiveCount: ledger.directiveCount(),
     paddingTransactions: expandedPads.padding_transactions,
   };
@@ -303,8 +314,8 @@ async function bookedDirectives(
 ): Promise<DirectiveJson[]> {
   return (
     (await snapshotBookedInStockOrder(files, entryPoint))?.directives ??
-    withLedger(files, entryPoint, (ledger) =>
-      withTotalCostsRead(ledger.getDirectives()),
+    withLedger(files, entryPoint, (ledger, read) =>
+      read(ledger.getDirectives()),
     )
   );
 }
@@ -1252,9 +1263,11 @@ export async function queryLedgerFilesResultInProcess(
     applyTsPlugins: undefined,
     includeSourceDetails: undefined,
   });
+  // A `%` flag is read as its stand-in in the engine's flag columns (w31/192).
+  const percentFlag = percentFlagStandIn(queryFiles);
   // QueryResult is plain JSON copied out of the WASM, so it stays valid after
   // the ledger is released/evicted.
-  return queryLedgerCache.withLedger(
+  const answer = await queryLedgerCache.withLedger(
     key,
     async () => {
       const mod = await loadRustledger();
@@ -1322,6 +1335,7 @@ export async function queryLedgerFilesResultInProcess(
       }
     },
   );
+  return withPercentFlagCells(answer, percentFlag);
 }
 
 /**

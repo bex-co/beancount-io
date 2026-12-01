@@ -107,6 +107,7 @@ import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
 import { verifyCompoundCostInterpolation } from "./compound-cost-interpolation";
+import { verifyPercentFlags } from "./percent-flags";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -8708,7 +8709,8 @@ async function main(): Promise<void> {
     );
   }
   // Every flag the validator takes reads back on a transaction and a posting
-  // (w21/650: a `%` posting was read as a comment and silently dropped).
+  // (w21/650: a `%` posting was read as a comment and silently dropped; the
+  // parse now hands the engine a stand-in for it, w31/192).
   const unreadFlags: string[] = [];
   for (let code = 0x21; code <= 0x7e; code += 1) {
     const flag = String.fromCharCode(code);
@@ -9004,6 +9006,7 @@ poptag #qa-pushed
   await verifyAverageSaleNotBooked();
   await verifyBareTotalCostSale();
   await verifyCompoundCostInterpolation();
+  await verifyPercentFlags();
 
   console.log("\nAll rustledger engine checks passed.");
 }

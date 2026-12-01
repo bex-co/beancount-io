@@ -152,19 +152,14 @@ describe("assertEntryTokens", () => {
     );
   });
 
-  // w21/650: rustledger read a `%` posting as a comment; the entry committed
-  // with no postings.
-  it("refuses a % posting or transaction flag, saying why", () => {
+  // w21/650 refused `%`, which rustledger read as a comment; the parse now
+  // hands the engine a stand-in and reads `%` back (w31/192).
+  it("accepts a % posting or transaction flag, as Beancount does", () => {
     expect(() =>
       assertEntryTokens([
-        txn({ postings: [{ account: "Assets:Cash", flag: "%" }] }),
+        txn({ flag: "%", postings: [{ account: "Assets:Cash", flag: "%" }] }),
       ]),
-    ).toThrow(
-      'entry 0: postings[0].flag "%" is not a valid flag: the ledger engine cannot read a "%" flag yet',
-    );
-    expect(() => assertEntryTokens([txn({ flag: "%" })])).toThrow(
-      /flag "%" is not a valid transaction flag: the ledger engine cannot read/,
-    );
+    ).not.toThrow();
   });
 
   it("refuses a quoted posting flag", () => {

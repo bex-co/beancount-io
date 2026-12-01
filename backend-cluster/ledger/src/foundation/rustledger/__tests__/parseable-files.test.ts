@@ -1,11 +1,15 @@
-import type { DirectiveJson } from "@rustledger/wasm";
+import type { DirectiveJson, QueryResult } from "@rustledger/wasm";
 import {
   commentSkippedLines,
   parseableFiles,
+  percentFlagStandIn,
+  readAsWritten,
   withCompoundTotalCosts,
   withCurrencyOnlyCompoundCosts,
   withLeadingZeros,
   withoutOptionsWithTrailers,
+  withPercentFlagCells,
+  withPercentFlags,
   withStockToleranceFromCost,
   withTotalCostsRead,
 } from "../parseable-files";
@@ -539,5 +543,150 @@ describe("withTotalCostsRead", () => {
     ];
     const read = withTotalCostsRead(kept);
     read.forEach((directive, at) => expect(directive).toBe(kept[at]));
+  });
+});
+
+/**
+ * w31/192. Beancount reads `%` as a flag on a transaction and a posting;
+ * rustledger 0.24 reads it as a comment, dropping the posting without a word
+ * and refusing the transaction. The parse hands the engine a flag no line of
+ * the ledger uses and reads `%` back. The live run is `scripts/percent-flags.ts`.
+ */
+describe("% flags", () => {
+  const ledger = [
+    "2026-01-01 open Assets:Cash",
+    "",
+    '2026-02-05 * "posting flags"',
+    "  % Assets:Cash  -7 USD",
+    "\t%\tExpenses:Food  7 USD",
+    "",
+    '2026/2/6 %"transaction flag" "50% off" ; 5% back',
+    "  Assets:Cash  -1 USD",
+    "  Expenses:Food",
+    "",
+  ].join("\n");
+
+  it("writes each % after a date or opening an indented line as the stand-in, keeping every column", () => {
+    const written = withPercentFlags(ledger, "&");
+    expect(written.split("\n")).toEqual([
+      "2026-01-01 open Assets:Cash",
+      "",
+      '2026-02-05 * "posting flags"',
+      "  & Assets:Cash  -7 USD",
+      "\t&\tExpenses:Food  7 USD",
+      "",
+      '2026/2/6 &"transaction flag" "50% off" ; 5% back',
+      "  Assets:Cash  -1 USD",
+      "  Expenses:Food",
+      "",
+    ]);
+    expect(written).toHaveLength(ledger.length);
+  });
+
+  it("leaves a % in a string, a comment, a column-0 line or mid-line alone", () => {
+    const source = [
+      '2026-02-05 note Assets:Cash "rates:',
+      "  % not a flag",
+      '2026-02-06 %"',
+      "; 2026-02-07 % commented",
+      "% org line",
+      "  Assets:Cash  -1 USD ; % fee",
+      "  rate: 5%",
+      "",
+    ].join("\n");
+    expect(withPercentFlags(source, "&")).toBe(source);
+  });
+
+  it("chooses a stand-in no dated or indented line of any file starts with", () => {
+    expect(percentFlagStandIn({ "main.bean": ledger })).toBe("&");
+    expect(
+      percentFlagStandIn({
+        "main.bean": ledger,
+        "b.bean": '2026-03-01 & "x"\n  Assets:Cash 1 USD\n',
+      }),
+    ).toBe("?");
+    // `&` and `?` taken, and a % with no space after it: no capital fits.
+    expect(
+      percentFlagStandIn({
+        "main.bean": ledger,
+        "b.bean": '2026-03-01 & "x"\n  ?Assets:Cash 1 USD\n',
+      }),
+    ).toBeUndefined();
+    // With a space after every %, a capital nobody writes as a flag.
+    expect(
+      percentFlagStandIn({
+        "main.bean":
+          '2026-03-01 & "x"\n  ? Assets:Cash 1 USD\n  Q Assets:Cash 1 USD\n2026-03-02 % "y"\n  % Assets:Cash 1 USD\n',
+      }),
+    ).toBe("X");
+  });
+
+  it("chooses nothing when no % flag is written", () => {
+    expect(
+      percentFlagStandIn({
+        "main.bean":
+          '2026-03-01 * "50% off" ; 5%\n  Assets:Cash 1 USD\n% org\n',
+      }),
+    ).toBeUndefined();
+  });
+
+  it("is applied to the files the engine parses, includes too", () => {
+    const files = {
+      "main.bean": 'include "b.bean"\n2026-03-01 & "x"\n  Assets:Cash 1 USD\n',
+      "b.bean": '2026-03-02 % "y"\n  % Assets:Cash 1 USD\n% org "line\n',
+    };
+    expect(parseableFiles(files, "main.bean")).toEqual({
+      "main.bean": files["main.bean"],
+      "b.bean": '2026-03-02 ? "y"\n  ? Assets:Cash 1 USD\n; org "line\n',
+    });
+  });
+
+  const transaction = (flag: string, postingFlag?: string): DirectiveJson => ({
+    type: "transaction",
+    date: "2026-03-02",
+    flag,
+    narration: "y",
+    tags: [],
+    links: [],
+    postings: [
+      {
+        account: "Assets:Cash",
+        units: { number: "1", currency: "USD" },
+        ...(postingFlag === undefined ? {} : { flag: postingFlag }),
+      },
+    ],
+  });
+
+  it("reads the stand-in back as % on a transaction and a posting, and no other flag", () => {
+    const files = {
+      "main.bean": '2026-03-01 & "x"\n  Assets:Cash 1 USD\n',
+      "b.bean": '2026-03-02 % "y"\n  % Assets:Cash 1 USD\n',
+    };
+    expect(
+      readAsWritten(
+        [transaction("?", "?"), transaction("&", "&"), transaction("*")],
+        files,
+      ),
+    ).toEqual([transaction("%", "%"), transaction("&", "&"), transaction("*")]);
+    const unflagged = [transaction("&", "&")];
+    expect(readAsWritten(unflagged, { "main.bean": "" })).toEqual([
+      transaction("&", "&"),
+    ]);
+  });
+
+  it("reads the stand-in back as % in BQL's flag columns only", () => {
+    const result = (): QueryResult => ({
+      columns: ["flag", "POSTING_FLAG", "entry.flag", "narration", "f"],
+      rows: [
+        ["?", "?", "?", "?", "?"],
+        ["*", null, "*", "x", "*"],
+      ],
+      errors: [],
+    });
+    expect(withPercentFlagCells(result(), "?").rows).toEqual([
+      ["%", "%", "%", "?", "?"],
+      ["*", null, "*", "x", "*"],
+    ]);
+    expect(withPercentFlagCells(result(), undefined)).toEqual(result());
   });
 });

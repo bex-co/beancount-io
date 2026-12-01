@@ -35,10 +35,10 @@ const NOT_IN_A_TOKEN = /(?![\u200c\u200d])[\s\p{C}]/u;
 const TOKEN_RULES = {
   date: /^\d{4}-\d{2}-\d{2}$/,
   // Any capital letter, as both engines' grammars and `bea` take (w21/652).
-  // Not `%`: valid Beancount, but rustledger reads a `%` posting as a comment
-  // (the entry silently loses it) and cannot parse a `%` transaction (w21/650).
-  flag: /^[*!&#?A-Z]$/,
-  "transaction flag": /^(?:[*!&#?A-Z]|txn)$/,
+  // `%` too: the engine reads it as a comment, so the parse hands it a stand-in
+  // flag and reads `%` back (w31/192; refused before, w21/650).
+  flag: /^[*!&#?%A-Z]$/,
+  "transaction flag": /^(?:[*!&#?%A-Z]|txn)$/,
   tag: /^[A-Za-z0-9_/.-]+$/,
   link: /^[A-Za-z0-9_/.-]+$/,
   // A futures contract starts with a slash (`/ESZ24`, w21/651). A digit right
@@ -170,16 +170,14 @@ export function assertEntryTokens(
     for (const [field, value, kind] of rowTokens(row)) {
       if (!isToken(kind, value)) {
         const why =
-          value === "%" && (kind === "flag" || kind === "transaction flag")
-            ? ': the ledger engine cannot read a "%" flag yet, and would drop the posting; use another flag'
+          kind === "metadata key" &&
+          (value === "filename" || value === "lineno")
+            ? ": it is reserved by the parser, which sets it to where the entry is written; use another key"
             : kind === "metadata key" &&
-                (value === "filename" || value === "lineno")
-              ? ": it is reserved by the parser, which sets it to where the entry is written; use another key"
-              : kind === "metadata key" &&
-                  typeof value === "string" &&
-                  /^[a-z]$/.test(value)
-                ? ": a metadata key needs at least two characters"
-                : "";
+                typeof value === "string" &&
+                /^[a-z]$/.test(value)
+              ? ": a metadata key needs at least two characters"
+              : "";
         throw new BadUserInputError(
           `entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${kind}${why}`,
           field,

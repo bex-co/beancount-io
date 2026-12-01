@@ -1,9 +1,10 @@
-import type { DirectiveJson, FileMap } from "@rustledger/wasm";
+import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
 import {
   collectSourceFiles,
   isHiddenRepoPath,
   UNDECODABLE_SOURCE,
 } from "./file-map-loader";
+import { SOURCE_DATE } from "./source-date";
 
 /**
  * Beancount skips a whole line that starts with `*`, `#`, `:`, `!`, `&`, `?`
@@ -37,6 +38,132 @@ export function commentSkippedLines(source: string): string {
       ? token
       : `;${token.slice(1)}`,
   );
+}
+
+/**
+ * A `%` where Beancount's lexer reads a flag, what comes before it captured:
+ * right after a dated line's date, or first on an indented line, where it is
+ * a posting's flag or stock's syntax error. Strings and `;` comments are
+ * matched whole and left alone; a column-0 `%` line is already a comment.
+ */
+const PERCENT_FLAG_OR_TOKEN_RE = new RegExp(
+  String.raw`^((?:${SOURCE_DATE})?[ \t]+)%|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+  "gmu",
+);
+/** What a dated line's date, or an indented line's indent, is followed by. */
+const FLAG_SLOT_RE = new RegExp(
+  String.raw`^(?:${SOURCE_DATE})?[ \t]+(\S)`,
+  "gmu",
+);
+/**
+ * Flags the engine reads in place of `%`. A capital only where every `%` is
+ * followed by a space, since `QAssets:Cash` is an account; none of `PSTCURM`,
+ * which Beancount gives meanings.
+ */
+const PERCENT_STAND_INS = ["&", "?", ..."QXYZWVKJHGFDBNOL"];
+const standIns = new WeakMap<FileMap, string | null>();
+
+function freeStandIn(files: FileMap): string | null {
+  const sources = Object.values(files).filter(
+    (content) => content !== UNDECODABLE_SOURCE,
+  );
+  let spaced = true;
+  let written = false;
+  for (const source of sources) {
+    if (!source.includes("%")) continue;
+    const commented = commentSkippedLines(source);
+    for (const match of commented.matchAll(PERCENT_FLAG_OR_TOKEN_RE)) {
+      if (match[1] === undefined) continue;
+      written = true;
+      const after = commented[match.index + match[0].length] ?? "";
+      if (after !== " " && after !== "\t") spaced = false;
+    }
+  }
+  if (!written) return null;
+  const used = new Set<string>();
+  for (const source of sources) {
+    for (const match of source.matchAll(FLAG_SLOT_RE)) used.add(match[1]!);
+  }
+  return (
+    PERCENT_STAND_INS.find(
+      (flag) => !used.has(flag) && (spaced || flag === "&" || flag === "?"),
+    ) ?? null
+  );
+}
+
+/**
+ * The flag the engine is handed for each `%` flag in `files`, or `undefined`
+ * when none is written or every stand-in is a flag the files use. Beancount's
+ * lexer reads `%` as a flag, as it reads `!`, `&`, `#` and `?`; rustledger
+ * 0.24 reads it as a comment, so an indented `% Assets:Cash -10 USD` posting
+ * was dropped without a word, and a `2026-08-30 % "payee"` transaction was
+ * refused `parse error: unexpected input` (w31/192). The stand-in is a flag
+ * no dated or indented line of `files` starts with, so reading it back as `%`
+ * never takes a real flag for one.
+ */
+export function percentFlagStandIn(files: FileMap): string | undefined {
+  let standIn = standIns.get(files);
+  if (standIn === undefined) {
+    standIn = freeStandIn(files);
+    standIns.set(files, standIn);
+  }
+  return standIn ?? undefined;
+}
+
+/**
+ * `source` (after {@link commentSkippedLines}) with each `%` flag written as
+ * `standIn`, one character for one, so no line or column moves. An indented
+ * `%` line that is no posting becomes the engine's parse error, as it is
+ * stock's, instead of a comment.
+ */
+export function withPercentFlags(source: string, standIn: string): string {
+  if (!source.includes("%")) return source;
+  return source.replace(
+    PERCENT_FLAG_OR_TOKEN_RE,
+    (token, head: string | undefined) =>
+      head === undefined ? token : `${head}${standIn}`,
+  );
+}
+
+/**
+ * `directives` with each transaction or posting flag the engine read as
+ * `standIn` read as the `%` written, in place.
+ */
+function withPercentFlagsRead(
+  directives: DirectiveJson[],
+  standIn: string | undefined,
+): DirectiveJson[] {
+  if (standIn === undefined) return directives;
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    if (directive.flag === standIn) directive.flag = "%";
+    for (const posting of directive.postings) {
+      if (posting.flag === standIn) posting.flag = "%";
+    }
+  }
+  return directives;
+}
+
+/** BQL's flag columns, as the engine names them: a transaction's and a posting's. */
+const FLAG_COLUMNS = new Set(["flag", "posting_flag", "entry.flag"]);
+
+/**
+ * `result` with each `flag` or `posting_flag` cell the engine read as
+ * `standIn` read as the `%` written, in place. An aliased or computed flag
+ * keeps the stand-in, and a filter on `'%'` matches nothing.
+ */
+export function withPercentFlagCells(
+  result: QueryResult,
+  standIn: string | undefined,
+): QueryResult {
+  if (standIn === undefined) return result;
+  const at = result.columns.flatMap((column, index) =>
+    FLAG_COLUMNS.has(column.toLowerCase()) ? [index] : [],
+  );
+  for (const row of result.rows) {
+    for (const index of at) if (row[index] === standIn) row[index] = "%";
+  }
+  return result;
 }
 
 const LEADING_DOT_NUMBER_RE = /(?<![\w.:#^])\.\d/u;
@@ -384,12 +511,14 @@ export function withTotalCostsRead(
  * as a blank line, a number without its leading zero given one,
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a total cost
  * written as the compound Beancount reads it as, a compound cost with a number
- * left out written as the currency-only cost Beancount books it as, and a
+ * left out written as the currency-only cost Beancount books it as, a `%`
+ * flag written as a flag the engine reads ({@link percentFlagStandIn}), and a
  * hidden file no include reaches is left out, since the engine's glob matches
  * `y/.draft.bean` for `include "y/*.bean"` where Beancount's skips it
- * (w21/657).
+ * (w21/657). {@link readAsWritten} reads the engine's directives back.
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
+  const standIn = percentFlagStandIn(files);
   const hidden = Object.keys(files).some(isHiddenRepoPath);
   const reached = hidden
     ? new Set(collectSourceFiles(files, entryPoint))
@@ -408,7 +537,11 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
             withCompoundTotalCosts(
               withStockToleranceFromCost(
                 withLeadingZeros(
-                  withoutOptionsWithTrailers(commentSkippedLines(content)),
+                  withoutOptionsWithTrailers(
+                    standIn === undefined
+                      ? commentSkippedLines(content)
+                      : withPercentFlags(commentSkippedLines(content), standIn),
+                  ),
                 ),
               ),
             ),
@@ -417,4 +550,19 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     parseable[path] = text;
   }
   return changed ? parseable : files;
+}
+
+/**
+ * The engine's `directives` for {@link parseableFiles}`(files)` as Beancount
+ * reads `files`: a compound cost written for a total read as the total, and
+ * each `%` flag's stand-in read as `%`.
+ */
+export function readAsWritten(
+  directives: DirectiveJson[],
+  files: FileMap,
+): DirectiveJson[] {
+  return withPercentFlagsRead(
+    withTotalCostsRead(directives),
+    percentFlagStandIn(files),
+  );
 }
