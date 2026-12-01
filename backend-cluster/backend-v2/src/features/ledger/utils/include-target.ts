@@ -122,6 +122,33 @@ export function movedDocumentTarget(
   return includeTargetFor(newPath, before, target);
 }
 
+/**
+ * `content`, a file at `path` that stays where it is, with each `document`
+ * filename naming a file in `moves` (old repository path to new) rewritten to
+ * name it where it moves (w31/181). The filename resolves from `path`'s folder
+ * as {@link movedDocumentTarget} resolves it, and the rewrite keeps its form:
+ * root-anchored, `./` or relative. A URL names nothing to move.
+ */
+export function refileDocuments(
+  path: string,
+  content: string,
+  moves: ReadonlyMap<string, string>,
+): string {
+  if (moves.size === 0) return content;
+  return scanIncludeLines(content)
+    .map(({ line, document }) => {
+      if (!document?.target || isUrlTarget(document.target)) return line;
+      const to = moves.get(resolveIncludeTarget(path, document.target));
+      return to === undefined
+        ? line
+        : formatDocumentLine(
+            document,
+            includeTargetFor(path, to, document.target),
+          );
+    })
+    .join("\n");
+}
+
 interface ScannedIncludeLine {
   line: string;
   index: number;

@@ -657,6 +657,7 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       subject: "Rename Assets:Bank:Checking to Assets:Bank:Main",
       files: [
         {
+          path: "main.bean",
           before: MAIN,
           after: MAIN.replaceAll("Assets:Bank:Checking", "Assets:Bank:Main"),
         },
@@ -664,7 +665,10 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
     };
     const revert = (
       workflow: ReturnType<typeof fixture>["workflow"],
-      commit: { subject: string; files: { before: string; after: string }[] },
+      commit: {
+        subject: string;
+        files: { path: string; before: string; after: string }[];
+      },
     ) =>
       workflow.revertedBankMappings({
         identity: IDENTITY,
@@ -782,6 +786,105 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
         "Assets/Bank/Checking/2026.bean",
         "Assets/Bank/Main/2026-08-15.statement.pdf",
       ]);
+    });
+
+    it("rewrites each document line naming a moved file and checks the tree the moves leave (w31/181)", async () => {
+      const STATEMENTS = [
+        '2026-08-15 document Assets:Bank:Checking "2026-08-15.statement.pdf" ^stmt',
+        '2026-08-16 document Expenses:Coffee "/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+        '2026-08-17 document Assets:Bank:Checking "missing.pdf"',
+        "",
+      ].join("\n");
+      const { ledgerRepo, rename } = fixture({
+        files: {
+          "main.bean": ROOTED,
+          "Assets/Bank/Checking/2026.bean": STATEMENTS,
+        },
+        repoFiles: [STATEMENT],
+      });
+      const result = await rename({
+        from: "Assets:Bank:Checking",
+        to: "Assets:Bank:Main",
+        dryRun: true,
+      });
+      expect(result.files).toEqual([
+        {
+          path: "main.bean",
+          changes: [
+            {
+              line: 3,
+              before: "2026-01-01 open Assets:Bank:Checking USD",
+              after: "2026-01-01 open Assets:Bank:Main USD",
+            },
+          ],
+        },
+        {
+          path: "Assets/Bank/Checking/2026.bean",
+          changes: [
+            {
+              line: 1,
+              before:
+                '2026-08-15 document Assets:Bank:Checking "2026-08-15.statement.pdf" ^stmt',
+              after:
+                '2026-08-15 document Assets:Bank:Main "../Main/2026-08-15.statement.pdf" ^stmt',
+            },
+            {
+              line: 2,
+              before:
+                '2026-08-16 document Expenses:Coffee "/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+              after:
+                '2026-08-16 document Expenses:Coffee "/Assets/Bank/Main/2026-08-15.statement.pdf"',
+            },
+            {
+              line: 3,
+              before: '2026-08-17 document Assets:Bank:Checking "missing.pdf"',
+              after: '2026-08-17 document Assets:Bank:Main "missing.pdf"',
+            },
+          ],
+        },
+      ]);
+      expect(result.message).toBe(
+        "Would rename Assets:Bank:Checking to Assets:Bank:Main: 4 lines in 2 files, 1 document moved",
+      );
+      // The projection holds the rewritten text and the move, as the commit
+      // leaves the tree.
+      const { overlays } = (
+        ledgerRepo.checkProjectedFiles.mock.calls as unknown as [
+          { overlays: { path: string; content: string | null }[] },
+        ][]
+      )[0][0];
+      expect(overlays.map(({ path, content }) => [path, content])).toEqual([
+        ["main.bean", ROOTED.replace("Checking USD", "Main USD")],
+        [
+          "Assets/Bank/Checking/2026.bean",
+          [
+            '2026-08-15 document Assets:Bank:Main "../Main/2026-08-15.statement.pdf" ^stmt',
+            '2026-08-16 document Expenses:Coffee "/Assets/Bank/Main/2026-08-15.statement.pdf"',
+            '2026-08-17 document Assets:Bank:Main "missing.pdf"',
+            "",
+          ].join("\n"),
+        ],
+        [STATEMENT, null],
+        ["Assets/Bank/Main/2026-08-15.statement.pdf", ""],
+      ]);
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+    });
+
+    it("refuses to refile a document line in a file that is not valid UTF-8", async () => {
+      const { ledgerRepo, rename } = fixture({
+        files: {
+          "main.bean": ROOTED,
+          "Assets/Bank/Checking/2026.bean": YEAR,
+          "statements.bean":
+            '2026-08-16 document Expenses:Coffee "Assets/Bank/Checking/2026-08-15.statement.pdf"\n',
+        },
+        repoFiles: [STATEMENT],
+        lossy: ["statements.bean"],
+      });
+      await expect(
+        rename({ from: "Assets:Bank:Checking", to: "Assets:Bank:Main" }),
+      ).rejects.toThrow("statements.bean is not valid UTF-8");
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
     });
 
     it("lists nothing when the entry point declares no documents root", async () => {

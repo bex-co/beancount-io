@@ -314,10 +314,13 @@ describe("accountsRenamedByCommit (w31/150)", () => {
   ].join("\n");
   const AFTER = renameAccountInText(BEFORE, FROM, TO).text;
   const SUBJECT = `Rename ${FROM} to ${TO}`;
+  const PATH = "main.bean";
 
   it("maps each account the commit renamed back to its name before", () => {
     expect(
-      accountsRenamedByCommit(SUBJECT, [{ before: BEFORE, after: AFTER }]),
+      accountsRenamedByCommit(SUBJECT, [
+        { path: PATH, before: BEFORE, after: AFTER },
+      ]),
     ).toEqual(
       new Map([
         ["Assets:Bank:Main", "Assets:Bank:Checking"],
@@ -331,7 +334,9 @@ describe("accountsRenamedByCommit (w31/150)", () => {
     (subject) => {
       // A revert's commit holds the old names and its parent the new ones.
       expect(
-        accountsRenamedByCommit(subject, [{ before: AFTER, after: BEFORE }]),
+        accountsRenamedByCommit(subject, [
+          { path: PATH, before: AFTER, after: BEFORE },
+        ]),
       ).toEqual(
         new Map([
           ["Assets:Bank:Checking", "Assets:Bank:Main"],
@@ -342,19 +347,23 @@ describe("accountsRenamedByCommit (w31/150)", () => {
   );
 
   it.each([
-    ["another subject", "Update bank.bean", [{ before: BEFORE, after: AFTER }]],
+    [
+      "another subject",
+      "Update bank.bean",
+      [{ path: PATH, before: BEFORE, after: AFTER }],
+    ],
     ["no file it modified", SUBJECT, []],
     [
       "a file changed besides the rename",
       SUBJECT,
-      [{ before: BEFORE, after: `${AFTER}; and a note\n` }],
+      [{ path: PATH, before: BEFORE, after: `${AFTER}; and a note\n` }],
     ],
     [
       "a modified file that does not name the account",
       SUBJECT,
       [
-        { before: BEFORE, after: AFTER },
-        { before: "; notes\n", after: "; more notes\n" },
+        { path: PATH, before: BEFORE, after: AFTER },
+        { path: "notes.bean", before: "; notes\n", after: "; more notes\n" },
       ],
     ],
     [
@@ -362,6 +371,7 @@ describe("accountsRenamedByCommit (w31/150)", () => {
       SUBJECT,
       [
         {
+          path: PATH,
           before: BEFORE,
           after: renameAccountInText(BEFORE, FROM, "Assets:Bank:Other").text,
         },
@@ -369,5 +379,89 @@ describe("accountsRenamedByCommit (w31/150)", () => {
     ],
   ])("finds no rename in %s", (_case, subject, files) => {
     expect(accountsRenamedByCommit(subject, files).size).toBe(0);
+  });
+
+  // w31/181: the rename rewrites each `document` filename that names a file
+  // it moves out of the account's documents folder.
+  describe("with document lines it refiled", () => {
+    const STATEMENT = "docs/Assets/Bank/Checking/2026-08-15.statement.pdf";
+    const MOVED = "docs/Assets/Bank/Main/2026-08-15.statement.pdf";
+    const document = (account: string, name: string) =>
+      `2026-08-15 document ${account} "${name}" ^stmt\n`;
+    const LEDGER = {
+      path: PATH,
+      before: `${BEFORE}${document(FROM, STATEMENT)}`,
+      after: `${AFTER}${document(TO, MOVED)}`,
+    };
+    // A line for another account, in a subfolder: only its filename changes.
+    const OTHER = {
+      path: "books/other.bean",
+      before: document("Expenses:Coffee", `../${STATEMENT}`),
+      after: document("Expenses:Coffee", `../${MOVED}`),
+    };
+    const RENAMED = new Map([
+      ["Assets:Bank:Main", "Assets:Bank:Checking"],
+      ["Assets:Bank:Main:Joint", "Assets:Bank:Checking:Joint"],
+    ]);
+
+    it("maps the accounts of a commit that also refiled them", () => {
+      expect(accountsRenamedByCommit(SUBJECT, [LEDGER, OTHER])).toEqual(
+        RENAMED,
+      );
+    });
+
+    it("maps the accounts back for the commit that reverts it", () => {
+      const reverted = [LEDGER, OTHER].map(({ path, before, after }) => ({
+        path,
+        before: after,
+        after: before,
+      }));
+      expect(accountsRenamedByCommit(`Revert "${SUBJECT}"`, reverted)).toEqual(
+        new Map([...RENAMED].map(([renamed, was]) => [was, renamed])),
+      );
+    });
+
+    it.each([
+      ["a filename only", [OTHER]],
+      [
+        "a filename refiled into another folder",
+        [
+          LEDGER,
+          {
+            ...OTHER,
+            after: document(
+              "Expenses:Coffee",
+              "../docs/Assets/Bank/Other/2026-08-15.statement.pdf",
+            ),
+          },
+        ],
+      ],
+      [
+        "a filename refiled from a folder named for the account inside another",
+        [
+          LEDGER,
+          {
+            path: "main.bean",
+            before: document(
+              "Expenses:Coffee",
+              "x/MyAssets/Bank/Checking/a.pdf",
+            ),
+            after: document("Expenses:Coffee", "x/MyAssets/Bank/Main/a.pdf"),
+          },
+        ],
+      ],
+      [
+        "a document line whose tags changed too",
+        [
+          LEDGER,
+          {
+            ...OTHER,
+            after: OTHER.after.replace("^stmt", "^other"),
+          },
+        ],
+      ],
+    ])("finds no rename in a commit that changed %s", (_case, files) => {
+      expect(accountsRenamedByCommit(SUBJECT, files).size).toBe(0);
+    });
   });
 });

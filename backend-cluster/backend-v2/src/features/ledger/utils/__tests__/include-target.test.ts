@@ -7,6 +7,7 @@ import {
   includeTargetFor,
   movedDocumentTarget,
   parseIncludeLine,
+  refileDocuments,
   resolveIncludeTarget,
   scanIncludeLines,
 } from "@/features/ledger/utils/include-target";
@@ -212,6 +213,85 @@ describe("document lines", () => {
     expect(
       movedDocumentTarget(oldPath, newPath, target, exists),
     ).toBeUndefined();
+  });
+});
+
+// w31/181: a file that stays has each `document` filename naming a moved file
+// rewritten to name it where it went.
+describe("refileDocuments", () => {
+  const MOVES = new Map([
+    [
+      "docs/Assets/Bank/Checking/2026-08-15.statement.pdf",
+      "docs/Assets/Bank/Main/2026-08-15.statement.pdf",
+    ],
+    [
+      "docs/Assets/Bank/Checking/Joint/j.pdf",
+      "docs/Assets/Bank/Main/Joint/j.pdf",
+    ],
+  ]);
+
+  it.each([
+    [
+      "main.bean",
+      "docs/Assets/Bank/Checking/2026-08-15.statement.pdf",
+      "docs/Assets/Bank/Main/2026-08-15.statement.pdf",
+    ],
+    [
+      "main.bean",
+      "./docs/Assets/Bank/Checking/2026-08-15.statement.pdf",
+      "./docs/Assets/Bank/Main/2026-08-15.statement.pdf",
+    ],
+    [
+      "books/statements.bean",
+      "../docs/Assets/Bank/Checking/Joint/j.pdf",
+      "../docs/Assets/Bank/Main/Joint/j.pdf",
+    ],
+    [
+      "books/statements.bean",
+      "/docs/Assets/Bank/Checking/2026-08-15.statement.pdf",
+      "/docs/Assets/Bank/Main/2026-08-15.statement.pdf",
+    ],
+    // A file inside the old folder stays, so it reaches the new one by `..`.
+    [
+      "docs/Assets/Bank/Checking/2026.bean",
+      "2026-08-15.statement.pdf",
+      "../Main/2026-08-15.statement.pdf",
+    ],
+    [
+      "main.bean",
+      "docs/Assets/Bank/Savings/../Checking/2026-08-15.statement.pdf",
+      "docs/Assets/Bank/Main/2026-08-15.statement.pdf",
+    ],
+  ])("in %s rewrites %p to %p", (path, target, written) => {
+    const line = (name: string) =>
+      `2026-08-15 document Assets:Other "${name}" ^stmt ; kept\r`;
+    expect(refileDocuments(path, `\uFEFF${line(target)}\n`, MOVES)).toBe(
+      `\uFEFF${line(written)}\n`,
+    );
+  });
+
+  it("leaves every other line as written, byte for byte", () => {
+    const content = [
+      'option "documents" "docs"',
+      '2026-08-15 document Assets:Bank:Checking "docs/Assets/Bank/Checking/other.pdf"',
+      '2026-08-15 document Assets:Bank:Checking "https://example.com/docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+      '2026-08-15 note Assets:Bank:Checking "docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+      '; 2026-08-15 document Assets:Bank:Checking "docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+      '2026-08-16 * "memo',
+      '2026-08-15 document Assets:Bank:Checking "docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+      'end"',
+      "",
+    ].join("\r\n");
+    expect(refileDocuments("main.bean", content, MOVES)).toBe(content);
+    expect(
+      refileDocuments(
+        "main.bean",
+        '2026-08-15 document A:B "docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+        new Map(),
+      ),
+    ).toBe(
+      '2026-08-15 document A:B "docs/Assets/Bank/Checking/2026-08-15.statement.pdf"',
+    );
   });
 });
 

@@ -119,9 +119,9 @@ export function planRevert(
 export function modifiedTexts(
   files: readonly CommitFile[],
   revisions: readonly { atCommit: GitBlob; atParent: GitBlob }[],
-): { before: string; after: string }[] {
-  const texts: { before: string; after: string }[] = [];
-  for (const [index, { status }] of files.entries()) {
+): { path: string; before: string; after: string }[] {
+  const texts: { path: string; before: string; after: string }[] = [];
+  for (const [index, { path, status }] of files.entries()) {
     if (status !== "modified") continue;
     const { atCommit, atParent } = revisions[index];
     if (!atCommit || !atParent) return [];
@@ -129,6 +129,7 @@ export function modifiedTexts(
     const after = Buffer.from(atCommit.content, "base64");
     if (!isUtf8(before) || !isUtf8(after)) return [];
     texts.push({
+      path,
       before: before.toString("utf-8"),
       after: after.toString("utf-8"),
     });

@@ -28,9 +28,11 @@ import {
   accountNamesUnder,
   accountTokenOffsets,
   accountsRenamedByCommit,
+  changedLines,
   renameAccountAt,
   renameAccountName,
 } from "@/features/ledger/utils/account-rename";
+import { refileDocuments } from "@/features/ledger/utils/include-target";
 import type {
   BankMappingMove,
   CommitTextChange,
@@ -66,8 +68,10 @@ type DocumentMove = { from: string; to: string; sha: string };
  * loaded files in one commit (w1/m43; contract in `.pm/w1/m43/done/t001.md`).
  * Read, rename, gate the projection on new bean-check errors, then commit with
  * each file's sha, so a file changed since the read refuses the whole rename.
- * The account's documents folders move in the same commit (w31/149); bank
- * mappings move after it, and back after a revert of it (w31/150).
+ * The account's documents folders move in the same commit (w31/149), with
+ * every `document` line that names a moved file, and the gate checks the tree
+ * the moves leave (w31/181); bank mappings move after it, and back after a
+ * revert of it (w31/150).
  */
 export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   private readonly logger = logger.child({ module: "account-rename" });
@@ -135,22 +139,6 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
         `${merged.to} is already in the ledger; renaming ${merged.from} onto it would merge the two accounts. Rename to an account the ledger does not use.`,
       );
     }
-    const changed = files
-      .filter((file) => file.offsets.length > 0)
-      .map((file) => {
-        if (file.lossy) {
-          // Rewriting would replace its undecodable bytes with U+FFFD.
-          throw new BadUserInputError(
-            `${file.path} is not valid UTF-8, so the rename cannot rewrite it without changing its other bytes`,
-            "path",
-            NOT_UTF8_HINT,
-          );
-        }
-        return {
-          ...file,
-          renamed: renameAccountAt(file.content, file.offsets, from, to),
-        };
-      });
     const documents = await this.documentMoves({
       ledgerId,
       identity,
@@ -159,6 +147,31 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       loaded: new Set(paths),
       from,
       to,
+    });
+    // A `document` line naming a moved file follows it (w31/181), whatever
+    // account the line is for.
+    const refiled = new Map(documents.map((move) => [move.from, move.to]));
+    const changed = files.flatMap((file) => {
+      const text = refileDocuments(
+        file.path,
+        renameAccountAt(file.content, file.offsets, from, to).text,
+        refiled,
+      );
+      if (text === file.content) return [];
+      if (file.lossy) {
+        // Rewriting would replace its undecodable bytes with U+FFFD.
+        throw new BadUserInputError(
+          `${file.path} is not valid UTF-8, so the rename cannot rewrite it without changing its other bytes`,
+          "path",
+          NOT_UTF8_HINT,
+        );
+      }
+      return [
+        {
+          ...file,
+          renamed: { text, changes: changedLines(file.content, text) },
+        },
+      ];
     });
     // Independent reads: the mappings need only the ledger, not the verdict.
     // A preview reports new errors; only a commit is refused for them (w23/219).
@@ -169,10 +182,19 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
         { ledgerRepo: this.ledgerRepo, ledgerData: this.ledgerData },
         identity,
         ledgerId,
-        changed.map((file) => ({
-          path: file.path,
-          content: file.renamed.text,
-        })),
+        [
+          ...changed.map((file) => ({
+            path: file.path,
+            content: file.renamed.text,
+          })),
+          // The tree the commit leaves (w31/181): each moved file gone from
+          // its folder and present in the new one. Only its path is checked,
+          // so its bytes are not read.
+          ...documents.flatMap((move) => [
+            { path: move.from, content: null },
+            { path: move.to, content: "" },
+          ]),
+        ],
         dryRun || allowInvalid,
         { account: { from, to } },
       ),

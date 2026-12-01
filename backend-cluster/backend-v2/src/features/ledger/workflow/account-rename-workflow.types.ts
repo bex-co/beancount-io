@@ -56,6 +56,7 @@ export interface BankMappingMove {
 
 /** One file a commit modified, as its parent and the commit hold it. */
 export interface CommitTextChange {
+  path: string;
   before: string;
   after: string;
 }

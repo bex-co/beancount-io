@@ -43,7 +43,8 @@ class PostApiGatewayV1LedgersOwnerNameRenameAccountResponse200:
             changes, with every line it rewrites.
         documents (list[PostApiGatewayV1LedgersOwnerNameRenameAccountResponse200DocumentsItem]): Each file moved from a
             renamed account's folder under an option "documents" root to the same place under the new name's folder, so its
-            statements stay documents of the account.
+            statements stay documents of the account. A document line that names it is rewritten to its new path and listed
+            in files.
         bank_mappings (list[PostApiGatewayV1LedgersOwnerNameRenameAccountResponse200BankMappingsItem]): Bank mappings
             moved.
         errors_before (int):

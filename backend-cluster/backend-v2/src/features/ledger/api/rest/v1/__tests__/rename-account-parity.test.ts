@@ -1,4 +1,5 @@
 import "reflect-metadata";
+import { posix } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { buildSchema } from "type-graphql";
@@ -90,6 +91,51 @@ const DOCS_OPTION = 'option "documents" "docs"\n';
 const STATEMENT = "docs/Assets/Bank/Checking/2026-08-15.statement.pdf";
 const JOINT = "docs/Assets/Bank/Checking/Joint/2026-08-16.joint.pdf";
 
+/**
+ * Explicit `document` lines naming the moved files (w31/181): from main.bean
+ * at the root with `./`, and from a file in a subfolder by a relative and a
+ * root-anchored path, one of them for an account the rename leaves alone.
+ */
+const MAIN_DOCUMENT = `2026-08-15 document Assets:Bank:Checking "./${STATEMENT}" ^stmt-aug\n`;
+const STATEMENTS = [
+  `2026-08-16 document Assets:Bank:Checking:Joint "../${JOINT}"`,
+  `2026-08-16 document Expenses:Coffee "/${STATEMENT}" ; copied`,
+  "",
+].join("\n");
+
+/**
+ * What the engine checks against the tree (w31/027): a `document` line whose
+ * file, resolved from its own file's folder, is not in the tree, and a
+ * documents root `main.bean` declares that holds no file.
+ */
+function treeErrors(texts: ReadonlyMap<string, string>, tree: Set<string>) {
+  const errors: {
+    message: string;
+    source: { filename: string; lineno: number };
+  }[] = [];
+  for (const [path, text] of texts) {
+    text.split("\n").forEach((line, index) => {
+      const source = { filename: path, lineno: index + 1 };
+      const root = /^option "documents" "([^"]*)"/.exec(line)?.[1];
+      if (root && ![...tree].some((file) => file.startsWith(`${root}/`))) {
+        errors.push({
+          message: `Document root '${root}' does not exist`,
+          source,
+        });
+      }
+      const target = /^\S+ document \S+ "([^"]*)"/.exec(line)?.[1];
+      if (target === undefined) return;
+      const file = posix
+        .normalize(posix.join(posix.dirname(path), target))
+        .replace(/^\/+/, "");
+      if (!tree.has(target.startsWith("/") ? target.slice(1) : file)) {
+        errors.push({ message: `Document file not found: ${target}`, source });
+      }
+    });
+  }
+  return errors;
+}
+
 async function fixture(
   options: {
     newErrors?: boolean;
@@ -100,13 +146,19 @@ async function fixture(
     undeclaredUsd?: boolean;
     /** main.bean declares the `docs` documents root, holding these files. */
     documents?: string[];
+    /** Lines main.bean adds after the documents option. */
+    options?: string;
+    /** main.bean and books/statements.bean name the statements (w31/181). */
+    documentLines?: boolean;
   } = {},
 ) {
   const files = new Map([
     [
       "main.bean",
       {
-        content: options.documents ? `${DOCS_OPTION}${MAIN}` : MAIN,
+        content: options.documents
+          ? `${DOCS_OPTION}${options.options ?? ""}${MAIN}${options.documentLines ? MAIN_DOCUMENT : ""}`
+          : MAIN,
         sha: "sha-main",
       },
     ],
@@ -116,7 +168,19 @@ async function fixture(
     ...(options.undeclaredUsd
       ? [["savings.bean", { content: SAVINGS, sha: "sha-savings" }] as const]
       : []),
+    ...(options.documentLines
+      ? [
+          [
+            "books/statements.bean",
+            { content: STATEMENTS, sha: "sha-statements" },
+          ] as const,
+        ]
+      : []),
   ]);
+  const texts = new Map(
+    [...files].map(([path, { content }]) => [path, content]),
+  );
+  const tree = new Set([...files.keys(), ...(options.documents ?? [])]);
   const commits: {
     operation: string;
     path: string;
@@ -151,7 +215,30 @@ async function fixture(
     },
     getFilesContent: async ({ paths }: { paths: string[] }) =>
       paths.map((path) => ({ path, ...files.get(path)! })),
-    checkProjectedFiles: async ({ overlays }: { overlays: unknown[] }) => [
+    checkProjectedFiles: async ({
+      overlays,
+    }: {
+      overlays: { path: string; content: string | null }[];
+    }) => [
+      ...treeErrors(
+        new Map([
+          ...texts,
+          ...overlays.flatMap(({ path, content }) =>
+            content === null ? [] : [[path, content] as const],
+          ),
+        ]),
+        new Set([
+          ...[...tree].filter(
+            (path) =>
+              !overlays.some(
+                (overlay) => overlay.path === path && overlay.content === null,
+              ),
+          ),
+          ...overlays.flatMap(({ path, content }) =>
+            content === null ? [] : [path],
+          ),
+        ]),
+      ),
       ...(options.undeclaredUsd
         ? [
             missingUsd(
@@ -188,6 +275,7 @@ async function fixture(
   };
   const ledgerData = {
     getErrors: async () => [
+      ...treeErrors(texts, tree),
       ...(options.undeclaredUsd ? [missingUsd("Assets:Bank:Checking")] : []),
       ...(options.failing ? [failingAssertion("Assets:Bank:Checking")] : []),
     ],
@@ -728,6 +816,116 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
       expect(env.commits[0].every((op) => op.operation === "update")).toBe(
         true,
       );
+    } finally {
+      await env.close();
+    }
+  });
+
+  it("rewrites each document line naming a moved file, previewing and committing a ledger that checks clean (w31/181)", async () => {
+    const env = await fixture({
+      documents: [STATEMENT, JOINT],
+      documentLines: true,
+    });
+    const moved = "docs/Assets/Bank/Main/2026-08-15.statement.pdf";
+    const joint = "docs/Assets/Bank/Main/Joint/2026-08-16.joint.pdf";
+    const rewritten = {
+      main: `2026-08-15 document Assets:Bank:Main "./${moved}" ^stmt-aug`,
+      joint: `2026-08-16 document Assets:Bank:Main:Joint "../${joint}"`,
+      coffee: `2026-08-16 document Expenses:Coffee "/${moved}" ; copied`,
+    };
+    try {
+      const preview = await env.call(surface, { ...RENAME, dryRun: true });
+      expect(preview.success).toBe(true);
+      const verdict = preview.result as {
+        valid?: boolean;
+        newErrors?: unknown[];
+        validation?: { valid: boolean; newErrors: unknown[] };
+      };
+      expect(verdict.valid ?? verdict.validation?.valid).toBe(true);
+      expect(verdict.newErrors ?? verdict.validation?.newErrors).toEqual([]);
+      expect(preview.result).toMatchObject({
+        message:
+          "Would rename Assets:Bank:Checking to Assets:Bank:Main: 5 lines in 3 files, 2 documents moved",
+        files: [
+          {
+            path: "main.bean",
+            changes: [
+              { line: 3, after: "2026-01-01 open Assets:Bank:Main USD" },
+              {
+                line: 5,
+                before: MAIN_DOCUMENT.trimEnd(),
+                after: rewritten.main,
+              },
+            ],
+          },
+          { path: "2026.bean", changes: [{ line: 3 }] },
+          {
+            path: "books/statements.bean",
+            changes: [
+              { line: 1, after: rewritten.joint },
+              { line: 2, after: rewritten.coffee },
+            ],
+          },
+        ],
+        documents: [
+          { from: STATEMENT, to: moved },
+          { from: JOINT, to: joint },
+        ],
+      });
+      expect(env.commits).toHaveLength(0);
+
+      const renamed = await env.call(surface, RENAME);
+      expect(renamed.success).toBe(true);
+      expect(renamed.result).toMatchObject({ commit: "c1" });
+      expect(env.commits).toHaveLength(1);
+      const [main, , statements, ...moves] = env.commits[0];
+      expect(main.content).toContain(`\n${rewritten.main}\n`);
+      expect(statements).toEqual({
+        operation: "update",
+        path: "books/statements.bean",
+        content: `${rewritten.joint}\n${rewritten.coffee}\n`,
+        sha: "sha-statements",
+      });
+      expect(moves.map((op) => [op.operation, op.from_path, op.path])).toEqual([
+        ["move", STATEMENT, moved],
+        ["move", JOINT, joint],
+      ]);
+    } finally {
+      await env.close();
+    }
+  });
+
+  it("checks the tree the moves leave: a documents root inside the moved folder refuses the commit (w31/181)", async () => {
+    const archive = "docs/Assets/Bank/Checking/archive";
+    const env = await fixture({
+      documents: [STATEMENT, `${archive}/2025-12-31.old.pdf`],
+      options: `option "documents" "${archive}"\n`,
+    });
+    const gone = `Document root '${archive}' does not exist`;
+    try {
+      const preview = await env.call(surface, { ...RENAME, dryRun: true });
+      expect(preview.success).toBe(true);
+      const verdict = preview.result as {
+        valid?: boolean;
+        newErrors?: { message: string }[];
+        validation?: { valid: boolean; newErrors: { message: string }[] };
+      };
+      expect(verdict.valid ?? verdict.validation?.valid).toBe(false);
+      expect(
+        (verdict.newErrors ?? verdict.validation?.newErrors)?.map(
+          (error) => error.message,
+        ),
+      ).toEqual([gone]);
+      const refused = await env.call(surface, RENAME);
+      expect(refused).toMatchObject({
+        success: false,
+        code: "VALIDATION_FAILED",
+      });
+      expect(refused.message).toContain(gone);
+      expect(env.commits).toHaveLength(0);
+      const forced = await env.call(surface, { ...RENAME, allowInvalid: true });
+      expect(forced.success).toBe(true);
+      expect(env.commits).toHaveLength(1);
     } finally {
       await env.close();
     }

@@ -333,7 +333,7 @@ the principal inputs; inspect the schema before constructing a call.
 | `deleteEntrySource`             | `entryHash`, `sha256sum`, optional `dry_run`; deletes one entry's source.                                                                                                                                                                                                                                                                                                                                                 | Write              |
 | `deleteEntrySources`            | `entries: [{entryHash, sha256sum}]`, optional `dry_run`; deletes entries' source in one commit.                                                                                                                                                                                                                                                                                                                           | Write              |
 | `moveEntrySources`              | `entries: [{entryHash, sha256sum}]`, `toPath`, optional `includeFrom`, `allowInvalid`, `dry_run`; moves entries' source text into another file in one commit, adding its include to `includeFrom` when the ledger does not load it yet. A preview returns each moved entry's text and reports the same `validation` the commit will.                                                                                      | Write              |
-| `renameAccount`                 | `from`, `to`, optional `allowInvalid`, `dry_run`; renames an account and every account under it across the loaded files in one commit, and moves the bank mappings that name it. A preview lists every changed line and mapping and reports the same `validation` the commit will.                                                                                                                                        | Write              |
+| `renameAccount`                 | `from`, `to`, optional `allowInvalid`, `dry_run`; renames an account and every account under it across the loaded files in one commit, moves its documents folders with the `document` lines that name their files, and moves the bank mappings that name it. A preview lists every changed line and mapping and reports the same `validation` the commit will.                                                           | Write              |
 | `renameLedgerFile`              | `oldPath`, `newPath`, optional `message`, `updateIncludes`, `dry_run`; moves a file, rewriting includes. A preview names the move plus the rewritten include lines and reports the same `validation` the commit will.                                                                                                                                                                                                     | Write              |
 | `revertCommit`                  | `sha` (a commit from the `commit` of a write result, or `main` for the latest), optional `message`, `dry_run`; undoes one commit as a new commit, setting each file it touched back to its parent's contents, and moves back the bank mappings a `renameAccount` commit moved. A preview lists the files and mappings and reports `validation`. Refused with `CONFLICT` when a later commit changed any of them.          | Write              |
 | `syncBankTransactions`          | `itemId`, optional `dry_run`; pulls new transactions from a linked bank into staging.                                                                                                                                                                                                                                                                                                                                     | Write              |
@@ -666,7 +666,14 @@ without an error. For each documents root `main.bean` declares, the rename
 moves every file under the folder of `from`, its descendants' folders included,
 to the same place under the folder of `to`, bytes unchanged, in the same
 commit. A file the ledger loads stays where its `include` names it, and a root
-with no folder for the account changes nothing.
+with no folder for the account changes nothing. Each `document` line in a
+loaded file that names a moved file, whatever account it is for, is rewritten
+in the same commit to name the file where it went (w31/181). Its filename
+resolves from its own file's folder, as Beancount reads it, and keeps its form:
+`./`, relative, or root-anchored. The preview lists those lines among the
+changed ones. The preview and the commit check the tree the moves leave, so a
+`document` line or a documents root that the moves would break is a new error
+like any other.
 
 `to` may be any name stock Beancount loads, and that includes non-Latin
 components after the first: `Expenses:Food:日本` renames to
@@ -734,7 +741,8 @@ MCP `summary` names each one still on the new name, to fix with
 mappings with it. A commit counts as a rename when its subject is the one
 `renameAccount` writes, `Rename <from> to <to>` (or git's default
 `Revert "…"` of one), and every file it modified is exactly that rename of its
-parent, so a message alone moves nothing. Any other commit returns
+parent, `document` filenames refiled with the statements included, so a
+message alone moves nothing. Any other commit returns
 `bankMappings: []`.
 
 ### Tools renamed on 2026-10-18
