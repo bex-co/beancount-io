@@ -101,10 +101,60 @@ export function withStockToleranceFromCost(source: string): string {
   );
 }
 
+/** An `option` line's keyword, name and value, each string on the line. */
+const OPTION_HEAD = String.raw`[ \t]*option[ \t]*"(?:[^"\\\r\n]|\\.)*"[ \t]*"(?:[^"\\\r\n]|\\.)*"`;
+/**
+ * Something other than a comment after the value, made of whole strings and
+ * other text, then any comment: a string that runs on to the next line is
+ * left alone, so blanking the line can open no string.
+ */
+const OPTION_TRAILER = String.raw`[ \t]*(?=[^\s;])(?:[^"\r\n;]|"(?:[^"\\\r\n]|\\.)*")*(?:;[^\r\n]*)?$`;
+
+/**
+ * One line holding an `option` with text after its value
+ * (`option "operating_currency" "EUR" "USD"`), the option's part captured.
+ * Read it only on a line that starts outside a string.
+ */
+export const OPTION_WITH_TRAILER_RE = new RegExp(
+  `^(${OPTION_HEAD})${OPTION_TRAILER}`,
+  "u",
+);
+const OPTION_WITH_TRAILER_ANYWHERE_RE = new RegExp(
+  `^${OPTION_HEAD}${OPTION_TRAILER}`,
+  "mu",
+);
+const OPTION_WITH_TRAILER_OR_TOKEN_RE = new RegExp(
+  String.raw`^${OPTION_HEAD}${OPTION_TRAILER}|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+  "gmu",
+);
+
+/** Whether `source` may hold an option line with text after its value. */
+export function mayHoldOptionWithTrailer(source: string): boolean {
+  return OPTION_WITH_TRAILER_ANYWHERE_RE.test(source);
+}
+
+/**
+ * `source` with each `option` line that has text after its value blanked.
+ * Beancount's grammar ends an option at its value, so the line is a syntax
+ * error (`stockSyntaxErrors` reports it) and the option is not applied, in
+ * the entry file or an included one. rustledger 0.24 applies it, with or
+ * without an error, so `option "operating_currency" "EUR" "USD"` added EUR
+ * to the operating currencies stock and `bea` read without it (w31/184).
+ * Strings and `;` comments are matched whole, so a line inside a multi-line
+ * string is left as it is; the line break stays, so no line moves.
+ */
+export function withoutOptionsWithTrailers(source: string): string {
+  if (!mayHoldOptionWithTrailer(source)) return source;
+  return source.replace(OPTION_WITH_TRAILER_OR_TOKEN_RE, (token) =>
+    token.startsWith('"') || token.startsWith(";") ? token : "",
+  );
+}
+
 /**
  * The files the engine parses: undecodable sources read as empty files, lines
- * Beancount skips read as comments, a number without its leading zero given
- * one, `infer_tolerance_from_cost` spelled as Beancount reads it, and a hidden
+ * Beancount skips read as comments, an option with text after its value read
+ * as a blank line, a number without its leading zero given one,
+ * `infer_tolerance_from_cost` spelled as Beancount reads it, and a hidden
  * file no include reaches is left out, since the engine's glob matches
  * `y/.draft.bean` for `include "y/*.bean"` where Beancount's skips it
  * (w21/657).
@@ -125,7 +175,9 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
       content === UNDECODABLE_SOURCE
         ? ""
         : withStockToleranceFromCost(
-            withLeadingZeros(commentSkippedLines(content)),
+            withLeadingZeros(
+              withoutOptionsWithTrailers(commentSkippedLines(content)),
+            ),
           );
     if (text !== content) changed = true;
     parseable[path] = text;

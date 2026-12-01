@@ -63,7 +63,7 @@ export function valueTargetError(
         message: `value() target "${unknown}" is not a currency in this ledger${shown}: this query engine ignores such a target and returns the unconverted units. Pass a currency code the ledger names, in its exact case.`,
         code: null,
         phase: "query",
-        hint: "Pass a currency the ledger names, exactly as spelled (for example 'USD'), or drop the second argument for the operating-currency valuation.",
+        hint: "Pass a currency the ledger names, exactly as spelled (for example 'USD'), or drop the second argument to value the position in its cost currency, as Beancount's one-argument value() does.",
         file: null,
         line: null,
         column: null,

@@ -233,6 +233,19 @@ describe("raw plugin processing", () => {
         "main.bean",
       ),
     ).toBe(false);
+    // Text after the value is a syntax error stock drops (w31/184).
+    expect(
+      isRawPluginProcessing(
+        main('option "plugin_processing_mode" "raw" extra\n'),
+        "main.bean",
+      ),
+    ).toBe(false);
+    expect(
+      isRawPluginProcessing(
+        main('option "plugin_processing_mode" "raw" ; note\n'),
+        "main.bean",
+      ),
+    ).toBe(true);
     // Beancount reads options only from the entry point.
     expect(
       isRawPluginProcessing(

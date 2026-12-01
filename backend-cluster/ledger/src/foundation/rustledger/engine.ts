@@ -1277,7 +1277,9 @@ export async function queryLedgerFilesResultInProcess(
           quotedColumnError(query) ??
           compositeComparisonError(query) ??
           inventoryGroupByError(query) ??
-          valueTargetError(query, () => ledgerCommodities(ledger)) ??
+          valueTargetError(query, () =>
+            ledgerCommodities(ledger, files, entryPoint),
+          ) ??
           joinstrArityError(query) ??
           stringConcatError(query) ??
           dateArithmeticError(query) ??
@@ -1346,15 +1348,27 @@ async function withoutUnbookedSource(
   return withoutUnbookedTransactions(files, bookErrors, entryPoint) ?? files;
 }
 
-/** Every currency the loaded ledger names, plus its operating currencies (w23/184). */
-function ledgerCommodities(ledger: {
-  getDirectives(): unknown;
-  getOptions(): { operating_currencies?: string[] };
-}): Set<string> {
+/**
+ * Every currency the loaded ledger names, plus its operating currencies
+ * (w23/184): the entry file's, which the engine read, and each included
+ * file's, which it did not (w31/184).
+ */
+function ledgerCommodities(
+  ledger: {
+    getDirectives(): unknown;
+    getOptions(): { operating_currencies?: string[] };
+  },
+  files: FileMap,
+  entryPoint: string,
+): Set<string> {
   const known = collectLedgerCommodities(
     ledger.getDirectives() as DirectiveJson[],
   );
-  for (const currency of ledger.getOptions().operating_currencies ?? []) {
+  for (const currency of aggregateOperatingCurrencies(
+    ledger.getOptions().operating_currencies ?? [],
+    files,
+    entryPoint,
+  )) {
     known.add(currency);
   }
   return known;

@@ -4,8 +4,9 @@ import { directiveAccounts } from "./auto-accounts";
 import { markGeneratedDirective } from "./plugins/provenance";
 import { pluginError } from "./plugins/types";
 
+/** Text after the value makes the line a syntax error stock drops (w31/184). */
 const DOCUMENTS_OPTION =
-  /^[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"/gmu;
+  /^[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu;
 /** Beancount's `(\d\d\d\d)-(\d\d)-(\d\d).(.*)`, matched from the start. */
 const DATED = /^(\d{4})-(\d{2})-(\d{2})./u;
 const SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {

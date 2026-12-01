@@ -89,6 +89,19 @@ describe("discoverDocuments", () => {
     ]);
   });
 
+  // w31/184: text after the value is a syntax error stock drops.
+  it("takes no folder from an option with text after its value", () => {
+    const path = ["documents/Assets/Bank/Checking/2024-02-01.pdf"];
+    expect(
+      discover(path, undefined, 'option "documents" "documents" extra\n')
+        .documents,
+    ).toEqual([]);
+    expect(
+      discover(path, undefined, 'option "documents" "documents" ; ok\n')
+        .documents,
+    ).toHaveLength(1);
+  });
+
   it("does nothing without the option or the repository's file list", () => {
     const path = ["documents/Assets/Bank/Checking/2024-02-01.pdf"];
     expect(discover(path, undefined, "")).toEqual({

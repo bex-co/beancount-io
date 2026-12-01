@@ -1571,7 +1571,9 @@ need parsing. `operatingCurrency` lists the currencies the ledger declares it
 reports in, and may be empty. As in Beancount's loader, it takes them from
 included files too: the entry file's first, then each included file's in load
 order, without repeats. Every other option counts only where the entry file
-sets it. It is not the `currencies` vocabulary, which
+sets it. An option line with text after its value sets nothing, in any file:
+Beancount reports it as a syntax error, and so does the ledger check.
+`operatingCurrency` is not the `currencies` vocabulary, which
 lists every currency a posting uses. The read follows the same reports-read
 access as the statements. It is a resource only: no tool returns it, and the
 `getLedgerContext` vocabulary does not include it.

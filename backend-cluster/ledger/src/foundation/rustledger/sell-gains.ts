@@ -98,7 +98,7 @@ function toleranceRow(posting: Posting): ToleranceRow | null {
 function defaultTolerances(source: string | undefined): Map<string, BigNumber> {
   const found = new Map<string, BigNumber>();
   for (const match of (source ?? "").matchAll(
-    /^option\s+"inferred_tolerance_default"\s+"([^":]+):([^"]+)"/gmu,
+    /^option\s+"inferred_tolerance_default"\s+"([^":]+):([^"]+)"[ \t]*(?:;.*)?$/gmu,
   )) {
     found.set(match[1]!, new BigNumber(match[2]!));
   }

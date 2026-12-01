@@ -1718,3 +1718,115 @@ describe("a token after a line's last field", () => {
     },
   );
 });
+
+// w31/184: stock's grammar ends an `option` at its value, so text after it is
+// a syntax error and the option is not applied. `parseableFiles` blanks the
+// line, so these are the only errors for it. Each expectation is stock
+// 3.2.3's loader on the same files.
+describe("text after an option's value", () => {
+  const OPTION_ENDS =
+    "expecting end of file or EOL: nothing may follow an option's name and value, so the option is not applied";
+  const at = (line: number, unexpected: string, file = "main.bean") =>
+    `${file}:${line} P0012 syntax error, unexpected ${unexpected}, ${OPTION_ENDS}`;
+  const invalid = (line: number, token: string, file = "main.bean") =>
+    `${file}:${line} P0012 Invalid token: '${token}'`;
+
+  it("reports each line of the entry file and an included one", () => {
+    expect(
+      check(
+        [
+          'option "title" "T"',
+          'option "operating_currency" "CHF" "USD"',
+          'option "title" "B" extra more',
+          'option "title" "C" QAB.',
+          'include "b.bean"',
+          'option "title" "D" 1,00',
+          "2026-01-01 open Assets:Cash",
+          'option "title" "E" X',
+          // Straight after the failed option, stock drops this unreported.
+          '2026-01-02 "flagless"',
+          "  Assets:Cash 1 USD",
+          "  Assets:Cash -1 USD",
+          "",
+        ].join("\n"),
+        {
+          "b.bean": [
+            'option "operating_currency" "EUR" ; fine',
+            // Before a CRLF's `\r`, a lone capital is an invalid token.
+            'option "operating_currency" "JPY" X',
+            '  option "title" "F" #tag',
+            "",
+          ].join("\r\n"),
+        },
+      ),
+    ).toEqual([
+      at(2, "STRING"),
+      invalid(3, "extra"),
+      invalid(3, "more"),
+      at(4, "CURRENCY"),
+      invalid(4, "."),
+      "main.bean:6 P0012 ValueError: Invalid number format: '1,00'",
+      at(8, "CAPITAL"),
+      invalid(2, "X", "b.bean"),
+      at(3, "TAG", "b.bean"),
+    ]);
+  });
+
+  it("reports the token stock's grammar meets, then only invalid ones", () => {
+    expect(
+      check(
+        [
+          'option "title" "A" extra "Y"',
+          'option "title" "B" "Y" extra',
+          'option "title" "C"extra',
+          'option"title""D""Y"',
+          'option "title" "E" "Y" ; c',
+          'option "title" "G" Assets:Cash',
+          'option "title" "H" {',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      invalid(1, "extra"),
+      at(2, "STRING"),
+      invalid(2, "extra"),
+      invalid(3, "extra"),
+      at(4, "STRING"),
+      at(5, "STRING"),
+      at(6, "ACCOUNT"),
+      at(7, "LCURL"),
+    ]);
+  });
+
+  it("columns the first token after the value", () => {
+    const [found] = stockSyntaxErrors(
+      { "main.bean": 'option "title" "T"  "Y"\n' },
+      "main.bean",
+    );
+    expect(found?.column).toBe(21);
+  });
+
+  it("leaves an option that ends at its value, a comment or a string alone", () => {
+    expect(
+      check(
+        [
+          'option "title" "T"',
+          'option "title" "T"  ; "extra',
+          '; option "title" "T" extra',
+          '2026-01-01 note Assets:Cash "first line',
+          'option "title" "T" extra',
+          'last line"',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is checked in no file the entry point does not load", () => {
+    expect(
+      check('option "title" "T"\n', {
+        "loose.bean": 'option "title" "T" extra\n',
+      }),
+    ).toEqual([]);
+  });
+});

@@ -2,6 +2,7 @@ import {
   commentSkippedLines,
   parseableFiles,
   withLeadingZeros,
+  withoutOptionsWithTrailers,
   withStockToleranceFromCost,
 } from "../parseable-files";
 
@@ -166,6 +167,67 @@ describe("withStockToleranceFromCost", () => {
       "b.bean": `${option("FALSE")}\n`,
     });
     const plain = { "main.bean": `${option("TRUE")}\n` };
+    expect(parseableFiles(plain, "main.bean")).toBe(plain);
+  });
+});
+
+// w31/184: Beancount's grammar ends an option at its value, so text after it
+// is a syntax error and the option is not applied; rustledger applied it.
+describe("withoutOptionsWithTrailers", () => {
+  it("blanks an option line with text after its value, keeping the line", () => {
+    const source = [
+      'option "operating_currency" "GBP"',
+      'option "operating_currency" "CHF" "USD"',
+      'option "title" "T" extra',
+      '  option "title" "U" 123 ; note',
+      'option"title""V""W"',
+      'option "title" "X" "a \\" quote" Y',
+      'option "title" "Y" X}',
+      "2024-01-01 open Assets:Cash",
+      "",
+    ].join("\r\n");
+    expect(withoutOptionsWithTrailers(source).split("\r\n")).toEqual([
+      'option "operating_currency" "GBP"',
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "2024-01-01 open Assets:Cash",
+      "",
+    ]);
+  });
+
+  it("leaves an option that ends at its value, a comment or a string alone", () => {
+    const source = [
+      'option "title" "T"',
+      'option "title" "T"   ',
+      'option "title" "T" ; "extra',
+      'option "title" "T";x',
+      'option "title" "T\\" ; still the value"',
+      '; option "title" "T" extra',
+      '2024-01-01 note Assets:Cash "first line',
+      'option "title" "T" extra',
+      'last line"',
+      // A string that runs on to the next line: blanking would open one.
+      'option "title" "T" "two',
+      'lines"',
+      "",
+    ].join("\n");
+    expect(withoutOptionsWithTrailers(source)).toBe(source);
+  });
+
+  it("is applied to the files the engine parses, includes too", () => {
+    const files = {
+      "main.bean": 'option "title" "T" extra\ninclude "b.bean"\n',
+      "b.bean": 'option "operating_currency" "CHF" "USD"\n',
+    };
+    expect(parseableFiles(files, "main.bean")).toEqual({
+      "main.bean": '\ninclude "b.bean"\n',
+      "b.bean": "\n",
+    });
+    const plain = { "main.bean": 'option "title" "T" ; extra\n' };
     expect(parseableFiles(plain, "main.bean")).toBe(plain);
   });
 });

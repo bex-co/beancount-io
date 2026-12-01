@@ -66,6 +66,22 @@ describe("sellGainsErrors", () => {
     ).toHaveLength(1);
   });
 
+  // w31/184: text after the value is a syntax error stock drops.
+  it("reads no inferred_tolerance_default with text after its value", () => {
+    // Whole numbers infer no tolerance, so the default decides.
+    const whole = sale("12", "13");
+    (
+      whole as unknown as { postings: Array<Record<string, unknown>> }
+    ).postings[2]!.units = { number: "-2", currency: "USD" };
+    const tolerance = (rest: string) => ({
+      "main.bean": `option "inferred_tolerance_default" "USD:1"${rest}\n${SOURCE}`,
+    });
+    expect(sellGainsErrors([whole], tolerance(""), "main.bean")).toEqual([]);
+    expect(
+      sellGainsErrors([whole], tolerance(' "x"'), "main.bean"),
+    ).toHaveLength(1);
+  });
+
   it("counts fees among the proceeds", () => {
     const fees = [
       { account: "Expenses:Fees", units: { number: "0.10", currency: "USD" } },

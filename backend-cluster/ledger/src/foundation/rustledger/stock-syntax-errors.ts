@@ -1,6 +1,12 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
-import { commentSkippedLines, leadingDotOffsets } from "./parseable-files";
+import {
+  commentSkippedLines,
+  isSkippedLine,
+  leadingDotOffsets,
+  mayHoldOptionWithTrailer,
+  OPTION_WITH_TRAILER_RE,
+} from "./parseable-files";
 import {
   postingCurrencyMinus,
   postingKeywordCurrency,
@@ -76,7 +82,13 @@ import { endsInsideString, loadedFiles } from "./source-slice";
  *    amount, cost or price; the engine skips the token. These lines are read
  *    as stock's lexer reads them, token by token (`stockTokenAt`), and a token
  *    the engine refuses itself there (a tag on a `close`, a number after a
- *    posting's amount) is left alone.
+ *    posting's amount) is left alone;
+ *  - text after an `option` line's value (`option "operating_currency" "EUR"
+ *    "USD"`, `… "EUR" extra`, w31/184): `syntax error, unexpected STRING,
+ *    expecting end of file or EOL` at its first token, or `Invalid token:
+ *    'extra'`, in any file the entry point loads. Stock does not apply the
+ *    option; the engine did, so `parseableFiles` blanks the line and these
+ *    errors are the only ones it gets.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
@@ -1296,6 +1308,93 @@ function invalidTokens(
   return found;
 }
 
+/** A number as stock's lexer takes one, before it refuses `1,00`. */
+const LEXED_NUMBER = /(?:\d[\d,]+\d|\d+)(?:\.\d*)?/y;
+const OPTION_TRAILER_ENDS =
+  "nothing may follow an option's name and value, so the option is not applied";
+/** One of stock's errors on a line, at a column from 0. */
+type LineError = { column: number; message: string };
+
+/**
+ * Stock's errors for the text after an `option` line's value, which starts
+ * at `start` (w31/184): its grammar wants the line to end there, so the first
+ * token is `syntax error, unexpected <TOKEN>, expecting end of file or EOL`,
+ * and its lexer reports each invalid token on the line as well (`extra`,
+ * `1,00`). After an invalid token the grammar says nothing more. Columns are
+ * from 0.
+ */
+function optionTrailerErrors(
+  line: string,
+  start: number,
+  endsFile: boolean,
+): LineError[] {
+  const found: LineError[] = [];
+  let failed = false;
+  for (let at = start; ;) {
+    SPACE.lastIndex = at;
+    at += SPACE.exec(line)![0].length;
+    if (at >= line.length || line[at] === ";") return found;
+    const token = stockTokenAt(line, at, endsFile);
+    if (token !== undefined) {
+      if (!failed) {
+        found.push({
+          column: at,
+          message: strayMessage(token.name, END_OF_LINE, OPTION_TRAILER_ENDS),
+        });
+      }
+      failed = true;
+      at = token.end;
+      continue;
+    }
+    LEXED_NUMBER.lastIndex = at;
+    const number = LEXED_NUMBER.exec(line)?.[0];
+    INVALID_TOKEN.lastIndex = at;
+    const invalid = number ?? INVALID_TOKEN.exec(line)![0];
+    found.push({
+      column: at,
+      message:
+        number === undefined
+          ? `Invalid token: '${invalid}'`
+          : `ValueError: Invalid number format: '${invalid}'`,
+    });
+    failed = true;
+    at += invalid.length;
+  }
+}
+
+/**
+ * Each `option` line in `source` with text after its value, outside a
+ * string, with stock's errors for it: see {@link optionTrailerErrors}. The
+ * engine never reads these lines (`withoutOptionsWithTrailers`). Lines are
+ * counted from 0.
+ */
+function optionsWithTrailers(
+  source: string,
+): Array<{ line: number; errors: LineError[] }> {
+  if (!mayHoldOptionWithTrailer(source)) return [];
+  const found: Array<{ line: number; errors: LineError[] }> = [];
+  const lines = source.split("\n");
+  let inString = false;
+  lines.forEach((line, index) => {
+    if (!inString && isSkippedLine(line)) return;
+    const startsInsideString = inString;
+    inString = endsInsideString(line, inString);
+    if (startsInsideString) return;
+    // Matched without a CRLF's `\r`, read with it: `X\r` is no capital.
+    const head = OPTION_WITH_TRAILER_RE.exec(line.replace(/\r$/u, ""))?.[1];
+    if (head === undefined) return;
+    found.push({
+      line: index,
+      errors: optionTrailerErrors(
+        line,
+        head.length,
+        index === lines.length - 1,
+      ),
+    });
+  });
+  return found;
+}
+
 /** The earlier of two places in a block. */
 const earlier = <T extends Place, U extends Place>(
   a: T | undefined,
@@ -1340,6 +1439,21 @@ export function stockSyntaxErrors(
     for (const { line, column } of invalid) {
       if (!invalidColumn.has(line)) invalidColumn.set(line, column);
     }
+    // An option with text after its value (w31/184); an invalid token in that
+    // text that the scan above found is reported once.
+    const lexedAt = new Set(
+      invalid.map(({ line, column }) => `${line}:${column}`),
+    );
+    const failedOptions = new Set<number>();
+    for (const option of optionsWithTrailers(source)) {
+      failedOptions.add(option.line);
+      for (const { column, message } of option.errors) {
+        if (lexedAt.has(`${option.line}:${column}`)) continue;
+        fileErrors.push(
+          error(message, "P0012", "parse", file, option.line + 1, column + 1),
+        );
+      }
+    }
     let previous: { endLine: number; failed: boolean } | undefined;
     // Stock reads options per file, as it meets them.
     let allowPipe = false;
@@ -1354,7 +1468,10 @@ export function stockSyntaxErrors(
         }
       }
       if (!block.isDated) {
-        previous = { endLine: block.endLine, failed: lexed !== undefined };
+        previous = {
+          endLine: block.endLine,
+          failed: lexed !== undefined || failedOptions.has(block.startLine),
+        };
         const allow = ALLOW_PIPE.exec(lines[0]!)?.[1];
         if (allow !== undefined) {
           allowPipe = ["1", "true", "yes"].includes(allow.toLowerCase());

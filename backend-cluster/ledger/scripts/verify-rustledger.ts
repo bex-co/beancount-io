@@ -2380,6 +2380,109 @@ async function verifyIncludedOperatingCurrencies(): Promise<void> {
 }
 
 /**
+ * w31/184, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
+ * same files:
+ *
+ * - Text after an option's value is a syntax error, and stock applies no
+ *   option from that line, in the entry file or an included one. The engine
+ *   applies it, with or without an error of its own, so the parse never hands
+ *   it the line and reports stock's error itself.
+ * - The `value()` target check knows an operating currency declared only in
+ *   an included file, as `/options` lists it, and `value()` with no target
+ *   answers as stock does on that ledger: in each position's cost currency,
+ *   not the operating one.
+ */
+async function verifyOptionTrailersAndIncludedValueTargets(): Promise<void> {
+  const trailers: FileMap = {
+    "main.bean": [
+      'option "title" "T"',
+      'option "operating_currency" "GBP"',
+      'option "operating_currency" "CHF" "USD"',
+      'option "title" "B" extra',
+      'include "b.bean"',
+      "2026-01-01 open Assets:Cash",
+      "",
+    ].join("\n"),
+    "b.bean": [
+      'option "operating_currency" "EUR"',
+      'option "operating_currency" "JPY" X',
+      "",
+    ].join("\n"),
+  };
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles(trailers, "main.bean");
+  const rawOptions = raw.getOptions();
+  raw.free();
+  assert(
+    rawOptions.operating_currencies?.includes("CHF") === true &&
+      rawOptions.title === "B",
+    `the raw engine still applies an option with text after its value (got ${JSON.stringify(rawOptions)}); once it does not, drop withoutOptionsWithTrailers`,
+  );
+  const snapshot = await parseLedgerFiles(trailers, "main.bean");
+  deepStrictEqual(
+    {
+      title: snapshot.options.title,
+      operating: snapshot.options.operating_currencies,
+      errors: snapshot.errors
+        .filter((error) => error.severity === "error")
+        .map((error) => `${error.file}:${error.line} ${error.message}`),
+    },
+    {
+      title: "T",
+      operating: ["GBP", "EUR"],
+      errors: [
+        "main.bean:3 syntax error, unexpected STRING, expecting end of file or EOL: nothing may follow an option's name and value, so the option is not applied",
+        "main.bean:4 Invalid token: 'extra'",
+        "b.bean:2 syntax error, unexpected CAPITAL, expecting end of file or EOL: nothing may follow an option's name and value, so the option is not applied",
+      ],
+    },
+    "an option with text after its value is applied nowhere and reported where stock reports it",
+  );
+
+  const valued = (settings: string): FileMap => ({
+    "main.bean": [
+      'include "settings.bean"',
+      "2026-01-01 open Assets:Bank",
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Equity:Opening",
+      '2026-01-02 * "Buy"',
+      "  Assets:Broker  10 HOOL {50 USD}",
+      "  Assets:Bank  100 GBP",
+      "  Equity:Opening",
+      "2026-01-03 price HOOL 54 USD",
+      "2026-01-03 price USD 0.9 EUR",
+      "2026-01-03 price GBP 1.2 EUR",
+      "",
+    ].join("\n"),
+    "settings.bean": settings,
+  });
+  const included = valued('option "operating_currency" "CHF"\n');
+  const target = await queryLedgerFilesResult(
+    included,
+    "main.bean",
+    "SELECT value(position, 'CHF') FROM postings",
+  );
+  assert(
+    target.rows.length > 0 &&
+      !target.errors.some((error) => error.severity === "error"),
+    `a value() target declared only in an included file is a currency the ledger knows (got ${JSON.stringify(target.errors)})`,
+  );
+  const untargeted = await queryLedgerFilesResult(
+    valued('option "operating_currency" "EUR"\n'),
+    "main.bean",
+    "SELECT account, value(position) WHERE account ~ '^Assets' ORDER BY account",
+  );
+  deepStrictEqual(
+    untargeted.rows,
+    [
+      ["Assets:Bank", { number: "100", currency: "GBP" }],
+      ["Assets:Broker", { number: "540", currency: "USD" }],
+    ],
+    `value() with no target values in the cost currency, as stock does, whatever the operating currency (got ${JSON.stringify(untargeted)})`,
+  );
+}
+
+/**
  * w31/139: stock bean-check 3.2.3 keeps the last value of a scalar option set
  * twice, and reads any value of `render_commas` and
  * `infer_tolerance_from_cost` (`on` turns the second one on), all without a
@@ -7722,6 +7825,7 @@ async function main(): Promise<void> {
   await verifyLoneElidedPosting();
   await verifyStockOptionSpellings();
   await verifyIncludedOperatingCurrencies();
+  await verifyOptionTrailersAndIncludedValueTargets();
   await verifyZeroUnitsAtCost();
   await verifyTotalRounding();
 
