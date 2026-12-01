@@ -151,6 +151,7 @@ def answer(
         data = _holdings(filtered, resolved_conversion, group_by, allow_errors, ledger_errors)
     elif kind == "register":
         data = _register(filtered, resolved_conversion, allow_errors, ledger_errors)
+        return _with_unwritten_precision(data, _balance_moves(data["rows"]))
     else:
         data = _trial_balance(filtered, resolved_conversion, allow_errors, ledger_errors)
     return _with_unwritten_precision(data)
@@ -2736,7 +2737,7 @@ def _display_precision(filtered: Any) -> dict[str, int]:
 _UNPRINTED_KEYS = frozenset({"price", "difference"})
 
 
-def _with_unwritten_precision(data: dict[str, Any]) -> dict[str, Any]:
+def _with_unwritten_precision(data: dict[str, Any], moves: Iterable[tuple[str, Decimal]] = ()) -> dict[str, Any]:
     """`data` with `display_precision` naming each currency its figures use that the ledger never writes (w1/390).
 
     Such a currency, usually a `--conversion` target the ledger only quotes,
@@ -2751,16 +2752,39 @@ def _with_unwritten_precision(data: dict[str, Any]) -> dict[str, Any]:
     adjustment of `1E-28 BTC` widens nothing. A currency the ledger writes
     keeps its written precision. Only the text tables read this map; JSON and
     CSV keep every digit.
+
+    `moves` are figures no table prints that must still show, each widening
+    its currency the same way: a register's step from one running balance to
+    the next (`_balance_moves`, w1/393).
     """
     written = data.get("display_precision")
     if written is None:
         return data
     precision = dict(written)
-    for currency, number in _printed_amounts(data):
+    for currency, number in (*_printed_amounts(data), *moves):
         if currency not in written and number.is_finite():
             places = precision.get(currency, _UNWRITTEN_DIGITS)
             precision[currency] = _significant_places(number, places, summed=True)
     return data | {"display_precision": precision}
+
+
+def _balance_moves(rows: Sequence[Mapping[str, Any]]) -> Iterator[tuple[str, Decimal]]:
+    """How far each register row moved the running balance, per currency, the closing row's included (w1/393).
+
+    Two significant digits of each balance were not enough: near `0.1 BTC`
+    they are two decimals, so at `price BTC 95000.00 USD` a 12.30 USD lunch
+    and a 250 USD grocery run each left the BALANCE column unchanged, as if
+    they cost nothing. A move that keeps two significant digits spans at
+    least ten units of the last printed place, so the balances either side
+    of it never round alike. A row that moves nothing, such as a balance
+    assertion at an unchanged quote, yields zero, which widens nothing.
+    """
+    before: Mapping[str, Decimal] = {}
+    for row in rows:
+        after = row["balance"]
+        for currency in sorted(after.keys() | before.keys()):
+            yield currency, after.get(currency, Decimal(0)) - before.get(currency, Decimal(0))
+        before = after
 
 
 def _printed_amounts(value: Any) -> Iterator[tuple[str, Decimal]]:

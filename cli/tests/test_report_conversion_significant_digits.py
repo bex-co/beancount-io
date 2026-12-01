@@ -176,7 +176,9 @@ def test_a_written_currency_keeps_its_written_precision(tmp_path: Path) -> None:
 
     register = _text(tmp_path, whole, "report", "register", "Assets:Checking", "-x", "BTC")
     rows = [line.split()[-4:] for line in register.splitlines() if line.startswith("2026-")]
-    assert rows == [["1,000", "USD", "0.011", "BTC"], ["-12", "USD", "0.010", "BTC"]]
+    # The 12 USD purchase moves the balance by 0.00013 BTC, which keeps its
+    # two significant digits too (w1/393): at three decimals it read -0.001.
+    assert rows == [["1,000", "USD", "0.01053", "BTC"], ["-12", "USD", "0.01040", "BTC"]]
 
 
 @pytest.mark.parametrize(

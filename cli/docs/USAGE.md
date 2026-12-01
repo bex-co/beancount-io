@@ -2199,7 +2199,10 @@ figure the report prints in it keeps two significant digits, the rule `bea
 query` follows. With `price BTC 95000.00 USD`, `-x BTC` prints a 12.30 USD
 lunch as `0.00013 BTC` rather than `0.00 BTC`, and every BTC figure in that
 report, totals included, shares those five decimals; a `-x EUR` report stays
-in cents. `--json` and `--format csv` keep the exact value either way. The per-unit figures, `report holdings`' AVG COST and
+in cents. A register also keeps each row's move visible: its BALANCE column
+widens until every change from the row before keeps two significant digits
+too, so after `0.10526 BTC` that lunch reads `0.10513 BTC`, not a second
+`0.11 BTC`. `--json` and `--format csv` keep the exact value either way. The per-unit figures, `report holdings`' AVG COST and
 `report register`'s COST column, also keep the digits their lots were costed in,
 so a `{0.0042 USD}` lot shows `0.0042 USD` rather than `0.00 USD`, and a
 `{0.30 USD}` lot in a whole-dollar ledger shows `0.30 USD`. A per-unit cost
