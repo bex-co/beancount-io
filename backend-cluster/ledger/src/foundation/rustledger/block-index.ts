@@ -135,20 +135,38 @@ export function entryLocator(files: FileMap, entryPoint: string) {
   const index = indexBlocks(files);
   const order = includeTraversalOrder(files, entryPoint);
   const claimed = new Set<string>();
+  // Each day's dated blocks, in include order, read once: a ledger with many
+  // entries to find scanned every block for each (w31/200).
+  let days:
+    | Map<string, Array<{ file: string; startLine: number; text: string }>>
+    | undefined;
+  const day = (date: string) => {
+    if (days === undefined) {
+      days = new Map();
+      for (const file of order) {
+        for (const block of index.blocks(file)) {
+          // The engine's `2026-08-30`, however the source spells it.
+          const dated = sourceDateOf(block.text);
+          if (dated === undefined) continue;
+          const list = days.get(dated) ?? [];
+          list.push({ file, startLine: block.startLine, text: block.text });
+          days.set(dated, list);
+        }
+      }
+    }
+    return days.get(date) ?? [];
+  };
   return (
     date: string,
     holds: (line: string) => boolean,
     claim = true,
   ): { file: string; line: number } | null => {
-    for (const file of order) {
-      for (const block of index.blocks(file)) {
-        const key = `${file}\u0000${block.startLine}`;
-        // `date` is the engine's `2026-08-30`, however the source spells it.
-        if (sourceDateOf(block.text) !== date || claimed.has(key)) continue;
-        if (!block.text.split("\n").slice(1).some(holds)) continue;
-        if (claim) claimed.add(key);
-        return { file, line: block.startLine + 1 };
-      }
+    for (const { file, startLine, text } of day(date)) {
+      const key = `${file}\u0000${startLine}`;
+      if (claimed.has(key)) continue;
+      if (!text.split("\n").slice(1).some(holds)) continue;
+      if (claim) claimed.add(key);
+      return { file, line: startLine + 1 };
     }
     return null;
   };

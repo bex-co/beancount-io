@@ -141,6 +141,26 @@ export function unbookedTransactions(
   });
 }
 
+/**
+ * The `BOOK` errors with no place that name one of `transactions` by its date
+ * and narration.
+ */
+export function bookErrorsNaming(
+  errors: readonly BeancountError[],
+  transactions: Iterable<DirectiveJson>,
+): BeancountError[] {
+  const keys = new Set<string>();
+  for (const directive of transactions) {
+    if (directive.type !== "transaction") continue;
+    keys.add(entryKey(directive.date, directive.narration ?? ""));
+  }
+  return errors.filter((error) => {
+    if (error.code !== "BOOK" || error.file) return false;
+    const match = BOOK_ENTRY.exec(error.message.trim());
+    return match !== null && keys.has(entryKey(match[1], unescape(match[2])));
+  });
+}
+
 /** The engine's message for an elided posting it found no currency for. */
 const NO_CURRENCY =
   /^interpolation failed: cannot infer currency for posting to account (\S+) \((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;

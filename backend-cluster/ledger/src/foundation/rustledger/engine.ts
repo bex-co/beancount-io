@@ -49,11 +49,15 @@ import {
   stripUnavailablePlugins,
 } from "./plugins/strip";
 import { reconcileDocumentErrors } from "./document-validation";
-import { averageBookingErrors, mayBookAverage } from "./average-booking";
+import { averageBookingErrors } from "./average-booking";
 import {
-  costCurrencyRefusals,
-  mayLeaveCostCurrencyUnsettled,
-} from "./cost-currency";
+  bookedWithoutRefusedLots,
+  ledgerRefusals,
+  mayMoveRefusedLots,
+  mayRefuseBookedLots,
+  refusedLotsMove,
+} from "./refused-lots";
+import { costCurrencyRefusals } from "./cost-currency";
 import { scanToleranceMultiplier } from "./tolerance-options";
 import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
@@ -317,11 +321,40 @@ async function snapshotBookedInStockOrder(
   };
 }
 
-/** `files`' directives, booked as {@link snapshotBookedInStockOrder} books them. */
+/**
+ * The engine's snapshot of `files` booked as stock books it: a day's lots
+ * from two files in stock's order (w31/178), and each sale without the lots of
+ * a transaction the ledger refuses (w31/200).
+ */
+async function snapshotBooked(
+  files: FileMap,
+  entryPoint: string,
+): Promise<ParsedLedgerSnapshot> {
+  const book = async (source: FileMap) =>
+    (await snapshotBookedInStockOrder(source, entryPoint)) ??
+    (await withLedger(source, entryPoint, snapshotOf));
+  const booked = await book(files);
+  const rebooked = await bookedWithoutRefusedLots(
+    booked,
+    files,
+    entryPoint,
+    book,
+  );
+  if (rebooked === undefined) return booked;
+  return {
+    ...rebooked,
+    valid: !rebooked.errors.some((error) => error.severity === "error"),
+  };
+}
+
+/** `files`' directives, booked as {@link snapshotBooked} books them. */
 async function bookedDirectives(
   files: FileMap,
   entryPoint: string,
 ): Promise<DirectiveJson[]> {
+  if (mayRefuseBookedLots(files, entryPoint)) {
+    return (await snapshotBooked(files, entryPoint)).directives;
+  }
   return (
     (await snapshotBookedInStockOrder(files, entryPoint))?.directives ??
     withLedger(files, entryPoint, (ledger, read) =>
@@ -850,10 +883,9 @@ async function parseLedgerFilesUncached(
     runPluginBundlesAsMembers(stripResult?.strippedFiles ?? scoped, entryPoint),
     entryPoint,
   );
-  // Same-day lots in two files are booked in stock's order (w31/178).
-  const raw =
-    (await snapshotBookedInStockOrder(engineFiles, entryPoint)) ??
-    (await withLedger(engineFiles, entryPoint, snapshotOf));
+  // Same-day lots in two files are booked in stock's order (w31/178), and a
+  // sale after a refused transaction without its lots (w31/200).
+  const raw = await snapshotBooked(engineFiles, entryPoint);
   // Beancount's check_closing takes the key off the posting it marks; the
   // engine's keeps it (w31/191).
   const closingPostings = dropClosingMarkers(raw.directives, files, entryPoint);
@@ -1363,24 +1395,35 @@ export async function queryLedgerFilesResultInProcess(
     // The snapshot reads every true `closing` marker and takes the key off
     // the posting, as check_closing does (w31/191).
     marksClosingPostings(files, entryPoint);
-  const materialized = needsMaterializedStream
-    ? queryStreamOf(
-        await parseLedgerFilesInProcess(files, entryPoint),
-        files,
-        entryPoint,
-      )
-    : undefined;
-  const sanitizedFiles = materialized?.files ?? strippedFiles;
-  const queryEntryPoint = needsMaterializedStream
+  const streamOf = async () =>
+    queryStreamOf(
+      await parseLedgerFilesInProcess(files, entryPoint),
+      files,
+      entryPoint,
+    );
+  let materialized = needsMaterializedStream ? await streamOf() : undefined;
+  let queryEntryPoint = needsMaterializedStream
     ? MATERIALIZED_ENTRY_POINT
     : entryPoint;
   // A transaction the engine could not book is not in the ledger Beancount
   // reads, so the query must not see it either (w21/678). Only a ledger that
   // has a booking error parses twice, and the first parse stays cached.
-  const queryFiles = await withoutUnbookedSource(
-    sanitizedFiles,
+  const unbooked = await withoutUnbookedSource(
+    materialized?.files ?? strippedFiles,
     queryEntryPoint,
   );
+  let queryFiles = unbooked.files;
+  // A later sale the engine booked against a refused transaction's lots: the
+  // snapshot books it again without them, and BQL reads what it booked
+  // (w31/200).
+  if (materialized === undefined && unbooked.movesLots) {
+    materialized = await streamOf();
+    queryEntryPoint = MATERIALIZED_ENTRY_POINT;
+    queryFiles = (
+      await withoutUnbookedSource(materialized.files, queryEntryPoint)
+    ).files;
+  }
+  const stream = materialized;
   // Reuse a LIVE parsed ledger across queries on the same content: a query
   // needs the WASM object (the snapshot cache can't serve it), and re-running
   // Ledger.fromFiles per query is an expensive synchronous parse. Request-path
@@ -1409,13 +1452,11 @@ export async function queryLedgerFilesResultInProcess(
       );
     },
     (ledger) => {
-      if (materialized !== undefined) {
+      if (stream !== undefined) {
         const parseErrors = ledger
           .getErrors()
           .filter((error) => error.phase === "parse")
-          .map((error) =>
-            remapMaterializedError(error, materialized.sourceByLine),
-          );
+          .map((error) => remapMaterializedError(error, stream.sourceByLine));
         // A renderer defect must never let BQL execute over a partially parsed
         // synthetic stream: return the parse diagnostics and no rows instead.
         if (parseErrors.length > 0) {
@@ -1477,12 +1518,14 @@ export async function queryLedgerFilesResultInProcess(
  * does: the engine's own failures, and the AVERAGE sales (w31/183) and the
  * costs of a currency it cannot tell (w31/198) Beancount refuses while the
  * engine books them. The probe parse is the one the query
- * reuses when nothing is dropped.
+ * reuses when nothing is dropped. `movesLots` says whether a refused
+ * transaction the engine booked moved lots that a later one books against
+ * (w31/200): blanked out, the later one may book another lot or fail.
  */
 async function withoutUnbookedSource(
   files: FileMap,
   entryPoint: string,
-): Promise<FileMap> {
+): Promise<{ files: FileMap; movesLots: boolean }> {
   const key = buildSnapshotCacheKey({
     files,
     entryPoint,
@@ -1491,7 +1534,7 @@ async function withoutUnbookedSource(
     applyTsPlugins: undefined,
     includeSourceDetails: undefined,
   });
-  const bookErrors = await queryLedgerCache.withLedger(
+  const { bookErrors, movesLots } = await queryLedgerCache.withLedger(
     key,
     async () => {
       const mod = await loadRustledger();
@@ -1502,36 +1545,31 @@ async function withoutUnbookedSource(
     },
     (ledger) => {
       const errors = ledger.getErrors();
-      const average = mayBookAverage(files);
-      const unsettled = mayLeaveCostCurrencyUnsettled(files, entryPoint);
-      if (!average && !unsettled) {
-        return errors.filter((error) => error.code === "BOOK");
+      const engine = errors.filter((error) => error.code === "BOOK");
+      if (!mayRefuseBookedLots(files, entryPoint)) {
+        return { bookErrors: engine, movesLots: false };
       }
       const directives = ledger.getDirectives();
-      const refusedAverage = average
-        ? averageBookingErrors(directives, files, entryPoint)
-        : { errors: [], refused: [] };
-      const uncategorized = unsettled
-        ? costCurrencyRefusals(
-            directives,
+      const found = ledgerRefusals(directives, errors, files, entryPoint);
+      return {
+        bookErrors: [...engine, ...found.errors],
+        movesLots:
+          mayMoveRefusedLots(directives, files, entryPoint) &&
+          refusedLotsMove(
+            restoreEntrySortOrder(directives, files, entryPoint),
             errors,
+            found.refused,
             files,
             entryPoint,
-            new Set([
-              ...unbookedTransactions(errors, directives),
-              ...refusedAverage.refused,
-            ]),
-          ).errors
-        : [];
-      return [
-        ...errors.filter((error) => error.code === "BOOK"),
-        ...refusedAverage.errors,
-        ...uncategorized,
-      ];
+          ),
+      };
     },
   );
-  if (bookErrors.length === 0) return files;
-  return withoutUnbookedTransactions(files, bookErrors, entryPoint) ?? files;
+  if (bookErrors.length === 0) return { files, movesLots };
+  return {
+    files: withoutUnbookedTransactions(files, bookErrors, entryPoint) ?? files,
+    movesLots,
+  };
 }
 
 /**

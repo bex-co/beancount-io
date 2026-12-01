@@ -64,17 +64,7 @@ export function averageBookingErrors(
   files: FileMap,
   entryPoint: string,
 ): { errors: BeancountError[]; refused: DirectiveJson[] } {
-  // The last one wins, as the engine says when an option is set twice; the
-  // first was read, so AVERAGE then FIFO raised a false error (w21/722).
-  const byDefault =
-    [...(files[entryPoint] ?? "").matchAll(OPTION)].at(-1)?.[1] === AVERAGE;
-  const average = new Set<string>();
-  for (const directive of directives) {
-    if (directive.type !== "open") continue;
-    if ((directive.booking ?? (byDefault ? AVERAGE : "")) === AVERAGE) {
-      average.add(directive.account);
-    }
-  }
+  const average = averageAccounts(directives, files, entryPoint);
   if (average.size === 0) return { errors: [], refused: [] };
 
   // Units held at cost, per account and commodity, as booked so far.
@@ -123,6 +113,26 @@ export function averageBookingErrors(
     });
   }
   return { errors, refused };
+}
+
+/** The accounts opened with the AVERAGE method, or left to it by default. */
+export function averageAccounts(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): Set<string> {
+  // The last one wins, as the engine says when an option is set twice; the
+  // first was read, so AVERAGE then FIFO raised a false error (w21/722).
+  const byDefault =
+    [...(files[entryPoint] ?? "").matchAll(OPTION)].at(-1)?.[1] === AVERAGE;
+  const average = new Set<string>();
+  for (const directive of directives) {
+    if (directive.type !== "open") continue;
+    if ((directive.booking ?? (byDefault ? AVERAGE : "")) === AVERAGE) {
+      average.add(directive.account);
+    }
+  }
+  return average;
 }
 
 /**

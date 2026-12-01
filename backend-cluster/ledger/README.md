@@ -614,9 +614,9 @@ match is in it. Where none of the three settles the currency,
 the posting's line (table above), drops the engine's own errors on that
 transaction and marks it not booked, so the balances, BQL and the pads leave
 it out. A transaction its date, narration and accounts cannot tell from a
-twin is left as the engine booked it. The snapshot still books a later sale
-against the lots of a refused buy, as it does after a refused AVERAGE sale,
-and a sale the engine could not book shows the currency written in.
+twin is left as the engine booked it. A later sale no longer books against
+the lots of a refused buy (below, w31/200), and a sale the engine could not
+book shows the currency written in.
 
 Checked against stock 3.2.3 on 800 random ledgers of lots in two cost
 currencies and sales in every cost spelling (`{}`, a number, a date, a label,
@@ -625,6 +625,58 @@ the currency, with and without a price, against legs in one currency or two):
 matched differs. `yarn verify:rustledger` (`scripts/cost-currency-inference.ts`)
 pins stock's answers, and fails its raw-engine check once the engine takes the
 USD lot for `{} @ 25 USD` itself, the cue to drop the rewrite.
+
+## Booking: a sale after a refused transaction
+
+The ledger refuses two kinds of transaction the engine books: a sale from an
+`AVERAGE` position (w31/183) and a cost whose currency stock cannot categorize
+(above, w31/198). Stock refuses them before they reach an inventory. The engine
+has booked them, so a later sale from the same account booked against their
+lots: after a swap out of an `AVERAGE` position into `2.5 QAL {20 USD}`, the
+next LIFO sale took that lot and booked a 20 USD gain where stock takes the
+10 USD lot and books 40 USD; a sale of 9 was booked where stock holds 8 and
+refuses `Not enough lots to reduce`; a STRICT sale stock books was refused as
+ambiguous; and a FIFO sale took a refused `{20}` buy's lot instead of the
+`{10 USD}` one.
+
+When a refused transaction the engine booked posts at cost to an account that
+a later transaction also posts to at cost, the service books the source a
+second time with the refused transactions blanked out, line for line, as BQL
+reads them (`refused-lots.ts`, w31/200). Every other transaction takes its
+postings from that run, and so do the padding and every check except a parse
+error, all on the same files and lines. The refused transactions keep the
+engine's booking and the errors on their own lines, so they are still listed
+and marked not booked. The refusals are then read again from the result, and
+the source booked again until they settle. The source-details probe books the
+same way, so a sale's Entry Context opens with the lot it took, and BQL runs
+over the snapshot's materialized stream for such a ledger. An `AVERAGE`
+account's own lots do not count, as every sale from it is refused anyway. Only
+a ledger with a transaction that posts at cost both to an `AVERAGE` account and
+to another one, or with a cost that leaves its currency to the account's lots,
+runs the check. If the two runs cannot be matched transaction for transaction,
+the engine's booking stays.
+
+Checked against stock 3.2.3 on 800 random ledgers mixing `AVERAGE` swaps into
+and out of `FIFO`, `LIFO`, `HIFO` and `STRICT` accounts, buys refused for their
+cost currency, later sales in every cost spelling, pads and balances: 318 that
+differed in their error lines, BQL or the trial balance match now, and none
+that matched differs (an interpolation failure aside, which the engine places
+on the transaction's first line and stock on the posting's). The 65 still off
+differ as before, for three other reasons: a sale the engine also fails lists
+the engine's error beside `AVERAGE method is not supported`, where stock lists
+only that one; stock refuses only the `AVERAGE` currency group of a transaction
+and books its other groups, where the ledger refuses the whole transaction; and
+of two buys written `{20}` and `{22}`, stock takes the currency the account's
+lots are all in, the engine the transaction's other leg. On a
+20,000-transaction ledger with a hundred such
+swaps, a parse takes 0.8 s and an uncached query 1.7 s instead of 0.85 s (in
+process, Node 22); a query once the parse is cached takes 0.3 s. The parse
+was 1 s before: placing each refused `AVERAGE` sale read every entry of the
+ledger, and now reads only its day's (`entryLocator`), which also takes a
+ledger with 400 such sales and no swap from 0.9 s to 0.5 s.
+`yarn verify:rustledger` (`scripts/refused-lots.ts`) pins stock's errors, the
+journal's not-booked marks, each sale's Entry Context, the trial balance and
+BQL, on a plain ledger, a padded one and a refused buy.
 
 ## Booking: an elided posting's rounding
 
