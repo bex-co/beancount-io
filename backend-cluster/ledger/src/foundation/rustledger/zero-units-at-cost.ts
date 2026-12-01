@@ -1,8 +1,7 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { entryLocator, indexBlocks } from "./block-index";
+import { bodyLines, entryLocator, indexBlocks } from "./block-index";
 import { SOURCE_DATE } from "./source-date";
-import { endsInsideString, type SourceBlock } from "./source-slice";
 
 type Posting = Extract<
   DirectiveJson,
@@ -46,22 +45,6 @@ function mayWrite(line: string, posting: Posting): boolean {
     (plain[2] === posting.units?.currency &&
       new BigNumber(plain[1]!.replace(/,/gu, "")).isZero())
   );
-}
-
-/**
- * Each line of `block` after its header, with its 1-based number; a line
- * inside a string is none.
- */
-function bodyLines(block: SourceBlock): Array<{ line: number; text: string }> {
-  const found: Array<{ line: number; text: string }> = [];
-  let inString = false;
-  block.text.split("\n").forEach((text, at) => {
-    const started = inString;
-    inString = endsInsideString(text, inString);
-    if (at > 0 && !started)
-      found.push({ line: block.startLine + at + 1, text });
-  });
-  return found;
 }
 
 /**

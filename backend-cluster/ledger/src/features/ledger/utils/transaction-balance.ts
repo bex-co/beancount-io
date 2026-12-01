@@ -1,8 +1,14 @@
 import BigNumber from "bignumber.js";
 import {
+  divideWithPythonDecimalContext,
+  roundWithPythonDecimalContext,
+} from "@/foundation/rustledger/decimal-context";
+import {
   DEFAULT_TOLERANCE_MULTIPLIER,
   impliedDecimals,
   inferPostingTolerances,
+  resolvedTolerance,
+  type ToleranceDefaults,
 } from "@/foundation/rustledger/tolerance-options";
 
 /**
@@ -18,12 +24,12 @@ import {
  * largest implied value, raised to the ledger's `inferred_tolerance_default`
  * for that currency; a currency with none implied takes its own default,
  * else the `*` default, else zero. There is no 0.005 floor, and `10 USD`
- * gives no 0.5 (w21/648). Arithmetic is exact (`BigNumber` over the decimal
- * strings) — never binary floating point.
+ * gives no 0.5 (w21/648). Arithmetic is decimal (`BigNumber` over the
+ * decimal strings) — never binary floating point — and rounds where stock's
+ * Python `Decimal` does: a total price's per-unit figure, each weight and
+ * each running sum hold 28 significant digits, so `3 EUR @@ 100 USD` weighs
+ * 99.99999999999999999999999999 USD, as stock balances it (w31/174).
  */
-
-/** `option "inferred_tolerance_default"`: a currency, or `*`, to its tolerance. */
-export type ToleranceDefaults = ReadonlyMap<string, BigNumber>;
 
 const NO_TOLERANCE_DEFAULTS: ToleranceDefaults = new Map();
 
@@ -34,7 +40,11 @@ export type BalancePosting = {
   price?: { number: string; currency: string } | null;
   /** A cost spec (`{}`): the posting weighs units × cost, in its currency. */
   cost?: { number: string; currency: string } | null;
-  /** A total price (`@@`): the posting weighs it at face value, in its currency. */
+  /**
+   * A total price (`@@`): stock divides it by the units into a per-unit
+   * price, held to 28 significant digits, and the posting weighs units ×
+   * that, in its currency.
+   */
   totalPrice?: { number: string; currency: string } | null;
 };
 
@@ -54,19 +64,6 @@ export type BalanceFailure =
       residuals: string[];
     };
 
-/** A currency's tolerance, as Beancount resolves it from the two sources. */
-function toleranceFor(
-  currency: string,
-  implied: BigNumber | undefined,
-  defaults: ToleranceDefaults,
-): BigNumber {
-  const own = defaults.get(currency);
-  if (implied === undefined) {
-    return own ?? defaults.get("*") ?? new BigNumber(0);
-  }
-  return own === undefined ? implied : BigNumber.max(implied, own);
-}
-
 /**
  * Format a residual with the precision of the postings that produced it, so
  * `10 USD`/`-5 USD` reads `5 USD` while `10.00 USD`/`-5.00 USD` reads
@@ -85,35 +82,6 @@ function decimal(number: string): BigNumber {
   } catch {
     return new BigNumber(NaN);
   }
-}
-
-/**
- * Scan raw file contents for `option "inferred_tolerance_default"
- * "<CURRENCY>:<tolerance>"` declarations, Beancount lexer semantics (quoted
- * name and value). Each adds one currency (or `*`); a later one for the same
- * currency wins. A bare number is not Beancount syntax, and both engines
- * report and ignore it, so it is ignored here too. Both engines honor an
- * option only in the entry point, so the caller passes that file's text alone
- * (w31/103).
- */
-export function scanInferredToleranceDefaults(
-  contents: string[],
-): ToleranceDefaults {
-  const defaults = new Map<string, BigNumber>();
-  for (const content of contents) {
-    for (const line of content.split("\n")) {
-      const value =
-        /^\s*option\s+"inferred_tolerance_default"\s+"([^"]+)"\s*(;.*)?$/.exec(
-          line,
-        )?.[1];
-      const entry =
-        value === undefined
-          ? null
-          : /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(value);
-      if (entry) defaults.set(entry[1], new BigNumber(entry[2]));
-    }
-  }
-  return defaults;
 }
 
 export type CheckedTransaction = {
@@ -204,45 +172,59 @@ export function checkTransactionBalance(
     const places = impliedDecimals(number);
     // Stock's get_weight precedence (w21/647 did price; w23/163 cost and
     // total): a cost posting weighs units × cost in the cost's currency, a
-    // total-price posting weighs its face value, a priced posting units ×
-    // price. Cost wins over a co-present price, as Beancount balances it.
+    // priced posting units × price. Cost wins over a co-present price, as
+    // Beancount balances it. A total price is first a per-unit price, as
+    // stock's parser divides it (w31/174).
     let weightCurrency = currency;
     let weight = amount;
     let weightPlaces = places;
     if (posting.price && price !== undefined) {
       weightCurrency = posting.price.currency;
-      weight = amount.times(price);
+      weight = roundWithPythonDecimalContext(amount.times(price));
       weightPlaces = places + impliedDecimals(posting.price.number);
     }
-    if (posting.totalPrice && total !== undefined) {
+    // Stock's parser gives a total price on zero units a zero price.
+    const totalPerUnit =
+      total === undefined
+        ? undefined
+        : amount.isZero()
+          ? new BigNumber(0)
+          : divideWithPythonDecimalContext(total, amount.abs());
+    if (posting.totalPrice && totalPerUnit !== undefined) {
       weightCurrency = posting.totalPrice.currency;
-      weight = total;
-      weightPlaces = impliedDecimals(posting.totalPrice.number);
+      weight = roundWithPythonDecimalContext(amount.times(totalPerUnit));
+      weightPlaces = Math.max(
+        impliedDecimals(posting.totalPrice.number),
+        weight.decimalPlaces() ?? 0,
+      );
     }
     if (posting.cost && cost !== undefined) {
       weightCurrency = posting.cost.currency;
-      weight = amount.times(cost);
+      weight = roundWithPythonDecimalContext(amount.times(cost));
       weightPlaces = places + impliedDecimals(posting.cost.number);
     }
+    const before = sums.get(weightCurrency);
     sums.set(
       weightCurrency,
-      (sums.get(weightCurrency) ?? new BigNumber(0)).plus(weight),
+      before === undefined
+        ? weight
+        : roundWithPythonDecimalContext(before.plus(weight)),
     );
     decimals.set(
       weightCurrency,
       Math.max(decimals.get(weightCurrency) ?? 0, weightPlaces),
     );
-    // A total price widens its currency like a per-unit one: stock adds
-    // each present price's share, whatever its kind.
+    // A total price widens its currency like a per-unit one, by the
+    // per-unit price stock's parser made of it (w31/174).
     const prices: { number: string; currency: string }[] = [];
     if (posting.price && price !== undefined)
       prices.push({
         number: posting.price.number,
         currency: posting.price.currency,
       });
-    if (posting.totalPrice && total !== undefined)
+    if (posting.totalPrice && totalPerUnit !== undefined)
       prices.push({
-        number: posting.totalPrice.number,
+        number: totalPerUnit.toFixed(),
         currency: posting.totalPrice.currency,
       });
     rows.push({
@@ -298,7 +280,7 @@ export function checkTransactionBalance(
     residual.amount
       .abs()
       .isGreaterThan(
-        toleranceFor(
+        resolvedTolerance(
           residual.currency,
           inferred.get(residual.currency),
           toleranceDefaults,

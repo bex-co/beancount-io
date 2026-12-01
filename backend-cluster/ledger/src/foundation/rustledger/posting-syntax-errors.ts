@@ -54,7 +54,8 @@ import { utcDate } from "./utc-date";
  *    w31/157), which the engine skips. See {@link postingStrayToken}.
  *
  * {@link stockTokenAt} names a token the way stock's grammar does in those
- * messages.
+ * messages. {@link postingAmounts} gives a posting's units and price as stock
+ * reads them, for `total-rounding.ts` (w31/174).
  */
 
 export interface PostingSyntaxError {
@@ -528,14 +529,58 @@ export const STOCK_ACCOUNT =
   String.raw`(?:[A-Z]|[^\x00-\x7f])(?:[A-Za-z0-9-]|[^\x00-\x7f])*` +
   String.raw`(?::(?:[A-Z0-9]|[^\x00-\x7f])(?:[A-Za-z0-9-]|[^\x00-\x7f])*)+`;
 
-/** A posting line: its indent, an optional flag, and the account. */
+/** A posting line: its indent, an optional flag, and the account (group 1). */
 const POSTING = new RegExp(
-  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?${STOCK_ACCOUNT}`,
+  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?(${STOCK_ACCOUNT})`,
   "u",
 );
 
 const isOp = (token: Token | undefined, ...ops: Op[]) =>
   token?.kind === "op" && ops.includes(token.op);
+
+/** A posting line as stock's grammar reads it: units, a cost spec's tokens, a price. */
+interface ReadPosting {
+  account: string;
+  units: { number?: Decimal; currency?: string };
+  /** The tokens inside `{…}` (`total`: `{{…}}`). */
+  cost?: { total: boolean; tokens: Token[] };
+  /** The `@` price (`total`: `@@`). */
+  price?: { total: boolean; number?: Decimal; currency?: string };
+}
+
+/**
+ * A posting line in stock's grammar for a posting (units, an optional cost
+ * spec, an optional `@` or `@@` price), or `null` when the line does not read
+ * as one: stock refuses it as a syntax error, and so does the engine.
+ */
+function readPosting(line: string): ReadPosting | null {
+  const account = POSTING.exec(line);
+  if (account === null) return null;
+  const tokens = tokenize(line.slice(account[0].length));
+  if (tokens === null) return null;
+  let at = tokens.findIndex((token) => isOp(token, "{", "{{", "@", "@@"));
+  if (at < 0) at = tokens.length;
+  const units = incompleteAmount(tokens.slice(0, at));
+  if (units === null) return null;
+  const read: ReadPosting = { account: account[1]!, units };
+  if (isOp(tokens[at], "{", "{{")) {
+    const total = isOp(tokens[at], "{{");
+    const end = tokens.findIndex(
+      (token, index) => index > at && isOp(token, "{", "{{", "}", "}}"),
+    );
+    if (end < 0 || !isOp(tokens[end], total ? "}}" : "}")) return null;
+    read.cost = { total, tokens: tokens.slice(at + 1, end) };
+    at = end + 1;
+  }
+  if (isOp(tokens[at], "@", "@@")) {
+    const price = incompleteAmount(tokens.slice(at + 1));
+    if (price === null) return null;
+    read.price = { total: isOp(tokens[at], "@@"), ...price };
+  } else if (at < tokens.length) {
+    return null;
+  }
+  return read;
+}
 
 /**
  * The errors stock's parser reports for a posting line's cost spec and price,
@@ -545,33 +590,19 @@ const isOp = (token: Token | undefined, ...ops: Op[]) =>
 export function postingSyntaxErrors(line: string): PostingSyntaxError[] {
   // Every error here needs a cost spec or a price; most postings have neither.
   if (!/[{@]/u.test(line)) return [];
-  const account = POSTING.exec(line);
-  if (account === null) return [];
-  const tokens = tokenize(line.slice(account[0].length));
-  if (tokens === null) return [];
-  let at = tokens.findIndex((token) => isOp(token, "{", "{{", "@", "@@"));
-  if (at < 0) at = tokens.length;
-  const units = incompleteAmount(tokens.slice(0, at));
-  if (units === null) return [];
+  const posting = readPosting(line);
+  if (posting === null) return [];
 
   const errors: PostingSyntaxError[] = [];
   let cost: CompoundAmount | undefined;
-  if (isOp(tokens[at], "{", "{{")) {
-    const total = isOp(tokens[at], "{{");
-    const end = tokens.findIndex(
-      (token, index) => index > at && isOp(token, "{", "{{", "}", "}}"),
-    );
-    if (end < 0 || !isOp(tokens[end], total ? "}}" : "}")) return [];
-    const found = costSpec(tokens.slice(at + 1, end), total);
+  if (posting.cost !== undefined) {
+    const found = costSpec(posting.cost.tokens, posting.cost.total);
     if (found === null) return [];
     errors.push(...found.errors);
     cost = found.cost;
-    at = end + 1;
   }
-  if (isOp(tokens[at], "@", "@@")) {
-    const price = incompleteAmount(tokens.slice(at + 1));
-    if (price === null) return [];
-    const { number, currency } = price;
+  if (posting.price !== undefined) {
+    const { number, currency } = posting.price;
     // `-0` is not below zero, so stock accepts it.
     if (
       number !== undefined &&
@@ -583,7 +614,7 @@ export function postingSyntaxErrors(line: string): PostingSyntaxError[] {
         message: `Negative prices are not allowed: ${amountText(number, currency)} (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)`,
       });
     }
-    if (isOp(tokens[at], "@@") && units.number === undefined) {
+    if (posting.price.total && posting.units.number === undefined) {
       // Stock prints the price with its sign dropped, then drops the price,
       // so it compares no currency with the cost.
       const unsigned = number && { ...number, value: number.value.abs() };
@@ -601,10 +632,48 @@ export function postingSyntaxErrors(line: string): PostingSyntaxError[] {
         message: `Cost and price currencies must match: ${cost.currency} != ${currency}`,
       });
     }
-  } else if (at < tokens.length) {
-    return [];
   }
   return errors;
+}
+
+/** A posting line's amounts as stock reads them; numbers may be expressions. */
+export interface PostingAmounts {
+  account: string;
+  /** The units number, or `undefined` where the line leaves it out. */
+  units: BigNumber | undefined;
+  /** Whether the line has a cost spec, `{…}` or `{{…}}`. */
+  cost: boolean;
+  /** Its price, `total` for `@@`; a number or currency may be left out. */
+  price?: {
+    total: boolean;
+    number: BigNumber | undefined;
+    currency: string | undefined;
+  };
+}
+
+/**
+ * A posting line's account, units and price as stock's parser reads them,
+ * expressions evaluated the way Python's `Decimal` does, or `undefined` when
+ * the line is not a posting stock reads.
+ */
+export function postingAmounts(line: string): PostingAmounts | undefined {
+  const posting = readPosting(line);
+  if (posting === null) return undefined;
+  const { price } = posting;
+  return {
+    account: posting.account,
+    units: posting.units.number?.value,
+    cost: posting.cost !== undefined,
+    ...(price === undefined
+      ? {}
+      : {
+          price: {
+            total: price.total,
+            number: price.number?.value,
+            currency: price.currency,
+          },
+        }),
+  };
 }
 
 /** Where stock's parser stands after a currency, and the tokens it lists as expected there. */

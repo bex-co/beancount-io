@@ -22,10 +22,10 @@ import {
 } from "@/features/ledger/utils/new-ledger-errors";
 import {
   checkTransactionBalance,
-  scanInferredToleranceDefaults,
   type BalancePosting,
 } from "@/features/ledger/utils/transaction-balance";
 import {
+  scanInferredToleranceDefaults,
   scanInferToleranceFromCost,
   scanToleranceMultiplier,
 } from "@/foundation/rustledger/tolerance-options";

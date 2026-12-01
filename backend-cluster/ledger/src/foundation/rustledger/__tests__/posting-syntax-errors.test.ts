@@ -1,4 +1,4 @@
-import { postingSyntaxErrors } from "../posting-syntax-errors";
+import { postingAmounts, postingSyntaxErrors } from "../posting-syntax-errors";
 import { stockSyntaxErrors } from "../stock-syntax-errors";
 
 /**
@@ -492,4 +492,61 @@ describe("a total price on a posting with no units", () => {
       expect(posting(`  Expenses:Food:Coffee  ${amount}`)).toEqual([]);
     },
   );
+});
+
+/** w31/174: the amounts the total-rounding rule reads off a posting line. */
+describe("postingAmounts", () => {
+  const read = (line: string) => {
+    const found = postingAmounts(line);
+    return (
+      found && {
+        account: found.account,
+        units: found.units?.toFixed(),
+        cost: found.cost,
+        price: found.price && {
+          total: found.price.total,
+          number: found.price.number?.toFixed(),
+          currency: found.price.currency,
+        },
+      }
+    );
+  };
+
+  it("reads a total price, a per-unit price and a cost spec", () => {
+    expect(read("  Assets:Euro  3 EUR @@ 100 USD ; note")).toEqual({
+      account: "Assets:Euro",
+      units: "3",
+      cost: false,
+      price: { total: true, number: "100", currency: "USD" },
+    });
+    expect(read("  ! Assets:Euro  -1,000.50 EUR @ 1.1 USD")).toEqual({
+      account: "Assets:Euro",
+      units: "-1000.5",
+      cost: false,
+      price: { total: false, number: "1.1", currency: "USD" },
+    });
+    expect(read("  Assets:Broker  3 QAV {{100 USD}} @ 40 USD")).toMatchObject({
+      cost: true,
+      price: { total: false, number: "40" },
+    });
+  });
+
+  it("evaluates expressions as stock does, and leaves an elided amount out", () => {
+    expect(read("  Assets:Euro  (1+2) EUR @@ (50 + 50) USD")).toMatchObject({
+      units: "3",
+      price: { total: true, number: "100" },
+    });
+    expect(read("  Assets:Cash")).toEqual({
+      account: "Assets:Cash",
+      units: undefined,
+      cost: false,
+      price: undefined,
+    });
+  });
+
+  it("reads no posting from metadata, a comment or a line stock refuses", () => {
+    expect(read("  ref: 1")).toBeUndefined();
+    expect(read("  ; Assets:Cash 1 USD")).toBeUndefined();
+    expect(read("  Assets:Cash  1 USD 2")).toBeUndefined();
+  });
 });

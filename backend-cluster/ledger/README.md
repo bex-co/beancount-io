@@ -312,8 +312,9 @@ the same error list `checkLedger`, the post-write report and the write gates
 read. Two scans in `src/foundation/rustledger/` read the source text for them:
 `stock-syntax-errors.ts` (w23/240, w31/120, w31/121, w31/148, w31/154, w31/157), which reads a posting's
 cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts`
-(w23/197). One rule reads the booked stream instead: `zero-units-at-cost.ts`
-(w31/140). Each row names the file whose rule finds it:
+(w23/197). Two rules read the booked stream instead: `zero-units-at-cost.ts`
+(w31/140) and `total-rounding.ts` (w31/174). Each row names the file whose
+rule finds it:
 
 | Code | Construct | Stock's message | Source |
 | --- | --- | --- | --- |
@@ -340,6 +341,7 @@ cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts
 | `P0012` | a `\|` after a transaction header's tags or links (`* "x" #tag \|`) | `syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK` | `stock-syntax-errors.ts` |
 | `TOLERANCE` | a currency before a balance tolerance's `~` (`balance Assets:Cash 49.75 USD ~ 0.05 USD`, where the grammar wants `49.75 ~ 0.05 USD`), on the `balance` line | `syntax error, unexpected TILDE, expecting end of file or EOL` | `balance-tolerance-syntax.ts` |
 | `ZERO_UNITS_AT_COST` | a posting of zero units at a cost with a number (`0 VTI {5 USD}`, `0.00 VTI {0 USD}`), on the posting's line; `0 VTI {}`, a date or a label alone, and `0 EUR @ 1.1 USD` stay clean, as in stock | `Amount is zero: "0 VTI"` | `zero-units-at-cost.ts` |
+| `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; and under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, and a ledger with `inferred_tolerance_default "*:0.001"` stay clean, as in stock | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 
 The table lists these rules only. Other files that `engine.ts` calls
 reconcile what Beancount's booking (a sale from an AVERAGE position), its
@@ -353,6 +355,18 @@ error and changes no figure. It reads the stream as booked before plugins run,
 as stock checks it. Stock 3.2.3 stops with a `DivisionByZero` on a zero-unit
 total cost (`0 VTI {{5 USD}}`); the ledger reports this error there, beside the
 engine's own imbalance.
+
+Stock divides a `@@` total price by `|units|` when it parses the posting and a
+`{{…}}` total cost when it books it, each to 28 significant digits, then weighs
+units × that figure; the engine weighs the total at face value. The rule
+recomputes stock's residual and tolerance only where the two can differ, finds
+the transaction's block by its accounts and amounts, and stays quiet where the
+engine already reports an imbalance. An elided leg is not reweighed: stock
+interpolates `-99.99999999999999999999999999 USD` where the engine books
+`-100 USD`, so the transaction is clean on both, but a whole-number balance
+assertion after it (`balance Assets:Cash -100 USD`) still passes on hosted
+where stock fails it by `1E-26`. Structured `addLedgerEntries` weighs a
+`totalPrice` the same way before it writes (`transaction-balance.ts`).
 
 The engine keeps a negative price's sign, so `10 EUR @ -1.10 USD` weighed
 -11.00 USD; it keeps a cost spec's first date, label and amount, and reads `{*}`

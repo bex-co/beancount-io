@@ -113,6 +113,55 @@ export function inferPostingTolerances(
   return found;
 }
 
+/** `option "inferred_tolerance_default"`: a currency, or `*`, to its tolerance. */
+export type ToleranceDefaults = ReadonlyMap<string, BigNumber>;
+
+/**
+ * A currency's tolerance as stock resolves it from the two sources: the
+ * largest implied value, raised to the currency's own default; a currency
+ * with none implied takes its own default, else the `*` default, else zero.
+ */
+export function resolvedTolerance(
+  currency: string,
+  implied: BigNumber | undefined,
+  defaults: ToleranceDefaults,
+): BigNumber {
+  const own = defaults.get(currency);
+  if (implied === undefined) {
+    return own ?? defaults.get("*") ?? new BigNumber(0);
+  }
+  return own === undefined ? implied : BigNumber.max(implied, own);
+}
+
+/**
+ * Scan raw file contents for `option "inferred_tolerance_default"
+ * "<CURRENCY>:<tolerance>"` declarations, Beancount lexer semantics (quoted
+ * name and value). Each adds one currency (or `*`); a later one for the same
+ * currency wins. A bare number is not Beancount syntax, and both engines
+ * report and ignore it, so it is ignored here too. Both engines honor an
+ * option only in the entry point, so the caller passes that file's text alone
+ * (w31/103).
+ */
+export function scanInferredToleranceDefaults(
+  contents: readonly string[],
+): ToleranceDefaults {
+  const defaults = new Map<string, BigNumber>();
+  for (const content of contents) {
+    for (const line of content.split("\n")) {
+      const value =
+        /^\s*option\s+"inferred_tolerance_default"\s+"([^"]+)"\s*(;.*)?$/.exec(
+          line,
+        )?.[1];
+      const entry =
+        value === undefined
+          ? null
+          : /^\s*([^:\s]+)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(value);
+      if (entry) defaults.set(entry[1], new BigNumber(entry[2]));
+    }
+  }
+  return defaults;
+}
+
 const lineOption = (names: string) =>
   new RegExp(`^\\s*option\\s+"(?:${names})"\\s+"([^"]*)"\\s*(;.*)?$`);
 

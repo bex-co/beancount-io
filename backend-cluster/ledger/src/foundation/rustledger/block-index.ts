@@ -1,6 +1,7 @@
 import type { FileMap } from "@rustledger/wasm";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import {
+  endsInsideString,
   includeTraversalOrder,
   splitIntoBlocks,
   type SourceBlock,
@@ -35,6 +36,24 @@ export function indexBlocks(files: FileMap) {
 }
 
 export type BlockIndex = ReturnType<typeof indexBlocks>;
+
+/**
+ * Each line of `block` after its header, with its 1-based number; a line
+ * inside a string is none.
+ */
+export function bodyLines(
+  block: SourceBlock,
+): Array<{ line: number; text: string }> {
+  const found: Array<{ line: number; text: string }> = [];
+  let inString = false;
+  block.text.split("\n").forEach((text, at) => {
+    const started = inString;
+    inString = endsInsideString(text, inString);
+    if (at > 0 && !started)
+      found.push({ line: block.startLine + at + 1, text });
+  });
+  return found;
+}
 
 // A written `2026/08/30 close` is no close_tree close (w31/106).
 const OPEN = new RegExp(String.raw`^${SOURCE_DATE}\s+open\s+(\S+)`, "u");

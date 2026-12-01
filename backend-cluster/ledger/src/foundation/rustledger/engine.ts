@@ -48,6 +48,7 @@ import {
 import { reconcileDocumentErrors } from "./document-validation";
 import { averageBookingErrors } from "./average-booking";
 import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
+import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts } from "./auto-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
 import { orderMetaAsWritten } from "./meta-order";
@@ -855,6 +856,12 @@ async function parseLedgerFilesUncached(
   // Beancount refuses a sale from an AVERAGE position; rustledger books it.
   errors = [...errors, ...averageBookingErrors(directives, files, entryPoint)];
   errors = [...errors, ...zeroUnitsAtCost];
+  // Stock weighs a total price or total cost at its 28-digit per-unit figure;
+  // the engine weighs the total at face value (w31/174).
+  errors = [
+    ...errors,
+    ...totalRoundingErrors(directives, errors, files, entryPoint),
+  ];
   // Beancount's unique_prices refuses only same-day prices that disagree.
   errors = reconcileUniquePriceErrors(errors, directives, files, entryPoint);
   // Beancount's onecommodity honours its opt-outs; rustledger's does not.

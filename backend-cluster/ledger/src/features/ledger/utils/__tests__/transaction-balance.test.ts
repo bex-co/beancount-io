@@ -1,9 +1,7 @@
 import BigNumber from "bignumber.js";
+import { checkTransactionBalance } from "@/features/ledger/utils/transaction-balance";
 import {
-  checkTransactionBalance,
   scanInferredToleranceDefaults,
-} from "@/features/ledger/utils/transaction-balance";
-import {
   scanInferToleranceFromCost,
   scanToleranceMultiplier,
 } from "@/foundation/rustledger/tolerance-options";
@@ -163,9 +161,8 @@ describe("checkTransactionBalance", () => {
     ).toBe(true);
   });
 
-  // w23/163: a total-price posting weighs its face value — no multiplication,
-  // the total already is units × per-unit.
-  it("weighs a total-price posting at face value, in its currency", () => {
+  // w23/163: a total-price posting weighs in its price's currency.
+  it("weighs a total-price posting in its currency", () => {
     const totaled = (total: string) => [
       posting("Assets:Cash", "-20"),
       {
@@ -182,6 +179,80 @@ describe("checkTransactionBalance", () => {
         message: "Transaction does not balance: residual 0.5 USD",
       },
     });
+  });
+
+  // w31/174: stock divides a total price into a per-unit one at 28
+  // significant digits and weighs units × that, so 3 EUR @@ 100 USD weighs
+  // 99.99999999999999999999999999 USD; bean-check 3.2.3 refuses it against a
+  // whole-number -100 USD, whose tolerance is zero.
+  it("weighs a total price at stock's 28-digit per-unit figure", () => {
+    const converted = (units: string, total: string, cashLeg: string) => [
+      {
+        account: "Assets:Euro",
+        units: { number: units, currency: "EUR" },
+        totalPrice: usd(total),
+      },
+      posting("Assets:Cash", cashLeg),
+    ];
+    expect(checkTransactionBalance(converted("3", "100", "-100"))).toEqual({
+      ok: false,
+      value: {
+        kind: "unbalanced",
+        message:
+          "Transaction does not balance: residual -0.00000000000000000000000001 USD",
+        residuals: ["-0.00000000000000000000000001 USD"],
+      },
+    });
+    expect(
+      checkTransactionBalance(converted("-3", "100", "100")),
+    ).toMatchObject({
+      ok: false,
+      value: { residuals: ["0.00000000000000000000000001 USD"] },
+    });
+    expect(checkTransactionBalance(converted("3", "1", "-1"))).toMatchObject({
+      ok: false,
+      value: { residuals: ["-0.0000000000000000000000000001 USD"] },
+    });
+    // Two decimals imply a 0.005 tolerance, and 7 × 1000/7 rounds back to
+    // 1000 at 28 digits: both balance in stock.
+    expect(
+      checkTransactionBalance(converted("3", "100.00", "-100.00")).ok,
+    ).toBe(true);
+    expect(checkTransactionBalance(converted("7", "1000", "-1000")).ok).toBe(
+      true,
+    );
+    expect(
+      checkTransactionBalance(
+        converted("3", "100", "-100"),
+        scanInferredToleranceDefaults([
+          'option "inferred_tolerance_default" "*:0.001"',
+        ]),
+      ).ok,
+    ).toBe(true);
+  });
+
+  // w31/174: under infer_tolerance_from_cost stock widens a total price's
+  // currency by the units' half-unit × the per-unit price (21 / 10.5 = 2),
+  // capped at 0.5: 0.05 × 2 = 0.1 here, not the 0.5 the total gave.
+  it("widens a total price's currency by its per-unit price", () => {
+    const converted = (cashLeg: string) => [
+      {
+        account: "Assets:Euro",
+        units: { number: "10.5", currency: "EUR" },
+        totalPrice: usd("21"),
+      },
+      posting("Assets:Cash", cashLeg),
+    ];
+    const options = { fromCost: true };
+    expect(
+      checkTransactionBalance(converted("-20.7"), undefined, options),
+    ).toMatchObject({
+      ok: false,
+      value: { residuals: ["0.3 USD"] },
+    });
+    expect(
+      checkTransactionBalance(converted("-20.95"), undefined, options).ok,
+    ).toBe(true);
   });
 
   // w23/163: cost wins over a co-present price, as stock's get_weight does —

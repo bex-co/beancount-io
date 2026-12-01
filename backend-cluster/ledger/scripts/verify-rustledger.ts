@@ -68,11 +68,9 @@ import { verifyReportOracle } from "./bql-oracle/replay-report-oracle";
 import { verifyServedBql } from "./served-bql/replay-served-bql";
 import { verifyJournalRoundTrip } from "./journal-round-trip";
 import { assertEntryTokens } from "@/features/ledger/utils/entry-tokens";
+import { checkTransactionBalance } from "@/features/ledger/utils/transaction-balance";
 import {
-  checkTransactionBalance,
   scanInferredToleranceDefaults,
-} from "@/features/ledger/utils/transaction-balance";
-import {
   scanInferToleranceFromCost,
   scanToleranceMultiplier,
 } from "@/foundation/rustledger/tolerance-options";
@@ -106,7 +104,7 @@ import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyProjectedIncludes } from "./projected-includes";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyOrphanedBudget } from "./orphaned-budget";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
   type SerializableTreeNodePublic,
@@ -2097,6 +2095,155 @@ async function verifyZeroUnitsAtCost(): Promise<void> {
   assert(
     refusal.includes('Amount is zero: "0 VTI" (main.bean:6)'),
     `the write is refused without allowInvalid, naming the posting (got ${JSON.stringify(refusal)})`,
+  );
+}
+
+/**
+ * w31/174: stock bean-check 3.2.3 divides a `@@` total price and a `{{…}}`
+ * total cost into a per-unit figure at 28 significant digits, so
+ * `3 EUR @@ 100 USD` against `-100 USD` leaves `-1E-26` and is refused at the
+ * transaction's line; the engine weighs the total at face value and reads it
+ * clean. Each expected line and residual below is what stock prints for the
+ * same text, and the controls are clean in stock too.
+ */
+async function verifyTotalRounding(): Promise<void> {
+  const MAIN = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Assets:Euro EUR",
+    "2026-01-01 open Assets:Broker",
+    "",
+  ].join("\n");
+  const entry = (posting: string, cashLeg: string, date = "2026-09-01") =>
+    [`${date} * "qa" "total"`, `  ${posting}`, `  Assets:Cash${cashLeg}`, ""].join(
+      "\n",
+    );
+  const repro = entry("Assets:Euro  3 EUR @@ 100 USD", "  -100 USD");
+  const raw = await rawValidate({ "main.bean": `${MAIN}${repro}` }, "main.bean");
+  assert(
+    raw.valid,
+    `the raw engine still weighs a total price at face value, so its rule is load-bearing (got ${JSON.stringify(raw.errors.map((e) => e.message))})`,
+  );
+  const off = (residual: string, line = 4) =>
+    `${line} E3001 Transaction does not balance: residual ${residual} USD`;
+  const BUY = entry("Assets:Broker  3 QAV {{100.00 USD}}", "  -100.00 USD");
+  const rows: Array<[string, string, string[]]> = [
+    ["a total price", repro, [off("-0.00000000000000000000000001")]],
+    [
+      "a total cost",
+      entry("Assets:Broker  3 QAV {{100 USD}}", "  -100 USD"),
+      [off("-0.00000000000000000000000001")],
+    ],
+    [
+      "a negative total price",
+      entry("Assets:Euro  -3 EUR @@ 100 USD", "  100 USD"),
+      [off("0.00000000000000000000000001")],
+    ],
+    [
+      "a total of 1 over 3 units",
+      entry("Assets:Euro  3 EUR @@ 1 USD", "  -1 USD"),
+      [off("-0.0000000000000000000000000001")],
+    ],
+    [
+      "a sale at cost from a total-cost lot",
+      `${BUY}${entry("Assets:Broker  -3 QAV {}", "  100 USD", "2026-09-02")}`,
+      [off("0.00000000000000000000000001", 7)],
+    ],
+    [
+      "two decimals' tolerance",
+      entry("Assets:Euro  3 EUR @@ 100.00 USD", "  -100.00 USD"),
+      [],
+    ],
+    [
+      "a quotient that rounds back",
+      `${entry("Assets:Euro  7 EUR @@ 1000 USD", "  -1000 USD")}${entry("Assets:Broker  7 VTI {{1000 USD}}", "  -1000 USD")}`,
+      [],
+    ],
+    ["an elided cash leg", entry("Assets:Euro  3 EUR @@ 100 USD", ""), []],
+    [
+      "a ledger's inferred_tolerance_default",
+      `option "inferred_tolerance_default" "*:0.001"\n${repro}`,
+      [],
+    ],
+    [
+      "an imbalance the engine reports itself",
+      entry("Assets:Euro  3 EUR @@ 101 USD", "  -100 USD"),
+      [off("1")],
+    ],
+  ];
+  for (const [label, text, expected] of rows) {
+    const snapshot = await parseLedgerFiles(
+      { "main.bean": `${MAIN}${text}` },
+      "main.bean",
+    );
+    const errors = snapshot.errors
+      .filter((e) => e.severity === "error")
+      .map((e) => `${e.line} ${e.code} ${e.message}`);
+    deepStrictEqual(errors, expected, `${label}: ${JSON.stringify(errors)}`);
+  }
+  const fromCost = await parseLedgerFiles(
+    {
+      "main.bean": `option "infer_tolerance_from_cost" "TRUE"\n${MAIN}${entry("Assets:Euro  10.5 EUR @@ 21 USD", "  -20.7 USD")}`,
+    },
+    "main.bean",
+  );
+  deepStrictEqual(
+    fromCost.errors.map((e) => `${e.line} ${e.message}`),
+    ["5 Transaction does not balance: residual 0.3 USD"],
+    "under infer_tolerance_from_cost a total price widens by its per-unit price, as stock's does",
+  );
+
+  // Every write preview and gate diffs this error list, and refuses a lone
+  // imbalance as UNBALANCED.
+  const fixture = `${MAIN}${repro}`;
+  const { factory } = committingRepo({ "main.bean": MAIN });
+  const service = new LedgerDataService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/total-rounding", userId: undefined };
+  const projected = await projectNewLedgerErrors(
+    await service.checkProjectedErrors({
+      ...params,
+      overlays: [
+        {
+          path: "main.bean",
+          content: Buffer.from(fixture).toString("base64"),
+        },
+      ],
+    }),
+    () => service.getErrors(params),
+  );
+  assert(
+    projected.errorsBefore === 0 &&
+      projected.newErrors.length === 1 &&
+      projected.newErrors[0]?.message ===
+        "Transaction does not balance: residual -0.00000000000000000000000001 USD" &&
+      projected.newErrors[0]?.source?.lineno === 4,
+    `a write appending it previews one new imbalance on the transaction's line (got ${JSON.stringify(projected)})`,
+  );
+  let refusal: unknown;
+  try {
+    refuseProjectedErrors(projected, "add");
+  } catch (error) {
+    refusal = error;
+  }
+  assert(
+    refusal instanceof UnbalancedTransactionError &&
+      refusal.message.includes("(main.bean:4)"),
+    `the write is refused UNBALANCED without allowInvalid (got ${String(refusal)})`,
+  );
+  // The structured gate agrees before the text is written.
+  const structured = checkTransactionBalance([
+    {
+      account: "Assets:Euro",
+      units: { number: "3", currency: "EUR" },
+      totalPrice: { number: "100", currency: "USD" },
+    },
+    { account: "Assets:Cash", units: { number: "-100", currency: "USD" } },
+  ]);
+  assert(
+    !structured.ok && structured.value.kind === "unbalanced",
+    `the structured addLedgerEntries gate refuses it too (got ${JSON.stringify(structured)})`,
+  );
+  console.log(
+    "✓ a total price or total cost weighs stock's 28-digit per-unit figure (w31/174)",
   );
 }
 
@@ -7046,6 +7193,7 @@ async function main(): Promise<void> {
   await verifyLoneElidedPosting();
   await verifyStockOptionSpellings();
   await verifyZeroUnitsAtCost();
+  await verifyTotalRounding();
 
   // w23/011: an undecodable source the entry point does not reach changes
   // nothing; one it includes is reported by path, and the rest still parses.
