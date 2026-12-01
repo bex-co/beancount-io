@@ -340,6 +340,85 @@ describe("commodityPairsWithPrices", () => {
     ]);
   });
 
+  describe("a day quoted both ways (w31/167)", () => {
+    const price = (
+      date: string,
+      base: string,
+      number: string,
+      quote: string,
+    ): DirectiveJson =>
+      ({
+        type: "price",
+        date,
+        currency: base,
+        amount: { number, currency: quote },
+      }) as DirectiveJson;
+    const usdBefore = price("2026-08-31", "USD", "0.90", "EUR");
+    const eurUsd = price("2026-09-01", "EUR", "1.10", "USD");
+    const usdEur = price("2026-09-01", "USD", "0.80", "EUR");
+
+    it("lists the rate the direction quoted less often sets, in either line order", () => {
+      // USD→EUR is quoted twice by 2026-09-01 and EUR→USD once, so the
+      // EUR→USD quote wins the day: USD→EUR is 1/1.10, not 0.80.
+      for (const order of [
+        [usdBefore, eurUsd, usdEur],
+        [usdBefore, usdEur, eurUsd],
+      ]) {
+        expect(commodityPairsWithPrices(order, ["USD"])).toEqual([
+          {
+            base: "USD",
+            quote: "EUR",
+            prices: [
+              { date: "2026-08-31", value: "0.90" },
+              { date: "2026-09-01", value: "0.9090909090909090909090909091" },
+            ],
+          },
+        ]);
+        // The reverse pair keeps the winning quote's source string.
+        const reverse = commodityPairsWithPrices(order, ["USD", "EUR"]).find(
+          (pair) => pair.base === "EUR",
+        );
+        expect(reverse?.prices).toEqual([
+          { date: "2026-08-31", value: "1.111111111111111111111111111" },
+          { date: "2026-09-01", value: "1.10" },
+        ]);
+      }
+    });
+
+    it("settles a tie by the quote from the later currency, in either line order", () => {
+      for (const order of [
+        [usdEur, eurUsd],
+        [eurUsd, usdEur],
+      ]) {
+        expect(commodityPairsWithPrices(order, ["USD"])).toEqual([
+          {
+            base: "EUR",
+            quote: "USD",
+            prices: [{ date: "2026-09-01", value: "1.25" }],
+          },
+        ]);
+      }
+    });
+
+    it("leaves no inverse point for a zero quote that wins the day", () => {
+      const pairs = commodityPairsWithPrices(
+        [
+          usdBefore,
+          price("2026-09-01", "USD", "0.85", "EUR"),
+          price("2026-09-01", "EUR", "0", "USD"),
+        ],
+        ["USD", "EUR"],
+      );
+      expect(pairs.find((pair) => pair.base === "EUR")?.prices).toEqual([
+        { date: "2026-08-31", value: "1.111111111111111111111111111" },
+        { date: "2026-09-01", value: "0" },
+      ]);
+      expect(pairs.find((pair) => pair.base === "USD")?.prices).toEqual([
+        { date: "2026-08-31", value: "0.90" },
+      ]);
+    });
+  });
+
   it("uses 28 significant digits for inverse rates", () => {
     const pairs = commodityPairsWithPrices(
       [

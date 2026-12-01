@@ -21,6 +21,8 @@ interface PricePoint {
 interface ScaledRate {
   value: BigNumber;
   scale: number;
+  /** The quote as written, on the side it was quoted in; a divided rate has none. */
+  text?: string;
 }
 
 /** One price quote in stream order. */
@@ -30,6 +32,8 @@ export interface PriceQuote {
   quote: string;
   value: BigNumber;
   scale: number;
+  /** The number as written (`"0.90"`), kept by the side the quote wins. */
+  text?: string;
 }
 
 /**
@@ -153,7 +157,7 @@ function countUpTo(sortedDays: string[], day: string): number {
 }
 
 function exactOf(quote: PriceQuote): ScaledRate {
-  return { value: quote.value, scale: quote.scale };
+  return { value: quote.value, scale: quote.scale, text: quote.text };
 }
 
 function inverseOf(quote: PriceQuote): ScaledRate | null {

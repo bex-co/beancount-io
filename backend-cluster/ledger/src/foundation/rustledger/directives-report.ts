@@ -1,8 +1,9 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, MetaValueJson } from "@rustledger/wasm";
 import { collectLedgerAccounts } from "./account-list";
-import { divideWithPythonDecimalContext } from "./decimal-context";
+import { writtenScale } from "./decimal-context";
 import { documentFilePath } from "./document-validation";
+import { settlePriceDays, type PriceQuote } from "./price-map";
 import { directiveStringList } from "./source-slice";
 
 /**
@@ -204,79 +205,69 @@ const pairKey = (base: string, quote: string): string =>
 /**
  * Commodity pairs with price history — parity for `getLedgerCommodities`.
  * Faithful reimplementation of fava-slim's `FavaPriceMap.commodity_pairs` +
- * per-pair price lists: builds forward + inverse rate lists from `Price`
- * directives, keeps the last price per day, picks the dominant direction per
- * pair, and (for pairs whose base & quote are both operating currencies) also
- * emits the reverse pair. Forward rates are the exact source strings; inverse
- * rates use high-precision division (see `InverseRate`).
+ * per-pair price lists (`get_all_prices`): each pair's points are its days
+ * settled by the shared reciprocal rule (`settlePriceDays`; a day quoted both
+ * ways is won by the direction quoted less often up to that day, ties favor
+ * the quote from the later currency), so the history lists the rate every
+ * valuation uses, in either line order (w31/167). Picks the dominant
+ * direction per pair and (for pairs whose base & quote are both operating
+ * currencies) also emits the reverse pair. A winning quote keeps its exact
+ * source string; the derived direction divides at high precision (see
+ * `divideWithPythonDecimalContext`), and a zero quote has no inverse.
  */
 export function commodityPairsWithPrices(
   directives: DirectiveJson[],
   operatingCurrencies: string[],
 ): CommodityPair[] {
-  const rawMap = new Map<string, CommodityPricePoint[]>();
-  const pairs = new Map<string, [string, string]>();
-  const counts = new Map<string, number>();
-
-  const add = (
-    base: string,
-    quote: string,
-    point: CommodityPricePoint,
-  ): void => {
-    const key = pairKey(base, quote);
-    const existing = rawMap.get(key);
-    if (existing) {
-      existing.push(point);
-    } else {
-      rawMap.set(key, [point]);
-      pairs.set(key, [base, quote]);
-    }
-  };
-
+  const quotes: PriceQuote[] = [];
+  const quoted = new Map<
+    string,
+    { base: string; quote: string; count: number }
+  >();
   directives.forEach((directive) => {
     if (directive.type !== "price") return;
     const base = directive.currency;
     const quote = directive.amount.currency;
-    const rate = directive.amount.number;
-    add(base, quote, { date: directive.date, value: rate });
-    counts.set(
-      pairKey(base, quote),
-      (counts.get(pairKey(base, quote)) ?? 0) + 1,
-    );
-    if (!new BigNumber(rate).isZero()) {
-      add(quote, base, {
-        date: directive.date,
-        value: divideWithPythonDecimalContext(1, rate).toString(),
-      });
-    }
+    const number = directive.amount.number;
+    quotes.push({
+      date: directive.date,
+      base,
+      quote,
+      value: new BigNumber(number),
+      scale: writtenScale(number),
+      text: number,
+    });
+    const key = pairKey(base, quote);
+    const existing = quoted.get(key);
+    if (existing) existing.count += 1;
+    else quoted.set(key, { base, quote, count: 1 });
   });
 
-  // Keep the last price per day (source is date-sorted; JS sort is stable so
-  // same-day order is preserved and the last wins).
   const priceMap = new Map<string, CommodityPricePoint[]>();
-  rawMap.forEach((points, key) => {
-    const sorted = [...points].sort((a, b) => a.date.localeCompare(b.date));
-    const perDay: CommodityPricePoint[] = [];
-    sorted.forEach((point) => {
-      const last = perDay[perDay.length - 1];
-      if (last && last.date === point.date) {
-        perDay[perDay.length - 1] = point;
-      } else {
-        perDay.push(point);
+  const valueOf = (rate: { value: BigNumber; text?: string }): string =>
+    rate.text ?? rate.value.toString();
+  for (const { first, second, days } of settlePriceDays(quotes)) {
+    const forward: CommodityPricePoint[] = [];
+    const reverse: CommodityPricePoint[] = [];
+    for (const day of days) {
+      if (day.forward !== null) {
+        forward.push({ date: day.date, value: valueOf(day.forward) });
       }
-    });
-    priceMap.set(key, perDay);
-  });
+      if (day.reverse !== null) {
+        reverse.push({ date: day.date, value: valueOf(day.reverse) });
+      }
+    }
+    priceMap.set(pairKey(first, second), forward);
+    priceMap.set(pairKey(second, first), reverse);
+  }
 
   // Forward pairs: the direction quoted more often than its inverse. Fava
   // drops both directions of a tie, which left a commodity quoted equally
   // each way without a pair while the ledger still valued it at market
   // (w21/208); a tie keeps the one whose base sorts first.
   const forward: Array<[string, string]> = [];
-  pairs.forEach(([base, quote], key) => {
-    const count = counts.get(key) ?? 0;
-    if (count === 0) return; // inverse-only synthetic direction
-    const inverse = counts.get(pairKey(quote, base)) ?? 0;
+  quoted.forEach(({ base, quote, count }) => {
+    const inverse = quoted.get(pairKey(quote, base))?.count ?? 0;
     if (inverse < count || (inverse === count && base < quote)) {
       forward.push([base, quote]);
     }
