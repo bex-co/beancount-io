@@ -476,12 +476,38 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
         "actual_signs": "positive_as_spent_or_earned",
         "variance_signs": "actual_minus_budget",
         "has_budgets": bool(budgeted),
+        "budget_example": None if budgeted else _budget_example(ledger, periods),
         "budget_errors": [_budget_error(error) for error in module.errors],
         "periods": periods,
         "missing_prices": [],
         "missing_price_dates": [],
         "missing_price_summary": [],
     }
+
+
+def _budget_example(ledger: Any, periods: list[dict[str, Any]]) -> dict[str, Any]:
+    """A budget this ledger could declare, for the empty report's `bea add custom` hint (w1/410).
+
+    A fixed `Expenses:Food` in USD named an account `bea add custom` now
+    refuses on a ledger that does not open it, and a currency the ledger may
+    not use. The account is the first unbudgeted expense the report lists,
+    else the first expense account the ledger opens; the currency is the
+    ledger's single operating currency, else what that account spent in. The
+    date is the first of the report's first month.
+    """
+    expenses = ledger.options["name_expenses"]
+    spent = next(
+        (row for period in periods for row in period["rows"] if row["account_type"] == "expenses"),
+        None,
+    )
+    opened = sorted(
+        {entry.account for entry in ledger.all_entries_by_type.Open if entry.account.startswith(expenses + ":")}
+    )
+    account = spent["account"] if spent else opened[0] if opened else f"{expenses}:Food"
+    operating = [str(currency) for currency in ledger.options.get("operating_currency") or ()]
+    currency = operating[0] if len(operating) == 1 else spent["currency"] if spent else "USD"
+    start = periods[0]["begin"] if periods else date.today()
+    return {"date": start.replace(day=1), "account": account, "currency": currency}
 
 
 def _budget_error(error: Any) -> str:
@@ -491,6 +517,17 @@ def _budget_error(error: Any) -> str:
     lines read as one repeated message and a typo or a trailing space in the
     interval stays invisible. The location prints as a ledger error's does;
     the account and the refused value come from the directive itself.
+    """
+    subject, why = budget_refusal(error)
+    return format_error(error._replace(message=f"{subject} ignored: {why}"))
+
+
+def budget_refusal(error: Any) -> tuple[str, str]:
+    """What one budget line Fava ignores is about, and why: `("Budget for ACCOUNT", reason)`.
+
+    The report prints the pair for a line already in the ledger; `bea add
+    custom` refuses a budget with the same words before writing it, so the
+    two cannot drift apart (w1/410).
     """
     values = getattr(error.entry, "values", None) or []
     subject = f"Budget for {values[0].value}" if values else "Budget"
@@ -507,7 +544,7 @@ def _budget_error(error: Any) -> str:
         why = "expected ACCOUNT INTERVAL NUMBER CURRENCY"
     else:
         why = error.message
-    return format_error(error._replace(message=f"{subject} ignored: {why}"))
+    return subject, why
 
 
 def _as_written(value: Any) -> str:

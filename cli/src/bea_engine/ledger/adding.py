@@ -22,7 +22,7 @@ import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from bea_engine import protocol
 from bea_engine.amounts import (
@@ -113,6 +113,8 @@ def answer(
         directive = _simple(directive_type, request, root_names_of(file) if into is None else None)
         if directive_type == "document":
             _require_document_in_tree(file, into, directive.filename)
+        if directive_type == "custom" and directive.type == "budget":
+            return _budget(file, directive, into=into, allow_errors=allow_errors)
         return _appended(file, directive, allow_errors=allow_errors, into=into)
     except ValidationError as exc:
         # A typed field the models refused — a tag, link, flag or commodity that
@@ -292,6 +294,92 @@ def _simple(directive_type: str, request: dict[str, Any], roots: tuple[str, ...]
             value["value"] = single_line(value["value"])
     return CustomDirective.model_validate(
         {"date": date, "type": single_line(_text(request, "type")), "values": values}, context=WRITE_INPUT
+    )
+
+
+# --------------------------------------------------------------------------- #
+# custom "budget": one the budget report reads, on an account the ledger opens
+# --------------------------------------------------------------------------- #
+
+_BUDGET_FORM = "-t budget -v account:ACCOUNT -v text:monthly -v 'amount:NUMBER CURRENCY'"
+
+
+def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool) -> dict[str, Any]:
+    """Append a `custom "budget"` that `bea report budget` and the Budget page will read (w1/410).
+
+    Beancount never reads a custom's values, so a budget the report ignores (a
+    first value that is not an account, an unknown interval, a number with no
+    currency) passed every write check and surfaced only as a note on a later
+    report. It is judged by the report's own parser and refused in the
+    report's words. A budget on an account the ledger does not open, directly
+    or as the parent of an opened one, never matches any spending: refused as
+    the hosted writes refuse it, unless `--allow-errors` records it anyway,
+    with a warning. Only the exact type `budget` is one: Fava reads no other.
+    """
+    from beancount.core.data import Open
+
+    from bea_engine.report import budget_refusal
+    from fava.modules.budgets import parse_budgets
+
+    entry = writer.custom_entry(directive)
+    # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
+    budgets, errors = parse_budgets([cast(Any, entry)])
+    if errors:
+        subject, why = budget_refusal(errors[0])
+        raise protocol.UsageError(
+            f"{subject} would be ignored by bea report budget: {why}. Write a budget as {_BUDGET_FORM}. "
+            "Nothing was written."
+        )
+    (account,) = budgets
+    unopened: list[str] = []
+
+    def judge(candidate: list[Any], _staged: dict[Path, Path]) -> None:
+        reason = _unopened_budget_account(account, [e.account for e in candidate if isinstance(e, Open)])
+        if reason is None:
+            return
+        if not allow_errors:
+            raise protocol.UsageError(
+                f"{reason} Budget an account the ledger opens, or a parent of one; open the account first "
+                "(bea add open); or pass --allow-errors to record the budget anyway. Nothing was written."
+            )
+        unopened.append(reason)
+
+    text = writer.custom_text(entry)
+    with write.locked_graph(file, write.destination(file, into), deciding=True):
+        snapshot = write.LedgerSnapshot.capture(file)
+        validated = write.validate_append(
+            file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=judge
+        )
+        # Write against the ledger this decision read, without loading it again.
+        answered = _appended(
+            file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated
+        )
+    answered["warnings"] = [*answered["warnings"], *unopened]
+    return answered
+
+
+def _unopened_budget_account(account: str, opened: list[str]) -> str | None:
+    """Why a budget on `account` matches nothing the ledger opens; None when it is opened or a parent of one.
+
+    Names the opened accounts beside it under its deepest opened parent, as
+    the hosted writes do (`unopenedBudgetAccount` in backend-v2).
+    """
+
+    def under(parent: str) -> list[str]:
+        return [name for name in opened if name == parent or name.startswith(parent + ":")]
+
+    if under(account):
+        return None
+    segments = account.split(":")
+    nearest: list[str] = []
+    for depth in range(len(segments) - 1, 0, -1):
+        nearest = under(":".join(segments[:depth]))
+        if nearest:
+            break
+    suggestion = f" (nearest opened: {', '.join(sorted(set(nearest))[:3])})" if nearest else ""
+    return (
+        f"Budget account {account} is not opened in this ledger, nor is any account under it, so bea report "
+        f"budget would match no spending to it{suggestion}."
     )
 
 

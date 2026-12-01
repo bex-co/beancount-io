@@ -72,14 +72,16 @@ def test_a_custom_directive_with_an_account_value_is_written_and_listed(book: tu
     ledger, _, food = book
 
     added = _bea(
-        ledger, "add", "custom", "--date", "2026-01-02", "-t", "budget", "-v", f"account:{food}", "-v", "amount:400 EUR"
+        ledger,
+        *("add", "custom", "--date", "2026-01-02", "-t", "budget"),
+        *("-v", f"account:{food}", "-v", "text:monthly", "-v", "amount:400 EUR"),
     )
 
     assert added.exit_code == 0, added.output
-    assert f'2026-01-02 custom "budget" {food} 400 EUR' in ledger.read_text()
+    assert f'2026-01-02 custom "budget" {food} "monthly" 400 EUR' in ledger.read_text()
     assert _bea(ledger, "check").exit_code == 0
     listed = _bea(ledger, "list", "custom")
-    assert f"account:{food} amount:400 EUR" in " ".join(listed.output.split())
+    assert f"account:{food} text:monthly amount:400 EUR" in " ".join(listed.output.split())
 
 
 def test_a_custom_account_value_under_an_unknown_root_is_still_refused(book: tuple[Path, str, str]) -> None:

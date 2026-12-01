@@ -61,11 +61,11 @@ def test_custom_account_value_is_written_nfc(tmp_path: Path, typed: str) -> None
     result = _bea(
         tmp_path,
         *("add", "custom", "--date", "2021-01-05", "--type", "budget"),
-        *("--value", f"account:{typed}", "--value", "amount:5 USD"),
+        *("--value", f"account:{typed}", "--value", "text:monthly", "--value", "amount:5 USD"),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert ledger.read_text(encoding="utf-8") == LEDGER + f'\n2021-01-05 custom "budget" {NFC} 5 USD\n'
+    assert ledger.read_text(encoding="utf-8") == LEDGER + f'\n2021-01-05 custom "budget" {NFC} "monthly" 5 USD\n'
     values = json.loads(result.stdout)["data"]["directive"]["values"]
     assert values[0] == {"kind": "account", "value": NFC}
 
@@ -77,12 +77,12 @@ def test_other_custom_value_kinds_keep_their_text(tmp_path: Path) -> None:
 
     result = _bea(
         tmp_path,
-        *("add", "custom", "--date", "2021-01-05", "--type", "budget"),
+        *("add", "custom", "--date", "2021-01-05", "--type", "goal"),
         *("--value", f"text:{text}", "--value", "number:5", "--value", "bool:true", "--value", "date:2021-02-01"),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert ledger.read_text(encoding="utf-8") == LEDGER + f'\n2021-01-05 custom "budget" "{text}" 5 TRUE 2021-02-01\n'
+    assert ledger.read_text(encoding="utf-8") == LEDGER + f'\n2021-01-05 custom "goal" "{text}" 5 TRUE 2021-02-01\n'
 
 
 def test_note_control_accepts_the_same_spelling(tmp_path: Path) -> None:

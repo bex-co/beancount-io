@@ -78,9 +78,9 @@ def test_custom_with_value_writes(tmp_path: Path) -> None:
         "--date",
         "2024-03-01",
         "--type",
-        "budget",
+        "goal",
         "--value",
         "text:x",
     )
     assert result.returncode == 0, result.stderr
-    assert 'custom "budget" "x"' in ledger.read_text()
+    assert 'custom "goal" "x"' in ledger.read_text()

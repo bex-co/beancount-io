@@ -194,7 +194,7 @@ def test_custom_keeps_ascii_signs_fractional_values_whitespace_and_tiny_values(t
             "--date",
             DAY,
             "--type",
-            "budget",
+            "goal",
             *(arg for value in values for arg in ("--value", value)),
         ],
     )

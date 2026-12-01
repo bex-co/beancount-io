@@ -86,13 +86,13 @@ def test_note_event_custom_flatten_newlines(tmp_path: Path) -> None:
         "--date",
         "2024-04-20",
         "--type",
-        "budget",
+        "goal",
         "--value",
         "text:hello\nworld",
     )
     assert custom.returncode == 0, custom.stderr
     text = ledger.read_text()
-    assert 'custom "budget" "hello world"' in text
+    assert 'custom "goal" "hello world"' in text
     assert _bea(tmp_path, "--file", str(ledger), "check").returncode == 0
 
 

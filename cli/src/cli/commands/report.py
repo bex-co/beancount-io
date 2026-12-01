@@ -1129,7 +1129,27 @@ def budget(
         "variance is actual minus budget, so a positive expense variance is overspending",
     )
     if not data["has_budgets"]:
-        typer.echo('No budgets. Declare one with: 2026-01-01 custom "budget" Expenses:Food "monthly" 300.00 USD')
+        # An account the ledger opens, in its currency: the command is one
+        # `bea add custom` accepts as written (w1/410).
+        example = data["budget_example"]
+        command = shlex.join(
+            [
+                "bea",
+                "add",
+                "custom",
+                "--date",
+                str(example["date"]),
+                "-t",
+                "budget",
+                "-v",
+                f"account:{example['account']}",
+                "-v",
+                "text:monthly",
+                "-v",
+                f"amount:300.00 {example['currency']}",
+            ]
+        )
+        typer.echo(f"No budgets. Declare one with: {command}")
     precision = _precision(data)
     if not data["periods"]:
         typer.echo("No dated activity.")

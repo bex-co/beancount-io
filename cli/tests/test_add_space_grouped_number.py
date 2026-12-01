@@ -279,7 +279,7 @@ def test_a_price_amount_writes_the_grouped_number(ledger: Path, space: str) -> N
 def test_custom_number_and_amount_values_write_the_grouped_numbers(ledger: Path, space: str) -> None:
     result = _bea(
         ledger.parent,
-        *("-f", str(ledger), "add", "custom", "-t", "budget", "--date", "2026-01-05"),
+        *("-f", str(ledger), "add", "custom", "-t", "goal", "--date", "2026-01-05"),
         *("--value", f"number:12{space}345{space}678.90", "--value", f"amount:1{space}000 USD"),
     )
 

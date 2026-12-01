@@ -129,7 +129,7 @@ def test_add_custom_reads_grouped_number_and_amount_values(tmp_path: Path) -> No
 
     result = runner.invoke(
         app,
-        ["--json", "--file", str(ledger), "add", "custom", "--date", DAY, "--type", "budget"]
+        ["--json", "--file", str(ledger), "add", "custom", "--date", DAY, "--type", "goal"]
         + ["--value", "number:1,500", "--value", "amount:-2,000,000.50 USD"],
     )
 

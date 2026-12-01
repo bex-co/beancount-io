@@ -742,8 +742,33 @@ def write_document(
 
 
 def write_custom(
-    file_path: Path, directive: CustomDirective, *, allow_errors: bool = False, into: Path | None = None
+    file_path: Path,
+    directive: CustomDirective,
+    *,
+    allow_errors: bool = False,
+    into: Path | None = None,
+    snapshot: ledger_write.LedgerSnapshot | None = None,
+    validated: list[str] | None = None,
 ) -> list[str]:
+    return _append(
+        file_path,
+        custom_text(custom_entry(directive)),
+        allow_errors=allow_errors,
+        into=into,
+        snapshot=snapshot,
+        validated=validated,
+    )
+
+
+def custom_text(entry: Custom) -> str:
+    """A custom entry as the line `write_custom` appends, refused if it would reload as other values."""
+    text = format_entry(entry)
+    _require_custom_roundtrip(entry.values, text)
+    return text
+
+
+def custom_entry(directive: CustomDirective) -> Custom:
+    """A custom directive model as the Beancount entry a load would read back."""
     values: list[_ValueType] = []
     for v in directive.values:
         if isinstance(v, CustomDirectiveValueText):
@@ -758,10 +783,7 @@ def write_custom(
             values.append(_ValueType(value=v.value, dtype=bool))
         elif isinstance(v, CustomDirectiveValueDate):
             values.append(_ValueType(value=v.value, dtype=datetime.date))
-    entry = Custom(meta={}, date=directive.date, type=directive.type, values=values)
-    text = format_entry(entry)
-    _require_custom_roundtrip(values, text)
-    return _append(file_path, text, allow_errors=allow_errors, into=into)
+    return Custom(meta={}, date=directive.date, type=directive.type, values=values)
 
 
 def _custom_value_key(value: Any, dtype: Any) -> tuple[str, str]:

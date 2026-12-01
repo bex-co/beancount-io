@@ -1629,7 +1629,9 @@ staged pad of the pad flow below, and an account opened on a ledger that loads
 an account until something uses it, so there `add open` needs `--allow-errors`,
 reports `Unused account` as staged, and the account's first `add transaction`,
 `add transactions` or `import` clears it without the flag; the refusals for a
-missing account print the `add open` line with the flag. Syntax errors and pad references to unknown or inactive accounts
+missing account print the `add open` line with the flag. A budget (`add custom -t budget`) on an account the
+ledger does not open is refused for the budget report's sake, not Beancount's, and the flag records it with a
+warning (see [Budgets](#budgets)). Syntax errors and pad references to unknown or inactive accounts
 are always rejected. An unterminated string in the append destination is
 reported at its original file and line, even with `--allow-errors`.
 A syntax error is text Beancount could not read; what it
@@ -1935,7 +1937,7 @@ Values use a `kind:value` prefix. Supported kinds: `text`, `number`, `amount`, `
 ```bash
 bea add custom \
   --date 2026-04-30 \
-  --type budget \
+  --type goal \
   --value "text:travel" \
   --value "number:1000" \
   --value "amount:500 USD" \
@@ -1944,10 +1946,14 @@ bea add custom \
   --value "date:2026-04-30"
 ```
 
-A negative value is written in parentheses (`custom "budget" 5 (-2)`), because
+A negative value is written in parentheses (`custom "goal" 5 (-2)`), because
 Beancount's grammar reads `5 -2` as one subtracted value. Every `custom` line is
 parsed back before it is written and refused if it would reload as different
 values, so what `bea list custom` reports is what was asked for.
+
+The type `budget` (exactly, in lowercase) is Fava's budget, and `bea add custom`
+writes one only in the shape `bea report budget` reads, on an account the ledger
+opens; see [Budgets](#budgets). Every other type takes any values.
 
 ### Bulk transactions from JSON
 
@@ -2484,6 +2490,26 @@ too:
 ```beancount
 2026-01-01 custom "budget" Expenses:Food "monthly" 300.00 USD
 ```
+
+`bea add custom` writes that line:
+
+```bash
+bea add custom --date 2026-01-01 -t budget \
+  -v account:Expenses:Food -v text:monthly -v 'amount:300.00 USD'
+```
+
+It refuses (exit **2**, nothing written), in the words the report would use for
+the line, a budget the report would ignore: a first value that is not an
+account, an interval other than daily, weekly, monthly, quarterly or yearly, or
+a third value that is not an `amount:NUMBER CURRENCY`. It also refuses a budget
+on an account the ledger does not open, directly or as the parent of an opened
+account (`Expenses:Home` while only `Expenses:Home:Rent` is open is accepted),
+naming the nearest opened accounts, because no spending would ever match it;
+`--allow-errors` records that one anyway, with a warning, as hosted
+`allowInvalid: true` does. A ledger without budgets says so above the table,
+with a `bea add custom` command for an account it opens, in its operating
+currency when it has exactly one (`budget_example` in `--json`, null once any
+budget exists).
 
 - A budget applies from its date until a later line for the same account and
   currency replaces it. It is spread by day, so a period shorter than its

@@ -81,7 +81,7 @@ class TestCustomNegativeValues:
             "--date",
             "2024-02-05",
             "--type",
-            "budget",
+            "target",
             "-v",
             "number:5",
             "-v",
@@ -121,8 +121,8 @@ class TestCustomNegativeValues:
     @pytest.mark.parametrize(
         ("value", "line", "shown"),
         [
-            ("amount:-0.00 USD", '2024-02-07 custom "budget" Expenses:Food 0.00 USD', "0.00 USD"),
-            ("number:-0", '2024-02-07 custom "budget" Expenses:Food 0', "0"),
+            ("amount:-0.00 USD", '2024-02-07 custom "target" Expenses:Food 0.00 USD', "0.00 USD"),
+            ("number:-0", '2024-02-07 custom "target" Expenses:Food 0', "0"),
         ],
         ids=["amount", "number"],
     )
@@ -140,7 +140,7 @@ class TestCustomNegativeValues:
             "--date",
             "2024-02-07",
             "--type",
-            "budget",
+            "target",
             "-v",
             "account:Expenses:Food",
             "-v",
@@ -164,7 +164,7 @@ class TestCustomNegativeValues:
             "--date",
             "2024-02-07",
             "--type",
-            "budget",
+            "target",
             "-v",
             "text:monthly",
             "-v",
@@ -178,7 +178,7 @@ class TestCustomNegativeValues:
         )
 
         assert result.returncode == 0, result.stderr
-        assert '2024-02-07 custom "budget" "monthly" 5 20.00 USD TRUE 2024-03-01' in ledger.read_text()
+        assert '2024-02-07 custom "target" "monthly" 5 20.00 USD TRUE 2024-03-01' in ledger.read_text()
 
     def test_a_negative_number_after_a_boolean_also_reloads_whole(self, tmp_path: Path) -> None:
         ledger = tmp_path / "main.bean"
@@ -193,7 +193,7 @@ class TestCustomNegativeValues:
             "--date",
             "2024-02-08",
             "--type",
-            "budget",
+            "target",
             "-v",
             "bool:true",
             "-v",
