@@ -13,8 +13,15 @@ _PLAIN_DECIMAL = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")
 _QUOTED_OR_COMMENT = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*')
 """Quoted strings and comments, inside which an `@@` is text, not a price."""
 
-_LEADING_DOT_OR_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*|(?<![\w.:#^\'])\.(?=\d)')
-"""Quoted strings, comments, and the dot that starts a number written without its zero."""
+#: U+2212 MINUS SIGN. Statements, PDFs, spreadsheets and chat answers write it,
+#: and on screen it is the same sign as `-`, which is the only one Beancount's
+#: grammar reads (w1/397).
+TYPOGRAPHIC_MINUS = "\u2212"
+
+_RESPELLED_OR_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*|(?<![\w.:#^\'])\.(?=\d)|\u2212')
+"""Quoted strings, comments, the dot that starts a number written without its zero, and U+2212."""
+
+_LEADING_TYPOGRAPHIC_MINUS = re.compile(r"^(\s*)\u2212")
 
 _ZERO_DIVISOR = re.compile(r"/\s*[-+]?(?:0+(?:\.0*)?|\.0+)(?![\d.]|[A-Z0-9'._-]*[A-Z])")
 #: Ledger text no amount arithmetic is in: strings, `;` comments, `#tag`
@@ -258,8 +265,10 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
     grammar reads; a structured field passes `grouping=False`, because its
     text is converted as written rather than through this result.
     """
-    text = value.strip()
-    require_decimal_notation(text)
+    typed = value.strip()
+    require_decimal_notation(typed)
+    # `−250` is the `-250` it looks like, as `bea import` reads it (w1/397).
+    text = with_ascii_sign(typed)
     if grouping and re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", text):
         return Decimal(text.replace(",", ""))
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
@@ -287,11 +296,14 @@ def require_plain_decimal(value: Any) -> Any:
 
     `Decimal()` also reads `1_000`, Arabic-Indic and full-width digits, which
     Beancount's own grammar — and so `add transaction --posting` — refuses.
-    Already-converted Decimals and integers pass unchanged.
+    A leading U+2212 is read as `-`, as `--posting` reads it. Already-converted
+    Decimals and integers pass unchanged.
     """
     require_decimal_notation(value)
     if isinstance(value, str):
         parse_decimal_number(value, grouping=False)
+        # The text is converted as written, so a sign Decimal cannot read is respelled.
+        return with_ascii_sign(value)
     return value
 
 
@@ -356,17 +368,36 @@ def refuse_repeating_posting(subject: str, posting: Any, text: str) -> None:
     )
 
 
-def with_leading_zeros(text: str) -> str:
-    """`text` with a number written without its leading zero (`.5`, `-.5`, `+.25`) given one.
+def grammar_spelling(text: str) -> str:
+    """`text` as Beancount's grammar reads the numbers in it: `.5` as `0.5`, and U+2212 as `-`.
 
-    Beancount's grammar has no such number, so `add transaction --posting` and
-    `add balance --amount` refused `.5 USD` with a bare `Invalid token: '.5'`
-    while `add price`, bulk rows, `add custom` and `init --opening-balance`
-    wrote it as 0.5 (w1/347), as the hosted ledger reads it (w21/969). Quoted
-    strings and `;` comments stay as typed, and a dot after a letter, digit,
-    `.`, `:`, `#`, `^` or `'` belongs to a name, tag, link or number.
+    The grammar has no number written without its leading zero (`.5`, `-.5`,
+    `+.25`), so `add transaction --posting` and `add balance --amount` refused
+    `.5 USD` with a bare `Invalid token: '.5'` while `add price`, bulk rows,
+    `add custom` and `init --opening-balance` wrote it as 0.5 (w1/347), as the
+    hosted ledger reads it (w21/969). A dot after a letter, digit, `.`, `:`,
+    `#`, `^` or `'` belongs to a name, tag, link or number.
+
+    The grammar has no U+2212 MINUS SIGN either, and refused a pasted `−10.00`
+    as an `Invalid token` that looked like a plain `-10.00`, while `bea
+    import` reads it as `-` (w1/397). Outside text a posting or an amount has
+    nowhere else it could stand: account names, currencies and numbers never
+    hold it. Quoted strings and `;` comments stay as typed.
     """
-    return _LEADING_DOT_OR_TEXT.sub(lambda found: "0." if found[0] == "." else found[0], text)
+
+    def respell(found: re.Match[str]) -> str:
+        return {".": "0.", TYPOGRAPHIC_MINUS: "-"}.get(found[0], found[0])
+
+    return _RESPELLED_OR_TEXT.sub(respell, text)
+
+
+def with_ascii_sign(text: str) -> str:
+    """`text` with a leading U+2212 MINUS SIGN written as the `-` it looks like (w1/397).
+
+    For one number standing alone (an opening balance, a structured
+    `units.number`), where only the sign position can hold it.
+    """
+    return _LEADING_TYPOGRAPHIC_MINUS.sub(r"\1-", text)
 
 
 def parse_exact(text: str) -> tuple[list[Any], list[Any], dict[str, Any]]:
@@ -474,7 +505,8 @@ def refuse_zero_divisor(text: str) -> None:
     Slash currencies such as /0-J need a letter in their token; /0-5
     instead divides by zero.
     """
-    if _divides_by_zero(_QUOTED_OR_COMMENT.sub(" ", text)):
+    # The grammar reads a U+2212 as `-`, so `/−0` and `/(2−2)` must be seen as it reads them.
+    if _divides_by_zero(_QUOTED_OR_COMMENT.sub(" ", text).replace(TYPOGRAPHIC_MINUS, "-")):
         raise ValueError(
             f"Division by zero in {text.strip()!r}. Beancount evaluates amount arithmetic while parsing, "
             "and a zero divisor crashes it outright, so bea refuses the expression instead of sending it."
@@ -579,7 +611,7 @@ def require_decimal_notation(value: Any) -> Any:
             f"floats cannot represent decimals exactly. {decimal_string_hint(value, 'amount')}"
         )
     if isinstance(value, str) and re.fullmatch(
-        r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+", value.strip().replace("_", "")
+        r"[+\u2212-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+", value.strip().replace("_", "")
     ):
         raise ValueError(
             f"Scientific notation {value!r} is not supported in Beancount amounts. "

@@ -5191,7 +5191,7 @@ def _exact_metadata_number(number: Any) -> Any:
     """Refuse a JSON float in typed metadata: `Decimal(0.1)` would persist its binary expansion."""
     if isinstance(number, bool):
         raise ValueError(f"expected a decimal string, got {number!r}")
-    from bea_engine.amounts import decimal_string_hint
+    from bea_engine.amounts import decimal_string_hint, with_ascii_sign
 
     if _is_marked_float(number):
         raise ValueError(
@@ -5201,6 +5201,9 @@ def _exact_metadata_number(number: Any) -> Any:
         raise ValueError(
             f"JSON float {number!r} cannot represent a decimal exactly. {decimal_string_hint(number, 'number')}"
         )
+    if isinstance(number, str):
+        # Validation reads a leading U+2212 as `-`, as every amount does (w1/397); Decimal cannot.
+        return with_ascii_sign(number)
     return number
 
 

@@ -29,11 +29,11 @@ from bea_engine.amounts import (
     TOO_LONG_FOR_BEANCOUNT,
     JsonFloat,
     exact_decimal_form,
+    grammar_spelling,
     parse_decimal_number,
     parse_exact,
     refuse_repeating,
     refuse_repeating_posting,
-    with_leading_zeros,
 )
 from bea_engine.ledger import write, writer
 from bea_engine.ledger.text import (
@@ -1228,8 +1228,9 @@ def _parse_balance_amount(text: str) -> tuple[Decimal, str, Decimal | None]:
     # Amount fields have no account or quoted label to confuse with a
     # separator. Accept pasted Unicode spaces as price/bulk amounts do.
     text = "".join(" " if unicodedata.category(character) == "Zs" else character for character in text)
-    # `.5 USD` and `~ .5` read as 0.5, as `add price --amount` does (w1/347).
-    entries, errors, _ = parse_exact(f"2000-01-01 balance Assets:Balance {with_leading_zeros(text)}\n")
+    # `.5 USD` and `~ .5` read as 0.5, as `add price --amount` does (w1/347),
+    # and a pasted `−25.00` as `-25.00`, as `bea import` does (w1/397).
+    entries, errors, _ = parse_exact(f"2000-01-01 balance Assets:Balance {grammar_spelling(text)}\n")
     if errors or len(entries) != 1 or not isinstance(entries[0], Balance):
         raise protocol.UsageError(
             "Balance amount must be 'NUMBER [~ TOLERANCE] CURRENCY', for example '1538 ~ 1 EUR'.",
@@ -1475,9 +1476,9 @@ def _transaction(
     )
     header_text = writer.format_transaction(header)
     # The lines the grammar reads: `.5 USD`, `{.5 USD}` and `@ .5 USD` read as
-    # 0.5, as every other `bea add` amount does (w1/347). Messages quote what
-    # was typed.
-    lines = [with_leading_zeros(posting) for posting in postings]
+    # 0.5, as every other `bea add` amount does (w1/347), and U+2212 as `-`, as
+    # `bea import` reads it (w1/397). Messages quote what was typed.
+    lines = [grammar_spelling(posting) for posting in postings]
     text = header_text + "".join(f"  {item.strip()}\n" for item in lines)
     entries, errors, _ = parse_exact(text)
     # Root names are ledger options. The full candidate validation below

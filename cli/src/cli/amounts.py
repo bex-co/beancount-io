@@ -53,20 +53,26 @@ _GROUPING_MESSAGE = (
 )
 
 
+#: U+2212 MINUS SIGN, the same sign as `-` on screen; must match `bea_engine.amounts.TYPOGRAPHIC_MINUS`.
+TYPOGRAPHIC_MINUS = "\u2212"
+
+
 def parse_decimal_number(value: str) -> Decimal:
     """Parse a finite ASCII decimal without Python's extra numeric spellings.
 
     Comma grouping is read as Beancount's own grammar reads it for
     `add balance` and `--posting`: groups of exactly three digits, dropped
-    from the result. The engine twin in `bea_engine.amounts` has the same
-    grammar and diagnostic; the two execution environments cannot import each
-    other's modules.
+    from the result. A leading U+2212 MINUS SIGN is the `-` it looks like, as
+    `bea import` reads it (w1/397). The engine twin in `bea_engine.amounts`
+    has the same grammar and diagnostic; the two execution environments
+    cannot import each other's modules.
     """
-    text = value.strip()
+    typed = value.strip()
     # Match the engine's scalar check, including Python's underscore forms.
     # The native-expression check below instead looks for individual tokens.
-    if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+", text.replace("_", "")):
-        raise UsageError(_SCIENTIFIC_NOTATION_MESSAGE.format(text))
+    if re.fullmatch(r"[+\u2212-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+", typed.replace("_", "")):
+        raise UsageError(_SCIENTIFIC_NOTATION_MESSAGE.format(typed))
+    text = "-" + typed[1:] if typed.startswith(TYPOGRAPHIC_MINUS) else typed
     if re.fullmatch(r"[+-]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", text):
         return Decimal(text.replace(",", ""))
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
@@ -300,7 +306,8 @@ def check_decimal_notation(text: str) -> None:
     # which takes the whole engine process down and leaves nothing to attribute
     # to a posting. One amount's arithmetic is small enough to evaluate here,
     # so a computed divisor (`100/(2-2)`) is refused like a literal one (w1/274).
-    if _divides_by_zero(re.sub(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*', " ", text)):
+    # The engine reads a U+2212 as `-` (w1/397), so `/−0` and `/(2−2)` are judged as it will read them.
+    if _divides_by_zero(re.sub(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*', " ", text).replace(TYPOGRAPHIC_MINUS, "-")):
         raise UsageError(
             f"Division by zero in {text.strip()!r}. Beancount evaluates amount arithmetic while parsing, "
             "and a zero divisor crashes it outright, so bea refuses the expression instead of sending it."

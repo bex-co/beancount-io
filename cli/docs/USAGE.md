@@ -577,7 +577,8 @@ Invalid answers re-prompt the current question while keeping earlier answers.
 Invalid command-line options still fail with exit **2**.
 Opening balances, `add price --amount` and custom `number:`/`amount:` values
 accept finite decimal notation with ASCII digits and an optional sign and
-decimal point. Comma grouping in threes (`1,000.00`, `65,432.10`) is accepted
+decimal point. A leading typographic minus (U+2212, `−250`), which looks the
+same as `-`, is read as `-`. Comma grouping in threes (`1,000.00`, `65,432.10`) is accepted
 for these values, as it is for `add balance` and `--posting`; numbers are
 written without the commas. Other comma placements (`1,50`, `12,34,567`) are
 refused naming the thousands separators. A well-grouped number refused for
@@ -1408,7 +1409,13 @@ Amount strings use decimal notation
 including units, costs, and prices; scientific notation is refused on every
 path with the same message. Bulk JSON amounts and tagged `number`/`amount`
 metadata, like `--posting`, also refuse underscores (`1_000`) and non-ASCII
-digits (`٤٥`, `１０`). Bulk JSON amounts must be decimal strings or
+digits (`٤٥`, `１０`). A number written without its leading zero (`.5`) is
+read as `0.5`, and a typographic minus (U+2212 `−`, which bank statements,
+PDFs, spreadsheets and chat answers write and which looks the same as `-`) is
+read as `-`, as `bea import` reads it: `--posting 'Expenses:Food −10.00 USD'`,
+`add balance --amount '−25.00 USD'`, a bulk `amount`, `units.number` or tagged
+metadata number, and an opening balance are written with the ASCII sign.
+Quoted text and comments keep it as typed. Bulk JSON amounts must be decimal strings or
 integers — a JSON float such as `0.3` is refused naming the field, the row,
 and the string form to send, because the double already carries binary
 error. Bulk notation errors follow the normal row-validation and

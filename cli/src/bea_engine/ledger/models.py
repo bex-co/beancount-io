@@ -20,13 +20,13 @@ from pydantic import (
 
 from bea_engine.amounts import (
     JsonFloat,
+    grammar_spelling,
     parse_exact,
     refuse_repeating_posting,
     refuse_scientific_notation,
     refuse_zero_divisor,
     require_plain_decimal,
     split_total_price,
-    with_leading_zeros,
 )
 from bea_engine.ledger.text import parse_iso_date, require_commodity, require_flag, require_link, require_tag
 
@@ -360,8 +360,9 @@ def _posting_fragment(amount: str) -> dict[str, Any]:
         raise ValueError(f"amount {amount!r} contains a ';'. {COMMENT_HELP}")
     refuse_zero_divisor(amount)
     refuse_scientific_notation(amount)
-    # `.5 HOOL {.5 USD} @ .5 USD` reads as 0.5, as a plain `.5 USD` does (w1/347).
-    line = with_leading_zeros(amount)
+    # `.5 HOOL {.5 USD} @ .5 USD` reads as 0.5, as a plain `.5 USD` does
+    # (w1/347), and `−3 USD` as `-3 USD`, as `--posting` reads it (w1/397).
+    line = grammar_spelling(amount)
     entries, errors, _ = parse_exact(f'2026-01-02 * "probe"\n  Assets:Probe {line}\n  Equity:Probe\n')
     entry: Any = entries[0] if len(entries) == 1 and not errors else None
     posting: Any = entry.postings[0] if entry is not None else None

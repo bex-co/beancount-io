@@ -19,7 +19,7 @@ from beancount import loader
 from beancount.core.data import Balance, Transaction
 from typer.testing import CliRunner
 
-from bea_engine.amounts import with_leading_zeros
+from bea_engine.amounts import grammar_spelling
 from cli.main import app
 
 runner = CliRunner()
@@ -76,7 +76,7 @@ def _transaction(ledger: Path, narration: str, *postings: str) -> Transaction:
     ],
 )
 def test_a_number_without_its_zero_is_given_one_and_nothing_else_changes(text: str, expected: str) -> None:
-    assert with_leading_zeros(text) == expected
+    assert grammar_spelling(text) == expected
 
 
 def test_a_posting_writes_units_without_their_zero_with_one(ledger: Path) -> None:
