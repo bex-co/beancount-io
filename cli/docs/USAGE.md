@@ -1826,7 +1826,10 @@ offered as a line to add; the error says it is not a role the report reads.
 `add price` refuses a negative quote (`--amount '-250 USD'`) and a commodity
 quoted in itself (`-c USD --amount '1 USD'`) with exit **2**, nothing written;
 a zero quote is still recorded, since a delisted security can be worth nothing.
-Beancount parses a negative `price` directive, so `bea check` would not catch
+It values the commodity at zero but gives no rate back the other way: in
+`bea query`, as in the reports and `bean-query`, `getprice('USD', 'DEAD')` is
+NULL after `price DEAD 0 USD`, and a USD balance converted into `DEAD` stays in
+USD. Beancount parses a negative `price` directive, so `bea check` would not catch
 one. `bea import` marks an importer's price row with either value `invalid`.
 
 `add price` skips an exact date/commodity/amount match anywhere in the root

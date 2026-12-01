@@ -147,6 +147,11 @@ def settled_bql_price_map(entries: Iterable[Any]) -> Any:
     stopped doing it (w5/740). The connection's prices table keeps its raw
     entries — `FROM prices` still lists every quote — and only this map is
     replaced, at the two places bea attaches a ledger.
+
+    Both directions of every pair get a key, empty when no rate goes that way,
+    as upstream builds them: Beancount answers a missing key with the
+    opposite list uninverted, so a zero quote with no inverse read as a zero
+    rate back (w1/386).
     """
     from beancount.core.data import Price
     from beancount.core.prices import PriceMap
@@ -161,12 +166,10 @@ def settled_bql_price_map(entries: Iterable[Any]) -> Any:
     forward_pairs = []
     for (base, quote), days in settled.items():
         forward = [(day, rate) for day, rate, _ in days if rate is not None]
-        reverse = [(day, original) for day, _, original in days if original is not None]
+        price_map[base, quote] = forward
+        price_map[quote, base] = [(day, original) for day, _, original in days if original is not None]
         if forward:
-            price_map[base, quote] = forward
             forward_pairs.append((base, quote))
-        if reverse:
-            price_map[quote, base] = reverse
     settled_map = PriceMap(price_map)
     # Upstream sets this the same way, past its own stubs.
     settled_map.forward_pairs = forward_pairs  # type: ignore[attr-defined]
