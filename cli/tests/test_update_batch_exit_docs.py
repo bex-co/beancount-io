@@ -50,7 +50,7 @@ def _observed_exits(tmp_path: Path) -> tuple[int, int]:
     assert (data["ready"], data["rejected"], data["written"]) == (1, 1, 0), preview.output
     assert ledger.read_text() == LEDGER
     applied = runner.invoke(app, [*args, "--apply"])
-    assert "Expenses:Groceries  45.10 USD" in ledger.read_text(), applied.output
+    assert "Expenses:Groceries   45.10 USD" in ledger.read_text(), applied.output
     return preview.exit_code, applied.exit_code
 
 

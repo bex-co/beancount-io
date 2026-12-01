@@ -87,7 +87,7 @@ def test_csv_apply_example_is_a_csv_row(tmp_path: Path, case: str, stdin: bool) 
     details = _details(out)
     assert details[-1] == CSV_EXAMPLE
     assert not any("{" in line for line in details)
-    assert "Expenses:Food  4.50 USD" in ledger.read_text()
+    assert "Expenses:Food            4.50 USD" in ledger.read_text()
 
 
 @pytest.mark.parametrize("case", sorted(JSON_MAPPINGS))
@@ -98,7 +98,7 @@ def test_json_apply_example_stays_a_json_object(tmp_path: Path, case: str) -> No
 
     assert code == 1, out
     assert _details(out)[-1] == JSON_EXAMPLE
-    assert "Expenses:Food  4.50 USD" in ledger.read_text()
+    assert "Expenses:Food            4.50 USD" in ledger.read_text()
 
 
 def test_csv_apply_text_shows_no_json_object(tmp_path: Path) -> None:

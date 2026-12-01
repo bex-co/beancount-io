@@ -32,4 +32,4 @@ def test_a_bad_row_leaves_the_valid_row_to_apply(tmp_path: Path, bad: object) ->
 
     applied = runner.invoke(app, ["--file", str(ledger), "update", "transactions", "--from", str(mapping), "--apply"])
     assert applied.exit_code == 1, applied.output
-    assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+    assert "Expenses:Groceries      9.99 USD" in ledger.read_text()

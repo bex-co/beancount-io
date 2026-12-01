@@ -318,7 +318,8 @@ Clear the queue with `bea update transaction`: point `--id` at a row's
 import-id, at the bank's own ID the row was imported with (`TX-1001` for a
 row written with `bank_id: "TX-1001"`), or at its `file:line` from
 `--details`, preview the diff, and apply it. Only that entry's lines change, and its `import-id` stays, so the next
-import of the export still skips it:
+import of the export still skips it. The retargeted posting is aligned where `bea format` would put it, so a
+formatted ledger stays formatted:
 
 ```bash
 bea --file books/main.bean list transaction --flag '!' --details

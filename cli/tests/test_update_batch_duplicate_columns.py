@@ -54,4 +54,4 @@ def test_unique_columns_in_any_order_still_apply(tmp_path: Path) -> None:
     result = runner.invoke(app, ["--file", str(ledger), "update", "transactions", "--from", str(mapping), "--apply"])
 
     assert result.exit_code == 0, result.output
-    assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+    assert "Expenses:Groceries      9.99 USD" in ledger.read_text()

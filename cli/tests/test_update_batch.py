@@ -90,8 +90,8 @@ class TestEngineBatch:
         completed = batch(ledger, ROWS, "--apply")
         assert completed.returncode == 0, completed.stdout
         assert json.loads(completed.stdout)["data"]["written"] == 2
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
-        assert "Expenses:Dining 5.00 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
+        assert "Expenses:Dining         5.00 USD" in ledger.read_text()
         check = run_engine("check", "--file", str(ledger))
         assert check.returncode == 0
 
@@ -118,7 +118,7 @@ class TestEngineBatch:
         assert error["result"]["written_rows"] == [1]
         assert error["result"]["rejected_rows"] == [0]
         assert [row["status"] for row in error["result"]["rows"]] == ["rejected", "ok"]
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
 
     def test_noop_plus_reject_message(self, tmp_path: Path) -> None:
         ledger = _ledger(tmp_path)
@@ -175,7 +175,7 @@ class TestEngineBatch:
         monkeypatch.setattr(ledger_write, "validate_candidate", fail_fourth)
         with pytest.raises(protocol.LedgerError, match="Updated 1 of 2 transactions"):
             updating.answer(root, "transactions", {"rows": ROWS}, apply=True)
-        assert "Expenses:Groceries 9.99 USD" in first.read_text()
+        assert "Expenses:Groceries  9.99 USD" in first.read_text()
         assert "Expenses:Uncategorized 5.00 USD" in second.read_text()
 
     def test_in_loop_conflict_reports_written_rows(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -198,7 +198,7 @@ class TestEngineBatch:
         assert completed.returncode == 1, completed.stdout
         error = json.loads(completed.stdout)["error"]
         assert "already targeted by row 1" in error["details"][0]
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
 
     def test_validation_failure_names_its_row(self, tmp_path: Path) -> None:
         ledger = _ledger(tmp_path)
@@ -208,7 +208,7 @@ class TestEngineBatch:
         assert error["message"] == "Updated 1 of 2 transactions; 1 row was rejected."
         assert error["details"][0].startswith("Row 2:")
         assert any("Expenses:Nope" in detail for detail in error["details"])
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
         assert "Expenses:Uncategorized 5.00 USD" in ledger.read_text()
 
     def test_rows_span_files(self, tmp_path: Path) -> None:
@@ -235,8 +235,8 @@ class TestEngineBatch:
         completed = batch(root, ROWS, "--apply")
         assert completed.returncode == 0, completed.stdout
         assert json.loads(completed.stdout)["data"]["written"] == 2
-        assert "Expenses:Groceries 9.99 USD" in first.read_text()
-        assert "Expenses:Dining 5.00 USD" in second.read_text()
+        assert "Expenses:Groceries  9.99 USD" in first.read_text()
+        assert "Expenses:Dining  5.00 USD" in second.read_text()
         assert root.read_text() == 'option "operating_currency" "USD"\ninclude "a.bean"\ninclude "b.bean"\n'
 
     def test_unchanged_rows_are_not_rejected(self, tmp_path: Path) -> None:
@@ -283,7 +283,7 @@ class TestEngineBatch:
         real_validate = updating._validate_text
 
         def failing_together(target: Path, snapshot: Any, new_text: str, **kwargs: Any) -> list[str]:
-            if "Groceries 9.99" in new_text and "Dining 5.00" in new_text:
+            if "Groceries      9.99" in new_text and "Dining         5.00" in new_text:
                 raise protocol.LedgerError("the pair never loads together")
             return real_validate(target, snapshot, new_text, **kwargs)
 
@@ -292,7 +292,7 @@ class TestEngineBatch:
             updating.answer(ledger, "transactions", {"rows": ROWS}, apply=True)
         assert caught.value.result is not None
         assert (caught.value.result["written_rows"], caught.value.result["rejected_rows"]) == ([0], [1])
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
         assert "Expenses:Uncategorized 5.00 USD" in ledger.read_text()
 
     def test_a_ledger_rejected_row_says_why_on_preview_and_apply(self, tmp_path: Path) -> None:
@@ -322,7 +322,7 @@ class TestEngineBatch:
         real_validate = updating._validate_text
 
         def failing_together(target: Path, snapshot: Any, new_text: str, **kwargs: Any) -> list[str]:
-            if "Groceries 9.99" in new_text and "Dining 5.00" in new_text:
+            if "Groceries      9.99" in new_text and "Dining         5.00" in new_text:
                 raise protocol.LedgerError(
                     "The change would leave the ledger invalid; nothing was written.",
                     details=[f"{target}:7: the pair never loads together"],
@@ -381,7 +381,7 @@ class TestBatchCommand:
         )
         assert result.exit_code == 0, result.output
         assert f"Updated 2 of 2 transactions in {ledger}." in result.output
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
 
     def test_csv_apply_is_partial_and_exits_1(self, tmp_path: Path) -> None:
         ledger = _ledger(tmp_path)
@@ -393,8 +393,8 @@ class TestBatchCommand:
         assert result.exit_code == 1, result.output
         assert "Updated 2 of 3 transactions; 1 row was rejected." in result.output
         assert "Row 2: No transaction with import-id, ref, or bank ID 'nope' in this ledger." in result.output
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
-        assert "Expenses:Dining 5.00 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
+        assert "Expenses:Dining         5.00 USD" in ledger.read_text()
 
     def test_csv_preview_flags_rejects(self, tmp_path: Path) -> None:
         ledger = _ledger(tmp_path)
@@ -424,7 +424,7 @@ class TestBatchCommand:
             app, ["--file", str(ledger), "update", "transactions", "--from", "-", "--apply"], input=json.dumps(ROWS)
         )
         assert as_json.exit_code == 0, as_json.output
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
         ledger.write_text(LEDGER)
         as_csv = runner.invoke(
             app,
@@ -432,7 +432,7 @@ class TestBatchCommand:
             input="id,account,flag\naaa,Expenses:Groceries,*\n",
         )
         assert as_csv.exit_code == 0, as_csv.output
-        assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+        assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
 
     def test_json_envelope_carries_per_row_results(self, tmp_path: Path) -> None:
         ledger = _ledger(tmp_path)

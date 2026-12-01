@@ -36,8 +36,8 @@ def test_apply_reports_the_diff_of_every_written_include(tmp_path: Path) -> None
     data = json.loads(completed.stdout)["data"]
     assert data["written"] == 2
     first, second = data["rows"]
-    assert "+  Expenses:Groceries 9.99 USD" in first["diff"]
-    assert "+  Expenses:Dining 5.00 USD" in second["diff"]
+    assert "+  Expenses:Groceries  9.99 USD" in first["diff"]
+    assert "+  Expenses:Dining  5.00 USD" in second["diff"]
     assert "a.bean" in data["diff"] and "b.bean" in data["diff"]
     assert [row["diff"] for row in data["rows"]] == [row["diff"] for row in preview["rows"]]
     assert data["diff"] == preview["diff"]

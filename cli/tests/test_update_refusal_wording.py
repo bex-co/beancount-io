@@ -105,7 +105,7 @@ class TestLedgerThatAlreadyFails:
         result = _update(ledger, *SINGLE, "--allow-errors", json_output=True)
 
         assert result.exit_code == 0, result.output
-        assert "+  Expenses:Food  4.50 USD" in json.loads(result.stdout)["data"]["diff"]
+        assert "+  Expenses:Food                       4.50 USD" in json.loads(result.stdout)["data"]["diff"]
         assert ledger.read_bytes() == before
 
     def test_a_syntax_error_says_to_fix_it_first(self, tmp_path: Path) -> None:
@@ -166,10 +166,10 @@ class TestNumericId:
             assert data["rejected"] == 0
             assert data["rows"][0]["id"] == "12345"
             assert data["rows"][0]["status"] == "ok"
-            assert "+  Expenses:Food  6.00 USD" in data["diff"]
+            assert "+  Expenses:Food             6.00 USD" in data["diff"]
         else:
             assert "needs an 'id'" not in result.output
-            assert "+  Expenses:Food  6.00 USD" in result.stdout
+            assert "+  Expenses:Food             6.00 USD" in result.stdout
         assert ledger.read_bytes() == before
 
     def test_an_integer_applies(self, tmp_path: Path) -> None:
@@ -179,7 +179,8 @@ class TestNumericId:
         result = _update(ledger, "transactions", "--from", "-", "--apply", stdin=mapping)
 
         assert result.exit_code == 0, result.output
-        assert '2026-01-06 * "Dinner"\n  transaction_id: 12345\n  Expenses:Food  6.00 USD' in ledger.read_text()
+        dinner = '2026-01-06 * "Dinner"\n  transaction_id: 12345\n  Expenses:Food             6.00 USD'
+        assert dinner in ledger.read_text()
 
     @pytest.mark.parametrize(
         ("value", "kind", "echo"),

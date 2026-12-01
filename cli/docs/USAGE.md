@@ -2087,7 +2087,17 @@ source and cancel out, so it exits **2** and writes nothing, as `bea import`
 refuses that account; a batch rejects that row. Merging the leg into another
 account the entry splits to beside its source still writes. `--flag`,
 `--tag`, and `--narration` retouch the header. Every form previews a diff and
-writes only with `--apply`, and only the entry's own lines change. The preview
+writes only with `--apply`, and only the entry's own lines change. A
+retargeted posting line is written the way `add` writes a new one: aligned
+where `bea format` would put it in the edited file, so a formatted file stays
+formatted after a recategorization and the `bea-format` pre-commit hook keeps
+passing. Two cases are out of reach without touching other entries: a new
+account wider than any before it, and retargeting away the file's widest
+posting prefix, after which `bea format` narrows the whole file's column. In
+both, the retargeted line already sits where `bea format` puts it, so a later
+format realigns only the older lines. The line's flag, amount and comment keep
+their text, every other line keeps its bytes, and the preview diff shows the
+line as it will be written. The preview
 validates the edit as the apply does: one the ledger would refuse (an unknown
 account, say) prints its diff and the ledger error and exits **1**, and
 `--json` keeps the diff in `error.result`.

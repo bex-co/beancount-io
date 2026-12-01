@@ -102,7 +102,7 @@ def test_apply_keeps_the_row_rejected_with_its_wording(tmp_path: Path, mapping: 
     assert error["details"][0] == reason
     assert error["result"]["rejected_rows"] == [1]
     assert error["result"]["rows"][1]["reason"] == reason
-    assert "Expenses:Food  4.50 USD" in ledger.read_text()
+    assert "Expenses:Food            4.50 USD" in ledger.read_text()
 
 
 def test_the_engine_refuses_an_unknown_form(tmp_path: Path) -> None:

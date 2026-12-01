@@ -4492,7 +4492,7 @@ def _moved_error_key(error: Any) -> tuple[str, str]:
     return (kind, " ".join(sorted(re.split(r"[\s,]+", getattr(error, "message", str(error))))))
 
 
-def _destination_indent(lines: list[str], postings: set[int]) -> str:
+def destination_indent(lines: list[str], postings: set[int]) -> str:
     """Posting indentation observed in the existing entries; two spaces when there are none.
 
     Only the posting lines vote. Posting metadata is nested at twice the
@@ -4608,7 +4608,7 @@ def appended_content(original: bytes, texts: list[str]) -> str:
     # The lexer and the aligner both read universal newlines.
     existing = text.replace("\r\n", "\n").replace("\r", "\n")
     postings = posting_lines(existing)
-    indent = _destination_indent(existing.split("\n"), postings)
+    indent = destination_indent(existing.split("\n"), postings)
     blocks = _indent_block(texts, indent)
     # Terminate the last line first: otherwise the separator's newline only
     # ends it, and the first entry lands with no blank line before it (w1/100).

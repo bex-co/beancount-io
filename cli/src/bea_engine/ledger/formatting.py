@@ -22,10 +22,12 @@ and the rewrite can never disagree about what would change.
 
 from __future__ import annotations
 
+import functools
 import signal
 import sys
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections import Counter
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import ExitStack
 from pathlib import Path
 from typing import Any
@@ -331,6 +333,31 @@ def align_protected(text: str) -> str:
     return "\n".join(lines[index] if index in protected else line for index, line in enumerate(aligned))
 
 
+@functools.cache
+def _aligned_line() -> Callable[[str], Any]:
+    """Upstream's own pattern for a line it aligns: a prefix, a number, then a currency."""
+    import regex
+    from beancount.core import account, amount
+    from beancount.scripts import format as upstream
+
+    match: Callable[[str], Any] = regex.compile(
+        rf'(^\d[^";]*?|\s+{account.ACCOUNT_RE})\s+'
+        rf"({upstream.PARENTHESIZED_BINARY_OP_RE}|{upstream.NUMBER_RE})\s+"
+        rf"((?:{amount.CURRENCY_RE})\b.*)"
+    ).match
+    return match
+
+
+def _measured(line: str) -> tuple[int, int] | None:
+    """The prefix and number widths upstream measures on `line`; None when it aligns nothing there.
+
+    The pinned aligner exposes no width-discovery helper, so this matches
+    exactly what it measures, including dated directives.
+    """
+    match = _aligned_line()(line)
+    return None if match is None else (len(match.group(1)), len(match.group(2)))
+
+
 def align_text(
     text: str,
     prefix_width: int | None = None,
@@ -338,30 +365,112 @@ def align_text(
     currency_column: int | None = None,
 ) -> str:
     """Use native alignment without letting one oversized value widen every row."""
-    import regex
-    from beancount.core import account, amount
     from beancount.scripts import format as upstream
 
     if not currency_column and (not prefix_width or not num_width):
-        # The pinned aligner exposes no width-discovery helper. Match exactly
-        # what it measures, including dated directives, before it allocates
-        # padding. Values wider than the ceiling retain their natural width.
-        pattern = (
-            rf'(^\d[^";]*?|\s+{account.ACCOUNT_RE})\s+'
-            rf"({upstream.PARENTHESIZED_BINARY_OP_RE}|{upstream.NUMBER_RE})\s+"
-            rf"((?:{amount.CURRENCY_RE})\b.*)"
-        )
+        # Measure before upstream allocates padding: values wider than the
+        # ceiling retain their natural width.
         automatic_prefix = automatic_number = 0
         for line in text.splitlines():
-            match = regex.match(pattern, line)
-            if match is None:
+            measured = _measured(line)
+            if measured is None:
                 continue
-            prefix, number, _ = match.groups()
-            if len(prefix) <= _MAX_ALIGNMENT_WIDTH:
-                automatic_prefix = max(automatic_prefix, len(prefix))
-            if len(number) <= _MAX_ALIGNMENT_WIDTH:
-                automatic_number = max(automatic_number, len(number))
+            prefix, number = measured
+            if prefix <= _MAX_ALIGNMENT_WIDTH:
+                automatic_prefix = max(automatic_prefix, prefix)
+            if number <= _MAX_ALIGNMENT_WIDTH:
+                automatic_number = max(automatic_number, number)
         prefix_width = prefix_width or automatic_prefix or _MAX_ALIGNMENT_WIDTH
         num_width = num_width or automatic_number or _MAX_ALIGNMENT_WIDTH
     align: Callable[[str, int | None, int | None, int | None], str] = upstream.align_beancount
     return align(text, prefix_width, num_width, currency_column)
+
+
+def _widest(counts: Counter[int], removed: list[int], added: list[int]) -> int:
+    """The widest width `counts` holds with `removed` taken out and `added` put in, as `align_text` caps it."""
+    change = Counter(added)
+    change.subtract(removed)
+    held = (width for width in counts.keys() | change.keys() if counts[width] + change[width] > 0)
+    return max((width for width in held if width <= _MAX_ALIGNMENT_WIDTH), default=_MAX_ALIGNMENT_WIDTH)
+
+
+class PostingColumns:
+    """Where the aligner puts one file's amounts, so a few rewritten posting lines can be aligned in place.
+
+    `bea update` swaps the account inside a posting line. Keeping the old
+    spacing moved the amount by the difference in name length, and a formatted
+    ledger failed `bea format --check` after every recategorization (w1/391).
+    A rewritten line is aligned as `write.appended_content` aligns an appended
+    one: as the aligner renders it in the edited file, postings at the file's
+    dominant indent, string content and lines the aligner would misread kept
+    out of its reach. Aligning the whole file once per batch row would cost
+    what w1/374 removed, so the file is measured once, on first use, and an
+    edit's widths are the file's with the edited lines' measures swapped for
+    their new ones.
+
+    `lines` are the file's lines split on `\\n` alone, as `bea update` plans
+    against them, CRLF endings included.
+    """
+
+    def __init__(self, lines: list[str]) -> None:
+        self._lines = lines
+
+    @functools.cached_property
+    def _file(self) -> tuple[str, set[int], list[tuple[int, int] | None], Counter[int], Counter[int]]:
+        """The posting indent, the posting lines, each line's measure, and how many lines hold each width."""
+        text = _universal("\n".join(self._lines))
+        continued, postings = _string_and_posting_lines(text)
+        indent = write.destination_indent(text.split("\n"), postings)
+        measures = [
+            None if index in continued else self._measure(self._seen(index, line, indent, postings))
+            for index, line in enumerate(self._lines)
+        ]
+        held = [measure for measure in measures if measure is not None]
+        return indent, postings, measures, Counter(prefix for prefix, _ in held), Counter(number for _, number in held)
+
+    def _seen(self, index: int, line: str, indent: str, postings: set[int]) -> str:
+        """`line` at `index` as the aligner sees it: CRLF folded as `_universal` folds it, a posting at `indent`."""
+        if index < len(self._lines) - 1:
+            line = line.removesuffix("\r")
+        return indent + line.lstrip(" \t") if index in postings else line
+
+    @staticmethod
+    def _measure(line: str) -> tuple[int, int] | None:
+        """The widths the aligner measures on a line it sees, or None: a misread line is kept out of its reach."""
+        return None if _aligner_would_misread(line) else _measured(line)
+
+    def aligned(self, edits: Mapping[int, str | None], realign: Iterable[int]) -> dict[int, str]:
+        """The `realign` lines of `edits` as the aligner writes them in the file `edits` leaves.
+
+        `edits` is every line one change rewrites, by 0-based index into the
+        file as read (`None` removes a line), so the widths are the edited
+        file's; each `realign` index is one of its posting lines. A line the
+        aligner would misread keeps its text, and one it refuses keeps its
+        spacing.
+        """
+        indent, postings, measures, prefixes, numbers = self._file
+        removed = [measure for index in edits if (measure := measures[index]) is not None]
+        # A rewritten header's lines after its first are string content.
+        seen = {
+            index: self._seen(index, line.split("\n")[0], indent, postings)
+            for index, line in edits.items()
+            if line is not None
+        }
+        added = [measure for line in seen.values() if (measure := self._measure(line)) is not None]
+        prefix_width = _widest(prefixes, [prefix for prefix, _ in removed], [prefix for prefix, _ in added])
+        num_width = _widest(numbers, [number for _, number in removed], [number for _, number in added])
+        rendered = {}
+        for index in realign:
+            body = seen[index]
+            if _aligner_would_misread(body):
+                continue
+            if _measured(body) is not None:
+                try:
+                    body = align_text(body, prefix_width, num_width).removesuffix("\n")
+                except AssertionError:
+                    pass  # Alignment is cosmetic; the retarget is not.
+            line = edits[index]
+            assert line is not None
+            # The ending `_seen` folded goes back on: a CRLF ledger stays CRLF.
+            rendered[index] = body + ("\r" if index < len(self._lines) - 1 and line.endswith("\r") else "")
+        return rendered

@@ -61,7 +61,7 @@ def test_a_single_update_previews_the_root_relative_location(tmp_path: Path, lea
 
     assert code == 0, err
     diff = json.loads(out)["data"]["diff"] if json_output else out
-    assert "+  Expenses:Dining 5.00 USD" in diff
+    assert "+  Expenses:Dining  5.00 USD" in diff
     assert leaf.read_bytes() == before
 
 
@@ -79,7 +79,7 @@ def test_a_batch_row_previews_the_root_relative_location(tmp_path: Path, leaf: P
         assert data["rejected"] == 0
     else:
         assert "rejected" not in out
-    assert "+  Expenses:Dining 5.00 USD" in out
+    assert "+  Expenses:Dining  5.00 USD" in out
     assert leaf.read_bytes() == before
 
 
@@ -89,7 +89,7 @@ def test_apply_rewrites_the_root_relative_location(tmp_path: Path, leaf: Path) -
     )
 
     assert code == 0, err
-    assert leaf.read_text() == LEAF.replace("Expenses:Uncategorized", "Expenses:Dining")
+    assert leaf.read_text() == LEAF.replace("Expenses:Uncategorized 5.00", "Expenses:Dining  5.00")
 
 
 def test_a_location_naming_no_file_says_where_it_looked(tmp_path: Path, leaf: Path) -> None:

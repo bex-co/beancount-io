@@ -106,7 +106,7 @@ class TestPreviewAndApply:
         assert '-2026-01-02 ! "Mystery Shop" #review' in data["diff"]
         assert '+2026-01-02 * "Mystery Shop" #review' in data["diff"]
         assert "-  Expenses:Uncategorized 9.99 USD" in data["diff"]
-        assert "+  Expenses:Groceries 9.99 USD" in data["diff"]
+        assert "+  Expenses:Groceries   9.99 USD" in data["diff"]
         assert ledger.read_bytes() == before
 
     def test_apply_rewrites_only_the_entry_lines(self, ledger: Path) -> None:
@@ -115,7 +115,7 @@ class TestPreviewAndApply:
         assert envelope(completed)["data"]["written"] == 1
         assert ledger.read_text() == LEDGER.replace(
             '2026-01-02 ! "Mystery Shop"', '2026-01-02 * "Mystery Shop"'
-        ).replace("Expenses:Uncategorized 9.99 USD", "Expenses:Groceries 9.99 USD")
+        ).replace("Expenses:Uncategorized 9.99 USD", "Expenses:Groceries   9.99 USD")
         assert 'import-id: "abc123"' in ledger.read_text()
         check = run_engine("check", "--file", str(ledger))
         assert check.returncode == 0
@@ -142,8 +142,8 @@ class TestPreviewAndApply:
     def test_old_new_names_the_leg(self, ledger: Path) -> None:
         completed = update(ledger, {"id": "bank-ref-7", "account": "Expenses:Groceries=Expenses:Dining"}, "--apply")
         assert completed.returncode == 0
-        assert "Expenses:Dining 28.40 USD" in ledger.read_text()
-        assert "Expenses:Groceries 28.40 USD" not in ledger.read_text()
+        assert "Expenses:Dining         28.40 USD" in ledger.read_text()
+        assert "Expenses:Groceries" not in ledger.read_text().split("bank-ref-7")[1]
 
     def test_bare_account_without_a_queue_leg_asks_for_old_new(self, ledger: Path) -> None:
         before = ledger.read_bytes()
@@ -195,7 +195,7 @@ class TestPreviewAndApply:
         )
         completed = update(file, {"id": "k", "account": "Costs:Dining"}, "--apply")
         assert completed.returncode == 0, completed.stdout
-        assert "Costs:Dining 9.99 USD" in file.read_text()
+        assert "Costs:Dining  9.99 USD" in file.read_text()
 
     def test_tag_sigil_is_stripped(self, ledger: Path) -> None:
         completed = update(ledger, {"id": "abc123", "tags": ["#trip"]}, "--apply")
@@ -362,9 +362,11 @@ class TestPostingEdits:
         )
         new_text, _ = _plan(file, {"id": "k", "account": "Expenses:Groceries"})
         assert '  note: "was Expenses:Uncategorized"' in new_text
-        assert "  Expenses:Groceries 9.99 USD" in new_text
+        assert "  Expenses:Groceries  9.99 USD" in new_text
 
-    def test_alignment_is_preserved(self, tmp_path: Path) -> None:
+    def test_the_amount_stays_in_the_files_column(self, tmp_path: Path) -> None:
+        # w1/391: the old spacing was kept, so the amount moved left by the
+        # difference in name length and a formatted file needed formatting.
         file = tmp_path / "main.bean"
         file.write_text(
             'option "operating_currency" "USD"\n'
@@ -373,11 +375,14 @@ class TestPostingEdits:
             "2026-01-01 open Expenses:Uncategorized\n"
             '\n2026-01-02 ! "Shop"\n'
             '  import-id: "k"\n'
-            "  Expenses:Uncategorized    9.99 USD\n"
+            "  Expenses:Uncategorized   9.99 USD\n"
+            "  Assets:Checking         -9.99 USD\n"
+            '\n2026-01-03 ! "Other"\n'
+            "  Expenses:Uncategorized   1.00 USD\n"
             "  Assets:Checking\n"
         )
         new_text, _ = _plan(file, {"id": "k", "account": "Expenses:Groceries"})
-        assert "  Expenses:Groceries    9.99 USD" in new_text
+        assert "  Expenses:Groceries       9.99 USD\n  Assets:Checking         -9.99 USD\n" in new_text
 
 
 class TestBytesPreserved:
@@ -446,7 +451,7 @@ class TestBytesPreserved:
         assert completed.returncode == 0, completed.stdout
         assert file.read_bytes().startswith(b"\xef\xbb\xbf")
         text = file.read_bytes().decode("utf-8-sig")
-        assert "Expenses:Groceries 9.99 USD" in text
+        assert "Expenses:Groceries  9.99 USD" in text
         assert text.startswith('2026-01-02 * "Shop"')
 
     def test_missing_trailing_newline_is_preserved(self, tmp_path: Path) -> None:

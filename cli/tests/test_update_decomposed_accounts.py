@@ -52,5 +52,5 @@ def test_the_decomposed_posting_moves(tmp_path: Path, old: str, flags: list[str]
 
     assert applied.returncode == 0, applied.stderr
     assert _dining(tmp_path) == [["Expenses:Dining", "9.99"]]
-    assert "  Expenses:Dining 9.99 USD" in ledger.read_text(encoding="utf-8")
+    assert "  Expenses:Dining   9.99 USD" in ledger.read_text(encoding="utf-8")
     assert _bea(tmp_path, "check").returncode == 0

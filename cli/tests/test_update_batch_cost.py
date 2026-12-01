@@ -94,7 +94,7 @@ class TestLoads:
         assert str(caught.value) == f"Updated {ROWS - 1} of {ROWS} transactions; 1 row was rejected."
         assert caught.value.result is not None
         assert caught.value.result["rejected_rows"] == [5]
-        assert ledger.read_text().count("Expenses:Groceries 5.00 USD") == ROWS - 1
+        assert ledger.read_text().count("Expenses:Groceries       5.00 USD") == ROWS - 1
         assert validations.call_count == 4
 
     def test_a_row_breaking_an_assertion_elsewhere_is_found_by_halving(
@@ -170,7 +170,7 @@ class TestLoads:
             updating.answer(ledger, "transactions", {"rows": rows}, apply=True)
         assert caught.value.result is not None
         assert caught.value.result["rejected_rows"] == [1]
-        assert ledger.read_text().count("Expenses:Groceries 5.00 USD") == 50
+        assert ledger.read_text().count("Expenses:Groceries        5.00 USD") == 50
 
     def test_rows_that_load_together_are_written_together_beside_a_rejected_row(self, tmp_path: Path) -> None:
         # Each of the first two rows breaks the assertion alone and keeps it

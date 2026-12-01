@@ -38,7 +38,7 @@ def test_preview_prints_a_diff_and_writes_nothing(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert "-  Expenses:Uncategorized 9.99 USD" in result.output
-    assert "+  Expenses:Groceries 9.99 USD" in result.output
+    assert "+  Expenses:Groceries  9.99 USD" in result.output
     assert "Preview only. Review the diff, then repeat with --apply to write." in result.output
     assert ledger.read_text() == LEDGER
 
@@ -63,7 +63,7 @@ def test_apply_rewrites_and_reports(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert "Updated 1 transaction in " in result.output
-    assert "Expenses:Groceries 9.99 USD" in ledger.read_text()
+    assert "Expenses:Groceries  9.99 USD" in ledger.read_text()
     assert '2026-01-02 * "Mystery Shop"' in ledger.read_text()
     check = runner.invoke(app, ["--file", str(ledger), "check"])
     assert check.exit_code == 0, check.output
@@ -214,7 +214,7 @@ def test_repeating_an_applied_retarget_succeeds_without_writing(tmp_path: Path) 
     first = runner.invoke(app, [*args, *change])
     assert first.exit_code == 0, first.output
     applied = ledger.read_bytes()
-    assert b"Expenses:Groceries 9.99 USD" in applied
+    assert b"Expenses:Groceries  9.99 USD" in applied
     again = runner.invoke(app, [*args, *change])
     assert again.exit_code == 0, again.output
     assert "already matches" in again.output
@@ -231,7 +231,7 @@ def test_preview_refuses_an_edit_the_apply_would_refuse(tmp_path: Path) -> None:
     )
     assert result.exit_code == 1, result.output
     assert "Invalid reference to unknown account 'Expenses:Nope'" in result.output
-    assert "+  Expenses:Nope 9.99 USD" in result.output
+    assert "+  Expenses:Nope  9.99 USD" in result.output
     assert "repeat with --apply" not in result.output
     assert ledger.read_text() == LEDGER
 
@@ -246,5 +246,5 @@ def test_json_preview_refusal_carries_the_diff(tmp_path: Path) -> None:
     error = json.loads(result.stderr)["error"]
     assert any("Invalid reference to unknown account 'Expenses:Nope'" in line for line in error["details"])
     assert error["result"]["written"] == 0
-    assert "+  Expenses:Nope 9.99 USD" in error["result"]["diff"]
+    assert "+  Expenses:Nope  9.99 USD" in error["result"]["diff"]
     assert ledger.read_text() == LEDGER

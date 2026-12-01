@@ -130,7 +130,7 @@ def test_a_onecommodity_conflict_refuses_one_row_and_writes_the_rest(tmp_path: P
     # The located error is printed once, under the one row it refused.
     assert sum("More than one currency" in line for line in error["details"]) == 1
     text = ledger.read_text()
-    assert "Expenses:Groceries  80.00 USD" in text and "Expenses:Coffee  5.00 USD" in text
+    assert "Expenses:Groceries       80.00 USD" in text and "Expenses:Coffee           5.00 USD" in text
     assert "Expenses:Uncategorized  200.00 USD" in text
     assert bea(["--file", str(ledger), "check"], tmp_path).returncode == 0
 
@@ -148,7 +148,7 @@ def test_a_toleranced_assertion_refuses_the_second_move_and_writes_the_rest(tmp_
     assert (error["result"]["written_rows"], error["result"]["rejected_rows"]) == ([0, 2], [1])
     text = ledger.read_text()
     assert text.count("Assets:Savings\n") == 1
-    assert "Expenses:Coffee  3.00 USD" in text
+    assert "Expenses:Coffee    3.00 USD" in text
     assert bea(["--file", str(ledger), "check"], tmp_path).returncode == 0
 
 
@@ -168,7 +168,7 @@ def test_a_conflict_with_an_earlier_include_refuses_only_the_conflicting_row(tmp
 
     error = _applied(tmp_path, ledger, QUEUE)
     assert (error["result"]["written_rows"], error["result"]["rejected_rows"]) == ([1, 2, 3], [0])
-    assert "Expenses:Coffee  5.00 USD" in january.read_text()
+    assert "Expenses:Coffee         5.00 USD" in january.read_text()
     assert "Expenses:Pending-EUR  120.00 EUR" in january.read_text()
     assert bea(["--file", str(ledger), "check"], tmp_path).returncode == 0
 

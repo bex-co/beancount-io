@@ -41,11 +41,13 @@ def test_only_the_posting_is_retargeted(tmp_path: Path, mode: str, explicit: boo
     source = PREFIX + _entry(mode)
     (tmp_path / "main.bean").write_text(source)
     target = "Expenses:Uncategorized=Expenses:Food" if explicit else "Expenses:Food"
+    # Aligned among the real postings: the string's account-looking line
+    # would have widened the column (w1/391).
     expected = source.replace(
-        "  Expenses:Uncategorized 9.99 USD\n  Assets:Cash", "  Expenses:Food 9.99 USD\n  Assets:Cash"
+        "  Expenses:Uncategorized 9.99 USD\n  Assets:Cash", "  Expenses:Food   9.99 USD\n  Assets:Cash"
     )
     expected = expected.replace(
-        "  Expenses:Uncategorized 9.99 USD\n    receipt", "  Expenses:Food 9.99 USD\n    receipt"
+        "  Expenses:Uncategorized 9.99 USD\n    receipt", "  Expenses:Food   9.99 USD\n    receipt"
     )
     expected = expected.replace('2024-01-02 ! "', '2024-01-02 * "', 1)
     args = ["update", "transaction", "--id", "review-1", "--account", target, "--flag", "*"]

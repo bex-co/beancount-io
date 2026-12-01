@@ -81,7 +81,7 @@ def test_a_batch_rejects_only_the_cancelling_row(tmp_path: Path) -> None:
     assert REASON in result["rows"][0]["reason"]
     assert "Nothing was written" not in result["rows"][0]["reason"]
     assert '2026-07-02 ! "Mystery 2"\n  import-id: "id-2"\n  Expenses:Uncategorized  7.00 USD' in ledger.read_text()
-    assert '2026-07-01 * "Mystery 1"\n  import-id: "id-1"\n  Expenses:Food  5.00 USD' in ledger.read_text()
+    assert '2026-07-01 * "Mystery 1"\n  import-id: "id-1"\n  Expenses:Food             5.00 USD' in ledger.read_text()
     assert _checking(tmp_path) == "80.00"
 
 
@@ -93,5 +93,5 @@ def test_merging_into_another_leg_beside_the_source_still_writes(tmp_path: Path)
 
     assert applied.returncode == 0, applied.stderr
     assert json.loads(applied.stdout)["data"]["written"] == 1
-    assert "  Expenses:Food  3.00 USD\n  Expenses:Food  5.00 USD\n  Assets:Checking\n" in ledger.read_text()
+    assert "  Expenses:Food  3.00 USD\n  Expenses:Food             5.00 USD\n  Assets:Checking\n" in ledger.read_text()
     assert _checking(tmp_path) == "80.00"

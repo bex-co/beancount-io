@@ -63,5 +63,5 @@ def test_the_exact_reference_selects_its_own_transaction(tmp_path: Path, identit
 
     assert result.exit_code == 0, result.output
     text = ledger.read_text()
-    assert "Expenses:Food 10.00 USD" in text
+    assert "Expenses:Food            10.00 USD" in text
     assert "Expenses:Uncategorized 20.00 USD" in text

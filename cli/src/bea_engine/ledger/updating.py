@@ -36,6 +36,7 @@ from bea_engine import protocol
 from bea_engine.amounts import JsonFloat
 from bea_engine.ledger import reader
 from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger.formatting import PostingColumns
 from bea_engine.ledger.text import (
     BANK_ID_KEYS,
     IMPORT_ID_KEYS,
@@ -637,7 +638,12 @@ def _summarize(entry: Any, options: dict[str, Any], changes: _Changes) -> list[s
 
 
 def plan_lines(
-    lines: list[str], bounds: tuple[int, int], options: dict[str, Any], entry: Any, changes: _Changes
+    lines: list[str],
+    bounds: tuple[int, int],
+    options: dict[str, Any],
+    entry: Any,
+    changes: _Changes,
+    columns: PostingColumns,
 ) -> dict[int, str | None]:
     """The entry's rewritten lines by 0-based index; every other line stays verbatim.
 
@@ -647,7 +653,8 @@ def plan_lines(
     keeps the line count. One row's plan, computed against the file as read:
     batch rows plan against the same original and combine, which is sound
     because entry spans never overlap and every index names an original line.
-    `bounds` is the entry's span, as `EntryIndex.span` reads it.
+    `bounds` is the entry's span, as `EntryIndex.span` reads it, and
+    `columns` measures `lines` for aligning a retargeted posting.
     """
     start, end = bounds
     planned: dict[int, str | None] = {}
@@ -667,12 +674,16 @@ def plan_lines(
     if changes.account is not None:
         old, new = _retarget_accounts(entry, options, changes)
         if old != new:
-            # Only the account token is swapped; indentation, flags, amounts
-            # and alignment stay byte-identical. Metadata lines can never
-            # match: their first token ends with a colon, which no account does.
-            # Nor can a line inside a multiline memo, narration or metadata
-            # string that happens to start with the account: only the lines
-            # the postings were parsed from are candidates (w5/1025).
+            # The account token is swapped, then the line is aligned where
+            # `bea format` would put it in the edited file, as `add` writes a
+            # new posting, so a formatted file stays formatted: keeping the
+            # old spacing moved the amount by the difference in name length
+            # (w1/391). Flags, amounts and comments keep their text. Metadata
+            # lines can never match: their first token ends with a colon,
+            # which no account does. Nor can a line inside a multiline memo,
+            # narration or metadata string that happens to start with the
+            # account: only the lines the postings were parsed from are
+            # candidates (w5/1025).
             span = range(start - 1, min(end, len(lines)))
             source = (entry.meta or {}).get("filename")
             posted = {
@@ -681,7 +692,7 @@ def plan_lines(
                 if (posting.meta or {}).get("filename") == source
                 and isinstance(lineno := (posting.meta or {}).get("lineno"), int)
             }
-            retargeted = False
+            retargeted: list[int] = []
             for number in sorted(posted & set(span)) if posted else span:
                 matched = _POSTING_LINE.match(lines[number])
                 # The loader reads the account in NFC; a decomposed `Café` in
@@ -690,7 +701,7 @@ def plan_lines(
                 if matched is None or unicodedata.normalize("NFC", token) != old or token.endswith(":"):
                     continue
                 planned[number] = f"{matched.group(1)}{matched.group(2)}{new}{matched.group(4)}"
-                retargeted = True
+                retargeted.append(number)
             if not retargeted:
                 # A requested retarget that edits no posting line must not
                 # pass as written, or as a no-op beside a header edit.
@@ -698,6 +709,7 @@ def plan_lines(
                     f"Cannot retarget {old} at {_where(entry)}: no posting line of the entry names it in the file. "
                     "Nothing was written."
                 )
+            planned.update(columns.aligned(planned, retargeted))
     return planned
 
 
@@ -731,7 +743,7 @@ def plan_rewrite(
     """
     text, bom = _decode(target, original)
     lines = text.split("\n")
-    planned = plan_lines(lines, index.span(entry, len(lines)), options, entry, changes)
+    planned = plan_lines(lines, index.span(entry, len(lines)), options, entry, changes, PostingColumns(lines))
     if not planned:
         return text, ""
     new_text = _combined_text(lines, planned)
@@ -850,6 +862,8 @@ def _plan_rows(
     reasons: dict[int, _Rejection] = {}
     schema_rejects = False
     seen: dict[tuple[str, int], int] = {}
+    # One per file, so a file is measured for alignment once per batch.
+    columns = {path: PostingColumns(lines) for path, lines in file_lines.items()}
 
     def refuse(index: int, reason: str, *, schema: bool = False) -> None:
         reasons[index] = _Rejection(reason, [])
@@ -883,7 +897,7 @@ def _plan_rows(
             _require_into(target, into)
             summary = _summarize(entry, options, changes)
             span = ledger.span(entry, len(file_lines[target]))
-            edits = plan_lines(file_lines[target], span, options, entry, changes)
+            edits = plan_lines(file_lines[target], span, options, entry, changes, columns[target])
         except protocol.UsageError as exc:
             refuse(index, _row_reason(index, exc))
             continue

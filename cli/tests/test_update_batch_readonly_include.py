@@ -57,6 +57,6 @@ def test_the_written_rows_are_reported_beside_the_refusal(tmp_path: Path, order:
     assert error["result"]["written"] == 1
     assert error["result"]["written_rows"] == [first]
     assert error["result"]["unwritten_rows"] == sorted({0, 1, 2} - {first})
-    assert "Expenses:Travel 10 USD" in (tmp_path / "a.bean").read_text()
+    assert "Expenses:Travel  10 USD" in (tmp_path / "a.bean").read_text()
     assert "Expenses:Travel" not in (tmp_path / "b.bean").read_text().split("open")[-1]
     assert "Expenses:Uncategorized 10 USD" in (tmp_path / "c.bean").read_text()
