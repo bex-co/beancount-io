@@ -1308,6 +1308,97 @@ async function verifyEngineOnlyPluginsRefused(): Promise<void> {
 }
 
 /**
+ * w31/173: the engine also runs a native plugin chosen by the last segment of
+ * any other dotted path. `foo.rename_accounts` renamed accounts, and the
+ * third-party `beancount_reds_plugins.effective_date.effective_date` ran the
+ * engine's own `effective_date` and read clean, where stock bean-check cannot
+ * import either module.
+ */
+async function verifyDottedPluginPathsRefused(): Promise<void> {
+  const main = "main.bean";
+  const source = [
+    'option "operating_currency" "USD"',
+    "2026-01-01 commodity USD",
+    "2026-01-01 open Assets:Cash USD",
+    "2026-08-30 open Expenses:Qa20261201:Probe USD",
+    '2026-08-30 * "qa-20261201-plugin probe"',
+    "  Expenses:Qa20261201:Probe  1.00 USD",
+    "  Assets:Cash",
+    "",
+  ].join("\n");
+  const opened = (directives: readonly DirectiveJson[]) =>
+    directives.flatMap((d) => (d.type === "open" ? [d.account] : []));
+  const rename = `plugin "foo.rename_accounts" "{'Expenses:Qa20261201:Probe': 'Expenses:Qa20261201:Renamed'}"\n${source}`;
+  const effective = `plugin "beancount_reds_plugins.effective_date.effective_date"\n${source}`;
+
+  // The cue to drop the rule: the raw engine still picks its plugin by the
+  // last segment, running rename_accounts and accepting effective_date.
+  const rawRename = await withLedger({ [main]: rename }, main, (l) =>
+    l.getDirectives(),
+  );
+  assert(
+    opened(rawRename).includes("Expenses:Qa20261201:Renamed"),
+    "the raw engine still runs its native rename_accounts for foo.rename_accounts",
+  );
+  const rawEffective = await withLedger({ [main]: effective }, main, (l) =>
+    l.getErrors(),
+  );
+  assert(
+    rawEffective.length === 0,
+    `the raw engine still runs its own effective_date for the third-party path (got ${JSON.stringify(rawEffective.map((e) => e.message))})`,
+  );
+
+  for (const [name, text] of [
+    ["foo.rename_accounts", rename],
+    ["beancount_reds_plugins.effective_date.effective_date", effective],
+    ["my_plugins.rules", `plugin "my_plugins.rules"\n${source}`],
+  ] as const) {
+    const checked = await parseLedgerFiles({ [main]: text }, main);
+    assert(
+      !checked.valid &&
+        checked.errors.length === 1 &&
+        checked.errors[0]!.code === "E8005" &&
+        checked.errors[0]!.file === main &&
+        checked.errors[0]!.line === 1 &&
+        checked.errors[0]!.message ===
+          `Unknown plugin "${name}": Beancount.io can't run this plugin` &&
+        (checked.errors[0]!.hint ?? null) === null,
+      `plugin "${name}" reads unknown on its line (got ${JSON.stringify(checked.errors.map((e) => [e.line, e.message]))})`,
+    );
+    assert(
+      opened(checked.directives).includes("Expenses:Qa20261201:Probe") &&
+        !opened(checked.directives).includes("Expenses:Qa20261201:Renamed"),
+      `the check path keeps the account bean-check keeps under plugin "${name}"`,
+    );
+  }
+  const queried = await queryLedgerFilesResult(
+    { [main]: rename },
+    main,
+    "SELECT account, sum(position) AS total WHERE account ~ 'Qa20261201' GROUP BY account",
+  );
+  assert(
+    queried.errors.length === 0 &&
+      queried.rows.length === 1 &&
+      queried.rows[0]![0] === "Expenses:Qa20261201:Probe",
+    `BQL under foo.rename_accounts reads Expenses:Qa20261201:Probe as bean-query does (got ${JSON.stringify(queried.rows)})`,
+  );
+
+  // A misspelled package is pointed at the shipped module it is near.
+  const typo = await parseLedgerFiles(
+    { [main]: `plugin "beancount.plugin.noduplicates"\n${source}` },
+    main,
+  );
+  assert(
+    !typo.valid &&
+      typo.errors.length === 1 &&
+      typo.errors[0]!.line === 1 &&
+      typo.errors[0]!.hint ===
+        'Did you mean "beancount.plugins.noduplicates"?',
+    `plugin "beancount.plugin.noduplicates" reads unknown with the shipped module as its hint (got ${JSON.stringify(typo.errors.map((e) => [e.line, e.message, e.hint]))})`,
+  );
+}
+
+/**
  * A quoted string may span physical lines — unindented, blank and date-like
  * lines inside it are content (w4/m34). Each such entry must resolve its
  * complete source block, and the source-details marker probe must not land
@@ -2182,6 +2273,7 @@ async function main(): Promise<void> {
   await verifyWindowedPlaintextExport();
   await verifyUnavailableUnrealizedPlugin();
   await verifyEngineOnlyPluginsRefused();
+  await verifyDottedPluginPathsRefused();
   await verifyJournalRoundTrip();
 
   const paddedSnapshot = await parseLedgerFiles(

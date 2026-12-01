@@ -1,7 +1,8 @@
 const BUILTIN_PREFIX = "beancount.plugins.";
+const FAVA_PREFIX = "fava.plugins.";
 
 /** The plugin modules stock Beancount 3.2.3 ships under `beancount.plugins`. */
-const BEANCOUNT_PLUGINS = [
+const SHIPPED_PLUGINS = [
   "auto",
   "auto_accounts",
   "check_average_cost",
@@ -20,7 +21,7 @@ const BEANCOUNT_PLUGINS = [
   "pedantic",
   "sellgains",
   "unique_prices",
-];
+].map((module) => `${BUILTIN_PREFIX}${module}`);
 
 /** Edit distance between two short names. */
 function distance(left: string, right: string): number {
@@ -46,32 +47,35 @@ function distance(left: string, right: string): number {
  * `Error importing`. The engine instead runs a native plugin of that name,
  * bare or under `beancount.plugins.` (`rename_accounts`, `effective_date`,
  * `noduplicates`), so a line stock refuses read clean and changed every
- * report (w31/172). Each such name is refused here, with the shipped module
- * nearest it as the hint (w21/902, w1/208). `unrealized`, which Beancount 3
- * removed, keeps its own message (w5/1186). `fava.plugins.*` and other
- * modules' paths are not this function's to refuse.
+ * report (w31/172). It also runs one chosen by the last segment of any other
+ * dotted path, so `foo.rename_accounts` renamed accounts and a third-party
+ * `beancount_reds_plugins.effective_date.effective_date` ran the engine's own
+ * `effective_date` (w31/173). Each such name is refused here, with the
+ * shipped module nearest it as the hint (w21/902, w1/208). `unrealized`,
+ * which Beancount 3 removed, keeps its own message (w5/1186). `fava.plugins.*`
+ * is the TypeScript plugin layer's to run or refuse.
  */
 export function refusedPlugin(
   name: string,
 ): { message: string; hint: string | null } | null {
-  const bare = !name.includes(".");
-  if (!bare && !name.startsWith(BUILTIN_PREFIX)) return null;
-  const module = bare ? name : name.slice(BUILTIN_PREFIX.length);
-  if (!bare && BEANCOUNT_PLUGINS.includes(module)) return null;
-  if (module === "unrealized") {
+  if (name.startsWith(FAVA_PREFIX)) return null;
+  if (SHIPPED_PLUGINS.includes(name)) return null;
+  // A bare name is compared as the `beancount.plugins.` name it stands for.
+  const qualified = name.includes(".") ? name : `${BUILTIN_PREFIX}${name}`;
+  if (qualified === `${BUILTIN_PREFIX}unrealized`) {
     return {
       message: `Unavailable plugin "${name}" in Beancount 3`,
       hint: "The Balance Sheet's At Market Value view shows unrealized gains under Equity:Unrealized by default.",
     };
   }
-  const nearest = BEANCOUNT_PLUGINS.map(
-    (known) => [known, distance(module, known)] as const,
+  const nearest = SHIPPED_PLUGINS.map(
+    (known) => [known, distance(qualified, known)] as const,
   ).sort((left, right) => left[1] - right[1])[0];
   return {
     message: `Unknown plugin "${name}": Beancount.io can't run this plugin`,
     hint:
       nearest !== undefined && nearest[1] <= 2
-        ? `Did you mean "${BUILTIN_PREFIX}${nearest[0]}"?`
+        ? `Did you mean "${nearest[0]}"?`
         : null,
   };
 }

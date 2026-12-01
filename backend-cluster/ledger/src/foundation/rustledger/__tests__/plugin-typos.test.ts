@@ -89,7 +89,37 @@ describe("refusedPlugin", () => {
     }
   });
 
-  it("leaves the 18 shipped modules, fava plugins and other modules alone", () => {
+  // w31/173: the engine ran a native plugin chosen by a dotted path's last
+  // segment; stock cannot import any of these modules.
+  it("refuses any other module path, whatever its last segment", () => {
+    for (const name of [
+      "foo.rename_accounts",
+      "beancount_reds_plugins.effective_date.effective_date",
+      "beancount_reds_plugins.capital_gains_classifier.long_short",
+      "foo.noduplicates",
+      "foo.unrealized",
+      "my_plugins.rules",
+      "beancount.ops.pad",
+      "beancount.plugins.auto_accounts.extra",
+    ]) {
+      expect(refusedPlugin(name)).toEqual({
+        message: unknown(name),
+        hint: null,
+      });
+    }
+  });
+
+  it("points a misspelled package at the shipped module it is near", () => {
+    expect(refusedPlugin("beancount.plugin.noduplicates")).toEqual({
+      message: unknown("beancount.plugin.noduplicates"),
+      hint: 'Did you mean "beancount.plugins.noduplicates"?',
+    });
+    expect(refusedPlugin("beancount.plugins.leafonly.")?.hint).toBe(
+      'Did you mean "beancount.plugins.leafonly"?',
+    );
+  });
+
+  it("leaves the 18 shipped modules and fava plugins alone", () => {
     for (const module of [
       "auto",
       "auto_accounts",
@@ -113,6 +143,6 @@ describe("refusedPlugin", () => {
       expect(refusedPlugin(`beancount.plugins.${module}`)).toBeNull();
     }
     expect(refusedPlugin("fava.plugins.link_documents")).toBeNull();
-    expect(refusedPlugin("my_plugins.rules")).toBeNull();
+    expect(refusedPlugin("fava.plugins.qa_unknown")).toBeNull();
   });
 });

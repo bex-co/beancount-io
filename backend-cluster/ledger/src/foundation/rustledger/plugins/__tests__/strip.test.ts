@@ -127,6 +127,7 @@ describe("stripUnavailablePlugins", () => {
         'plugin "fava.plugins.link_documents"',
         'plugin "my_plugins.rules"',
         'plugin "effective_date"',
+        "plugin \"foo.rename_accounts\" \"{'A:B': 'A:C'}\"",
       ].join("\n"),
     };
 
@@ -137,7 +138,8 @@ describe("stripUnavailablePlugins", () => {
       "",
       'plugin "beancount.plugins.noduplicates"',
       'plugin "fava.plugins.link_documents"',
-      'plugin "my_plugins.rules"',
+      "",
+      "",
       "",
     ]);
     expect(
@@ -176,9 +178,27 @@ describe("stripUnavailablePlugins", () => {
       {
         code: "E8005",
         file: "main.bean",
+        line: 6,
+        message:
+          'Unknown plugin "my_plugins.rules": Beancount.io can\'t run this plugin',
+        hint: null,
+      },
+      {
+        code: "E8005",
+        file: "main.bean",
         line: 7,
         message:
           'Unknown plugin "effective_date": Beancount.io can\'t run this plugin',
+        hint: null,
+      },
+      // w31/173: a dotted path no longer runs the engine's plugin of its last
+      // segment.
+      {
+        code: "E8005",
+        file: "main.bean",
+        line: 8,
+        message:
+          'Unknown plugin "foo.rename_accounts": Beancount.io can\'t run this plugin',
         hint: null,
       },
     ]);
