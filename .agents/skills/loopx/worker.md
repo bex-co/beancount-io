@@ -6,10 +6,12 @@ Your job ends when the item has reached exactly one of four outcomes and that ou
 
 **Scope**
 - Do not pick another item. Do not touch other items' board entries except through the `/pm` moves this item requires.
-- Do not run any `scripts/loopx-guard.py` mode other than `outcome` (`start`, `end`, `board`, `wait`, `dispatch`, `settle`, `routine-due`, `routine-done` belong to the orchestrator).
+- The only `scripts/loopx-guard.py` mode you may run is `outcome --check` (`outcome <wN> <id> <sha>... --check`), which verifies without touching the orchestrator's in-flight mark. Every other mode belongs to the orchestrator, including plain `outcome`: you share its session, so a plain `outcome` would settle its mark.
 - Run your checks in the foreground and wait for them. Never end your turn while a command of yours is still running in the background: the orchestrator would be woken by a result that is not one.
+- Never let a command wait for an approval. You run in the background, nobody can answer a prompt, and the call waits until the orchestrator stops you. Claude Code holds some `rm` targets for approval even in bypass mode: a glob or a `..` path after a `cd` in the same command, `..` combined with a glob, a glob across directory levels. Remove scratch only by its literal absolute path (`rm -rf /abs/path/.internal/<job>/<name>`), and make each probe a fresh folder (`mktemp -d /abs/path/.internal/<job>/probe.XXXX`) instead of deleting and recreating one. Give anything that could prompt or hang a closed stdin (`</dev/null`) and a timeout. In Claude Code, `scripts/bash-rm-guard.py` refuses those `rm` shapes before they run: rewrite the command the way its refusal says.
 - Load `/pm` and `/land` once each. After that, follow the instructions already in your context instead of invoking the skill again: every invocation reloads the whole file.
 - Never ask the user. A question you cannot settle from evidence is a **block**, with the question as its unblock condition.
+- The dispatch may list facts about this host that earlier workers found (a CLI that is signed out, a stale tool first on PATH). Take them as given: do not spend time rediscovering them. When you find a new one, a problem with the machine rather than the repository that would stop or skew the next worker too, report it on the result block's `env` line, and say when only the user can fix it.
 - Start from a clean `main` that matches `origin/main`. If the tree is dirty with work you did not do, stop and report that in the result block (`outcome: blocked`, explaining it in `notes`) without touching it.
 
 A pending item is a claim that the work is still wanted and still undone. Boards go stale: work lands through another item or a direct commit, a decision or a `DO_NOT_DO.md` rule retires the idea, the surface it targets gets removed or renamed. Never start implementing on the strength of a checkbox alone. Every item earns its implementation by passing triage first.
@@ -120,6 +122,7 @@ commits: <short SHA, comma-separated; - if none>
 followups:
 - <one line per follow-up: problem, evidence, paths, testable end state; or - if none>
 notes: <at most two lines: skipped candidates and why, flakes, stash name>
+env: <host facts the next worker needs, `<key>: <what is wrong and how it is fixed>`, adding `(user)` when only the user can fix it; - if none>
 ```
 
 ## CI fix runs
@@ -144,4 +147,5 @@ outcome: landed|closed|blocked|dropped
 commits: <short SHA, comma-separated; - if none>
 unblock: <the Unblock: condition and who can clear it; - unless blocked>
 notes: <at most two lines: deviations, flakes, skipped steps, stash name, proposed DO_NOT_DO rule>
+env: <host facts the next worker needs, `<key>: <what is wrong and how it is fixed>`, adding `(user)` when only the user can fix it; - if none>
 ```

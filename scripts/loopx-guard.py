@@ -37,6 +37,26 @@ is pushed, the worker is finished and the loop is held again, whether or not
 anyone ran `settle`. Marks without a board signal (routines, CI fixes) expire
 on a timer.
 
+The hook only runs when a turn ends, and a session waiting on a worker ends
+no turns: a worker stuck on an approval prompt that nobody can answer in the
+background once held a loop for almost four days. So `watch <label>
+<transcript>` runs in the background beside every worker. It reads the tail of
+the worker's transcript each minute and exits, waking the session, when a tool
+call has gone 15 minutes without a result (foreground Bash is capped at 10),
+when the transcript has been quiet for 90 minutes, or when the in-flight limit
+passes. It exits 0 once the mark is settled. `diagnose` reads the same facts
+and says what they mean. Both only report; neither stops a worker.
+
+A worker shares its orchestrator's session, so it checks its own landing with
+`outcome --check`, which never settles the orchestrator's mark.
+
+Facts about the host rather than the repository (a CLI that is signed out, a
+stale tool first on PATH) would otherwise be rediscovered by every worker.
+`env <wN> set` records one, `board` lists them for the next dispatch, and a
+fact recorded with `--check <command>` clears itself once that command
+succeeds. A cleared fact puts every blocked item back under review, and wakes
+a listening loop.
+
 A drained workstream may also run routines listed in
 `.pm/<wN>/routine/README.md` on origin/main. A routine is a named row holding
 any command: a slash command with its arguments, a shell command, or a task in
@@ -70,13 +90,26 @@ Modes:
     loopx-guard.py dispatch <label>
                                 mark the calling session's loop as waiting on
                                 a background worker (Stop hook lets turns end)
-    loopx-guard.py outcome <wN> <id> [<sha>...]
+    loopx-guard.py watch <label> <transcript> [--poll S] [--stall S] [--idle S]
+                                watch a dispatched worker's transcript; exit 0
+                                once its mark is settled, 7 a tool call never
+                                returned, 8 the transcript went quiet, 9 the
+                                in-flight limit passed
+    loopx-guard.py diagnose [<transcript>]
+                                what the in-flight (or last settled) worker's
+                                transcript says (JSON): state, open tool
+                                calls, how long it has been quiet, advice
+    loopx-guard.py outcome <wN> <id> [<sha>...] [--check]
                                 verify a worker's result (JSON): where <id>
                                 sits on origin/main, whether the listed
                                 commits are there, nothing unpushed, tree
-                                clean; clears the in-flight mark when it holds.
+                                clean; clears the in-flight mark when it holds,
+                                unless --check (a worker checking itself).
                                 <id> is an item, `routine:<name>`, or `ci:<slug>`
     loopx-guard.py settle       clear the in-flight mark by hand
+    loopx-guard.py env <wN> [set <key> [--user] [--check <cmd>] <text...> | drop <key>]
+                                list, record, or drop facts about the host
+                                that every worker should know (JSON when listing)
     loopx-guard.py routine-due <wN>
                                 the next due routine on origin/main (JSON)
     loopx-guard.py routine-done <wN> <name> found|empty|failed
@@ -109,6 +142,7 @@ import shutil
 import subprocess
 import sys
 import time
+from datetime import datetime
 
 # A stop attempt that makes no progress may repeat; bound it rather than spin.
 MAX_BLOCKS_WITHOUT_PROGRESS = 25
@@ -130,6 +164,21 @@ INFLIGHT_MAX = 12 * 3600.0
 INFLIGHT_UNTRACKED_MAX = 3 * 3600.0
 # Once an item has left the open tree, its worker has this long to finish landing.
 INFLIGHT_LAND_GRACE = 30 * 60.0
+# `watch` exits: the mark was settled, a tool call never returned, the
+# transcript went quiet, the in-flight limit passed.
+EXIT_SETTLED, EXIT_STALLED, EXIT_IDLE, EXIT_LOST = 0, 7, 8, 9
+WATCH_POLL = 60.0
+# A tool call open this long is stuck: foreground Bash is capped at 10 minutes.
+WATCH_STALL = 15 * 60.0
+# A transcript quiet this long belongs to a worker that is not getting anywhere.
+WATCH_IDLE = 90 * 60.0
+# Tools whose calls may legitimately stay open for a long time.
+LONG_TOOLS = frozenset({"Agent", "Task"})
+TRANSCRIPT_TAIL = 2 * 1024 * 1024
+# Host facts: their key, how long one lasts unless set again, and its check's time limit.
+ENV_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+ENV_MAX = 3 * 24 * 3600.0
+ENV_CHECK_TIMEOUT = 30
 # A routine that failed this many runs in a row retries once per paused interval.
 ROUTINE_FAILURES_BEFORE_PAUSE = 3
 ROUTINE_PAUSED_INTERVAL = 24 * 3600.0
@@ -200,6 +249,11 @@ def board_state_path(workstream: str) -> pathlib.Path:
 def ci_state_path(workstream: str) -> pathlib.Path:
     """The loop's recent pushes, and the workflows one of them turned red."""
     return state_dir() / f"ci-{workstream}.state"
+
+
+def env_path(workstream: str) -> pathlib.Path:
+    """Facts about the host that every worker of this workstream should know."""
+    return state_dir() / f"env-{workstream}.state"
 
 
 def calling_session() -> pathlib.Path | None:
@@ -540,18 +594,149 @@ def inflight_verdict(inflight: dict) -> str:
     return "running" if now - gone < INFLIGHT_LAND_GRACE else "lost"
 
 
-def settle_label(label: str) -> bool:
-    """Clear the calling session's in-flight mark if it is for LABEL."""
+def same_label(a: object, b: str) -> bool:
+    return isinstance(a, str) and bool(a) and a.removesuffix(".md") == b.removesuffix(".md")
+
+
+def drop_inflight(state: dict) -> dict | None:
+    """Remove STATE's in-flight mark, keeping it as `last_inflight` for `diagnose`."""
+    inflight = state.pop("inflight", None)
+    if isinstance(inflight, dict):
+        state["last_inflight"] = inflight
+    return inflight
+
+
+def settle_label(label: str) -> tuple[bool, str]:
+    """Clear the calling session's in-flight mark if it is for LABEL, and say why not."""
     path = calling_session()
     if path is None or not path.is_file():
-        return False
+        return False, "no loop is armed in this session"
     state = read_json(path)
-    current = str((state.get("inflight") or {}).get("label", ""))
-    if not current or current.removesuffix(".md") != label.removesuffix(".md"):
-        return False
-    state.pop("inflight", None)
+    current = (state.get("inflight") or {}).get("label")
+    if not current:
+        return False, "nothing was in flight: the mark was already settled"
+    if not same_label(current, label):
+        return False, f"{current} is in flight, not {label}"
+    drop_inflight(state)
     write_json(path, state)
-    return True
+    return True, "settled"
+
+
+def parse_time(text: object) -> float | None:
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        return datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return None
+
+
+def call_summary(tool_input: object) -> str:
+    if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
+        return tool_input["command"][:400]
+    try:
+        return json.dumps(tool_input)[:300]
+    except (TypeError, ValueError):
+        return ""
+
+
+def read_transcript(path: object) -> dict:
+    """What a worker's transcript says: how long it has been quiet, its open tool calls, how it ended.
+
+    Reads only the tail of the JSONL file Claude Code writes for a background
+    agent. The format is Claude Code's own: whatever cannot be read degrades
+    to the file's age alone, and nothing here ever stops a worker.
+    """
+    now = time.time()
+    facts: dict = {"readable": False, "quiet_for": None, "pending": [], "ended": False, "last_text": ""}
+    if not isinstance(path, str) or not path:
+        return facts
+    file = pathlib.Path(path)
+    try:
+        stat = file.stat()
+        with file.open("rb") as handle:
+            if stat.st_size > TRANSCRIPT_TAIL:
+                handle.seek(stat.st_size - TRANSCRIPT_TAIL)
+                handle.readline()  # drop the partial first line
+            lines = handle.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return facts
+    facts["readable"] = True
+    facts["quiet_for"] = max(now - stat.st_mtime, 0.0)
+    calls: dict[str, dict] = {}
+    answered: set[str] = set()
+    for line in lines:
+        try:
+            record = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(record, dict) or record.get("type") not in ("assistant", "user"):
+            continue
+        message = record.get("message")
+        if not isinstance(message, dict):
+            continue
+        facts["ended"] = record["type"] == "assistant" and message.get("stop_reason") == "end_turn"
+        content = message.get("content")
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict):
+                continue
+            kind = block.get("type")
+            if kind == "tool_use" and isinstance(block.get("id"), str):
+                calls[block["id"]] = {
+                    "tool": str(block.get("name", "")),
+                    "input": block.get("input"),
+                    "at": parse_time(record.get("timestamp")),
+                }
+            elif kind == "tool_result" and isinstance(block.get("tool_use_id"), str):
+                answered.add(block["tool_use_id"])
+            elif kind == "text" and record["type"] == "assistant":
+                facts["last_text"] = str(block.get("text", ""))[:300]
+    for call_id, call in calls.items():
+        if call_id not in answered:
+            waited = now - call["at"] if call["at"] is not None else facts["quiet_for"]
+            facts["pending"].append(
+                {"tool": call["tool"], "waited": max(waited, 0.0), "command": call_summary(call["input"])}
+            )
+    return facts
+
+
+def stuck_calls(facts: dict, stall: float = WATCH_STALL) -> list[dict]:
+    return [p for p in facts["pending"] if p["tool"] not in LONG_TOOLS and p["waited"] >= stall]
+
+
+def worker_state(facts: dict, stall: float = WATCH_STALL, idle: float = WATCH_IDLE) -> str:
+    """`stalled`, `idle`, `ended`, `active`, or `unknown`, from `read_transcript` facts."""
+    if not facts["readable"]:
+        return "unknown"
+    if stuck_calls(facts, stall):
+        return "stalled"
+    if facts["quiet_for"] >= idle:
+        return "idle"
+    return "ended" if facts["ended"] else "active"
+
+
+WORKER_ADVICE = {
+    "stalled": (
+        "A tool call never returned: almost always an approval prompt nobody can answer in "
+        "the background. Stop the worker (TaskStop), stash any leftovers, and dispatch the "
+        "same label once more with the stalled call quoted and how to avoid it. A second "
+        "stall ends it: block the item (a routine: record the run failed)."
+    ),
+    "idle": (
+        "Nothing written for a long time. If its last message says it waits on its own "
+        "background work, send it one follow-up asking for its result; otherwise handle it "
+        "like a stall."
+    ),
+    "ended": (
+        "The worker ended its turn. If no result block reached you, it waits on its own "
+        "background work: keep waiting, or send one follow-up if that work should be done."
+    ),
+    "active": "The worker is still making progress. Keep waiting.",
+    "unknown": (
+        "No readable transcript. Pass the worker's output file (`diagnose <path>`), or judge "
+        "by the in-flight age."
+    ),
+}
 
 
 def parse_duration(text: str) -> float | None:
@@ -815,6 +1000,53 @@ def blocked_review(workstream: str) -> tuple[list[str], int]:
     return review, len(current) - len(review)
 
 
+def env_facts(workstream: str) -> tuple[list[dict], list[str]]:
+    """The workstream's live host facts, and the keys whose check just passed.
+
+    A fact older than ENV_MAX is dropped unless set again. A fact with a check
+    is dropped once its check exits 0, and then every blocked item is listed
+    for review again: one of them may have been waiting on exactly that.
+    """
+    path = env_path(workstream)
+    stored = read_json(path).get("facts")
+    stored = stored if isinstance(stored, dict) else {}
+    now = time.time()
+    kept: dict[str, dict] = {}
+    cleared: list[str] = []
+    for key, fact in stored.items():
+        if not ENV_KEY.fullmatch(str(key)) or not isinstance(fact, dict):
+            continue
+        since = fact.get("since")
+        if not isinstance(since, (int, float)) or now - since >= ENV_MAX:
+            continue
+        check = fact.get("check")
+        if isinstance(check, str) and check.strip():
+            try:
+                passed = subprocess.run(
+                    check, shell=True, cwd=project_dir(), stdin=subprocess.DEVNULL,
+                    capture_output=True, timeout=ENV_CHECK_TIMEOUT, check=False,
+                ).returncode == 0
+            except Exception:
+                passed = False
+            if passed:
+                cleared.append(key)
+                continue
+        kept[key] = fact
+    if len(kept) != len(stored):
+        write_json(path, {"facts": kept})
+    if cleared:
+        try:
+            board_state_path(workstream).unlink()
+        except OSError:
+            pass
+    listing = [
+        {"key": key, "text": str(fact.get("text", "")), "user": bool(fact.get("user"))}
+        | ({"check": fact["check"]} if fact.get("check") else {})
+        for key, fact in sorted(kept.items())
+    ]
+    return listing, cleared
+
+
 def allow(path: pathlib.Path | None = None) -> None:
     """Let the stop through, removing PATH (the session's mark) when given."""
     if path is not None:
@@ -926,9 +1158,123 @@ def cmd_settle() -> None:
         print("loopx guard: no loop armed in this session")
         return
     state = read_json(path)
-    label = (state.pop("inflight", None) or {}).get("label")
+    label = (drop_inflight(state) or {}).get("label")
     write_json(path, state)
     print(f"loopx guard: settled {label}" if label else "loopx guard: nothing was in flight")
+
+
+def cmd_watch(label: str, transcript: str, options: dict[str, float]) -> None:
+    path = calling_session()
+    if path is None or not path.is_file():
+        print("loopx watch: no loop is armed in this session; nothing to watch")
+        sys.exit(EXIT_SETTLED)
+
+    def inflight_now() -> dict | None:
+        inflight = read_json(path).get("inflight") if path.is_file() else None
+        return inflight if isinstance(inflight, dict) and same_label(inflight.get("label"), label) else None
+
+    if inflight_now() is None:
+        print(f"loopx watch: {label} is not in flight in this session; run `dispatch {label}` first")
+        sys.exit(EXIT_SETTLED)
+    state = read_json(path)
+    state["inflight"]["transcript"] = str(pathlib.Path(transcript).expanduser().absolute())
+    write_json(path, state)
+
+    recover = (
+        f" Run `python3 scripts/loopx-guard.py diagnose` for the details, then follow "
+        "\"A stalled worker\" in `.agents/skills/loopx/SKILL.md`."
+    )
+    while True:
+        inflight = inflight_now()
+        if inflight is None:
+            print(f"loopx watch: {label} is no longer in flight (verified or settled); nothing to do.")
+            sys.exit(EXIT_SETTLED)
+        facts = read_transcript(inflight.get("transcript"))
+        state_now = worker_state(facts, options["stall"], options["idle"])
+        if state_now == "stalled":
+            call = max(stuck_calls(facts, options["stall"]), key=lambda c: c["waited"])
+            print(
+                f"loopx watch: the worker for {label} has waited {call['waited'] / 60:.0f} min on a "
+                f"{call['tool']} call that never returned, most likely an approval prompt nobody "
+                f"can answer in the background. The call: {call['command']!r}." + recover
+            )
+            sys.exit(EXIT_STALLED)
+        if state_now == "idle":
+            print(
+                f"loopx watch: the worker for {label} has written nothing for "
+                f"{facts['quiet_for'] / 60:.0f} min." + recover
+            )
+            sys.exit(EXIT_IDLE)
+        if inflight_verdict(dict(inflight)) == "lost":
+            age = time.time() - float(inflight.get("since") or 0)
+            print(f"loopx watch: {label} has been in flight for {age / 3600:.1f} h, past its limit." + recover)
+            sys.exit(EXIT_LOST)
+        time.sleep(options["poll"])
+
+
+def cmd_diagnose(transcript: str | None) -> None:
+    path = calling_session()
+    state = read_json(path) if path is not None and path.is_file() else {}
+    live = isinstance(state.get("inflight"), dict)
+    inflight = state.get("inflight") if live else state.get("last_inflight")
+    inflight = inflight if isinstance(inflight, dict) else {}
+    source = transcript or inflight.get("transcript")
+    facts = read_transcript(source)
+    worker = worker_state(facts)
+    since = inflight.get("since")
+    print(
+        json.dumps(
+            {
+                "label": inflight.get("label"),
+                "in_flight": live,
+                "transcript": source,
+                "state": worker,
+                "dispatched_min_ago": round((time.time() - since) / 60) if isinstance(since, (int, float)) else None,
+                "quiet_min": round(facts["quiet_for"] / 60, 1) if facts["quiet_for"] is not None else None,
+                "open_calls": [
+                    {"tool": c["tool"], "waited_min": round(c["waited"] / 60, 1), "command": c["command"]}
+                    for c in facts["pending"]
+                ],
+                "last_text": facts["last_text"],
+                "advice": WORKER_ADVICE[worker],
+            }
+        )
+    )
+
+
+def cmd_env(workstream: str, args: list[str]) -> None:
+    check_workstream(workstream)
+    if not args:
+        listing, cleared = env_facts(workstream)
+        print(json.dumps({"env": listing, "cleared": cleared}))
+        return
+    path = env_path(workstream)
+    stored = read_json(path).get("facts")
+    stored = stored if isinstance(stored, dict) else {}
+    action, key, rest = args[0], (args[1] if len(args) > 1 else ""), args[2:]
+    if not ENV_KEY.fullmatch(key) or action not in ("set", "drop") or (action == "drop" and rest):
+        print("loopx guard: usage: env <wN> [set <key> [--user] [--check <cmd>] <text...> | drop <key>]", file=sys.stderr)
+        sys.exit(2)
+    if action == "drop":
+        found = stored.pop(key, None) is not None
+        write_json(path, {"facts": stored})
+        print(f"loopx guard: dropped {key}" if found else f"loopx guard: {key} was not recorded")
+        return
+    user, check = False, None
+    while rest and rest[0] in ("--user", "--check"):
+        if rest[0] == "--user":
+            user, rest = True, rest[1:]
+        elif len(rest) >= 2:
+            check, rest = rest[1], rest[2:]
+        else:
+            rest = []
+    text = " ".join(rest).strip()
+    if not text:
+        print("loopx guard: env set needs the fact's text", file=sys.stderr)
+        sys.exit(2)
+    stored[key] = {"text": text, "user": user, "check": check, "since": time.time()}
+    write_json(path, {"facts": stored})
+    print(f"loopx guard: recorded {key}" + (" (only the user can clear it)" if user else ""))
 
 
 def cmd_routine_due(workstream: str) -> None:
@@ -1062,6 +1408,14 @@ def cmd_wait(workstream: str, options: dict[str, float]) -> None:
                     f"{REMOTE_REF}; next pick {next_pick(workstream, milestones, notes)}. "
                     "Run `git pull --rebase`, then pick it.",
                 )
+            _, cleared = env_facts(workstream)
+            if cleared:
+                finish(
+                    EXIT_WORK,
+                    f"loopx wait: host fact(s) {', '.join(cleared)} cleared for {workstream}, so a "
+                    f"blocked item may proceed now. Run `git pull --rebase`, then `board {workstream}`, "
+                    "and review every blocked item it lists.",
+                )
             # Board work was checked first and always wins; only then a routine.
             schedule = due_routine(workstream)
             due = schedule["due"]
@@ -1106,7 +1460,7 @@ def cmd_wait(workstream: str, options: dict[str, float]) -> None:
         delay = min(delay * 2, cap)
 
 
-def cmd_outcome(workstream: str, item: str, shas: list[str]) -> None:
+def cmd_outcome(workstream: str, item: str, shas: list[str], check: bool = False) -> None:
     check_workstream(workstream)
     pseudo = bool(PSEUDO_ID.fullmatch(item))
     if not pseudo and not ITEM_ID.fullmatch(item):
@@ -1142,9 +1496,15 @@ def cmd_outcome(workstream: str, item: str, shas: list[str]) -> None:
     pushed = bool(head) and nothing_unpushed()
     clean = tree_clean()
     ok = fetched and pushed and clean and not missing and where != "open"
-    if shas and not missing:
-        record_pushes(workstream, shas)
     label = item if pseudo else f"{workstream}/{item}"
+    if check:
+        # A worker checking its own landing: it shares the orchestrator's
+        # session, so settling here would clear the orchestrator's mark.
+        settled, reason = False, "check only: the orchestrator's own outcome settles the mark"
+    else:
+        if shas and not missing:
+            record_pushes(workstream, shas)
+        settled, reason = settle_label(label) if ok else (False, "not verified: the mark stays")
     print(
         json.dumps(
             {
@@ -1156,7 +1516,8 @@ def cmd_outcome(workstream: str, item: str, shas: list[str]) -> None:
                 "clean": clean,
                 "missing_commits": missing,
                 "head": head[:12],
-                "settled": settle_label(label) if ok else False,
+                "settled": settled,
+                "settled_reason": reason,
             }
         )
     )
@@ -1166,6 +1527,7 @@ def cmd_board(workstream: str) -> None:
     check_workstream(workstream)
     facts = board(Tree(), workstream)
     ci = own_ci(workstream, mark=True)
+    env, env_cleared = env_facts(workstream)  # before the review: a cleared fact resets it
     review, unchanged = blocked_review(workstream)
     schedule = due_routine(workstream)
     due = schedule["due"]
@@ -1192,7 +1554,9 @@ def cmd_board(workstream: str) -> None:
                 "waiting": facts["waiting"],
                 "blocked": {"review": review, "unchanged": unchanged},
                 "routine": routine,
+                "env": [{k: fact[k] for k in ("key", "text", "user")} for fact in env],
             }
+            | ({"env_cleared": env_cleared} if env_cleared else {})
         )
     )
 
@@ -1220,16 +1584,29 @@ def cmd_hook() -> None:
             print("{}")  # a background worker is running; its notification wakes the loop
             sys.exit(0)
         label = inflight.get("label", "the worker")
-        state.pop("inflight", None)
+        drop_inflight(state)
         if verdict == "finished":
             note = (
                 f"The worker for {label} is finished: its item left the open tree and "
                 "everything is pushed. Verify it with `outcome` if you have not, then continue. "
             )
         else:
+            since = inflight.get("since")
+            detail = f" It was dispatched {(time.time() - since) / 3600:.1f} h ago" if isinstance(since, (int, float)) else ""
+            facts = read_transcript(inflight.get("transcript"))
+            if facts["readable"]:
+                detail += f"; its transcript was last written {facts['quiet_for'] / 60:.0f} min ago"
+                stuck = stuck_calls(facts)
+                if stuck:
+                    detail += (
+                        f"; a {stuck[0]['tool']} call has waited {stuck[0]['waited'] / 60:.0f} min "
+                        "for a result, most likely an approval prompt nobody can answer"
+                    )
             note = (
-                f"The in-flight mark for {label} ran out without a finished outcome. Check "
-                "on that worker before anything else: verify with `outcome`, or dispatch again. "
+                f"The in-flight mark for {label} ran out without a finished outcome."
+                + (f"{detail}. " if detail else " ")
+                + "Check on that worker before anything else: run `python3 scripts/loopx-guard.py "
+                "diagnose`, then verify with `outcome`, or stop that worker and dispatch again. "
             )
 
     listen = state.get("listen", True) is not False
@@ -1301,13 +1678,21 @@ def cmd_hook() -> None:
 
 
 def parse_wait_options(args: list[str]) -> dict[str, float]:
-    options = {
-        "min": WAIT_MIN,
-        "max": WAIT_MAX,
-        "give-up": WAIT_GIVE_UP,
-        "chunk": 0.0,
-        "fetch-give-up": WAIT_FETCH_GIVE_UP,
-    }
+    return parse_options(
+        args,
+        {
+            "min": WAIT_MIN,
+            "max": WAIT_MAX,
+            "give-up": WAIT_GIVE_UP,
+            "chunk": 0.0,
+            "fetch-give-up": WAIT_FETCH_GIVE_UP,
+        },
+    )
+
+
+def parse_options(args: list[str], options: dict[str, float]) -> dict[str, float]:
+    """`--name seconds` pairs over OPTIONS' defaults; ValueError on anything else."""
+    options = dict(options)
     it = iter(args)
     for flag in it:
         key = flag.removeprefix("--")
@@ -1343,8 +1728,19 @@ def main() -> None:
         except (ValueError, StopIteration):
             usage()
         cmd_wait(args[1], options)
-    elif args[0] == "outcome" and len(args) >= 3:
-        cmd_outcome(args[1], args[2], args[3:])
+    elif args[0] == "outcome" and len([a for a in args if a != "--check"]) >= 3:
+        rest = [a for a in args[1:] if a != "--check"]
+        cmd_outcome(rest[0], rest[1], rest[2:], check="--check" in args)
+    elif args[0] == "watch" and len(args) >= 3:
+        try:
+            options = parse_options(args[3:], {"poll": WATCH_POLL, "stall": WATCH_STALL, "idle": WATCH_IDLE})
+        except (ValueError, StopIteration):
+            usage()
+        cmd_watch(args[1], args[2], options)
+    elif args[0] == "diagnose" and len(args) <= 2:
+        cmd_diagnose(args[1] if len(args) == 2 else None)
+    elif args[0] == "env" and len(args) >= 2:
+        cmd_env(args[1], args[2:])
     elif args[0] == "board" and len(args) == 2:
         cmd_board(args[1])
     elif args[0] == "dispatch" and len(args) == 2:

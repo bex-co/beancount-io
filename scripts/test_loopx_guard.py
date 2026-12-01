@@ -29,6 +29,16 @@ def reap(proc: subprocess.Popen) -> None:
     proc.communicate()
 
 
+def close(proc: subprocess.Popen) -> None:
+    """Stop a background guard process if it still runs, and close its pipes either way."""
+    if proc.poll() is None:
+        proc.kill()
+    for stream in (proc.stdout, proc.stderr):
+        if stream is not None and not stream.closed:
+            stream.close()
+    proc.wait()
+
+
 class GuardFixture(unittest.TestCase):
     """A checkout with a w2 and a w5 board; no remote."""
 
@@ -1185,6 +1195,314 @@ class CITest(RemoteFixture):
         self.assertEqual(len(self.ci()["own_failures"]), 1)  # board reports it
         idle = self.run_guard("wait", "w2", *FAST, "--chunk", "0.2")
         self.assertEqual(idle.returncode, 10, idle.stdout + idle.stderr)
+
+
+
+def iso_ago(seconds: float) -> str:
+    """A Claude Code transcript timestamp SECONDS in the past."""
+    from datetime import datetime, timezone
+
+    return datetime.fromtimestamp(time.time() - seconds, timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def record(kind: str, blocks: list, seconds_ago: float = 0, stop: str | None = None) -> str:
+    message = {"role": kind, "content": blocks} | ({"stop_reason": stop} if stop else {})
+    return json.dumps({"type": kind, "timestamp": iso_ago(seconds_ago), "message": message})
+
+
+def tool_use(call_id: str, name: str = "Bash", command: str = "make check") -> dict:
+    return {"type": "tool_use", "id": call_id, "name": name, "input": {"command": command}}
+
+
+def tool_result(call_id: str) -> dict:
+    return {"type": "tool_result", "tool_use_id": call_id, "content": "ok"}
+
+
+STALLED_CALL = "cd $R/pipe; rm -rf *; pq init"
+
+
+class WatchFixture(GuardFixture):
+    """A loop with a routine worker in flight, and that worker's transcript."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.run_guard("start", "w2", session=A)
+        self.run_guard("dispatch", "routine:cli-qa", session=A)
+        self.transcript = self.repo / "worker.output"
+
+    def write_transcript(self, *lines: str, quiet_for: float = 0) -> None:
+        self.transcript.write_text("\n".join(lines) + "\n")
+        if quiet_for:
+            stamp = time.time() - quiet_for
+            os.utime(self.transcript, (stamp, stamp))
+
+    def stalled(self) -> None:
+        self.write_transcript(
+            record("assistant", [tool_use("t1")], 1500, stop="tool_use"),
+            record("user", [tool_result("t1")], 1490),
+            record("assistant", [{"type": "text", "text": "Testing a non-TTY stdin."}, tool_use("t2", command=STALLED_CALL)], 1200, stop="tool_use"),
+        )
+
+    def watch(self, *extra: str, label: str = "routine:cli-qa") -> subprocess.CompletedProcess:
+        """A foreground `watch`, bounded so a watch that never wakes fails instead of hanging."""
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+        env.update(CLAUDE_PROJECT_DIR=str(self.repo), CLAUDE_CODE_SESSION_ID=A)
+        try:
+            return subprocess.run(
+                [sys.executable, str(GUARD), "watch", label, str(self.transcript), "--poll", "0.05", *extra],
+                capture_output=True, text=True, env=env, timeout=30, check=False,
+            )
+        except subprocess.TimeoutExpired:
+            self.fail("watch did not wake within 30 s")
+
+    def watch_in_background(self, *extra: str) -> subprocess.Popen:
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CODE_SESSION_ID"}
+        env.update(CLAUDE_PROJECT_DIR=str(self.repo), CLAUDE_CODE_SESSION_ID=A)
+        proc = subprocess.Popen(
+            [sys.executable, str(GUARD), "watch", "routine:cli-qa", str(self.transcript), "--poll", "0.05", *extra],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env,
+        )
+        self.addCleanup(close, proc)
+        return proc
+
+    def wait_for_transcript_recorded(self) -> None:
+        for _ in range(100):
+            if self.mark(A).get("inflight", {}).get("transcript"):
+                return
+            time.sleep(0.02)
+        self.fail("watch never recorded the transcript")
+
+
+class WatchTest(WatchFixture):
+    """`watch` wakes the orchestrator when its worker is stuck, and exits quietly once settled."""
+
+    def test_a_tool_call_that_never_returns_wakes_the_loop(self) -> None:
+        self.stalled()
+        result = self.watch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("20 min on a Bash call that never returned", result.stdout)
+        self.assertIn(STALLED_CALL, result.stdout)
+        self.assertIn("diagnose", result.stdout)
+        self.assertEqual(self.mark(A)["inflight"]["transcript"], str(self.transcript))
+        self.assertIn("inflight", self.mark(A))  # it reports; the orchestrator decides
+
+    def test_a_long_agent_call_is_not_a_stall(self) -> None:
+        self.write_transcript(record("assistant", [tool_use("t1", name="Agent")], 1200, stop="tool_use"))
+        proc = self.watch_in_background()
+        self.wait_for_transcript_recorded()
+        self.assertIsNone(proc.poll())
+        self.run_guard("settle", session=A)
+        out, _ = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0, out)
+
+    def test_a_recent_open_call_is_not_a_stall_yet(self) -> None:
+        self.write_transcript(record("assistant", [tool_use("t1")], 300, stop="tool_use"))
+        proc = self.watch_in_background()
+        self.wait_for_transcript_recorded()
+        time.sleep(0.2)
+        self.assertIsNone(proc.poll())
+
+    def test_a_quiet_transcript_wakes_the_loop(self) -> None:
+        self.write_transcript(
+            record("assistant", [tool_use("t1")], 7300, stop="tool_use"),
+            record("user", [tool_result("t1")], 7200),
+            quiet_for=7200,
+        )
+        result = self.watch()
+        self.assertEqual(result.returncode, 8, result.stdout + result.stderr)
+        self.assertIn("has written nothing for 120 min", result.stdout)
+
+    def test_thresholds_are_options(self) -> None:
+        self.write_transcript(record("assistant", [tool_use("t1")], 300, stop="tool_use"))
+        self.assertEqual(self.watch("--stall", "60").returncode, 7)
+
+    def test_settling_the_mark_ends_the_watch(self) -> None:
+        self.write_transcript(record("assistant", [tool_use("t1")], 5, stop="tool_use"))
+        proc = self.watch_in_background()
+        self.wait_for_transcript_recorded()
+        outcome = self.run_guard("routine-done", "w2", "cli-qa", "found", session=A)
+        self.assertEqual(outcome.returncode, 2)  # no routine list in this fixture
+        self.run_guard("settle", session=A)
+        out, _ = proc.communicate(timeout=30)
+        self.assertEqual(proc.returncode, 0)
+        self.assertIn("no longer in flight", out)
+
+    def test_the_in_flight_limit_ends_the_watch(self) -> None:
+        self.write_transcript(record("assistant", [tool_use("t1")], 5, stop="tool_use"))
+        state = self.mark(A)
+        state["inflight"]["since"] = time.time() - 4 * 3600
+        self.save_mark(A, state)
+        result = self.watch()
+        self.assertEqual(result.returncode, 9, result.stdout + result.stderr)
+        self.assertIn("in flight for 4.0 h", result.stdout)
+
+    def test_an_unreadable_transcript_leaves_only_the_timer(self) -> None:
+        proc = self.watch_in_background()  # the file does not exist
+        self.wait_for_transcript_recorded()
+        time.sleep(0.2)
+        self.assertIsNone(proc.poll())
+        self.run_guard("settle", session=A)
+        self.assertEqual(proc.wait(timeout=30), 0)
+
+    def test_a_label_that_is_not_in_flight_has_nothing_to_watch(self) -> None:
+        self.stalled()
+        result = self.watch(label="w2/m53")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("not in flight", result.stdout)
+        self.assertEqual(self.run_guard("watch", "w2/m53", "x", session=B).returncode, 0)  # no loop there
+
+    def test_rejects_bad_options(self) -> None:
+        self.assertEqual(self.watch("--poll", "-1").returncode, 2)
+        self.assertEqual(self.watch("--every", "5").returncode, 2)
+
+
+class DiagnoseTest(WatchFixture):
+    """`diagnose` says what the worker's transcript means, without reading it into context."""
+
+    def diagnose(self, *args: str) -> dict:
+        result = self.run_guard("diagnose", *args, session=A)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return json.loads(result.stdout)
+
+    def test_names_the_stalled_call_and_what_to_do(self) -> None:
+        self.stalled()
+        self.watch()
+        facts = self.diagnose()
+        self.assertEqual((facts["label"], facts["in_flight"], facts["state"]), ("routine:cli-qa", True, "stalled"))
+        self.assertEqual([c["command"] for c in facts["open_calls"]], [STALLED_CALL])
+        self.assertEqual(facts["last_text"], "Testing a non-TTY stdin.")
+        self.assertIn("TaskStop", facts["advice"])
+
+    def test_still_reads_the_last_worker_after_its_mark_is_gone(self) -> None:
+        self.stalled()
+        self.watch()
+        self.run_guard("settle", session=A)
+        facts = self.diagnose()
+        self.assertEqual((facts["label"], facts["in_flight"], facts["state"]), ("routine:cli-qa", False, "stalled"))
+
+    def test_a_worker_that_ended_its_turn(self) -> None:
+        self.write_transcript(
+            record("assistant", [tool_use("t1")], 60, stop="tool_use"),
+            record("user", [tool_result("t1")], 50),
+            record("assistant", [{"type": "text", "text": "Waiting on the suite."}], 40, stop="end_turn"),
+        )
+        facts = self.diagnose(str(self.transcript))
+        self.assertEqual((facts["state"], facts["open_calls"]), ("ended", []))
+
+    def test_an_active_worker_and_a_missing_transcript(self) -> None:
+        self.write_transcript(record("assistant", [tool_use("t1")], 30, stop="tool_use"))
+        self.assertEqual(self.diagnose(str(self.transcript))["state"], "active")
+        self.assertEqual(self.diagnose(str(self.repo / "missing.output"))["state"], "unknown")
+
+    def test_only_the_tail_of_a_large_transcript_is_read(self) -> None:
+        filler = record("user", [{"type": "text", "text": "x" * 1000}], 3000)
+        lines = [filler] * 2500 + [record("assistant", [tool_use("t9", command="sleep 1")], 1200, stop="tool_use")]
+        self.write_transcript(*lines)
+        self.assertGreater(self.transcript.stat().st_size, 2 * 1024 * 1024)
+        facts = self.diagnose(str(self.transcript))
+        self.assertEqual((facts["state"], facts["open_calls"][0]["command"]), ("stalled", "sleep 1"))
+
+    def test_the_stop_hook_points_a_lost_worker_at_diagnose(self) -> None:
+        self.stalled()
+        self.watch()
+        state = self.mark(A)
+        state["inflight"]["since"] = time.time() - 4 * 3600
+        self.save_mark(A, state)
+        reason = self.stop(A)["reason"]
+        self.assertIn("routine:cli-qa ran out without a finished outcome. It was dispatched 4.0 h ago", reason)
+        self.assertIn("a Bash call has waited 20 min for a result, most likely an approval prompt", reason)
+        self.assertIn("loopx-guard.py diagnose", reason)
+        self.assertEqual(self.mark(A)["last_inflight"]["label"], "routine:cli-qa")
+
+
+class CheckOnlyOutcomeTest(RemoteFixture):
+    """A worker shares its orchestrator's session: its own check must not settle the mark."""
+
+    def test_check_only_never_settles_and_says_why(self) -> None:
+        self.run_guard("start", "w2", session=A)
+        self.run_guard("dispatch", "w2/001.md", session=A)
+        sha = self.local_commit("notes.txt", "a worker's change\n")
+        checked = json.loads(self.run_guard("outcome", "w2", "001", sha, "--check", session=A).stdout)
+        self.assertTrue(checked["ok"])
+        self.assertFalse(checked["settled"])
+        self.assertIn("check only", checked["settled_reason"])
+        self.assertIn("inflight", self.mark(A))
+        self.assertFalse((self.repo / ".git" / "loopx" / "ci-w2.state").exists())  # pushes not recorded
+        verified = json.loads(self.run_guard("outcome", "w2", "001", sha, session=A).stdout)
+        self.assertEqual((verified["settled"], verified["settled_reason"]), (True, "settled"))
+        again = json.loads(self.run_guard("outcome", "w2", "001", sha, session=A).stdout)
+        self.assertEqual(again["settled"], False)
+        self.assertIn("already settled", again["settled_reason"])
+
+    def test_an_unverified_outcome_keeps_the_mark_and_says_so(self) -> None:
+        self.run_guard("start", "w2", session=A)
+        self.run_guard("dispatch", "w2/m9", session=A)
+        self.write(".pm/w2/m9/README.md", "still open\n")
+        self.push("m9 stays open")
+        result = json.loads(self.run_guard("outcome", "w2", "m9", session=A).stdout)
+        self.assertEqual((result["ok"], result["settled"]), (False, False))
+        self.assertIn("not verified", result["settled_reason"])
+        other = json.loads(self.run_guard("outcome", "w2", "001", session=A).stdout)
+        self.assertIn("w2/m9 is in flight, not w2/001", other["settled_reason"])
+
+
+class EnvTest(BoardTest):
+    """Host facts reach every dispatch, and clear themselves once their check passes."""
+
+    def env(self, *args: str) -> subprocess.CompletedProcess:
+        return self.run_guard("env", "w2", *args)
+
+    def test_a_recorded_fact_is_listed_by_board_until_dropped(self) -> None:
+        self.assertEqual(self.board()["env"], [])
+        self.assertIn("only the user", self.env("set", "codex-auth", "--user", "Codex", "is", "signed", "out").stdout)
+        self.env("set", "path-bea", "a stale bea 0.3.1 is first on PATH")
+        self.assertEqual(
+            self.board()["env"],
+            [
+                {"key": "codex-auth", "text": "Codex is signed out", "user": True},
+                {"key": "path-bea", "text": "a stale bea 0.3.1 is first on PATH", "user": False},
+            ],
+        )
+        self.assertIn("dropped path-bea", self.env("drop", "path-bea").stdout)
+        self.assertEqual([f["key"] for f in self.board()["env"]], ["codex-auth"])
+
+    def test_a_passing_check_clears_the_fact_and_reviews_every_blocked_item_again(self) -> None:
+        flag = self.repo / ".git" / "signed-in"
+        self.env("set", "codex-auth", "--user", "--check", f"test -e '{flag}'", "Codex is signed out")
+        self.assertEqual(self.board()["blocked"]["review"], ["113.md", "m3"])
+        self.assertEqual(self.board()["blocked"]["review"], [])  # still signed out
+        self.assertNotIn("env_cleared", self.board())
+        flag.write_text("")
+        facts = self.board()
+        self.assertEqual((facts["env"], facts["env_cleared"]), ([], ["codex-auth"]))
+        self.assertEqual(facts["blocked"]["review"], ["113.md", "m3"])
+
+    def test_a_listening_loop_wakes_when_a_fact_clears(self) -> None:
+        for path in (".pm/w2/m4", ".pm/w2/m7", ".pm/w2/010.md"):
+            self.git(self.other, "rm", "-q", "-r", path)
+        self.push("drain the board")
+        self.pull()
+        flag = self.repo / ".git" / "signed-in"
+        self.env("set", "codex-auth", "--check", f"test -e '{flag}'", "Codex is signed out")
+        self.assertEqual(self.run_guard("wait", "w2", *FAST, "--chunk", "0.2").returncode, 10)
+        flag.write_text("")
+        woke = self.run_guard("wait", "w2", *FAST, "--chunk", "5")
+        self.assertEqual(woke.returncode, 0, woke.stdout + woke.stderr)
+        self.assertIn("codex-auth cleared", woke.stdout)
+
+    def test_an_old_fact_expires(self) -> None:
+        self.env("set", "path-bea", "a stale bea is first on PATH")
+        path = self.repo / ".git" / "loopx" / "env-w2.state"
+        state = json.loads(path.read_text())
+        state["facts"]["path-bea"]["since"] = time.time() - 4 * 86400
+        path.write_text(json.dumps(state))
+        self.assertEqual(self.board()["env"], [])
+
+    def test_rejects_malformed_facts(self) -> None:
+        self.assertEqual(self.env("set", "Bad Key", "text").returncode, 2)
+        self.assertEqual(self.env("set", "codex-auth").returncode, 2)
+        self.assertEqual(self.env("forget", "codex-auth").returncode, 2)
+        self.assertEqual(self.run_guard("env", "../w2").returncode, 2)
 
 
 if __name__ == "__main__":

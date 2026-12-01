@@ -39,6 +39,7 @@ It prints the facts for this pick as JSON, read from the working tree. Do not re
 - `waiting`: milestones whose tasks all wait on unfinished work, with what each waits on. They need nothing from you. They become ready by themselves once that work is done, and the listener wakes for it.
 - `blocked.review`: blocked items whose files changed since they were last listed, which is every blocked item on the first call of a run. Read just the **Unblock:** condition of each and check it against the repository. If it holds, dispatch that item and tell its worker to start with `/pm unblock`. Blocked items that are not listed are unchanged: do not reread them.
 - `routine`: the routine that is due, if any.
+- `env`: facts about this host that earlier workers reported (see step 3). Pass every one into each dispatch prompt. `env_cleared` names facts whose check just passed: every blocked item is then under review again.
 - `next`: the default next step in the standing order: an own CI failure, then the first ready item, then the due routine, otherwise nothing.
 
 Follow `next` unless you can state a reason not to, such as pulling a note forward because a milestone depends on it, or a blocked item under review whose condition now holds. Announce what you picked. A ready item that you believe cannot proceed, for a reason no `depends_on` records, still goes to a worker: its triage blocks it with the condition written down, which is the only way it leaves the open tree.
@@ -51,12 +52,29 @@ One worker at a time, strictly in sequence. Every worker lands on `main` from th
 
 - **Claude Code:** use the Agent tool with `subagent_type: "general-purpose"` and no `model`, so the worker runs on the session's model. The prompt is short, because everything else is on disk:
 
-  > You are a `/loopx` worker for `<wN>/<id>` in this repository. Read `.agents/skills/loopx/worker.md` and follow it exactly for this one item. <Add only what the pick step learned, e.g. "its unblock condition holds: start with `/pm unblock`".> End with the LOOPX-RESULT block.
+  > You are a `/loopx` worker for `<wN>/<id>` in this repository. Read `.agents/skills/loopx/worker.md` and follow it exactly for this one item. <Add only what the pick step learned, e.g. "its unblock condition holds: start with `/pm unblock`".> <Add every `env` fact from `board`, e.g. "Known about this host, do not rediscover: Codex is signed out (only the user can fix it)".> End with the LOOPX-RESULT block.
 
-  Run `python3 scripts/loopx-guard.py dispatch <wN>/<id>` **first**, then launch the worker, then end the turn. The worker runs in the background. The mark tells the Stop hook that this loop is waiting, so idle turns are not handed straight back, and it is how the hook knows not to ask for a second worker. Let the worker's completion notification wake you: do not poll or sleep, and do nothing else until the result arrives. If the launch itself fails, run `python3 scripts/loopx-guard.py settle`.
+  Run `python3 scripts/loopx-guard.py dispatch <wN>/<id>` **first**, then launch the worker. Then start its watch as a background command (`run_in_background`), passing the output file the Agent tool returned:
+
+  ```
+  python3 scripts/loopx-guard.py watch <wN>/<id> <output file>
+  ```
+
+  Then end the turn. The worker runs in the background. The mark tells the Stop hook that this loop is waiting, so idle turns are not handed straight back, and it is how the hook knows not to ask for a second worker. Let the worker's completion notification wake you: do not poll or sleep, and do nothing else until the result arrives. If the launch itself fails, run `python3 scripts/loopx-guard.py settle`.
+
+  The watch is what wakes you when no notification will ever come: a worker can wait forever on an approval prompt that nobody sees in the background. It reads the worker's transcript in a script, so none of it enters your context, and it only reports. When it exits, see [A stalled worker](#a-stalled-worker). An exit `0` means the mark was already settled: nothing to do.
 
   A notification with no result block, in which the worker says it is waiting on its own background work, is not a result. End the turn again and keep waiting. Do not send a follow-up, and do not settle.
-- **Codex, or any agent without a subagent tool:** run [`worker.md`](worker.md) inline for this one item, then continue from step 3. Context then accumulates in this session; the loop rules are unchanged.
+- **Codex, or any agent without a subagent tool:** run [`worker.md`](worker.md) inline for this one item, then continue from step 3. Context then accumulates in this session; the loop rules are unchanged. There is no background worker to watch.
+
+### A stalled worker
+
+`watch` exits `7` when a tool call of the worker has gone 15 minutes without a result, `8` when its transcript has been quiet for 90 minutes, and `9` when the in-flight limit has passed. The Stop hook says the same when the mark "ran out". In every case:
+
+1. Run `python3 scripts/loopx-guard.py diagnose`. It prints the worker's `state`, its open tool calls with their commands, how long it has been quiet, and `advice`. Do not read the transcript yourself.
+2. `ended` or `idle` with a last message saying it waits on its own background work: send the same worker one follow-up asking for its result block, start `watch` again, and end the turn.
+3. `stalled`, or no answer to that follow-up: stop the worker (TaskStop). It almost always waited on an approval prompt. Keep any leftovers in a named stash (`git stash push -u -m "loopx/<wN>/<id>"`), then run `dispatch` for the same label again and launch a new worker and its `watch`. Quote the stalled call in the prompt and say how to avoid it, for example "the last run stalled on `cd …; rm -rf *`; remove only literal absolute paths". Never launch the new worker before the old one is stopped.
+4. A second stall for the same label ends it: block the item with the fallback in step 3 (the unblock condition names the stalled command), or record a routine run as `failed`. A stalled CI fix counts as one failed attempt.
 
 ### 3. Verify the outcome
 
@@ -79,7 +97,15 @@ The outcome is verified when `ok` is true and `where` matches the claim:
 - `blocked` → `where: blocked`
 - `dropped` → `where: absent`
 
-A verified outcome clears the in-flight mark (`settled: true`) and remembers the commits for the CI check. If `fetched` is false the network failed: run it again before judging the worker.
+A verified outcome clears the in-flight mark (`settled: true`) and remembers the commits for the CI check. `settled_reason` says why when it did not, for example a mark already settled. If `fetched` is false the network failed: run it again before judging the worker.
+
+If the result block's `env` line names a fact about the host (a signed-out CLI, a stale tool first on PATH, a service that is down), record it so the next worker starts from it instead of rediscovering it:
+
+```
+python3 scripts/loopx-guard.py env <wN> set <key> [--user] [--check "<command>"] <one line: what is wrong and how it is fixed>
+```
+
+Add `--user` when only the user can fix it, and `--check` with a cheap command that succeeds once it is fixed: the fact then clears itself, and every blocked item comes back for review. A `--user` fact goes to the user **at once**, in one line between items, not only in the drained report: they can fix it while the loop keeps running. Drop a fact that turns out wrong with `env <wN> drop <key>`.
 
 If the check fails, or the result block is missing, send the **same** worker one follow-up (SendMessage in Claude Code) that states exactly what does not match, and verify again. If it still fails, stop trusting the worker. Keep any leftover changes in a named stash (`git stash push -u -m "loopx/<wN>/<id>"`). Block the item yourself with `/pm block <target> worker did not reach a verified outcome: <what is wrong>; Unblock: <the concrete fix>`. Land that move alone with `/land`, then run `python3 scripts/loopx-guard.py settle`. If the item ended up landed but red or half-done, record the commits in the block reason; do not revert them yourself.
 
@@ -99,7 +125,7 @@ When an item is blocked, keep going. Milestones that depend on it show up under 
 
 CI takes ten minutes to an hour, and the loop never waits for it. A failure therefore surfaces one or two items after the push that caused it. When `board` lists one, it comes before any board item:
 
-1. `dispatch <label>` with the entry's `label` (for example `ci:ci-cli`), then launch a worker with this prompt:
+1. `dispatch <label>` with the entry's `label` (for example `ci:ci-cli`), then launch a worker and its `watch` the same way as for an item (step 2), with this prompt:
 
    > You are a `/loopx` CI-fix worker in this repository. Workflow `<workflow>` on `main` has been red since `<since>`, a commit this loop pushed: <url>. Read the "CI fix runs" section of `.agents/skills/loopx/worker.md` and follow it. End with the LOOPX-RESULT block.
 
@@ -128,7 +154,7 @@ Run state (last run, last SHA, current interval) lives in `.git/loopx/`, never o
 To run one:
 
 1. Run it only when `board` just returned it as `next`. That is the proof that no own CI failure and no ready item comes first.
-2. `dispatch routine:<name>`, then launch a fresh worker the same way as for an item (step 2), with this prompt, quoting the row's command verbatim:
+2. `dispatch routine:<name>`, then launch a fresh worker and its `watch` the same way as for an item (step 2), with this prompt, quoting the row's command verbatim (and adding the `env` facts):
 
    > You are a `/loopx` routine worker for routine `<name>` in workstream `<wN>` of this repository. Read the "Routine runs" section of `.agents/skills/loopx/worker.md` and run this command under it: `<command>`. End with the LOOPX-ROUTINE block.
 
@@ -144,13 +170,13 @@ To run one:
 
 When the board is drained and no routine is due:
 
-1. Write the **drained report**: every item and routine this run handled with its verified outcome (SHAs, close evidence, blockers with their unblock conditions and owners, deletion reasons, proposed `DO_NOT_DO.md` rules), and what is still blocked. The user reads this one while the loop idles, so it is the full report, not a teaser. If nothing happened since the last drained report, one line is enough.
+1. Write the **drained report**: every item and routine this run handled with its verified outcome (SHAs, close evidence, blockers with their unblock conditions and owners, deletion reasons, proposed `DO_NOT_DO.md` rules), what is still blocked, and every `env` fact, marking the ones only the user can fix. The user reads this one while the loop idles, so it is the full report, not a teaser. If nothing happened since the last drained report, one line is enough.
 2. Confirm `git status` is clean and nothing is unpushed. A dirty tree or unpushed commit here is a fault: resolve it the way step 3 does before listening.
 3. Start the listener: `python3 scripts/loopx-guard.py wait <wN>`. It fetches `origin/main` every 2 minutes at first, doubling up to 30 minutes with jitter. Each poll checks this loop's own pushes on CI, then the board, then the routine schedule. It never sleeps past the next routine's due time, so a routine runs on schedule even while the board poll is backed off, and it polls at least every five minutes while one of this loop's pushes is still running CI. Its 24-hour idle window, measured on the wall clock, applies only when no routine is scheduled. A network outage does not end it: it keeps backing off, and gives up only after fetch has failed for two hours straight.
    - **Claude Code:** run it as a background command (`run_in_background`), then end the turn. The Stop hook lets the turn end because the listener is alive, and the harness wakes this session when the command exits. Waiting costs nothing.
    - **Codex:** run it in the foreground with `--chunk 600` and call it again each time it exits `10`.
 4. When it exits:
-   - `0`: new board work on `origin/main`. `git pull --rebase`, then go to step 1.
+   - `0`: new board work on `origin/main`, or a host fact's check passed (a blocked item may proceed now). `git pull --rebase`, then go to step 1.
    - `5`: a routine is due. `git pull --rebase`, then go to step 1. Board work still comes first; if the board is drained, step 1 leads to **Routines**.
    - `6`: one of this loop's pushes turned CI red. `git pull --rebase`, then go to step 1: `board` lists it first.
    - `3`: idle for 24 hours with no routine scheduled. Go to **Exit** (Done).
@@ -181,6 +207,8 @@ When one of the three exits genuinely holds, clear the guard with `python3 scrip
 - **Own red first, others' red never.** A workflow this loop's push turned red is fixed before any board item. Red that someone else caused is not this loop's work.
 - **Board, then routines, then listening.** Never run a routine while a board item is actionable, return to step 1 after every routine, and never run a routine that `board` did not return as `next`. Routines spend tokens on purpose; their interval and the daily budget (plus `when: changed` where opted in) are what bound that spending.
 - **Mark the wait, and launch once.** `dispatch` before launching any worker, and never launch a second worker for a label that is already in flight. A verified `outcome` or a recorded routine run clears the mark; `settle` is for the fallback block and for a launch that failed.
+- **Watch every worker.** Start `watch` beside every worker you launch. A stalled worker is diagnosed with `diagnose`, stopped, and dispatched once more; a second stall ends it ([A stalled worker](#a-stalled-worker)).
+- **Learn about the host once.** Record what a worker reports in `env`, hand it to every later worker, and tell the user at once when only they can fix it.
 - **Every item ends somewhere.** Landed, `done/`, `blocked/`, or deleted. An item left open and untouched because it looked hard is not an outcome: it is a block, and it needs a written unblock condition.
 - **One worker, one item, one board outcome per landing.** Never run two workers at once, and never let one worker take two items.
 - **`/pm` owns the board.** All `.pm/` writes go through `/pm`, whether a worker or the orchestrator's fallback block makes them.
