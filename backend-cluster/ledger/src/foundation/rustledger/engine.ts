@@ -69,6 +69,11 @@ import {
 } from "./generated-closes";
 import { reconcileCheckCommodityErrors } from "./check-commodity";
 import { reconcileCheckDrainedErrors } from "./check-drained";
+import {
+  dropClosingMarkers,
+  marksClosingPostings,
+  withStockClosingMarkers,
+} from "./check-closing";
 import { reconcileCommodityAttrErrors } from "./commodity-attr";
 import { reconcileCoherentCostErrors } from "./coherent-cost";
 import { sellGainsErrors } from "./sell-gains";
@@ -763,15 +768,19 @@ async function parseLedgerFilesUncached(
     ? stripFavaPlugins(scoped, entryPoint)
     : undefined;
   // The source the engine reads: Beancount's plugin bundles run as their
-  // plugins (w31/155).
-  const engineFiles = runPluginBundlesAsMembers(
-    stripResult?.strippedFiles ?? scoped,
+  // plugins (w31/155), and each `closing` value Python reads as true is
+  // `TRUE`, the one check_closing marker the engine honours (w31/191).
+  const engineFiles = withStockClosingMarkers(
+    runPluginBundlesAsMembers(stripResult?.strippedFiles ?? scoped, entryPoint),
     entryPoint,
   );
   // Same-day lots in two files are booked in stock's order (w31/178).
   const raw =
     (await snapshotBookedInStockOrder(engineFiles, entryPoint)) ??
     (await withLedger(engineFiles, entryPoint, snapshotOf));
+  // Beancount's check_closing takes the key off the posting it marks; the
+  // engine's keeps it (w31/191).
+  dropClosingMarkers(raw.directives, files, entryPoint);
   // Stock adds each included file's operating currencies to the entry file's
   // (w31/182).
   const ledgerOptions: LedgerOptions = {
@@ -1207,7 +1216,10 @@ export async function queryLedgerFilesResultInProcess(
     sourceQuotesOneDayInTwoFiles(files) ||
     // And books a day's lots in that order; the snapshot books them as stock
     // does (w31/178).
-    sourceBooksLotsOutOfOrder(files, entryPoint);
+    sourceBooksLotsOutOfOrder(files, entryPoint) ||
+    // The snapshot reads every true `closing` marker and takes the key off
+    // the posting, as check_closing does (w31/191).
+    marksClosingPostings(files, entryPoint);
   const materialized = needsMaterializedStream
     ? queryStreamOf(
         await parseLedgerFilesInProcess(files, entryPoint),

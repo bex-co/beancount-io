@@ -1998,6 +1998,168 @@ async function verifyCurrencyAccountsBase(): Promise<void> {
 }
 
 /**
+ * w31/191, with stock Beancount 3.2.3 and beanquery 0.2.0's answers for the
+ * same text. Stock's `check_closing` adds a zero balance the day after a
+ * posting whose `closing` value Python reads as true, and takes the key off
+ * the posting. The engine honoured only `TRUE`, and kept the key.
+ */
+async function verifyCheckClosingMarkers(): Promise<void> {
+  const main = "main.bean";
+  const ledger = (value: string, repaid = "60.00", plugin = true) =>
+    [
+      ...(plugin ? ['plugin "beancount.plugins.check_closing"'] : []),
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Equity:Opening USD",
+      '2026-01-02 * "fund"',
+      "  Assets:Cash   500.00 USD",
+      "  Equity:Opening",
+      "2026-08-30 open Liabilities:QA20261201R8:Loan USD",
+      "",
+      '2026-08-30 * "qa-20261201-r8 borrow"',
+      "  Assets:Cash                     100.00 USD",
+      "  Liabilities:QA20261201R8:Loan  -100.00 USD",
+      "",
+      '2026-08-31 * "qa-20261201-r8 repay part, marked closing"',
+      `  Liabilities:QA20261201R8:Loan    ${repaid} USD`,
+      `    closing: ${value}`,
+      `  Assets:Cash                     -${repaid} USD`,
+      "",
+    ].join("\n");
+  const marker = async (text: string) =>
+    (
+      await queryLedgerFilesResult(
+        { [main]: text },
+        main,
+        "SELECT date, meta('closing') WHERE account ~ 'Loan' ORDER BY date",
+      )
+    ).rows.map((row) => row[1]);
+  const failures = (errors: readonly BeancountError[]) =>
+    errors
+      .filter((error) => error.severity === "error")
+      .map((error) => error.message.split("\n")[0]);
+  const failed =
+    "Balance failed for Liabilities:QA20261201R8:Loan: expected 0 USD, got -40.00 USD";
+
+  // The cue to drop the marker rewrite: the raw engine still ignores a
+  // string marker (upstream rustledger#2642 is unreleased).
+  const raw = await withLedger(
+    { [main]: ledger('"TRUE"') },
+    main,
+    (l) => ({ errors: l.getErrors(), directives: l.getDirectives() }),
+  );
+  assert(
+    failures(raw.errors).length === 0 &&
+      !raw.directives.some((d) => d.type === "balance"),
+    `the raw engine still adds no balance for closing: "TRUE" (got ${JSON.stringify(failures(raw.errors))})`,
+  );
+
+  // Each value stock's truthiness marks, the TRUE control first.
+  for (const value of [
+    "TRUE",
+    '"TRUE"',
+    '"yes"',
+    '"FALSE"',
+    "1",
+    "1/3",
+    "2026-01-01",
+    "5 USD",
+    "Assets:Cash",
+    "USD",
+    "#paid",
+    '"paid\noff"',
+  ]) {
+    const text = ledger(value);
+    const checked = await parseLedgerFiles({ [main]: text }, main);
+    const label = `closing: ${value.replace(/\n/gu, "\\n")}`;
+    deepStrictEqual(
+      failures(checked.errors),
+      [failed],
+      `${label} fails the partly repaid loan, as bean-check does`,
+    );
+    deepStrictEqual(
+      await marker(text),
+      [null, null],
+      `BQL meta('closing') reads NULL on the posting ${label} marked, as bean-query does`,
+    );
+    const repaid = ledger(value, "100.00");
+    const clean = await parseLedgerFiles({ [main]: repaid }, main);
+    assert(
+      clean.valid && failures(clean.errors).length === 0,
+      `${label} passes a loan repaid in full (got ${JSON.stringify(failures(clean.errors))})`,
+    );
+    deepStrictEqual(
+      await marker(repaid),
+      [null, null],
+      `BQL meta('closing') reads NULL on a fully repaid loan marked ${label}`,
+    );
+  }
+
+  // What stock reads as false adds no balance and keeps the key; without
+  // the plugin, no marker does anything.
+  for (const [value, plugin, kept] of [
+    ["FALSE", true, false],
+    ["0", true, 0],
+    ['""', true, ""],
+    ["0.00", true, 0],
+    ["0 USD", true, "0 USD"],
+    ["NULL", true, null],
+    ['"yes"', false, "yes"],
+  ] as const) {
+    const text = ledger(value, "60.00", plugin);
+    const label = `closing: ${value}${plugin ? "" : " without check_closing"}`;
+    const checked = await parseLedgerFiles({ [main]: text }, main);
+    assert(
+      checked.valid && failures(checked.errors).length === 0,
+      `${label} checks clean, as bean-check does (got ${JSON.stringify(failures(checked.errors))})`,
+    );
+    const [, read] = await marker(text);
+    assert(
+      read === kept ||
+        (typeof kept === "number" && Number(read) === kept) ||
+        (typeof read === "object" &&
+          read !== null &&
+          formatCellValue(read) === kept),
+      `BQL meta('closing') keeps ${label} as written, as bean-query does (got ${JSON.stringify(read)})`,
+    );
+  }
+
+  // Every write preview and gate diffs this error list.
+  const { factory } = committingRepo({ [main]: ledger("FALSE") });
+  const service = new LedgerDataService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/check-closing", userId: undefined };
+  for (const value of ['"TRUE"', '"yes"']) {
+    const projected = await projectNewLedgerErrors(
+      await service.checkProjectedErrors({
+        ...params,
+        overlays: [
+          {
+            path: main,
+            content: Buffer.from(ledger(value)).toString("base64"),
+          },
+        ],
+      }),
+      () => service.getErrors(params),
+    );
+    assert(
+      projected.errorsBefore === 0 &&
+        projected.newErrors.length === 1 &&
+        projected.newErrors[0]?.message.startsWith(failed),
+      `marking the partly repaid loan closing: ${value} previews one new Balance failed error (got ${JSON.stringify(projected)})`,
+    );
+    let refusal: unknown;
+    try {
+      refuseProjectedErrors(projected, "update");
+    } catch (error) {
+      refusal = error;
+    }
+    assert(
+      refusal instanceof Error && refusal.message.includes(failed),
+      `the write marked closing: ${value} is refused without allowInvalid (got ${String(refusal)})`,
+    );
+  }
+}
+
+/**
  * A quoted string may span physical lines — unindented, blank and date-like
  * lines inside it are content (w4/m34). Each such entry must resolve its
  * complete source block, and the source-details marker probe must not land
@@ -3222,6 +3384,7 @@ async function main(): Promise<void> {
   await verifyEngineOnlyPluginsRefused();
   await verifyDottedPluginPathsRefused();
   await verifyCurrencyAccountsBase();
+  await verifyCheckClosingMarkers();
   await verifyJournalRoundTrip();
 
   const paddedSnapshot = await parseLedgerFiles(
