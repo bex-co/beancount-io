@@ -26,7 +26,10 @@ import type {
  * FIFO vs specific-lot is the ledger's own booking, already resolved in
  * the posting's cost — except under `"NONE"`, which resolves nothing, so a
  * posting that runs against no lot of its own key reduces the account's
- * net holding at its own cost (w1/323). Proceeds and basis stay in their
+ * net holding at its own cost (w1/323). Each row and unpriced reduction
+ * carries the lot's label (`{100 USD, "grant-1"}`), null without one, which
+ * tells apart lots with the same cost and date, such as two grants vested
+ * on one day (w1/408, the CLI's w1/407). Proceeds and basis stay in their
  * own currencies, and totals never sum across currencies. The one-year
  * boundary is the acquisition date's anniversary, with no tax logic. No
  * quotes are read, so every figure is exact booked arithmetic; number
@@ -37,6 +40,7 @@ type GainsRow = {
   account: string;
   commodity: string;
   acquired: string | null;
+  label: string | null;
   sold: string;
   held_days: number | null;
   long_held: boolean | null;
@@ -57,6 +61,7 @@ type UnpricedReduction = {
   account: string;
   commodity: string;
   acquired: string | null;
+  label: string | null;
   quantity: { number: string; currency: string };
   cost: { number: string; currency: string };
 };
@@ -179,19 +184,20 @@ function runsAgainst(held: BigNumber, units: BigNumber): boolean {
 }
 
 /**
- * The acquisition date of the one held lot a reduction by cost alone
- * names, or null with none or several — `_named_lot_date` for the CLI.
- * That lot is on the other side of the posting, at its cost number and
- * currency, and has its label when the posting names one (w1/323).
+ * The cost of the one held lot a reduction by cost alone names, or null
+ * with none or several — `_named_lot` for the CLI. That lot is on the
+ * other side of the posting, at its cost number and currency, and has its
+ * label when the posting names one (w1/323). Its date is the acquisition
+ * date and its label the one the row carries.
  */
-function namedLotDate(
+function namedLot(
   lots: Iterable<HeldLot>,
   currency: string,
   cost: JournalCostPublic,
   number: BigNumber,
   units: BigNumber,
-): string | null {
-  const dates: string[] = [];
+): JournalCostPublic | null {
+  const named: JournalCostPublic[] = [];
   for (const lot of lots) {
     if (
       lot.currency === currency &&
@@ -200,10 +206,10 @@ function namedLotDate(
       lot.cost.currency === cost.currency &&
       (cost.label == null || lot.cost.label === cost.label)
     ) {
-      dates.push(lot.cost.date);
+      named.push(lot.cost);
     }
   }
-  return dates.length === 1 && dates[0] !== "" ? dates[0]! : null;
+  return named.length === 1 ? named[0]! : null;
 }
 
 /**
@@ -254,18 +260,21 @@ export function composeGains(params: {
       let before = lots.get(key)?.units ?? new BigNumber(0);
       // A dateless cost serializes as `""`; the CLI reads it as no date.
       let acquired: string | null = cost.date === "" ? null : cost.date;
+      let label: string | null = cost.label ?? null;
       const netKey = JSON.stringify([posting.account, currency, cost.currency]);
       const net = nets.get(netKey) ?? new BigNumber(0);
       nets.set(netKey, net.plus(units));
       const after = before.plus(units);
       if (!runsAgainst(before, units) && runsAgainst(net, units)) {
-        acquired = namedLotDate(
+        const named = namedLot(
           lots.values(),
           currency,
           cost,
           costNumber,
           units,
         );
+        acquired = named === null || named.date === "" ? null : named.date;
+        if (named !== null) label = named.label ?? null;
         before = net;
       }
       if (after.isZero()) lots.delete(key);
@@ -287,6 +296,7 @@ export function composeGains(params: {
             account: posting.account,
             commodity: posting.units.currency,
             acquired,
+            label,
             quantity: {
               number: plain(BigNumber.min(before.abs(), units.abs())),
               currency: posting.units.currency,
@@ -296,7 +306,14 @@ export function composeGains(params: {
         }
         continue;
       }
-      const row = closedLot(posting, cost, acquired, entry.date, before, units);
+      const row = closedLot(
+        posting,
+        cost,
+        { acquired, label },
+        entry.date,
+        before,
+        units,
+      );
       if (row !== null) rows.push(row);
     }
   }
@@ -372,7 +389,7 @@ function bucketTotals(rows: readonly GainsRow[]): GainsResult["totals"] {
 function closedLot(
   posting: JournalPostingPublic,
   cost: JournalCostPublic,
-  acquired: string | null,
+  { acquired, label }: { acquired: string | null; label: string | null },
   sold: string,
   before: BigNumber,
   units: BigNumber,
@@ -391,6 +408,7 @@ function closedLot(
     account: posting.account,
     commodity: posting.units.currency,
     acquired,
+    label,
     sold,
     held_days: acquired === null ? null : heldDays(acquired, sold),
     long_held: acquired === null ? null : heldLong(acquired, sold),

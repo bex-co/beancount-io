@@ -56,6 +56,7 @@ const PRICED_ROW = {
   account: "Assets:Broker",
   commodity: "AAPL",
   acquired: "2024-01-10",
+  label: null,
   sold: "2024-03-10",
   held_days: 60,
   long_held: false,
@@ -70,6 +71,7 @@ const UNPRICED = {
   account: "Assets:Broker",
   commodity: "AAPL",
   acquired: "2024-01-10",
+  label: null,
   quantity: { number: "5", currency: "AAPL" },
   cost: { number: "150", currency: "USD" },
 };

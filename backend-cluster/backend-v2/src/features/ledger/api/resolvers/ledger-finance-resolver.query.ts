@@ -382,6 +382,10 @@ class RegisterData {
   rows: RegisterRow[];
 }
 
+/** A lot label (w1/408): what tells two lots with one cost and date apart. */
+const LOT_LABEL_DESCRIPTION =
+  'The lot\'s label ({100 USD, "grant-1"}), null without one; it tells apart lots with the same cost and date, such as two grants vested on one day.';
+
 @ArgsType()
 class CapitalGainsArgs {
   @Field(() => String, { nullable: true })
@@ -407,6 +411,12 @@ class GainsRow {
 
   @Field(() => String, { nullable: true })
   acquired?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: LOT_LABEL_DESCRIPTION,
+  })
+  label?: string | null;
 
   @Field(() => String)
   sold: string;
@@ -449,6 +459,12 @@ class GainsUnpricedReduction {
 
   @Field(() => String, { nullable: true })
   acquired?: string | null;
+
+  @Field(() => String, {
+    nullable: true,
+    description: LOT_LABEL_DESCRIPTION,
+  })
+  label?: string | null;
 
   @Field(() => HoldingsMoney)
   quantity: HoldingsMoney;
@@ -758,6 +774,7 @@ export class LedgerFinanceQueryResolver {
         account: row.account,
         commodity: row.commodity,
         acquired: row.acquired,
+        label: row.label,
         sold: row.sold,
         heldDays: row.held_days,
         longHeld: row.long_held,
@@ -773,6 +790,7 @@ export class LedgerFinanceQueryResolver {
         account: item.account,
         commodity: item.commodity,
         acquired: item.acquired,
+        label: item.label,
         quantity: item.quantity,
         cost: item.cost,
       })),

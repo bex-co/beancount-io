@@ -85,6 +85,7 @@ describe("capital gains on a NONE sale that names no lot date", () => {
         rows: [
           row({
             acquired: "2025-01-10",
+            label: null,
             held_days: 387,
             long_held: true,
             basis: { number: "500", currency: "USD" },
@@ -111,6 +112,7 @@ describe("capital gains on a NONE sale that names no lot date", () => {
       rows: [
         row({
           acquired: null,
+          label: null,
           held_days: null,
           long_held: null,
           basis: { number: "625", currency: "USD" },

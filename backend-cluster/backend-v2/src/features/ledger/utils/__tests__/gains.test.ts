@@ -131,6 +131,7 @@ describe("composeGains", () => {
         account: "Assets:Broker",
         commodity: "HOOL",
         acquired: "2023-01-10",
+        label: null,
         sold: "2024-03-15",
         held_days: 430,
         long_held: true,
@@ -311,6 +312,7 @@ describe("composeGains", () => {
         account: "Assets:Broker",
         commodity: "HOOL",
         acquired: "0050-01-10",
+        label: null,
         sold: "0051-03-15",
         held_days: 429,
         long_held: true,
@@ -366,6 +368,7 @@ describe("composeGains", () => {
             account: "Assets:Broker",
             commodity: "HOOL",
             acquired: "2026-01-02",
+            label: null,
             sold: "2026-01-05",
             held_days: 3,
             long_held: false,
@@ -566,6 +569,7 @@ describe("composeGains", () => {
       account: "Assets:Broker",
       commodity: "AAPL",
       acquired: "2024-01-10",
+      label: null,
       quantity: { number: "5", currency: "AAPL" },
       cost: { number: "150", currency: "USD" },
     };
@@ -653,6 +657,7 @@ describe("composeGains", () => {
           account: "Assets:Short",
           commodity: "X",
           acquired: "2024-03-01",
+          label: null,
           quantity: { number: "2", currency: "X" },
           cost: { number: "60", currency: "USD" },
         },
@@ -733,6 +738,7 @@ describe("composeGains", () => {
       expect(result.rows).toEqual([
         row({
           acquired: "2025-01-10",
+          label: null,
           held_days: 387,
           long_held: true,
           basis: { number: "500", currency: "USD" },
@@ -754,6 +760,7 @@ describe("composeGains", () => {
       expect(result.rows).toEqual([
         row({
           acquired: null,
+          label: null,
           held_days: null,
           long_held: null,
           basis: { number: "625", currency: "USD" },
@@ -818,6 +825,7 @@ describe("composeGains", () => {
           account: "Assets:Broker",
           commodity: "HOOL",
           acquired: "2026-01-02",
+          label: null,
           sold: "2026-01-20",
           held_days: 18,
           long_held: false,
@@ -842,6 +850,7 @@ describe("composeGains", () => {
           account: "Assets:Broker",
           commodity: "ABC",
           acquired: "2025-01-10",
+          label: null,
           quantity: { number: "5", currency: "ABC" },
           cost: { number: "100", currency: "USD" },
         },
@@ -849,9 +858,9 @@ describe("composeGains", () => {
     });
 
     it.each([
-      ["names a lot's label", "b", "2025-06-10"],
-      ["matches two lots", undefined, null],
-    ])("dates a sale whose cost %s", (_, label, acquired) => {
+      ["names a lot's label", "b", "2025-06-10", "b"],
+      ["matches two lots", undefined, null, null],
+    ])("dates and labels a sale whose cost %s", (_, label, acquired, named) => {
       const labelled = [
         bought("100", "2025-06-10", "b"),
         bought("100", "2025-01-10", "a"),
@@ -863,9 +872,151 @@ describe("composeGains", () => {
           ...labelled,
         ],
       });
-      expect(result.rows.map((r) => [r.acquired, r.gain.number])).toEqual([
-        [acquired, "500"],
+      expect(
+        result.rows.map((r) => [r.acquired, r.label, r.gain.number]),
+      ).toEqual([[acquired, named, "500"]]);
+    });
+  });
+
+  describe("lot labels (w1/408)", () => {
+    // w1/407's repro as the ledger's journal answers it: two grants vested
+    // the same day at the same cost, told apart only by their labels, and
+    // one sale from each. Every booked posting carries its lot's label.
+    const grant = (label: string | null) => ({
+      number: "100.00",
+      currency: "USD",
+      date: "2024-02-01",
+      label,
+    });
+    const price = { number: "120.00", currency: "USD" };
+    const vest = (label: string) =>
+      txn("2024-02-01", [
+        { account: "Assets:Broker", number: "2", cost: grant(label) },
+        { account: "Income:Comp", number: "-200.00", currency: "USD" },
       ]);
+    const row = (label: string | null) => ({
+      account: "Assets:Broker",
+      commodity: "HOOL",
+      acquired: "2024-02-01",
+      label,
+      sold: "2024-03-01",
+      held_days: 29,
+      long_held: false,
+      quantity: { number: "1", currency: "HOOL" },
+      proceeds: { number: "120", currency: "USD" },
+      basis: { number: "100", currency: "USD" },
+      gain: { number: "20", currency: "USD" },
+    });
+
+    it("names each grant's label on its row", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [
+          txn("2024-03-01", [
+            {
+              account: "Assets:Broker",
+              number: "-1",
+              cost: grant("grant-1"),
+              price,
+            },
+            {
+              account: "Assets:Broker",
+              number: "-1",
+              cost: grant("grant-2"),
+              price,
+            },
+            { account: "Assets:Cash", number: "240.00", currency: "USD" },
+            { account: "Income:Gains", number: "-40.00", currency: "USD" },
+          ]),
+          vest("grant-2"),
+          vest("grant-1"),
+        ],
+      });
+      expect(result.rows).toEqual([row("grant-1"), row("grant-2")]);
+      expect(result.totals.one_year_or_less).toEqual({ USD: "40" });
+    });
+
+    it("answers null for a lot without a label", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [
+          txn("2024-03-01", [
+            {
+              account: "Assets:Broker",
+              number: "-1",
+              cost: grant(null),
+              price,
+            },
+            { account: "Assets:Cash", number: "120.00", currency: "USD" },
+          ]),
+          txn("2024-02-01", [
+            { account: "Assets:Broker", number: "2", cost: grant(null) },
+          ]),
+        ],
+      });
+      expect(result.rows).toEqual([row(null)]);
+    });
+
+    it("names the label on a reduction without a price", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [
+          txn("2024-03-02", [
+            { account: "Assets:Broker", number: "-1", cost: grant("grant-1") },
+            { account: "Assets:Cash", number: "110.00", currency: "USD" },
+            { account: "Income:Gains", number: "-10.00", currency: "USD" },
+          ]),
+          vest("grant-2"),
+          vest("grant-1"),
+        ],
+      });
+      expect(result.rows).toEqual([]);
+      expect(result.unpriced_reductions).toEqual([
+        {
+          date: "2024-03-02",
+          entry_hash: "h-2024-03-02",
+          account: "Assets:Broker",
+          commodity: "HOOL",
+          acquired: "2024-02-01",
+          label: "grant-1",
+          quantity: { number: "1", currency: "HOOL" },
+          cost: { number: "100", currency: "USD" },
+        },
+      ]);
+    });
+
+    it("gives a NONE sale by cost alone the label of the one lot it names", () => {
+      // The CLI's NONE_BOOKED repro: the sale names only `{100.00 USD}`,
+      // which only the labelled grant matches; the 90 USD lot does not.
+      const result = composeGains({
+        ...base,
+        transactions: [
+          txn("2024-03-01", [
+            {
+              account: "Assets:Broker",
+              number: "-1",
+              cost: {
+                number: "100.00",
+                currency: "USD",
+                date: "",
+                label: null,
+              },
+              price,
+            },
+            { account: "Assets:Cash", number: "120.00", currency: "USD" },
+            { account: "Income:Gains", number: "-20.00", currency: "USD" },
+          ]),
+          txn("2024-02-01", [
+            {
+              account: "Assets:Broker",
+              number: "2",
+              cost: { ...grant(null), number: "90.00" },
+            },
+          ]),
+          vest("grant-1"),
+        ],
+      });
+      expect(result.rows).toEqual([row("grant-1")]);
     });
   });
 });

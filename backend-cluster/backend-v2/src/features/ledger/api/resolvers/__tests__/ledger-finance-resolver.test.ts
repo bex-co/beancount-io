@@ -431,6 +431,7 @@ describe("LedgerFinanceQueryResolver", () => {
             account: "Assets:Broker",
             commodity: "HOOL",
             acquired: "2023-01-10",
+            label: "grant-1",
             sold: "2024-03-15",
             held_days: 430,
             long_held: true,
@@ -452,6 +453,7 @@ describe("LedgerFinanceQueryResolver", () => {
             account: "Assets:Broker",
             commodity: "HOOL",
             acquired: null,
+            label: "grant-2",
             quantity: { number: "2", currency: "HOOL" },
             cost: { number: "100", currency: "USD" },
           },
@@ -474,6 +476,7 @@ describe("LedgerFinanceQueryResolver", () => {
       );
       expect(result.rows).toHaveLength(1);
       expect(result.rows[0]).toMatchObject({
+        label: "grant-1",
         heldDays: 430,
         longHeld: true,
         gain: { number: "500", currency: "USD" },
@@ -485,6 +488,7 @@ describe("LedgerFinanceQueryResolver", () => {
           account: "Assets:Broker",
           commodity: "HOOL",
           acquired: null,
+          label: "grant-2",
           quantity: { number: "2", currency: "HOOL" },
           cost: { number: "100", currency: "USD" },
         },

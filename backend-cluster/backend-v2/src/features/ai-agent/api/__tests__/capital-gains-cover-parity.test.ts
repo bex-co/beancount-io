@@ -50,6 +50,7 @@ const COVER_ROW = {
   account: "Assets:Broker",
   commodity: "HOOL",
   acquired: "2026-01-02",
+  label: null,
   sold: "2026-01-05",
   held_days: 3,
   long_held: false,

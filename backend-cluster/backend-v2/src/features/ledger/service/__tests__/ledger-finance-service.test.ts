@@ -915,6 +915,7 @@ describe("LedgerFinanceService.getCapitalGains", () => {
         account: "Assets:Broker",
         commodity: "HOOL",
         acquired: "2023-01-10",
+        label: null,
         sold: "2024-03-15",
         held_days: 430,
         long_held: true,

@@ -24,7 +24,7 @@ import type { McpRequestContext } from "../mcp-context";
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const envelope = (data: unknown) => ({ data: { success: true, data } });
 
-const GAINS_SELECTION = `rows { account commodity acquired sold heldDays longHeld quantity { number currency } proceeds { number currency } basis { number currency } gain { number currency } } totals unpricedReductions { date entryHash account commodity acquired quantity { number currency } cost { number currency } }`;
+const GAINS_SELECTION = `rows { account commodity acquired label sold heldDays longHeld quantity { number currency } proceeds { number currency } basis { number currency } gain { number currency } } totals unpricedReductions { date entryHash account commodity acquired label quantity { number currency } cost { number currency } }`;
 
 /** A journal transaction as the ledger's journal answers it. */
 export const transaction = (

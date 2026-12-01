@@ -121,17 +121,19 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Get realized capital gains
 
-     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. A lot closes
-    when a posting with a price reduces a lot its account holds, long or short: covering a short (or
-    settling a costed foreign-currency payable) reports the opening cost as proceeds and the cover price
-    as basis, and opening a short realizes nothing. A reduction without a price states no proceeds, so
-    it is no row: a split or an own-account transfer (the same transaction takes the same commodity back
-    in) is left out, and any other one, such as a sale written without `@`, is listed in
-    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
-    account, commodity, acquired date, quantity and per-unit cost, so the totals never leave a sale out
-    silently. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate`
-    bound the sale date and `account` filters the posting account, narrowing only the rows and
-    `unpriced_reductions`. All figures stay in their booked currencies.
+     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. Each row
+    names its lot by `acquired` date and `label` (`{100 USD, "grant-1"}`; null without one), which tells
+    apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
+    posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
+    costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
+    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
+    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
+    left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
+    with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
+    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
+    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
+    All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -178,17 +180,19 @@ def sync(
 ) -> Any | V1Error | None:
     """Get realized capital gains
 
-     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. A lot closes
-    when a posting with a price reduces a lot its account holds, long or short: covering a short (or
-    settling a costed foreign-currency payable) reports the opening cost as proceeds and the cover price
-    as basis, and opening a short realizes nothing. A reduction without a price states no proceeds, so
-    it is no row: a split or an own-account transfer (the same transaction takes the same commodity back
-    in) is left out, and any other one, such as a sale written without `@`, is listed in
-    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
-    account, commodity, acquired date, quantity and per-unit cost, so the totals never leave a sale out
-    silently. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate`
-    bound the sale date and `account` filters the posting account, narrowing only the rows and
-    `unpriced_reductions`. All figures stay in their booked currencies.
+     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. Each row
+    names its lot by `acquired` date and `label` (`{100 USD, "grant-1"}`; null without one), which tells
+    apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
+    posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
+    costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
+    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
+    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
+    left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
+    with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
+    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
+    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
+    All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -230,17 +234,19 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Get realized capital gains
 
-     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. A lot closes
-    when a posting with a price reduces a lot its account holds, long or short: covering a short (or
-    settling a costed foreign-currency payable) reports the opening cost as proceeds and the cover price
-    as basis, and opening a short realizes nothing. A reduction without a price states no proceeds, so
-    it is no row: a split or an own-account transfer (the same transaction takes the same commodity back
-    in) is left out, and any other one, such as a sale written without `@`, is listed in
-    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
-    account, commodity, acquired date, quantity and per-unit cost, so the totals never leave a sale out
-    silently. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate`
-    bound the sale date and `account` filters the posting account, narrowing only the rows and
-    `unpriced_reductions`. All figures stay in their booked currencies.
+     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. Each row
+    names its lot by `acquired` date and `label` (`{100 USD, "grant-1"}`; null without one), which tells
+    apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
+    posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
+    costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
+    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
+    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
+    left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
+    with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
+    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
+    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
+    All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -285,17 +291,19 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Get realized capital gains
 
-     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. A lot closes
-    when a posting with a price reduces a lot its account holds, long or short: covering a short (or
-    settling a costed foreign-currency payable) reports the opening cost as proceeds and the cover price
-    as basis, and opening a short realizes nothing. A reduction without a price states no proceeds, so
-    it is no row: a split or an own-account transfer (the same transaction takes the same commodity back
-    in) is left out, and any other one, such as a sale written without `@`, is listed in
-    `unpriced_reductions` with its date, `entry_hash` (getEntryContext returns its file and line),
-    account, commodity, acquired date, quantity and per-unit cost, so the totals never leave a sale out
-    silently. Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate`
-    bound the sale date and `account` filters the posting account, narrowing only the rows and
-    `unpriced_reductions`. All figures stay in their booked currencies.
+     One row per closed lot — quantity, proceeds, basis, gain — plus one-year bucket totals. Each row
+    names its lot by `acquired` date and `label` (`{100 USD, "grant-1"}`; null without one), which tells
+    apart lots with the same cost and date, such as two grants vested on one day. A lot closes when a
+    posting with a price reduces a lot its account holds, long or short: covering a short (or settling a
+    costed foreign-currency payable) reports the opening cost as proceeds and the cover price as basis,
+    and opening a short realizes nothing. A reduction without a price states no proceeds, so it is no
+    row: a split or an own-account transfer (the same transaction takes the same commodity back in) is
+    left out, and any other one, such as a sale written without `@`, is listed in `unpriced_reductions`
+    with its date, `entry_hash` (getEntryContext returns its file and line), account, commodity,
+    acquired date, label, quantity and per-unit cost, so the totals never leave a sale out silently.
+    Lots are followed from the ledger's first transaction; `time` and `fromDate`/`toDate` bound the sale
+    date and `account` filters the posting account, narrowing only the rows and `unpriced_reductions`.
+    All figures stay in their booked currencies.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
