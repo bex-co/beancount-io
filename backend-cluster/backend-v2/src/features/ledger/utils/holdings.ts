@@ -95,8 +95,9 @@ export function holdingsDetailQuery(): string {
  * (w1/292). The engine lists one day's rows by base currency, and within a
  * base in the ledger's order (pinned in the ledger service's
  * `verify-rustledger.ts`), so a same-direction duplicate's later line comes
- * later; which direction wins a day quoted both ways is not left to that
- * order (w31/166).
+ * later, by line number alone when the two quotes are in two files, as in
+ * stock (w31/177); which direction wins a day quoted both ways is not left to
+ * that order (w31/166).
  */
 export const HOLDINGS_PRICES_QUERY =
   "SELECT date, currency, amount, currency(amount) AS quote FROM prices ORDER BY date";
@@ -226,7 +227,7 @@ function priceLookup(priceRows: BqlCell[][], asOf: string) {
       days.set(date, day);
       // Rows keep the ledger's order within one direction and day (the
       // engine sorts the prices table by date and base currency, stably), so
-      // the later row is the later line.
+      // the later row is the later line, across files too (w31/177).
       if (forward) {
         day.forward = rate;
         day.forwardCount += 1;

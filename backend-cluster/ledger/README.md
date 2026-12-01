@@ -517,6 +517,19 @@ Keep an account's same-day purchases in one file. `yarn verify:rustledger`
 fails its "engine still books … same-day lots" checks once an engine bump books
 as stock does; then this section goes (w31/176).
 
+Same-day prices in two files do not share the limit. The engine lists a day's
+`price` lines in load order too, and of two quotes of one pair on one day
+Beancount keeps the later line. With `prices.bean` quoting `QAPX 300 USD` on
+line 1 and `main.bean` quoting `QAPX 150 USD` on a later line, both on one day,
+BQL's `getprice`, `value` and `convert`, and the holdings that read its
+`prices` table, took 300 USD where stock takes 150. Prices are not booked, so
+the service can reorder them: a ledger that quotes one commodity on one day in
+two files runs its queries over its directives re-rendered as one file in
+stock's order, the stream a ledger with a `pad` is already queried over
+(w21/323). Every surface then reads 150 USD, as the statements and the
+`commodities` history always did (w31/177). `verifyHoldingsPriceOrder` pins
+both layouts.
+
 ## BQL `meta` dialects
 
 The `meta` column reports dtype `object` on both tables at every

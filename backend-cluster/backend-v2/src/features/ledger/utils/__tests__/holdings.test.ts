@@ -994,6 +994,21 @@ describe("composeHoldings", () => {
         ).toEqual([usd("105"), usd("1.05")]);
       });
 
+      // w31/177: one day in two files. `prices.bean` quotes EUR at 1.10 USD
+      // on line 1, and `main.bean` quotes USD at 0.80 EUR and then EUR at
+      // 1.20 USD. The ledger lists each base in stock's line order across
+      // files (pinned in its `verify-rustledger.ts`). USD→EUR, quoted once to
+      // EUR→USD's twice, wins the day: 1.25 USD, stock's `getprice`.
+      it("settles a day quoted in two files by the same rule", () => {
+        expect(
+          valuedAt([
+            eurUsd("2026-09-01", "1.10"),
+            eurUsd("2026-09-01", "1.20"),
+            usdEur("2026-09-01", "0.80"),
+          ]),
+        ).toEqual([usd("125"), usd("1.25")]);
+      });
+
       it("values at nothing a zero quote that wins the day", () => {
         expect(
           valuedAt([

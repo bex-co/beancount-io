@@ -77,6 +77,7 @@ import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
 import { SOURCE_DATE } from "./source-date";
+import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
 import { reconcileNounusedErrors } from "./nounused";
 import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
@@ -1094,7 +1095,9 @@ export async function queryLedgerFilesResultInProcess(
     sourceHasTaggedDocument(files) ||
     sourceHasPad(files) ||
     // The engine's `entry_meta` lets a push override the entry's key (w31/028).
-    sourceMayShadowPushedMeta(files);
+    sourceMayShadowPushedMeta(files) ||
+    // The engine lists a day's prices in load order, stock by line (w31/177).
+    sourceQuotesOneDayInTwoFiles(files);
   const materialized = needsMaterializedStream
     ? materializeDirectiveStreamWithSourceMap(
         (await parseLedgerFilesInProcess(files, entryPoint)).directives,

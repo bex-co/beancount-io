@@ -62,7 +62,7 @@ import {
 import { UNDECODABLE_SOURCE } from "@/foundation/rustledger/file-map-loader";
 import { filterDirectives } from "@/foundation/rustledger/directive-filter";
 import { loadRustledger } from "@/foundation/rustledger/loader";
-import { singleFileRepoFactory } from "./single-file-repo";
+import { fileMapRepoFactory, singleFileRepoFactory } from "./single-file-repo";
 import { verifyBqlOracle } from "./bql-oracle/replay-bql-oracle";
 import { verifyReportOracle } from "./bql-oracle/replay-report-oracle";
 import { verifyServedBql } from "./served-bql/replay-served-bql";
@@ -354,6 +354,100 @@ async function verifyHoldingsPriceOrder(): Promise<void> {
   );
   console.log(
     "✓ the holdings price query keeps one direction's same-day quotes in line order (w31/166)",
+  );
+
+  // w31/177: across an include, stock orders a day by line number alone
+  // (`entry_sortkey` holds no file name), so the later line wins whichever
+  // file it is in. The engine lists a day's prices in load order: the entry
+  // point's, then each include's. A ledger that quotes one commodity on one day
+  // in two files is therefore queried over the materialized stream, which is
+  // in stock's order. Stock's answers: 150 and 750 USD with `main.bean`'s
+  // quote on the later line, 300 and 1500 USD with the included file's, and
+  // 1.25 for EUR in USD on the reciprocal day (`USD` quoted once, so it wins).
+  const twoFiles = async (name: string, files: Record<string, string>) => {
+    const service = new LedgerShellService(
+      fileMapRepoFactory(files) as never,
+      {} as never,
+    );
+    const rowsOf = async (query: string) =>
+      (
+        await service.queryShell({
+          ledgerId: `synthetic/holdings-prices-${name}`,
+          userId: undefined,
+          query,
+        })
+      ).table?.rows;
+    return {
+      prices: await rowsOf(
+        "SELECT date, currency, amount, currency(amount) AS quote FROM prices ORDER BY date",
+      ),
+      value: await rowsOf(
+        "SELECT getprice('QAPX', 'USD') AS price, sum(value(position)) AS value WHERE account = 'Assets:Px'",
+      ),
+    };
+  };
+  const held = (quote: string) =>
+    [
+      'option "operating_currency" "USD"',
+      'include "prices.bean"',
+      quote,
+      "2026-01-01 open Assets:Px QAPX",
+      "2026-01-01 open Equity:Funding USD",
+      '2026-03-02 * "buy px"',
+      "  Assets:Px        5 QAPX {100 USD}",
+      "  Equity:Funding  -500 USD",
+      "",
+    ].join("\n");
+  const qapx = (number: string) => [
+    "2026-06-01",
+    "QAPX",
+    { USD: number },
+    "USD",
+  ];
+  deepStrictEqual(
+    await twoFiles("main-later", {
+      "main.bean": `${held("")}2026-06-01 price QAPX 150 USD\n`,
+      "prices.bean": "2026-06-01 price QAPX 300 USD\n",
+    }),
+    {
+      prices: [qapx("300"), qapx("150")],
+      value: [["150", { USD: "750" }]],
+    },
+    "an included file's quote on line 1 comes before the entry point's on line 9, as in stock (w31/177)",
+  );
+  deepStrictEqual(
+    await twoFiles("include-later", {
+      "main.bean": held("2026-06-01 price QAPX 150 USD"),
+      "prices.bean": `${";\n".repeat(9)}2026-06-01 price QAPX 300 USD\n`,
+    }),
+    {
+      prices: [qapx("150"), qapx("300")],
+      value: [["300", { USD: "1500" }]],
+    },
+    "an included file's quote on line 10 comes after the entry point's on line 3, as in stock (w31/177)",
+  );
+  deepStrictEqual(
+    (
+      await twoFiles("reciprocal", {
+        "main.bean": [
+          'option "operating_currency" "USD"',
+          'include "prices.bean"',
+          "2026-09-01 price USD 0.80 EUR",
+          "2026-09-01 price EUR 1.20 USD",
+          "",
+        ].join("\n"),
+        "prices.bean": "2026-09-01 price EUR 1.10 USD\n",
+      })
+    ).prices,
+    [
+      ["2026-09-01", "EUR", { USD: "1.10" }, "USD"],
+      ["2026-09-01", "EUR", { USD: "1.20" }, "USD"],
+      ["2026-09-01", "USD", { EUR: "0.80" }, "EUR"],
+    ],
+    "a day quoted both ways in two files lists each base in stock's line order (w31/177)",
+  );
+  console.log(
+    "✓ the holdings price query and getprice keep a day's quotes from two files in stock's line order (w31/177)",
   );
 }
 
