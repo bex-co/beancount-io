@@ -311,6 +311,53 @@ async function verifyChainedPriceLookup(): Promise<void> {
   );
 }
 
+/**
+ * w31/166: backend-v2's holdings read the price directives with this exact
+ * query (`HOLDINGS_PRICES_QUERY` in its `holdings.ts`) and settle each day
+ * quoted both ways itself, by the shared reciprocal rule. It leans on one
+ * engine order: a day's rows come by base currency, and within one base in
+ * the ledger's order, so of two same-direction quotes on a day the later line
+ * is the later row — the line the statements' `settlePriceDays` keeps.
+ */
+async function verifyHoldingsPriceOrder(): Promise<void> {
+  const source = `option "operating_currency" "USD"
+
+2026-08-31 price USD 0.90 EUR
+2026-09-01 price EUR 1.30 USD
+2026-09-01 price USD 0.80 EUR
+2026-09-01 price AAA 2 USD
+2026-09-01 price EUR 1.10 USD
+2026-09-01 price EUR 1.20 USD
+`;
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const table = (
+    await shell.queryShell({
+      ledgerId: "synthetic/holdings-prices",
+      userId: undefined,
+      query:
+        "SELECT date, currency, amount, currency(amount) AS quote FROM prices ORDER BY date",
+    })
+  ).table;
+  deepStrictEqual(
+    table?.rows,
+    [
+      ["2026-08-31", "USD", { EUR: "0.90" }, "EUR"],
+      ["2026-09-01", "AAA", { USD: "2" }, "USD"],
+      ["2026-09-01", "EUR", { USD: "1.30" }, "USD"],
+      ["2026-09-01", "EUR", { USD: "1.10" }, "USD"],
+      ["2026-09-01", "EUR", { USD: "1.20" }, "USD"],
+      ["2026-09-01", "USD", { EUR: "0.80" }, "EUR"],
+    ],
+    "the prices table lists a day by base currency, one base in line order",
+  );
+  console.log(
+    "✓ the holdings price query keeps one direction's same-day quotes in line order (w31/166)",
+  );
+}
+
 async function verifyPostingCostFilters(): Promise<void> {
   const source = `2026-01-01 open Assets:Broker ITOT
 2026-01-01 open Assets:Cash USD
@@ -7574,6 +7621,8 @@ poptag #qa-pushed
   await verifyDecimalContextText();
   // w31/143: and the price lookups that chain where stock does not.
   await verifyChainedPriceLookup();
+  // w31/166: and the price row order backend-v2's holdings settle from.
+  await verifyHoldingsPriceOrder();
 
   // w23/m41: replay the reports against the same stock answers.
   await verifyReportOracle();

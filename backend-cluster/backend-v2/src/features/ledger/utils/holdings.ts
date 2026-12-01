@@ -92,7 +92,11 @@ export function holdingsDetailQuery(): string {
  * price (checked in the oracle fixtures, `scripts/bql-oracle`). The shell
  * drops a zero amount from its `{ currency: number }` cell, so the quote
  * currency rides alongside: `price DEAD 0 USD` is a quote of zero, not none
- * (w1/292).
+ * (w1/292). The engine lists one day's rows by base currency, and within a
+ * base in the ledger's order (pinned in the ledger service's
+ * `verify-rustledger.ts`), so a same-direction duplicate's later line comes
+ * later; which direction wins a day quoted both ways is not left to that
+ * order (w31/166).
  */
 export const HOLDINGS_PRICES_QUERY =
   "SELECT date, currency, amount, currency(amount) AS quote FROM prices ORDER BY date";
@@ -177,25 +181,35 @@ function quotesOf(row: BqlCell[]): [string, string][] {
 /** A quote and the date of the directive it came from. */
 type Quote = { date: string; rate: BigNumber };
 
+/** One pair's quotes on one day: the last of each direction, and how many. */
+type PriceDay = {
+  forward?: BigNumber;
+  reverse?: BigNumber;
+  forwardCount: number;
+  reverseCount: number;
+};
+
 /**
  * The latest quote on or before `asOf` for each pair, from the pair's own
- * directives or its inverse's. One entry per pair is kept, so a ledger with
- * years of daily quotes costs one pass, not a list per directive. A zero
- * quote counts, as in the CLI's price map: a delisted share quoted at `0 USD`
- * is worth nothing, not its cost or an older quote (w1/292). It has no
- * inverse, so the reverse pair keeps its previous rate. A currency is worth 1
- * of itself, undated, as in Beancount's price map (w31/141).
+ * directives or its inverse's, with each pair's days settled by the shared
+ * reciprocal rule (`bea_engine.ledger.prices.settle_price_days`, w5/556 +
+ * w5/740; the ledger service's `settlePriceDays`): a day quoted in one
+ * direction keeps its quote. A day quoted in both is won by the direction
+ * quoted less often up to that day, and a tie favors the quote from the
+ * alphabetically later currency, so line order never decides it (w31/166).
+ * The winning quote stays exact in its own direction; only the other
+ * direction divides. Within one direction and day the last line still wins.
+ *
+ * One entry per pair is kept, so a ledger with years of daily quotes costs
+ * one pass, not a list per directive. A zero quote counts, as in the CLI's
+ * price map: a delisted share quoted at `0 USD` is worth nothing, not its
+ * cost or an older quote (w1/292). It has no inverse, so the reverse pair
+ * keeps its previous rate. A currency is worth 1 of itself, undated, as in
+ * Beancount's price map (w31/141).
  */
 function priceLookup(priceRows: BqlCell[][], asOf: string) {
-  const latest = new Map<string, Quote>();
-  const keep = (base: string, quote: string, date: string, rate: BigNumber) => {
-    const key = JSON.stringify([base, quote]);
-    const current = latest.get(key);
-    // Listed oldest first; of two on one day the later one wins.
-    if (current === undefined || date >= current.date) {
-      latest.set(key, { date, rate });
-    }
-  };
+  // (first, second) in alphabetical order -> date -> that day's quotes.
+  const pairs = new Map<string, Map<string, PriceDay>>();
   for (const row of priceRows) {
     const [date, base] = row;
     if (typeof date !== "string" || date > asOf || typeof base !== "string") {
@@ -203,10 +217,47 @@ function priceLookup(priceRows: BqlCell[][], asOf: string) {
     }
     for (const [quote, number] of quotesOf(row)) {
       const rate = new BigNumber(number);
-      if (!rate.isFinite()) continue;
-      keep(base, quote, date, rate);
+      if (!rate.isFinite() || quote === base) continue;
+      const forward = base < quote;
+      const key = JSON.stringify(forward ? [base, quote] : [quote, base]);
+      const days = pairs.get(key) ?? new Map<string, PriceDay>();
+      pairs.set(key, days);
+      const day = days.get(date) ?? { forwardCount: 0, reverseCount: 0 };
+      days.set(date, day);
+      // Rows keep the ledger's order within one direction and day (the
+      // engine sorts the prices table by date and base currency, stably), so
+      // the later row is the later line.
+      if (forward) {
+        day.forward = rate;
+        day.forwardCount += 1;
+      } else {
+        day.reverse = rate;
+        day.reverseCount += 1;
+      }
+    }
+  }
+  const latest = new Map<string, Quote>();
+  for (const [key, days] of pairs) {
+    const [first, second] = JSON.parse(key) as [string, string];
+    // Quotes in each direction up to and including the day being settled.
+    let forwardSeen = 0;
+    let reverseSeen = 0;
+    for (const date of [...days.keys()].sort()) {
+      const day = days.get(date)!;
+      forwardSeen += day.forwardCount;
+      reverseSeen += day.reverseCount;
+      const reverseWins =
+        day.reverse !== undefined &&
+        (day.forward === undefined || reverseSeen <= forwardSeen);
+      const [base, quote, rate] = reverseWins
+        ? [second, first, day.reverse!]
+        : [first, second, day.forward!];
+      latest.set(JSON.stringify([base, quote]), { date, rate });
       if (!rate.isZero()) {
-        keep(quote, base, date, new BigNumber(1).dividedBy(rate));
+        latest.set(JSON.stringify([quote, base]), {
+          date,
+          rate: new BigNumber(1).dividedBy(rate),
+        });
       }
     }
   }

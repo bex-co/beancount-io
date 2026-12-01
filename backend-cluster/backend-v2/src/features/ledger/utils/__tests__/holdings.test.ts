@@ -890,6 +890,150 @@ describe("composeHoldings", () => {
         expect(result.missing_prices).toEqual([{ from: "GBP", to: "EUR" }]);
       });
     });
+
+    // w31/166: 100 EUR in a USD ledger, with a day quoted in both directions.
+    // `bea report holdings`, the balance sheet, stock beancount and hosted
+    // `getprice()` settle such a day by the shared rule: the direction quoted
+    // less often up to that day wins, a tie goes to the quote from the
+    // alphabetically later currency, and line order decides neither. The
+    // engine lists a day's rows by base currency, EUR before USD, so keeping
+    // the last row let the USD quote win every such day.
+    describe("a day quoted both ways", () => {
+      const euro: Cell[][] = [
+        ["Assets:Bank", "USD", null, map("USD", "500"), map("USD", "500")],
+        [
+          "Assets:Qa:Euro",
+          "EUR",
+          null,
+          map("EUR", "100.00"),
+          map("EUR", "100"),
+        ],
+        [
+          "Equity:Qa:Fx",
+          "EUR",
+          null,
+          map("EUR", "-100.00"),
+          map("EUR", "-100"),
+        ],
+      ];
+      const usdEur = (date: string, number: string): Cell[] => [
+        date,
+        "USD",
+        map("EUR", number),
+        "EUR",
+      ];
+      const eurUsd = (date: string, number: string): Cell[] => [
+        date,
+        "EUR",
+        map("USD", number),
+        "USD",
+      ];
+      const valuedAt = (prices: Cell[][]) => {
+        const result = compose(
+          { conversionTarget: "USD", account: "Assets:Qa:Euro" },
+          euro,
+          prices,
+        );
+        expect(result.groups).toHaveLength(1);
+        expect(result.valuation).toBe("complete");
+        return [result.groups[0]!.market_value, result.groups[0]!.price];
+      };
+      const usd = (number: string) => ({ number, currency: "USD" });
+
+      // USD→EUR is quoted twice by 2026-09-01 and EUR→USD once, so EUR→USD
+      // wins the day: 110 USD, as every other reader of the ledger says.
+      it.each([
+        ["as the engine lists them", "EUR first"],
+        ["in the other order", "USD first"],
+      ])("lets the direction quoted less often win, rows %s", (_, order) => {
+        const day =
+          order === "EUR first"
+            ? [eurUsd("2026-09-01", "1.10"), usdEur("2026-09-01", "0.80")]
+            : [usdEur("2026-09-01", "0.80"), eurUsd("2026-09-01", "1.10")];
+        expect(valuedAt([usdEur("2026-08-31", "0.90"), ...day])).toEqual([
+          usd("110"),
+          usd("1.1"),
+        ]);
+      });
+
+      // One quote each way: the tie goes to the quote whose base sorts later,
+      // `USD 0.80 EUR`, so EUR reads 1.25 USD whichever line comes first.
+      it.each([
+        [
+          "EUR first",
+          [eurUsd("2026-09-01", "1.10"), usdEur("2026-09-01", "0.80")],
+        ],
+        [
+          "USD first",
+          [usdEur("2026-09-01", "0.80"), eurUsd("2026-09-01", "1.10")],
+        ],
+      ])("breaks a tie by currency, rows %s", (_, prices) => {
+        expect(valuedAt(prices)).toEqual([usd("125"), usd("1.25")]);
+      });
+
+      it("counts each line of a day's duplicates, and keeps its last", () => {
+        // USD→EUR is quoted twice that day and EUR→USD once: EUR→USD wins.
+        // Counted once, the duplicates would tie and hand the day to USD.
+        expect(
+          valuedAt([
+            eurUsd("2026-09-01", "1.10"),
+            usdEur("2026-09-01", "0.80"),
+            usdEur("2026-09-01", "0.75"),
+          ]),
+        ).toEqual([usd("110"), usd("1.1")]);
+        // USD→EUR, quoted three times to two up to that day, loses it, and
+        // EUR→USD wins with its last line.
+        expect(
+          valuedAt([
+            usdEur("2026-08-30", "0.90"),
+            usdEur("2026-08-31", "0.90"),
+            eurUsd("2026-09-01", "1.10"),
+            eurUsd("2026-09-01", "1.05"),
+            usdEur("2026-09-01", "0.80"),
+          ]),
+        ).toEqual([usd("105"), usd("1.05")]);
+      });
+
+      it("values at nothing a zero quote that wins the day", () => {
+        expect(
+          valuedAt([
+            usdEur("2026-08-31", "0.90"),
+            ["2026-09-01", "EUR", {}, "USD"],
+            usdEur("2026-09-01", "0.80"),
+          ]),
+        ).toEqual([usd("0"), usd("0")]);
+      });
+
+      it("takes a later one-way quote over a settled day", () => {
+        const settled = [
+          usdEur("2026-08-31", "0.90"),
+          eurUsd("2026-09-01", "1.10"),
+          usdEur("2026-09-01", "0.80"),
+        ];
+        expect(valuedAt([...settled, usdEur("2026-09-02", "0.50")])).toEqual([
+          usd("200"),
+          usd("2"),
+        ]);
+        expect(valuedAt([...settled, eurUsd("2026-09-02", "1.30")])).toEqual([
+          usd("130"),
+          usd("1.3"),
+        ]);
+      });
+
+      it("ignores quotes after the as-of date when it settles a day", () => {
+        // EUR→USD is quoted three times after the tied day and after the
+        // as-of date: neither changes which quote won it.
+        expect(
+          valuedAt([
+            eurUsd("2026-09-01", "1.10"),
+            usdEur("2026-09-01", "0.80"),
+            eurUsd("2026-11-01", "1.40"),
+            eurUsd("2026-11-02", "1.40"),
+            eurUsd("2026-11-03", "1.40"),
+          ]),
+        ).toEqual([usd("125"), usd("1.25")]);
+      });
+    });
   });
 
   // w1/288: 10 VT bought at 100 USD and 10 at 90 EUR. Valued into USD they
