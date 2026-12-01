@@ -1151,7 +1151,15 @@ USD`, so `sum(weight)` over it and its `-100.00 USD` cash leg is
 day makes it `-4.50000000000000000000000001 USD`. A summed amount's digits
 after a run of ten zeros or nines are that residue, so those read `0.00 USD`
 and `-4.50 USD`, and a zero prints without a sign. The rule applies only to
-sums: a `0.000000000012 USD` price keeps its twelve decimals. Each column is
+sums: a `0.000000000012 USD` price keeps its twelve decimals. A currency no
+posting names, such as a `convert()` target the ledger only quotes, shows two
+decimals, as the reports do. A quotient rounded to its column's decimals still
+keeps at least two significant digits, so a nonzero value never prints as
+zero: in a cents ledger with `price BTC 95000.00 USD` and `price EUR 1.0857
+USD`, `convert()` of `1800.00 USD` reads `1657.92 EUR` and `0.019 BTC`, and of
+`25.00 USD` reads `23.03 EUR` and `0.00026 BTC`. A currency's amounts in one
+column share its decimals, so beside that `0.00026 BTC` the first reads
+`0.01895 BTC`. Each column is
 sized by its own values, and a per-unit figure by its own digits: a lot's
 cost in a position or an inventory, and a rate in a `price` column, keep
 their digits without setting how the amounts print. One `{191.559998 USD}`
@@ -1163,9 +1171,11 @@ currency to take a precision from, so each value keeps the digits it is
 written with: `1000.00` shows two and `3` none. A value whose digits are such
 a quotient, or the residue in a `sum()`, prints at the most digits the
 column's other values have, or at the ledger's finest written precision when
-they have none, and a zero prints without a sign: the cash leg of `3 HOOL
-{{100.00 USD}}` reads `-100.00`, its unit cost `33.33`, and the account it
-empties `0.00`. `--json`, `--format csv`, and their `-m` columns keep every digit.
+they have none, widened until each such quotient keeps two significant digits,
+and a zero prints without a sign: the cash leg of `3 HOOL {{100.00 USD}}` reads
+`-100.00`, its unit cost `33.33`, and the account it empties `0.00`;
+`getprice('USD', 'BTC')` at that `95000.00 USD` reads `0.000011`. `--json`,
+`--format csv`, and their `-m` columns keep every digit.
 `tags` and `links` hold a whole set per entry, so BQL cannot compare them:
 `SELECT DISTINCT tags` and `GROUP BY tags` are refused (exit **2**) with the
 recipes that work — `SELECT DISTINCT joinstr(tags)` for distinct combinations,

@@ -13,6 +13,11 @@ Each column, and within a position its units and its per-unit cost apart, is
 sized by its own values (w1/330): one `{191.559998 USD}` lot or a `price`
 column's `1.083721 USD` rate printed every USD amount in the table with six
 decimals.
+
+A conversion into a currency the ledger only quotes is a quotient too, and a
+currency no posting names has no written precision, so `1657.92 EUR` read
+`1658 EUR` and `0.0189 BTC` read `0 BTC` (w1/385). Such a currency takes the
+reports' two decimals, and a rounded quotient keeps two significant digits.
 """
 
 from __future__ import annotations
@@ -631,3 +636,135 @@ def test_a_numbers_meaningful_digits(number: str, summed: bool, digits: int) -> 
     from bea_engine.query import _meaningful_digits
 
     assert _meaningful_digits(Decimal(number), summed) == digits
+
+
+# The ledger posts only USD; EUR and BTC are quoted, so a conversion into
+# either divides by the quote and runs to the decimal context's full
+# precision (w1/385).
+QUOTED = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Bank USD
+2025-01-01 open Equity:Opening USD
+2025-01-01 open Expenses:Rent USD
+2025-01-01 open Expenses:Food USD
+2025-01-01 price EUR 1.0857 USD
+2025-01-01 price BTC 95000.00 USD
+2025-01-02 * "Open"
+  Assets:Bank  5000.00 USD
+  Equity:Opening
+2025-01-02 * "Rent"
+  Expenses:Rent  1800.00 USD
+  Assets:Bank
+2025-01-03 * "Food"
+  Expenses:Food  25.00 USD
+  Assets:Bank
+"""
+
+CONVERTED = (
+    "SELECT account, sum(position) AS usd, convert(sum(position), 'EUR') AS eur, "
+    "convert(sum(position), 'BTC') AS btc WHERE account ~ '^Expenses' GROUP BY account ORDER BY account"
+)
+IN_BTC = "SELECT account, convert(sum(position), 'BTC') AS btc WHERE account ~ '{}' GROUP BY account ORDER BY account"
+
+
+def test_a_conversion_into_a_quoted_currency_keeps_its_cents_and_never_reads_zero(tmp_path: Path) -> None:
+    """`1658 EUR` dropped the cents the reports keep, and `0 BTC` read as nothing spent (w1/385)."""
+    assert _rows(tmp_path, QUOTED, CONVERTED) == {
+        "Expenses:Food": ["25.00", "USD", "23.03", "EUR", "0.00026", "BTC"],
+        "Expenses:Rent": ["1800.00", "USD", "1657.92", "EUR", "0.01895", "BTC"],
+    }
+    # Alone, a value keeps two significant digits; beside a smaller one in
+    # its currency, it takes the digits that one needs.
+    assert _rows(tmp_path, QUOTED, IN_BTC.format("Rent")) == {"Expenses:Rent": ["0.019", "BTC"]}
+    assert _rows(tmp_path, QUOTED, IN_BTC.format("Food")) == {"Expenses:Food": ["0.00026", "BTC"]}
+
+
+def test_a_numberified_conversion_is_not_a_blank_cell(tmp_path: Path) -> None:
+    assert _rows(tmp_path, QUOTED, "-m", IN_BTC.format("^Expenses")) == {
+        "Expenses:Food": ["0.00026"],
+        "Expenses:Rent": ["0.01895"],
+    }
+
+
+def test_a_currency_the_ledger_never_writes_reads_at_two_decimals(tmp_path: Path) -> None:
+    """The reports' default for a `--conversion` target; a product that ends in zeros gets it too."""
+    text = QUOTED.replace("price EUR 1.0857 USD", "price USD 0.92 EUR")
+    query = "SELECT account, convert(sum(position), 'EUR') AS eur WHERE account = 'Expenses:Rent' GROUP BY account"
+
+    assert _rows(tmp_path, text, query) == {"Expenses:Rent": ["1656.00", "EUR"]}
+
+
+def test_a_number_quotient_keeps_two_significant_digits(tmp_path: Path) -> None:
+    share = (
+        "SELECT account, sum(number) AS spent, sum(number) / 1825.00 AS share "
+        "WHERE account ~ '^Expenses' GROUP BY account ORDER BY account"
+    )
+
+    assert _cells(tmp_path, QUOTED, "SELECT getprice('USD', 'BTC') AS usd_in_btc LIMIT 1") == [["0.000011"]]
+    assert _rows(tmp_path, QUOTED, share) == {
+        "Expenses:Food": ["25.00", "0.014"],
+        "Expenses:Rent": ["1800.00", "0.986"],
+    }
+
+
+@pytest.mark.parametrize("numberify", [False, True], ids=["amounts", "numberified"])
+def test_json_and_csv_keep_a_conversions_every_digit(tmp_path: Path, numberify: bool) -> None:
+    ledger = write_ledger(tmp_path, QUOTED)
+    flags = ["-m"] if numberify else []
+    shown = bea(["--json", "--file", str(ledger), "query", *flags, IN_BTC.format("^Expenses")], tmp_path)
+    csv = bea(["--file", str(ledger), "query", "--format", "csv", *flags, IN_BTC.format("^Expenses")], tmp_path)
+
+    assert shown.returncode == csv.returncode == 0, shown.stderr + csv.stderr
+    rows = dict(json.loads(shown.stdout)["data"]["rows"])
+    if numberify:
+        # Lossless: each cell at the most digits any value in the currency has.
+        assert rows == {
+            "Expenses:Food": "0.0002631578947368421052631578948",
+            "Expenses:Rent": "0.0189473684210526315789473684200",
+        }
+        assert csv.stdout.splitlines() == [
+            "account,btc (BTC)",
+            "Expenses:Food,0.0002631578947368421052631578948",
+            "Expenses:Rent,0.0189473684210526315789473684200",
+        ]
+    else:
+        assert {account: inventory[0]["units"]["number"] for account, inventory in rows.items()} == {
+            "Expenses:Food": "0.0002631578947368421052631578948",
+            "Expenses:Rent": "0.01894736842105263157894736842",
+        }
+        assert csv.stdout.splitlines() == [
+            "account,btc",
+            "Expenses:Food,0.0002631578947368421052631578948 BTC",
+            "Expenses:Rent,0.01894736842105263157894736842 BTC",
+        ]
+
+
+@pytest.mark.parametrize(
+    ("number", "places", "summed", "shown"),
+    [
+        # Quotients that rounding would empty, or leave one digit of.
+        ("0.01894736842105263157894736842", 2, False, 3),
+        ("0.0002631578947368421052631578948", 2, False, 5),
+        ("0.00001052631578947368421052631579", 2, True, 6),
+        ("0.3333333333333333333333333333", 0, False, 2),
+        # Two significant digits survive already.
+        ("1657.916551533572810168554849", 2, False, 2),
+        ("33.33333333333333333333333333", 2, False, 2),
+        ("-99.99999999999999999999999999", 2, False, 2),
+        ("0.9863013698630136986301369863", 2, True, 2),
+        # Exact at the places: nothing to keep.
+        ("0.03", 2, False, 2),
+        ("820.0000000000000000000000000", 2, True, 2),
+        # A sum's residue is zero, whatever its digits.
+        ("0.00000000000000000000000001", 2, True, 2),
+        ("-4.50000000000000000000000001", 2, True, 2),
+        ("0.000000000012", 2, True, 2),
+        ("0", 2, False, 2),
+    ],
+)
+def test_a_values_significant_places(number: str, places: int, summed: bool, shown: int) -> None:
+    from decimal import Decimal
+
+    from bea_engine.query import _significant_places
+
+    assert _significant_places(Decimal(number), places, summed) == shown

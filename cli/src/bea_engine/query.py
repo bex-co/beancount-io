@@ -33,7 +33,11 @@ below need Beancount objects, which is why they live here and not in `bea`:
   digits are such a quotient, or a `sum()`'s residue, prints at the digits
   of the column's other values, or at the ledger's finest written precision
   when they have none: `-100.00`, not `-99.99999999999999999999999999`
-  (w1/334). `-m` cells in CSV and JSON stay lossless.
+  (w1/334). A currency the ledger never writes, such as a `convert()` target
+  it only quotes, takes the reports' two decimals, and a quotient rounded to
+  its column's digits keeps at least two significant digits, so a nonzero
+  value never prints as zero: `1657.92 EUR` and `0.00026 BTC`, not `1658 EUR`
+  and `0 BTC` (w1/385). `-m` cells in CSV and JSON stay lossless.
 - **Directive exports.** The shared writer printer preserves negative custom
   values, small decimal metadata, string escapes and whole cost specifications
   so reloading an export does not silently change those values.
@@ -2486,7 +2490,10 @@ def _text_renderers() -> dict[type, type]:
         digits as written, `1000.00` two and `3` none, unless they are noise
         (`_meaningful_digits`). A noisy value prints at the most digits the
         column's other values have, or the ledger's finest written precision
-        when they have none, and a zero without a sign.
+        when they have none, and a zero without a sign. Those widen until
+        each noisy value keeps two significant digits (`_significant_places`,
+        w1/385): `getprice('USD', 'BTC')` read `0.00`, a balance in BTC as
+        nothing, and now reads `0.000011`.
         """
 
         nintegral: int
@@ -2504,6 +2511,7 @@ def _text_renderers() -> dict[type, type]:
 
         def prepare(self) -> int:
             clean = kept = 0
+            noisy: list[Decimal] = []
             for value in self.values:
                 if value.is_finite():
                     value = _whole(value)
@@ -2511,9 +2519,11 @@ def _text_renderers() -> dict[type, type]:
                     meaningful = _meaningful_digits(value, self.summed)
                     if meaningful < digits:
                         kept = max(kept, meaningful)
+                        noisy.append(value)
                     else:
                         clean = max(clean, digits)
-            self.places = max(clean or self.places, kept)
+            places = max(clean or self.places, kept)
+            self.places = max([places, *(_significant_places(value, places, self.summed) for value in noisy)])
             for value in self.values:
                 shown = self._shown(value)
                 if shown.is_finite():
@@ -4082,6 +4092,12 @@ def _entry_summary(entry: Any) -> str:
 #: A run this long of zeros or nines ends a sum's meaningful digits (w1/326).
 _RESIDUE_RUN = 10
 
+#: The fractional digits of a currency the ledger never writes, as the reports print it (w1/385).
+_UNWRITTEN_DIGITS = 2
+
+#: The fewest significant digits a value keeps when a text table rounds it, so none reads zero (w1/385).
+_SIGNIFICANT_DIGITS = 2
+
 
 def _before_residue(number: Decimal, digits: int) -> int:
     """The fractional digits of a sum before a quotient's rounding residue (w1/326).
@@ -4121,6 +4137,28 @@ def _meaningful_digits(number: Decimal, summed: bool) -> int:
         if before < digits:
             return before
     return _cost_digits(number)
+
+
+def _significant_places(number: Decimal, places: int, summed: bool) -> int:
+    """`places`, or the more a value needs so that rounding it keeps two significant digits (w1/385).
+
+    A quotient's digits count for nothing (`report._cost_digits`), so it
+    prints at its column's digits. A conversion into a currency the ledger
+    only quotes is one: at the reports' two decimals `0.0189… BTC` read `0.02`
+    and `0.000263… BTC` read `0.00`, a balance shown as nothing. Rounded, a
+    value keeps its first two significant digits: `0.019`, `0.00026`. One
+    that `places` already shows exactly gains none, and neither does what a
+    sum holds past a quotient's residue (`_before_residue`): the account a
+    `{{100 USD}}` purchase empties still reads `0.00`.
+    """
+    if summed:
+        digits = -int(number.as_tuple().exponent)
+        before = _before_residue(number, digits)
+        if before < digits:
+            number = _quantized(number, before)
+    if not number or _quantized(number, places) == number:
+        return places
+    return max(places, _SIGNIFICANT_DIGITS - 1 - number.adjusted())
 
 
 def _quantized(number: Decimal, places: int) -> Decimal:
@@ -4165,11 +4203,23 @@ class _Digits:
     for nothing, so the first prints as zero at the ledger's precision, and
     without a sign. A lone amount keeps them: it is a posting's own value or
     a rate, which no sum has touched.
+
+    A currency the ledger never writes, such as a `convert()` target it only
+    quotes, takes the reports' two decimals, and a quotient keeps at least
+    two significant digits (`_significant_places`, w1/385): converted at
+    `price BTC 95000.00 USD`, `25.00 USD` read `0 BTC`, and `1800.00 USD` at
+    `price EUR 1.0857 USD` read `1658 EUR`. They read `0.00026 BTC` and
+    `1657.92 EUR`.
     """
 
     def __init__(self, written: Mapping[str, int] | None = None) -> None:
         self.written = written
         self.by_currency: dict[str, int] = dict(written or {})
+        self.unwritten = 0 if written is None else _UNWRITTEN_DIGITS
+
+    def places(self, currency: str) -> int:
+        """The fractional digits the currency's values print at so far."""
+        return self.by_currency.get(currency, self.unwritten)
 
     def learn(self, value: Any, summed: bool = False) -> None:
         """Widen the value's currency to its digits: an `Amount`'s, or a `Cost`'s per-unit number's."""
@@ -4178,14 +4228,16 @@ class _Digits:
         number = value.number
         if not isinstance(number, Decimal) or not number.is_finite():
             return
+        places = self.places(value.currency)
         if self.written is None:
             digits = -int(number.as_tuple().exponent)
         else:
             number = _without_trailing_zeros(number)
             digits = _cost_digits(number)
-            if summed and digits > self.by_currency.get(value.currency, 0):
+            if summed and digits > places:
                 digits = _before_residue(number, digits)
-        self.by_currency[value.currency] = max(self.by_currency.get(value.currency, 0), digits)
+            digits = _significant_places(number, max(digits, places), summed)
+        self.by_currency[value.currency] = max(places, digits)
 
     def visit(self, value: Any, *, costs: bool) -> None:
         """Learn every amount in a cell, a row or a result; and every per-unit cost, with `costs`."""
@@ -4211,7 +4263,7 @@ class _Digits:
 
     def quantize(self, number: Decimal, currency: str) -> Decimal:
         """The number at its currency's digits, which upstream's `DisplayFormatter.quantize` also takes."""
-        return _quantized(number, self.by_currency.get(currency, 0))
+        return _quantized(number, self.places(currency))
 
     def context(self) -> Any:
         """A display context quantizing by these digits, whose `column()` sizes one text column afresh."""
