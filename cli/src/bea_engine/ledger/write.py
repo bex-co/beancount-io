@@ -3264,7 +3264,8 @@ def validate_candidate(
             if lifecycles is None:
                 lifecycles = _lifecycles(entries, original_lines)
             # A plugin's open or close is not a line anyone can edit (w5/222).
-            remedy = "edit that directive"
+            # Left as is, the remedy is for a written open dated after the entry.
+            default_remedy = remedy = "edit that directive"
             moved_close = None
             for entry in lifecycles.get(account, []):
                 word, state = ("open", "opened") if isinstance(entry, Open) else ("close", "closed")
@@ -3349,8 +3350,12 @@ def validate_candidate(
                 fix = f"Correct the {noun} date"
             if moved_close is not None:
                 message += f" {fix}, or {moved_close}."
-            else:
+            elif remedy == default_remedy:
                 message += f" {fix} or {remedy}; for new books use bea init --date YYYY-MM-DD."
+            else:
+                # `bea init --date` sets only a new ledger's opening date: it
+                # cannot move a proposed or plugin-made open or close (w1/405).
+                message += f" {fix} or {remedy}."
         if isinstance(error.entry, Close) and error.message.endswith(" is being closed"):
             # Upstream calls the account unopened whether it never was or
             # opens after the close; say which, as every other directive's

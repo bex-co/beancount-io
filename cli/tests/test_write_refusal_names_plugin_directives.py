@@ -79,7 +79,7 @@ def test_plugin_close_names_the_plugin_and_the_written_parent_close(tmp_path: Pa
         "Account closed 2024-06-01 by plugin beancount.plugins.close_tree, not by a line in the ledger; "
         f"Expenses:Food is closed that day at {ledger}:{LAST}."
     ) in flat
-    assert "Correct the transaction date or edit the close of Expenses:Food;" in flat
+    assert "Correct the transaction date or edit the close of Expenses:Food." in flat
     assert ">:0" not in flat
     assert "edit that directive" not in flat
 
