@@ -58,6 +58,39 @@ export function commentSkippedLines(source: string): string {
 }
 
 /**
+ * A posting flag written against its account (`!Assets:Cash`), its indent and
+ * flag captured: first on an indented line, a flag stock's lexer reads as a
+ * token of its own, then a capital or a non-ASCII character, which start an
+ * account. `#` is left out: stock reads `#Assets` as a tag. Strings and `;`
+ * comments are matched whole and left alone.
+ */
+const FLAG_AGAINST_ACCOUNT_OR_TOKEN_RE =
+  /^([ \t]+)([*!&?%])(?=[A-Z]|\P{ASCII})|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu;
+const FLAG_AGAINST_ACCOUNT_RE = /^[ \t]+[*!&?%](?:[A-Z]|\P{ASCII})/mu;
+
+/**
+ * `source` (after {@link commentSkippedLines}) with a space between each
+ * posting flag and the account written against it. Stock's lexer reads `!`,
+ * `*`, `&`, `?` and `%` as tokens of their own, so `  !Assets:Cash  -5.00 USD`
+ * is a `!` posting, as `  ! Assets:Cash` is. rustledger 0.24 needs the space:
+ * it refused the line `parse error: unexpected input` and dropped the posting,
+ * so the transaction read unbalanced and each later `balance` on the account
+ * failed where `bean-check` reads clean (w31/256). The space is taken from the
+ * indent, so the flag moves one column left and the rest of the line keeps its
+ * columns; a one-character indent has none to give, and its line grows by one.
+ */
+export function withFlagsSpacedFromAccounts(source: string): string {
+  if (!FLAG_AGAINST_ACCOUNT_RE.test(source)) return source;
+  return source.replace(
+    FLAG_AGAINST_ACCOUNT_OR_TOKEN_RE,
+    (token, indent: string | undefined, flag: string | undefined) =>
+      indent === undefined
+        ? token
+        : `${indent.length > 1 ? indent.slice(1) : indent}${flag} `,
+  );
+}
+
+/**
  * A `%` where Beancount's lexer reads a flag, what comes before it captured:
  * right after a dated line's date, or first on an indented line, where it is
  * a posting's flag or stock's syntax error. Strings and `;` comments are
@@ -74,8 +107,9 @@ const FLAG_SLOT_RE = new RegExp(
 );
 /**
  * Flags the engine reads in place of `%`. A capital only where every `%` is
- * followed by a space, since `QAssets:Cash` is an account; none of `PSTCURM`,
- * which Beancount gives meanings.
+ * followed by a space, once a posting's `%` written against its account is
+ * spaced ({@link withFlagsSpacedFromAccounts}), since `QAssets:Cash` is an
+ * account; none of `PSTCURM`, which Beancount gives meanings.
  */
 const PERCENT_STAND_INS = ["&", "?", ..."QXYZWVKJHGFDBNOL"];
 const standIns = new WeakMap<FileMap, string | null>();
@@ -88,7 +122,7 @@ function freeStandIn(files: FileMap): string | null {
   let written = false;
   for (const source of sources) {
     if (!source.includes("%")) continue;
-    const commented = commentSkippedLines(source);
+    const commented = withFlagsSpacedFromAccounts(commentSkippedLines(source));
     for (const match of commented.matchAll(PERCENT_FLAG_OR_TOKEN_RE)) {
       if (match[1] === undefined) continue;
       written = true;
@@ -650,8 +684,9 @@ export function withTotalCostsRead(
  * statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
  * {@link withoutRefusedStackStatements}) read as a blank line, lines
  * Beancount skips read as
- * comments, an option with text after its value read as a blank line, a
- * `name_*` option whose value stock refuses read as a blank line, so the
+ * comments, a posting flag written against its account given a space after it
+ * ({@link withFlagsSpacedFromAccounts}), an option with text after its value
+ * read as a blank line, a `name_*` option whose value stock refuses read as a blank line, so the
  * root stays the one stock keeps ({@link withStockRootOptions}), a number without its leading zero given one,
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * a number expression that divides written as the number stock gives it
@@ -683,12 +718,14 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     const commented =
       content === UNDECODABLE_SOURCE
         ? ""
-        : commentSkippedLines(
-            withoutUnreadableCurrencies(
-              withoutUnreadableAccounts(
-                withoutRefusedStackStatements(
-                  withoutCostsReadShort(
-                    withoutLowercaseBoolDirectives(content),
+        : withFlagsSpacedFromAccounts(
+            commentSkippedLines(
+              withoutUnreadableCurrencies(
+                withoutUnreadableAccounts(
+                  withoutRefusedStackStatements(
+                    withoutCostsReadShort(
+                      withoutLowercaseBoolDirectives(content),
+                    ),
                   ),
                 ),
               ),

@@ -1,5 +1,4 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
-import { SOURCE_DATE } from "./source-date";
 import { splitIntoBlocks } from "./source-slice";
 
 /**
@@ -20,19 +19,11 @@ import { splitIntoBlocks } from "./source-slice";
  * leaves them. The engine's located errors stand; `stockSyntaxErrors` gives
  * stock's words where its lexer or the line's first token says them.
  *
- * A posting flag written against its account (`!Assets:Cash`) is a line stock
- * reads and the engine refuses (w31/256), so it blanks no transaction.
- * `verify:rustledger` fails once the raw engine drops such a directive
- * itself, which is the cue to delete this file.
+ * A posting flag written against its account (`!Assets:Cash`), which stock
+ * reads, reaches the engine spaced (`withFlagsSpacedFromAccounts`, w31/256),
+ * so it is no refused line. `verify:rustledger` fails once the raw engine
+ * drops such a directive itself, which is the cue to delete this file.
  */
-
-/** A transaction's header: a date, then `txn` or a flag. */
-const TRANSACTION_HEADER = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[ \t]|$)`,
-  "u",
-);
-/** A posting flag written against its account, which stock reads (w31/256). */
-const FLAG_AGAINST_ACCOUNT = /^[ \t]+[*!&?%]\p{Lu}/u;
 
 /** Each file's 0-based lines the engine raised a parse error on. */
 function refusedLines(
@@ -64,13 +55,9 @@ export function withoutParseRefusedDirectives(
     let lines: string[] | undefined;
     for (const block of splitIntoBlocks(source)) {
       if (!block.isDated) continue;
-      const own = block.text.split("\n");
-      const transaction = TRANSACTION_HEADER.test(own[0]!);
-      const holds = own.some(
-        (line, at) =>
-          refused.has(block.startLine + at) &&
-          !(transaction && FLAG_AGAINST_ACCOUNT.test(line)),
-      );
+      const holds = block.text
+        .split("\n")
+        .some((_, at) => refused.has(block.startLine + at));
       if (!holds) continue;
       lines ??= source.split("\n");
       lines.fill("", block.startLine, block.endLine);

@@ -138,25 +138,4 @@ describe("withoutParseRefusedDirectives", () => {
       ])["main.bean"],
     ).toBe(blank(blank(text, 1, 4), 8, 10));
   });
-
-  it("keeps a transaction whose only refused line is a flag written against its account, which stock reads (w31/256)", () => {
-    const text = [
-      '2026-02-01 * "probe"',
-      "  Expenses:Food  10.00 USD",
-      "  !Assets:Cash  -10.00 USD",
-      "",
-      '2026-02-01 * "probe"',
-      "  ?Expenses:Food  10.00 USD",
-      "  source: bank",
-      "  Assets:Cash  -10.00 USD",
-      "",
-    ].join("\n");
-    expect(
-      withoutParseRefusedDirectives({ "main.bean": text }, [
-        refused(3),
-        refused(6),
-        refused(7),
-      ])["main.bean"],
-    ).toBe(blank(text, 5, 8));
-  });
 });

@@ -122,6 +122,7 @@ import { verifyCostCurrencyInference } from "./cost-currency-inference";
 import { verifyUnitsCurrencyInference } from "./units-currency-inference";
 import { verifyInterpolationRounding } from "./interpolation-rounding";
 import { verifyPercentFlags } from "./percent-flags";
+import { verifyFlagsAgainstAccounts } from "./flags-against-accounts";
 import { verifyFuturesCurrencies } from "./futures-currencies";
 import { verifyStockAccountNames } from "./stock-account-names";
 import { verifyStackedSigns } from "./stacked-signs";
@@ -10366,6 +10367,7 @@ poptag #qa-pushed
   await verifyBookingMethods();
   await verifyGlobIncludes();
   await verifyPercentFlags();
+  await verifyFlagsAgainstAccounts();
   await verifyStackedSigns();
   await verifyStockQuotients();
   await verifyFuturesCurrencies();

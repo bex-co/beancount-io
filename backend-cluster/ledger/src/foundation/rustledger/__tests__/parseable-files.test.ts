@@ -7,6 +7,7 @@ import {
   withCompoundTotalCosts,
   withCollapsedSigns,
   withCurrencyOnlyCompoundCosts,
+  withFlagsSpacedFromAccounts,
   withLeadingZeros,
   withoutLowercaseBoolDirectives,
   withoutOptionsWithTrailers,
@@ -905,5 +906,90 @@ describe("% flags", () => {
       ["*", null, "*", "x", "*"],
     ]);
     expect(withPercentFlagCells(result(), undefined)).toEqual(result());
+  });
+});
+
+/**
+ * w31/256. Stock's lexer reads `!`, `*`, `&`, `?` and `%` as tokens of their
+ * own, so `  !Assets:Cash  -5.00 USD` is a `!` posting; rustledger 0.24
+ * refused the line and dropped the posting. The live check against stock is
+ * `scripts/flags-against-accounts.ts` (`verify:rustledger`).
+ */
+describe("flags written against their accounts", () => {
+  it("spaces each flag stock reads from its account, the space taken from the indent", () => {
+    const source = [
+      '2026-11-30 * "qa"',
+      "  !Assets:Cash  -5.00 USD",
+      "  *Assets:Cash  -5.00 USD",
+      "  &Assets:Cash  -5.00 USD",
+      "  ?Assets:Cash  -5.00 USD",
+      "  %Assets:Cash  -5.00 USD",
+      "\t\t!Expenses:Food  5 USD ; fee",
+      "    !Активы:Cash",
+      "  !资产:现金",
+      "",
+    ].join("\n");
+    const written = withFlagsSpacedFromAccounts(source).split("\n");
+    expect(written).toEqual([
+      '2026-11-30 * "qa"',
+      " ! Assets:Cash  -5.00 USD",
+      " * Assets:Cash  -5.00 USD",
+      " & Assets:Cash  -5.00 USD",
+      " ? Assets:Cash  -5.00 USD",
+      " % Assets:Cash  -5.00 USD",
+      "\t! Expenses:Food  5 USD ; fee",
+      "   ! Активы:Cash",
+      " ! 资产:现金",
+      "",
+    ]);
+    // The account, and every column after it, stays where it was written.
+    const accountAt = (line: string) => line.search(/[^\s!*&?%]/u);
+    source.split("\n").forEach((was, at) => {
+      expect(written[at]).toHaveLength(was.length);
+      expect(accountAt(written[at]!)).toBe(accountAt(was));
+    });
+  });
+
+  it("grows a line by one where a one-character indent has no space to give", () => {
+    expect(
+      withFlagsSpacedFromAccounts(
+        '2026-11-30 * "qa"\n\t!Assets:Cash\t-5.00 USD\n %Assets:Cash\n',
+      ),
+    ).toBe('2026-11-30 * "qa"\n\t! Assets:Cash\t-5.00 USD\n % Assets:Cash\n');
+  });
+
+  it("leaves spaced flags, a tag, a header, a key, a column-0 line, strings and comments alone", () => {
+    const source = [
+      '2026-11-30 !"payee" "flag against the payee"',
+      "  ! Assets:Cash  -5.00 USD",
+      "  &\tAssets:Cash  -5.00 USD",
+      "  M Assets:Cash  -5.00 USD",
+      "  #Assets:Cash  -5.00 USD",
+      "  # Assets:Cash  -5.00 USD",
+      "  PAssets:Cash  -5.00 USD",
+      '  !note: "x"',
+      "  !!Assets:Cash",
+      "!Assets:Cash  -5.00 USD",
+      '2026-12-01 note Assets:Cash "two lines',
+      '  !Assets:Cash inside a string"',
+      "  Assets:Cash  -5.00 USD ; !Assets:Cash",
+      "",
+    ].join("\n");
+    expect(withFlagsSpacedFromAccounts(source)).toBe(source);
+  });
+
+  it("is applied to the files the engine parses, includes too, before the % stand-in", () => {
+    const files = {
+      "main.bean":
+        'include "b.bean"\n2026-03-01 & "x"\n  ?Assets:Cash  1 USD\n  Equity:Opening\n',
+      "b.bean": '2026-03-02 * "y"\n  %Assets:Cash  1 USD\n  Equity:Opening\n',
+    };
+    // `&` and `?` are taken, and the `%` is spaced first, so a capital stands in.
+    expect(percentFlagStandIn(files)).toBe("Q");
+    expect(parseableFiles(files, "main.bean")).toEqual({
+      "main.bean":
+        'include "b.bean"\n2026-03-01 & "x"\n ? Assets:Cash  1 USD\n  Equity:Opening\n',
+      "b.bean": '2026-03-02 * "y"\n Q Assets:Cash  1 USD\n  Equity:Opening\n',
+    });
   });
 });
