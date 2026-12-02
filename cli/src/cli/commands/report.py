@@ -27,6 +27,7 @@ from cli.utils import (
     RawPath,
     account_filter,
     atomic_write,
+    bea_command,
     beancount_string,
     refuse_blank_filter,
     single_line,
@@ -1178,11 +1179,11 @@ def budget(
     )
     if not data["has_budgets"]:
         # An account the ledger opens, in its currency: the command is one
-        # `bea add custom` accepts as written (w1/410).
+        # `bea add custom` accepts as written (w1/410), aimed at the ledger
+        # this report read rather than whatever cwd discovery finds (w1/451).
         example = data["budget_example"]
         command = shlex.join(
             [
-                "bea",
                 "add",
                 "custom",
                 "--date",
@@ -1197,7 +1198,7 @@ def budget(
                 f"amount:300.00 {example['currency']}",
             ]
         )
-        typer.echo(f"No budgets. Declare one with: {command}")
+        typer.echo(f"No budgets. Declare one with: {bea_command(Path(file))} {command}")
     precision = _precision(data)
     if not data["periods"]:
         typer.echo("No dated activity.")

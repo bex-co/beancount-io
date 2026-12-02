@@ -17,6 +17,7 @@ from typing import Any
 import typer
 from typer._click.types import ParamType
 
+from cli.config import default_entry
 from cli.errors import AuthError, LedgerError, UsageError
 from cli.paths import is_descriptor_path
 
@@ -628,3 +629,25 @@ def shell_path(shown: str) -> str:
     if shown.startswith("~/"):
         return "~/" + _quoted(shown[2:])
     return _quoted(shown)
+
+
+def bea_command(file: Path) -> str:
+    """`bea`, with the `--file` it takes to reach `file` from the working directory.
+
+    The frontend twin of `bea_engine.ledger.text.bea_command`, which this side
+    may not import. A remedy printed to be pasted must act on the ledger it is
+    about: the empty budget report's bare `bea add custom …` went through cwd
+    discovery, so it wrote another folder's `main.bean` or was refused
+    (w1/451). The bare form stays when discovery already finds this ledger.
+    """
+    try:
+        cwd = Path.cwd()
+    except OSError:
+        # A removed working directory (w5/837): the ledger's own path reaches it from anywhere.
+        return f"bea --file {_quoted(str(file))}"
+    if not os.environ.get("BEA_FILE"):
+        found = default_entry(cwd)
+        if found is not None and found.resolve() == file.resolve():
+            return "bea"
+    shown = os.path.relpath(file, cwd) if file.resolve().is_relative_to(cwd.resolve()) else str(file)
+    return f"bea --file {_quoted(shown)}"
