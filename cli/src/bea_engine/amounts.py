@@ -49,6 +49,12 @@ _SPACED_NUMBER = re.compile(
     r"(?<![\w.:#^'\u2019,+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
 )
 _GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
+#: The same grouping with its fraction after a decimal comma, as French and
+#: Belgian statements write `1<U+202F>250,50` and Swiss ones `1'250,50`. The
+#: separators group in threes; the comma is what `bea` does not read (w1/413).
+_GROUPED_BEFORE_A_DECIMAL_COMMA = re.compile(
+    r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*,[0-9]+"
+)
 
 _ZERO_DIVISOR = re.compile(r"/\s*[-+]?(?:0+(?:\.0*)?|\.0+)(?![\d.]|[A-Z0-9'._-]*[A-Z])")
 #: Ledger text no amount arithmetic is in: strings, `;` comments, `#tag`
@@ -242,6 +248,12 @@ DECIMAL_COMMA_HELP = (
     "A comma is read only as a thousands separator between groups of three digits, such as '1,538.25'; "
     "write the fraction after a decimal point, or remove the separators."
 )
+#: Why a decimal comma after digits grouped in threes is refused (w1/413).
+#: Twin of `cli.amounts._DECIMAL_COMMA_RULE`.
+_DECIMAL_COMMA_RULE = (
+    "A comma is read only as a thousands separator between groups of three digits, such as '1,538.25', "
+    "so the fraction goes after a decimal point"
+)
 
 
 class JsonFloat:
@@ -307,7 +319,7 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
         if misplaced is not None:
             index, number = misplaced
             raise ValueError(
-                f"Invalid amount {value!r}: it holds {space_name(text[index])} between digits. "
+                f"Invalid amount {value!r}: it holds {misgrouping_name(text[index])}. "
                 f"{grouping_rule(text[index], number)}"
             )
     if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text):
@@ -446,12 +458,19 @@ def ungrouped(text: str) -> str:
 def _spaced_numbers(text: str) -> Iterator[tuple[re.Match[str], bool]]:
     """Each number token with a group separator between its digits, and whether it groups them in threes.
 
-    Quoted strings and `;` comments are text, and are skipped.
+    It does in `1<U+202F>250,50` too: `misgrouped` refuses that number for its
+    decimal comma, not for the separator (w1/413). Quoted strings and `;`
+    comments are text, and are skipped.
     """
     masked = _QUOTED_OR_COMMENT.sub(lambda found: " " * len(found[0]), text)
     for found in _SPACED_NUMBER.finditer(masked):
         if any(character in GROUP_SEPARATORS for character in found[0]):
-            yield found, _GROUPED_IN_THREES.fullmatch(found[0]) is not None
+            yield found, _groups_in_threes(found[0])
+
+
+def _groups_in_threes(token: str) -> bool:
+    """Whether a number token's group separators group its digits in threes, before a decimal comma too."""
+    return any(pattern.fullmatch(token) for pattern in (_GROUPED_IN_THREES, _GROUPED_BEFORE_A_DECIMAL_COMMA))
 
 
 def _without_group_separators(text: str) -> str:
@@ -480,15 +499,22 @@ def group_separator_indexes(text: str) -> frozenset[int]:
 
 
 def misgrouped(text: str) -> tuple[int, str] | None:
-    """The first group separator between digits that does not group them in threes (`12<U+202F>50`, `12'50`).
+    """The first group separator between digits that does not group them in threes (`12<U+202F>50`, `12'50`),
+    or the decimal comma after one that does (`1<U+202F>250,50`, `1'250,50`).
 
     Returns its index in `text` and the number it sits in, written without
     the separators, for a refusal that names the character (w1/399, w1/411).
+    After a decimal comma that number takes a decimal point, the only one
+    these flags read: refusing `1'250,50` for its well-placed apostrophe
+    suggested `1250,50`, which the comma rule refused next (w1/413).
     """
     for found, grouped in _spaced_numbers(text):
+        token = found[0]
+        if _GROUPED_BEFORE_A_DECIMAL_COMMA.fullmatch(token):
+            return found.start() + token.index(","), _without_group_separators(token).replace(",", ".")
         if not grouped:
-            offset = next(index for index, character in enumerate(found[0]) if character in GROUP_SEPARATORS)
-            return found.start() + offset, _without_group_separators(found[0])
+            offset = next(index for index, character in enumerate(token) if character in GROUP_SEPARATORS)
+            return found.start() + offset, _without_group_separators(token)
     return None
 
 
@@ -497,8 +523,15 @@ def space_name(character: str) -> str:
     return f"U+{ord(character):04X} ({unicodedata.name(character, 'a Unicode space').title()})"
 
 
+def misgrouping_name(character: str) -> str:
+    """What `misgrouped` found, as a refusal names it: `U+0027 (Apostrophe) between digits`, or `a decimal comma`."""
+    return "a decimal comma" if character == "," else f"{space_name(character)} between digits"
+
+
 def grouping_rule(character: str, number: str) -> str:
-    """Why a group separator between digits was refused, and the number written without it."""
+    """Why `misgrouped` refused a character, and the number to write instead."""
+    if character == ",":
+        return f"{_DECIMAL_COMMA_RULE}; write this number as {number}."
     example = f"1{character}250.00"
     return (
         f"Between digits it is read only as a thousands separator, in groups of three such as {example!r}; "

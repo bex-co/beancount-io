@@ -24,12 +24,12 @@ from bea_engine.amounts import (
     grammar_spelling,
     grouping_rule,
     misgrouped,
+    misgrouping_name,
     parse_exact,
     refuse_repeating_posting,
     refuse_scientific_notation,
     refuse_zero_divisor,
     require_plain_decimal,
-    space_name,
     split_total_price,
     ungrouped,
 )
@@ -257,8 +257,7 @@ class Posting(BaseModel):
         if misplaced is not None:
             index, without = misplaced
             raise ValueError(
-                f"amount {amount!r} holds {space_name(amount[index])} between digits. "
-                f"{grouping_rule(amount[index], without)}"
+                f"amount {amount!r} holds {misgrouping_name(amount[index])}. {grouping_rule(amount[index], without)}"
             )
         # `1<U+202F>250.00 USD` is one number grouped in threes, not three
         # fields: `split` would part it at the no-break space (w1/399).

@@ -61,34 +61,58 @@ TYPOGRAPHIC_MINUS = "\u2212"
 #: the thousands separators statements and several European locales write
 #: (w1/399), and the Swiss and Liechtenstein apostrophe, as `'` or as the
 #: U+2019 RIGHT SINGLE QUOTATION MARK smart punctuation turns it into
-#: (w1/411). Twin of `bea_engine.amounts.GROUP_SEPARATORS`, and the two
-#: patterns below twins of its `_SPACED_NUMBER` and `_GROUPED_IN_THREES`: the
-#: two execution environments cannot import each other's modules.
+#: (w1/411). Twin of `bea_engine.amounts.GROUP_SEPARATORS`, and the three
+#: patterns below twins of its `_SPACED_NUMBER`, `_GROUPED_IN_THREES` and
+#: `_GROUPED_BEFORE_A_DECIMAL_COMMA`: the two execution environments cannot
+#: import each other's modules.
 GROUP_SEPARATORS = "\u00a0\u202f\u2009'\u2019"
 _SPACED_NUMBER = re.compile(
     r"(?<![\w.:#^'\u2019,+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
 )
 _GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
+#: The same grouping with its fraction after a decimal comma (`1<U+202F>250,50`,
+#: `1'250,50`): the separators group in threes, and the comma is refused (w1/413).
+_GROUPED_BEFORE_A_DECIMAL_COMMA = re.compile(
+    r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*,[0-9]+"
+)
+#: Twin of `bea_engine.amounts._DECIMAL_COMMA_RULE`.
+_DECIMAL_COMMA_RULE = (
+    "A comma is read only as a thousands separator between groups of three digits, such as '1,538.25', "
+    "so the fraction goes after a decimal point"
+)
 
 
 def _without_group_separators(text: str) -> str:
     return "".join(character for character in text if character not in GROUP_SEPARATORS)
 
 
-def _misgrouped(text: str) -> tuple[int, str] | None:
-    """The first group separator between digits that does not group them in threes.
+def _groups_in_threes(token: str) -> bool:
+    """Whether a number token's group separators group its digits in threes, before a decimal comma too."""
+    return any(pattern.fullmatch(token) for pattern in (_GROUPED_IN_THREES, _GROUPED_BEFORE_A_DECIMAL_COMMA))
 
-    Its index in `text`, and the number it sits in without the separators.
+
+def _misgrouped(text: str) -> tuple[int, str] | None:
+    """The first group separator between digits not grouping them in threes, or the decimal comma after one that is.
+
+    Its index in `text`, and the number it sits in without the separators,
+    with a decimal point for the decimal comma: refusing `1'250,50` for its
+    well-placed apostrophe suggested `1250,50`, which the comma rule refused
+    next (w1/413).
     """
     for found in _SPACED_NUMBER.finditer(text):
-        offsets = [index for index, character in enumerate(found[0]) if character in GROUP_SEPARATORS]
-        if offsets and not _GROUPED_IN_THREES.fullmatch(found[0]):
-            return found.start() + offsets[0], _without_group_separators(found[0])
+        token = found[0]
+        if _GROUPED_BEFORE_A_DECIMAL_COMMA.fullmatch(token):
+            return found.start() + token.index(","), _without_group_separators(token).replace(",", ".")
+        offsets = [index for index, character in enumerate(token) if character in GROUP_SEPARATORS]
+        if offsets and not _GROUPED_IN_THREES.fullmatch(token):
+            return found.start() + offsets[0], _without_group_separators(token)
     return None
 
 
 def _misgrouping(character: str, number: str) -> str:
-    """`holds U+0027 (Apostrophe) between digits.` and the number to write instead."""
+    """`holds U+0027 (Apostrophe) between digits.` or `holds a decimal comma.`, and the number to write instead."""
+    if character == ",":
+        return f"holds a decimal comma. {_DECIMAL_COMMA_RULE}; write this number as {number}."
     label = unicodedata.name(character, "a Unicode space").title()
     example = f"1{character}250.00"
     return (
@@ -116,7 +140,7 @@ def _without_grouping(text: str) -> str:
     grouping = {
         found.start() + offset
         for found in _SPACED_NUMBER.finditer(text)
-        if _GROUPED_IN_THREES.fullmatch(found[0])
+        if _groups_in_threes(found[0])
         for offset, character in enumerate(found[0])
         if character in GROUP_SEPARATORS
     }

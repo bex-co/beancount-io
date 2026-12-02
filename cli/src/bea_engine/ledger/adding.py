@@ -33,6 +33,7 @@ from bea_engine.amounts import (
     group_separator_indexes,
     grouping_rule,
     misgrouped,
+    misgrouping_name,
     parse_decimal_number,
     parse_exact,
     refuse_repeating,
@@ -1354,7 +1355,7 @@ def _parse_balance_amount(text: str) -> tuple[Decimal, str, Decimal | None]:
     if misplaced is not None:
         index, number = misplaced
         raise protocol.UsageError(
-            f"--amount {text!r} holds {space_name(text[index])} between digits. "
+            f"--amount {text!r} holds {misgrouping_name(text[index])}. "
             f"{grouping_rule(text[index], number)} Nothing was written."
         )
     # `.5 USD` and `~ .5` read as 0.5, as `add price --amount` does (w1/347),
@@ -1573,7 +1574,7 @@ def _refuse_misread_separator(number: int, posting_text: str) -> None:
     for position, character in enumerate(posting_text, start=1):
         if misplaced is not None and misplaced[0] == position - 1:
             raise protocol.UsageError(
-                f"--posting {number} holds {space_name(character)} between digits at character {position}: "
+                f"--posting {number} holds {misgrouping_name(character)} at character {position}: "
                 f"{posting_text!r}. {grouping_rule(character, misplaced[1])} Nothing was written."
             )
         if character == '"':

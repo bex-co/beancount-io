@@ -3611,6 +3611,25 @@ _PARSER_REPRS = (
 #: How a stray comma refusal begins, so a caller can add where the rest belongs.
 STRAY_COMMA = "Unexpected ','"
 
+#: A number in typed amount text with the sign typed before it, which
+#: Beancount's lexer reads as a token of its own and leaves out of the number
+#: it quotes. A sign after a name character, a point or a `)` is no sign: it
+#: belongs to a name or subtracts.
+_SIGNED_NUMBER = re.compile(r"(?:(?<![\w.)])[+\-\u2212])?[0-9][0-9.,]*")
+
+
+def _typed_number(number: str, text: str) -> str:
+    """`number`, as the lexer quotes it, with the sign typed before it in `text` (w1/413).
+
+    The refusal of `-1250,50` quoted `'1250,50'`, as if the minus had not
+    been typed.
+    """
+    for found in _SIGNED_NUMBER.finditer(text):
+        typed = found[0].rstrip(",")
+        if typed.lstrip("+-\u2212") == number:
+            return typed
+    return number
+
 
 def _unexpected_comma_message(text: str) -> str | None:
     """Name the comma the parser stopped at in one amount or posting `text`.
@@ -3624,9 +3643,9 @@ def _unexpected_comma_message(text: str) -> str | None:
     """
     from bea_engine.amounts import DECIMAL_COMMA_HELP
 
-    numbers = [(found.start(), found[0].rstrip(",")) for found in re.finditer(r"[0-9][0-9.,]*", text)]
+    numbers = [(found.start(), found[0].rstrip(",")) for found in _SIGNED_NUMBER.finditer(text)]
     for _, number in numbers:
-        if "," in number and not re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number):
+        if "," in number and not re.fullmatch(r"[+\-\u2212]?[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]*)?", number):
             return f"Invalid amount {number!r}. {DECIMAL_COMMA_HELP}"
     grouping = {start + offset for start, number in numbers for offset in range(len(number))}
     depth = 0
@@ -3654,7 +3673,7 @@ def readable_parser_message(message: str, *, text: str = "") -> str:
     if comma is not None:
         from bea_engine.amounts import DECIMAL_COMMA_HELP
 
-        return f"Invalid amount {comma[1]!r}. {DECIMAL_COMMA_HELP}"
+        return f"Invalid amount {_typed_number(comma[1], text)!r}. {DECIMAL_COMMA_HELP}"
     if "unexpected COMMA" in message:
         unexpected = _unexpected_comma_message(text)
         if unexpected is not None:
