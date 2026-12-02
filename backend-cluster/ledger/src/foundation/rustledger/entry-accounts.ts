@@ -26,10 +26,12 @@ import { type Token, tokenize } from "./bql-tokens";
  *   is added to the query as a hidden last column, and each cell is filled
  *   from it. A `*` that carries `accounts` and `id` is filled the same way.
  * - Every other read (`length(accounts)`, `GROUP BY accounts`,
- *   `ORDER BY accounts`, an alias or an ordinal of the plain column, a
- *   subquery's `accounts`, …) would be evaluated over the engine's empty
- *   sets, so it is refused before the query runs ({@link entryAccountsError})
- *   with the spellings that work.
+ *   `ORDER BY accounts`, an alias or an ordinal of the plain column, an
+ *   ordinal past the last column (the hidden `id` would otherwise make it
+ *   sort by entry id where stock refuses it), a subquery's `accounts`, …)
+ *   would be evaluated over the engine's empty sets, so it is refused
+ *   before the query runs ({@link entryAccountsError}) with the spellings
+ *   that work.
  * - A SELECT whose WHERE keeps only kinds the engine reads as stock does
  *   (`type = 'transaction'`, `type IN ('price', 'custom')`, …, as a top-level
  *   `AND` term) is left as written.
@@ -531,15 +533,29 @@ function readsAlias(significant: Token[], alias: string): boolean {
   );
 }
 
-/** Whether an `ORDER BY` ordinal names one of the plain `accounts` items. */
+/**
+ * Whether an `ORDER BY` ordinal reads a plain `accounts` item by position,
+ * or would read the hidden `id` the fill appends. Stock resolves an ordinal
+ * against the visible items and refuses one past the end (`invalid ORDER-BY
+ * column index`); the appended column would rescue exactly that ordinal and
+ * sort by entry id instead, answering where stock refuses.
+ */
 function ordersByOrdinal(own: Own[], items: number[]): boolean {
+  // The visible SELECT width: its own commas plus one. Only explicit lists
+  // reach here (a star refuses in answersItems before this runs).
+  const width =
+    own.filter(
+      ({ token, rel, clause }) =>
+        rel === 0 && clause === "select" && token.text === ",",
+    ).length + 1;
   return own.some(({ token, rel, clause }, at) => {
     if (rel !== 0 || clause !== "order" || !/^\d+$/.test(token.text)) {
       return false;
     }
     const previous = lower(own[at - 1]?.token);
     if (previous !== "by" && previous !== ",") return false;
-    return items.includes(Number(token.text) - 1);
+    const index = Number(token.text) - 1;
+    return index >= width || items.includes(index);
   });
 }
 
