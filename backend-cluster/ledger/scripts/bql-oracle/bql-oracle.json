@@ -1564,6 +1564,446 @@
       "rows": [],
       "source": "w23/164"
     },
+    "entries-accounts-close": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT date, type FROM #entries WHERE 'Assets:Bank:Checking' IN accounts AND NOT 'Assets:Cash' IN accounts ORDER BY date",
+      "rows": [
+        [
+          "2026-01-01",
+          "open"
+        ],
+        [
+          "2026-01-11",
+          "transaction"
+        ],
+        [
+          "2026-02-01",
+          "close"
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "type"
+        },
+        {
+          "dtype": "set",
+          "name": "accounts"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT type, accounts FROM #entries WHERE type != 'transaction' ORDER BY date LIMIT 3",
+      "rows": [
+        [
+          "open",
+          [
+            "Assets:Bank:Checking"
+          ]
+        ],
+        [
+          "open",
+          [
+            "Assets:Bank:Savings"
+          ]
+        ],
+        [
+          "open",
+          [
+            "Assets:Cash"
+          ]
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-every-kind": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        },
+        {
+          "dtype": "set",
+          "name": "accounts"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT date, type, accounts FROM entries ORDER BY date, type",
+      "rows": [
+        [
+          "2026-01-01",
+          "commodity",
+          []
+        ],
+        [
+          "2026-01-01",
+          "open",
+          [
+            "Assets:Bank:Checking"
+          ]
+        ],
+        [
+          "2026-01-01",
+          "open",
+          [
+            "Assets:Bank:Savings"
+          ]
+        ],
+        [
+          "2026-01-01",
+          "open",
+          [
+            "Assets:Cash"
+          ]
+        ],
+        [
+          "2026-01-01",
+          "open",
+          [
+            "Expenses:Food"
+          ]
+        ],
+        [
+          "2026-01-01",
+          "open",
+          [
+            "Equity:Opening-Balances"
+          ]
+        ],
+        [
+          "2026-01-02",
+          "transaction",
+          [
+            "Assets:Bank:Checking",
+            "Assets:Cash",
+            "Equity:Opening-Balances"
+          ]
+        ],
+        [
+          "2026-01-03",
+          "transaction",
+          [
+            "Assets:Cash",
+            "Expenses:Food"
+          ]
+        ],
+        [
+          "2026-01-04",
+          "balance",
+          [
+            "Assets:Cash"
+          ]
+        ],
+        [
+          "2026-01-05",
+          "note",
+          [
+            "Assets:Cash"
+          ]
+        ],
+        [
+          "2026-01-06",
+          "document",
+          [
+            "Assets:Cash"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "event",
+          []
+        ],
+        [
+          "2026-01-08",
+          "price",
+          []
+        ],
+        [
+          "2026-01-09",
+          "query",
+          []
+        ],
+        [
+          "2026-01-10",
+          "custom",
+          []
+        ],
+        [
+          "2026-01-11",
+          "transaction",
+          [
+            "Assets:Bank:Checking",
+            "Assets:Bank:Savings"
+          ]
+        ],
+        [
+          "2026-02-01",
+          "close",
+          [
+            "Assets:Bank:Checking"
+          ]
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-flag": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "bool",
+          "name": "cash"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT date, 'Assets:Cash' IN accounts AS cash FROM #entries WHERE type = 'balance' OR type = 'event' ORDER BY date",
+      "rows": [
+        [
+          "2026-01-04",
+          true
+        ],
+        [
+          "2026-01-07",
+          false
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-in": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT date, type FROM #entries WHERE 'Assets:Cash' IN accounts ORDER BY date",
+      "rows": [
+        [
+          "2026-01-01",
+          "open"
+        ],
+        [
+          "2026-01-02",
+          "transaction"
+        ],
+        [
+          "2026-01-03",
+          "transaction"
+        ],
+        [
+          "2026-01-04",
+          "balance"
+        ],
+        [
+          "2026-01-05",
+          "note"
+        ],
+        [
+          "2026-01-06",
+          "document"
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-in-by-type": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "type"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT type, count(*) AS n FROM #entries WHERE 'Assets:Cash' IN accounts GROUP BY type ORDER BY type",
+      "rows": [
+        [
+          "balance",
+          1
+        ],
+        [
+          "document",
+          1
+        ],
+        [
+          "note",
+          1
+        ],
+        [
+          "open",
+          1
+        ],
+        [
+          "transaction",
+          2
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-not-in": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT date, type FROM #entries WHERE 'Assets:Cash' NOT IN accounts ORDER BY date, type",
+      "rows": [
+        [
+          "2026-01-01",
+          "commodity"
+        ],
+        [
+          "2026-01-01",
+          "open"
+        ],
+        [
+          "2026-01-01",
+          "open"
+        ],
+        [
+          "2026-01-01",
+          "open"
+        ],
+        [
+          "2026-01-01",
+          "open"
+        ],
+        [
+          "2026-01-07",
+          "event"
+        ],
+        [
+          "2026-01-08",
+          "price"
+        ],
+        [
+          "2026-01-09",
+          "query"
+        ],
+        [
+          "2026-01-10",
+          "custom"
+        ],
+        [
+          "2026-01-11",
+          "transaction"
+        ],
+        [
+          "2026-02-01",
+          "close"
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-refused": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "set",
+          "name": "a"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT date, accounts AS a FROM #entries WHERE type = 'note' ORDER BY a",
+      "rows": [
+        [
+          "2026-01-05",
+          [
+            "Assets:Cash"
+          ]
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-subquery": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT count(*) AS n FROM (SELECT * FROM entries WHERE 'Assets:Cash' IN accounts)",
+      "rows": [
+        [
+          6
+        ]
+      ],
+      "source": "w31/249"
+    },
+    "entries-accounts-transactions": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "set",
+          "name": "accounts"
+        }
+      ],
+      "ledger": "entries-accounts.bean",
+      "query": "SELECT date, accounts FROM #entries WHERE type = 'transaction' ORDER BY date",
+      "rows": [
+        [
+          "2026-01-02",
+          [
+            "Assets:Bank:Checking",
+            "Assets:Cash",
+            "Equity:Opening-Balances"
+          ]
+        ],
+        [
+          "2026-01-03",
+          [
+            "Assets:Cash",
+            "Expenses:Food"
+          ]
+        ],
+        [
+          "2026-01-11",
+          [
+            "Assets:Bank:Checking",
+            "Assets:Bank:Savings"
+          ]
+        ]
+      ],
+      "source": "w31/249"
+    },
     "filter-currency": {
       "columns": [
         {
@@ -5935,5 +6375,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "70af40c497481705a2eb79809c3ba1ed7c84dcfff3b3999acf92e0df2ac374e2"
+  "sourceHash": "50f7018b9cb3771a8898a144d572f3efb98b5b25c6b995b86bfa8bad3df1cd48"
 }

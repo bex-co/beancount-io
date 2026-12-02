@@ -493,5 +493,15 @@
       ".pm/w31/done/197.md"
     ],
     "note": "Stock's other_accounts is a sorted list, so joinstr(other_accounts) joins the accounts in name order (Assets:Bank,Assets:Cash). The engine joins them in posting order (Assets:Cash,Assets:Bank once the shell has rewritten the separator). The shell does not sort the cell: two transactions with the same accounts in different orders are different groups to the engine, and sorting would print the same key twice under GROUP BY or DISTINCT. The bare other_accounts column is sorted and agrees (upstream)."
+  },
+  {
+    "id": "entries-accounts-refused",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/249.md"
+    ],
+    "note": "The engine fills accounts on #entries for a transaction only. The query path answers a membership test and a plain accounts column from the parsed ledger, but an alias read in ORDER BY would order the engine's empty sets, so it refuses the query and names the forms that work, where stock orders by the alias. The refusal goes with the engine release that fills the column (rustledger e3e082a4a9)."
   }
 ]

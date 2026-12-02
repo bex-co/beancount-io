@@ -449,6 +449,52 @@ then runs as written. A `PIVOT BY` on a number column named anything but
 apart" check once an engine bump keys any of them as stock does. That part of
 the rewrite can go then.
 
+## BQL `accounts` on `#entries`
+
+Stock beanquery fills `accounts` on `#entries` (and `FROM entries`) with
+`get_entry_accounts`: an `open`, `close`, `balance`, `note` or `document`
+lists its account, a `pad` its two accounts, a transaction its postings'
+accounts, and a `commodity`, `event`, `query`, `price` or `custom` none. The
+pinned engine fills it for a transaction only. So
+`SELECT date, type FROM #entries WHERE 'Assets:Cash' IN accounts` listed the
+account's transactions and silently left out its open, balance assertions,
+notes, documents and close. Upstream fixed it after 0.24.0 (rustledger
+`e3e082a4a9`), in no published release yet.
+
+The engine has no expression that builds a set, but its `#entries` `id` is
+the entry's index in the parsed ledger, so the service reads stock's accounts
+of those entries from the ledger itself (`entry-accounts.ts`, w31/249). After
+the guards, in a SELECT over `#entries`:
+
+- `'Assets:Cash' IN accounts` runs as
+  `('Assets:Cash' IN accounts OR id IN (…))`, the ids of the other entries
+  that name the account, and `NOT IN` as its `NOT`. The left side is one
+  string literal. This works in every clause and in a subquery.
+- A plain `accounts` column of the outer SELECT, aliased or not, with no
+  `DISTINCT`, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, reads stock's
+  set: `id` is added as a hidden last column and each cell is filled from it.
+  `SELECT *` is filled from its own `id` and `accounts` columns, also over
+  `FROM (SELECT * FROM entries)`.
+- Any other read is refused before the query runs, because the engine would
+  evaluate it over the empty sets: a function of the column, `GROUP BY` or
+  `ORDER BY` on it, its alias or ordinal read elsewhere, `accounts` read from
+  a `FROM (SELECT …)` over entries, or a membership test whose left side is
+  not a literal. The error names the forms above, `WHERE type = 'transaction'`,
+  and `#accounts`, `#balances`, `#notes` and `#documents`. Stock itself
+  fails on a function of this column (`length(accounts)`).
+- A SELECT whose `WHERE` keeps only kinds the engine reads as stock does, as
+  a top-level `AND` term (`type = 'transaction'`, `type IN ('price',
+  'custom')`), runs as written.
+
+The `id IN` list costs time in proportion to its length times the entries:
+over 41,000 entries, 1,000 ids took a membership query from 0.1 s to 0.8 s
+(in process, Node 22). The oracle queries `entries-accounts-*` (fixture
+`entries-accounts.bean`) pin the answers against stock, and allowlist the one
+refusal. `yarn verify:rustledger` fails its "raw engine still reads an empty
+accounts set on a close" check once an engine bump fills the column, and its
+id check if `#entries` ids stop matching the parsed ledger's order. The
+rewrite and the refusal can go with the bump.
+
 ## BQL on a ledger with a `pad`
 
 A ledger with a `pad` is not queried as written. Its parsed entries, with the

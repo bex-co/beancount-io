@@ -180,6 +180,12 @@ import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockGroupKeys } from "./stock-group-keys";
 import {
+  entryAccountsError,
+  entryAccountsOf,
+  type EntryAccounts,
+  withStockEntryAccounts,
+} from "./entry-accounts";
+import {
   aggregateOperatingCurrencies,
   OPTION_LINE_RE,
 } from "./beancount-options";
@@ -1785,7 +1791,9 @@ export async function queryLedgerFilesResultInProcess(
           joinstrArityError(query) ??
           stringConcatError(query) ??
           dateArithmeticError(query) ??
-          mixedComparisonError(query);
+          mixedComparisonError(query) ??
+          // Last: a guard above names a composite comparison more exactly.
+          entryAccountsError(query);
         if (refused !== undefined) return refused;
         // After the guards, which read the user's spelling (w31/209).
         const run = (text: string) => queryAsStock(mod, ledger, text);
@@ -1816,34 +1824,51 @@ export async function queryLedgerFilesResultInProcess(
 /**
  * `ledger.query(query)` with the columns and functions the engine reads
  * differently read as stock reads them: `GROUP BY` and `DISTINCT` keys
- * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210). If
- * the rewritten query fails, the query runs again
- * as written, so the error reads the user's spelling. If it succeeds, it keeps
- * the column names the engine gives the query as written. The engine names an
- * unaliased column after its expression, and the user wrote
- * `parent(account)`. Those names come from the same query on an empty ledger,
- * which evaluates no row. Only a PIVOT BY takes columns from the rows: the
- * empty ledger names its key column, and the value columns keep their names.
+ * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210), and
+ * `accounts` on `#entries` (w31/249). If the rewritten query fails, the query
+ * runs again as written, so the error reads the user's spelling. If it
+ * succeeds, it keeps the column names the engine gives the query as written.
+ * The engine names an unaliased column after its expression, and the user
+ * wrote `parent(account)`. Those names come from the same query on an empty
+ * ledger, which evaluates no row. Only a PIVOT BY takes columns from the
+ * rows: the empty ledger names its key column, and the value columns keep
+ * their names.
  */
 function queryAsStock(
   mod: RustledgerModule,
   ledger: Ledger,
   query: string,
 ): QueryResult {
+  const entries = withStockEntryAccounts(query, () => entryAccountsIn(ledger));
   const rewritten = withStockParentLeaf(
-    withStockCostLabel(withStockGroupKeys(query)),
+    withStockCostLabel(withStockGroupKeys(entries.query)),
   );
-  if (rewritten === query) return ledger.query(query);
+  if (rewritten === query) return entries.finish(ledger.query(query));
   const result = ledger.query(rewritten);
   if (result.errors.some((error) => error.severity === "error")) {
     return ledger.query(query);
   }
   const { columns } = mod.query("", query) as QueryResult;
-  if (columns.length > result.columns.length) return result;
-  return {
+  if (columns.length > result.columns.length) return entries.finish(result);
+  return entries.finish({
     ...result,
     columns: [...columns, ...result.columns.slice(columns.length)],
-  };
+  });
+}
+
+/**
+ * Stock's `accounts` of each `#entries` row the engine reads none for, read
+ * once for each parsed ledger the query cache holds (w31/249).
+ */
+const entryAccountsByLedger = new WeakMap<Ledger, EntryAccounts>();
+
+function entryAccountsIn(ledger: Ledger): EntryAccounts {
+  let accounts = entryAccountsByLedger.get(ledger);
+  if (accounts === undefined) {
+    accounts = entryAccountsOf(ledger.getDirectives());
+    entryAccountsByLedger.set(ledger, accounts);
+  }
+  return accounts;
 }
 
 /**

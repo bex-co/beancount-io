@@ -1155,5 +1155,65 @@
     "ledger": "group-keys.bean",
     "source": "w31/235",
     "query": "SELECT account, payee, date, year, count(*) AS n GROUP BY account, payee, date, year ORDER BY account, payee, date"
+  },
+  {
+    "id": "entries-accounts-in",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT date, type FROM #entries WHERE 'Assets:Cash' IN accounts ORDER BY date"
+  },
+  {
+    "id": "entries-accounts-in-by-type",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT type, count(*) AS n FROM #entries WHERE 'Assets:Cash' IN accounts GROUP BY type ORDER BY type"
+  },
+  {
+    "id": "entries-accounts-column",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT type, accounts FROM #entries WHERE type != 'transaction' ORDER BY date LIMIT 3"
+  },
+  {
+    "id": "entries-accounts-every-kind",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT date, type, accounts FROM entries ORDER BY date, type"
+  },
+  {
+    "id": "entries-accounts-not-in",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT date, type FROM #entries WHERE 'Assets:Cash' NOT IN accounts ORDER BY date, type"
+  },
+  {
+    "id": "entries-accounts-close",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT date, type FROM #entries WHERE 'Assets:Bank:Checking' IN accounts AND NOT 'Assets:Cash' IN accounts ORDER BY date"
+  },
+  {
+    "id": "entries-accounts-flag",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT date, 'Assets:Cash' IN accounts AS cash FROM #entries WHERE type = 'balance' OR type = 'event' ORDER BY date"
+  },
+  {
+    "id": "entries-accounts-subquery",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT count(*) AS n FROM (SELECT * FROM entries WHERE 'Assets:Cash' IN accounts)"
+  },
+  {
+    "id": "entries-accounts-transactions",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT date, accounts FROM #entries WHERE type = 'transaction' ORDER BY date"
+  },
+  {
+    "id": "entries-accounts-refused",
+    "ledger": "entries-accounts.bean",
+    "source": "w31/249",
+    "query": "SELECT date, accounts AS a FROM #entries WHERE type = 'note' ORDER BY a"
   }
 ]

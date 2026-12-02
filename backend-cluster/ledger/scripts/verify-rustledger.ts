@@ -995,6 +995,99 @@ async function verifyStockGroupKeys(): Promise<void> {
 }
 
 /**
+ * The engine fills `accounts` on `#entries` for a transaction only (w31/249),
+ * where stock also lists the account of an open, close, balance, note and
+ * document. The query path widens `'X' IN accounts` by those entries' ids and
+ * fills a plain column from them (`entry-accounts.ts`), and the BQL oracle
+ * pins the answers against stock. Both lean on the engine's `#entries` id
+ * being the entry's index in `getDirectives()`, checked here on two files
+ * written out of date order. The raw check turns red once the engine fills
+ * the column, and the rewrite can go then.
+ */
+async function verifyStockEntryAccounts(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-03-01 close Assets:Bank",
+      'include "early.bean"',
+      "2026-01-05 balance Assets:Cash  5.00 USD",
+      '2026-01-04 * "Move"',
+      "  Assets:Bank  -5.00 USD",
+      "  Assets:Cash   5.00 USD",
+      "",
+    ].join("\n"),
+    "early.bean": [
+      '2026-01-03 note Assets:Bank "Statement"',
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Assets:Bank USD",
+      "2026-01-01 open Equity:Opening USD",
+      '2026-01-02 * "Fund"',
+      "  Equity:Opening  -5.00 USD",
+      "  Assets:Bank      5.00 USD",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    ids: ledger.query("SELECT id, type, date FROM #entries").rows,
+    directives: ledger
+      .getDirectives()
+      .map((directive, index) => [index, directive.type, directive.date]),
+    close: ledger.query(
+      "SELECT type, accounts FROM #entries WHERE type = 'close'",
+    ).rows,
+  }));
+  deepStrictEqual(
+    raw.ids,
+    raw.directives,
+    "the engine's #entries id is no longer the entry's index in getDirectives(), which entry-accounts.ts reads stock's accounts by",
+  );
+  deepStrictEqual(
+    raw.close,
+    [["close", []]],
+    "the raw engine still reads an empty accounts set on a close, so the #entries accounts rewrite is load-bearing",
+  );
+  const piped = {
+    member: (
+      await queryLedgerFilesResult(
+        files,
+        "main.bean",
+        "SELECT date, type FROM #entries WHERE 'Assets:Bank' IN accounts ORDER BY date",
+      )
+    ).rows,
+    column: (
+      await queryLedgerFilesResult(
+        files,
+        "main.bean",
+        "SELECT type, accounts FROM #entries WHERE type != 'transaction' ORDER BY date, type",
+      )
+    ).rows,
+  };
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(piped)),
+    {
+      member: [
+        ["2026-01-01", "open"],
+        ["2026-01-02", "transaction"],
+        ["2026-01-03", "note"],
+        ["2026-01-04", "transaction"],
+        ["2026-03-01", "close"],
+      ],
+      column: [
+        ["open", ["Assets:Cash"]],
+        ["open", ["Assets:Bank"]],
+        ["open", ["Equity:Opening"]],
+        ["note", ["Assets:Bank"]],
+        ["balance", ["Assets:Cash"]],
+        ["close", ["Assets:Bank"]],
+      ],
+    },
+    "the query path reads the account of an open, note, balance and close on #entries, as stock",
+  );
+  console.log(
+    "✓ accounts on #entries lists the account of an open, close, balance and note, as stock (w31/249)",
+  );
+}
+
+/**
  * The engine reads `parent()` of a one-component name as NULL and `leaf('')`
  * as `''` (w31/164), where stock reads `''` and NULL, so the query path runs
  * both through `parent-leaf-functions.ts` (w31/210). The BQL oracle pins the
@@ -10067,6 +10160,8 @@ poptag #qa-pushed
   await verifyStockParentLeaf();
   // w31/235: the engine keys a group by a number's places, a lot by its units.
   await verifyStockGroupKeys();
+  // w31/249: the engine reads accounts on #entries for a transaction only.
+  await verifyStockEntryAccounts();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   await verifyBqlOracle();

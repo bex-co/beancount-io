@@ -1,0 +1,215 @@
+import type { DirectiveJson, QueryResult } from "@rustledger/wasm";
+import {
+  entryAccountsError,
+  entryAccountsOf,
+  withStockEntryAccounts,
+} from "../entry-accounts";
+
+/**
+ * w31/249: the engine reads `accounts` on `#entries` only for a transaction.
+ * The answers are pinned against stock beanquery by the BQL oracle
+ * (`scripts/bql-oracle/`, `source: w31/249`); these pin the rewrite's text,
+ * the cells it fills and the reads it refuses.
+ */
+const DIRECTIVES = [
+  { type: "open", date: "2026-01-01", account: "Assets:Cash", currencies: [] },
+  { type: "commodity", date: "2026-01-01", currency: "USD" },
+  {
+    type: "transaction",
+    date: "2026-01-02",
+    flag: "*",
+    tags: [],
+    links: [],
+    postings: [],
+  },
+  {
+    type: "balance",
+    date: "2026-01-03",
+    account: "Assets:Cash",
+    amount: { number: "1", currency: "USD" },
+  },
+  {
+    type: "pad",
+    date: "2026-01-04",
+    account: "Assets:Cash",
+    source_account: "Equity:Opening",
+  },
+  { type: "note", date: "2026-01-05", account: "Assets:Bank", comment: "n" },
+  { type: "close", date: "2026-01-06", account: "Assets:Bank" },
+] as DirectiveJson[];
+
+const ACCOUNTS = entryAccountsOf(DIRECTIVES);
+const rewrite = (query: string) =>
+  withStockEntryAccounts(query, () => ACCOUNTS).query;
+
+describe("entryAccountsOf", () => {
+  it("reads stock's accounts of every entry but a transaction, by its index", () => {
+    expect([...ACCOUNTS.byId]).toEqual([
+      [0, ["Assets:Cash"]],
+      [3, ["Assets:Cash"]],
+      [4, ["Assets:Cash", "Equity:Opening"]],
+      [5, ["Assets:Bank"]],
+      [6, ["Assets:Bank"]],
+    ]);
+    expect(ACCOUNTS.byAccount.get("Assets:Cash")).toEqual([0, 3, 4]);
+    expect(ACCOUNTS.byAccount.get("Equity:Opening")).toEqual([4]);
+  });
+});
+
+describe("withStockEntryAccounts", () => {
+  it.each([
+    [
+      "SELECT date, type FROM #entries WHERE 'Assets:Cash' IN accounts ORDER BY date",
+      "SELECT date, type FROM #entries WHERE ('Assets:Cash' IN accounts OR id IN (0, 3, 4)) ORDER BY date",
+    ],
+    [
+      "SELECT type, count(*) AS n FROM entries WHERE 'Assets:Bank' IN accounts GROUP BY type",
+      "SELECT type, count(*) AS n FROM entries WHERE ('Assets:Bank' IN accounts OR id IN (5, 6)) GROUP BY type",
+    ],
+    [
+      "SELECT date FROM #entries WHERE 'Assets:Cash' NOT IN accounts",
+      "SELECT date FROM #entries WHERE NOT ('Assets:Cash' IN accounts OR id IN (0, 3, 4))",
+    ],
+    [
+      "SELECT date FROM #entries WHERE NOT 'Assets:Bank' IN accounts AND year = 2026",
+      "SELECT date FROM #entries WHERE NOT ('Assets:Bank' IN accounts OR id IN (5, 6)) AND year = 2026",
+    ],
+    [
+      'SELECT date, "Assets:Bank" in accounts AS b FROM #entries',
+      'SELECT date, ("Assets:Bank" IN accounts OR id IN (5, 6)) AS b FROM #entries',
+    ],
+    // A subquery's SELECT is rewritten on its own.
+    [
+      "SELECT count(*) FROM (SELECT * FROM entries WHERE 'Assets:Bank' IN accounts)",
+      "SELECT count(*) FROM (SELECT * FROM entries WHERE ('Assets:Bank' IN accounts OR id IN (5, 6)))",
+    ],
+    // A plain column gets the hidden id it is filled from.
+    [
+      "SELECT type, accounts FROM #entries WHERE type != 'transaction' LIMIT 3",
+      "SELECT type, accounts, id FROM #entries WHERE type != 'transaction' LIMIT 3",
+    ],
+    [
+      "SELECT accounts AS a, date FROM #entries ORDER BY date",
+      "SELECT accounts AS a, date, id FROM #entries ORDER BY date",
+    ],
+  ])("%s", (query, expected) => {
+    expect(rewrite(query)).toBe(expected);
+  });
+
+  it.each([
+    // An account no other entry names, and the tables the engine reads right.
+    "SELECT date FROM #entries WHERE 'Expenses:Food' IN accounts",
+    "SELECT accounts FROM #transactions",
+    "SELECT account, accounts FROM postings WHERE 'Assets:Cash' IN accounts",
+    "SELECT date, account FROM #balances",
+    // Only kinds the engine reads as stock does.
+    "SELECT accounts FROM #entries WHERE type = 'transaction'",
+    "SELECT length(accounts) FROM #entries WHERE year = 2026 AND type IN ('price', 'custom')",
+    "SELECT accounts FROM #entries WHERE 'transaction' = type AND 'Assets:Cash' IN accounts",
+    // No read of the column.
+    "SELECT type, count(*) FROM #entries GROUP BY type",
+    "SELECT * FROM #entries",
+    "SELECT type AS accounts FROM #entries",
+  ])("leaves %s as written", (query) => {
+    expect(rewrite(query)).toBe(query);
+    expect(entryAccountsError(query)).toBeUndefined();
+  });
+
+  it.each([
+    "SELECT type, length(accounts) FROM #entries",
+    "SELECT joinstr(accounts) FROM entries",
+    "SELECT accounts, count(*) FROM #entries GROUP BY accounts",
+    "SELECT DISTINCT accounts FROM #entries",
+    "SELECT accounts, count(*) FROM #entries",
+    "SELECT date, accounts FROM #entries ORDER BY accounts",
+    "SELECT date, accounts AS a FROM #entries ORDER BY a",
+    "SELECT date, accounts FROM #entries ORDER BY 2",
+    "SELECT *, accounts FROM #entries",
+    "SELECT date FROM #entries WHERE upper('assets:cash') IN accounts",
+    "SELECT date FROM #entries WHERE accounts IS NOT NULL",
+    // A subquery's column: the outer SELECT reads the engine's empty sets.
+    "SELECT count(*) FROM (SELECT accounts FROM entries)",
+    "SELECT * FROM (SELECT * FROM entries) WHERE 'Assets:Cash' IN accounts",
+    // An OR keeps the other kinds in.
+    "SELECT length(accounts) FROM #entries WHERE type = 'transaction' OR year = 2026",
+    "SELECT length(accounts) FROM #entries WHERE type = 'pad'",
+  ])("refuses %s", (query) => {
+    const error = entryAccountsError(query);
+    expect(error?.errors[0]?.message).toMatch(
+      /^accounts on #entries is not supported here: .*WHERE type = 'transaction'.*#balances/,
+    );
+    expect(error?.errors[0]?.severity).toBe("error");
+  });
+});
+
+describe("filling the accounts cells", () => {
+  const answer = (columns: string[], rows: QueryResult["rows"]) =>
+    ({ columns, rows, errors: [] }) as QueryResult;
+
+  it("fills a plain column from the hidden id and drops it", () => {
+    const { finish } = withStockEntryAccounts(
+      "SELECT type, accounts AS a FROM #entries",
+      () => ACCOUNTS,
+    );
+    const result = finish(
+      answer(
+        ["type", "a", "id"],
+        [
+          ["open", [], 0],
+          ["commodity", [], 1],
+          ["transaction", ["Assets:Cash", "Income:Pay"], 2],
+          ["pad", [], 4],
+        ],
+      ),
+    );
+    expect(result.columns).toEqual(["type", "a"]);
+    expect(result.rows).toEqual([
+      ["open", ["Assets:Cash"]],
+      ["commodity", []],
+      ["transaction", ["Assets:Cash", "Income:Pay"]],
+      ["pad", ["Assets:Cash", "Equity:Opening"]],
+    ]);
+  });
+
+  it("fills a * from its own id and accounts columns", () => {
+    const { query, finish } = withStockEntryAccounts(
+      "SELECT * FROM #entries WHERE 'Assets:Bank' IN accounts",
+      () => ACCOUNTS,
+    );
+    expect(query).toBe(
+      "SELECT * FROM #entries WHERE ('Assets:Bank' IN accounts OR id IN (5, 6))",
+    );
+    const result = finish(
+      answer(
+        ["id", "type", "accounts"],
+        [
+          [5, "note", []],
+          [6, "close", []],
+        ],
+      ),
+    );
+    expect(result.rows).toEqual([
+      [5, "note", ["Assets:Bank"]],
+      [6, "close", ["Assets:Bank"]],
+    ]);
+  });
+
+  it("leaves an answer without the hidden id as the engine gave it", () => {
+    const { finish } = withStockEntryAccounts(
+      "SELECT accounts FROM #entries",
+      () => ACCOUNTS,
+    );
+    const result = answer(["accounts"], [[[]]]);
+    expect(finish(result)).toBe(result);
+  });
+
+  it("reads no directive for a query that needs none", () => {
+    const accounts = jest.fn(() => ACCOUNTS);
+    const { finish } = withStockEntryAccounts(
+      "SELECT date FROM #entries WHERE type = 'open'",
+      accounts,
+    );
+    finish(answer(["date"], [["2026-01-01"]]));
+    expect(accounts).not.toHaveBeenCalled();
+  });
+});

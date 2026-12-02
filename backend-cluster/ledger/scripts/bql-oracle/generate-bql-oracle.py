@@ -25,6 +25,7 @@ import decimal
 import hashlib
 import json
 import sys
+import typing
 from pathlib import Path
 from typing import Any
 
@@ -100,6 +101,9 @@ def portable(value: Any, fixtures: Path) -> Any:
 
 def dtype_name(column: Any) -> str:
     datatype = column.datatype
+    # A typing generic names its origin: `#entries` types `accounts` as
+    # `typing.Set[str]`, which is a set like the postings' `set` columns.
+    datatype = typing.get_origin(datatype) or datatype
     return getattr(datatype, "__name__", str(datatype))
 
 

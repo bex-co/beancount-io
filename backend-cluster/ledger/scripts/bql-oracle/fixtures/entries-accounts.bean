@@ -1,0 +1,41 @@
+; BQL reads accounts on #entries as stock does (w31/249): an open, close,
+; balance, note and document list their account, a transaction its postings'
+; accounts, and a commodity, event, query, price and custom none. The
+; document names this file, so it exists wherever the fixture is loaded.
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:Bank:Savings USD
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Expenses:Food USD
+2026-01-01 open Equity:Opening-Balances USD
+2026-01-01 commodity USD
+
+2026-01-02 * "Opening balances"
+  Assets:Cash                   60.00 USD
+  Assets:Bank:Checking          40.00 USD
+  Equity:Opening-Balances
+
+2026-01-03 * "Cafe" "Lunch"
+  Assets:Cash                  -10.25 USD
+  Expenses:Food
+
+2026-01-04 balance Assets:Cash  49.75 USD
+
+2026-01-05 note Assets:Cash "Counted the drawer"
+
+2026-01-06 document Assets:Cash "entries-accounts.bean"
+
+2026-01-07 event "location" "Berlin"
+
+2026-01-08 price EUR 1.10 USD
+
+2026-01-09 query "cash" "SELECT account, sum(position) WHERE account = 'Assets:Cash'"
+
+2026-01-10 custom "budget" Expenses:Food "monthly" 100.00 USD
+
+2026-01-11 * "Sweep"
+  Assets:Bank:Checking         -40.00 USD
+  Assets:Bank:Savings           40.00 USD
+
+2026-02-01 close Assets:Bank:Checking

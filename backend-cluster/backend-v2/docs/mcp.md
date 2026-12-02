@@ -1976,6 +1976,17 @@ engine itself reads NULL for both, and the query path rewrites the column in
 `FROM cost_label …` filter. See the
 [ledger notes](../../ledger/README.md#bql-cost_label-without-a-cost).
 
+`accounts` on `#entries` (or `FROM entries`) reads as it does in stock: an
+`open`, `close`, `balance`, `note` or `document` lists its account, not only a
+transaction. So `SELECT date, type FROM #entries WHERE 'Assets:Cash' IN
+accounts` finds the account's open, balance assertions, notes, documents and
+close with its transactions. The engine itself fills the column for a
+transaction only, and the query path answers a membership test with a string
+literal and a plain `accounts` column. It refuses any other read of the column
+on `#entries` with `BAD_USER_INPUT` naming the forms that work, unless the
+`WHERE` keeps only transactions (`type = 'transaction'`). See the
+[ledger notes](../../ledger/README.md#bql-accounts-on-entries).
+
 On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
 one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
 there. Metadata and payees read as on a ledger without a pad: a quoted
