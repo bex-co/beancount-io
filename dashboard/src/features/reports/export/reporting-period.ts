@@ -3,6 +3,7 @@ import type { ChartInterval } from "@/common/types/chart";
 import {
   END_OF_YEAR,
   fiscalPeriodStart,
+  fiscalYearStart,
   isFiscalInterval,
   type FiscalYearEnd,
 } from "@/common/lib/fava-options/fiscal-year";
@@ -97,17 +98,23 @@ function fiscalPeriod(
   // truncating `%` does not do on its own.
   const monthOfYear = ((((fiscalYearEnd.month - 1) % 12) + 12) % 12) + 1;
   const yearOffset = Math.floor((fiscalYearEnd.month - 1) / 12);
-  const fiscalEnd = utcDate(
-    year - 1 + yearOffset,
-    monthOfYear,
-    fiscalYearEnd.day,
+  // A day the end's month never holds (`02-30`) is no period, as Fava's own
+  // date read refuses it; the non-leap 2001 read keeps leap years out of it.
+  if (utcDate(2001, monthOfYear, fiscalYearEnd.day) === null) return null;
+  // Fava's `begin_year_for_year`: the calendar year the fiscal year begins
+  // in. Built directly so a year-0 intermediate never rejects a period the
+  // engines can hold: a whole `FY0001` under `06-30` starts in year 0 (which
+  // the caller refuses as uncovered), but its `Q3` starts in year 1, as
+  // Fava's lazy quarter read answers. `utcInstant` (not `utcDate`) holds the
+  // intermediate; the leap-day special case it replaced is gone, since the
+  // start is read in non-leap 2001 terms, never as day-after in situ.
+  const { month: startMonth, day: startDay } = fiscalYearStart(fiscalYearEnd);
+  const wraps = startMonth < monthOfYear;
+  let start = utcInstant(
+    year - 1 + (wraps ? 1 : 0) + yearOffset,
+    startMonth - 1,
+    startDay,
   );
-  if (!fiscalEnd) return null;
-
-  let start = addDays(fiscalEnd, 1);
-  if (monthOfYear === 2 && fiscalYearEnd.day === 28) {
-    start = utcInstant(start.getUTCFullYear(), 2, 1);
-  }
 
   if (quarter === undefined) {
     return { start, endExclusive: addYears(start, 1) };

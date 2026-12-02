@@ -40,7 +40,10 @@ function yearOffset(fye: FiscalYearEnd): number {
  * The month and day a fiscal year starts on: the day after the end, read in
  * the (non-leap) year 2001, so `02-28` starts on March 1 in every year.
  */
-function fiscalYearStart(fye: FiscalYearEnd): { month: number; day: number } {
+export function fiscalYearStart(fye: FiscalYearEnd): {
+  month: number;
+  day: number;
+} {
   const start = new Date(Date.UTC(2001, monthOfYear(fye) - 1, fye.day + 1));
   return { month: start.getUTCMonth() + 1, day: start.getUTCDate() };
 }

@@ -46,6 +46,30 @@ describe("statement reporting period", () => {
     });
   });
 
+  it("resolves an FY0001 period Fava answers instead of rejecting its year-0 intermediate", () => {
+    // Fava builds a quarter from its begin year plus the quarter offset, so
+    // `FY0001-Q3` under `06-30` is 0001-01-01 to 0001-04-01 even though the
+    // whole `FY0001` starts in year 0 (w5/932). A calendar `FY0001` never
+    // touches year 0 at all. The whole year under `06-30` stays refused (see
+    // above): no engine date covers its year-0 start.
+    expect(parseConcreteTimeFilter("FY0001-Q3", { month: 6, day: 30 })).toEqual(
+      {
+        startDate: "0001-01-01",
+        endDate: "0001-03-31",
+      },
+    );
+    expect(parseConcreteTimeFilter("FY0001-Q4", { month: 3, day: 31 })).toEqual(
+      {
+        startDate: "0001-01-01",
+        endDate: "0001-03-31",
+      },
+    );
+    expect(parseConcreteTimeFilter("FY0001", { month: 12, day: 31 })).toEqual({
+      startDate: "0001-01-01",
+      endDate: "0001-12-31",
+    });
+  });
+
   it("resolves a fiscal year against a modulo-wrapped year end", () => {
     // Fava's `parse_fye_string` accepts `00-31` and reads month 0 as December
     // of the previous year, so FY2026 is calendar 2025; the backend serves
