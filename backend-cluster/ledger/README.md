@@ -446,7 +446,7 @@ read. Two scans in `src/foundation/rustledger/` read the source text for them:
 cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts`
 (w23/197). Seven rules read the booked stream instead: `zero-units-at-cost.ts`
 (w31/140), `price-at-cost.ts` (w31/219), which reads the source only when it
-writes a price with no number after a cost spec, `total-rounding.ts` (w31/174, w31/229, w31/230, w31/231, w31/232, with `booked-units.ts`), `duplicate-balances.ts`
+writes a price with no number after a cost spec, `total-rounding.ts` (w31/174, w31/229, w31/230, w31/231, w31/232, w31/234, with `booked-units.ts`), `duplicate-balances.ts`
 (w31/193), which reads the source only for a day whose figures differ,
 `pad-at-cost.ts` (w31/194), which reads it only to place an error it found,
 `cost-currency.ts` (w31/198), which reads the account's lots before a
@@ -484,7 +484,7 @@ after a cost spec (w31/220). Each row names the file whose rule finds it:
 | `ZERO_UNITS_AT_COST` | a posting of zero units at a cost with a number (`0 VTI {5 USD}`, `0.00 VTI {0 USD}`), on the posting's line; `0 VTI {}`, a date or a label alone, and `0 EUR @ 1.1 USD` stay clean, as in stock | `Amount is zero: "0 VTI"` | `zero-units-at-cost.ts` |
 | `BOOK` | units left out at a cost with no per-unit number (`QAR {{55 USD}}`, `QAR {0 # 500 USD}`, `QAR {0 USD}`), on the posting's line, in place of the engine's refusal on the transaction's; the transaction stays not booked (w31/218) | `Cannot infer per-unit cost only from total` | `zero-units-at-cost.ts` |
 | `PRICE_AT_COST` | an `@` or `@@` price that leaves its number out on a posting with a cost spec (`-5 QAR {10.00 USD} @ USD`, `5 QAR {10.00 USD} @ USD`, `{{50.00 USD}} @@ USD`, `{} @ USD`, a bare `@`), on the posting's line, which the engine books with no price; the posting stays booked, as in stock. `100.00 EUR @ USD` stays clean, filled to `1.20 USD` as in stock, a `@@` price beside units left out stays clean but for stock's parser error, which drops the price, and a transaction the engine did not book keeps its own error alone (w31/219). Where the group leaves a second number out too (a blank leg, units left out, a second such price), stock's `Too many missing numbers` stands in its place (w31/220, the `BOOK` row below) | `Cannot infer price for postings with units held at cost` | `price-at-cost.ts` |
-| `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`), and a cost whose share of its currency's tolerance stock caps at 0.5 where the engine does not (`10.7 QAX {101 USD}` or `{{1080.7 USD}}` against `-1081.3 USD`, a sale at cost the cap leaves off, w31/230), and a sale that takes a whole lot, which stock books at the lot's units where the engine keeps the written ones (`-6.0 QAY {}` from a `6 QAY {465 USD}` lot against `2789.6 USD`; w31/231, below); and a residual past the tolerance the transaction implies that only a `*` `inferred_tolerance_default` covers, which stock reads as the fallback for a currency the transaction implies nothing for (`25.30 USD` against `-25.31 USD` under `*:0.01`, `3 × 33.333 USD` against `-100 USD` under `*:0.001`, w31/229, below). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, the same totals under `*:0.001`, the typo under `USD:0.01`, and `10.7 QAX {101 USD} @ 110 USD` against `-1081.3 USD` (a capped cost and a capped price, 0.5 + 0.5) stay clean, as in stock, and the engine's own imbalance on `-6 QAY {}` from a `6.0` lot against `2789.6 USD` is withdrawn, as stock books it `-6.0`; beside such a sale, an elided leg is weighed at the number stock fills it with (`-2.00 QAY {} @ 240.31 USD` from a `2` lot against `480.62 USD` and an elided gains leg is refused `-0.38`, w31/232) | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
+| `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`), and a cost whose share of its currency's tolerance stock caps at 0.5 where the engine does not (`10.7 QAX {101 USD}` or `{{1080.7 USD}}` against `-1081.3 USD`, a sale at cost the cap leaves off, w31/230), and a sale that takes a whole lot, which stock books at the lot's units where the engine keeps the written ones (`-6.0 QAY {}` from a `6 QAY {465 USD}` lot against `2789.6 USD`; w31/231, below); and a residual past the tolerance the transaction implies that only a `*` `inferred_tolerance_default` covers, which stock reads as the fallback for a currency the transaction implies nothing for (`25.30 USD` against `-25.31 USD` under `*:0.01`, `3 × 33.333 USD` against `-100 USD` under `*:0.001`, w31/229, below). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, the same totals under `*:0.001`, the typo under `USD:0.01`, and `10.7 QAX {101 USD} @ 110 USD` against `-1081.3 USD` (a capped cost and a capped price, 0.5 + 0.5) stay clean, as in stock, and the engine's own imbalance on `-6 QAY {}` from a `6.0` lot against `2789.6 USD` is withdrawn, as stock books it `-6.0`; beside such a sale, an elided leg is weighed at the number stock fills it with (`-2.00 QAY {} @ 240.31 USD` from a `2` lot against `480.62 USD` and an elided gains leg is refused `-0.38`, w31/232), and beside a filled leg, a sale from a lot whose cost runs to 28 digits is weighed as stock rounds each product, so the engine's imbalance its 28th digit tips past the tolerance is withdrawn (`-10.70 QAY {} @ 683.37 USD` over a `4.2 QAY {{911 USD}}` lot, the fees leg filled `-1444.4`, w31/234) | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
 | `BOOK` | a posting at cost into an account not opened `"NONE"` that holds the currency without a cost, of the other sign, and no lot of that sign (after `6 QAV {30 USD}` and a sale written without its cost, `-2 QAV @ 25 USD`, a buy `1 QAV {10 USD}`; the cover `3 QAV {20 USD}` of a short sale written that way), when no lot matches the spec, on the transaction's line. A match is refused too under FIFO, LIFO and HIFO, under STRICT when two lots match or the one lot holds fewer units, and under AVERAGE. The transaction is left out of every balance, BQL, the pads and `implicit_prices`, as stock leaves it out (below) | `No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}`, `Ambiguous matches for "1 QAV {}": …`, `AVERAGE method is not supported` | `uncosted-reductions.ts` |
@@ -1226,7 +1226,8 @@ runs only when the entry point sets a `*` default above zero,
 engine already rounds as stock does. No line moves. It weighs the other
 postings from their text, a `@@` total and a `{{…}}` total divided to 28 digits
 as stock divides them. Left as the engine books it: a residual a lot booking
-decides (a sale written `{}`), a compound cost, a cost or price with a number
+decides (a sale written `{}`, which `booked-fills.ts` writes once the engine
+has booked, below), a compound cost, a cost or price with a number
 left out, a residual in two currencies or none, two elided postings, and an
 unrounded residual that Python's 28-digit division leaves off the engine's
 face-value sum, which the engine would then find unbalanced.
@@ -1382,11 +1383,9 @@ stock's number for the leg: it reports the residual where stock refuses it
 and withdraws the engine's imbalance where stock balances it. `sellgains`
 reads stock's number for an elided proceeds leg: `-6.0 QAY {} @ 500.07 USD`
 from a `6` lot with the cash leg elided is refused
-`(3000.42 USD) vs. (3000 USD)`. The stream keeps the engine's number for the
-leg, so where stock balances a `{}` sale with a price beside an elided leg,
-the balances can still differ by the engine's rounding (`-278.62` where stock
-books `-279` after a `2.00` lot; `-1800` where it books `-1795` for
-`-4.5 QAY {} @ 500 USD` against `2249.72 USD`). On 13,500 random ledgers of
+`(3000.42 USD) vs. (3000 USD)`. Where stock balances a `{}` sale beside an
+elided leg, the stream holds stock's number for the leg too (w31/234, "an
+elided leg beside a sale whose lot booking picks", below). On 13,500 random ledgers of
 whole, partial and split sales at cost (STRICT, FIFO, LIFO, HIFO; `{}` and
 `{…}`; `@` and `@@`; an elided gains, cash or fees leg; with and without
 `sellgains`, the option, `use_precise_interpolation`, a multiplier and `*` or
@@ -1484,6 +1483,60 @@ of one lot, 0.43 s and 0.24 s (in process, Node 22). `yarn verify:rustledger`
 (`scripts/split-total-prices.ts`) pins stock's answers on the parse, the
 journal and BQL, and fails its raw-engine check once the engine divides the
 total before it splits, the cue to drop the rule.
+
+## Booking: an elided leg beside a sale whose lot booking picks
+
+Stock fills an elided leg with the residual of the booked postings and
+rounds it to twice the tolerance its lines as written imply. Beside a sale
+written `{}`, the lot booking picks gives the sale its weight; the `{}` names
+no currency, so it widens none, and under `infer_tolerance_from_cost` a
+price's share of the tolerance is capped at 0.5. The pinned engine rounds the
+leg with an uncapped price share. After `4.5 QAY {101 USD}`,
+`-4.5 QAY {} @ 500 USD` against `2249.72 USD` booked an elided gains leg
+`-1800 USD` (0.05 × 500 = 25, a quantum of 50) where stock books `-1795`, and
+after a `2.00` lot, `-2.00 QAY {} @ 240.31 USD` against `480.62 USD` booked
+`-278.62` where stock books `-279`. Both read the ledger clean, so every
+balance, BQL query, report and journal line showed a gains figure stock does
+not, and nothing said so. `withStockInterpolation` (above) cannot write the
+number before booking, because the text does not fix the sale's weight
+(w31/234).
+
+`withStockBookedFills` (`booked-fills.ts`) reads the booked stream for each
+transaction that elides one leg, the account alone, beside a cost spec with
+no per-unit number (`{}`, or a date, label or currency alone). It weighs the
+booked postings as stock does (`total-rounding.ts`' weights, 28 digits each),
+rounds the residual to the tolerance of the lines as written and, where that
+differs from the engine's number, writes it after the account
+(`Income:Gains` becomes `Income:Gains  -1795 USD`). The parse books that
+source again after the `@@` rewrite above, so the stream, the balances, the
+journal and `sellgains` read stock's number, and BQL's probe parse writes the
+same leg, so every query does too. No line moves. It reads a ledger whose
+entry point sets `infer_tolerance_from_cost`, `use_precise_interpolation` or
+a `*` default above zero, or that buys a lot with a total or compound cost:
+stock weighs a sale from such a lot rounded to 28 digits where the engine
+keeps the whole product, which rounds the leg the other way at a tie
+(`-444.17` where the engine booked `-444.18`). Elsewhere the engine fills the
+leg as stock does. For the same reason the residual beside a rounded leg can
+sit either side of the tolerance by its 28th digit, so `total-rounding.ts`
+weighs a transaction that elides a leg beside such a cost as stock does, and
+withdraws the engine's imbalance where stock balances it.
+
+Checked against stock 3.2.3 on 13,400 random ledgers of whole, partial and
+split sales (`STRICT`, `FIFO`, `LIFO`, `HIFO`) written `{}`, `{USD}`, a date or
+a label, with `@`, `@@` or no price, an elided gains, cash or fees leg, lots
+bought at a per-unit or a total cost, with and without the option,
+`use_precise_interpolation`, a multiplier, `*` or own defaults and
+`sellgains`. Of 11,938 such sales, 2,784 booked another number before (9 of
+them in the 28th digit), and 15 of the ledgers read another verdict; every
+number, every BQL sum and every verdict now matches.
+The exponent stock keeps is not always written: an unrounded leg reads
+`2654.302` where stock prints `2654.30200`, as an elided leg the engine fills
+did before. On a 1 MB ledger of 4,000 such sales the rule costs about 70 ms
+on a parse and 120 ms on the first query, which reads the booked stream out
+of the engine once; a ledger without one pays a text scan, cached per file.
+`yarn verify:rustledger` pins the leg on
+the parse and BQL, and fails its raw-engine check once the engine fills
+`-1795` itself, the cue to drop the rule.
 
 ## Booking: same-day lots in two files
 

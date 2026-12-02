@@ -334,7 +334,7 @@ export function interpolationTolerance(
 }
 
 /** Whether a posting line is the account alone, stock's elided posting. */
-const elided = (posting: PostingDecimals): boolean =>
+export const elided = (posting: PostingDecimals): boolean =>
   posting.units.number === undefined &&
   posting.units.currency === undefined &&
   posting.cost === undefined &&

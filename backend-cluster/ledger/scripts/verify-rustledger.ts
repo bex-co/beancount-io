@@ -3490,7 +3490,8 @@ async function verifyTotalRounding(): Promise<void> {
       [],
     ],
     // FIFO books -6.000 and -5.500, which imply less than the written -11.5
-    // the leg was rounded to (-2526).
+    // the leg was rounded to (-2526). The stream holds -2526 since w31/234,
+    // so the engine finds the residual itself, in stock's digits.
     [
       "a FIFO sale split across lots",
       beside(
@@ -3505,7 +3506,7 @@ async function verifyTotalRounding(): Promise<void> {
         ],
         'option "booking_method" "FIFO"\n',
       ),
-      [off("-0.315", 13)],
+      [off("-0.31500", 13)],
     ],
     // The engine rounds the leg to -1900 and refuses the split legs; stock
     // fills -1897 and weighs -3.000 and -1.500 at 0.5 + 0.5 and more.
@@ -3684,6 +3685,83 @@ async function verifyTotalRounding(): Promise<void> {
   }
   console.log(
     "✓ addLedgerEntries leaves a sale at cost to the gate, which books it against the lots as stock does (w31/233)",
+  );
+
+  // w31/234: beside a sale written `{}`, whose lot booking picks, the elided
+  // leg books the number stock fills it with (bean-check 3.2.3: -1795 and
+  // -279), on the parse and in BQL; the engine alone rounds it with an
+  // uncapped price share (0.05 × 500 = 25, a quantum of 50).
+  const soldFrom = (lot: string, paid: string, sale: string, cash: string) =>
+    [
+      'option "infer_tolerance_from_cost" "TRUE"',
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Income:Gains",
+      "",
+      '2026-01-02 * "qa" "buy"',
+      `  Assets:Broker  ${lot} QAY {101 USD}`,
+      `  Assets:Cash  ${paid} USD`,
+      "",
+      '2026-01-09 * "qa" "sell"',
+      `  Assets:Broker  ${sale}`,
+      `  Assets:Cash  ${cash} USD`,
+      "  Income:Gains",
+      "",
+    ].join("\n");
+  const gainsOf = (directives: readonly DirectiveJson[]) =>
+    directives.flatMap((directive) =>
+      directive.type === "transaction" && directive.date === "2026-01-09"
+        ? directive.postings
+            .filter(({ account }) => account === "Income:Gains")
+            .map(({ units }) => units?.number)
+        : [],
+    );
+  const AT_500 = soldFrom("4.5", "-454.5", "-4.5 QAY {} @ 500 USD", "2249.72");
+  const rawGains = await withLedger(
+    { "main.bean": AT_500 },
+    "main.bean",
+    (ledger, read) => gainsOf(read(ledger.getDirectives())),
+  );
+  assert(
+    rawGains[0] === "-1800",
+    `the raw engine still fills the leg beside a {} sale at its own rounding, so booked-fills.ts is load-bearing (w31/234; got ${JSON.stringify(rawGains)})`,
+  );
+  for (const [label, text, gains] of [
+    ["-4.5 QAY {} @ 500 USD from a 4.5 lot", AT_500, "-1795"],
+    [
+      "-4.5 QAY {101 USD} @ 500 USD from a 4.5 lot",
+      soldFrom("4.5", "-454.5", "-4.5 QAY {101 USD} @ 500 USD", "2249.72"),
+      "-1795",
+    ],
+    [
+      "-2.00 QAY {} @ 240.31 USD from a 2.00 lot",
+      soldFrom("2.00", "-202", "-2.00 QAY {} @ 240.31 USD", "480.62"),
+      "-279",
+    ],
+  ] as const) {
+    const files = { "main.bean": text };
+    const snapshot = await parseLedgerFiles(files, "main.bean");
+    deepStrictEqual(
+      {
+        gains: gainsOf(snapshot.directives),
+        errors: snapshot.errors.filter((e) => e.severity === "error"),
+      },
+      { gains: [gains], errors: [] },
+      `under infer_tolerance_from_cost, ${label} books the elided gains leg at stock's number, clean (w31/234)`,
+    );
+    const summed = await queryLedgerFiles(
+      files,
+      "main.bean",
+      "SELECT sum(number) WHERE account = 'Income:Gains'",
+    );
+    deepStrictEqual(
+      summed.rows.map((row) => Object.values(row)),
+      [[gains]],
+      `BQL reads ${label}'s gains leg at stock's number (w31/234)`,
+    );
+  }
+  console.log(
+    "✓ an elided leg beside a {} sale books stock's number in the stream and BQL (w31/234)",
   );
 
   // Every write preview and gate diffs this error list, and refuses a lone

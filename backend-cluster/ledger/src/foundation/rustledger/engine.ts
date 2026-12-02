@@ -125,6 +125,7 @@ import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
 import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
 import { maySplitTotalPrice, withSplitTotalPrices } from "./split-total-prices";
+import { mayFillBesideBookedCost, withStockBookedFills } from "./booked-fills";
 import { autoPostingRefusals, mayLeaveGroupUnfilled } from "./auto-postings";
 import {
   autoPostingCount,
@@ -418,7 +419,9 @@ async function snapshotBookedInHeldCurrencies(
  * booked again with that group's postings commented out, so the transaction
  * keeps its other groups, as stock books it (w31/201); then, when the engine
  * split a `@@` sale across lots, booked again with stock's per-unit price
- * written over the total (w31/206).
+ * written over the total (w31/206); then, when it filled an elided leg beside
+ * a sale whose lot booking picks otherwise than stock, booked again with
+ * stock's number written into the leg (w31/234).
  * `files` is the source booked, which every later booking of the parse
  * reads, and `refused` the errors those transactions keep, for the caller to
  * report without marking them not booked.
@@ -452,11 +455,25 @@ async function snapshotBookedByGroup(
     grouped.files,
     entryPoint,
   );
-  if (priced === undefined) return grouped;
+  const settled =
+    priced === undefined
+      ? grouped
+      : {
+          ...grouped,
+          files: priced,
+          snapshot: await snapshotBooked(priced, entryPoint),
+        };
+  const filled = withStockBookedFills(
+    settled.snapshot.directives,
+    settled.snapshot.errors,
+    settled.files,
+    entryPoint,
+  );
+  if (filled === undefined) return settled;
   return {
-    ...grouped,
-    files: priced,
-    snapshot: await snapshotBooked(priced, entryPoint),
+    ...settled,
+    files: filled,
+    snapshot: await snapshotBooked(filled, entryPoint),
   };
 }
 
@@ -1809,8 +1826,10 @@ function queryAsStock(
  * engine books them. A transaction whose sale fails in one currency group
  * loses that group's postings alone, as the snapshot books it (w31/201), and
  * a `@@` sale the engine split across lots reads stock's per-unit price,
- * written over the total as the snapshot writes it (w31/206). The probe parse
- * is the one the query reuses when nothing else is dropped or written.
+ * written over the total as the snapshot writes it (w31/206), and an elided
+ * leg beside a sale whose lot booking picks reads stock's number where the
+ * engine fills another (w31/234). The probe parse is the one the query
+ * reuses when nothing else is dropped or written.
  * `movesLots` says whether a refused transaction the engine booked moved lots
  * that a later one books against (w31/200): blanked out, the later one may
  * book another lot or fail; or whether the engine booked a cost in another
@@ -1828,7 +1847,10 @@ async function withoutUnbookedSource(
     probe.groups === undefined
       ? probe
       : await probeBookErrors(grouped, entryPoint, false);
-  const source = priced ?? grouped;
+  const source =
+    (await probeBookedFills(priced ?? grouped, entryPoint)) ??
+    priced ??
+    grouped;
   if (bookErrors.length === 0) return { files: source, movesLots };
   return {
     files:
@@ -1929,6 +1951,54 @@ async function probeBookErrors(
       };
     },
   );
+}
+
+/** Each probed ledger's {@link probeBookedFills}, `null` for none. */
+const bookedFillSources = new WeakMap<Ledger, FileMap | null>();
+
+/**
+ * `files` with stock's number written into each elided leg the engine fills
+ * otherwise beside a sale whose lot booking picks, as the snapshot writes it
+ * (w31/234); `undefined` when it fills none otherwise. Only a source whose
+ * text may hold one is booked to see, and that parse is the one the query
+ * reuses when none is written.
+ */
+async function probeBookedFills(
+  files: FileMap,
+  entryPoint: string,
+): Promise<FileMap | undefined> {
+  if (!mayFillBesideBookedCost(files, entryPoint)) return undefined;
+  const key = buildSnapshotCacheKey({
+    files,
+    entryPoint,
+    effectiveToday: localTodayStr(),
+    repoPaths: undefined,
+    applyTsPlugins: undefined,
+    includeSourceDetails: undefined,
+  });
+  const filled = await queryLedgerCache.withLedger(
+    key,
+    async () =>
+      (await loadRustledger()).Ledger.fromFiles(
+        parseableFiles(files, entryPoint),
+        entryPoint,
+      ),
+    (ledger) => {
+      let found = bookedFillSources.get(ledger);
+      if (found === undefined) {
+        found =
+          withStockBookedFills(
+            readAsWritten(ledger.getDirectives(), files),
+            ledger.getErrors(),
+            files,
+            entryPoint,
+          ) ?? null;
+        bookedFillSources.set(ledger, found);
+      }
+      return found;
+    },
+  );
+  return filled ?? undefined;
 }
 
 /** Each probed ledger's {@link splitTotalPriceSource}, `null` for none. */

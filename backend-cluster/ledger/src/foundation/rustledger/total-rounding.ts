@@ -40,7 +40,11 @@ type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
 
 /** A posting's booked cost as stock holds it: its per-unit figure. */
-type StockCost = { perUnit: BigNumber; currency: string; differs: boolean };
+type StockCost = {
+  perUnit: BigNumber;
+  currency: string;
+  differs: boolean;
+};
 
 /** The engine's wording for an imbalance, which the write gates read. */
 const IMBALANCE = "Transaction does not balance";
@@ -72,7 +76,7 @@ function near(a: BigNumber, b: BigNumber): boolean {
  * the engine keeps 29, and a lot booked from one keeps stock's figure in
  * `lots`, so a later sale from it weighs what stock's does.
  */
-function stockCost(
+export function stockCost(
   posting: Posting,
   lots: Map<string, BigNumber>,
 ): StockCost | null | undefined {
@@ -227,7 +231,7 @@ function writtenRows(block: SourceBlock): ToleranceRow[] | undefined {
 }
 
 /** Whether a posting line is the account alone, which stock interpolates. */
-const accountAlone = (line: PostingAmounts): boolean =>
+export const accountAlone = (line: PostingAmounts): boolean =>
   line.units === undefined && !line.cost && line.price === undefined;
 
 /**
@@ -291,15 +295,21 @@ function writtenLines(
 /**
  * Finds a transaction's block: the first unclaimed block that day, in include
  * order, that {@link writtenLines} writes it, with the line of each posting.
- * Blocks are indexed by date once.
+ * Blocks are indexed by date once, only those `keep` keeps when it is given.
  */
-function blockFinder(files: FileMap, entryPoint: string) {
+export function blockFinder(
+  files: FileMap,
+  entryPoint: string,
+  keep?: (date: string, block: SourceBlock) => boolean,
+) {
   const index = indexBlocks(files);
   const byDate = new Map<string, Array<{ file: string; block: SourceBlock }>>();
   for (const file of includeTraversalOrder(files, entryPoint)) {
     for (const block of index.blocks(file)) {
       const date = sourceDateOf(block.text);
-      if (date === undefined) continue;
+      if (date === undefined || (keep !== undefined && !keep(date, block))) {
+        continue;
+      }
       const list = byDate.get(date) ?? [];
       list.push({ file, block });
       byDate.set(date, list);
@@ -395,7 +405,12 @@ function blockFinder(files: FileMap, entryPoint: string) {
  * number for the leg. Its residual is reported where stock refuses it, and
  * where stock balances it the engine's imbalance on its line is withdrawn,
  * since the engine rounds the leg its own way. Stock's number is returned in
- * `booked` for `sellgains`; the stream keeps the engine's.
+ * `booked` for `sellgains`. Beside a cost of 28 digits, a lot bought with a
+ * total, stock weighs each product rounded to 28 digits where the engine keeps
+ * it whole, and the residual beside a rounded leg can sit either side of the
+ * tolerance by the 28th digit, so such a transaction is weighed the same way
+ * (w31/234). `booked-fills.ts` writes stock's number into the stream where the
+ * engine fills another beside a cost booking picks.
  *
  * `directives` is the stream after plugins, as stock validates it; `errors`
  * are the ones found so far, and `booked` the units stock books where they
@@ -459,10 +474,19 @@ export function totalRoundingErrors(
       (fromCost || besideUncosted(directive, rebooked));
     // Booked units that may imply another tolerance than the written line,
     // beside a leg the transaction elides: stock fills the leg from the
-    // written lines before it books (w31/232).
-    const mayElide = rebooks || (fromCost && splitAtCost(directive));
+    // written lines before it books (w31/232). A cost of 28 digits, which
+    // stock weighs rounded to 28 digits where the engine keeps the product,
+    // leaves the residual beside the filled leg off the engine's by the 28th
+    // digit, which can tip it past the tolerance (w31/234).
+    const differs = costs.some((cost) => cost?.differs === true);
+    const mayElide =
+      rebooks ||
+      (fromCost && splitAtCost(directive)) ||
+      costs.some(
+        (cost) => cost && (cost.differs || filled(cost.perUnit.toFixed())),
+      );
     const suspect =
-      costs.some((cost) => cost?.differs === true) ||
+      differs ||
       directive.postings.some(
         ({ price, units }, index) =>
           price !== undefined &&
@@ -494,28 +518,18 @@ export function totalRoundingErrors(
     /** The posting stock interpolates, which `infer_tolerances` skips. */
     const auto = elided[0];
 
-    // `convert.get_weight`: every product is a `Decimal` operation, so each
-    // holds 28 digits.
     const weights: Array<[string, BigNumber]> = [];
     const rows: ToleranceRow[] = [];
     directive.postings.forEach((posting, index) => {
-      const units = new BigNumber(posting.units!.number);
       const cost = costs[index];
       const line = at.lines[index]!;
-      const price = line.price && stockPrice(line.price, line.units ?? units);
-      weights.push(
-        cost
-          ? [
-              cost.currency,
-              roundWithPythonDecimalContext(units.times(cost.perUnit)),
-            ]
-          : price !== undefined
-            ? [
-                posting.price!.currency,
-                roundWithPythonDecimalContext(units.times(price)),
-              ]
-            : [posting.units!.currency, units],
-      );
+      const price =
+        line.price &&
+        stockPrice(
+          line.price,
+          line.units ?? new BigNumber(posting.units!.number),
+        );
+      weights.push(stockWeight(posting, cost, line));
       rows.push({
         units: index === auto ? null : posting.units,
         cost: cost && {
@@ -529,7 +543,12 @@ export function totalRoundingErrors(
       });
     });
     if (auto !== undefined) {
-      const filled = stockFilled(weights, auto, at.block, options);
+      const filled = stockFilled(
+        weights,
+        auto,
+        () => writtenRows(at.block),
+        options,
+      );
       if (filled === undefined) continue;
       const [currency, engine] = weights[auto]!;
       weights[auto] = [currency, filled.value];
@@ -603,6 +622,33 @@ export function totalRoundingErrors(
 }
 
 /**
+ * A booked posting's weight as `convert.get_weight` gives it, from its
+ * `cost` as stock holds it ({@link stockCost}) and its written `line`: units
+ * × the per-unit cost, else × the price stock's parser leaves, else the
+ * units. Every product is a `Decimal` operation, so it holds 28 digits.
+ */
+export function stockWeight(
+  posting: Posting,
+  cost: StockCost | null | undefined,
+  line: PostingAmounts,
+): [string, BigNumber] {
+  const units = new BigNumber(posting.units!.number);
+  if (cost) {
+    return [
+      cost.currency,
+      roundWithPythonDecimalContext(units.times(cost.perUnit)),
+    ];
+  }
+  const price = line.price && stockPrice(line.price, line.units ?? units);
+  return price === undefined
+    ? [posting.units!.currency, units]
+    : [
+        posting.price!.currency,
+        roundWithPythonDecimalContext(units.times(price)),
+      ];
+}
+
+/**
  * `Inventory.add_amount` over `weights` but the one at `skip`: each sum is a
  * `Decimal` operation, so it holds 28 digits, and a position that nets to
  * zero is dropped.
@@ -629,19 +675,20 @@ function weightSums(
  * The number stock books for the elided posting at `auto`: the other
  * postings' `weights` owed in its one currency, rounded to the tolerance of
  * the lines as written (`booking_full._book` infers it from `entry.postings`
- * before booking). `undefined` when the residual is in no currency or two,
- * the engine filled another, or the text does not give it.
+ * before booking), the tolerance rows `written` reads ({@link writtenRows}).
+ * `undefined` when the residual is in no currency or two, the engine filled
+ * another, or the text does not give it.
  */
-function stockFilled(
+export function stockFilled(
   weights: ReadonlyArray<readonly [string, BigNumber]>,
   auto: number,
-  block: SourceBlock,
+  written: () => readonly ToleranceRow[] | undefined,
   options: InterpolationOptions,
 ): Decimal | undefined {
   const residual = weightSums(weights, auto);
   if (residual.size !== 1) return undefined;
   const [[currency, left]] = [...residual] as [[string, BigNumber]];
-  const rows = writtenRows(block);
+  const rows = written();
   if (rows === undefined || weights[auto]![0] !== currency) return undefined;
   const owed = { value: left.negated(), exponent: -left.dp()! };
   const rounded = quantized(

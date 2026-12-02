@@ -1245,4 +1245,77 @@ describe("totalRoundingErrors fills an elided leg beside a sale as stock does", 
       filled: [],
     });
   });
+
+  // w31/234: stock weighs -4.2 × 216.9047619047619047619047619 rounded to 28
+  // digits, -911.0000000000000000000000000; the engine keeps the whole
+  // product, -910.99999999999999999999999998. Beside the fees leg filled
+  // -1444.4, stock's residual is the 0.05 its tolerance allows, and the
+  // engine's 2E-26 past it. Stock reads the ledger clean.
+  it("withdraws the engine's imbalance the 28th digit of a cost tips past the tolerance beside a filled leg", () => {
+    const PER_UNIT = "216.9047619047619047619047619";
+    const lotOf = (number: string, cost: string, date: string): Posting => ({
+      account: "Assets:Broker",
+      units: units(number, "QAY"),
+      cost: {
+        number: { kind: "per_unit", value: cost },
+        currency: "USD",
+        date,
+      },
+      price: units("683.37", "USD"),
+    });
+    const usd = (account: string, number: string): Posting => ({
+      account,
+      units: units(number, "USD"),
+    });
+    const entries: Entry[] = [
+      [
+        "2026-01-02",
+        [
+          {
+            account: "Assets:Broker",
+            units: units("4.2", "QAY"),
+            cost: {
+              number: {
+                kind: "per_unit_from_total",
+                per_unit: PER_UNIT,
+                total: "911",
+              },
+              currency: "USD",
+              date: "2026-01-02",
+            },
+          },
+          cash("-911"),
+        ],
+        ["  Assets:Broker  4.2 QAY {{911 USD}}", "  Assets:Cash  -911 USD"],
+      ],
+      buy("6.500", "2026-01-03", "425.10", "-2763.15000"),
+      [
+        "2026-02-13",
+        [
+          lotOf("-4.2", PER_UNIT, "2026-01-02"),
+          lotOf("-6.50", "425.10", "2026-01-03"),
+          cash("7312.3"),
+          usd("Income:Gains", "-2193.7"),
+          usd("Expenses:Fees", "-1444.4"),
+        ],
+        [
+          "  Assets:Broker  -10.70 QAY {} @ 683.37 USD",
+          "  Assets:Cash  7312.3 USD",
+          "  Income:Gains  -2193.7 USD",
+          "  Expenses:Fees",
+        ],
+      ],
+    ];
+    const head = [
+      'option "use_precise_interpolation" "TRUE"',
+      "2026-01-01 open Assets:Cash",
+      '2026-01-01 open Assets:Broker "FIFO"',
+      "2026-01-01 open Income:Gains",
+      "2026-01-01 open Expenses:Fees",
+      "",
+    ];
+    expect(
+      ledger(entries, [imbalance(15, "0.05000000000000000000000002")], head),
+    ).toEqual({ added: [], withdrawn: [15], filled: [] });
+  });
 });

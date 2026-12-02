@@ -1,0 +1,256 @@
+import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import type BigNumber from "bignumber.js";
+import { transactionPostings } from "./block-index";
+import { unbookedTransactions } from "./book-errors";
+import {
+  elided,
+  type InterpolationOptions,
+  interpolationOptions,
+  toleranceOptions,
+  writtenToleranceRow,
+} from "./interpolation-rounding";
+import { postingDecimals, type PostingDecimals } from "./posting-syntax-errors";
+import { sourceDateOf } from "./source-date";
+import type { ToleranceRow } from "./tolerance-options";
+import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import {
+  accountAlone,
+  blockFinder,
+  stockCost,
+  stockFilled,
+  stockWeight,
+} from "./total-rounding";
+
+/**
+ * An elided leg beside a sale whose lot booking picks (w31/234).
+ *
+ * Stock fills an elided leg with the residual of the booked postings, rounded
+ * to twice the tolerance its lines as written imply (`booking_full._book`).
+ * Beside a sale written `{}`, the lot booking picks gives the sale its
+ * weight; the `{}` names no currency, so it widens none, and under
+ * `infer_tolerance_from_cost` a price's share is capped at 0.5. rustledger
+ * 0.24.0 rounds the leg with an uncapped price share: after
+ * `4.5 QAY {101 USD}`, `-4.5 QAY {} @ 500 USD` against `2249.72 USD` booked
+ * an elided gains leg `-1800 USD` (0.05 × 500 = 25, a quantum of 50) where
+ * stock books `-1795`, and after a `2.00` lot `-2.00 QAY {} @ 240.31 USD`
+ * against `480.62 USD` booked `-278.62` where stock books `-279`. Both read
+ * the ledger clean, so every balance, BQL query and report showed a gains
+ * figure stock does not, and nothing said so. `withStockInterpolation`
+ * writes stock's number into an elided leg before booking only where the
+ * text fixes every other weight, which a lot booking picks does not.
+ *
+ * So once the engine has booked the source, {@link withStockBookedFills}
+ * reads each transaction that elides one leg, the account alone, beside a
+ * cost spec with no per-unit number (`{}`, or a date, label or currency
+ * alone). It weighs the booked postings as stock does, rounds the residual to
+ * the tolerance of the lines as written and, where that differs from the
+ * engine's number, writes it after the account (`Income:Gains` becomes
+ * `Income:Gains  -1795 USD`). The parse books that source again and BQL reads
+ * it, so the stream, the balances and every query hold stock's number; no
+ * line moves. It reads a ledger whose entry point sets what
+ * `withStockInterpolation` reads (`infer_tolerance_from_cost`,
+ * `use_precise_interpolation`, a `*` default above zero), or that buys a lot
+ * with a total or compound cost: stock weighs a sale from such a lot rounded
+ * to 28 digits where the engine keeps the whole product, which can round the
+ * leg the other way at a tie (`-444.17` where the engine booked `-444.18`).
+ * Elsewhere the engine fills the leg as stock does. The verdict stays
+ * `total-rounding.ts`', which reads the source as written. Remove the rule
+ * when the engine rounds an elided leg as stock does; the live check in
+ * `scripts/verify-rustledger.ts` shows when.
+ */
+
+/** A transaction block that elides one leg beside a cost booking fills. */
+interface Candidate {
+  date: string;
+  /** The elided posting's 1-based line, and where its account ends. */
+  line: number;
+  at: number;
+  /** Its lines' tolerance rows, `undefined` when one does not read. */
+  rows: ToleranceRow[] | undefined;
+}
+
+/**
+ * A cost spec whose first token is no number: `{}`, `{USD}`, a label, a
+ * date, a `#` with nothing before it. Read only to skip a block that holds
+ * none.
+ */
+const MAY_LEAVE_PER_UNIT_OUT = /\{\{?[ \t]*(?:[}#,"A-Z]|\d{4}[-/])/u;
+
+/** Whether a cost spec leaves its per-unit number to the lot booking picks. */
+const leftToBooking = ({ cost }: PostingDecimals): boolean =>
+  cost !== undefined && !cost.refused && cost.amount?.per === undefined;
+
+/** The last texts {@link fileCandidates} read: every query reads them again. */
+const scans = new Map<string, Map<number, Candidate>>();
+const SCANS_KEPT = 8;
+
+/**
+ * Each transaction of a file's `text` that elides one leg, the account alone,
+ * beside a cost spec booking fills, by its first line (1-based).
+ */
+function fileCandidates(text: string): Map<number, Candidate> {
+  let found = scans.get(text);
+  if (found !== undefined) return found;
+  found = new Map();
+  if (MAY_LEAVE_PER_UNIT_OUT.test(text)) {
+    for (const block of splitIntoBlocks(text)) {
+      if (!block.isDated || !MAY_LEAVE_PER_UNIT_OUT.test(block.text)) continue;
+      const postings = transactionPostings(block, postingDecimals);
+      if (
+        postings === null ||
+        !postings.some(({ read }) => leftToBooking(read))
+      ) {
+        continue;
+      }
+      const auto = postings.filter(({ read }) => elided(read));
+      const date = sourceDateOf(block.text);
+      if (auto.length !== 1 || date === undefined) continue;
+      const rows = postings.map(({ read }) => writtenToleranceRow(read));
+      found.set(block.startLine + 1, {
+        date,
+        line: auto[0]!.line,
+        at: auto[0]!.read.accountEnd,
+        rows: rows.includes(undefined) ? undefined : (rows as ToleranceRow[]),
+      });
+    }
+  }
+  if (scans.size >= SCANS_KEPT) scans.delete(scans.keys().next().value!);
+  scans.set(text, found);
+  return found;
+}
+
+/** {@link fileCandidates} of each loaded file, by file and first line. */
+function candidates(
+  files: FileMap,
+  entryPoint: string,
+): Map<string, Candidate> {
+  const found = new Map<string, Candidate>();
+  for (const file of loadedFiles(files, entryPoint)) {
+    for (const [line, candidate] of fileCandidates(files[file] ?? "")) {
+      found.set(`${file}\u0000${line}`, candidate);
+    }
+  }
+  return found;
+}
+
+/**
+ * Whether `files` may hold an elided leg {@link withStockBookedFills} writes:
+ * read from the text alone, before anything is booked.
+ */
+export function mayFillBesideBookedCost(
+  files: FileMap,
+  entryPoint: string,
+): boolean {
+  return (
+    fillOptions(files, entryPoint) !== undefined &&
+    candidates(files, entryPoint).size > 0
+  );
+}
+
+/** A total or compound cost spec, `{{` or a `#` inside braces. */
+const TOTAL_COST = /\{\{|\{[^{}\n]*#/u;
+
+/**
+ * The options stock rounds an elided leg under, or `undefined` when the
+ * engine fills it as stock does: without what `withStockInterpolation` reads,
+ * it does but beside a lot bought with a total or compound cost, whose
+ * per-unit figure runs to 28 digits, and whose weight stock rounds to 28
+ * digits where the engine keeps the whole product.
+ */
+function fillOptions(
+  files: FileMap,
+  entryPoint: string,
+): InterpolationOptions | undefined {
+  return (
+    interpolationOptions(files[entryPoint]) ??
+    (loadedFiles(files, entryPoint).some((file) =>
+      TOTAL_COST.test(files[file] ?? ""),
+    )
+      ? toleranceOptions(files[entryPoint])
+      : undefined)
+  );
+}
+
+/**
+ * `files` with stock's number written into each elided leg the engine fills
+ * otherwise beside a cost booking fills (see the module comment), or
+ * `undefined` when it fills none otherwise. No line moves.
+ *
+ * `directives` and `errors` are the engine's booking of `files`.
+ */
+export function withStockBookedFills(
+  directives: readonly DirectiveJson[],
+  errors: readonly BeancountError[],
+  files: FileMap,
+  entryPoint: string,
+): FileMap | undefined {
+  const options = fillOptions(files, entryPoint);
+  if (options === undefined) return undefined;
+  const found = candidates(files, entryPoint);
+  if (found.size === 0) return undefined;
+  const dates = new Set([...found.values()].map(({ date }) => date));
+  const unbooked = new Set(unbookedTransactions(errors, directives));
+  // Only a block with a cost spec writes a transaction with a cost, and
+  // only such a transaction can be one.
+  const find = blockFinder(
+    files,
+    entryPoint,
+    (date, block) => dates.has(date) && block.text.includes("{"),
+  );
+  const lots = new Map<string, BigNumber>();
+  const writes = new Map<string, Array<Candidate & { amount: string }>>();
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    if (
+      !dates.has(directive.date) ||
+      !directive.postings.some(({ cost }) => cost !== undefined)
+    ) {
+      // A sale weighs the 28-digit cost of a lot bought with a total.
+      for (const posting of directive.postings) {
+        if (posting.cost?.number?.kind === "per_unit_from_total") {
+          stockCost(posting, lots);
+        }
+      }
+      continue;
+    }
+    const costs = directive.postings.map((posting) => stockCost(posting, lots));
+    const at = find(directive);
+    if (at === null) continue;
+    const target = found.get(`${at.file}\u0000${at.line}`);
+    if (
+      target === undefined ||
+      unbooked.has(directive) ||
+      costs.includes(null)
+    ) {
+      continue;
+    }
+    const left = at.lines.flatMap((line, index) =>
+      line.units === undefined ? [index] : [],
+    );
+    if (left.length !== 1 || !accountAlone(at.lines[left[0]!]!)) continue;
+    const auto = left[0]!;
+    const weights = directive.postings.map((posting, index) =>
+      stockWeight(posting, costs[index], at.lines[index]!),
+    );
+    const filled = stockFilled(weights, auto, () => target.rows, options);
+    const [currency, engine] = weights[auto]!;
+    if (filled === undefined || filled.value.isEqualTo(engine)) continue;
+    const list = writes.get(at.file) ?? [];
+    list.push({
+      ...target,
+      amount: `${filled.value.toFixed(Math.max(0, -filled.exponent))} ${currency}`,
+    });
+    writes.set(at.file, list);
+  }
+  if (writes.size === 0) return undefined;
+  const result: FileMap = { ...files };
+  for (const [file, list] of writes) {
+    const lines = files[file]!.split("\n");
+    for (const { line, at, amount } of list) {
+      const text = lines[line - 1]!;
+      lines[line - 1] = `${text.slice(0, at)}  ${amount}${text.slice(at)}`;
+    }
+    result[file] = lines.join("\n");
+  }
+  return result;
+}
