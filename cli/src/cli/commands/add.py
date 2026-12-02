@@ -112,7 +112,12 @@ def _already_recorded(name: str, source: dict[str, Any]) -> None:
 
 
 def _appended(name: str, file: Path, data: dict[str, Any]) -> None:
-    """Report one appended directive — the same way for every type."""
+    """Report one appended directive — the same way for every type.
+
+    A note, event, document or custom the ledger already declares exactly
+    comes back with its `source` and nothing written, as a repeated price or
+    balance does (w1/419).
+    """
     target = data.pop("target")
     warnings = data.pop("warnings", [])
     dest = output.write_target(file, target)
@@ -121,7 +126,10 @@ def _appended(name: str, file: Path, data: dict[str, Any]) -> None:
     else:
         for warning in warnings:
             output.note(warning)
-        output.success(f"Added 1 {name} to {dest['into']}.")
+        if source := data.get("source"):
+            _already_recorded(name.capitalize(), source)
+        else:
+            output.success(f"Added 1 {name} to {dest['into']}.")
 
 
 # Positional narrations that are almost certainly something else (w5/443):
@@ -403,7 +411,10 @@ def add_note(
     allow_errors: AllowErrorsOpt = False,
     into: IntoOpt = None,
 ) -> None:
-    """Append a note directive."""
+    """Append a note directive.
+
+    An exact ledger-authored date/account/comment match is reported instead of duplicated.
+    """
     request = {"date": parse_date(date).isoformat(), "account": account, "comment": comment}
     file, data = _write("note", request, allow_errors=allow_errors, into=into)
     _appended("note", file, data)
@@ -417,7 +428,10 @@ def add_event(
     allow_errors: AllowErrorsOpt = False,
     into: IntoOpt = None,
 ) -> None:
-    """Append an event directive."""
+    """Append an event directive.
+
+    An exact ledger-authored date/type/description match is reported instead of duplicated.
+    """
     request = {"date": parse_date(date).isoformat(), "type": type, "description": description}
     file, data = _write("event", request, allow_errors=allow_errors, into=into)
     _appended("event", file, data)
@@ -506,7 +520,11 @@ def add_document(
     allow_errors: AllowErrorsOpt = False,
     into: IntoOpt = None,
 ) -> None:
-    """Append a document directive."""
+    """Append a document directive.
+
+    An exact ledger-authored match (date, account, tags, links, and the same file once each path is resolved against
+    its own file's folder) is reported instead of duplicated.
+    """
     request = {
         "date": parse_date(date).isoformat(),
         "account": account,
@@ -534,6 +552,8 @@ def add_custom(
     into: IntoOpt = None,
 ) -> None:
     """Append a custom directive.
+
+    An exact ledger-authored date/type/values match is reported instead of duplicated.
 
     \b
     Examples:

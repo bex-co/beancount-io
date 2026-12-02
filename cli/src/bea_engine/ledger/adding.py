@@ -116,6 +116,8 @@ def answer(
             _require_document_in_tree(file, into, directive.filename)
         if directive_type == "custom" and directive.type == "budget":
             return _budget(file, directive, into=into, allow_errors=allow_errors)
+        if directive_type in _RETRY_SAFE:
+            return _unrepeated(file, directive, into=into, allow_errors=allow_errors)
         return _appended(file, directive, allow_errors=allow_errors, into=into)
     except ValidationError as exc:
         # A typed field the models refused — a tag, link, flag or commodity that
@@ -299,6 +301,107 @@ def _simple(directive_type: str, request: dict[str, Any], roots: tuple[str, ...]
 
 
 # --------------------------------------------------------------------------- #
+# note, event, document, custom: a retried write reports the copy already there
+# --------------------------------------------------------------------------- #
+
+_RETRY_SAFE = ("note", "event", "document", "custom")
+_FRESH = {"duplicate": False, "source": None}
+
+
+def _unrepeated(file: Path, directive: Any, *, into: Path | None, allow_errors: bool) -> dict[str, Any]:
+    """Append a note, event, document or custom, or report the identical one the ledger declares (w1/419)."""
+    with write.locked_graph(file, write.destination(file, into), deciding=True):
+        snapshot = write.LedgerSnapshot.capture(file)
+        repeat = _recorded(file, directive, into=into, snapshot=snapshot)
+        if repeat is not None:
+            return repeat
+        # Against the ledger the decision read: a copy another writer lands
+        # in between is a conflict, not a second copy appended beside it.
+        return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
+
+
+def _recorded(
+    file: Path, directive: Any, *, into: Path | None, snapshot: write.LedgerSnapshot
+) -> dict[str, Any] | None:
+    """The answer for a directive the ledger already declares exactly, or None to write it.
+
+    A retried write (after a timeout, an exit 4 outcome-unknown, a lost turn)
+    appended another exact copy each time, exit 0, and `bea check` accepts
+    duplicates, so nothing flagged them; `add price` and `add balance` already
+    answered a repeat with the existing line (w1/419). Exact is what Beancount
+    reads back from the line this write would append, its escaping and
+    single-line flattening applied, against what the files spell parsed
+    without plugins: a directive a plugin or the `documents` option generates
+    is on no line to cite. A document's file is resolved against its own
+    directive's folder, so `r.pdf` written beside an include and `inc/r.pdf`
+    in the root name one file. Metadata is not compared: these adds write none.
+    """
+    from decimal import MAX_PREC, localcontext
+
+    from beancount.parser import parser
+
+    from bea_engine.ledger.reader import authored_entries
+
+    target = write.destination(file, into)
+    snapshot.require_target(target, into=into)
+    # Named as the loader names the destination, lexically, so a relative
+    # document path resolves against the folder a load would use.
+    named = snapshot.root
+    if into is not None:
+        named = Path(os.path.normpath(snapshot.root.parent / expand_path(into, "--into")))
+    with localcontext() as exact:
+        exact.prec = MAX_PREC
+        parsed, _, _ = parser.parse_string(
+            unicodedata.normalize("NFC", writer.retry_safe_text(directive)), report_filename=str(named)
+        )
+    if len(parsed) != 1:
+        return None
+    (wanted,) = parsed
+    match = next((entry for entry in authored_entries(snapshot, type(wanted)) if _same_entry(entry, wanted)), None)
+    if match is None:
+        return None
+    snapshot.verify()
+    return {
+        "written": 0,
+        "directive": _written(directive),
+        "warnings": [],
+        "duplicate": True,
+        "source": {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")},
+        "target": str(target),
+    }
+
+
+def _same_entry(found: Any, wanted: Any) -> bool:
+    """Whether a declared directive says what `wanted` says: every field but its location.
+
+    Tags and links compare as sets, absent or empty alike. Custom values
+    compare by type and value, so `300 USD` repeats `300.00 USD` as an
+    identical price quote does.
+    """
+    from beancount.core.data import Document
+
+    from bea_engine.query import same_file
+
+    def fields(entry: Any) -> dict[str, Any]:
+        values: dict[str, Any] = entry._asdict()
+        del values["meta"]
+        for key in ("tags", "links"):
+            if key in values:
+                values[key] = frozenset(values[key] or ())
+        if isinstance(entry, Document):
+            del values["filename"]
+        return values
+
+    if fields(found) != fields(wanted):
+        return False
+    return (
+        not isinstance(wanted, Document)
+        or found.filename == wanted.filename
+        or same_file(Path(found.filename), Path(wanted.filename))
+    )
+
+
+# --------------------------------------------------------------------------- #
 # custom "budget": one the budget report reads, on an account the ledger opens
 # --------------------------------------------------------------------------- #
 
@@ -348,6 +451,10 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     text = writer.custom_text(entry)
     with write.locked_graph(file, write.destination(file, into), deciding=True):
         snapshot = write.LedgerSnapshot.capture(file)
+        # Before the account is judged: a repeat writes nothing to refuse.
+        repeat = _recorded(file, directive, into=into, snapshot=snapshot)
+        if repeat is not None:
+            return repeat
         validated = write.validate_append(
             file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=judge
         )
@@ -356,7 +463,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
             file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated
         )
     answered["warnings"] = [*answered["warnings"], *unopened]
-    return answered
+    return answered | _FRESH
 
 
 def _unopened_budget_account(account: str, opened: list[str]) -> str | None:
@@ -400,25 +507,30 @@ def _appended(
     `validated` is what `validate_append` already answered for the directive
     against that snapshot (close only), so the candidate is not loaded again.
     """
-    from bea_engine.ledger.reader import metadata_to_json
-
     name = type(directive).__name__.removesuffix("Directive").lower()
     decided: dict[str, Any] = {} if snapshot is None else {"snapshot": snapshot}
     if validated is not None:
         decided["validated"] = validated
     warnings = getattr(writer, f"write_{name}")(file, directive, allow_errors=allow_errors, into=into, **decided)
-    written = directive.model_dump(mode="json")
+    return {
+        "written": 1,
+        "directive": _written(directive),
+        "warnings": warnings,
+        "target": str(write.destination(file, into)),
+    }
+
+
+def _written(directive: Any) -> dict[str, Any]:
+    """A directive model as an answer reports it."""
+    from bea_engine.ledger.reader import metadata_to_json
+
+    written: dict[str, Any] = directive.model_dump(mode="json")
     # Metadata holds Beancount values, and a plain JSON dump would flatten a
     # number or a date into text. Answer with the tagged shape the rest of the
     # CLI reads and writes, so what comes back can be sent again unchanged.
     if getattr(directive, "meta", None):
         written["meta"] = metadata_to_json(directive.meta)
-    return {
-        "written": 1,
-        "directive": written,
-        "warnings": warnings,
-        "target": str(write.destination(file, into)),
-    }
+    return written
 
 
 # --------------------------------------------------------------------------- #

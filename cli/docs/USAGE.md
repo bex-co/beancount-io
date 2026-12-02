@@ -1713,10 +1713,12 @@ and `books` on a case-insensitive volume, a symlinked directory — takes the
 same lock. No lock files are created in ledger directories. Locks remain in
 the cache after release so waiting writers always coordinate through the same
 file. Writers queue rather than refuse one another: a command that reads the
-ledger to decide what to write — `add price`, `add balance`, `add transaction`
-with an inferred currency, `add transactions`, `import --apply` — takes the
-lock before that read, so unrelated `bea` writes started together all land,
-and a repeated price or balance is reported as already recorded. One of these
+ledger to decide what to write — `add price`, `add balance`, `add note`,
+`add event`, `add document`, `add custom`, `add transaction` with an inferred
+currency, `add transactions`, `import --apply` — takes the lock before that
+read, so unrelated `bea` writes started together all land, and a repeated
+price, balance, note, event, document or custom is reported as already
+recorded. One of these
 that ends up writing nothing removes a lock file it created itself. Each
 writer also holds an advisory lock on the directory of every file it writes,
 so writers whose `XDG_CACHE_HOME` differs — two OS users, containers or
@@ -1925,6 +1927,23 @@ records the same number at another precision or tolerance. Beancount allows one
 balance number per account, currency, and day, so a different number is refused
 with or without `--force` (and `--pad-from`): correct or delete the existing
 assertion instead.
+`add note`, `add event`, `add document` and `add custom` are idempotent the
+same way, so a retried write (after a timeout, an exit **4** whose outcome was
+unknown, a lost turn) never leaves a second copy. An exact match anywhere in
+the root ledger's includes is reported as `Note already recorded at FILE:LINE;
+nothing was written.` (likewise `Event`, `Document` and `Custom`), exit **0**,
+with `written: 0`, `duplicate: true` and the existing line's `source` in JSON;
+a fresh write answers `duplicate: false` and `source: null`. Exact compares the
+line the write would append, as Beancount reads it back after the write's
+single-line flattening and escaping, with what the files declare: the same
+date, and a note's account, comment, tags and links; an event's type and
+description; a document's account, tags, links and file, each path resolved
+against the folder of the file that holds its directive (`inc/r.pdf` in the
+root and `r.pdf` in `inc/sub.bean` are one file); a custom's type and values,
+compared by kind and value (`300 USD` repeats `300.00 USD`). Anything that
+differs still writes: another day, another comment, another file, another
+value. Only written directives count, as for prices: a document the
+`documents` option finds, or a directive a plugin generates, is not a match.
 Repeated `--amount` is refused on both commands — a price and an assertion
 each hold one amount.
 

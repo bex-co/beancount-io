@@ -690,20 +690,53 @@ def write_pad(
     return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into, stages_pad=True)
 
 
+def retry_safe_text(directive: NoteDirective | EventDirective | DocumentDirective | CustomDirective) -> str:
+    """The line a note, event, document or custom model appends.
+
+    `bea add` renders it once to compare with what the ledger already declares
+    (a retried write reports the existing copy, w1/419) and again to write it.
+    """
+    if isinstance(directive, CustomDirective):
+        return custom_text(custom_entry(directive))
+    entry: Note | Event | Document
+    if isinstance(directive, NoteDirective):
+        entry = Note(
+            meta={}, date=directive.date, account=directive.account, comment=directive.comment, tags=None, links=None
+        )
+    elif isinstance(directive, EventDirective):
+        entry = Event(meta={}, date=directive.date, type=directive.type, description=directive.description)
+    else:
+        entry = Document(
+            meta={},
+            date=directive.date,
+            account=directive.account,
+            filename=directive.filename,
+            tags=frozenset(directive.tags) if directive.tags else None,
+            links=frozenset(directive.links) if directive.links else None,
+        )
+    return format_entry(entry)
+
+
 def write_note(
-    file_path: Path, directive: NoteDirective, *, allow_errors: bool = False, into: Path | None = None
+    file_path: Path,
+    directive: NoteDirective,
+    *,
+    allow_errors: bool = False,
+    into: Path | None = None,
+    snapshot: ledger_write.LedgerSnapshot | None = None,
 ) -> list[str]:
-    entry = Note(
-        meta={}, date=directive.date, account=directive.account, comment=directive.comment, tags=None, links=None
-    )
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into)
+    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
 
 
 def write_event(
-    file_path: Path, directive: EventDirective, *, allow_errors: bool = False, into: Path | None = None
+    file_path: Path,
+    directive: EventDirective,
+    *,
+    allow_errors: bool = False,
+    into: Path | None = None,
+    snapshot: ledger_write.LedgerSnapshot | None = None,
 ) -> list[str]:
-    entry = Event(meta={}, date=directive.date, type=directive.type, description=directive.description)
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into)
+    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
 
 
 def write_price(
@@ -728,17 +761,14 @@ def write_commodity(
 
 
 def write_document(
-    file_path: Path, directive: DocumentDirective, *, allow_errors: bool = False, into: Path | None = None
+    file_path: Path,
+    directive: DocumentDirective,
+    *,
+    allow_errors: bool = False,
+    into: Path | None = None,
+    snapshot: ledger_write.LedgerSnapshot | None = None,
 ) -> list[str]:
-    entry = Document(
-        meta={},
-        date=directive.date,
-        account=directive.account,
-        filename=directive.filename,
-        tags=frozenset(directive.tags) if directive.tags else None,
-        links=frozenset(directive.links) if directive.links else None,
-    )
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into)
+    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
 
 
 def write_custom(
@@ -752,7 +782,7 @@ def write_custom(
 ) -> list[str]:
     return _append(
         file_path,
-        custom_text(custom_entry(directive)),
+        retry_safe_text(directive),
         allow_errors=allow_errors,
         into=into,
         snapshot=snapshot,
