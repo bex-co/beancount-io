@@ -374,6 +374,8 @@ export const zh: Translations = {
   openAccountClosesLater: "{{account}} 已在此账本中开设，将于 {{date}} 关闭。",
   openAccountOpensLater: "{{account}} 已在此账本中，将于 {{date}} 开设。",
   openAccountClosed: "{{account}} 已于 {{date}} 关闭，无法重新开启。",
+  openAccountFirstComponentStart:
+    "紧跟在 {{root}} 后面的那一部分必须以大写字母或数字 0–9 开头，“{{component}}”不符合。再下一级的部分可以用“食”这样的字开头，例如 Expenses:Food:食物。",
   openAccountUppercaseComponent: "每级账户名称都必须以大写字母或数字开头。",
   openAccountInvalidCharacters: "账户名称只能使用字母、数字和连字符。",
   transaction: "交易",

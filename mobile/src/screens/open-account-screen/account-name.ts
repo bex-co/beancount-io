@@ -29,11 +29,26 @@ export type AccountNameValidationReason =
   | "invalidRoot"
   | "tooFewComponents"
   | "emptyComponent"
+  | "firstComponentMustStartUppercase"
   | "componentMustStartUppercase"
   | "invalidCharacters";
 
 export type AccountNameValidation =
-  { ok: true } | { ok: false; reason: AccountNameValidationReason };
+  | { ok: true }
+  | {
+      ok: false;
+      reason: Exclude<
+        AccountNameValidationReason,
+        "firstComponentMustStartUppercase"
+      >;
+    }
+  | {
+      ok: false;
+      reason: "firstComponentMustStartUppercase";
+      /** The ledger's root and the part right after it, which the message names. */
+      root: string;
+      component: string;
+    };
 
 /** Join a selected root to a user-entered sub-path. */
 export function composeAccountName(rootName: string, subPath: string): string {
@@ -167,6 +182,16 @@ const startsSubcomponent = (component: string): boolean => {
   return initial !== undefined && /^[\p{Lu}\p{Lt}\p{Lo}0-9]$/u.test(initial);
 };
 
+/**
+ * Whether the part right after the root starts as stock Beancount reads it:
+ * an uppercase letter or an ASCII digit. Stock refuses a caseless or titlecase
+ * initial there ("Expenses:日本", "Expenses:ǅep") and the ledger's check
+ * reports it on every line that writes it (w31/251), though one may start any
+ * later part ("Expenses:Food:日本", w31/252).
+ */
+const startsFirstComponent = (component: string): boolean =>
+  /^[\p{Lu}0-9]/u.test(component);
+
 /** Validate a full account name using Beancount's component naming rules. */
 export function validateAccountName(
   name: string,
@@ -195,9 +220,18 @@ export function validateAccountName(
   // in "हिंदी", or the U+0301 of a decomposed "É" that NFC cannot always fold.
   // The ledger accepts both, and refusing them disabled Done for a name it
   // would open (w21/041).
-  for (const component of components.slice(1).map((c) => c.normalize("NFC"))) {
+  const parts = components.slice(1).map((c) => c.normalize("NFC"));
+  for (const [index, component] of parts.entries()) {
     if (!startsSubcomponent(component)) {
       return { ok: false, reason: "componentMustStartUppercase" };
+    }
+    if (index === 0 && !startsFirstComponent(component)) {
+      return {
+        ok: false,
+        reason: "firstComponentMustStartUppercase",
+        root: components[0],
+        component,
+      };
     }
     // ZWNJ and ZWJ belong to Persian and Indic words ("خانه‌ها"); the engine
     // accepts them in the body, and refusing them blocked a name it opens

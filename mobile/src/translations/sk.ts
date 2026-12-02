@@ -428,6 +428,8 @@ export const sk: Translations = {
     "{{account}} už je v tejto knihe a otvára sa {{date}}.",
   openAccountClosed:
     "{{account}} bol zatvorený {{date}} a nedá sa znova otvoriť.",
+  openAccountFirstComponentStart:
+    "Časť hneď za {{root}} musí začínať veľkým písmenom alebo číslicou 0 – 9 — „{{component}}“ tak nezačína. Časť pod ňou môže začínať aj písmenom ako 食, napríklad Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Každá časť názvu účtu musí začínať veľkým písmenom alebo číslicou.",
   openAccountInvalidCharacters:

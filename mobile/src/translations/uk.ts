@@ -426,6 +426,8 @@ export const uk: Translations = {
     "{{account}} уже є в цій книзі й відкривається {{date}}.",
   openAccountClosed:
     "{{account}} закрито {{date}}, відкрити його знову не можна.",
+  openAccountFirstComponentStart:
+    "Частина одразу після {{root}} має починатися з великої літери або цифри від 0 до 9 — «{{component}}» так не починається. Частина нижче може починатися й з літери на кшталт 食, наприклад Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Кожна частина назви рахунку має починатися з великої літери або цифри.",
   openAccountInvalidCharacters:

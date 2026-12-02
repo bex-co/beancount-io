@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { I18n } from "i18n-js";
 import {
   ACCOUNT_ROOT_PREFIXES,
   composeAccountName,
@@ -15,6 +16,7 @@ import {
   validateAccountName,
 } from "../screens/open-account-screen/account-name";
 import { buildOpenAccountEntry } from "../screens/open-account-screen/open-account-entry";
+import { en } from "../translations/en";
 
 describe("open account name", () => {
   it("combines every dropdown prefix with the entered sub-path", () => {
@@ -80,22 +82,91 @@ describe("open account name", () => {
     }
   });
 
-  it("accepts a caseless-script initial, which the ledger grammar allows", () => {
+  it("accepts a caseless-script initial below the first part", () => {
     // Han, Hiragana, Arabic and Hebrew letters are `\p{Lo}`: they have no
-    // uppercase form, so an "uppercase or digit" rule would reject them even
-    // though the Beancount lexer (which keys off non-ASCII bytes, not case)
-    // accepts them. A caseless letter is admitted instead.
+    // uppercase form. Beancount's grammar takes one at the start of any part
+    // but the first after the root (w31/252).
     for (const name of [
-      "Expenses:日本",
-      "Expenses:日本:交通",
-      "Expenses:العربية",
-      "Expenses:עברית",
-      "Expenses:ひらがな",
+      "Expenses:Food:日本",
+      "Expenses:Food:日本:交通",
+      "Expenses:Food:العربية",
+      "Expenses:Food:עברית",
+      "Expenses:Food:ひらがな",
+      "Expenses:1食物",
     ]) {
       expect(validateAccountName(name)).toEqual({ ok: true });
     }
     // The same characters are fine once they are not the initial, too.
     expect(validateAccountName("Expenses:Japan日本")).toEqual({ ok: true });
+  });
+
+  // w31/251: stock Beancount, bea check, Fava and the ledger's check report
+  // a caseless or titlecase initial right after the root on every line that
+  // writes the account, so the form names the root and the part (w31/252).
+  it("refuses a caseless or titlecase initial right after the root", () => {
+    for (const [name, component] of [
+      ["Expenses:日本", "日本"],
+      ["Expenses:日本:交通", "日本"],
+      ["Expenses:العربية", "العربية"],
+      ["Expenses:עברית", "עברית"],
+      ["Expenses:ひらがな", "ひらがな"],
+      ["Expenses:ǅep", "ǅep"],
+    ]) {
+      expect(validateAccountName(name)).toEqual({
+        ok: false,
+        reason: "firstComponentMustStartUppercase",
+        root: "Expenses",
+        component,
+      });
+    }
+    expect(validateAccountName("Gastos:食物", ["Gastos"])).toEqual({
+      ok: false,
+      reason: "firstComponentMustStartUppercase",
+      root: "Gastos",
+      component: "食物",
+    });
+  });
+
+  // The dashboard's Open Account says the same, word for word.
+  it("says which part, after which root, and how to keep the name", () => {
+    const validation = validateAccountName("Expenses:食物");
+    if (
+      validation.ok ||
+      validation.reason !== "firstComponentMustStartUppercase"
+    )
+      throw new Error("expected the first-part refusal");
+    const i18n = new I18n({ en });
+    i18n.locale = "en";
+    expect(
+      i18n.t("openAccountFirstComponentStart", {
+        root: validation.root,
+        component: validation.component,
+      }),
+    ).toBe(
+      "The part right after Expenses must start with a capital letter or a digit 0–9, and “食物” doesn't. A part below it may start with a letter like 食, as in Expenses:Food:食物.",
+    );
+    const screen = fs
+      .readFileSync(
+        path.join(
+          __dirname,
+          "..",
+          "screens",
+          "open-account-screen",
+          "open-account-screen.tsx",
+        ),
+        "utf8",
+      )
+      .replace(/\s+/g, "");
+    expect(
+      screen.includes(
+        'firstComponentMustStartUppercase:"openAccountFirstComponentStart"',
+      ),
+    ).toBe(true);
+    expect(
+      screen.includes(
+        "root:isolateAccountPath(validation.root),component:isolateAccountPath(validation.component),",
+      ),
+    ).toBe(true);
   });
 
   it("still rejects a lowercase-led name in a cased script", () => {
@@ -459,7 +530,7 @@ describe("validateAccountName: combining marks and titlecase initials", () => {
       "Assets:Qa-20261020:हिंदी", // Devanagari with vowel signs
       `Assets:Qa-20261020:${decomposed}`, // a decomposed accent
       "Assets:Qa-20261020:Épargne", // a composed accent
-      "Assets:Qa-20261020:ǅep", // a titlecase initial
+      "Assets:Qa-20261020:ǅep", // a titlecase initial below the first part
       "Assets:Qa-20261020:Snacks",
     ])
       expect(validateAccountName(name)).toEqual({ ok: true });
@@ -528,15 +599,18 @@ describe("Open Account currencies", () => {
 // every code point. Persian and full-width digits passed here and were then
 // refused by the engine, while a ZWNJ inside a Persian word was blocked.
 describe("validateAccountName against the engine's grammar", () => {
+  // The engine reads a caseless or titlecase initial right after the root,
+  // but stock Beancount and the ledger's check report it (w31/252), so those
+  // open one part down.
   const accepted = [
     "Assets:Bank:خانه‌ها",
     "Assets:Ab‍c",
     "Assets:Épargne",
-    "Assets:ǅep",
+    "Assets:Bank:ǅep",
     "Assets:US:401k",
-    "Assets:日本",
-    "Assets:العربية",
-    "Assets:हिंदी",
+    "Assets:Bank:日本",
+    "Assets:Bank:العربية",
+    "Assets:Bank:हिंदी",
   ];
   const refused: Array<
     [string, "componentMustStartUppercase" | "invalidCharacters"]

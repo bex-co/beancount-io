@@ -410,6 +410,8 @@ export const en = {
     "{{account}} is already in this ledger, opening on {{date}}.",
   openAccountClosed:
     "{{account}} was closed on {{date}} and can't be reopened.",
+  openAccountFirstComponentStart:
+    "The part right after {{root}} must start with a capital letter or a digit 0–9, and “{{component}}” doesn't. A part below it may start with a letter like 食, as in Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Each account component must start with an uppercase letter or a number.",
   openAccountInvalidCharacters:

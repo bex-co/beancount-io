@@ -413,6 +413,8 @@ export const fa: Translations = {
   openAccountOpensLater:
     "{{account}} از قبل در این دفتر است و در {{date}} باز می‌شود.",
   openAccountClosed: "{{account}} در {{date}} بسته شد و دوباره باز نمی‌شود.",
+  openAccountFirstComponentStart:
+    "بخشِ درست بعد از {{root}} باید با حرف بزرگ یا رقم 0 تا 9 شروع شود — «{{component}}» این‌طور نیست. بخش‌های پایین‌تر می‌توانند با حرفی مانند 食 شروع شوند، برای نمونه Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "هر بخش نام حساب باید با حرف بزرگ یا رقم آغاز شود.",
   openAccountInvalidCharacters:

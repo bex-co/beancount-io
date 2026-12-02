@@ -419,6 +419,8 @@ export const bg: Translations = {
     "{{account}} вече е в тази книга и се открива на {{date}}.",
   openAccountClosed:
     "{{account}} е закрита на {{date}} и не може да бъде отворена отново.",
+  openAccountFirstComponentStart:
+    "Частта непосредствено след {{root}} трябва да започва с главна буква или цифра от 0 до 9 — „{{component}}“ не започва така. По-долна част може да започва и с буква като 食, например Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Всяка част от името на сметката трябва да започва с главна буква или цифра.",
   openAccountInvalidCharacters:

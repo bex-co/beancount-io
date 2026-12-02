@@ -77,6 +77,7 @@ const VALIDATION_KEYS: Record<AccountNameValidationReason, string> = {
   invalidRoot: "openAccountInvalidRoot",
   tooFewComponents: "openAccountNameRequired",
   emptyComponent: "openAccountEmptyComponent",
+  firstComponentMustStartUppercase: "openAccountFirstComponentStart",
   componentMustStartUppercase: "openAccountUppercaseComponent",
   invalidCharacters: "openAccountInvalidCharacters",
 };
@@ -443,7 +444,12 @@ export function OpenAccountScreenComponent(): JSX.Element {
 
   const validationMessage =
     subPath.length > 0 && !validation.ok
-      ? t(VALIDATION_KEYS[validation.reason])
+      ? validation.reason === "firstComponentMustStartUppercase"
+        ? t(VALIDATION_KEYS[validation.reason], {
+            root: isolateAccountPath(validation.root),
+            component: isolateAccountPath(validation.component),
+          })
+        : t(VALIDATION_KEYS[validation.reason])
       : typedIssue === "emptyComponent"
         ? t(VALIDATION_KEYS.emptyComponent)
         : null;

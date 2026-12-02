@@ -430,6 +430,8 @@ export const de: Translations = {
     "{{account}} ist bereits in diesem Hauptbuch und wird am {{date}} eröffnet.",
   openAccountClosed:
     "{{account}} wurde am {{date}} geschlossen und kann nicht wieder eröffnet werden.",
+  openAccountFirstComponentStart:
+    "Der Teil direkt nach {{root}} muss mit einem Großbuchstaben oder einer Ziffer 0–9 beginnen – „{{component}}“ tut das nicht. Ein Teil darunter darf auch mit einem Zeichen wie 食 beginnen, zum Beispiel Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Jeder Namensbestandteil muss mit einem Großbuchstaben oder einer Ziffer beginnen.",
   openAccountInvalidCharacters:

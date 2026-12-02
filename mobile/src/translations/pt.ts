@@ -425,6 +425,8 @@ export const pt: Translations = {
   openAccountOpensLater: "{{account}} já está neste livro e abre em {{date}}.",
   openAccountClosed:
     "{{account}} foi encerrada em {{date}} e não pode ser reaberta.",
+  openAccountFirstComponentStart:
+    "A parte logo após {{root}} deve começar com uma letra maiúscula ou um dígito de 0 a 9 — “{{component}}” não começa. Uma parte mais abaixo pode começar com uma letra como 食, por exemplo Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Cada parte do nome da conta precisa começar com letra maiúscula ou número.",
   openAccountInvalidCharacters:

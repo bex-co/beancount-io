@@ -417,6 +417,8 @@ export const nl: Translations = {
     "{{account}} staat al in dit grootboek en opent op {{date}}.",
   openAccountClosed:
     "{{account}} is gesloten op {{date}} en kan niet opnieuw worden geopend.",
+  openAccountFirstComponentStart:
+    "Het deel direct na {{root}} moet beginnen met een hoofdletter of een cijfer 0–9 — “{{component}}” doet dat niet. Een deel daaronder mag beginnen met een letter als 食, zoals in Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Elk naamdeel moet met een hoofdletter of cijfer beginnen.",
   openAccountInvalidCharacters:

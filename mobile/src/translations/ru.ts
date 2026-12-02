@@ -427,6 +427,8 @@ export const ru: Translations = {
   openAccountOpensLater:
     "{{account}} уже есть в этой книге и открывается {{date}}.",
   openAccountClosed: "{{account}} закрыт {{date}}, открыть его снова нельзя.",
+  openAccountFirstComponentStart:
+    "Часть сразу после {{root}} должна начинаться с заглавной буквы или цифры от 0 до 9 — «{{component}}» так не начинается. Часть ниже может начинаться и с буквы вроде 食, например Expenses:Food:食物.",
   openAccountUppercaseComponent:
     "Каждая часть названия счёта должна начинаться с заглавной буквы или цифры.",
   openAccountInvalidCharacters:
