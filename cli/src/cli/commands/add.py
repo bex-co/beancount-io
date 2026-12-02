@@ -197,9 +197,10 @@ def add_transaction(
     """Append a transaction directive.
 
     Supports an omitted balancing amount, inferred currency, cost lots ({...}),
-    and prices (@ or @@). A sale of shares held at cost names its lot ({} or
-    its cost); a price alone is refused, since Beancount books it as a new
-    short beside the lot. Quote each posting. Examples:
+    and prices (@ or @@). For shares held at cost, a purchase records its
+    cost ({120 USD}) and a sale names its lot ({} or its cost); a price alone
+    is refused for either, since Beancount books it as a position with no
+    cost beside the lot. Quote each posting. Examples:
 
       "Groceries" -p 'Expenses:Groceries 30' -p 'Assets:Checking'
 

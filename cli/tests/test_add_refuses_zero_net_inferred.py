@@ -103,6 +103,7 @@ def test_add_refuses_zero_net_inferred_balancing_posting(tmp_path: Path) -> None
 # Weights, not units, decide whether the inferred leg is zero (w4/165): a sale
 # and a repurchase cancel in HOOL but leave a gain in USD to infer.
 BROKER = """2024-01-01 open Assets:Broker HOOL
+2024-01-01 open Assets:Wallet HOOL
 2024-01-01 open Assets:Cash USD
 2024-01-01 open Income:Gains USD
 2024-01-02 * "Buy"
@@ -130,7 +131,9 @@ def _gains(tmp_path: Path, ledger: Path) -> list[list[str]]:
     ("postings", "gain"),
     [
         (("Assets:Broker -1 HOOL {50 USD} @ 60 USD", "Assets:Broker 1 HOOL {60 USD}"), "-10"),
-        (("Assets:Broker -1 HOOL {50 USD} @@ 60 USD", "Assets:Broker 1 HOOL @@ 70 USD"), "-20"),
+        # A price-only buy goes to an account holding no lots: into the one
+        # holding the lot it would be refused for its missing cost (w1/440).
+        (("Assets:Broker -1 HOOL {50 USD} @@ 60 USD", "Assets:Wallet 1 HOOL @@ 70 USD"), "-20"),
         (("Assets:Broker -1 HOOL {50 USD}", "Assets:Broker 1 HOOL {45 # 15 USD}"), "-10"),
     ],
     ids=["sale-and-repurchase", "total-prices", "per-and-total-cost"],

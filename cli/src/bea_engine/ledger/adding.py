@@ -1935,8 +1935,8 @@ def _transaction(
     if zero_net:
         try:
             write.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
-        except write.UncostedSaleRejected as refused:
-            raise _uncosted_sale_refusal(refused) from None
+        except write.UncostedLegRejected as refused:
+            raise _uncosted_refusal(refused) from None
         except protocol.LedgerError:
             pass
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
@@ -1954,8 +1954,8 @@ def _transaction(
         # the posting the typed `{USD}` above is refused for (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"--posting {first.number} {first.tail} Nothing was written.") from None
-    except write.UncostedSaleRejected as refused:
-        raise _uncosted_sale_refusal(refused) from None
+    except write.UncostedLegRejected as refused:
+        raise _uncosted_refusal(refused) from None
     return {
         "written": 1,
         "directive": directive,
@@ -1979,9 +1979,12 @@ def _sells_for_price(posting: Any) -> bool:
     return posting.cost is None and posting.price is not None and isinstance(number, Decimal) and number < 0
 
 
-def _uncosted_sale_refusal(refused: write.UncostedSaleRejected) -> protocol.UsageError:
-    """A single add's refusal of a sale priced without its lot, naming the posting and the sale form (w1/437)."""
-    first = refused.sold[0]
+def _uncosted_refusal(refused: write.UncostedLegRejected) -> protocol.UsageError:
+    """A single add's refusal of a sale priced without its lot (w1/437) or a purchase without its cost (w1/440).
+
+    It names the posting and the form that books against the lot.
+    """
+    first = refused.legs[0]
     return protocol.UsageError(
         f"--posting {first.number} {shlex.quote(first.leg)} {first.tail} {first.hint} Nothing was written."
     )
@@ -3117,11 +3120,13 @@ def _misbooked_rows(
     lot costed in itself, the posting a typed `{USD}` is refused for (w1/355).
     A leg sold for a price alone, where its account holds lots of its
     commodity, books as a new short beside them and is told the sale form
-    (w1/437). The batch is loaded once, as it would stand, and only when a
-    row has one of those shapes; each marked posting is read back from its
-    own line. One that does not book (the batch is refused for that) stands
-    aside; ledger validation reports it. Judged before the booking order is
-    searched, which a refused row would send through every order it tries.
+    (w1/437); one bought that way books with no cost basis beside them and
+    is told the purchase form (w1/440). The batch is loaded once, as it
+    would stand, and only when a row has one of those shapes; each marked
+    posting is read back from its own line. One that does not book (the
+    batch is refused for that) stands aside; ledger validation reports it.
+    Judged before the booking order is searched, which a refused row would
+    send through every order it tries.
     """
     from beancount.core.data import Transaction
     from beancount.parser import parser
@@ -3143,7 +3148,7 @@ def _misbooked_rows(
         lines = [int((posting.meta or {}).get("lineno") or 0) for posting in parsed[0].postings]
         if len(lines) == len(directive.postings):
             marked.extend((position, n, lines[n]) for n in stated)
-    if not marked and not any(_may_cost_in_itself(d) or _row_sells_for_price(d) for _, d in rows):
+    if not marked and not any(_may_cost_in_itself(d) or _priced_without_cost(d) for _, d in rows):
         return {}
     target = write.destination(file, into)
     try:
@@ -3166,22 +3171,22 @@ def _misbooked_rows(
                     booked[line] = posting.units
 
     self_costs: list[write.SelfCost] = []
-    sold: list[write.UncostedSale] = []
+    uncosted: list[write.UncostedLeg] = []
     try:
         write.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
     except write.SelfCostRejected as refused:
         self_costs = refused.refused
-    except write.UncostedSaleRejected as refused:
-        sold = refused.sold
+    except write.UncostedLegRejected as refused:
+        uncosted = refused.legs
     except protocol.LedgerError:
         pass  # Judged again, and reported, by the batch validation.
     problems: dict[int, list[str]] = {}
-    for sale in sold:
-        placed = next((p for p, (first, last) in enumerate(spans) if first <= sale.lineno <= last), None)
+    for leg in uncosted:
+        placed = next((p for p, (first, last) in enumerate(spans) if first <= leg.lineno <= last), None)
         if placed is not None:
             index = rows[placed][0]
             problems.setdefault(index, []).append(
-                f"Row {index + 1}, postings.{sale.number - 1}: {shlex.quote(sale.leg)} {sale.tail} {sale.hint}"
+                f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
             )
     for item in self_costs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= item.lineno <= last), None)
@@ -3204,16 +3209,21 @@ def _misbooked_rows(
     return problems
 
 
-def _row_sells_for_price(directive: Any) -> bool:
-    """Whether a bulk row takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
-    return any(
-        posting.cost is None
+def _priced_without_cost(directive: Any) -> list[Any]:
+    """A bulk row's legs with a price and no cost: a sale (w1/437) or purchase (w1/440), if their account holds lots."""
+    return [
+        posting
+        for posting in directive.postings
+        if posting.cost is None
         and (posting.price is not None or posting.price_total is not None)
         and posting.units is not None
         and posting.units.number is not None
-        and posting.units.number < 0
-        for posting in directive.postings
-    )
+    ]
+
+
+def _row_sells_for_price(directive: Any) -> bool:
+    """Whether a bulk row takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
+    return any(posting.units.number < 0 for posting in _priced_without_cost(directive))
 
 
 def _may_cost_in_itself(directive: Any) -> bool:

@@ -53,10 +53,11 @@ def answer(
         # `{}` that booking costs in the units' own commodity, refused as a typed `{USD}` is above (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"Write rejected: {first.account} {first.tail}") from None
-    except ledger_write.UncostedSaleRejected as refused:
-        # A sale priced without its lot books a new short beside the lot (w1/437).
-        sale = refused.sold[0]
-        raise protocol.UsageError(f"Write rejected: {sale.leg} {sale.tail} {sale.hint}") from None
+    except ledger_write.UncostedLegRejected as refused:
+        # A sale priced without its lot books a new short beside the lot (w1/437),
+        # and a purchase priced without its cost units with no cost basis (w1/440).
+        leg = refused.legs[0]
+        raise protocol.UsageError(f"Write rejected: {leg.leg} {leg.tail} {leg.hint}") from None
     if dry_run:
         seed = ledger_write.new_include_seed(snapshot, target)
         seeded = seed + snapshot.require_target(target, into=into)

@@ -2219,6 +2219,19 @@ holds such a short, the next purchase at cost is refused for want of a
 position to match, and that refusal names the line of the sale that opened the
 short and the form to rewrite it in.
 
+A purchase of more of a holding kept at cost records its cost. A leg that adds
+units to an asset account already holding lots of them at cost, with a price
+but no cost (`5 HOOL @ 120 USD`), is what Beancount books as units with no
+cost basis beside the lot: `report holdings` leaves them out of the basis and
+a sale at cost cannot reduce them. It is refused the same way, with the price
+as the cost, `'Assets:Broker 5 HOOL {120 USD}'`; a `@@ 600 USD` total becomes
+the cost per unit when it divides exactly and a `{{600 USD}}` total cost
+otherwise. A first purchase at a price, a currency exchange, a leg outside the
+assets root such as a foreign-currency expense, and `NONE` booking are written
+as before. In a ledger that already holds such units, a sale at cost the lots
+cannot cover is refused "Not enough lots", and that refusal names the line of
+each purchase that added them and the cost form to rewrite it in.
+
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a
 returned posting pipes back into `--from -` unedited. A `@@` total is
