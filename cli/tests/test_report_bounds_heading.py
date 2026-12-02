@@ -1,4 +1,4 @@
-"""Capital Gains and Cash Flow state the date window they were bounded to (w5/1036).
+"""Capital Gains and Cash Flow state the date window they were bounded to (w5/1036, w1/425).
 
 `--from-date / --to-date` filtered the rows, but `period`, `as_of` and the
 heading still described the whole ledger: an empty selected day read
@@ -59,6 +59,9 @@ def _report(tmp_path: Path, kind: str, *args: str, as_json: bool = True) -> obje
         (["--from-date", "2024-03-01"], "2024-03-01", "2024-03-01"),
         # Sharing only the period's last day still overlaps it.
         (["--time", "2024-01", "--from-date", "2024-01-31"], "2024-01-31", "2024-01-31"),
+        # The calendar's last day as the from-date is that one day (w1/425).
+        (["--from-date", "9999-12-31"], "9999-12-31", "9999-12-31"),
+        (["--from-date", "9999-12-31", "--to-date", "9999-12-31"], "9999-12-31", "9999-12-31"),
     ],
     ids=[
         "populated-day",
@@ -70,6 +73,8 @@ def _report(tmp_path: Path, kind: str, *args: str, as_json: bool = True) -> obje
         "to-before-ledger",
         "from-after-ledger",
         "time-last-day",
+        "maximum-from",
+        "maximum-window",
     ],
 )
 def test_the_window_is_the_reported_period(tmp_path: Path, kind: str, args: list[str], first: str, last: str) -> None:
@@ -79,6 +84,51 @@ def test_the_window_is_the_reported_period(tmp_path: Path, kind: str, args: list
     assert data["as_of"] == last  # type: ignore[index]
     heading = _report(tmp_path, kind, *args, as_json=False)
     assert f"{first} through {last}" in heading  # type: ignore[operator]
+
+
+def _same_but_the_day(data: dict[str, object]) -> dict[str, object]:
+    return {key: value for key, value in data.items() if key not in {"period", "as_of", "bounds"}}
+
+
+@pytest.mark.parametrize("kind", ["capital-gains", "cash-flow"])
+@pytest.mark.parametrize("to_date", [[], ["--to-date", "9999-12-31"]], ids=["from-only", "both-bounds"])
+def test_a_from_date_on_the_calendars_last_day_is_that_day(tmp_path: Path, kind: str, to_date: list[str]) -> None:
+    """`--from-date 9999-12-31` raised a bare `OverflowError`, exit 1, though 9999-12-30 reported that day (w1/425).
+
+    The window has no day after it to end on, so it has no exclusive end. It
+    reports what the day before does: no sales, no cash activity, the same
+    balances, in JSON, text and CSV.
+    """
+    data = _report(tmp_path, kind, "--from-date", "9999-12-31", *to_date)
+    control = _report(tmp_path, kind, "--from-date", "9999-12-30", *to_date)
+
+    assert data["period"] == {"start": "9999-12-31", "end_exclusive": None}  # type: ignore[index]
+    assert data["as_of"] == "9999-12-31"  # type: ignore[index]
+    assert _same_but_the_day(data) == _same_but_the_day(control)  # type: ignore[arg-type]
+
+    text = str(_report(tmp_path, kind, "--from-date", "9999-12-31", *to_date, as_json=False)).splitlines()
+    control_text = str(_report(tmp_path, kind, "--from-date", "9999-12-30", *to_date, as_json=False)).splitlines()
+    assert text[0].endswith("9999-12-31 through 9999-12-31")
+    assert text[1:] == control_text[1:]
+
+    ledger = write_ledger(tmp_path, LEDGER)
+    table, control_table = (
+        bea(["--file", str(ledger), "report", kind, "--format", "csv", "--from-date", day, *to_date], tmp_path)
+        for day in ("9999-12-31", "9999-12-30")
+    )
+    assert table.returncode == 0, table.stderr
+    assert (table.stdout, table.stderr) == (control_table.stdout, control_table.stderr)
+
+
+@pytest.mark.parametrize("kind", ["capital-gains", "cash-flow"])
+@pytest.mark.parametrize("day", ["2026-01-01", "9999-12-31"])
+def test_a_from_date_on_an_undated_ledger_is_that_day(tmp_path: Path, kind: str, day: str) -> None:
+    """With no dated activity the window is stated as asked, not `<day> through None` (w1/248, w1/425)."""
+    ledger = write_ledger(tmp_path, 'option "operating_currency" "USD"\n2024-01-01 open Assets:Cash USD\n')
+    proc = bea(["--file", str(ledger), "report", kind, "--from-date", day], tmp_path)
+
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.splitlines()[0].endswith(f"{day} through {day}")
 
 
 def test_unbounded_gains_keep_the_whole_period(tmp_path: Path) -> None:

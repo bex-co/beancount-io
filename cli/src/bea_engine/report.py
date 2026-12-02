@@ -2428,15 +2428,21 @@ def _bounded(metadata: dict[str, Any], bounds: tuple[date | None, date | None]) 
     # end on, so as a to-date it leaves the period's end alone (w5/1049).
     if end is not None and end != date.max:
         after = min(after, end + timedelta(days=1)) if after is not None else end + timedelta(days=1)
-    if first is not None and after is not None and first >= after:
+    if first is not None and (after is None or first >= after):
         # A window with no dated activity at all is stated as asked: a lone
         # `--to-date` before the first entry is that day, not a reversed
         # range from the period's own start (w1/248).
         first = start or (end if end is not None and end != date.max else first)
-        after = end + timedelta(days=1) if end is not None and end != date.max else first + timedelta(days=1)
+        last = end if end is not None and end != date.max else first
+        # A window on the calendar's last day has no day after it to end on,
+        # so it has no exclusive end, like an unbounded period: adding one
+        # raised a bare `OverflowError` for `--from-date 9999-12-31` (w1/425).
+        after = last + timedelta(days=1) if last < date.max else None
+    else:
+        last = after - timedelta(days=1) if after is not None else None
     return metadata | {
         "period": {"start": first, "end_exclusive": after},
-        "as_of": after - timedelta(days=1) if after is not None else None,
+        "as_of": last,
         "bounds": {"from_date": start, "to_date": end},
     }
 
