@@ -122,6 +122,7 @@ import {
   stockSyntaxErrors,
 } from "./stock-syntax-errors";
 import { withStockBookingMethodErrors } from "./stock-booking-methods";
+import { dateNoneBookedLots } from "./none-lot-dates";
 import { unreadableAccountErrors } from "./unreadable-accounts";
 import { unreadableCurrencyErrors } from "./unreadable-currencies";
 import { withStockAccountNameErrors } from "./stock-account-names";
@@ -1163,6 +1164,10 @@ async function parseLedgerFilesUncached(
     located,
     engineFiles,
   );
+  // Stock's booking dates every lot a `NONE` account takes; the engine left a
+  // posting against its holdings undated (w31/260). Before any plugin copies
+  // one, as stock books before plugins run.
+  dateNoneBookedLots(directives, files, entryPoint);
   let errors = [...located, ...unavailablePlugins];
   let paddingTransactions = raw.paddingTransactions;
   // Beancount finds `option "documents"` files before any plugin (w21/738).

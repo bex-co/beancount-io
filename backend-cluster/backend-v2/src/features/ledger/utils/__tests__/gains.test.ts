@@ -681,8 +681,9 @@ describe("composeGains", () => {
   describe("a NONE sale that names a cost but no lot date (w1/323)", () => {
     // The note's repro as the ledger's journal answers it: two lots bought
     // into a NONE-booked account, then `-5 ABC {100 USD} @ 200 USD`, whose
-    // cost names no lot date (`""`; Beancount's own loader dates it on the
-    // sale's day). Neither shape is a held lot's key.
+    // cost names no lot date (dated on the sale's day, as Beancount's loader
+    // and the ledger service since w31/260 book it; `""` before). Neither
+    // shape is a held lot's key.
     const lot = (number: string, date: string, label?: string) => ({
       number,
       currency: "USD",
@@ -727,8 +728,11 @@ describe("composeGains", () => {
     });
 
     it.each([
-      ["no lot date, as the hosted engine answers it", ""],
-      ["the sale's own date, as Beancount's loader books it", "2026-02-01"],
+      ["no lot date, as the hosted engine answered it before w31/260", ""],
+      [
+        "the sale's own date, as Beancount's loader and the hosted engine book it",
+        "2026-02-01",
+      ],
       ["the lot's date, the dated control", "2025-01-10"],
     ])("reports the named lot for a cost dated with %s", (_, date) => {
       const result = composeGains({

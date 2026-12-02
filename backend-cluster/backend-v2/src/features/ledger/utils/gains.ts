@@ -233,9 +233,10 @@ export function composeGains(params: {
   const held = new Map<string, Map<string, HeldLot>>();
   // Each account's net units of a commodity per cost currency. `"NONE"`
   // booking matches no lot: a sale written `{100 USD}` names no lot date
-  // (the journal answers `""`), so it runs against no held lot of its own
-  // key, only against this net, at the cost the engine balanced it and
-  // booked its gain at (w1/323).
+  // (the journal dates it on its own day, as Beancount does, or answers `""`
+  // from a ledger service before w31/260), so it runs against no held lot of
+  // its own key, only against this net, at the cost the engine balanced it
+  // and booked its gain at (w1/323).
   const nets = new Map<string, BigNumber>();
   for (const entry of [...transactions].reverse()) {
     // The engine could not book it, so no lot moved (the journal lists it
