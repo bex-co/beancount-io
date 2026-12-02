@@ -11,12 +11,12 @@ from beancount import loader
 
 from tests.test_init_preset import Path, _bea
 
-TITLES = ['Family "A" ledger', "C:\\new\\test", "Family\\", 'a\\"b', "tab\there", "Café — 家计"]
+# No tab: it is a control character, which init refuses as the hosted builder
+# does (w1/449, `test_init_preset_title_rules.py`).
+TITLES = ['Family "A" ledger', "C:\\new\\test", "Family\\", 'a\\"b', "Café — 家计"]
 
 
-@pytest.mark.parametrize(
-    "title", TITLES, ids=["quotes", "backslashes", "trailing", "backslash-quote", "tab", "unicode"]
-)
+@pytest.mark.parametrize("title", TITLES, ids=["quotes", "backslashes", "trailing", "backslash-quote", "unicode"])
 def test_the_saved_title_equals_the_supplied_one(tmp_path: Path, title: str) -> None:
     books = tmp_path / "books"
     created = _bea(

@@ -130,6 +130,10 @@ _SETUP_MISTAKES = [
     (["--preset", "personal@1", "--module", "rental-property@1", "--property-name", "Oak_St"], "'Oak_St'"),
     (["--preset", "personal@1", "--currency", "BTC"], "Unsupported operating currency 'BTC' for a preset ledger"),
     (["--preset", "personal@1", "--date", "2026-02-30"], "'2026-02-30': not a calendar date"),
+    # The builder's title rules, as `bea init --preset` applies them (w1/449).
+    (["--preset", "personal@1", "--title", "Home\rBooks"], "--title must not contain line breaks"),
+    (["--preset", "personal@1", "--title", "T" * 201], "--title must be at most 200 characters"),
+    (["--preset", "personal@1", "--title", "bad\udc85byte"], "--title is not valid UTF-8 (byte 0x85 at position 3)"),
 ]
 _SETUP_IDS = [
     "title-without-preset",
@@ -143,6 +147,9 @@ _SETUP_IDS = [
     "property-name-not-a-component",
     "unsupported-currency",
     "not-a-calendar-date",
+    "title-control-character",
+    "title-too-long",
+    "title-not-utf8",
 ]
 
 

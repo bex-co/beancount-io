@@ -111,9 +111,12 @@ def answer(
 
 def _write_new_ledger(file: Path, content: str) -> None:
     """Align, validate, and atomically create `file` with `content`."""
-    from beancount.scripts.format import align_beancount
+    from bea_engine.ledger.formatting import align_protected
 
-    content = align_beancount(content)  # type: ignore[no-untyped-call]
+    # As `bea format` aligns: upstream splits on U+2028 and U+2029 too, which a
+    # title may hold, so its own sanity check failed with the whole ledger as
+    # the error (w1/449).
+    content = align_protected(content)
     created = _make_parent(file)
     try:
         with ledger_write.candidate_file(file, content) as candidate:

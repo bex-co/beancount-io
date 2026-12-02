@@ -511,7 +511,10 @@ credit balance and gets no note.
 `--preset` builds the chart from the setup catalog instead of the fixed one:
 `personal@1` (the household default), `freelance@1`, `business@1`,
 `portfolio@1`, `rental@1`, `shared-expenses@1`, `community@1`, or `blank@1`.
-`--title` names the ledger and is accepted only with a preset. A personal
+`--title` names the ledger and is accepted only with a preset. As in hosted
+Create Ledger, it is at most 200 characters, with no line break or other
+control character; one that breaks either rule, or holds a byte that is not
+UTF-8, exits **2** before anything is created. A personal
 ledger can also track investments, a rental property, or a side business in
 the same books: repeat `--module` for each, and name the property with
 `--property-name` (an ASCII account part such as `OakSt`; default `Property1`).
@@ -540,7 +543,8 @@ repeated module, or `--property-name` without `rental-property@1` exits **2**
 before anything is created; keep a company, a club, or money shared with
 others in its own ledger. `bea cloud ledger create` takes the same
 `--preset`, `--title`, `--module`, and `--property-name` options, plus
-`--currency` and `--date`, and sends them to the server as `setup`. Without
+`--currency` and `--date`, checks them as `init` does before signing in, and
+sends them to the server as `setup`. Without
 `--date` it sends today's local date, as `init` does, so the accounts never
 open on the server's UTC date, which in the evening across the Americas is
 already tomorrow.

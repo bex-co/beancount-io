@@ -104,7 +104,7 @@ def ledger_create(
     import httpx
 
     from cli.api.client import authenticated_client
-    from cli.commands.init import module_accounts, preset_currency
+    from cli.commands.init import module_accounts, preset_currency, preset_title
     from cli.utils import ledger_name, parse_date
 
     from . import manager
@@ -128,7 +128,10 @@ def ledger_create(
             known = ", ".join(sorted(members))
             raise UsageError(f"--preset {preset!r}: Unknown preset. Choose one of: {known}. Nothing was created.")
     # As `bea init --preset` reads them: `eur` is sent as `EUR`, and a currency
-    # outside the catalog or a day that does not exist never reaches the server.
+    # outside the catalog, a day that does not exist, or a title the builder
+    # refuses never reaches the server.
+    if title is not None:
+        title = preset_title(title)
     try:
         currency = None if currency is None else preset_currency(currency)
     except typer.BadParameter as exc:

@@ -223,6 +223,46 @@ def preset_currency(value: str) -> str:
     return currency
 
 
+#: The hosted setup builder's `SETUP_TITLE_MAX` (backend-v2 `build-ledger.ts`).
+_SETUP_TITLE_MAX = 200
+#: Unicode's `Cc` category, the builder's `\p{Cc}`: C0, DEL and C1.
+_UNICODE_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]")
+
+
+def preset_title(title: str) -> str:
+    """A preset ledger's `--title`, refused by the hosted setup builder's rules (w1/449).
+
+    A control character, line breaks included, or more than 200 characters
+    (counted as the builder's JavaScript counts them, in UTF-16 units) is
+    refused in its wording; an argv byte that is not UTF-8 is refused as
+    `bea add` refuses one (w5/650). A pasted CR or form feed crashed the
+    engine's aligner with the whole ledger as the message, a line break or
+    ESC was written into the file raw, and the byte failed as a raw encode
+    error. Shared by `bea init` and `bea cloud ledger create`.
+    """
+    surrogate = re.search(r"[\ud800-\udfff]", title)
+    if surrogate is not None:
+        code = ord(surrogate[0])
+        if 0xDC80 <= code <= 0xDCFF:  # how Python hands over an argv byte it cannot decode
+            raise UsageError(
+                f"--title is not valid UTF-8 (byte 0x{code - 0xDC00:02x} at position {surrogate.start()}); "
+                "re-type it in a UTF-8 terminal. Nothing was created."
+            )
+        raise UsageError(
+            f"--title holds an unpaired surrogate (\\u{code:04x}), which cannot be written as UTF-8; "
+            "send the whole character or remove it. Nothing was created."
+        )
+    if len(title.encode("utf-16-le")) // 2 > _SETUP_TITLE_MAX:
+        raise UsageError(f"--title must be at most {_SETUP_TITLE_MAX} characters. Nothing was created.")
+    control = _UNICODE_CONTROL.search(title)
+    if control is not None:
+        raise UsageError(
+            "--title must not contain line breaks or other control characters; "
+            f"it holds {control[0]!r} at position {control.start()}. Nothing was created."
+        )
+    return title
+
+
 def _opening_amount(value: str) -> Decimal:
     try:
         return parse_decimal_number(value)
@@ -656,6 +696,8 @@ def init(
         preset_accounts = _preset_accounts(preset)
     elif title is not None:
         raise UsageError("--title is only meaningful with --preset. Nothing was created.")
+    if title is not None:
+        title = preset_title(title)
     added = module_accounts(preset, module, property_name).accounts
     allowed_opening = (*preset_accounts, *added) if preset_accounts is not None else _ACCOUNTS
     balances: dict[str, Decimal] = {}
