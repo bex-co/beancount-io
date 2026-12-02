@@ -237,6 +237,8 @@ class LedgerSnapshot:
                     f"Unicode form. {self._respelling(path, resolved)} Nothing was written."
                 )
         matching = [pattern for pattern in self.patterns if _included_new_file(resolved, pattern)]
+        if not (resolved.exists() or resolved.is_symlink()):
+            self._refuse_pattern_destination(target, resolved, into, matching)
         if matching:
             if resolved.exists() or resolved.is_symlink():
                 raise ConflictError(f"The ledger changed during the operation: {resolved}. Nothing was written; retry.")
@@ -295,6 +297,47 @@ class LedgerSnapshot:
         raise UsageError(
             f"Write destination {target} is not included by {self.root}. {base} {create} {include}. "
             "Nothing was written."
+        )
+
+    def _refuse_pattern_destination(self, target: Path, resolved: Path, into: Path | None, matching: list[str]) -> None:
+        """Refuse a new destination named as a glob pattern rather than as a file.
+
+        `--into 'txns/*.bean'`, copied from the include line, matched that
+        include (`*` matches the literal `*`) and created a file named
+        `*.bean` that every later shell glob over the folder also took in,
+        and that Windows cannot name at all (w1/422). A new name holding `*`
+        or `?`, or spelled as an include's own pattern, is refused; brackets
+        alone stay writable (`new [2].bean`, w5/247), as does any file that
+        already exists under such a name.
+        """
+        name = resolved.name
+        spells = [
+            pattern
+            for pattern in self.patterns
+            if glob.has_magic(name)
+            and os.path.basename(pattern) == name
+            and _same_directory(Path(os.path.normpath(os.path.dirname(pattern))).resolve(), resolved.parent)
+        ]
+        if not ("*" in name or "?" in name or spells):
+            return
+        pattern = next(iter(spells or matching), None)
+        what = f"--into {shlex.quote(str(into))}" if into is not None else f"Write destination {target}"
+        advice = "Name the file to write"
+        if pattern is not None:
+            example = next(
+                (m for m in self.patterns[pattern] if self.stats.get(m) is not None and not glob.has_magic(m.name)),
+                None,
+            )
+            existing = (
+                f"an existing one such as {shlex.quote(os.path.relpath(example, self.root.parent))}, or "
+                if example is not None
+                else ""
+            )
+            include = _quoted_include(os.path.relpath(pattern, self.root.parent))
+            advice += f": {existing}a new name that include {include} takes in"
+        raise UsageError(
+            f"{what} is a pattern, not a file: a write destination names one file, and this would create one "
+            f"literally named {name!r}. {advice}. Nothing was written."
         )
 
     def _include_advice(self, resolved: Path) -> str:

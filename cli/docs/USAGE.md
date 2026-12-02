@@ -1527,7 +1527,11 @@ destination with `--into`. Its path is relative to the root ledger's directory
 and must match a literal include or include glob; a URL is refused with exit 2. When the root ledger
 sits in a folder whose name Beancount reads as a glob (`Books [2026]`, see
 [Checking, formatting, querying](#checking-formatting-querying)), the refusal names that folder
-instead of advising an include no load could match. An absent destination is
+instead of advising an include no load could match. `--into` names one file,
+not a pattern: an absent destination whose name holds `*` or `?`, or that is an
+include's own pattern (`--into 'txns/*.bean'` copied from `include "txns/*.bean"`),
+is refused with exit 2 before anything is written. A name with brackets alone
+(`new [2].bean`) and an existing file of any name stay writable. An absent destination is
 created only when a validated write succeeds; its parent directory must already
 exist. Previews, rejected writes, and duplicate-only imports leave it absent.
 New destinations are private (`0600` on POSIX). When `--file` names an included file anyway, a
