@@ -21,6 +21,11 @@ const OPENS =
 // The repository's files; a path missing here is a 404.
 let repo = new Map<string, string>();
 const committed: { files: { path: string; content: string }[] }[] = [];
+// What the post-write gate's parse reports on the projected ledger.
+let projected: {
+  message: string;
+  source: { filename: string; lineno: number };
+}[] = [];
 
 jest.mock("@/server/auth", () => ({
   authMiddleware: async (_ctx: unknown, next: () => Promise<void>) => next(),
@@ -54,7 +59,7 @@ jest.mock("../service-context", () => ({
   servicesForRequest: () => ({
     data: {
       getErrors: async () => [],
-      checkProjectedErrors: async () => [],
+      checkProjectedErrors: async () => projected,
       // The entry point and what its `include` lines name, as projected.
       projectedSourceFiles: async ({
         overlays,
@@ -100,6 +105,7 @@ describe("bulk entries read the tolerance from the entry point", () => {
   beforeEach(() => {
     repo = new Map();
     committed.length = 0;
+    projected = [];
   });
 
   const post = (body: Record<string, unknown>) =>
@@ -268,5 +274,104 @@ describe("bulk entries read the tolerance from the entry point", () => {
 
     expect(response.status).toBe(200);
     expect(Object.keys(committedFiles())).toEqual(["txns/2026.bean"]);
+  });
+
+  /**
+   * w31/233: stock books a sale at cost that takes a whole lot at the lot's
+   * units, so after `6.0 QAY {465 USD}` the sale `-6 QAY {465 USD} @ 240.31
+   * USD` is booked `-6.0` and widens USD by 0.5 + 0.5 under the option:
+   * stock accepts it against `2789.5 USD`. The precheck sees the entry alone
+   * and refused it `residual -0.5 USD`. It now leaves such a residual to the
+   * post-write gate, whose parse books the sale against the lots. That parse
+   * is scripted here with stock 3.2.3's verdict on each ledger; `yarn
+   * verify:rustledger` pins the live one. REST, GraphQL and MCP all write
+   * through this route.
+   */
+  describe("a sale at cost that takes a whole lot (w31/233)", () => {
+    const FROM_COST = 'option "infer_tolerance_from_cost" "TRUE"\n';
+    const ledger = (lot: string, option = FROM_COST) =>
+      `${option}2026-01-01 open Assets:Cash\n2026-01-01 open Assets:Broker\n\n2026-01-02 * "buy"\n  Assets:Broker  ${lot} QAY {465 USD}\n  Assets:Cash  -2790 USD\n`;
+    const sale = (units: string, cash: string, price = true) => ({
+      type: "transaction",
+      item: {
+        date: "2026-01-09",
+        flag: "*",
+        narration: "sell",
+        postings: [
+          {
+            account: "Assets:Broker",
+            units: { number: units, currency: "QAY" },
+            cost: { number: "465", currency: "USD" },
+            ...(price ? { price: { number: "240.31", currency: "USD" } } : {}),
+          },
+          {
+            account: "Assets:Cash",
+            units: { number: cash, currency: "USD" },
+          },
+        ],
+      },
+    });
+    // The sale's line once appended to main.bean below a blank line.
+    const imbalance = (residual: string) => [
+      {
+        message: `Transaction does not balance: residual ${residual} USD`,
+        source: { filename: "main.bean", lineno: 9 },
+      },
+    ];
+
+    it("writes the sale stock books -6.0 from a 6.0 lot", async () => {
+      repo.set("main.bean", ledger("6.0"));
+
+      const response = await post({ entries: [sale("-6", "2789.5")] });
+
+      expect(response.status).toBe(200);
+      expect(committedFiles()["main.bean"]).toContain(
+        "-6 QAY {465 USD} @ 240.31 USD",
+      );
+    });
+
+    it("refuses one off by more than 0.5 + 0.5 at the gate", async () => {
+      repo.set("main.bean", ledger("6.0"));
+      projected = imbalance("1.1");
+
+      const response = await post({ entries: [sale("-6", "2791.1")] });
+      const body = (await response.json()) as Record<string, any>;
+
+      expect(response.status).toBe(400);
+      expect(body.code).toBe("UNBALANCED");
+      expect(body.error).toBe(
+        "Transaction does not balance: residual 1.1 USD (main.bean:9)",
+      );
+      expect(body.details).toEqual({ residual: "1.1 USD" });
+      expect(committed).toEqual([]);
+    });
+
+    it("refuses -6.0 from a 6 lot, which stock books -6", async () => {
+      repo.set("main.bean", ledger("6"));
+      projected = imbalance("-0.4");
+
+      const response = await post({ entries: [sale("-6.0", "2789.6", false)] });
+      const body = (await response.json()) as Record<string, any>;
+
+      expect(response.status).toBe(400);
+      expect(body.code).toBe("UNBALANCED");
+      expect(body.details).toEqual({ residual: "-0.4 USD" });
+      expect(committed).toEqual([]);
+    });
+
+    // Without the option the booked units never reach USD's tolerance.
+    it("still refuses the sale up front without infer_tolerance_from_cost", async () => {
+      repo.set("main.bean", ledger("6.0", ""));
+
+      const response = await post({ entries: [sale("-6", "2789.5")] });
+      const body = (await response.json()) as Record<string, any>;
+
+      expect(response.status).toBe(400);
+      expect(body.code).toBe("UNBALANCED");
+      expect(body.error).toBe(
+        "entry 0: Transaction does not balance: residual -0.5 USD",
+      );
+      expect(committed).toEqual([]);
+    });
   });
 });

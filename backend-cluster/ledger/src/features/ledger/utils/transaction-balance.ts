@@ -102,7 +102,44 @@ export type ToleranceOptions = {
    * caller reads it with `scanInferToleranceFromCost`.
    */
   fromCost?: boolean;
+  /**
+   * The postings are checked without the ledger's lots, as a write checks an
+   * entry before it reads the ledger (w31/233). Stock books a posting at
+   * cost that takes a whole lot at the lot's units, and one that takes
+   * several lots as one posting per lot, then infers the tolerance from
+   * those (`booked-units.ts`): after `6.0 QAY {465 USD}`, `-6 QAY {}` is
+   * booked `-6.0` and widens USD by 0.5 under the option. So a residual those
+   * units could cover is not refused here (see {@link lotBookedCurrencies});
+   * the parse of the ledger books the sale as stock does, and the post-write
+   * gate refuses it there.
+   */
+  lotsUnseen?: boolean;
 };
+
+/**
+ * What the units stock books a posting at cost at can do to a currency's
+ * tolerance (`infer_tolerances`), unseen while the lots are. Under
+ * `infer_tolerance_from_cost` its cost and price currencies widen once per
+ * lot the posting takes, so the entry alone sets no bound (`widened`). Its
+ * commodity takes the largest share any posting implies, and booked units
+ * imply at most a tenth of the multiplier (a lot written to one decimal), or
+ * none, which leaves that currency to the defaults (`commodities`).
+ */
+function lotBookedCurrencies(
+  postings: readonly BalancePosting[],
+  fromCost: boolean,
+): { widened: Set<string>; commodities: Set<string> } {
+  const widened = new Set<string>();
+  const commodities = new Set<string>();
+  for (const { units, cost, price, totalPrice } of postings) {
+    if (!cost || !units) continue;
+    commodities.add(units.currency);
+    if (!fromCost) continue;
+    for (const amount of [cost, price, totalPrice])
+      if (amount) widened.add(amount.currency);
+  }
+  return { widened, commodities };
+}
 
 /**
  * Validate one transaction's postings. Returns the residuals so the caller
@@ -276,17 +313,25 @@ export function checkTransactionBalance(
     return { ok: true, value: { residuals: [] } };
   }
 
-  const offending = residuals.filter((residual) =>
-    residual.amount
-      .abs()
-      .isGreaterThan(
-        resolvedTolerance(
-          residual.currency,
-          inferred.get(residual.currency),
-          toleranceDefaults,
-        ),
-      ),
-  );
+  const booked =
+    toleranceOptions.lotsUnseen === true
+      ? lotBookedCurrencies(postings, fromCost)
+      : undefined;
+  const offending = residuals.filter(({ currency, amount }) => {
+    if (booked?.widened.has(currency)) return false;
+    const implied = inferred.get(currency);
+    const tolerance = booked?.commodities.has(currency)
+      ? BigNumber.max(
+          resolvedTolerance(
+            currency,
+            BigNumber.max(implied ?? 0, multiplier.shiftedBy(-1)),
+            toleranceDefaults,
+          ),
+          resolvedTolerance(currency, undefined, toleranceDefaults),
+        )
+      : resolvedTolerance(currency, implied, toleranceDefaults);
+    return amount.abs().isGreaterThan(tolerance);
+  });
   if (offending.length === 0) return { ok: true, value: { residuals: [] } };
   const rendered = offending.map(
     (residual) =>

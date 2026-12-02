@@ -584,6 +584,140 @@ describe("infer_tolerance_from_cost", () => {
   });
 });
 
+/**
+ * w31/233: stock books a sale at cost that takes a whole lot at the lot's
+ * units, so after `6.0 QAY {465 USD}` the sale `-6 QAY {465 USD} @ 240.31
+ * USD` is booked `-6.0` and widens USD by 0.5 + 0.5 under the option: stock
+ * accepts it against `2789.5 USD`. A write checks the entry before it reads
+ * the ledger, so it leaves such a residual to the parse, which books it
+ * against the lots (`total-rounding.test.ts` pins that verdict).
+ */
+describe("a posting at cost checked without the ledger's lots", () => {
+  const qay = (number: string) => ({ number, currency: "QAY" });
+  const sale = (units: string, cash: string, price = true) => [
+    {
+      account: "Assets:Broker",
+      units: qay(units),
+      cost: usd("465"),
+      ...(price ? { price: usd("240.31") } : {}),
+    },
+    posting("Assets:Cash", cash),
+  ];
+  const unseen = { fromCost: true, lotsUnseen: true };
+
+  it("leaves a residual in the cost currency to the parse", () => {
+    // Written -6 implies no tolerance, so the entry alone is off by 0.5.
+    expect(
+      checkTransactionBalance(sale("-6", "2789.5"), new Map(), {
+        fromCost: true,
+      }),
+    ).toMatchObject({
+      ok: false,
+      value: { kind: "unbalanced", residuals: ["-0.5 USD"] },
+    });
+    for (const [units, cash, price] of [
+      ["-6", "2789.5", true],
+      // Past the 0.5 + 0.5 a single lot gives: a sale split across lots
+      // widens USD once per lot, so the parse decides this too.
+      ["-6", "2791.1", true],
+      ["-6", "2789.6", false],
+      ["-6.0", "2789.6", false],
+    ] as const) {
+      expect(
+        checkTransactionBalance(sale(units, cash, price), new Map(), unseen),
+      ).toEqual({ ok: true, value: { residuals: [] } });
+    }
+  });
+
+  it("still refuses the cost currency without infer_tolerance_from_cost", () => {
+    // Booked units widen only the commodity then, never USD.
+    expect(
+      checkTransactionBalance(sale("-6", "2789.5"), new Map(), {
+        lotsUnseen: true,
+      }),
+    ).toMatchObject({
+      ok: false,
+      value: { kind: "unbalanced", residuals: ["-0.5 USD"] },
+    });
+  });
+
+  it("leaves the commodity's own residual to the parse, up to a tenth of the multiplier", () => {
+    // Beside the commodity held without a cost, the booked units' decimals
+    // set its tolerance too: -0.04 QAY is within the 0.05 of a -6.0 booked
+    // from a 6.0 lot, which stock accepts. No booked units imply more, so
+    // -0.06 QAY is refused, as stock refuses it.
+    const beside = (moved: string) => [
+      ...sale("-6", "2790", false),
+      { account: "Assets:Held", units: qay("1.00") },
+      { account: "Assets:Held", units: qay(moved) },
+    ];
+    expect(checkTransactionBalance(beside("-1.04")).ok).toBe(false);
+    expect(
+      checkTransactionBalance(beside("-1.04"), new Map(), { lotsUnseen: true }),
+    ).toEqual({ ok: true, value: { residuals: [] } });
+    expect(
+      checkTransactionBalance(beside("-1.06"), new Map(), { lotsUnseen: true }),
+    ).toMatchObject({
+      ok: false,
+      value: { kind: "unbalanced", residuals: ["-0.06 QAY"] },
+    });
+  });
+
+  it("still refuses a cost posting in its own currency far off", () => {
+    // `10 USD {3 USD}` against `-20 USD` is off by 10 USD; booked units
+    // imply at most 0.05 USD without the option.
+    expect(
+      checkTransactionBalance(
+        [
+          { account: "Expenses:Food", units: usd("10"), cost: usd("3") },
+          posting("Assets:Cash", "-20"),
+        ],
+        new Map(),
+        { lotsUnseen: true },
+      ),
+    ).toMatchObject({
+      ok: false,
+      value: { kind: "unbalanced", residuals: ["10 USD"] },
+    });
+  });
+
+  it("still refuses a residual no posting at cost reaches", () => {
+    const check = checkTransactionBalance(
+      [
+        ...sale("-6", "2789.5"),
+        {
+          account: "Assets:Euro",
+          units: { number: "10.00", currency: "EUR" },
+        },
+        {
+          account: "Assets:Euro",
+          units: { number: "-10.10", currency: "EUR" },
+        },
+      ],
+      new Map(),
+      unseen,
+    );
+    expect(check).toMatchObject({
+      ok: false,
+      value: {
+        kind: "unbalanced",
+        message: "Transaction does not balance: residual -0.10 EUR",
+        residuals: ["-0.10 EUR"],
+      },
+    });
+  });
+
+  it("still refuses a transaction with no posting at cost", () => {
+    expect(
+      checkTransactionBalance(
+        [posting("Expenses:Food", "10"), posting("Assets:Cash", "-5")],
+        new Map(),
+        unseen,
+      ).ok,
+    ).toBe(false);
+  });
+});
+
 describe("scanInferredToleranceDefaults", () => {
   // w21/648: only a bare number was read; Beancount's "USD:0.01" was not.
   it("reads each currency and the * default, the later one winning", () => {

@@ -1343,11 +1343,25 @@ lot against `1441.0 USD` and gains of `1349.0 USD` is clean, as in stock, and
 from a `6` lot written `-6.0` it is refused `(1441.86 USD) vs. (1441.0 USD)`,
 where it read clean before.
 
-One difference remains. `addLedgerEntries`' structured precheck reads the
-written units alone, so it still refuses the sale at cost with a price
-(`-6 QAY {465 USD} @ 240.31 USD` against `2789.5 USD` after a `6.0` lot)
-that stock accepts; `allowInvalid` writes it, and the parse then reads it
-clean.
+`addLedgerEntries`' structured precheck reads an entry before it reads the
+ledger, so it cannot see the lots a sale takes (w31/233). It leaves a residual
+that the booked units could cover to the post-write gate, whose parse books
+the sale against the lots as above (`lotsUnseen` in `transaction-balance.ts`).
+Under the option, that is any residual in a posting's cost and price
+currencies: a sale split across lots widens them once per lot, so no bound can
+be checked up front. A residual in the posting's own commodity, beside the
+same commodity held without a cost, is left to the gate only up to a tenth of
+the multiplier (`0.05`, from a lot written to one decimal), the most booked
+units imply. So after a `6.0` lot, `-6 QAY {465 USD} @ 240.31 USD` against
+`2789.5 USD` is written, as stock accepts it, where the precheck refused it
+`residual -0.5 USD`. Against `2791.1 USD` the gate refuses it `UNBALANCED`.
+Without the option, a residual in the cost currency is still refused up front.
+On 5,100 random structured sales and buys at cost, every verdict matches stock
+3.2.3. They mixed lots and sales written with differing decimals, the STRICT,
+FIFO, LIFO and HIFO methods, a price or none, the option or none, tolerance
+defaults, and the commodity moved beside the sale. On 3,100 of them, the
+precheck had refused 195 entries that stock accepts. `yarn verify:rustledger`
+pins the precheck and the gate on each form.
 
 A sale beside an elided leg is weighed as stock weighs it (w31/232). Stock
 fills the leg before it books, rounding it to the tolerance of the lines as

@@ -374,6 +374,9 @@ export function setEntriesHandler(router: Router): void {
             {
               multiplier: toleranceMultiplier,
               fromCost: inferToleranceFromCost,
+              // Stock may book a sale at cost at the lot's units, which only
+              // the parse below sees (w31/233).
+              lotsUnseen: true,
             },
           );
           if (check.ok) return;

@@ -3609,6 +3609,83 @@ async function verifyTotalRounding(): Promise<void> {
     "✓ an elided leg beside such a sale is filled from the written lines and weighed on the booked units, as stock does (w31/232)",
   );
 
+  // w31/233: addLedgerEntries checks a structured sale before it reads the
+  // ledger, so it leaves a residual that booking against the lots could
+  // balance to the gate, whose parse books it. Each row runs the precheck
+  // as the route does, then the gate on the text the route appends; stock's
+  // verdict per row (a 6.0 lot widens USD by 0.5 + 0.5 under the option).
+  for (const [option, lot, units, cash, price, refusedBy] of [
+    [true, "6.0", "-6", "2789.5", true, ""],
+    [true, "6.0", "-6", "2790.6", true, ""],
+    [true, "6.0", "-6", "2791.1", true, "gate"],
+    [true, "6", "-6.0", "2789.6", false, "gate"],
+    [true, "6", "-6.0", "2789.6", true, "gate"],
+    [false, "6.0", "-6", "2789.5", true, "precheck"],
+  ] as const) {
+    const held = wholeLot(lot, "", "").split("2026-01-09")[0]!.replace(
+      option ? "" : 'option "infer_tolerance_from_cost" "TRUE"\n',
+      "",
+    );
+    const postings = [
+      {
+        account: "Assets:Broker",
+        units: { number: units, currency: "QAY" },
+        cost: { number: "465", currency: "USD" },
+        ...(price ? { price: { number: "240.31", currency: "USD" } } : {}),
+      },
+      { account: "Assets:Cash", units: { number: cash, currency: "USD" } },
+    ];
+    const label = `${units} QAY {465 USD}${price ? " @ 240.31 USD" : ""} against ${cash} USD from a ${lot} lot${option ? "" : " without the option"}`;
+    const precheck = checkTransactionBalance(
+      postings,
+      scanInferredToleranceDefaults([held]),
+      {
+        multiplier: scanToleranceMultiplier([held]),
+        fromCost: scanInferToleranceFromCost([held]),
+        lotsUnseen: true,
+      },
+    );
+    assert(
+      precheck.ok === (refusedBy !== "precheck"),
+      `addLedgerEntries' precheck ${refusedBy === "precheck" ? "refuses" : "leaves to the gate"} ${label} (w31/233; got ${JSON.stringify(precheck)})`,
+    );
+    if (!precheck.ok) continue;
+    const written = `${held}\n${entryInputToText({
+      type: "transaction",
+      entry: { date: "2026-01-09", flag: "*", narration: "sell", postings },
+    })}`;
+    const { factory: heldFactory } = committingRepo({ "main.bean": held });
+    const heldService = new LedgerDataService(heldFactory as never, {} as never);
+    const heldParams = { ledgerId: "synthetic/lot-unseen", userId: undefined };
+    const preview = await projectNewLedgerErrors(
+      await heldService.checkProjectedErrors({
+        ...heldParams,
+        overlays: [
+          {
+            path: "main.bean",
+            content: Buffer.from(written).toString("base64"),
+          },
+        ],
+      }),
+      () => heldService.getErrors(heldParams),
+    );
+    let gateRefusal: unknown;
+    try {
+      refuseProjectedErrors(preview, "add");
+    } catch (error) {
+      gateRefusal = error;
+    }
+    assert(
+      refusedBy === "gate"
+        ? gateRefusal instanceof UnbalancedTransactionError
+        : gateRefusal === undefined && preview.newErrors.length === 0,
+      `addLedgerEntries ${refusedBy === "gate" ? "refuses" : "writes"} ${label}, as stock reads it (w31/233; got ${String(gateRefusal)}, ${JSON.stringify(preview.newErrors)})`,
+    );
+  }
+  console.log(
+    "✓ addLedgerEntries leaves a sale at cost to the gate, which books it against the lots as stock does (w31/233)",
+  );
+
   // Every write preview and gate diffs this error list, and refuses a lone
   // imbalance as UNBALANCED.
   const fixture = `${MAIN}${repro}`;
