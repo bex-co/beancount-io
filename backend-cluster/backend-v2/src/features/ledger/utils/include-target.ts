@@ -98,6 +98,41 @@ export function formatDocumentLine(line: DocumentLine, target: string): string {
   return `${line.prefix}"${target.replace(/[\\"]/g, "\\$&")}"${line.suffix}`;
 }
 
+/** One `option "<name>" "<value>"` line split around its value string. */
+interface OptionLine {
+  prefix: string;
+  name: string;
+  value: string;
+  suffix: string;
+}
+
+/**
+ * An `option` line as Beancount applies one (the ledger service's
+ * `OPTION_LINE_RE`, `beancount-options.ts`): indentation and the spaces
+ * between the keyword and its two strings are optional, and only spaces and a
+ * `;` comment may follow the value. A `\r` before the line break is kept in
+ * the suffix.
+ */
+const OPTION_LINE =
+  /^([ \t]*option[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*)"((?:[^"\\]|\\.)*)"([ \t]*(?:;.*)?\r?)$/;
+
+function parseOptionLine(line: string): OptionLine | null {
+  const match = line.match(OPTION_LINE);
+  if (!match) return null;
+  const [, prefix, name, value, suffix] = match;
+  return {
+    prefix: prefix!,
+    name: name!.replace(/\\(.)/g, "$1"),
+    value: value!.replace(/\\(.)/g, "$1"),
+    suffix: suffix!,
+  };
+}
+
+/** Writes `value` as the option's value, escaped so it parses back intact. */
+export function formatOptionLine(line: OptionLine, value: string): string {
+  return `${line.prefix}"${value.replace(/[\\"]/g, "\\$&")}"${line.suffix}`;
+}
+
 /**
  * The filename a `document` line in a file moving from `oldPath` to `newPath`
  * must read to name the same repository file, or `undefined` when it needs no
@@ -155,15 +190,17 @@ interface ScannedIncludeLine {
   include: IncludeLine | null;
   /** The line's `document` directive, read under the same rules (w31/133). */
   document: DocumentLine | null;
+  /** The line's `option` directive, read under the same rules (w31/214). */
+  option: OptionLine | null;
 }
 
 /**
  * Walk `content` line by line while tracking Beancount multiline string state,
- * so lines that start inside an open `"..."` string never produce an `include`
- * or `document` directive (w31/097). Line 1 is read past a leading
- * byte-order mark, as the engine reads it (w31/100); the mark stays at the
- * front of that line and of its directive's `prefix`, so joining the lines or
- * rewriting the directive keeps the file's bytes.
+ * so lines that start inside an open `"..."` string never produce an
+ * `include`, `document` or `option` directive (w31/097). Line 1 is read past a
+ * leading byte-order mark, as the engine reads it (w31/100); the mark stays at
+ * the front of that line and of its directive's `prefix`, so joining the lines
+ * or rewriting the directive keeps the file's bytes.
  */
 export function scanIncludeLines(content: string): ScannedIncludeLine[] {
   const { bom, text } = splitByteOrderMark(content);
@@ -172,13 +209,16 @@ export function scanIncludeLines(content: string): ScannedIncludeLine[] {
   return lines.map((line, index) => {
     const include = inString ? null : parseIncludeLine(line);
     const document = inString || include ? null : parseDocumentLine(line);
+    const option =
+      inString || include || document ? null : parseOptionLine(line);
     inString = endsInsideString(line, inString);
-    if (index > 0 || !bom) return { line, index, include, document };
+    if (index > 0 || !bom) return { line, index, include, document, option };
     return {
       line: bom + line,
       index,
       include: include && { ...include, prefix: bom + include.prefix },
       document: document && { ...document, prefix: bom + document.prefix },
+      option: option && { ...option, prefix: bom + option.prefix },
     };
   });
 }

@@ -897,4 +897,152 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
       expect(ledgerRepo.listDirContent).not.toHaveBeenCalled();
     });
   });
+
+  // w31/214: Beancount books net income, conversions and a time filter's
+  // earlier earnings and opening balances to `<name_equity>:<leaf>`, the leaf
+  // an option names.
+  describe("options that name the account by its equity leaf", () => {
+    const OPTIONS_MAIN = [
+      'option "operating_currency" "USD"',
+      'option "title" "NetIncome books"',
+      'option "account_current_earnings" "NetIncome"  ; where income goes',
+      'option "account_previous_earnings" "NetIncome:Prior"',
+      'include "equity.bean"',
+      "2026-01-01 open Assets:Bank USD",
+      "",
+    ].join("\n");
+    const EQUITY = [
+      "2026-01-01 open Equity:NetIncome",
+      '  note: "Equity:NetIncome keeps its name in metadata"',
+      "",
+    ].join("\n");
+    const files = (main = OPTIONS_MAIN) => ({
+      "main.bean": main,
+      "equity.bean": EQUITY,
+    });
+
+    it("rewrites each option naming the account or one under it, in the preview and the commit", async () => {
+      const { ledgerRepo, rename } = fixture({ files: files() });
+      const preview = await rename({
+        from: "Equity:NetIncome",
+        to: "Equity:Results",
+        dryRun: true,
+      });
+      expect(preview.files).toEqual([
+        {
+          path: "main.bean",
+          changes: [
+            {
+              line: 3,
+              before:
+                'option "account_current_earnings" "NetIncome"  ; where income goes',
+              after:
+                'option "account_current_earnings" "Results"  ; where income goes',
+            },
+            {
+              line: 4,
+              before: 'option "account_previous_earnings" "NetIncome:Prior"',
+              after: 'option "account_previous_earnings" "Results:Prior"',
+            },
+          ],
+        },
+        {
+          path: "equity.bean",
+          changes: [
+            {
+              line: 1,
+              before: "2026-01-01 open Equity:NetIncome",
+              after: "2026-01-01 open Equity:Results",
+            },
+          ],
+        },
+      ]);
+      expect(preview.message).toBe(
+        "Would rename Equity:NetIncome to Equity:Results: 3 lines in 2 files",
+      );
+      // The gate checks the ledger the commit leaves, options included.
+      expect(ledgerRepo.checkProjectedFiles).toHaveBeenCalledWith(
+        expect.objectContaining({
+          overlays: expect.arrayContaining([
+            expect.objectContaining({
+              path: "main.bean",
+              content: expect.stringContaining(
+                'option "account_current_earnings" "Results"',
+              ),
+            }),
+          ]),
+        }),
+      );
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+
+      await rename({ from: "Equity:NetIncome", to: "Equity:Results" });
+      const { operations } = ledgerRepo.changeGeneratedFiles.mock.calls[0][0];
+      const main = operations.find((op) => op.path === "main.bean")!.content!;
+      expect(main).toBe(
+        OPTIONS_MAIN.replace('"NetIncome"  ;', '"Results"  ;').replace(
+          '"NetIncome:Prior"',
+          '"Results:Prior"',
+        ),
+      );
+      expect(operations.find((op) => op.path === "equity.bean")!.content).toBe(
+        EQUITY.replace("open Equity:NetIncome", "open Equity:Results"),
+      );
+    });
+
+    it("reads the leaf under the equity root the entry point names", async () => {
+      const main = [
+        'option "name_equity" "Capital"',
+        'option "account_current_earnings" "NetIncome"',
+        "",
+      ].join("\n");
+      const { ledgerRepo, rename } = fixture({
+        files: {
+          "main.bean": main,
+          "equity.bean": "2026-01-01 open Capital:NetIncome\n",
+        },
+      });
+      await rename({ from: "Capital:NetIncome", to: "Capital:Results" });
+      const { operations } = ledgerRepo.changeGeneratedFiles.mock.calls[0][0];
+      expect(operations.find((op) => op.path === "main.bean")!.content).toBe(
+        main.replace('"NetIncome"', '"Results"'),
+      );
+    });
+
+    it("leaves the options alone when they name another account", async () => {
+      const { ledgerRepo, rename } = fixture({
+        files: {
+          ...files(),
+          "other.bean": "2026-01-01 open Equity:NetIncomes\n",
+        },
+      });
+      const result = await rename({
+        from: "Equity:NetIncomes",
+        to: "Equity:Other",
+      });
+      expect(result.files.map((file) => file.path)).toEqual(["other.bean"]);
+      const { operations } = ledgerRepo.changeGeneratedFiles.mock.calls[0][0];
+      expect(operations.map((op) => op.path)).toEqual(["other.bean"]);
+    });
+
+    it("refuses a new name an option cannot hold, committing nothing", async () => {
+      const { ledgerRepo, rename } = fixture({ files: files() });
+      await expect(
+        rename({ from: "Equity:NetIncome", to: "Equity:Results:日本" }),
+      ).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        message: expect.stringContaining(
+          'main.bean line 3 names the account in option "account_current_earnings" "NetIncome"',
+        ),
+      });
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+    });
+
+    it("renames to that name when no option names the account", async () => {
+      const { ledgerRepo, rename } = fixture({
+        files: files('option "operating_currency" "USD"\n'),
+      });
+      await rename({ from: "Equity:NetIncome", to: "Equity:Results:日本" });
+      expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
+    });
+  });
 });

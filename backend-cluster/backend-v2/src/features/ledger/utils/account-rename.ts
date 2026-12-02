@@ -1,7 +1,11 @@
-import { ACCOUNT_CHAR } from "./account-matcher";
+import { ACCOUNT_CHAR, isValidLeaf, isValidRoot } from "./account-matcher";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { accountFolder } from "./document-folders";
-import { resolveIncludeTarget, scanIncludeLines } from "./include-target";
+import {
+  formatOptionLine,
+  resolveIncludeTarget,
+  scanIncludeLines,
+} from "./include-target";
 import { isSkippedLine } from "./skipped-line";
 
 /**
@@ -20,7 +24,7 @@ import { isSkippedLine } from "./skipped-line";
 
 /** What the rename does, as REST, GraphQL and MCP describe it; each adds its own preview and undo names. */
 export const RENAME_ACCOUNT_DESCRIPTION =
-  'Rename an account and every account under it across the ledger\'s loaded files in one commit: account tokens outside strings and comments, whole names only. Its folders under each option "documents" root move in the same commit, each document line naming a moved file is rewritten to its new path, and bank mappings move with it. Refused for an invalid name, another root, a name the ledger already uses, or a documents folder of the new name that already holds files; new bean-check errors refuse the commit unless allowInvalid.';
+  'Rename an account and every account under it across the ledger\'s loaded files in one commit: account tokens outside strings and comments, whole names only, and the value of each account_current_* or account_previous_* option whose equity leaf names one of them. Its folders under each option "documents" root move in the same commit, each document line naming a moved file is rewritten to its new path, and bank mappings move with it. Refused for an invalid name, another root, a name the ledger already uses, a name such an option cannot hold, or a documents folder of the new name that already holds files; new bean-check errors refuse the commit unless allowInvalid.';
 
 /** The rename result's `documents`, as REST, GraphQL and MCP publish it (w31/149). */
 export const RENAMED_DOCUMENTS_DESCRIPTION =
@@ -208,6 +212,68 @@ export function renameAccountInText(
   return renameAccountAt(text, accountTokenOffsets(text, from), from, to);
 }
 
+/**
+ * The options that name an equity account by its leaf, joined to the
+ * `name_equity` root (`options.get_current_accounts` and
+ * `get_previous_accounts`): where every balance sheet books the period's net
+ * income and conversions, and where a time filter books earlier earnings and
+ * opening balances.
+ */
+const EQUITY_LEAF_OPTIONS = new Set([
+  "account_current_earnings",
+  "account_current_conversions",
+  "account_previous_earnings",
+  "account_previous_balances",
+  "account_previous_conversions",
+]);
+
+/**
+ * The equity root `source` (the entry point's text) declares: its last
+ * `option "name_equity"` with a valid root, or Beancount's `Equity`. Stock
+ * Beancount reads this option from the entry point alone, and so does the
+ * ledger service (`deriveReportAccounts`).
+ */
+export function equityRoot(source: string | undefined): string {
+  let equity = "Equity";
+  for (const { option } of scanIncludeLines(source ?? "")) {
+    if (option?.name === "name_equity" && isValidRoot(option.value)) {
+      equity = option.value;
+    }
+  }
+  return equity;
+}
+
+/**
+ * `text` with each `account_current_*` or `account_previous_*` option whose
+ * account (`<equity>:<value>`) is `from` or one under it rewritten to name
+ * its new name, so the reports book where they did (w31/214). The option
+ * keeps its quotes, spacing and comment. A value that is no valid leaf names
+ * nothing, since Beancount keeps the default for it, and is left as written.
+ */
+export function renameAccountOptions(
+  text: string,
+  equity: string,
+  from: string,
+  to: string,
+): string {
+  if (!from.startsWith(`${equity}:`) || !text.includes("option")) return text;
+  return scanIncludeLines(text)
+    .map(({ line, option }) => {
+      if (
+        !option ||
+        !EQUITY_LEAF_OPTIONS.has(option.name) ||
+        !isValidLeaf(option.value)
+      ) {
+        return line;
+      }
+      const renamed = renameAccountName(`${equity}:${option.value}`, from, to);
+      return renamed === undefined
+        ? line
+        : formatOptionLine(option, renamed.slice(equity.length + 1));
+    })
+    .join("\n");
+}
+
 /** The account names (with `from`'s descendants) a rename maps, in first-seen order. */
 export function renamedAccounts(
   texts: readonly string[],
@@ -235,9 +301,12 @@ const RENAME_SUBJECT = /^(?:Revert ")*Rename (\S+) to ([^\s"]+)"*$/u;
  * too. The subject alone is not enough: anyone who can push can write it.
  *
  * A rename also rewrites each `document` filename that names a file it moves
- * out of the account's documents folder (w31/181), so a file may differ from
- * its renamed parent in those filenames, and a file may change in them alone,
- * provided some file names the account.
+ * out of the account's documents folder (w31/181), and each option that names
+ * the account by its equity leaf (w31/214), so a file may differ from its
+ * renamed parent in those, and a file may change in them alone, provided some
+ * file names the account. The option is read under the account's own root,
+ * the only equity root under which a rename rewrites it; a rename from before
+ * w31/214 left it as it was, and counts as well.
  */
 export function accountsRenamedByCommit(
   subject: string,
@@ -250,14 +319,23 @@ export function accountsRenamedByCommit(
     [first, second],
     [second, first],
   ]) {
+    const root = from.slice(0, from.indexOf(":"));
     const offsets = files.map((file) => accountTokenOffsets(file.before, from));
     const exact =
       offsets.some((found) => found.length > 0) &&
       files.every((file, index) => {
-        const renamed = renameAccountAt(file.before, offsets[index], from, to);
-        return renamed.text === file.after
-          ? offsets[index].length > 0
-          : documentsRefiled(file.path, renamed.text, file.after, from, to);
+        const renamed = renameAccountAt(
+          file.before,
+          offsets[index],
+          from,
+          to,
+        ).text;
+        return [renamed, renameAccountOptions(renamed, root, from, to)].some(
+          (text) =>
+            text === file.after
+              ? file.after !== file.before
+              : documentsRefiled(file.path, text, file.after, from, to),
+        );
       });
     if (!exact) continue;
     return new Map(

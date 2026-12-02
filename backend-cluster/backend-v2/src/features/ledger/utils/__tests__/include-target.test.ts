@@ -3,6 +3,7 @@ import {
   assertLiteralIncludePath,
   formatDocumentLine,
   formatIncludeLine,
+  formatOptionLine,
   globMatches,
   includeTargetFor,
   movedDocumentTarget,
@@ -213,6 +214,55 @@ describe("document lines", () => {
     expect(
       movedDocumentTarget(oldPath, newPath, target, exists),
     ).toBeUndefined();
+  });
+});
+
+// w31/214: an `option` line read as Beancount applies one, so a rename can
+// rewrite the account an option names.
+describe("option lines", () => {
+  const optionOf = (line: string) => scanIncludeLines(line)[0]!.option;
+
+  it.each([
+    ['option "account_current_earnings" "NetIncome"', "NetIncome"],
+    ['  option\t"account_current_earnings" "NetIncome" ; c\r', "NetIncome"],
+    ['option"account_current_earnings""NetIncome"', "NetIncome"],
+    ['option "account_current_earnings" "Net\\"Income"', 'Net"Income'],
+  ])("reads the value of %p", (line, value) => {
+    expect(optionOf(line)).toMatchObject({
+      name: "account_current_earnings",
+      value,
+    });
+  });
+
+  it.each([
+    'option "account_current_earnings" "NetIncome" extra',
+    '; option "account_current_earnings" "NetIncome"',
+    'option "account_current_earnings"',
+    "option account_current_earnings NetIncome",
+    '2026-08-30 document Assets:Cash "option.txt"',
+  ])("reads %p as no option", (line) => expect(optionOf(line)).toBeNull());
+
+  it("skips an option line inside a multiline string, and keeps a mark on line 1", () => {
+    const scanned = scanIncludeLines(
+      ['﻿option "title" "T"', '2026-08-31 * "memo', 'option "title" "U"'].join(
+        "\n",
+      ),
+    );
+    expect(scanned.map((entry) => entry.option?.value ?? null)).toEqual([
+      "T",
+      null,
+      null,
+    ]);
+    expect(formatOptionLine(scanned[0]!.option!, "V")).toBe(
+      '﻿option "title" "V"',
+    );
+  });
+
+  it("writes the value escaped, keeping the rest of the line", () => {
+    const line = '  option  "title"\t"T" ; c\r';
+    expect(formatOptionLine(optionOf(line)!, 'a"b\\c')).toBe(
+      '  option  "title"\t"a\\"b\\\\c" ; c\r',
+    );
   });
 });
 

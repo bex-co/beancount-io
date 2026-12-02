@@ -20,17 +20,21 @@ import {
   documentRoots,
 } from "@/features/ledger/utils/document-folders";
 import {
+  isValidLeaf,
   loadsAsAccount,
   writtenAsAccount,
 } from "@/features/ledger/utils/account-matcher";
 import {
+  type AccountRenameChange,
   accountNamesAt,
   accountNamesUnder,
   accountTokenOffsets,
   accountsRenamedByCommit,
   changedLines,
+  equityRoot,
   renameAccountAt,
   renameAccountName,
+  renameAccountOptions,
 } from "@/features/ledger/utils/account-rename";
 import { refileDocuments } from "@/features/ledger/utils/include-target";
 import type {
@@ -68,6 +72,7 @@ type DocumentMove = { from: string; to: string; sha: string };
  * loaded files in one commit (w1/m43; contract in `.pm/w1/m43/done/t001.md`).
  * Read, rename, gate the projection on new bean-check errors, then commit with
  * each file's sha, so a file changed since the read refuses the whole rename.
+ * An option that names the account by its equity leaf follows it (w31/214).
  * The account's documents folders move in the same commit (w31/149), with
  * every `document` line that names a moved file, and the gate checks the tree
  * the moves leave (w31/181); bank mappings move after it, and back after a
@@ -139,11 +144,13 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
         `${merged.to} is already in the ledger; renaming ${merged.from} onto it would merge the two accounts. Rename to an account the ledger does not use.`,
       );
     }
+    const entryPoint = files.find(
+      (file) => file.path === LEDGER_ENTRY_POINT,
+    )?.content;
     const documents = await this.documentMoves({
       ledgerId,
       identity,
-      entryPoint: files.find((file) => file.path === LEDGER_ENTRY_POINT)
-        ?.content,
+      entryPoint,
       loaded: new Set(paths),
       from,
       to,
@@ -151,12 +158,21 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     // A `document` line naming a moved file follows it (w31/181), whatever
     // account the line is for.
     const refiled = new Map(documents.map((move) => [move.from, move.to]));
+    // The equity root the entry point declares, under which an option names
+    // an account by its leaf (w31/214).
+    const equity = equityRoot(entryPoint);
     const changed = files.flatMap((file) => {
-      const text = refileDocuments(
-        file.path,
-        renameAccountAt(file.content, file.offsets, from, to).text,
-        refiled,
-      );
+      const renamed = renameAccountAt(
+        file.content,
+        file.offsets,
+        from,
+        to,
+      ).text;
+      const optioned = renameAccountOptions(renamed, equity, from, to);
+      if (optioned !== renamed) {
+        assertOptionLeaf(file.path, changedLines(renamed, optioned)[0]!, to);
+      }
+      const text = refileDocuments(file.path, optioned, refiled);
       if (text === file.content) return [];
       if (file.lossy) {
         // Rewriting would replace its undecodable bytes with U+FFFD.
@@ -431,6 +447,25 @@ export function reportMappingMoves(
 /** The rule a refused name breaks, as stock Beancount loads an account. */
 const ACCOUNT_NAME_RULE =
   "Join a root and its components with colons (Expenses:Food:日本). The root is a capital letter followed by letters, digits or hyphens; the first component starts with a capital letter or a digit 0–9; each later component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9. ASCII inside a component is limited to letters, digits and hyphens, and a name holds no spaces or control characters.";
+
+/**
+ * Refuse a rename whose new name an option that names the account cannot
+ * hold (w31/214): Beancount takes an option's leaf only when every part
+ * starts with an uppercase letter or a digit, and keeps the option's default
+ * for any other, so the reports would stop booking to the account. `change` is
+ * the option's line, renamed.
+ */
+function assertOptionLeaf(
+  path: string,
+  change: AccountRenameChange,
+  to: string,
+): void {
+  if (isValidLeaf(to.slice(to.indexOf(":") + 1))) return;
+  throw new BadUserInputError(
+    `${path} line ${change.line} names the account in ${change.before.trim()}, and Beancount takes an option's account only when every part after the root starts with an uppercase letter or a digit, so the option cannot name ${to}. Rename to such a name, or remove the option first.`,
+    "to",
+  );
+}
 
 /**
  * The refusals that need no read: names, the root, and a rename onto itself.

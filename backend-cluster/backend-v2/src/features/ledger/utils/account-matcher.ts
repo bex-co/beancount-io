@@ -27,6 +27,24 @@ const ACCOUNT_RE = new RegExp(`^(?:${TYPE})(?::${NAME})+$`, "u");
 /** The same pattern unanchored at the end, as the grammar matches a token. */
 const ACCOUNT_PREFIX_RE = new RegExp(`^(?:${TYPE})(?::${NAME})+`, "u");
 
+const ROOT_RE = new RegExp(`^${TYPE}$`, "u");
+const COMPONENT_RE = new RegExp(`^${NAME}$`, "u");
+
+/** Beancount `account.is_valid_root`: how `option "name_equity"` checks its value. */
+export function isValidRoot(value: string): boolean {
+  return ROOT_RE.test(value);
+}
+
+/**
+ * Beancount `account.is_valid_leaf`: how `option "account_current_earnings"`
+ * and the other account-leaf options check their value. Every component
+ * starts with an uppercase letter or a decimal digit, so `Earnings:日本`,
+ * which loads as part of an account, is no leaf an option takes (w31/214).
+ */
+export function isValidLeaf(value: string): boolean {
+  return value.split(":").every((part) => COMPONENT_RE.test(part));
+}
+
 /**
  * Whitespace and control/format characters (`\p{C}`), except Persian/Indic
  * ZWNJ (`\u200c`) and ZWJ (`\u200d`), matching `entry-tokens.ts` (w21/649,

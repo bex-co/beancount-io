@@ -110,6 +110,20 @@ const STATEMENTS = [
 ].join("\n");
 
 /**
+ * Options that name equity accounts by their leaf under `Equity` (w31/214):
+ * every balance sheet books net income to `Equity:NetIncome`, and a time
+ * filter books opening balances to `Equity:Opening`.
+ */
+const EQUITY_OPTIONS = [
+  'option "account_current_earnings" "NetIncome"',
+  'option "account_previous_balances" "Opening"',
+  'option "title" "NetIncome"',
+  "2026-01-01 open Equity:NetIncome",
+  "2026-01-01 open Equity:Opening",
+  "",
+].join("\n");
+
+/**
  * What the engine checks against the tree (w31/027): a `document` line whose
  * file, resolved from its own file's folder, is not in the tree, and a
  * documents root `main.bean` declares that holds no file.
@@ -158,15 +172,19 @@ async function fixture(
     documentLines?: boolean;
     /** digits.bean holds an account whose part starts with `۱` (w31/212). */
     digits?: boolean;
+    /** Lines main.bean starts with (w31/214). */
+    head?: string;
   } = {},
 ) {
   const files = new Map([
     [
       "main.bean",
       {
-        content: options.documents
-          ? `${DOCS_OPTION}${options.options ?? ""}${MAIN}${options.documentLines ? MAIN_DOCUMENT : ""}`
-          : MAIN,
+        content: `${options.head ?? ""}${
+          options.documents
+            ? `${DOCS_OPTION}${options.options ?? ""}${MAIN}${options.documentLines ? MAIN_DOCUMENT : ""}`
+            : MAIN
+        }`,
         sha: "sha-main",
       },
     ],
@@ -976,6 +994,77 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
       const forced = await env.call(surface, { ...RENAME, allowInvalid: true });
       expect(forced.success).toBe(true);
       expect(env.commits).toHaveLength(1);
+    } finally {
+      await env.close();
+    }
+  });
+
+  it("rewrites the option that names the account by its equity leaf, previewing and committing it (w31/214)", async () => {
+    const env = await fixture({ head: EQUITY_OPTIONS });
+    const rename = { from: "Equity:NetIncome", to: "Equity:CurrentYear" };
+    const earnings = 'option "account_current_earnings" "CurrentYear"';
+    try {
+      const preview = await env.call(surface, { ...rename, dryRun: true });
+      expect(preview.success).toBe(true);
+      expect(preview.result).toMatchObject({
+        message:
+          "Would rename Equity:NetIncome to Equity:CurrentYear: 2 lines in 1 file",
+        accounts: [rename],
+        files: [
+          {
+            path: "main.bean",
+            changes: [
+              {
+                line: 1,
+                before: 'option "account_current_earnings" "NetIncome"',
+                after: earnings,
+              },
+              {
+                line: 4,
+                before: "2026-01-01 open Equity:NetIncome",
+                after: "2026-01-01 open Equity:CurrentYear",
+              },
+            ],
+          },
+        ],
+      });
+      expect(env.commits).toHaveLength(0);
+
+      const renamed = await env.call(surface, rename);
+      expect(renamed.success).toBe(true);
+      expect(renamed.result).toMatchObject({ commit: "c1" });
+      expect(env.commits[0]).toEqual([
+        {
+          operation: "update",
+          path: "main.bean",
+          content: `${EQUITY_OPTIONS.replace(
+            'option "account_current_earnings" "NetIncome"',
+            earnings,
+          ).replace(
+            "open Equity:NetIncome",
+            "open Equity:CurrentYear",
+          )}${MAIN}`,
+          sha: "sha-main",
+        },
+      ]);
+    } finally {
+      await env.close();
+    }
+  });
+
+  it("refuses a new name the option cannot hold, committing nothing (w31/214)", async () => {
+    const env = await fixture({ head: EQUITY_OPTIONS });
+    try {
+      const refused = await env.call(surface, {
+        from: "Equity:NetIncome",
+        to: "Equity:Earnings:日本",
+        dryRun: true,
+      });
+      expect(refused).toMatchObject({ success: false, code: "BAD_USER_INPUT" });
+      expect(refused.message).toContain(
+        'option "account_current_earnings" "NetIncome"',
+      );
+      expect(env.commits).toHaveLength(0);
     } finally {
       await env.close();
     }

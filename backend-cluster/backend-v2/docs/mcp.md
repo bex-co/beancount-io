@@ -657,6 +657,22 @@ is not touched. A comment is a `;` comment or a line Beancount skips whole: one
 that starts with `*`, `#`, `:`, `!`, `&`, `?` or `%`, where a `"` opens no
 string.
 
+The options that name an equity account by its leaf follow it (w31/214).
+Beancount books every balance sheet's net income to `<name_equity>:<leaf>`,
+where `option "account_current_earnings"` gives the leaf, and the conversions,
+a time filter's earlier earnings and its opening balances to the leaves of
+`account_current_conversions`, `account_previous_earnings` and
+`account_previous_balances`; `account_previous_conversions` names one too.
+Each of these options in a loaded file whose account is the renamed one, or
+one under it, gets the new leaf in the same commit, in the same quotes and with
+the rest of its line, and the preview lists the line: renaming
+`Equity:NetIncome` to `Equity:CurrentYear` turns
+`option "account_current_earnings" "NetIncome"` into
+`option "account_current_earnings" "CurrentYear"`, so the reports book to the
+new name. The equity root is the one `main.bean` declares (`name_equity`,
+`Equity` by default). An option left at its default names no line, so there is
+nothing to rewrite, and every other option keeps its text.
+
 The account's statements move with it (w31/149). Beancount's
 `option "documents"` names a folder whose subfolders are named for accounts: a
 file in `<root>/Assets/Bank/Checking/` named `YYYY-MM-DD.<anything>` is a
@@ -700,6 +716,11 @@ It refuses, writing nothing:
   the account, not a rename;
 - a `to`, or any name a descendant would take, that the ledger already uses
   (`BAD_USER_INPUT`), because renaming onto it would merge two accounts;
+- a `to` that an option naming the account cannot hold (`BAD_USER_INPUT`,
+  naming the option's line): Beancount takes an option's leaf only when every
+  part after the root starts with an uppercase letter or a digit, and keeps the
+  default for any other, so `Equity:NetIncome` cannot become
+  `Equity:Earnings:日本` while `account_current_earnings` names it;
 - a `to` whose documents folder already holds a file, when the rename has
   files to move there (`BAD_USER_INPUT`, naming the file), because the move
   would merge two folders;
@@ -745,9 +766,10 @@ MCP `summary` names each one still on the new name, to fix with
 mappings with it. A commit counts as a rename when its subject is the one
 `renameAccount` writes, `Rename <from> to <to>` (or git's default
 `Revert "…"` of one), and every file it modified is exactly that rename of its
-parent, `document` filenames refiled with the statements included, so a
-message alone moves nothing. Any other commit returns
-`bankMappings: []`.
+parent, `document` filenames refiled with the statements and options given
+the new leaf included, so a message alone moves nothing. A rename committed
+before options followed the account, which left them as written, counts too.
+Any other commit returns `bankMappings: []`.
 
 ### Tools renamed on 2026-10-18
 

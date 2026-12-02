@@ -1,8 +1,10 @@
 import {
   accountTokenOffsets,
   accountsRenamedByCommit,
+  equityRoot,
   renameAccountInMessage,
   renameAccountInText,
+  renameAccountOptions,
   renamedAccounts,
 } from "../account-rename";
 
@@ -463,5 +465,182 @@ describe("accountsRenamedByCommit (w31/150)", () => {
     ])("finds no rename in a commit that changed %s", (_case, files) => {
       expect(accountsRenamedByCommit(SUBJECT, files).size).toBe(0);
     });
+  });
+});
+
+// w31/214: an option names an equity account by its leaf under name_equity.
+describe("renameAccountOptions", () => {
+  const OPTIONS = [
+    'option "operating_currency" "USD"',
+    'option "account_current_earnings" "NetIncome"',
+    'option "account_previous_earnings" "NetIncome:Prior"',
+    'option "account_previous_balances" "NetIncomeOld"',
+    'option "title" "NetIncome"',
+    "",
+  ].join("\n");
+  const from = "Equity:NetIncome";
+  const to = "Equity:Results:Current";
+
+  it("rewrites each account option naming the account or one under it", () => {
+    expect(renameAccountOptions(OPTIONS, "Equity", from, to)).toBe(
+      [
+        'option "operating_currency" "USD"',
+        'option "account_current_earnings" "Results:Current"',
+        'option "account_previous_earnings" "Results:Current:Prior"',
+        'option "account_previous_balances" "NetIncomeOld"',
+        'option "title" "NetIncome"',
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it.each([
+    "account_current_earnings",
+    "account_current_conversions",
+    "account_previous_earnings",
+    "account_previous_balances",
+    "account_previous_conversions",
+  ])("rewrites %s", (name) => {
+    expect(
+      renameAccountOptions(
+        `option "${name}" "NetIncome"\n`,
+        "Equity",
+        from,
+        to,
+      ),
+    ).toBe(`option "${name}" "Results:Current"\n`);
+  });
+
+  it("keeps the line's spacing, comment, CRLF ending and byte-order mark", () => {
+    const text =
+      '\uFEFF  option  "account_current_earnings"\t"NetIncome" ; where income goes\r\n2026-01-01 open Equity:NetIncome\r\n';
+    expect(renameAccountOptions(text, "Equity", from, to)).toBe(
+      '\uFEFF  option  "account_current_earnings"\t"Results:Current" ; where income goes\r\n2026-01-01 open Equity:NetIncome\r\n',
+    );
+  });
+
+  it("reads the value under the ledger's equity root", () => {
+    const text = 'option "account_current_earnings" "NetIncome"\n';
+    expect(
+      renameAccountOptions(text, "Capital", "Capital:NetIncome", "Capital:Net"),
+    ).toBe('option "account_current_earnings" "Net"\n');
+    expect(renameAccountOptions(text, "Capital", from, to)).toBe(text);
+  });
+
+  it.each([
+    [
+      // Line 2 starts inside the note's string, which its first quote closes.
+      "on a line that starts inside a string",
+      '2026-01-01 note Equity:NetIncome "see\noption "account_current_earnings" "NetIncome"\n',
+    ],
+    ["in a comment", '; option "account_current_earnings" "NetIncome"\n'],
+    [
+      "on a line Beancount skips",
+      '* option "account_current_earnings" "NetIncome"\n',
+    ],
+    [
+      "with text after the value",
+      'option "account_current_earnings" "NetIncome" x\n',
+    ],
+    [
+      "with a value that is no valid leaf",
+      'option "account_current_earnings" "netIncome"\n',
+    ],
+    [
+      "naming a prefix neighbour",
+      'option "account_current_earnings" "NetIncomes"\n',
+    ],
+  ])("leaves an option %s alone", (_case, text) => {
+    expect(renameAccountOptions(text, "Equity", from, to)).toBe(text);
+  });
+});
+
+describe("equityRoot", () => {
+  it.each([
+    [undefined, "Equity"],
+    ['option "title" "T"\n', "Equity"],
+    ['option "name_equity" "Capital"\n', "Capital"],
+    ['option "name_equity" "Capital"\noption "name_equity" "Eigen"\n', "Eigen"],
+    // An invalid root keeps the one before it, as Beancount does.
+    [
+      'option "name_equity" "Capital"\noption "name_equity" "capital"\n',
+      "Capital",
+    ],
+    ['; option "name_equity" "Capital"\n', "Equity"],
+  ])("reads %p as %p", (source, root) => {
+    expect(equityRoot(source)).toBe(root);
+  });
+});
+
+describe("accountsRenamedByCommit with an option it rewrote (w31/214)", () => {
+  const SUBJECT = "Rename Equity:NetIncome to Equity:Results";
+  const OPTION = (leaf: string) =>
+    `option "account_current_earnings" "${leaf}"\n`;
+  const OPEN = (account: string) => `2026-01-01 open ${account}\n`;
+  const RENAMED = new Map([["Equity:Results", "Equity:NetIncome"]]);
+
+  it("maps the account of a commit that also rewrote its option", () => {
+    expect(
+      accountsRenamedByCommit(SUBJECT, [
+        {
+          path: "main.bean",
+          before: OPTION("NetIncome") + OPEN("Equity:NetIncome"),
+          after: OPTION("Results") + OPEN("Equity:Results"),
+        },
+      ]),
+    ).toEqual(RENAMED);
+  });
+
+  it("maps it when the option sits in a file that names the account nowhere else", () => {
+    expect(
+      accountsRenamedByCommit(SUBJECT, [
+        {
+          path: "main.bean",
+          before: OPTION("NetIncome"),
+          after: OPTION("Results"),
+        },
+        {
+          path: "equity.bean",
+          before: OPEN("Equity:NetIncome"),
+          after: OPEN("Equity:Results"),
+        },
+      ]),
+    ).toEqual(RENAMED);
+  });
+
+  it("maps the accounts back for the commit that reverts it", () => {
+    expect(
+      accountsRenamedByCommit(`Revert "${SUBJECT}"`, [
+        {
+          path: "main.bean",
+          before: OPTION("Results") + OPEN("Equity:Results"),
+          after: OPTION("NetIncome") + OPEN("Equity:NetIncome"),
+        },
+      ]),
+    ).toEqual(new Map([["Equity:NetIncome", "Equity:Results"]]));
+  });
+
+  it("still maps a rename from before w31/214 that left the option", () => {
+    expect(
+      accountsRenamedByCommit(SUBJECT, [
+        {
+          path: "main.bean",
+          before: OPTION("NetIncome") + OPEN("Equity:NetIncome"),
+          after: OPTION("NetIncome") + OPEN("Equity:Results"),
+        },
+      ]),
+    ).toEqual(RENAMED);
+  });
+
+  it("finds no rename in a commit that pointed the option elsewhere", () => {
+    expect(
+      accountsRenamedByCommit(SUBJECT, [
+        {
+          path: "main.bean",
+          before: OPTION("NetIncome") + OPEN("Equity:NetIncome"),
+          after: OPTION("Other") + OPEN("Equity:Results"),
+        },
+      ]).size,
+    ).toBe(0);
   });
 });
