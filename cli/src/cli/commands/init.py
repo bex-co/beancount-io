@@ -805,4 +805,11 @@ def init(
                 f"Accounts open on {data.get('opened', day)}. To record earlier history, edit their open dates; "
                 "new ledgers can use init --date YYYY-MM-DD."
             )
-        typer.echo(f"Record purchases with {bea} add transaction, or preview a bank export with {bea} import.")
+            typer.echo(f"Record purchases with {bea} add transaction, or preview a bank export with {bea} import.")
+        else:
+            # add transaction and import both refuse an account that is not open (w1/450).
+            typer.echo(
+                f"Open the accounts you need first, for example {bea} add open --account Assets:Checking "
+                f"--currency {shlex.quote(currency)} --date {day.isoformat()}; "
+                f"then record purchases with {bea} add transaction or preview a bank export with {bea} import."
+            )

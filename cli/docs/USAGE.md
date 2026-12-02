@@ -500,6 +500,9 @@ an unknown or non-asset/liability account lists the accounts it accepts.
 `--preset blank@1` opens no accounts and so takes no `--opening-balance`: its
 refusal says so and names the next step, creating the ledger without the flag
 and opening the account with `bea add open`, or a chart that opens it.
+For the same reason its success summary ends with a `bea add open` example
+in the ledger's currency and opening day before it mentions `add transaction`
+or `import`, both of which refuse an account that is not open.
 The number keeps Beancount's sign: a card that owes 50 opens at `-50`. An
 unsigned positive number on a `Liabilities:` account opens it in credit, which
 counts toward net worth, so `init` writes it as given and notes the sign on
