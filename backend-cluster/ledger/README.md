@@ -321,6 +321,9 @@ The bare `other_accounts` column is sorted and agrees. Stock's order for
 `tags` and `links` is a Python set's and not stable, so only their separator
 can match.
 
+The same posting order reaches `findfirst(pattern, other_accounts)` without a
+`FROM` (see "BQL `findfirst()`" below).
+
 The oracle queries `joinstr-filter` and `joinstr-member-order` are allowlisted
 for these two differences, so `yarn verify:rustledger` fails once an engine
 bump joins with `,` or sorts the accounts. When `joinstr-filter` fails, the
@@ -494,6 +497,57 @@ refusal. `yarn verify:rustledger` fails its "raw engine still reads an empty
 accounts set on a close" check once an engine bump fills the column, and its
 id check if `#entries` ids stop matching the parsed ledger's order. The
 rewrite and the refusal can go with the bump.
+
+## BQL `findfirst()`
+
+Stock's `findfirst(pattern, values)` returns the first of `sorted(values)` for
+which `re.match(pattern, value)` holds: the match starts at the beginning of
+the value and keeps case. The pinned engine matches anywhere in the value and
+ignores case (w6/034 tracks the engine fix). So
+`findfirst('Bank', other_accounts)` read `Assets:Bank:Checking` where stock
+reads NULL. On a payroll deposit with legs `Assets:Bank:Checking`,
+`Expenses:Taxes:Income` and `Income:Salary`, the checking row read
+`findfirst('Income', other_accounts)` as `Expenses:Taxes:Income`, where stock
+reads `Income:Salary`. `grep`, `grepn`, `subst` and `~` already agree with
+stock on case and anchoring.
+
+The query path runs a string-literal pattern anchored and case-sensitive
+(`stock-findfirst.ts`, w31/253):
+
+```sql
+-- findfirst('Income', other_accounts)
+findfirst('(?-i)^(?:Income)', other_accounts)
+```
+
+The group keeps an alternation (`'Liab|Assets'`) under the anchor, and a
+pattern's own `(?i)` or `^` applies inside it, as in stock. The rewrite covers
+every clause, every table and every subquery, and runs after the guards. If
+the rewritten query fails (an invalid pattern), the query runs again as
+written, so the error quotes the pattern the user wrote. An unaliased call
+keeps its column name. Three things stay as the engine reads them:
+
+- A pattern that is not one string literal
+  (`findfirst(payee, other_accounts)`). The engine has no string
+  concatenation to build the anchored pattern, so it still matches anywhere
+  and in any case.
+- A pattern with a `)` that closes a group it did not open (`'a)|(b'`). The
+  wrapper would close it and answer a pattern both engines refuse.
+- The order of `other_accounts` without a `FROM`. The engine hands the set to
+  the function in posting order, and `FROM #postings` hands it over in name
+  order, as stock does. On a lunch written `Expenses:Food`,
+  `Liabilities:Card2`, `Assets:Cash`, the `Expenses:Food` row reads
+  `findfirst('.*', other_accounts)` as `Liabilities:Card2` without a `FROM`
+  and `Assets:Cash` with `FROM #postings`. Stock gives `Assets:Cash` both
+  ways. The engine has no function that sorts a set, so this is the same
+  difference as the `joinstr()` member order above. It matters only when two
+  other accounts match. Write `FROM #postings`, or a pattern only one account
+  matches.
+
+The oracle queries `findfirst-*` (fixture `findfirst.bean`) pin the answers
+against stock, and allowlist the non-literal pattern and the member order.
+`yarn verify:rustledger` fails its "raw engine no longer matches findfirst()
+anywhere and in any case" check once an engine bump matches as stock does.
+The rewrite can go then.
 
 ## BQL on a ledger with a `pad`
 

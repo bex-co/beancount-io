@@ -1215,5 +1215,83 @@
     "ledger": "entries-accounts.bean",
     "source": "w31/249",
     "query": "SELECT date, accounts AS a FROM #entries WHERE type = 'note' ORDER BY a"
+  },
+  {
+    "id": "findfirst-anchor",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT date, account, findfirst('Bank', other_accounts) AS f ORDER BY date, account"
+  },
+  {
+    "id": "findfirst-case",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst('assets', other_accounts) AS lower, findfirst('(?i)assets', other_accounts) AS folded, findfirst('checking', other_accounts) AS middle ORDER BY account"
+  },
+  {
+    "id": "findfirst-payroll-source",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst('Income', other_accounts) AS source WHERE date = 2026-01-15 ORDER BY account"
+  },
+  {
+    "id": "findfirst-payroll-source-postings",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst('Income', other_accounts) AS source FROM #postings WHERE date = 2026-01-15 ORDER BY account"
+  },
+  {
+    "id": "findfirst-own-caret",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst('^Income', other_accounts) AS a, findfirst('^income', other_accounts) AS b ORDER BY account"
+  },
+  {
+    "id": "findfirst-alternation",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst('Card|Assets', other_accounts) AS f FROM #postings ORDER BY account"
+  },
+  {
+    "id": "findfirst-where",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT date, account WHERE findfirst('Checking', other_accounts) IS NULL ORDER BY date, account"
+  },
+  {
+    "id": "findfirst-group-unaliased",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT findfirst('Income', other_accounts), count(*) AS n GROUP BY findfirst('Income', other_accounts) ORDER BY n"
+  },
+  {
+    "id": "findfirst-tags",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT findfirst('boston', tags) AS middle, findfirst('^trip-', tags) AS prefix, findfirst('.*boston', tags) AS wildcard, findfirst('^TRIP-', tags) AS upper WHERE account = 'Assets:Cash'"
+  },
+  {
+    "id": "findfirst-unbalanced-pattern",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT findfirst('a)|(b', other_accounts) AS f"
+  },
+  {
+    "id": "findfirst-non-literal",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst(payee, other_accounts) AS f ORDER BY account"
+  },
+  {
+    "id": "findfirst-member-order",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst('.*', other_accounts) AS f ORDER BY account"
+  },
+  {
+    "id": "findfirst-member-order-postings",
+    "ledger": "findfirst.bean",
+    "source": "w31/253",
+    "query": "SELECT account, findfirst('.*', other_accounts) AS f FROM #postings ORDER BY account"
   }
 ]

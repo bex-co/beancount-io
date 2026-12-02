@@ -1135,6 +1135,71 @@ async function verifyStockParentLeaf(): Promise<void> {
 }
 
 /**
+ * The engine's `findfirst()` matches anywhere in a value and ignores case
+ * (w6/034), where stock's `re.match` starts at the beginning and keeps case,
+ * so the query path anchors a literal pattern (`stock-findfirst.ts`, w31/253).
+ * The BQL oracle pins the answers against stock. This raw check turns red
+ * once the engine matches as stock does, and the rewrite can go then.
+ */
+async function verifyStockFindfirst(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Bank:Checking USD",
+      "2026-01-01 open Expenses:Taxes:Income USD",
+      "2026-01-01 open Income:Salary USD",
+      '2026-01-15 * "Employer" "pay" #trip-boston-2017',
+      "  Assets:Bank:Checking   700 USD",
+      "  Expenses:Taxes:Income  300 USD",
+      "  Income:Salary        -1000 USD",
+      "",
+    ].join("\n"),
+  };
+  const query = [
+    "SELECT account, findfirst('Bank', other_accounts) AS middle,",
+    "findfirst('income', other_accounts) AS lower,",
+    "findfirst('Income', other_accounts) AS prefix,",
+    "findfirst('^TRIP-', tags) AS upper_tag,",
+    "findfirst('.*boston', tags) AS wildcard_tag",
+    "WHERE account != 'Expenses:Taxes:Income' ORDER BY account",
+  ].join(" ");
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query(query),
+  );
+  const tax = "Expenses:Taxes:Income";
+  const tag = "trip-boston-2017";
+  deepStrictEqual(
+    JSON.stringify(raw.rows),
+    JSON.stringify([
+      ["Assets:Bank:Checking", null, tax, tax, tag, tag],
+      ["Income:Salary", "Assets:Bank:Checking", tax, tax, tag, tag],
+    ]),
+    "the raw engine no longer matches findfirst() anywhere and in any case, so the findfirst() rewrite may be removable (w6/034)",
+  );
+  const piped = await queryLedgerFilesResult(files, "main.bean", query);
+  deepStrictEqual(
+    JSON.stringify({ columns: piped.columns, rows: piped.rows }),
+    JSON.stringify({
+      columns: [
+        "account",
+        "middle",
+        "lower",
+        "prefix",
+        "upper_tag",
+        "wildcard_tag",
+      ],
+      rows: [
+        ["Assets:Bank:Checking", null, null, "Income:Salary", null, tag],
+        ["Income:Salary", null, null, null, null, tag],
+      ],
+    }),
+    "the query path matches findfirst() at the start and in case, as stock",
+  );
+  console.log(
+    "✓ findfirst() matches at the start of a value and keeps case, as stock (w31/253)",
+  );
+}
+
+/**
  * RAW WASM validity — deliberately BYPASSES the sanitization pre-pass
  * (`neutralizeIncludedOptionsAndPlugins` + fava-plugin stripping) that the
  * production `parseLedgerFiles` pipeline applies. Used below to CONTRAST raw
@@ -10183,6 +10248,8 @@ poptag #qa-pushed
   await verifyStockGroupKeys();
   // w31/249: the engine reads accounts on #entries for a transaction only.
   await verifyStockEntryAccounts();
+  // w31/253: the engine's findfirst() matches anywhere and ignores case.
+  await verifyStockFindfirst();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   await verifyBqlOracle();

@@ -1,0 +1,20 @@
+; Offline fixture for the BQL oracle (w31/253): findfirst() over account names
+; and tags. The lunch postings are written out of name order.
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking   USD
+2026-01-01 open Assets:Cash            USD
+2026-01-01 open Expenses:Food          USD
+2026-01-01 open Expenses:Taxes:Income  USD
+2026-01-01 open Income:Salary          USD
+2026-01-01 open Liabilities:Card2      USD
+
+2026-01-15 * "Bank" "payroll deposit" #pay
+  Assets:Bank:Checking    700 USD
+  Expenses:Taxes:Income   300 USD
+  Income:Salary         -1000 USD
+
+2026-01-20 * "Cafe" "lunch" #trip-boston-2017
+  Expenses:Food       30 USD
+  Liabilities:Card2  -20 USD
+  Assets:Cash        -10 USD

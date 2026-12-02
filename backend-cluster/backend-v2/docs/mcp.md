@@ -2011,6 +2011,17 @@ on `#entries` with `BAD_USER_INPUT` naming the forms that work, unless the
 `WHERE` keeps only transactions (`type = 'transaction'`). See the
 [ledger notes](../../ledger/README.md#bql-accounts-on-entries).
 
+`findfirst(pattern, values)` matches as stock's `re.match` does: at the start
+of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL,
+where the engine itself matched `Assets:Bank:Checking`, and on a payroll
+deposit `findfirst('Income', other_accounts)` reads `Income:Salary`, not
+`Expenses:Taxes:Income`. Write `(?i)` for a match in any case and `.*` for one
+anywhere. The query path rewrites a pattern written as one string literal; a
+pattern read from a column still matches anywhere and in any case. Without a
+`FROM`, `other_accounts` reaches the function in posting order, so when two
+accounts match it can pick another one than stock; `FROM #postings` reads them
+in name order. See the [ledger notes](../../ledger/README.md#bql-findfirst).
+
 On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
 one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
 there. Metadata and payees read as on a ledger without a pad: a quoted

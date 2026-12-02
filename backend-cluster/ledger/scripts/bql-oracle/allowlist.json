@@ -503,5 +503,26 @@
       ".pm/w31/done/249.md"
     ],
     "note": "The engine fills accounts on #entries for a transaction only. The query path answers a membership test and a plain accounts column from the parsed ledger, but an alias read in ORDER BY would order the engine's empty sets, so it refuses the query and names the forms that work, where stock orders by the alias. The refusal goes with the engine release that fills the column (rustledger e3e082a4a9)."
+  },
+  {
+    "id": "findfirst-member-order",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/253.md"
+    ],
+    "note": "Stock's findfirst() takes the first match in sorted(values), so on a lunch written Expenses:Food, Liabilities:Card2, Assets:Cash the Expenses:Food row reads findfirst('.*', other_accounts) as Assets:Cash. Without a FROM the engine hands other_accounts over in posting order and reads Liabilities:Card2; FROM #postings hands it over in name order and agrees (findfirst-member-order-postings). The engine has no function that sorts a set, so the query path cannot reorder it; the order is the joinstr-member-order difference (w31/197) and goes when the engine sorts the default table's other_accounts (upstream)."
+  },
+  {
+    "id": "findfirst-non-literal",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/253.md",
+      ".pm/w6/blocked/034.md"
+    ],
+    "note": "The query path anchors a string-literal findfirst() pattern and turns case folding off ('(?-i)^(?:<pattern>)'). A pattern read from a column (findfirst(payee, other_accounts), payee 'Bank') keeps the engine's match anywhere in any case, because the engine has no string concatenation to build the anchored pattern: it reads Assets:Bank:Checking where stock reads NULL. It goes with the engine release that matches as stock (w6/034)."
   }
 ]
