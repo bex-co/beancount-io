@@ -16,6 +16,8 @@ on:
       - "scripts/test_loopx_guard.py"
       - "scripts/bash-rm-guard.py"
       - "scripts/test_bash_rm_guard.py"
+      - "scripts/rt-pre-pr-check.sh"
+      - "scripts/rt-pre-pr-check.test.sh"
       - ".github/workflows/ci-agent-guidance.yml"
   pull_request:
     branches: [main]
@@ -32,6 +34,8 @@ on:
       - "scripts/test_loopx_guard.py"
       - "scripts/bash-rm-guard.py"
       - "scripts/test_bash_rm_guard.py"
+      - "scripts/rt-pre-pr-check.sh"
+      - "scripts/rt-pre-pr-check.test.sh"
       - ".github/workflows/ci-agent-guidance.yml"
 
 concurrency:
@@ -49,3 +53,5 @@ jobs:
         run: python3 scripts/test_loopx_guard.py
       - name: background rm-guard hook tests
         run: python3 scripts/test_bash_rm_guard.py
+      - name: routine pre-PR check tests
+        run: bash scripts/rt-pre-pr-check.test.sh

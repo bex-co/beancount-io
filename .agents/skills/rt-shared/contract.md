@@ -124,19 +124,38 @@ not yours and is not a reason to stop: fix it in its own commit when that is
 quick, otherwise carry on and name it in the summary (root `AGENTS.md`,
 "Failing checks"). Never delete, skip, or weaken a check to get past it.
 
+- **Pre-push / pre-PR fast gate (mandatory before pushing or opening/updating a PR):**
+  run `bash scripts/rt-pre-pr-check.sh origin/main` from the repo root. It
+  rejects empty or ledger-only diffs, enforces **`yarn lint`** in every touched
+  JS/TS package (including `backend-cluster/ledger` and
+  `backend-cluster/backend-v2`, whose CI workflows omit `yarn lint`), fails if
+  `eslint --fix` leaves uncommitted rewrites, rejects mangled `Bearer [REDACTED]`
+  redactor artifacts in added production source lines, and runs agent-guidance,
+  skill, and secret checks when applicable.
 - `dashboard/` → `yarn format:check`, `yarn lint`, `yarn test`, `yarn build`
 - `mobile/` → `yarn format:check`, `yarn lint`, `yarn typecheck`, `yarn test:unit`
+- `backend-cluster/ledger/` → **`yarn lint`**, `yarn typecheck`, `yarn test`,
+  `yarn verify:rustledger` (`CI (ledger)` only runs `yarn lint:deadcode`, NOT
+  ESLint, so running `yarn lint` locally before pushing is mandatory)
+- `backend-cluster/backend-v2/` → **`yarn lint`**, `yarn format:check`,
+  `yarn typecheck`, `yarn test` (`CI (backend parity)` only runs
+  `yarn lint:deadcode`, NOT ESLint, so running `yarn lint` locally before
+  pushing is mandatory)
 - `cli/` → `make check-all`
 - `skills/` or `.agents/skills/` → `python3 scripts/skills/ci-check.py` (from the repo root)
-- `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md`
+- other `backend-cluster/*`, `deploy/` → the commands in that package's scoped `AGENTS.md` (including `yarn lint` whenever the package defines one)
 - any `AGENTS.md` or skill change → `python3 scripts/check-agent-guidance.py` (from the repo root)
 - before every landing → `python3 scripts/scan-secrets.py` (from the repo root)
 
-**If no automated check covers the changed behavior** (backend-v2 and deploy
-have no package-wide CI workflow), STOP and report the finding
-instead of landing it.
+**If no automated check covers the changed behavior** (deploy has no
+package-wide CI workflow), STOP and report the finding instead of landing it.
 
 ## Land protocol
+
+Before pushing any branch or opening/updating a PR, run
+`bash scripts/rt-pre-pr-check.sh origin/main` and confirm it prints
+`rt-pre-pr-check: OK` (if `yarn lint` auto-fixed files, review and commit the
+diff, then re-run the check).
 
 Each proven, verified finding lands by composing `/land`
 (`.agents/skills/land/SKILL.md`). You made the changes this session, so
