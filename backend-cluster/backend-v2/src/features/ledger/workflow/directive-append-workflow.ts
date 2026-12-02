@@ -28,6 +28,7 @@ import {
   checkBudgetAccountsExist,
   extractDirectiveBudgetAccounts,
   withBudgetIssues,
+  type BudgetOpen,
 } from "@/features/ledger/utils/budget-account-check";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import type {
@@ -430,8 +431,8 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
   private async checkBudgetAccounts(
     ledgerId: string,
     identity: Identity,
-    budgets: readonly { index: number; account: string }[],
-    openedInCall: readonly string[],
+    budgets: readonly { index: number; account: string; currency?: string }[],
+    openedInCall: readonly BudgetOpen[],
   ) {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const favaApiClient = await this.favaClientFactory.getPublicApiClient(

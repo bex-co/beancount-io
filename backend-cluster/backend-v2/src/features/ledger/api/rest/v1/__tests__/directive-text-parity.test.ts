@@ -134,6 +134,11 @@ async function fixture(caller = identity) {
       "Expenses:Food:Coffee",
       "Expenses:Food:Groceries",
     ] as string[],
+    /**
+     * The currencies each account's `open` names, at `main.bean:` its place
+     * in `accounts`; an account not listed takes any (w1/444).
+     */
+    openCurrencies: {} as Record<string, string[]>,
   };
   const commits: Commit[] = [];
   const getLedgerAccounts = jest.fn(async () =>
@@ -225,6 +230,18 @@ async function fixture(caller = identity) {
     }),
     getPublicApiClient: async () => ({
       entries: { addBulkEntries },
+      journal: {
+        getJournal: async () =>
+          envelope({
+            items: state.accounts.map((account, index) => ({
+              directive_type: "Open",
+              account,
+              currencies: state.openCurrencies[account] ?? null,
+              source: { path: "main.bean", lineno: index + 1 },
+            })),
+            total: state.accounts.length,
+          }),
+      },
       reports: {
         getLedgerAccounts,
         getLedgerBcioOptions: async () =>
@@ -2562,6 +2579,141 @@ describe.each(["rest", "gql", "mcp"] as const)(
         expect(res.ok).toBe(true);
         expect(f.getLedgerAccounts).not.toHaveBeenCalled();
         expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w1/444: a `custom "budget"` in a currency no open under its account allows
+// matches no spending, as `bea add custom` refuses it (w1/443): invalid on
+// preview, refused on commit unless allowInvalid, on every surface.
+describe.each(["rest", "gql", "mcp"] as const)(
+  'custom "budget" currency check via %s (w1/444)',
+  (surface) => {
+    const budget = (account: string, currency: string) =>
+      `2026-08-30 custom "budget" ${account} "monthly" 100.00 ${currency}`;
+    const COFFEE_USD =
+      "Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:Coffee at main.bean:2 for USD; Expenses:Food:Groceries at main.bean:3 for USD, CAD), so a EUR budget on Expenses:Food would match no spending: budget reports never convert currencies.";
+    const HINT =
+      "Budget in USD or CAD, or widen one of those opens; or pass `allowInvalid: true` to record the budget anyway.";
+    const limited = async () => {
+      const f = await fixture();
+      f.state.openCurrencies = {
+        "Expenses:Food:Coffee": ["USD"],
+        "Expenses:Food:Groceries": ["USD", "CAD"],
+      };
+      return f;
+    };
+
+    it("previews it as valid: false naming each limiting open", async () => {
+      const f = await limited();
+      try {
+        const res = await f.call(surface, {
+          text: budget("Expenses:Food", "EUR"),
+          dryRun: true,
+        });
+        expect(res.ok).toBe(true);
+        const data = res.ok ? (res.data as Record<string, unknown>) : {};
+        const validation = (data.validation ?? data) as {
+          valid: boolean;
+          newErrors: { message: string }[];
+        };
+        expect(validation.valid).toBe(false);
+        expect(validation.newErrors).toEqual([
+          { message: expect.stringContaining(`directive 0: ${COFFEE_USD}`) },
+        ]);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses committing it with VALIDATION_FAILED and the remedy", async () => {
+      const f = await limited();
+      try {
+        const res = await f.call(surface, {
+          text: budget("Expenses:Food", "EUR"),
+        });
+        expect(res.ok).toBe(false);
+        const error = (res.ok ? {} : res.error) as {
+          code?: string;
+          message?: string;
+          hint?: string;
+          metadata?: { hint?: string };
+          originalError?: {
+            category?: string;
+            message?: string;
+            metadata?: { hint?: string };
+          };
+        };
+        expect(error.code ?? error.originalError?.category).toBe(
+          "VALIDATION_FAILED",
+        );
+        expect(error.message ?? error.originalError?.message).toContain(
+          COFFEE_USD,
+        );
+        expect(
+          error.hint ??
+            error.metadata?.hint ??
+            error.originalError?.metadata?.hint,
+        ).toBe(HINT);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("commits it when allowInvalid is true", async () => {
+      const f = await limited();
+      try {
+        const res = await f.call(surface, {
+          text: budget("Expenses:Food", "EUR"),
+          allowInvalid: true,
+        });
+        expect(res.ok).toBe(true);
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      ["a currency one open under it allows", budget("Expenses:Food", "CAD")],
+      [
+        "a currency a same-call open allows",
+        `2026-01-01 open Expenses:Food:Travel EUR\n${budget("Expenses:Food", "EUR")}`,
+      ],
+      [
+        "any currency once a same-call open names none",
+        `2026-01-01 open Expenses:Food:Misc\n${budget("Expenses:Food", "GBP")}`,
+      ],
+    ])("accepts %s", async (_label, text) => {
+      const f = await limited();
+      try {
+        const res = await f.call(surface, { text });
+        expect(res.ok).toBe(true);
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("names a same-call open that limits it by its place in the text", async () => {
+      const f = await limited();
+      try {
+        const res = await f.call(surface, {
+          text: `2026-01-01 open Expenses:Travel EUR\n${budget("Expenses:Travel", "USD")}`,
+        });
+        expect(res.ok).toBe(false);
+        const error = (res.ok ? {} : res.error) as {
+          message?: string;
+          originalError?: { message?: string };
+        };
+        expect(error.message ?? error.originalError?.message).toContain(
+          "directive 1: Expenses:Travel is opened at directive 0 of this call for EUR only, so a USD budget on Expenses:Travel would match no spending",
+        );
       } finally {
         await f.close();
       }

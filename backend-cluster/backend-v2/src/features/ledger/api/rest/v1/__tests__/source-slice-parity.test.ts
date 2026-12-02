@@ -113,6 +113,11 @@ async function fixture(caller = identity) {
       "Expenses:Food:Coffee",
       "Expenses:Food:Groceries",
     ],
+    /**
+     * The currencies each account's `open` names, at `main.bean:` its place
+     * in `accounts`; an account not listed takes any (w1/444).
+     */
+    openCurrencies: {} as Record<string, string[]>,
     /** The sha of the commit the ledger reports for a write (w23/m42). */
     commit: undefined as string | undefined,
   };
@@ -312,6 +317,17 @@ async function fixture(caller = identity) {
     deleteMultiSourceSlices,
     updateSourceSlice,
   };
+  const getJournal = jest.fn(async () =>
+    envelope({
+      items: state.accounts.map((account, index) => ({
+        directive_type: "Open",
+        account,
+        currencies: state.openCurrencies[account] ?? null,
+        source: { path: "main.bean", lineno: index + 1 },
+      })),
+      total: state.accounts.length,
+    }),
+  );
   const fava = {
     getAdminClient: () => ({
       ledgers: { getLedger: async () => envelope({ id: 42, private: true }) },
@@ -325,7 +341,9 @@ async function fixture(caller = identity) {
       },
     }),
     getPublicApiClient: async () => ({
-      journal,
+      // The opens a budget's currency is judged against ride the same client;
+      // `journal` holds the writes alone, which the tests count.
+      journal: { ...journal, getJournal },
       reports: { getLedgerAccounts },
     }),
   };
@@ -2156,6 +2174,113 @@ describe.each(["rest", "gql", "mcp"])(
       } finally {
         await f.close();
       }
+    });
+
+    // w1/444: an edit into a budget in a currency its account's open forbids
+    // matches no spending, as `bea add custom` refuses it (w1/443).
+    describe("in a currency no open under its account allows (w1/444)", () => {
+      const priced = (account: string, currency: string) =>
+        `2026-02-10 custom "budget" ${account} "monthly" 100 ${currency}\n`;
+      const COFFEE =
+        "entry 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a USDD budget on Expenses:Food:Coffee would match no spending: budget reports never convert currencies.";
+      const HINT =
+        "Budget in USD, or widen that open; or pass `allowInvalid: true` to record the budget anyway.";
+      const limited = async () => {
+        const f = await fixture();
+        f.state.openCurrencies = { "Expenses:Food:Coffee": ["USD"] };
+        return f;
+      };
+
+      it("previews it as valid: false without mutating", async () => {
+        const f = await limited();
+        const before = [...f.slices];
+        try {
+          const result = await f.call(surface, "update", {
+            ...args("update"),
+            newContent: priced("Expenses:Food:Coffee", "USDD"),
+            ...dryFlag(),
+          });
+          expect(result.success).toBe(true);
+          expect([...f.slices]).toEqual(before);
+          const body = result.result as Record<string, any>;
+          expect(surface === "mcp" ? body.validation : body).toMatchObject({
+            valid: false,
+            newErrors: [{ message: expect.stringContaining(COFFEE) }],
+          });
+        } finally {
+          await f.close();
+        }
+      });
+
+      it("refuses committing it with VALIDATION_FAILED and the remedy, without mutating", async () => {
+        const f = await limited();
+        const before = [...f.slices];
+        try {
+          const result = await f.call(surface, "update", {
+            ...args("update"),
+            newContent: priced("Expenses:Food:Coffee", "USDD"),
+          });
+          expect(result.success).toBe(false);
+          expect([...f.slices]).toEqual(before);
+          const refusal =
+            surface === "rest"
+              ? (result.result as { error?: unknown }).error
+              : surface === "gql"
+                ? result.errors?.[0]?.originalError
+                : (result.full as { error?: unknown }).error;
+          expect(refusal).toMatchObject({
+            [surface === "gql" ? "category" : "code"]: "VALIDATION_FAILED",
+            message: expect.stringContaining(COFFEE),
+            // REST and GraphQL carry the hint in the error's metadata.
+            ...(surface === "mcp"
+              ? { hint: HINT }
+              : {
+                  metadata: expect.objectContaining({
+                    field: "newContent",
+                    hint: HINT,
+                  }),
+                }),
+          });
+        } finally {
+          await f.close();
+        }
+      });
+
+      it.each([
+        ["its open's currency", priced("Expenses:Food:Coffee", "USD")],
+        [
+          "a currency a child under the parent may hold",
+          priced("Expenses:Food", "EUR"),
+        ],
+      ])("allows and commits one in %s", async (_label, text) => {
+        const f = await limited();
+        try {
+          const result = await f.call(surface, "update", {
+            ...args("update"),
+            newContent: text,
+          });
+          expect(result.success).toBe(true);
+          expect(f.slices.get(ENTRY1)).toBe(text);
+        } finally {
+          await f.close();
+        }
+      });
+
+      it("commits it when allowInvalid is true", async () => {
+        const f = await limited();
+        const text = priced("Expenses:Food:Coffee", "USDD");
+        try {
+          const result = await f.call(surface, "update", {
+            ...args("update"),
+            newContent: text,
+            allowInvalid: true,
+          });
+          expect(result.success).toBe(true);
+          expect(f.slices.get(ENTRY1)).toBe(text);
+        } finally {
+          await f.close();
+        }
+      });
     });
   },
 );

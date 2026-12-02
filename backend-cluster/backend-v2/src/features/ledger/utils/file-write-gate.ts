@@ -5,7 +5,10 @@ import type { ILedgerAccountService } from "@/features/ledger/service/ledger-acc
 import type { ILedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import {
   fileBudgetAccounts,
+  oncePerAccount,
+  unmatchedBudgetCurrency,
   unopenedBudgetAccount,
+  type BudgetOpen,
 } from "./budget-account-check";
 import {
   atCurrentLines,
@@ -82,14 +85,25 @@ export interface FileWriteGateServices {
     }) => Promise<Parameters<typeof toBeanCheckErrors>[0]>;
   };
   /**
-   * The ledger's accounts, for {@link unopenedBudgets}. A composition without
-   * them, or without `getFilesContent`, does not check budgets.
+   * The ledger's accounts, for {@link unopenedBudgets}, and the opens under a
+   * budget's account, for its currency. A composition without the accounts,
+   * or without `getFilesContent`, does not check budgets; one without the
+   * opens does not check their currencies.
    */
-  ledgerAccount?: Pick<ILedgerAccountService, "getAccounts">;
+  ledgerAccount?: Pick<ILedgerAccountService, "getAccounts"> &
+    Partial<Pick<ILedgerAccountService, "getOpensUnder">>;
 }
 
 /** A file's budgets and opens, as {@link fileBudgetAccounts} reads them. */
 type ReadFile = { path: string } & ReturnType<typeof fileBudgetAccounts>;
+
+/** The accounts a file's `open` directives open. */
+const openedIn = ({ opens }: Pick<ReadFile, "opens">) =>
+  opens.map(({ account }) => account);
+
+/** A budget's account and currency, the pair a report matches it by. */
+const budgetKey = ({ account, currency }: ReadFile["budgets"][number]) =>
+  `${account} ${currency ?? ""}`;
 
 /**
  * The files the ledger loads after the write, other than those it writes, as
@@ -134,6 +148,12 @@ async function unwrittenLoadedFiles(
  * files held and no other file the ledger loads opens it. The rest of the
  * ledger is read only when the write drops an `open`.
  *
+ * A budget the write adds in a currency its account's opens forbid counts too
+ * (w1/444): one whose account and currency the written files did not budget
+ * before, on an opened account where every `open` at or under it, as the
+ * write leaves the ledger, names currencies and none is the budget's
+ * ({@link unmatchedBudgetCurrency}).
+ *
  * It reads the ledger as it stands, so a write that commits first and reads
  * its verdict back (the revert) runs it before the commit (w31/171).
  */
@@ -159,11 +179,12 @@ export async function unopenedBudgets(
   const budgeted = new Set(
     current.flatMap(({ budgets }) => budgets.map(({ account }) => account)),
   );
-  const reopened = new Set(written.flatMap(({ opened }) => opened));
+  const budgetedIn = new Set(
+    current.flatMap(({ budgets }) => budgets.map(budgetKey)),
+  );
+  const reopened = new Set(written.flatMap(openedIn));
   const dropped = new Set(
-    current
-      .flatMap(({ opened }) => opened)
-      .filter((account) => !reopened.has(account)),
+    current.flatMap(openedIn).filter((account) => !reopened.has(account)),
   );
   const rest =
     dropped.size === 0
@@ -175,7 +196,7 @@ export async function unopenedBudgets(
     rest === undefined
       ? []
       : [...dropped].filter(
-          (account) => !rest.some(({ opened }) => opened.includes(account)),
+          (account) => !rest.some((file) => openedIn(file).includes(account)),
         ),
   );
   const budgets = [
@@ -184,14 +205,22 @@ export async function unopenedBudgets(
         path,
         ...budget,
         added: !budgeted.has(budget.account),
+        newCurrency: !budgetedIn.has(budgetKey(budget)),
       })),
     ),
     ...(gone.size === 0 ? [] : (rest ?? [])).flatMap(
       ({ path, budgets: held }) =>
-        held.map((budget) => ({ path, ...budget, added: false })),
+        held.map((budget) => ({
+          path,
+          ...budget,
+          added: false,
+          newCurrency: false,
+        })),
     ),
   ];
-  if (gone.size === 0 && !budgets.some(({ added }) => added)) return [];
+  // An added budget's account and currency are new to the files too.
+  if (gone.size === 0 && !budgets.some(({ newCurrency }) => newCurrency))
+    return [];
   const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
   const before = await ledgerAccount.getAccounts(
     ledgerOwner,
@@ -203,7 +232,7 @@ export async function unopenedBudgets(
     ...before.filter((account) => !gone.has(account)),
     ...reopened,
   ];
-  return budgets.flatMap(({ path, line, account, added }) => {
+  const unopened = budgets.flatMap(({ path, line, account, added }) => {
     const message = unopenedBudgetAccount(account, opened);
     // A budget that matched nothing before is an error the ledger had.
     return message === undefined ||
@@ -211,6 +240,55 @@ export async function unopenedBudgets(
       ? []
       : [{ message, source: `${path}:${line}` }];
   });
+  const priced = budgets.flatMap(
+    ({ path, line, account, currency, newCurrency }) =>
+      newCurrency &&
+      currency !== undefined &&
+      unopenedBudgetAccount(account, opened) === undefined
+        ? [{ path, line, account, currency }]
+        : [],
+  );
+  const getOpensUnder = ledgerAccount.getOpensUnder;
+  if (priced.length === 0 || !getOpensUnder) return unopened;
+  // The ledger's opens outside the written files, and the written files' own.
+  const writing = new Set(overlays.map(({ path }) => path));
+  const writtenOpens: BudgetOpen[] = written.flatMap(({ path, opens }) =>
+    opens.map(({ line, account, currencies }) => ({
+      account,
+      currencies,
+      path,
+      where: `${path}:${line}`,
+    })),
+  );
+  const opensUnder = oncePerAccount((account) =>
+    getOpensUnder.call(
+      ledgerAccount,
+      ledgerOwner,
+      ledgerName,
+      account,
+      identity,
+    ),
+  );
+  const currencies = await Promise.all(
+    priced.map(async ({ path, line, account, currency }) => {
+      const opens = [
+        ...(await opensUnder(account)).filter(
+          (open) => open.path === undefined || !writing.has(open.path),
+        ),
+        ...writtenOpens,
+      ];
+      const refused = unmatchedBudgetCurrency(account, currency, opens);
+      return refused === undefined
+        ? []
+        : [
+            {
+              message: `${refused.reason} ${refused.remedy}.`,
+              source: `${path}:${line}`,
+            },
+          ];
+    }),
+  );
+  return [...unopened, ...currencies.flat()];
 }
 
 /**

@@ -1255,11 +1255,29 @@ describe("LedgerJournalService", () => {
       const OPENED_PARENT_BUDGET =
         '2026-02-10 custom "budget" Expenses:Food "monthly" 100 USD\n';
 
-      const stubAccounts = (accounts: string[]) => {
+      /** The ledger's accounts, each opened at its 1-based place in main.bean. */
+      const stubAccounts = (
+        accounts: string[],
+        currencies: Record<string, string[]> = {},
+      ) => {
         mockGetLedgerAccounts.mockResolvedValue({
           data: {
             success: true,
             data: Object.fromEntries(accounts.map((a) => [a, {}])),
+          },
+        });
+        mockGetJournal.mockResolvedValue({
+          data: {
+            success: true,
+            data: {
+              items: accounts.map((account, index) => ({
+                directive_type: "Open",
+                account,
+                currencies: currencies[account] ?? null,
+                source: { path: "main.bean", lineno: index + 1 },
+              })),
+              total: accounts.length,
+            },
           },
         });
       };
@@ -1440,6 +1458,44 @@ describe("LedgerJournalService", () => {
             sha256sum: SHA_OLD,
             new_content: OPENED_PARENT_BUDGET,
           },
+          {},
+        );
+      });
+
+      // w1/444: the CLI's w1/443 rule, with the same probe-first precedence.
+      it("probes and refuses a commit for a budget in a currency its account's open forbids", async () => {
+        stubAccounts(["Expenses:Food:Coffee"], {
+          "Expenses:Food:Coffee": ["USD"],
+        });
+        mockUpdateSourceSlice.mockResolvedValue(okSliceResponse());
+        const failure = await service
+          .updateSourceSlice({
+            ledgerId: LEDGER_ID,
+            identity: IDENTITY,
+            entryHash: HASH_OLD,
+            sha256sum: SHA_OLD,
+            newContent: OPENED_PARENT_BUDGET.replace("USD", "EUR"),
+          })
+          .catch((error: unknown) => error);
+
+        expect(failure).toBeInstanceOf(ValidationError);
+        expect(failure).toMatchObject({
+          category: "VALIDATION_FAILED",
+          message: expect.stringContaining(
+            "entry 0: Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:Coffee at main.bean:1 for USD), so a EUR budget on Expenses:Food would match no spending",
+          ),
+          metadata: expect.objectContaining({
+            field: "newContent",
+            account: "Expenses:Food",
+            currency: "EUR",
+            hint: "Budget in USD, or widen one of those opens; or pass `allowInvalid: true` to record the budget anyway.",
+          }),
+        });
+        expect(mockUpdateSourceSlice).toHaveBeenCalledTimes(1);
+        expect(mockUpdateSourceSlice).toHaveBeenCalledWith(
+          "testowner",
+          "testledger",
+          expect.objectContaining({ dryRun: true }),
           {},
         );
       });

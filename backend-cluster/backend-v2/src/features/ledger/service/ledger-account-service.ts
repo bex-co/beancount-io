@@ -14,6 +14,10 @@ import {
   getAccountEntryCounts,
   getAccountReferenceCounts,
 } from "@/features/ledger/utils/account-entries";
+import {
+  ledgerOpensUnder,
+  type BudgetOpen,
+} from "@/features/ledger/utils/budget-account-check";
 import { logger } from "@/shared/logger";
 import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization/authorization-contract";
 
@@ -56,6 +60,16 @@ export interface ILedgerAccountService {
     ledgerName: string,
     identity?: Identity,
   ): Promise<LedgerAccountDirectiveItem[]>;
+  /**
+   * The `open` directives at or under `account`, with the currencies each
+   * names and where it is: what a budget there can match (w1/444).
+   */
+  getOpensUnder(
+    ledgerOwner: string,
+    ledgerName: string,
+    account: string,
+    identity?: Identity,
+  ): Promise<BudgetOpen[]>;
 }
 
 export class LedgerAccountService
@@ -200,5 +214,25 @@ export class LedgerAccountService
       entryHash: item.entry_hash,
       meta: item.meta ?? undefined,
     }));
+  }
+
+  async getOpensUnder(
+    ledgerOwner: string,
+    ledgerName: string,
+    account: string,
+    identity?: Identity,
+  ): Promise<BudgetOpen[]> {
+    const ledgerId = createLedgerId(ledgerOwner, ledgerName);
+    await authorizeLedger(
+      identity,
+      ledgerId,
+      AUTHORIZATION_ACTIONS.LEDGER_ACCOUNTS_READ,
+      this.authDeps,
+    );
+    const favaApiClient = await this.favaClientFactory.getPublicApiClient(
+      ledgerId,
+      identity?.userId,
+    );
+    return ledgerOpensUnder(favaApiClient, ledgerOwner, ledgerName, account);
   }
 }

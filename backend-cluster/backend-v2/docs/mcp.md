@@ -2676,10 +2676,20 @@ never reads a `custom "budget"` account, so otherwise the budget would match no
 report. `addLedgerEntries`, `appendLedgerText`, and `updateEntrySource` refuse
 any other account on commit with `VALIDATION_FAILED` naming it and the nearest
 opened accounts, and report it as `valid: false` on a `dry_run` preview, unless
-`allowInvalid` records it anyway (w23/071, w23/221, w31/094, w31/096). The file
-writes do the same for a budget they add: `createLedgerFiles`,
-`updateLedgerFiles` and REST `PUT …/files/{path}` name it at its `file:line`
-among `newErrors`, and an `open` in the written files counts as opened. A
+`allowInvalid` records it anyway (w23/071, w23/221, w31/094, w31/096). They
+treat a budget's currency the same way, by the rule `bea add custom` applies
+(w1/443): when every account opened at or under the budget's account names its
+currencies and none is the budget's (`300.00 USDD` on an account opened for USD
+only, or USD on one opened for EUR), the budget report, which never converts,
+could only ever read 0 actual against it. The refusal names each limiting
+`open`, where it is (`main.bean:3`, or the entry of the same call that opens
+it), and the currencies it allows, with the remedy: budget in one of them, or
+widen that open. An `open` in the same call counts, and a subtree with any
+account opened without a currency list takes a budget in any currency
+(w1/444). The file writes do the same for a budget they add:
+`createLedgerFiles`, `updateLedgerFiles` and REST `PUT …/files/{path}` name it
+at its `file:line` among `newErrors`, and an `open` in the written files counts
+as opened, with the currencies it names in place of the `open` it rewrites. A
 budget the written files already held never blocks, kept or moved to another
 file, as an error the ledger already had never does (w31/168). The reverse
 counts too: a file write, `deleteLedgerFiles`, or REST `DELETE …/files/{path}`

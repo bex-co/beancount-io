@@ -52,6 +52,8 @@ function fixture(
     limitPreview?: { assertRoom: jest.Mock };
     /** Opened accounts in the ledger, for custom "budget" validation (w31/094). */
     accounts?: string[];
+    /** The currencies each account's `open` names; any unless listed (w1/444). */
+    openCurrencies?: Record<string, string[]>;
   } = {},
 ) {
   const files = new Map(Object.entries(options.files ?? {}));
@@ -98,22 +100,34 @@ function fixture(
       },
     ),
   };
+  const accounts = options.accounts ?? [
+    "Assets:Cash",
+    "Expenses:Food:Coffee",
+    "Expenses:Food:Groceries",
+  ];
   const getLedgerAccounts = jest.fn(async () => ({
     data: {
       success: true,
-      data: Object.fromEntries(
-        (
-          options.accounts ?? [
-            "Assets:Cash",
-            "Expenses:Food:Coffee",
-            "Expenses:Food:Groceries",
-          ]
-        ).map((account) => [account, {}]),
-      ),
+      data: Object.fromEntries(accounts.map((account) => [account, {}])),
+    },
+  }));
+  const getJournal = jest.fn(async () => ({
+    data: {
+      success: true,
+      data: {
+        items: accounts.map((account, index) => ({
+          directive_type: "Open",
+          account,
+          currencies: options.openCurrencies?.[account] ?? null,
+          source: { path: "main.bean", lineno: index + 1 },
+        })),
+        total: accounts.length,
+      },
     },
   }));
   const favaClientFactory = {
     getPublicApiClient: async () => ({
+      journal: { getJournal },
       reports: {
         getLedgerAccounts,
         getLedgerSourceFiles: async () => ({
@@ -916,6 +930,31 @@ describe("DirectiveAppendWorkflow", () => {
       expect(result.valid).toBe(true);
       expect(result.newErrors).toEqual([]);
       expect(ledgerRepo.changeGeneratedFiles).toHaveBeenCalledTimes(1);
+    });
+
+    // w1/444: the CLI's w1/443 rule, judged with the call's own opens.
+    it("refuses a commit for a budget in a currency no open under its account allows", async () => {
+      const { workflow, ledgerRepo } = fixture({
+        files: { "main.bean": "" },
+        openCurrencies: { "Expenses:Food:Coffee": ["USD"] },
+      });
+      await expect(
+        workflow.appendDirectiveText({
+          identity: IDENTITY,
+          ledgerId: LEDGER_ID,
+          input: { text: budget("Expenses:Food:Coffee").replace("USD", "EUR") },
+        }),
+      ).rejects.toMatchObject({
+        category: "VALIDATION_FAILED",
+        message: expect.stringContaining(
+          "directive 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending",
+        ),
+        metadata: expect.objectContaining({
+          currency: "EUR",
+          hint: "Budget in USD, or widen that open; or pass `allowInvalid: true` to record the budget anyway.",
+        }),
+      });
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
     });
 
     it("skips reading accounts for non-budget custom directives", async () => {

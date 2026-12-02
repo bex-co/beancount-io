@@ -31,7 +31,7 @@ import { assertLiteralIncludePath } from "@/features/ledger/utils/include-target
 import { assertNoPortableTwin } from "@/features/ledger/utils/portable-twin";
 import {
   checkBudgetAccountsExist,
-  extractSingleBudgetAccount,
+  extractSingleBudget,
   withBudgetIssues,
 } from "@/features/ledger/utils/budget-account-check";
 
@@ -700,19 +700,18 @@ export class LedgerJournalService
     assertAmountsFitEngineDecimal(newContent);
 
     // bean-check ignores `custom "budget"` account tokens, so editing an entry
-    // into (or modifying) a budget for an unopened account must match
-    // addLedgerEntries / appendLedgerText (w23/071, w31/094, w31/096).
-    const budgetAccount = allowInvalid
-      ? undefined
-      : extractSingleBudgetAccount(newContent);
+    // into (or modifying) a budget for an unopened account, or in a currency
+    // its opens forbid, must match addLedgerEntries / appendLedgerText
+    // (w23/071, w31/094, w31/096, w1/444).
+    const budget = allowInvalid ? undefined : extractSingleBudget(newContent);
     const checkBudget = () =>
-      budgetAccount === undefined
+      budget === undefined
         ? Promise.resolve([])
         : checkBudgetAccountsExist({
             favaApiClient,
             ledgerOwner,
             ledgerName,
-            budgets: [{ index: 0, account: budgetAccount }],
+            budgets: [{ index: 0, ...budget }],
             openedInCall: [],
             field: "newContent",
             itemLabel: "entry",

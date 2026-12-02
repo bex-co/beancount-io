@@ -3,7 +3,9 @@ import {
   checkBudgetAccountsExist,
   extractDirectiveBudgetAccounts,
   fileBudgetAccounts,
-  extractSingleBudgetAccount,
+  extractSingleBudget,
+  ledgerOpensUnder,
+  unmatchedBudgetCurrency,
   withBudgetIssues,
 } from "@/features/ledger/utils/budget-account-check";
 import { ValidationError } from "@/shared/errors";
@@ -13,7 +15,8 @@ describe("extractDirectiveBudgetAccounts", () => {
     const directives = parseDirectiveText(
       [
         "; heading comment",
-        "2026-01-01 open Expenses:Travel USD",
+        '2026-01-01 open Expenses:Travel USD, EUR "FIFO" ; trips',
+        "2026-01-01 open Expenses:Home",
         '2026-08-30 custom "fava-option" "default-file" "main.bean"',
         "; budget comment",
         '2026-08-30 custom "budget" Expenses:Food "monthly" 500.00 USD ; note',
@@ -22,10 +25,21 @@ describe("extractDirectiveBudgetAccounts", () => {
     );
     expect(extractDirectiveBudgetAccounts(directives)).toEqual({
       budgets: [
-        { index: 2, account: "Expenses:Food" },
-        { index: 3, account: "Expenses:日本" },
+        { index: 3, account: "Expenses:Food", currency: "USD" },
+        { index: 4, account: "Expenses:日本", currency: "JPY" },
       ],
-      openedInCall: ["Expenses:Travel"],
+      openedInCall: [
+        {
+          account: "Expenses:Travel",
+          currencies: ["USD", "EUR"],
+          where: "directive 0 of this call",
+        },
+        {
+          account: "Expenses:Home",
+          currencies: [],
+          where: "directive 1 of this call",
+        },
+      ],
     });
   });
 
@@ -45,25 +59,31 @@ describe("extractDirectiveBudgetAccounts", () => {
   });
 });
 
-describe("extractSingleBudgetAccount", () => {
+describe("extractSingleBudget", () => {
   it("extracts a custom budget account after leading blank lines and comments", () => {
     expect(
-      extractSingleBudgetAccount(
+      extractSingleBudget(
         '\n; monthly budget\r\n2026-02-10 custom "budget" Expenses:Food:Dining "monthly" 100 USD ; note\r\n',
       ),
-    ).toBe("Expenses:Food:Dining");
+    ).toEqual({ account: "Expenses:Food:Dining", currency: "USD" });
     expect(
-      extractSingleBudgetAccount(
+      extractSingleBudget(
         '2026-02-10\tcustom\t"budget"\tExpenses:日本\t"monthly"\t10000 JPY',
       ),
-    ).toBe("Expenses:日本");
+    ).toEqual({ account: "Expenses:日本", currency: "JPY" });
+    // An amount that does not parse leaves the currency unread.
+    expect(
+      extractSingleBudget(
+        '2026-02-10 custom "budget" Expenses:Food "monthly" (1 + 2) USD',
+      ),
+    ).toEqual({ account: "Expenses:Food" });
   });
 
   it("finds a budget under an org-mode heading Beancount skips", () => {
     expect(
-      extractSingleBudgetAccount(
+      extractSingleBudget(
         '* Monthly caps\n2026-02-10 custom "budget" Expenses:NoSuch "monthly" 100 USD\n',
-      ),
+      )?.account,
     ).toBe("Expenses:NoSuch");
   });
 
@@ -76,9 +96,9 @@ describe("extractSingleBudgetAccount", () => {
     "finds a budget under a %s line Beancount skips, %s (w31/099)",
     (start, _case, quote) => {
       expect(
-        extractSingleBudgetAccount(
+        extractSingleBudget(
           `${start} Monthly caps${quote}\n2026-02-10 custom "budget" Expenses:NoSuch "monthly" 100 USD\n`,
-        ),
+        )?.account,
       ).toBe("Expenses:NoSuch");
     },
   );
@@ -92,36 +112,36 @@ describe("extractSingleBudgetAccount", () => {
     "finds a budget under a first-line # line %s behind a byte-order mark (w31/100)",
     (_case, quote) => {
       expect(
-        extractSingleBudgetAccount(
+        extractSingleBudget(
           `\uFEFF# a${quote}\n2026-02-10 custom "budget" Expenses:Nope "monthly" 100 USD\n`,
-        ),
+        )?.account,
       ).toBe("Expenses:Nope");
     },
   );
 
   it("finds a first-line budget behind a byte-order mark (w31/100)", () => {
     expect(
-      extractSingleBudgetAccount(
+      extractSingleBudget(
         '\uFEFF2026-02-10 custom "budget" Expenses:Nope "monthly" 100 USD',
-      ),
+      )?.account,
     ).toBe("Expenses:Nope");
   });
 
   it("returns undefined for non-budget directives and non-account tokens", () => {
     expect(
-      extractSingleBudgetAccount('2026-02-10 * "Cafe"\n  Expenses:Food 5 USD'),
+      extractSingleBudget('2026-02-10 * "Cafe"\n  Expenses:Food 5 USD'),
     ).toBeUndefined();
     expect(
-      extractSingleBudgetAccount(
+      extractSingleBudget(
         '2026-02-10 custom "fava-option" "default-file" "main.bean"',
       ),
     ).toBeUndefined();
     expect(
-      extractSingleBudgetAccount(
+      extractSingleBudget(
         '2026-02-10 custom "budget" "quoted" "monthly" 100 USD',
       ),
     ).toBeUndefined();
-    expect(extractSingleBudgetAccount("; comment only\n")).toBeUndefined();
+    expect(extractSingleBudget("; comment only\n")).toBeUndefined();
   });
 });
 
@@ -146,25 +166,53 @@ describe("fileBudgetAccounts", () => {
     ].join("\n");
     expect(fileBudgetAccounts(file)).toEqual({
       budgets: [
-        { line: 4, account: "Expenses:Food:Grocery" },
-        { line: 13, account: "Expenses:日本" },
+        { line: 4, account: "Expenses:Food:Grocery", currency: "USD" },
+        { line: 13, account: "Expenses:日本", currency: "JPY" },
       ],
-      opened: ["Expenses:Food:Groceries"],
+      opens: [
+        { line: 3, account: "Expenses:Food:Groceries", currencies: ["USD"] },
+      ],
     });
   });
 });
 
+/** A ledger `open` as the journal answers it with `include_source`. */
+const journalOpen = (
+  account: string,
+  currencies: string[] | null,
+  path = "main.bean",
+  lineno = 1,
+) => ({
+  directive_type: "Open",
+  account,
+  currencies,
+  source: { path, lineno },
+});
+
 describe("checkBudgetAccountsExist", () => {
-  const clientWithAccounts = (accounts: string[]) => {
+  const clientWithAccounts = (
+    accounts: string[],
+    opens: ReturnType<typeof journalOpen>[] = accounts.map((account) =>
+      journalOpen(account, null),
+    ),
+  ) => {
     const getLedgerAccounts = jest.fn(async () => ({
       data: {
         success: true,
         data: Object.fromEntries(accounts.map((a) => [a, {}])),
       },
     }));
+    // The journal's account filter is a search: it answers a superset.
+    const getJournal = jest.fn(async () => ({
+      data: { success: true, data: { items: opens, total: opens.length } },
+    }));
     return {
       getLedgerAccounts,
-      favaApiClient: { reports: { getLedgerAccounts } } as never,
+      getJournal,
+      favaApiClient: {
+        reports: { getLedgerAccounts },
+        journal: { getJournal },
+      } as never,
     };
   };
 
@@ -200,7 +248,7 @@ describe("checkBudgetAccountsExist", () => {
         { index: 1, account: "Expenses:Food:Grocery" },
         { index: 2, account: "Expenses:Travel" },
       ],
-      openedInCall: ["Expenses:Travel:Flights"],
+      openedInCall: [{ account: "Expenses:Travel:Flights", currencies: [] }],
       field: "text",
       itemLabel: "directive",
     });
@@ -241,6 +289,258 @@ describe("checkBudgetAccountsExist", () => {
       }),
     });
     expect(String(issues[0].metadata?.hint)).not.toContain("same call");
+  });
+});
+
+// w1/444: the CLI's w1/443 rule. Every open at or under a budget's account
+// names currencies and none is the budget's, so it can only ever read 0.
+describe("a budget's currency", () => {
+  const FOOD = journalOpen("Expenses:Food", ["USD"], "main.bean", 3);
+  const check = (
+    budget: { account: string; currency?: string },
+    opens: ReturnType<typeof journalOpen>[],
+    openedInCall: Parameters<
+      typeof checkBudgetAccountsExist
+    >[0]["openedInCall"] = [],
+  ) => {
+    const getJournal = jest.fn(async () => ({
+      data: { success: true, data: { items: opens, total: opens.length } },
+    }));
+    const accounts = opens.map(({ account }) => account);
+    return {
+      getJournal,
+      issues: checkBudgetAccountsExist({
+        favaApiClient: {
+          reports: {
+            getLedgerAccounts: async () => ({
+              data: {
+                success: true,
+                data: Object.fromEntries(accounts.map((a) => [a, {}])),
+              },
+            }),
+          },
+          journal: { getJournal },
+        } as never,
+        ledgerOwner: "alice",
+        ledgerName: "main",
+        budgets: [{ index: 0, ...budget }],
+        openedInCall,
+        field: "entries",
+        itemLabel: "entry",
+      }),
+    };
+  };
+
+  it("refuses one its account's open forbids, naming the open, its line and currencies", async () => {
+    const { issues, getJournal } = check(
+      { account: "Expenses:Food", currency: "USDD" },
+      [FOOD, journalOpen("Expenses:Travel", ["EUR"])],
+    );
+    const [issue, ...rest] = await issues;
+    expect(rest).toEqual([]);
+    expect(issue).toBeInstanceOf(ValidationError);
+    expect(issue).toMatchObject({
+      category: "VALIDATION_FAILED",
+      metadata: expect.objectContaining({
+        field: "entries",
+        entry: 0,
+        account: "Expenses:Food",
+        currency: "USDD",
+        reason:
+          "entry 0: Expenses:Food is opened at main.bean:3 for USD only, so a USDD budget on Expenses:Food would match no spending: budget reports never convert currencies.",
+        hint: "Budget in USD, or widen that open; or pass `allowInvalid: true` to record the budget anyway.",
+      }),
+    });
+    expect(getJournal).toHaveBeenCalledWith("alice", "main", {
+      account: "Expenses:Food",
+      directive_types: ["Open"],
+      include_source: true,
+      limit: 200,
+      offset: 0,
+    });
+  });
+
+  it("names every limiting open under a parent and the currencies they allow", async () => {
+    const opens = [
+      journalOpen("Expenses:Food:Groceries", ["USD"], "main.bean", 4),
+      journalOpen("Expenses:Food:Abroad", ["EUR", "USD"], "travel.bean", 2),
+    ];
+    const [issue] = await check(
+      { account: "Expenses:Food", currency: "GBP" },
+      opens,
+    ).issues;
+    expect(issue?.metadata).toMatchObject({
+      reason:
+        "entry 0: Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:Abroad at travel.bean:2 for EUR, USD; Expenses:Food:Groceries at main.bean:4 for USD), so a GBP budget on Expenses:Food would match no spending: budget reports never convert currencies.",
+      hint: "Budget in EUR or USD, or widen one of those opens; or pass `allowInvalid: true` to record the budget anyway.",
+    });
+  });
+
+  it.each([
+    [
+      "the open's own currency",
+      { account: "Expenses:Food", currency: "USD" },
+      [FOOD],
+    ],
+    [
+      "a currency a child is opened for",
+      { account: "Expenses:Food", currency: "EUR" },
+      [FOOD, journalOpen("Expenses:Food:Abroad", ["EUR"])],
+    ],
+    [
+      "any currency on an account opened without a list",
+      { account: "Expenses:Misc", currency: "GBP" },
+      [journalOpen("Expenses:Misc", null)],
+    ],
+    [
+      "any currency when one account under it takes any",
+      { account: "Expenses:Food", currency: "GBP" },
+      [FOOD, journalOpen("Expenses:Food:Snacks", null)],
+    ],
+    [
+      "an amount whose currency did not parse",
+      { account: "Expenses:Food" },
+      [FOOD],
+    ],
+  ])("accepts %s", async (_case, budget, opens) => {
+    expect(await check(budget, opens).issues).toEqual([]);
+  });
+
+  it("ignores an open the journal's search matched outside the subtree", async () => {
+    const [issue] = await check({ account: "Expenses:Food", currency: "EUR" }, [
+      FOOD,
+      journalOpen("Expenses:FoodCourt", ["EUR"]),
+    ]).issues;
+    expect(issue?.metadata?.reason).toContain(
+      "Expenses:Food is opened at main.bean:3 for USD only",
+    );
+  });
+
+  it("refuses an unopened account for that, without reading its opens", async () => {
+    const { issues, getJournal } = check(
+      { account: "Expenses:Nope", currency: "USD" },
+      [FOOD],
+    );
+    expect((await issues)[0]?.metadata?.reason).toContain(
+      "budget account Expenses:Nope is not opened",
+    );
+    expect(getJournal).not.toHaveBeenCalled();
+  });
+
+  it("judges the ledger as the call leaves it: an open in the same call counts", async () => {
+    const widened = check(
+      { account: "Expenses:Food", currency: "EUR" },
+      [FOOD],
+      [{ account: "Expenses:Food:Abroad", currencies: ["EUR"] }],
+    );
+    expect(await widened.issues).toEqual([]);
+    const [issue] = await check(
+      { account: "Expenses:Travel", currency: "USD" },
+      [],
+      [
+        {
+          account: "Expenses:Travel",
+          currencies: ["EUR"],
+          where: "entry 1 of this call",
+        },
+      ],
+    ).issues;
+    expect(issue?.metadata?.reason).toBe(
+      "entry 0: Expenses:Travel is opened at entry 1 of this call for EUR only, so a USD budget on Expenses:Travel would match no spending: budget reports never convert currencies.",
+    );
+  });
+});
+
+describe("checkBudgetAccountsExist's reads of the opens", () => {
+  it("reads a subtree's opens once however many budgets share it", async () => {
+    const getJournal = jest.fn(async () => ({
+      data: {
+        success: true,
+        data: {
+          items: [journalOpen("Expenses:Food", ["USD"], "main.bean", 3)],
+          total: 1,
+        },
+      },
+    }));
+    const issues = await checkBudgetAccountsExist({
+      favaApiClient: {
+        reports: {
+          getLedgerAccounts: async () => ({
+            data: { success: true, data: { "Expenses:Food": {} } },
+          }),
+        },
+        journal: { getJournal },
+      } as never,
+      ledgerOwner: "alice",
+      ledgerName: "main",
+      budgets: [
+        { index: 0, account: "Expenses:Food", currency: "USD" },
+        { index: 1, account: "Expenses:Food", currency: "EUR" },
+        { index: 2, account: "Expenses:Food", currency: "USD" },
+      ],
+      openedInCall: [],
+      field: "entries",
+      itemLabel: "entry",
+    });
+    expect(issues.map((issue) => issue.metadata?.entry)).toEqual([1]);
+    expect(getJournal).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ledgerOpensUnder", () => {
+  it("pages through the journal and keeps the subtree's opens", async () => {
+    const page = (items: unknown[]) => ({
+      data: { success: true, data: { items, total: 201 } },
+    });
+    const getJournal = jest
+      .fn()
+      .mockResolvedValueOnce(
+        page([
+          ...Array.from({ length: 199 }, () =>
+            journalOpen("Expenses:FoodCourt", ["USD"]),
+          ),
+          { ...journalOpen("Expenses:Food", null), source: null },
+        ]),
+      )
+      .mockResolvedValueOnce(
+        page([journalOpen("Expenses:Food:Abroad", ["EUR"], "trip.bean", 9)]),
+      );
+    expect(
+      await ledgerOpensUnder(
+        { journal: { getJournal } } as never,
+        "alice",
+        "main",
+        "Expenses:Food",
+      ),
+    ).toEqual([
+      { account: "Expenses:Food", currencies: [] },
+      {
+        account: "Expenses:Food:Abroad",
+        currencies: ["EUR"],
+        path: "trip.bean",
+        where: "trip.bean:9",
+      },
+    ]);
+    expect(getJournal).toHaveBeenCalledTimes(2);
+    expect(getJournal).toHaveBeenLastCalledWith(
+      "alice",
+      "main",
+      expect.objectContaining({ offset: 200, limit: 200 }),
+    );
+  });
+});
+
+describe("unmatchedBudgetCurrency", () => {
+  it("names three limiting opens and counts the rest", () => {
+    const opens = ["A", "B", "C", "D", "E"].map((leaf) => ({
+      account: `Expenses:Food:${leaf}`,
+      currencies: ["USD"],
+    }));
+    expect(
+      unmatchedBudgetCurrency("Expenses:Food", "EUR", opens)?.reason,
+    ).toContain(
+      "(Expenses:Food:A for USD; Expenses:Food:B for USD; Expenses:Food:C for USD; and 2 more)",
+    );
   });
 });
 

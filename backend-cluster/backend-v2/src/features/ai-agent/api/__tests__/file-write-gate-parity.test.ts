@@ -55,8 +55,42 @@ async function fixture(opts: {
     { check: jest.fn().mockResolvedValue(true) },
     jest.fn(),
   );
+  // The ledger's opens, as the journal answers them: each `open` line in the
+  // files with its currencies and place, then any other account the ledger
+  // has as a plugin's open, which names none (w1/444).
+  const fileOpens = Object.entries(opts.files ?? {}).flatMap(([path, text]) =>
+    text.split("\n").flatMap((line, index) => {
+      const open = /^\d{4}-\d{2}-\d{2} open (\S+)(.*)$/.exec(line);
+      if (!open) return [];
+      const currencies = open[2].split(/[\s,]+/).filter(Boolean);
+      return [
+        {
+          directive_type: "Open",
+          account: open[1],
+          currencies: currencies.length > 0 ? currencies : null,
+          source: { path, lineno: index + 1 },
+        },
+      ];
+    }),
+  );
+  const opens = [
+    ...fileOpens,
+    ...(opts.accounts ?? [])
+      .filter((account) => !fileOpens.some((open) => open.account === account))
+      .map((account) => ({
+        directive_type: "Open",
+        account,
+        currencies: null,
+        source: null,
+      })),
+  ];
   const favaClients = {
     getPublicApiClient: async () => ({
+      journal: {
+        getJournal: async () => ({
+          data: { success: true, data: { items: opens, total: opens.length } },
+        }),
+      },
       reports: {
         checkProjectedErrors: async () => ({
           data: { success: true, data: opts.projected },
@@ -686,6 +720,168 @@ describe("a file write that adds a budget on an unopened account is a new error"
         newErrors: [{ message: UNOPENED, source: "main.bean:4" }],
       });
     }));
+});
+
+// w1/444: `bea add custom` and the entry writes refuse a budget in a currency
+// no open under its account allows; a file write that adds one names it at its
+// line among the new errors, as it does a budget on an unopened account.
+describe("a file write that adds a budget in a currency its account's open forbids is a new error", () => {
+  const OPENS = [
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Expenses:Food:Coffee USD",
+  ].join("\n");
+  const MAIN = `${OPENS}\n`;
+  const BUDGET = (account: string, currency: string) =>
+    `2026-09-01 custom "budget" ${account} "monthly" 500.00 ${currency}`;
+  const GROCERIES =
+    "Expenses:Food:Groceries is opened at main.bean:1 for USD only, so a EUR budget on Expenses:Food:Groceries would match no spending: budget reports never convert currencies. Budget in USD, or widen that open.";
+  const ledger = (files: Record<string, string> = { "main.bean": MAIN }) => ({
+    projected: [],
+    files,
+    accounts: ["Expenses:Food:Groceries", "Expenses:Food:Coffee"],
+  });
+  const append = (line: string) => ({
+    edit: {
+      files: [
+        {
+          path: "main.bean",
+          old_string: OPENS.split("\n").at(-1)!,
+          new_string: `${OPENS.split("\n").at(-1)}\n${line}`,
+        },
+      ],
+    },
+    put: { content: `${MAIN}${line}\n`, sha: shaOf("main.bean") },
+  });
+
+  it("previews updateLedgerFiles and REST PUT as invalid, naming the open, its currencies and the budget's line", () =>
+    withFixture(ledger(), async (f) => {
+      const { edit, put } = append(BUDGET("Expenses:Food:Groceries", "EUR"));
+      const result = await f.mcp("updateLedgerFiles", {
+        ...edit,
+        dry_run: true,
+      });
+      expect((result.structuredContent as any).result.validation).toMatchObject(
+        {
+          valid: false,
+          newErrors: [{ message: GROCERIES, source: "main.bean:3" }],
+        },
+      );
+      const response = await f.send("PUT", "main.bean", {
+        ...put,
+        dryRun: true,
+      });
+      expect(await response.json()).toMatchObject({
+        valid: false,
+        newErrors: [{ message: GROCERIES, source: "main.bean:3" }],
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+
+  it("refuses the commits VALIDATION_FAILED with nothing written, naming every limiting open in another file", () =>
+    withFixture(ledger(), async (f) => {
+      const { edit, put } = append(BUDGET("Expenses:Food:Groceries", "EUR"));
+      const updated = await f.mcp("updateLedgerFiles", {
+        ...edit,
+        dry_run: false,
+      });
+      expect(updated.structuredContent).toMatchObject({
+        error: {
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(`${GROCERIES} (main.bean:3)`),
+        },
+      });
+      const created = await f.mcp("createLedgerFiles", {
+        files: [
+          {
+            path: "new-budgets.bean",
+            content: `${BUDGET("Expenses:Food", "EUR")}\n`,
+          },
+        ],
+        dry_run: false,
+      });
+      expect(created.structuredContent).toMatchObject({
+        error: {
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(
+            "Every account opened at or under Expenses:Food allows other currencies only (Expenses:Food:Coffee at main.bean:2 for USD; Expenses:Food:Groceries at main.bean:1 for USD), so a EUR budget on Expenses:Food would match no spending: budget reports never convert currencies. Budget in USD, or widen one of those opens. (new-budgets.bean:1)",
+          ),
+        },
+      });
+      const response = await f.send("PUT", "main.bean", put);
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as any).error).toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: expect.stringContaining(GROCERIES),
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+
+  it("commits it with allow_invalid / allowInvalid, reporting the budget", () =>
+    withFixture(ledger(), async (f) => {
+      const { put } = append(BUDGET("Expenses:Food:Groceries", "EUR"));
+      const response = await f.send("PUT", "main.bean", {
+        ...put,
+        allowInvalid: true,
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        valid: false,
+        newErrors: [{ message: GROCERIES }],
+      });
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+    }));
+
+  it.each([
+    ["its open's own currency", BUDGET("Expenses:Food:Groceries", "USD")],
+    [
+      "a currency the same write opens a child for",
+      `2026-09-01 open Expenses:Food:Abroad EUR\n${BUDGET("Expenses:Food", "EUR")}`,
+    ],
+    [
+      "any currency once the same write opens a child without a list",
+      `2026-09-01 open Expenses:Food:Misc\n${BUDGET("Expenses:Food", "GBP")}`,
+    ],
+  ])("previews a budget in %s as valid", (_kind, line) =>
+    withFixture(ledger(), async (f) => {
+      const response = await f.send("PUT", "main.bean", {
+        ...append(line).put,
+        dryRun: true,
+      });
+      expect(await response.json()).toMatchObject({
+        valid: true,
+        newErrors: [],
+      });
+    }),
+  );
+
+  it("reads the write's own opens, not the ones it replaces: widening the open passes", () =>
+    withFixture(ledger(), async (f) => {
+      const response = await f.send("PUT", "main.bean", {
+        content: `${MAIN.replace("Groceries USD", "Groceries USD,EUR")}${BUDGET("Expenses:Food:Groceries", "EUR")}\n`,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(await response.json()).toMatchObject({
+        valid: true,
+        newErrors: [],
+      });
+    }));
+
+  // An error the ledger already had never blocks: the files held this budget.
+  it("passes a write that keeps a budget the ledger already had", () => {
+    const had = `${MAIN}${BUDGET("Expenses:Food:Groceries", "EUR")}\n`;
+    return withFixture(ledger({ "main.bean": had }), async (f) => {
+      const response = await f.send("PUT", "main.bean", {
+        content: `${had}; still budgeted above\n`,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(await response.json()).toMatchObject({
+        valid: true,
+        newErrors: [],
+      });
+    });
+  });
 });
 
 // w31/169: the reverse of w31/168. A write or delete that drops an account's

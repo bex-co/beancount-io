@@ -27,9 +27,11 @@ const mockGetLedgerFile = jest.fn();
 const mockCreateLedgerFile = jest.fn();
 const mockGetLedgerBcioOptions = jest.fn();
 const mockGetLedgerAccounts = jest.fn();
+const mockGetJournal = jest.fn();
 
 const mockFavaApiClient = {
   entries: { addBulkEntries: mockAddBulkEntries },
+  journal: { getJournal: mockGetJournal },
   ledgers: {
     getLedgerFile: mockGetLedgerFile,
     createLedgerFile: mockCreateLedgerFile,
@@ -81,6 +83,10 @@ describe("LedgerEntryService", () => {
       data: { success: true, data: null },
     });
     mockGetLedgerBcioOptions.mockResolvedValue(mockBcioOptionsResponse);
+    // The opens under a budget's account; none names a currency (w1/444).
+    mockGetJournal.mockResolvedValue({
+      data: { success: true, data: { items: [], total: 0 } },
+    });
     mockGetLedgerAccounts.mockResolvedValue({
       data: {
         success: true,
@@ -649,6 +655,83 @@ describe("LedgerEntryService", () => {
         await add([budget("Expenses:NopeQa")], true);
         expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
         expect(mockGetLedgerAccounts).not.toHaveBeenCalled();
+      });
+
+      // w1/444: the CLI's w1/443 rule, on the ledger as the call leaves it.
+      describe("in a currency its account's open forbids", () => {
+        const USD_ONLY = {
+          data: {
+            success: true,
+            data: {
+              items: [
+                {
+                  directive_type: "Open",
+                  account: "Expenses:Food:Groceries",
+                  currencies: ["USD"],
+                  source: { path: "accounts.bean", lineno: 7 },
+                },
+              ],
+              total: 1,
+            },
+          },
+        };
+        const priced = (currency: string) => ({
+          ...budget("Expenses:Food:Groceries"),
+          entry: {
+            ...budget("Expenses:Food:Groceries").entry,
+            amount: { number: "500.00", currency },
+          },
+        });
+
+        it("is refused, naming the open, its line and the remedy", async () => {
+          mockGetJournal.mockResolvedValue(USD_ONLY);
+          const refusal = add([priced("EUR")]);
+          await expect(refusal).rejects.toThrow(ValidationError);
+          await expect(refusal).rejects.toMatchObject({
+            category: "VALIDATION_FAILED",
+            message: expect.stringContaining(
+              "entry 0: Expenses:Food:Groceries is opened at accounts.bean:7 for USD only, so a EUR budget on Expenses:Food:Groceries would match no spending",
+            ),
+            metadata: expect.objectContaining({
+              entry: 0,
+              account: "Expenses:Food:Groceries",
+              currency: "EUR",
+              hint: "Budget in USD, or widen that open; or pass `allowInvalid: true` to record the budget anyway.",
+            }),
+          });
+          expect(mockGetJournal).toHaveBeenCalledWith(
+            "testuser",
+            "test-ledger",
+            expect.objectContaining({
+              account: "Expenses:Food:Groceries",
+              directive_types: ["Open"],
+            }),
+          );
+          expect(mockAddBulkEntries).not.toHaveBeenCalled();
+        });
+
+        it("is accepted once the same call opens a child for it", async () => {
+          mockGetJournal.mockResolvedValue(USD_ONLY);
+          await add([
+            {
+              type: "open" as const,
+              entry: {
+                date: "2024-01-01",
+                account: "Expenses:Food:Groceries:Abroad",
+                currencies: ["EUR"],
+              },
+            },
+            priced("EUR"),
+          ]);
+          expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
+        });
+
+        it("is recorded anyway with allowInvalid, without reading the opens", async () => {
+          mockGetJournal.mockResolvedValue(USD_ONLY);
+          await add([priced("EUR")], true);
+          expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
+          expect(mockGetJournal).not.toHaveBeenCalled();
+        });
       });
     });
 

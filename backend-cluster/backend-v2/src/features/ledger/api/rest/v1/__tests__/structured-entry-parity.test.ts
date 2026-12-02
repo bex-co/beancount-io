@@ -141,6 +141,11 @@ async function fixture(
     includedFiles: [] as string[],
     /** The accounts the ledger opens, which a budget's must be among. */
     accounts: ["Assets:Cash", "Assets:Old", "Expenses:Food"],
+    /**
+     * The currencies each account's `open` names, at `main.bean:` its place
+     * in `accounts`; an account not listed takes any (w1/444).
+     */
+    openCurrencies: {} as Record<string, string[]>,
     /** While set, a commit waits on it: the first attempt is still writing. */
     hold: null as Promise<void> | null,
   };
@@ -273,6 +278,18 @@ async function fixture(
           envelope(
             Object.fromEntries(state.accounts.map((account) => [account, {}])),
           ),
+      },
+      journal: {
+        getJournal: async () =>
+          envelope({
+            items: state.accounts.map((account, index) => ({
+              directive_type: "Open",
+              account,
+              currencies: state.openCurrencies[account] ?? null,
+              source: { path: "main.bean", lineno: index + 1 },
+            })),
+            total: state.accounts.length,
+          }),
       },
       ledgers: {
         getLedgerFile: async (
@@ -982,6 +999,141 @@ describe.each(["rest", "gql", "mcp"])(
         const outcome = await f.call(surface, [budget("Expenses:NopeQa")], {
           allowInvalid: true,
         });
+        expect(outcome.success).toBe(true);
+        expect(f.committed).toHaveLength(1);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+
+// w1/444: `bea add custom` refuses a budget in a currency its account's open
+// forbids (w1/443); the hosted writes refuse it the same way, on every surface.
+describe.each(["rest", "gql", "mcp"])(
+  "a budget's currency via %s",
+  (surface) => {
+    const budget = (account: string, currency: string): LedgerEntryInput => ({
+      type: "budget",
+      entry: {
+        date,
+        account,
+        interval: "monthly",
+        amount: { number: "300.00", currency },
+      },
+    });
+    const CURRENCY_HINT =
+      "Budget in USD, or widen that open; or pass `allowInvalid: true` to record the budget anyway.";
+    const USD_FOOD =
+      "Expenses:Food is opened at main.bean:3 for USD only, so a USDD budget on Expenses:Food would match no spending: budget reports never convert currencies.";
+    const refusalOf = (outcome: Awaited<ReturnType<Fixture["call"]>>) =>
+      surface === "rest"
+        ? (outcome.result as { error: unknown }).error
+        : surface === "mcp"
+          ? (outcome.full as { error: unknown }).error
+          : outcome.errors?.[0].originalError;
+    it("refuses one no open under its account allows, naming the open and its currencies", async () => {
+      const f = await fixture();
+      f.state.openCurrencies = { "Expenses:Food": ["USD"] };
+      try {
+        const outcome = await f.call(surface, [
+          budget("Expenses:Food", "USDD"),
+        ]);
+        expect(outcome.success).toBe(false);
+        expect(refusalOf(outcome)).toMatchObject({
+          [surface === "gql" ? "category" : "code"]: "VALIDATION_FAILED",
+          message: expect.stringContaining(`entry 0: ${USD_FOOD}`),
+          // REST and GraphQL carry the hint in the error's metadata.
+          ...(surface === "mcp"
+            ? { hint: CURRENCY_HINT }
+            : { metadata: expect.objectContaining({ hint: CURRENCY_HINT }) }),
+        });
+        expect(f.write).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+    it("previews it as invalid, naming it among the new errors", async () => {
+      const f = await fixture();
+      f.state.openCurrencies = { "Expenses:Food": ["USD"] };
+      try {
+        const outcome = await f.call(
+          surface,
+          [budget("Expenses:Food", "USDD")],
+          surface === "mcp" ? { dry_run: true } : { dryRun: true },
+        );
+        expect(outcome.success).toBe(true);
+        const validation =
+          surface === "mcp"
+            ? (outcome.result as { validation: unknown }).validation
+            : outcome.result;
+        expect(validation).toMatchObject({
+          valid: false,
+          newErrors: [
+            { message: expect.stringContaining(`entry 0: ${USD_FOOD}`) },
+          ],
+        });
+        expect(f.committed).toHaveLength(0);
+      } finally {
+        await f.close();
+      }
+    });
+    it.each([
+      ["the open's own currency", "Expenses:Food", "USD", {}],
+      [
+        "a currency an opened child allows",
+        "Expenses",
+        "EUR",
+        { "Expenses:Food": ["USD"], "Expenses:Food:Abroad": ["EUR"] },
+      ],
+      ["any currency on an open that names none", "Expenses:Food", "GBP", {}],
+    ])("accepts %s", async (_case, account, currency, extra) => {
+      const f = await fixture();
+      f.state.accounts = [...f.state.accounts, "Expenses:Food:Abroad"];
+      f.state.openCurrencies = {
+        ...(currency === "GBP" ? {} : { "Expenses:Food": ["USD"] }),
+        ...extra,
+      };
+      try {
+        const outcome = await f.call(surface, [budget(account, currency)]);
+        expect(outcome.success).toBe(true);
+        expect(f.committed).toHaveLength(1);
+      } finally {
+        await f.close();
+      }
+    });
+    it("accepts a currency an open in the same call allows", async () => {
+      const f = await fixture();
+      f.state.openCurrencies = { "Expenses:Food": ["USD"] };
+      try {
+        const outcome = await f.call(surface, [
+          {
+            type: "open",
+            entry: {
+              date,
+              account: "Expenses:Food:Abroad",
+              currencies: ["EUR"],
+            },
+          },
+          budget("Expenses:Food", "EUR"),
+        ]);
+        expect(outcome.success).toBe(true);
+        expect(f.committed).toHaveLength(2);
+      } finally {
+        await f.close();
+      }
+    });
+    it("records it with allowInvalid", async () => {
+      const f = await fixture();
+      f.state.openCurrencies = { "Expenses:Food": ["USD"] };
+      try {
+        const outcome = await f.call(
+          surface,
+          [budget("Expenses:Food", "USDD")],
+          { allowInvalid: true },
+        );
         expect(outcome.success).toBe(true);
         expect(f.committed).toHaveLength(1);
       } finally {
