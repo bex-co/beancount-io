@@ -1,6 +1,7 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import { stockBookedUnits } from "../booked-units";
 import { sellGainsErrors } from "../sell-gains";
+import { totalRoundingErrors } from "../total-rounding";
 import { markUnbookedDirective } from "../plugins/provenance";
 
 // w21/846: the engine does not run sellgains, so a sale whose price disagreed
@@ -387,5 +388,86 @@ describe("sellGainsErrors weighs a whole-lot sale at the lot's units", () => {
         "Invalid price vs. proceeds/gains: (1441.86 USD) vs. (1441.0 USD); difference: (0.86 USD)",
       ],
     ]);
+  });
+});
+
+/**
+ * w31/232: stock fills an elided proceeds leg beside a whole-lot sale from the
+ * lines as written, and sellgains reads that number. After `6 QAY {250.125 USD}`,
+ * `-6.0 QAY {} @ 500.07 USD` with the cash leg elided widens USD to 0.5 when
+ * filled, so the cash is `3000`, where the engine fills `3000.42`. Messages and
+ * lines are bean-check 3.2.3's.
+ */
+describe("sellGainsErrors reads an elided leg as stock fills it", () => {
+  const ledger = (lot: string) => {
+    const source = [
+      'plugin "beancount.plugins.sellgains"',
+      'option "infer_tolerance_from_cost" "TRUE"',
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Income:Gains",
+      "",
+      '2026-01-02 * "buy"',
+      `  Assets:Broker  ${lot} QAY {250.125 USD}`,
+      "  Assets:Cash  -1500.750 USD",
+      "",
+      '2026-01-09 * "sell"',
+      "  Assets:Broker  -6.0 QAY {} @ 500.07 USD",
+      "  Assets:Cash",
+      "  Income:Gains  -1499.67 USD",
+      "",
+    ].join("\n");
+    const qay = (number: string) => ({
+      account: "Assets:Broker",
+      units: { number, currency: "QAY" },
+      cost: {
+        number: { kind: "per_unit", value: "250.125" },
+        currency: "USD",
+        date: "2026-01-02",
+      },
+    });
+    const usd = (account: string, number: string) => ({
+      account,
+      units: { number, currency: "USD" },
+    });
+    const txn = (date: string, narration: string, postings: unknown[]) =>
+      ({
+        type: "transaction",
+        date,
+        flag: "*",
+        narration,
+        tags: [],
+        links: [],
+        postings,
+      }) as unknown as DirectiveJson;
+    const stream = [
+      txn("2026-01-02", "buy", [qay(lot), usd("Assets:Cash", "-1500.750")]),
+      txn("2026-01-09", "sell", [
+        { ...qay("-6.0"), price: { number: "500.07", currency: "USD" } },
+        usd("Assets:Cash", "3000.42"),
+        usd("Income:Gains", "-1499.67"),
+      ]),
+    ];
+    const files = { "main.bean": source };
+    return sellGainsErrors(
+      stream,
+      files,
+      "main.bean",
+      totalRoundingErrors(stream, [], files, "main.bean").booked,
+    ).map((error) => [error.line, error.message]);
+  };
+
+  it("refuses the cash stock fills, 3000, against 3000.42 priced", () => {
+    expect(ledger("6")).toEqual([
+      [
+        11,
+        "Invalid price vs. proceeds/gains: (3000.42 USD) vs. (3000 USD); difference: (0.42 USD)",
+      ],
+    ]);
+  });
+
+  it("accepts it from a 6.0 lot, booked -6.0, which stock fills the same way", () => {
+    // 3000 against 3000.42 is within 2 × (0.5 + 0.5).
+    expect(ledger("6.0")).toEqual([]);
   });
 });

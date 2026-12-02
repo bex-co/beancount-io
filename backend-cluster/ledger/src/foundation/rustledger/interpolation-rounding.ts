@@ -82,8 +82,11 @@ const TOLERANCE_OPTION_RE =
 /** The last entry point read, and its options: every query reads them again. */
 let lastRead: { entryPoint: string; options: InterpolationOptions } | undefined;
 
-/** Every option stock reads from the entry point to round an interpolated number. */
-function toleranceOptions(
+/**
+ * Every option stock reads from the entry point to round an interpolated
+ * number, `entryPoint` being that file's text.
+ */
+export function toleranceOptions(
   entryPoint: string | undefined,
 ): InterpolationOptions {
   const text =
@@ -179,30 +182,24 @@ interface Weighed {
 function weigh(posting: PostingDecimals): Weighed | undefined {
   const units = posting.units.number;
   const currency = posting.units.currency;
-  if (units === undefined || currency === undefined) return undefined;
-  const row: ToleranceRow = {
-    units: { number: fixedText(units), currency },
-  };
-  // The parser divides a `@@` total by |units|; a negative price is refused.
+  const row = writtenToleranceRow(posting);
+  if (units === undefined || currency === undefined || row === undefined) {
+    return undefined;
+  }
   let price:
     | { perUnit: Decimal; total: BigNumber | undefined; currency: string }
     | undefined;
   if (posting.price !== undefined) {
     const { number, currency: priced, total } = posting.price;
-    if (number === undefined || priced === undefined) return undefined;
-    if (number.value.isNegative()) return undefined;
-    const perUnit = !total
-      ? number
-      : units.value.isZero()
-        ? ZERO
-        : divided(number, absolute(units));
-    if (perUnit === null) return undefined;
+    const perUnit = parsedPrice(posting);
+    if (number === undefined || priced === undefined || !perUnit) {
+      return undefined;
+    }
     price = {
       perUnit,
       total: total ? number.value : undefined,
       currency: priced,
     };
-    row.prices = [{ number: fixedText(perUnit), currency: priced }];
   }
   const cost = posting.cost;
   if (cost === undefined) {
@@ -238,12 +235,6 @@ function weigh(posting: PostingDecimals): Weighed | undefined {
   ) {
     return undefined;
   }
-  row.cost = {
-    numbers: cost.total
-      ? [fixedText(amount.per), "0"]
-      : [fixedText(amount.per)],
-    currency: amount.currency,
-  };
   // `{{T C}}` is `CostSpec(number_per=0, number_total=T)`, and booking takes
   // `(T + 0 × |units|) / |units|` per unit.
   const perUnit = cost.total
@@ -262,6 +253,86 @@ function weigh(posting: PostingDecimals): Weighed | undefined {
   };
 }
 
+/**
+ * A price as stock's parser leaves it: per unit, a `@@` total divided by
+ * |units|. `undefined` when the line has none or stock refuses it (a
+ * negative number), `null` when it leaves its number out.
+ */
+function parsedPrice(posting: PostingDecimals): Decimal | null | undefined {
+  const { price, units } = posting;
+  if (price === undefined || price.currency === undefined) return undefined;
+  if (price.number === undefined) return null;
+  if (price.number.value.isNegative()) return undefined;
+  if (!price.total) return price.number;
+  if (units.number === undefined) return undefined;
+  return units.number.value.isZero()
+    ? ZERO
+    : (divided(price.number, absolute(units.number)) ?? undefined);
+}
+
+/**
+ * A posting line as `infer_tolerances` reads the parsed posting, before
+ * booking: its units as written, its cost spec's numbers when the spec names
+ * a currency (`{}` names none, so it widens no currency), and its per-unit
+ * price. A line that leaves its units number out reads nothing, as stock
+ * skips it. `undefined` when stock refuses the line.
+ */
+export function writtenToleranceRow(
+  posting: PostingDecimals,
+): ToleranceRow | undefined {
+  const { units, cost } = posting;
+  if (cost?.refused) return undefined;
+  if (units.number === undefined || units.currency === undefined) return {};
+  const row: ToleranceRow = {
+    units: { number: fixedText(units.number), currency: units.currency },
+  };
+  const price = parsedPrice(posting);
+  if (price === undefined && posting.price !== undefined) return undefined;
+  if (price) {
+    row.prices = [
+      { number: fixedText(price), currency: posting.price!.currency! },
+    ];
+  }
+  const amount = cost?.amount;
+  if (amount?.currency !== undefined) {
+    // `{{T C}}` is `CostSpec(number_per=0, number_total=T)`.
+    row.cost = {
+      numbers: cost!.total
+        ? amount.per === undefined
+          ? []
+          : [fixedText(amount.per), "0"]
+        : [amount.per, amount.total].flatMap((number) =>
+            number === undefined ? [] : [fixedText(number)],
+          ),
+      currency: amount.currency,
+    };
+  }
+  return row;
+}
+
+/**
+ * The tolerance stock rounds an interpolated number in `currency` to, from
+ * the other postings' `rows` as written ({@link writtenToleranceRow}): the
+ * transaction's own, under `options`, then the currency's default, then `*`.
+ */
+export function interpolationTolerance(
+  currency: string,
+  rows: readonly ToleranceRow[],
+  options: InterpolationOptions,
+): BigNumber {
+  return resolvedTolerance(
+    currency,
+    inferPostingTolerances(
+      rows,
+      options.multiplier,
+      options.fromCost,
+      options.mode,
+    ).get(currency),
+    options.defaults,
+    options.mode,
+  );
+}
+
 /** Whether a posting line is the account alone, stock's elided posting. */
 const elided = (posting: PostingDecimals): boolean =>
   posting.units.number === undefined &&
@@ -275,7 +346,7 @@ const elided = (posting: PostingDecimals): boolean =>
  * `undefined` when stock leaves it as it is, `null` when the result would not
  * fit in 28 digits.
  */
-function quantized(
+export function quantized(
   number: Decimal,
   tolerance: BigNumber,
 ): Decimal | null | undefined {
@@ -336,18 +407,10 @@ function stockInterpolation(
     value: left.value.negated(),
     exponent: left.exponent,
   };
-  const tolerance = resolvedTolerance(
-    currency,
-    inferPostingTolerances(
-      rows,
-      options.multiplier,
-      options.fromCost,
-      options.mode,
-    ).get(currency),
-    options.defaults,
-    options.mode,
+  const rounded = quantized(
+    owed,
+    interpolationTolerance(currency, rows, options),
   );
-  const rounded = quantized(owed, tolerance);
   // Unrounded, stock's figure must be the one the engine weighs the other
   // postings to, or the engine would find the transaction off by the dust
   // of Python's 28-digit division.
@@ -467,18 +530,9 @@ function stockCompoundUnits(
   // Only a positive number balances: booked, `|units|` divides the total, so
   // stock leaves a negative one unbalanced.
   if (units === null || !units.value.isPositive()) return undefined;
-  const { multiplier, fromCost, mode, defaults } = options();
-  const unitsCurrency = target.read.units.currency!;
   const rounded = quantized(
     units,
-    resolvedTolerance(
-      unitsCurrency,
-      inferPostingTolerances(rows, multiplier, fromCost, mode).get(
-        unitsCurrency,
-      ),
-      defaults,
-      mode,
-    ),
+    interpolationTolerance(target.read.units.currency!, rows, options()),
   );
   if (rounded === null || rounded?.value.isZero()) return undefined;
   return {

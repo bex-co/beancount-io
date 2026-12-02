@@ -13,16 +13,25 @@ import {
   divideWithPythonDecimalContext,
   roundWithPythonDecimalContext,
 } from "./decimal-context";
-import { postingAmounts, type PostingAmounts } from "./posting-syntax-errors";
+import {
+  type InterpolationOptions,
+  interpolationTolerance,
+  quantized,
+  toleranceOptions,
+  writtenToleranceRow,
+} from "./interpolation-rounding";
+import {
+  type Decimal,
+  postingAmounts,
+  postingDecimals,
+  type PostingAmounts,
+} from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
 import { includeTraversalOrder, type SourceBlock } from "./source-slice";
 import {
   impliedDecimals,
   inferPostingTolerances,
   resolvedTolerance,
-  scanInferredToleranceDefaults,
-  scanInferToleranceFromCost,
-  scanToleranceMultiplier,
   type ToleranceDefaults,
   type ToleranceRow,
 } from "./tolerance-options";
@@ -201,6 +210,27 @@ function postingLines(block: SourceBlock): PostingAmounts[] | null {
 }
 
 /**
+ * The tolerance rows of a block's posting lines as stock's interpolation
+ * reads them ({@link writtenToleranceRow}), or `undefined` when one does not
+ * read.
+ */
+function writtenRows(block: SourceBlock): ToleranceRow[] | undefined {
+  const rows: ToleranceRow[] = [];
+  for (const { text } of bodyLines(block)) {
+    if (text.trim() === "" || NOT_POSTING.test(text)) continue;
+    const posting = postingDecimals(text);
+    const row = posting && writtenToleranceRow(posting);
+    if (row === undefined) return undefined;
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Whether a posting line is the account alone, which stock interpolates. */
+const accountAlone = (line: PostingAmounts): boolean =>
+  line.units === undefined && !line.cost && line.price === undefined;
+
+/**
  * Whether `lines` may be the source of `directive`, and if so the line each
  * posting is written on: the same accounts in the same order, the same units
  * where written, and the same kind of cost and price, the price stock reads
@@ -288,7 +318,7 @@ function blockFinder(files: FileMap, entryPoint: string) {
       const written = lines === null ? null : writtenLines(lines, directive);
       if (written === null) continue;
       claimed.add(block);
-      return { file, line: block.startLine + 1, lines: written };
+      return { file, block, line: block.startLine + 1, lines: written };
     }
     return null;
   };
@@ -323,9 +353,10 @@ function blockFinder(files: FileMap, entryPoint: string) {
  * capped tolerance. A price's kind is read from its source line, since the
  * engine's stream carries a `@@` as the per-unit price. A
  * transaction is left alone when its block is not found, when it elides an
- * amount (stock interpolates it to balance), when it is not booked, and when
- * the engine already reports its imbalance. Otherwise each currency off by
- * more than its tolerance is reported on the transaction's line, in the
+ * amount (stock interpolates it to balance) other than as below, when it is
+ * not booked, and when the engine already reports its imbalance. Otherwise
+ * each currency off by more than its tolerance is reported on the
+ * transaction's line, in the
  * engine's words and code, so a write is refused `UNBALANCED` as for any
  * other imbalance.
  *
@@ -352,9 +383,24 @@ function blockFinder(files: FileMap, entryPoint: string) {
  * stock does not, the residual is reported as above. A sale the engine
  * splits across lots is found by its one written line.
  *
+ * Stock fills an elided leg before it books, rounding it to the tolerance of
+ * the lines as written (`booking_full._book`), and validates on the units it
+ * books, the filled leg left out. Under the option, after `2 QAY {101 USD}`,
+ * `-2.00 QAY {} @ 240.31 USD` against `480.62 USD` fills `Income:Gains`
+ * `-279 USD` (the price widens USD to 0.5), books the sale `-2`, and refuses
+ * the `-0.38` left over at 0.005, where the engine filled `-278.62` (w31/232).
+ * A sale the engine splits across lots does the same: each leg's units imply
+ * their own tolerance, not the written line's. So a transaction that elides
+ * one leg, the account alone, beside such a sale is weighed with stock's
+ * number for the leg. Its residual is reported where stock refuses it, and
+ * where stock balances it the engine's imbalance on its line is withdrawn,
+ * since the engine rounds the leg its own way. Stock's number is returned in
+ * `booked` for `sellgains`; the stream keeps the engine's.
+ *
  * `directives` is the stream after plugins, as stock validates it; `errors`
  * are the ones found so far, and `booked` the units stock books where they
- * differ. The result is the errors to add and the engine's own to withdraw.
+ * differ. The result is the errors to add, the engine's own to withdraw, and
+ * `booked` with each elided leg stock fills otherwise.
  * Remove the rule when the engine weighs a total as stock does, caps a
  * cost's share, stops letting `*` widen an implied tolerance and books a
  * whole lot at its units; the live checks in `scripts/verify-rustledger.ts`
@@ -366,20 +412,24 @@ export function totalRoundingErrors(
   files: FileMap,
   entryPoint: string,
   booked: BookedUnits = stockBookedUnits(directives, errors, files, entryPoint),
-): { errors: BeancountError[]; withdrawn: Set<BeancountError> } {
-  const options = [files[entryPoint] ?? ""];
-  const fromCost = scanInferToleranceFromCost(options);
-  const defaults = scanInferredToleranceDefaults(options);
+): {
+  errors: BeancountError[];
+  withdrawn: Set<BeancountError>;
+  booked: BookedUnits;
+} {
+  const options = toleranceOptions(files[entryPoint]);
+  const { fromCost, defaults, multiplier } = options;
   const star = defaults.get("*");
   const wildcard = star !== undefined && star.isGreaterThan(0);
   const lots = new Map<string, BigNumber>();
   let unbooked: Set<DirectiveJson> | undefined;
   let find: ReturnType<typeof blockFinder> | undefined;
-  let multiplier: BigNumber | undefined;
   /** The engine's imbalances, by file and line. */
   let imbalances: Map<string, BeancountError[]> | undefined;
   const found: BeancountError[] = [];
   const withdrawn = new Set<BeancountError>();
+  /** `booked`, with each elided leg stock fills otherwise than the engine. */
+  let withFills: Map<DirectiveJson, ReadonlyMap<number, Units>> | undefined;
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     const costs = directive.postings.map((posting) => stockCost(posting, lots));
@@ -398,12 +448,19 @@ export function totalRoundingErrors(
       stockImbalance(
         directive,
         costs,
-        (multiplier ??= scanToleranceMultiplier(options)),
+        multiplier,
         defaults,
         fromCost,
         ceiling,
         bookings,
       );
+    const rebooks =
+      rebooked !== undefined &&
+      (fromCost || besideUncosted(directive, rebooked));
+    // Booked units that may imply another tolerance than the written line,
+    // beside a leg the transaction elides: stock fills the leg from the
+    // written lines before it books (w31/232).
+    const mayElide = rebooks || (fromCost && splitAtCost(directive));
     const suspect =
       costs.some((cost) => cost?.differs === true) ||
       directive.postings.some(
@@ -412,52 +469,55 @@ export function totalRoundingErrors(
           units !== undefined &&
           (filled(price.number) || (fromCost && fractional(index))),
       ) ||
-      (rebooked !== undefined &&
-      (fromCost || besideUncosted(directive, rebooked))
+      (rebooks
         ? // Off on the units stock books, or on the written ones the engine
           // weighed: either may refuse it where the other does not.
           weighed(undefined, [rebooked, undefined])
         : (capped || wildcard) &&
           weighed(capped ? undefined : star, [undefined]));
-    if (!suspect) continue;
+    if (!suspect && !mayElide) continue;
     unbooked ??= new Set(unbookedTransactions(errors, directives));
     if (unbooked.has(directive)) continue;
     find ??= blockFinder(files, entryPoint);
     const at = find(directive);
-    if (at === null || at.lines.some((line) => line.units === undefined)) {
+    if (at === null) continue;
+    const elided = at.lines.flatMap((line, index) =>
+      line.units === undefined ? [index] : [],
+    );
+    if (
+      elided.length === 0
+        ? !suspect
+        : !mayElide || elided.length > 1 || !accountAlone(at.lines[elided[0]!]!)
+    ) {
       continue;
     }
+    /** The posting stock interpolates, which `infer_tolerances` skips. */
+    const auto = elided[0];
 
-    // `convert.get_weight`, then `Inventory.add_amount`: every product and
-    // sum is a `Decimal` operation, so each holds 28 digits.
-    const sums = new Map<string, BigNumber>();
+    // `convert.get_weight`: every product is a `Decimal` operation, so each
+    // holds 28 digits.
+    const weights: Array<[string, BigNumber]> = [];
     const rows: ToleranceRow[] = [];
     directive.postings.forEach((posting, index) => {
       const units = new BigNumber(posting.units!.number);
       const cost = costs[index];
       const line = at.lines[index]!;
       const price = line.price && stockPrice(line.price, line.units ?? units);
-      const [currency, weight] = cost
-        ? [
-            cost.currency,
-            roundWithPythonDecimalContext(units.times(cost.perUnit)),
-          ]
-        : price !== undefined
+      weights.push(
+        cost
           ? [
-              posting.price!.currency,
-              roundWithPythonDecimalContext(units.times(price)),
+              cost.currency,
+              roundWithPythonDecimalContext(units.times(cost.perUnit)),
             ]
-          : [posting.units!.currency, units];
-      const before = sums.get(currency);
-      const sum =
-        before === undefined
-          ? weight
-          : roundWithPythonDecimalContext(before.plus(weight));
-      // A position that nets to zero is dropped.
-      if (sum.isZero()) sums.delete(currency);
-      else sums.set(currency, sum);
+          : price !== undefined
+            ? [
+                posting.price!.currency,
+                roundWithPythonDecimalContext(units.times(price)),
+              ]
+            : [posting.units!.currency, units],
+      );
       rows.push({
-        units: posting.units,
+        units: index === auto ? null : posting.units,
         cost: cost && {
           numbers: [cost.perUnit.toFixed()],
           currency: cost.currency,
@@ -468,6 +528,23 @@ export function totalRoundingErrors(
             : [{ number: price.toFixed(), currency: posting.price!.currency }],
       });
     });
+    if (auto !== undefined) {
+      const filled = stockFilled(weights, auto, at.block, options);
+      if (filled === undefined) continue;
+      const [currency, engine] = weights[auto]!;
+      weights[auto] = [currency, filled.value];
+      if (!filled.value.isEqualTo(engine)) {
+        withFills ??= new Map(booked);
+        withFills.set(
+          directive,
+          new Map(rebooked).set(auto, {
+            number: filled.value.toFixed(Math.max(0, -filled.exponent)),
+            currency,
+          }),
+        );
+      }
+    }
+    const sums = weightSums(weights);
     /** The currencies off by more than the tolerance `booking` implies. */
     const offOn = (booking: Booking) => {
       const implied = inferPostingTolerances(
@@ -477,7 +554,7 @@ export function totalRoundingErrors(
               ...row,
               units: booking.get(index) ?? row.units,
             })),
-        (multiplier ??= scanToleranceMultiplier(options)),
+        multiplier,
         fromCost,
       );
       return [...sums].filter(([currency, sum]) =>
@@ -489,13 +566,19 @@ export function totalRoundingErrors(
       );
     };
     const off = offOn(rebooked);
-    if (off.length === 0 && rebooked === undefined) continue;
+    if (off.length === 0 && rebooked === undefined && auto === undefined) {
+      continue;
+    }
     imbalances ??= imbalancesByLine(errors);
     const raised = imbalances.get(`${at.file}\u0000${at.line}`) ?? [];
     if (off.length === 0) {
       // Stock balances it on the units it books; the engine weighed the
-      // written ones, and gives way where they alone leave it off.
-      if (raised.length > 0 && offOn(undefined).length > 0) {
+      // written ones, and gives way where they alone leave it off. Beside
+      // an elided leg the engine's own number may leave it off too.
+      if (
+        raised.length > 0 &&
+        (auto !== undefined || offOn(undefined).length > 0)
+      ) {
         raised.forEach((error) => withdrawn.add(error));
       }
       continue;
@@ -516,7 +599,72 @@ export function totalRoundingErrors(
       });
     }
   }
-  return { errors: found, withdrawn };
+  return { errors: found, withdrawn, booked: withFills ?? booked };
+}
+
+/**
+ * `Inventory.add_amount` over `weights` but the one at `skip`: each sum is a
+ * `Decimal` operation, so it holds 28 digits, and a position that nets to
+ * zero is dropped.
+ */
+function weightSums(
+  weights: ReadonlyArray<readonly [string, BigNumber]>,
+  skip?: number,
+): Map<string, BigNumber> {
+  const sums = new Map<string, BigNumber>();
+  weights.forEach(([currency, weight], index) => {
+    if (index === skip) return;
+    const before = sums.get(currency);
+    const sum =
+      before === undefined
+        ? weight
+        : roundWithPythonDecimalContext(before.plus(weight));
+    if (sum.isZero()) sums.delete(currency);
+    else sums.set(currency, sum);
+  });
+  return sums;
+}
+
+/**
+ * The number stock books for the elided posting at `auto`: the other
+ * postings' `weights` owed in its one currency, rounded to the tolerance of
+ * the lines as written (`booking_full._book` infers it from `entry.postings`
+ * before booking). `undefined` when the residual is in no currency or two,
+ * the engine filled another, or the text does not give it.
+ */
+function stockFilled(
+  weights: ReadonlyArray<readonly [string, BigNumber]>,
+  auto: number,
+  block: SourceBlock,
+  options: InterpolationOptions,
+): Decimal | undefined {
+  const residual = weightSums(weights, auto);
+  if (residual.size !== 1) return undefined;
+  const [[currency, left]] = [...residual] as [[string, BigNumber]];
+  const rows = writtenRows(block);
+  if (rows === undefined || weights[auto]![0] !== currency) return undefined;
+  const owed = { value: left.negated(), exponent: -left.dp()! };
+  const rounded = quantized(
+    owed,
+    interpolationTolerance(currency, rows, options),
+  );
+  return rounded === null ? undefined : (rounded ?? owed);
+}
+
+/**
+ * Whether two postings at cost hold one commodity in one account, as the legs
+ * of a sale the engine split across lots do: each leg's units imply their
+ * own tolerance, where stock's interpolation read the one written line's.
+ */
+function splitAtCost(directive: Transaction): boolean {
+  const seen = new Set<string>();
+  for (const { account, cost, units } of directive.postings) {
+    if (cost === undefined || units === undefined) continue;
+    const key = `${account}\u0000${units.currency}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
 }
 
 /**

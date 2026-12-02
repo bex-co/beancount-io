@@ -3443,6 +3443,171 @@ async function verifyTotalRounding(): Promise<void> {
   console.log(
     "✓ a sale that takes a whole lot is weighed at the lot's units, as stock books it (w31/231)",
   );
+  // w31/232: stock fills an elided leg beside such a sale from the lines as
+  // written, then weighs the units it books, the filled leg left out.
+  const beside = (lots: Array<[string, string]>, sold: string[], head = "") =>
+    `option "infer_tolerance_from_cost" "TRUE"\n${head}${MAIN}2026-01-01 open Income:Gains\n${lots
+      .map(([lot, paid], index) =>
+        entry(`Assets:Broker  ${lot}`, `  ${paid} USD`, `2026-01-0${index + 2}`),
+      )
+      .join(
+        "",
+      )}${['2026-01-09 * "qa" "sell"', ...sold.map((line) => `  ${line}`), ""].join("\n")}`;
+  const twoAt101 = (lot: string): [string, string] => [
+    `${lot} QAY {101 USD}`,
+    "-202",
+  ];
+  const gainsElided = (sale: string) => [
+    `Assets:Broker  ${sale} @ 240.31 USD`,
+    "Assets:Cash  480.62 USD",
+    "Income:Gains",
+  ];
+  const ELIDED = beside([twoAt101("2")], gainsElided("-2.00 QAY {}"));
+  const rawElided = await rawValidate({ "main.bean": ELIDED }, "main.bean");
+  assert(
+    rawElided.valid,
+    `the raw engine still fills an elided leg beside a whole-lot sale exactly, so the elided path of total-rounding.ts is load-bearing (w31/232; got ${JSON.stringify(rawElided.errors.map((e) => e.message))})`,
+  );
+  const elidedRows: Array<[string, string, string[]]> = [
+    [
+      "-2.00 QAY {} @ 240.31 USD from a 2 lot",
+      ELIDED,
+      [off("-0.38", 9)],
+    ],
+    [
+      "-2.00 QAY {101 USD} @ 240.31 USD from a 2 lot",
+      beside([twoAt101("2")], gainsElided("-2.00 QAY {101 USD}")),
+      [off("-0.38", 9)],
+    ],
+    [
+      "-2.00 QAY {} @ 240.31 USD from a 2.00 lot",
+      beside([twoAt101("2.00")], gainsElided("-2.00 QAY {}")),
+      [],
+    ],
+    [
+      "-2 QAY {} @ 240.31 USD from a 2 lot",
+      beside([twoAt101("2")], gainsElided("-2 QAY {}")),
+      [],
+    ],
+    // FIFO books -6.000 and -5.500, which imply less than the written -11.5
+    // the leg was rounded to (-2526).
+    [
+      "a FIFO sale split across lots",
+      beside(
+        [
+          ["6.000 QAY {33 USD}", "-198.000"],
+          ["6.00 QAY {7.25 USD}", "-43.5000"],
+        ],
+        [
+          "Assets:Broker  -11.5 QAY {} @ 240.31 USD",
+          "Assets:Cash  2763.56 USD",
+          "Income:Gains",
+        ],
+        'option "booking_method" "FIFO"\n',
+      ),
+      [off("-0.315", 13)],
+    ],
+    // The engine rounds the leg to -1900 and refuses the split legs; stock
+    // fills -1897 and weighs -3.000 and -1.500 at 0.5 + 0.5 and more.
+    [
+      "a LIFO sale the engine rounds otherwise",
+      beside(
+        [
+          ["3.000 QAY {101 USD}", "-303.000"],
+          ["1.500 QAY {33 USD}", "-49.500"],
+        ],
+        [
+          "Assets:Broker  -4.5 QAY {} @@ 2250 USD",
+          "Assets:Cash  2249.72 USD",
+          "Income:Gains",
+        ],
+        'option "booking_method" "LIFO"\n',
+      ),
+      [],
+    ],
+    // sellgains reads the cash leg stock fills, 3000, not the engine's.
+    [
+      "sellgains on an elided cash leg",
+      beside(
+        [["6 QAY {250.125 USD}", "-1500.750"]],
+        [
+          "Assets:Broker  -6.0 QAY {} @ 500.07 USD",
+          "Assets:Cash",
+          "Income:Gains  -1499.67 USD",
+        ],
+        'plugin "beancount.plugins.sellgains"\n',
+      ),
+      [
+        off("-0.42", 10),
+        "10 PLUGIN Invalid price vs. proceeds/gains: (3000.42 USD) vs. (3000 USD); difference: (0.42 USD)",
+      ],
+    ],
+    [
+      "sellgains on an elided cash leg, booked -6.0",
+      beside(
+        [["6.0 QAY {250.125 USD}", "-1500.750"]],
+        [
+          "Assets:Broker  -6.0 QAY {} @ 500.07 USD",
+          "Assets:Cash",
+          "Income:Gains  -1499.67 USD",
+        ],
+        'plugin "beancount.plugins.sellgains"\n',
+      ),
+      [],
+    ],
+  ];
+  for (const [label, text, expected] of elidedRows) {
+    const snapshot = await parseLedgerFiles({ "main.bean": text }, "main.bean");
+    deepStrictEqual(
+      snapshot.errors
+        .filter((e) => e.severity === "error")
+        .map((e) => `${e.line} ${e.code} ${e.message}`),
+      expected,
+      `under infer_tolerance_from_cost, ${label} beside an elided leg reads stock's verdict (w31/232)`,
+    );
+  }
+  // The write gates read the same errors.
+  for (const [lot, sale, refused] of [
+    ["2", "-2.00 QAY {}", true],
+    ["2.00", "-2.00 QAY {}", false],
+  ] as const) {
+    const ledger = beside([twoAt101(lot)], gainsElided(sale));
+    const held = ledger.split("2026-01-09")[0]!;
+    const { factory: heldFactory } = committingRepo({ "main.bean": held });
+    const heldService = new LedgerDataService(
+      heldFactory as never,
+      {} as never,
+    );
+    const heldParams = { ledgerId: "synthetic/elided-leg", userId: undefined };
+    const preview = await projectNewLedgerErrors(
+      await heldService.checkProjectedErrors({
+        ...heldParams,
+        overlays: [
+          {
+            path: "main.bean",
+            content: Buffer.from(ledger).toString("base64"),
+          },
+        ],
+      }),
+      () => heldService.getErrors(heldParams),
+    );
+    let heldRefusal: unknown;
+    try {
+      refuseProjectedErrors(preview, "add");
+    } catch (error) {
+      heldRefusal = error;
+    }
+    assert(
+      refused
+        ? heldRefusal instanceof UnbalancedTransactionError &&
+            heldRefusal.message.includes("(main.bean:9)")
+        : heldRefusal === undefined && preview.newErrors.length === 0,
+      `appending ${sale} beside an elided leg to a ${lot} lot is ${refused ? "refused UNBALANCED" : "accepted"}, as stock reads it (got ${String(heldRefusal)}, ${JSON.stringify(preview.newErrors)})`,
+    );
+  }
+  console.log(
+    "✓ an elided leg beside such a sale is filled from the written lines and weighed on the booked units, as stock does (w31/232)",
+  );
 
   // Every write preview and gate diffs this error list, and refuses a lone
   // imbalance as UNBALANCED.

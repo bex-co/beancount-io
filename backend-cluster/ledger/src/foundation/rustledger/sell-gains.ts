@@ -240,7 +240,8 @@ const PROCEED_ROOTS = new Set(["Assets", "Liabilities", "Equity", "Expenses"]);
  * not mark an interpolated posting, so an elided gains leg such as
  * `-69.625 USD` widened USD to 0.001 and a sale 1E-26 off its proceeds read
  * clean where stock refuses it. A sale that takes a whole lot is weighed at
- * the lot's units, as stock books it (`booked`, w31/231).
+ * the lot's units, as stock books it (`booked`, w31/231), and an elided leg
+ * beside it at the number stock fills it with (w31/232).
  */
 export function sellGainsErrors(
   directives: readonly DirectiveJson[],

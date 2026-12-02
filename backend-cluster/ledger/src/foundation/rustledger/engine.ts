@@ -78,7 +78,6 @@ import {
 } from "./zero-units-at-cost";
 import { priceAtCostErrors } from "./price-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
-import { stockBookedUnits } from "./booked-units";
 import { openAutoAccounts } from "./auto-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
 import { orderMetaAsWritten } from "./meta-order";
@@ -1292,15 +1291,9 @@ async function parseLedgerFilesUncached(
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
   // the engine weighs the total at face value (w31/174). Stock books a sale
   // that takes a whole lot at the lot's units, and the engine's imbalance
-  // that the written ones alone leave gives way (w31/231).
-  const lotUnits = stockBookedUnits(directives, errors, files, entryPoint);
-  const rounding = totalRoundingErrors(
-    directives,
-    errors,
-    files,
-    entryPoint,
-    lotUnits,
-  );
+  // that the written ones alone leave gives way (w31/231). Stock fills an
+  // elided leg beside such a sale from the lines as written (w31/232).
+  const rounding = totalRoundingErrors(directives, errors, files, entryPoint);
   errors = [
     ...(rounding.withdrawn.size === 0
       ? errors
@@ -1343,7 +1336,7 @@ async function parseLedgerFilesUncached(
   errors = reconcileCoherentCostErrors(errors, directives, files, entryPoint);
   errors = [
     ...errors,
-    ...sellGainsErrors(directives, files, entryPoint, lotUnits),
+    ...sellGainsErrors(directives, files, entryPoint, rounding.booked),
   ];
   // The engine validates before its plugins add close_tree's closes, and its
   // auto_accounts opens no account named only by a note or a close (w21/737).

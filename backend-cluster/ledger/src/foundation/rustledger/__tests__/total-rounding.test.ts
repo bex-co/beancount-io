@@ -1003,3 +1003,246 @@ describe("totalRoundingErrors books a sale that takes a whole lot at the lot's u
     ).toEqual({ added: [], withdrawn: [17] });
   });
 });
+
+/**
+ * w31/232: stock fills an elided leg before it books, rounding it to the
+ * tolerance of the lines as written, then validates on the units it books,
+ * the filled leg left out. Under the option, after `2 QAY {101 USD}`,
+ * `-2.00 QAY {} @ 240.31 USD` against `480.62 USD` fills the gains `-279 USD`
+ * (the price widens USD to 0.5), books the sale `-2`, and refuses the `-0.38`
+ * left over at 0.005; the engine fills `-278.62` and reads it clean. Each
+ * expectation is stock `bean-check` 3.2.3's verdict on the same text.
+ */
+describe("totalRoundingErrors fills an elided leg beside a sale as stock does", () => {
+  const OPENED = [
+    OPTION,
+    "2026-01-01 open Assets:Cash",
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Income:Gains",
+    "",
+  ];
+  /** `QAY` as the engine books it. */
+  const qay = (
+    number: string,
+    {
+      date = "2026-01-02",
+      cost = "101",
+      price = undefined as string | undefined,
+    } = {},
+  ): Posting => ({
+    account: "Assets:Broker",
+    units: units(number, "QAY"),
+    cost: { number: { kind: "per_unit", value: cost }, currency: "USD", date },
+    ...(price === undefined ? {} : { price: units(price, "USD") }),
+  });
+  const gains = (number: string): Posting => ({
+    account: "Income:Gains",
+    units: units(number, "USD"),
+  });
+  type Entry = [date: string, postings: Posting[], lines: string[]];
+  const buy = (
+    number: string,
+    date = "2026-01-02",
+    cost = "101",
+    paid = "-202",
+  ): Entry => [
+    date,
+    [qay(number, { date, cost }), cash(paid)],
+    [
+      `  Assets:Broker  ${number} QAY {${cost} USD}`,
+      `  Assets:Cash  ${paid} USD`,
+    ],
+  ];
+  /**
+   * A sale written `written` at `@ 240.31 USD` against `480.62 USD` and an
+   * elided gains leg, booked `booked` and the gains `filled` by the engine.
+   */
+  const sell = (booked: string, written: string, filled: string): Entry => [
+    "2026-01-09",
+    [qay(booked, { price: "240.31" }), cash("480.62"), gains(filled)],
+    [
+      `  Assets:Broker  ${written} @ 240.31 USD`,
+      "  Assets:Cash  480.62 USD",
+      "  Income:Gains",
+    ],
+  ];
+  const imbalance = (line: number, residual: string): BeancountError => ({
+    message: `Transaction does not balance: residual ${residual} USD`,
+    code: "E3001",
+    phase: "validate",
+    hint: null,
+    file: "main.bean",
+    line,
+    column: 1,
+    end_line: null,
+    end_column: null,
+    severity: "error",
+  });
+  /** The rule over `entries` after `head`, given `errors`. */
+  const ledger = (
+    entries: Entry[],
+    errors: BeancountError[] = [],
+    head = OPENED,
+  ) => {
+    const text = [...head];
+    for (const [date, , lines] of entries) {
+      text.push(`${date} * "qa" "t"`, ...lines, "");
+    }
+    const directives = entries.map(([date, postings]) => txn(postings, date));
+    const result = totalRoundingErrors(
+      directives,
+      errors,
+      { "main.bean": text.join("\n") },
+      "main.bean",
+    );
+    return {
+      added: result.errors.map((error) => [error.line, error.message]),
+      withdrawn: errors
+        .filter((error) => result.withdrawn.has(error))
+        .map((error) => error.line),
+      /** Each elided leg's number as stock fills it, where the engine's differs. */
+      filled: directives.flatMap((directive) =>
+        [...(result.booked.get(directive) ?? [])]
+          .filter(([index]) => {
+            const posting = (directive as Transaction).postings[index]!;
+            return posting.cost === undefined;
+          })
+          .map(([, { number }]) => number),
+      ),
+    };
+  };
+  type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+  const off = (line: number, residual: string) => [
+    line,
+    `Transaction does not balance: residual ${residual} USD`,
+  ];
+
+  it("refuses -2.00 QAY {} from a 2 lot, the leg filled -279", () => {
+    expect(
+      ledger([buy("2"), sell("-2.00", "-2.00 QAY {}", "-278.62")]),
+    ).toEqual({ added: [off(10, "-0.38")], withdrawn: [], filled: ["-279"] });
+  });
+
+  it("refuses it at the lot's cost, where the engine already filled -279", () => {
+    // `interpolation-rounding.ts` writes stock's -279 in for an explicit cost.
+    expect(
+      ledger([buy("2"), sell("-2.00", "-2.00 QAY {101 USD}", "-279")]),
+    ).toEqual({ added: [off(10, "-0.38")], withdrawn: [], filled: [] });
+  });
+
+  it("accepts it from a 2.00 lot, and -2 QAY {} from a 2 lot, unchanged", () => {
+    // Booked -2.00, the sale widens USD by 0.5 + 0.5 and covers -0.38.
+    expect(
+      ledger([buy("2.00"), sell("-2.00", "-2.00 QAY {}", "-278.62")]),
+    ).toEqual({ added: [], withdrawn: [], filled: [] });
+    // Written -2, the leg is filled to the cent, -278.62, as the engine does.
+    expect(ledger([buy("2"), sell("-2", "-2 QAY {}", "-278.62")])).toEqual({
+      added: [],
+      withdrawn: [],
+      filled: [],
+    });
+  });
+
+  it("rounds the leg to the smallest tolerance under use_precise_interpolation", () => {
+    // 0.005 from the cash leg, not the price's 0.5: -278.62, balanced.
+    expect(
+      ledger(
+        [buy("2"), sell("-2.00", "-2.00 QAY {}", "-278.62")],
+        [],
+        [
+          OPENED[0]!,
+          'option "use_precise_interpolation" "TRUE"',
+          ...OPENED.slice(1),
+        ],
+      ),
+    ).toEqual({ added: [], withdrawn: [], filled: [] });
+  });
+
+  it("refuses a FIFO sale split across lots, each leg booked at its own units", () => {
+    // Written -11.5 widens USD to 0.5, so the leg is filled -2526; booked
+    // -6.000 and -5.500 imply 0.26, short of the 0.315 left.
+    const lots = [
+      buy("6.000", "2026-01-02", "33", "-198.000"),
+      buy("6.00", "2026-01-03", "7.25", "-43.5000"),
+    ];
+    expect(
+      ledger(
+        [
+          ...lots,
+          [
+            "2026-01-09",
+            [
+              qay("-6.000", { cost: "33", price: "240.31" }),
+              qay("-5.500", {
+                date: "2026-01-03",
+                cost: "7.25",
+                price: "240.31",
+              }),
+              cash("2763.56"),
+              gains("-2525.685"),
+            ],
+            [
+              "  Assets:Broker  -11.5 QAY {} @ 240.31 USD",
+              "  Assets:Cash  2763.56 USD",
+              "  Income:Gains",
+            ],
+          ],
+        ],
+        [],
+        [OPENED[0]!, 'option "booking_method" "FIFO"', ...OPENED.slice(1)],
+      ),
+    ).toEqual({ added: [off(15, "-0.315")], withdrawn: [], filled: ["-2526"] });
+  });
+
+  it("withdraws the engine's imbalance where stock fills the leg and balances", () => {
+    // LIFO takes the 1.500 and 3.000 lots. The engine rounds the leg to
+    // -1900 and refuses -2.78; stock fills -1897 and its 0.22 is covered.
+    const sale: Entry = [
+      "2026-01-09",
+      [
+        qay("-1.500", { date: "2026-01-03", cost: "33", price: "500" }),
+        qay("-3.000", { cost: "101", price: "500" }),
+        cash("2249.72"),
+        gains("-1900"),
+      ],
+      [
+        "  Assets:Broker  -4.5 QAY {} @@ 2250 USD",
+        "  Assets:Cash  2249.72 USD",
+        "  Income:Gains",
+      ],
+    ];
+    expect(
+      ledger(
+        [
+          buy("3.000", "2026-01-02", "101", "-303.000"),
+          buy("1.500", "2026-01-03", "33", "-49.500"),
+          sale,
+        ],
+        [imbalance(15, "-2.780")],
+        [OPENED[0]!, 'option "booking_method" "LIFO"', ...OPENED.slice(1)],
+      ),
+    ).toEqual({ added: [], withdrawn: [15], filled: ["-1897"] });
+  });
+
+  it("leaves an elided leg beside a partial sale, and two elided legs, alone", () => {
+    // A partial sale keeps its written units: the leg is rounded to the
+    // tolerance validation reads, so stock balances it as the engine does.
+    expect(
+      ledger([buy("2"), sell("-1.00", "-1.00 QAY {}", "-379.62")]),
+    ).toEqual({ added: [], withdrawn: [], filled: [] });
+    const twice: Entry = [
+      "2026-01-09",
+      [qay("-2.00", { price: "240.31" }), cash("480"), gains("-278")],
+      [
+        "  Assets:Broker  -2.00 QAY {} @ 240.31 USD",
+        "  Assets:Cash",
+        "  Income:Gains",
+      ],
+    ];
+    expect(ledger([buy("2"), twice])).toEqual({
+      added: [],
+      withdrawn: [],
+      filled: [],
+    });
+  });
+});
