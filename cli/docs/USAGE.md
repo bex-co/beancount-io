@@ -2060,7 +2060,15 @@ values, so what `bea list custom` reports is what was asked for.
 
 The type `budget` (exactly, in lowercase) is Fava's budget, and `bea add custom`
 writes one only in the shape `bea report budget` reads, on an account the ledger
-opens; see [Budgets](#budgets). Every other type takes any values.
+opens; see [Budgets](#budgets). A `fava-option` naming `fiscal-year-end` (or
+`fiscal_year_end`) is checked the same way, since it defines the fiscal periods
+`--time FY2026` and `--interval fiscal_year` report by: it is written only with
+an `MM-DD` year end those periods can use, as in
+`-t fava-option -v text:fiscal-year-end -v text:06-30`. A value such as `06/30`,
+`6-30`, `June 30` or `00-31`, a `date:` value, no value, or a misspelled name
+such as `fiscal-year-ends` is refused (exit **2**, nothing written, with or
+without `--allow-errors`) in the words the fiscal reports use for the same
+line. Every other type, and every other Fava option, takes any values.
 
 ### Bulk transactions from JSON
 
@@ -2764,7 +2772,8 @@ fiscal year that starts on the first of a month: with a year end such as
 its line, while `FY2027` still reports the whole year. Calendar periods are
 unaffected. `fiscal-year-end` is the only Fava option bea reads: every other
 `custom "fava-option"` value, and every `fava-extension`, is ignored, and
-`bea check` does not validate them.
+`bea check` does not validate them. `bea add custom` refuses to write a
+`fiscal-year-end` these periods would refuse (see Custom directives).
 
 A parent whose children cancel under the conversion — a long and a short lot at
 the same cost, two funds whose cost bases offset, or a 10.00 USD expense and its

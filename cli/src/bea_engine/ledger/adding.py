@@ -117,6 +117,8 @@ def answer(
             _require_document_in_tree(file, into, directive.filename)
         if directive_type == "custom" and directive.type == "budget":
             return _budget(file, directive, into=into, allow_errors=allow_errors)
+        if directive_type == "custom" and directive.type == "fava-option":
+            _require_usable_fiscal_year_end(directive)
         if directive_type in _RETRY_SAFE:
             return _unrepeated(file, directive, into=into, allow_errors=allow_errors)
         return _appended(file, directive, allow_errors=allow_errors, into=into)
@@ -508,6 +510,41 @@ def _unopened_budget_account(account: str, opened: list[str]) -> str | None:
         f"Budget account {account} is not opened in this ledger, nor is any account under it, so bea report "
         f"budget would match no spending to it{suggestion}."
     )
+
+
+# --------------------------------------------------------------------------- #
+# custom "fava-option" "fiscal-year-end": one bea's fiscal periods can use
+# --------------------------------------------------------------------------- #
+
+_FISCAL_YEAR_END_FORM = "-t fava-option -v text:fiscal-year-end -v text:06-30"
+
+
+def _require_usable_fiscal_year_end(directive: Any) -> None:
+    """Refuse a `fiscal-year-end` Fava option that bea's fiscal periods would refuse (w1/442).
+
+    It is the one Fava option bea reads, and Beancount never reads a custom's
+    values, so `06/30`, `6-30` or a misspelled `fiscal-year-ends` passed every
+    write check and surfaced only when `--time FY2026` or `--interval
+    fiscal_year` refused the line just written. The option is judged alone,
+    by the reports' own rules, and refused in their words. Every other Fava
+    option is written unread, as before.
+    """
+    from beancount.core.data import new_metadata
+
+    from bea_engine.report import fiscal_year_end_refusal
+    from fava.core.fava_options import parse_options
+
+    # Fava's parser reads the option's position, which a line not yet written lacks.
+    entry = writer.custom_entry(directive)._replace(meta=new_metadata("<bea add custom>", 0))
+    options, errors = parse_options([cast(Any, entry)])
+    refused = fiscal_year_end_refusal([entry], errors, options.fiscal_year_end, lambda error: str(error.message))
+    if refused is not None:
+        problem, reasons = refused
+        raise protocol.UsageError(
+            f"This fiscal-year-end option {problem}: bea's fiscal periods (--time FY2026, --interval fiscal_year) "
+            "cannot use it. Nothing was written.",
+            details=[*reasons, f'Declare the year end as MM-DD, such as "06-30": {_FISCAL_YEAR_END_FORM}.'],
+        )
 
 
 def _appended(

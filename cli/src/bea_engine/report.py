@@ -2318,13 +2318,38 @@ def _require_fiscal_year_end(
     December with nothing saying the declared year end was dropped. Only a
     fiscal filter reads the option; every other report is unaffected.
     """
+    refused = fiscal_year_end_refusal(
+        ledger.all_entries_by_type.Custom,
+        ledger.fava_options_errors,
+        ledger.fava_options.fiscal_year_end,
+        lambda error: format_error(error, ledger_file=file),
+    )
+    if refused is not None:
+        problem, invalid = refused
+        raise protocol.LedgerError(
+            f"The ledger's fiscal-year-end option {problem}, so {undefined}.",
+            details=[*invalid, f'Declare the year end as MM-DD, such as "06-30", or {instead}.'],
+            ledger_errors=ledger_errors,
+        )
+
+
+def fiscal_year_end_refusal(
+    customs: Sequence[Any], errors: Sequence[Any], end: Any, describe: Callable[[Any], str]
+) -> tuple[str, list[str]] | None:
+    """Why bea's fiscal periods cannot use the year end these customs declare: `(problem, reasons)`, or None.
+
+    `errors` and `end` are what Fava's `parse_options` made of `customs`, and
+    `describe` words one of those errors. The fiscal reports pass the whole
+    ledger; `bea add custom` passes the one option it is about to write and
+    refuses it in the same words, so the two cannot drift apart (w1/442).
+    """
     # Only the last declaration states the year end in force: Fava keeps the
     # last valid value, so an invalid line before a valid one refused a
     # period the later line defined (w5/808). An invalid last line is still
     # refused rather than silently falling back to an earlier one.
-    declarations = _fiscal_year_end_declarations(ledger.all_entries_by_type.Custom)
+    declarations = _fiscal_year_end_declarations(customs)
     last = declarations[-1] if declarations else None
-    invalid = [format_error(error, ledger_file=file) for error in ledger.fava_options_errors if error.entry is last]
+    invalid = [describe(error) for error in errors if error.entry is last]
     problem = "is invalid"
     if not declarations:
         # bea reads no other Fava option, so a misspelled name is the usual
@@ -2332,26 +2357,19 @@ def _require_fiscal_year_end(
         # the calendar year, though Fava flags the unknown option (w5/807).
         problem = "looks misspelled"
         invalid = [
-            f"{format_error(error, ledger_file=file).rstrip('.')}. It looks like fiscal-year-end, the only Fava "
-            "option bea reads."
-            for error in ledger.fava_options_errors
+            f"{describe(error).rstrip('.')}. It looks like fiscal-year-end, the only Fava option bea reads."
+            for error in errors
             if error.entry.values and _near_fiscal_year_end(str(error.entry.values[0].value))
         ]
     # Fava reads months 13-24 as a year end in the following calendar year,
     # but its parser takes any month modulo 12: "00-31" made FY2026 calendar
     # 2025, and "99-31" moved it to 2033-34 (w5/809).
-    end = ledger.fava_options.fiscal_year_end
     if not invalid and not 1 <= end.month <= 24:
         invalid = [
             f'"{end.month:02d}-{end.day:02d}" names month {end.month}; a fiscal year end is MM-DD with a month '
             "from 01 to 12, or 13 to 24 for one that falls in the following calendar year."
         ]
-    if invalid:
-        raise protocol.LedgerError(
-            f"The ledger's fiscal-year-end option {problem}, so {undefined}.",
-            details=[*invalid, f'Declare the year end as MM-DD, such as "06-30", or {instead}.'],
-            ledger_errors=ledger_errors,
-        )
+    return (problem, invalid) if invalid else None
 
 
 def _invalid_pattern(value: str) -> str | None:
