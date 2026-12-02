@@ -3,6 +3,12 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { bodyLines, indexBlocks, NOT_POSTING } from "./block-index";
 import { unbookedTransactions } from "./book-errors";
 import {
+  type BookedUnits,
+  lotKey,
+  stockBookedUnits,
+  type Units,
+} from "./booked-units";
+import {
   bookedNumber,
   divideWithPythonDecimalContext,
   roundWithPythonDecimalContext,
@@ -50,16 +56,6 @@ function near(a: BigNumber, b: BigNumber): boolean {
   return a.minus(b).abs().isLessThanOrEqualTo(slack);
 }
 
-/** A lot as a reduction books it: what it holds and its cost, date and label. */
-const lotKey = (posting: Posting, perUnit: string): string =>
-  [
-    posting.units?.currency,
-    posting.cost?.currency,
-    perUnit,
-    posting.cost?.date ?? "",
-    posting.cost?.label ?? "",
-  ].join("\u0000");
-
 /**
  * A booked posting's cost as stock holds it: `undefined` without one, `null`
  * when it is not booked to a number stock would weigh. A total cost is
@@ -103,18 +99,24 @@ function stockCost(
 }
 
 /**
+ * The units a posting is weighed at for its tolerance: `booking`'s, as stock
+ * books them ({@link stockBookedUnits}), or without one the written units.
+ */
+type Booking = ReadonlyMap<number, Units> | undefined;
+
+/**
  * Whether the engine's numbers leave the transaction off, in a weight
- * currency, by more than stock's tolerance for it, where that tolerance is
- * below `ceiling` when one is given. Two engine tolerances pass what stock's
- * refuses. A `*` default: stock takes `*` only for a currency the transaction
- * implies no tolerance for and that has no default of its own
- * (`infer_tolerances` pops it as the fallback), where rustledger 0.24.0
- * widens every currency to it (w31/229), so `ceiling` is the `*` default.
- * And a cost under `infer_tolerance_from_cost`, whose share stock caps at 0.5
- * per posting and the engine does not (w31/230), with no ceiling. Such a
- * transaction is weighed again as stock weighs it. One that balances on the
- * engine's numbers, an elided one among them, is not. `DUST` covers the 28th
- * digit, where the two may differ.
+ * currency, by more than stock's tolerance for it on any of `bookings`,
+ * where that tolerance is below `ceiling` when one is given. Two engine
+ * tolerances pass what stock's refuses. A `*` default: stock takes `*` only
+ * for a currency the transaction implies no tolerance for and that has no
+ * default of its own (`infer_tolerances` pops it as the fallback), where
+ * rustledger 0.24.0 widens every currency to it (w31/229), so `ceiling` is
+ * the `*` default. And a cost under `infer_tolerance_from_cost`, whose share
+ * stock caps at 0.5 per posting and the engine does not (w31/230), with no
+ * ceiling. Such a transaction is weighed again as stock weighs it. One that
+ * balances on the engine's numbers, an elided one among them, is not. `DUST`
+ * covers the 28th digit, where the two may differ.
  */
 function stockImbalance(
   directive: Transaction,
@@ -123,6 +125,7 @@ function stockImbalance(
   defaults: ToleranceDefaults,
   fromCost: boolean,
   ceiling: BigNumber | undefined,
+  bookings: readonly Booking[],
 ): boolean {
   const sums = new Map<string, BigNumber>();
   for (const [index, posting] of directive.postings.entries()) {
@@ -141,31 +144,33 @@ function stockImbalance(
   }
   const off = [...sums].filter(([, sum]) => !sum.isZero());
   if (off.length === 0) return false;
-  const implied = inferPostingTolerances(
-    directive.postings.map((posting, index) => {
-      const cost = costs[index];
-      return {
-        units: posting.units,
-        cost: cost && {
-          numbers: [cost.perUnit.toFixed()],
-          currency: cost.currency,
-        },
-        prices: posting.price ? [posting.price] : [],
-      };
-    }),
-    multiplier,
-    fromCost,
-  );
-  return off.some(([currency, sum]) => {
-    const tolerance = resolvedTolerance(
-      currency,
-      implied.get(currency),
-      defaults,
+  return bookings.some((booking) => {
+    const implied = inferPostingTolerances(
+      directive.postings.map((posting, index) => {
+        const cost = costs[index];
+        return {
+          units: booking?.get(index) ?? posting.units,
+          cost: cost && {
+            numbers: [cost.perUnit.toFixed()],
+            currency: cost.currency,
+          },
+          prices: posting.price ? [posting.price] : [],
+        };
+      }),
+      multiplier,
+      fromCost,
     );
-    return (
-      (ceiling === undefined || tolerance.isLessThan(ceiling)) &&
-      sum.abs().plus(DUST).isGreaterThan(tolerance)
-    );
+    return off.some(([currency, sum]) => {
+      const tolerance = resolvedTolerance(
+        currency,
+        implied.get(currency),
+        defaults,
+      );
+      return (
+        (ceiling === undefined || tolerance.isLessThan(ceiling)) &&
+        sum.abs().plus(DUST).isGreaterThan(tolerance)
+      );
+    });
   });
 }
 
@@ -196,41 +201,67 @@ function postingLines(block: SourceBlock): PostingAmounts[] | null {
 }
 
 /**
- * Whether `lines` may be the source of `directive`: the same accounts in the
- * same order, the same units where written, and the same kind of cost and
- * price, the price stock reads agreeing with the engine's.
+ * Whether `lines` may be the source of `directive`, and if so the line each
+ * posting is written on: the same accounts in the same order, the same units
+ * where written, and the same kind of cost and price, the price stock reads
+ * agreeing with the engine's. A sale the engine booked against several lots
+ * is one line at cost split into consecutive postings of its account and
+ * commodity, at cost, whose units sum to the line's; stock splits it the
+ * same way (`booking_method.py`).
  */
-function writes(lines: readonly PostingAmounts[], directive: Transaction) {
-  return (
-    lines.length === directive.postings.length &&
-    lines.every((line, at) => {
-      const posting = directive.postings[at]!;
-      if (line.account !== posting.account || posting.units === undefined) {
-        return false;
-      }
+function writtenLines(
+  lines: readonly PostingAmounts[],
+  directive: Transaction,
+): PostingAmounts[] | null {
+  const { postings } = directive;
+  const written: PostingAmounts[] = [];
+  for (const line of lines) {
+    let sum: BigNumber | undefined;
+    do {
+      const posting = postings[written.length];
       // A posting the engine could not fill writes nothing (w31/218).
-      const units = bookedNumber(posting.units.number);
-      if (units === undefined) return false;
-      if (line.units !== undefined && !line.units.isEqualTo(units)) {
-        return false;
+      const units = posting?.units && bookedNumber(posting.units.number);
+      if (
+        units === undefined ||
+        posting!.account !== line.account ||
+        line.cost !== (posting!.cost !== undefined) ||
+        (sum !== undefined &&
+          posting!.units!.currency !==
+            postings[written.length - 1]!.units!.currency)
+      ) {
+        return null;
       }
-      if (line.cost !== (posting.cost !== undefined)) return false;
-      if (line.price === undefined || posting.price === undefined) {
-        return line.price === undefined && posting.price === undefined;
+      if (line.price === undefined || posting!.price === undefined) {
+        if (line.price !== undefined || posting!.price !== undefined) {
+          return null;
+        }
+      } else {
+        const price = stockPrice(line.price, line.units ?? units);
+        if (
+          line.price.currency !== posting!.price.currency ||
+          price === undefined ||
+          !near(price, new BigNumber(posting!.price.number))
+        ) {
+          return null;
+        }
       }
-      const price = stockPrice(line.price, units);
-      return (
-        line.price.currency === posting.price.currency &&
-        price !== undefined &&
-        near(price, new BigNumber(posting.price.number))
-      );
-    })
-  );
+      sum = sum === undefined ? units : sum.plus(units);
+      written.push(line);
+    } while (
+      line.cost &&
+      line.units !== undefined &&
+      !line.units.isEqualTo(sum) &&
+      written.length < postings.length
+    );
+    if (line.units !== undefined && !line.units.isEqualTo(sum)) return null;
+  }
+  return written.length === postings.length ? written : null;
 }
 
 /**
  * Finds a transaction's block: the first unclaimed block that day, in include
- * order, that {@link writes} it. Blocks are indexed by date once.
+ * order, that {@link writtenLines} writes it, with the line of each posting.
+ * Blocks are indexed by date once.
  */
 function blockFinder(files: FileMap, entryPoint: string) {
   const index = indexBlocks(files);
@@ -254,9 +285,10 @@ function blockFinder(files: FileMap, entryPoint: string) {
         lines = postingLines(block);
         read.set(block, lines);
       }
-      if (lines === null || !writes(lines, directive)) continue;
+      const written = lines === null ? null : writtenLines(lines, directive);
+      if (written === null) continue;
       claimed.add(block);
-      return { file, line: block.startLine + 1, lines };
+      return { file, line: block.startLine + 1, lines: written };
     }
     return null;
   };
@@ -307,18 +339,34 @@ function blockFinder(files: FileMap, entryPoint: string) {
  * more than stock's tolerance, where that tolerance is below the `*`
  * default, is rechecked.
  *
+ * A sale that takes a whole lot is booked at the lot's units, where the
+ * engine keeps the written ones ({@link stockBookedUnits}), and its tolerance
+ * read from them: under `infer_tolerance_from_cost`, after `6.0 QAY {465 USD}`,
+ * `-6 QAY {}` against `2789.6 USD` widens USD by 0.5 in stock and none in
+ * the engine, and after `6 QAY {465 USD}`, `-6.0 QAY {}` against the same
+ * leg the other way round (w31/231). Such a transaction is rechecked when
+ * it is off on either set of units, under the option or beside a posting of
+ * the same commodity without a cost (the units' own tolerance is all they
+ * move otherwise). Where stock balances it, an imbalance the engine reports
+ * on its line is withdrawn, when the written units alone leave it off; where
+ * stock does not, the residual is reported as above. A sale the engine
+ * splits across lots is found by its one written line.
+ *
  * `directives` is the stream after plugins, as stock validates it; `errors`
- * are the ones found so far. Remove the rule when the engine weighs a total
- * as stock does, caps a cost's share and stops letting `*` widen an implied
- * tolerance; the live checks in `scripts/verify-rustledger.ts` and
- * `scripts/wildcard-tolerance.ts` show when.
+ * are the ones found so far, and `booked` the units stock books where they
+ * differ. The result is the errors to add and the engine's own to withdraw.
+ * Remove the rule when the engine weighs a total as stock does, caps a
+ * cost's share, stops letting `*` widen an implied tolerance and books a
+ * whole lot at its units; the live checks in `scripts/verify-rustledger.ts`
+ * and `scripts/wildcard-tolerance.ts` show when.
  */
 export function totalRoundingErrors(
   directives: readonly DirectiveJson[],
   errors: readonly BeancountError[],
   files: FileMap,
   entryPoint: string,
-): BeancountError[] {
+  booked: BookedUnits = stockBookedUnits(directives, errors, files, entryPoint),
+): { errors: BeancountError[]; withdrawn: Set<BeancountError> } {
   const options = [files[entryPoint] ?? ""];
   const fromCost = scanInferToleranceFromCost(options);
   const defaults = scanInferredToleranceDefaults(options);
@@ -328,37 +376,49 @@ export function totalRoundingErrors(
   let unbooked: Set<DirectiveJson> | undefined;
   let find: ReturnType<typeof blockFinder> | undefined;
   let multiplier: BigNumber | undefined;
+  /** The engine's imbalances, by file and line. */
+  let imbalances: Map<string, BeancountError[]> | undefined;
   const found: BeancountError[] = [];
+  const withdrawn = new Set<BeancountError>();
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     const costs = directive.postings.map((posting) => stockCost(posting, lots));
     if (costs.includes(null)) continue;
+    const rebooked = booked.get(directive);
+    const fractional = (index: number) => {
+      const units = rebooked?.get(index) ?? directive.postings[index]!.units;
+      return units !== undefined && impliedDecimals(units.number) > 0;
+    };
     const capped =
       fromCost &&
       directive.postings.some(
-        ({ cost, units }) =>
-          cost !== undefined &&
-          units !== undefined &&
-          impliedDecimals(units.number) > 0,
+        ({ cost }, index) => cost !== undefined && fractional(index),
+      );
+    const weighed = (ceiling: BigNumber | undefined, bookings: Booking[]) =>
+      stockImbalance(
+        directive,
+        costs,
+        (multiplier ??= scanToleranceMultiplier(options)),
+        defaults,
+        fromCost,
+        ceiling,
+        bookings,
       );
     const suspect =
       costs.some((cost) => cost?.differs === true) ||
       directive.postings.some(
-        ({ price, units }) =>
+        ({ price, units }, index) =>
           price !== undefined &&
           units !== undefined &&
-          (filled(price.number) ||
-            (fromCost && impliedDecimals(units.number) > 0)),
+          (filled(price.number) || (fromCost && fractional(index))),
       ) ||
-      ((capped || wildcard) &&
-        stockImbalance(
-          directive,
-          costs,
-          (multiplier ??= scanToleranceMultiplier(options)),
-          defaults,
-          fromCost,
-          capped ? undefined : star,
-        ));
+      (rebooked !== undefined &&
+      (fromCost || besideUncosted(directive, rebooked))
+        ? // Off on the units stock books, or on the written ones the engine
+          // weighed: either may refuse it where the other does not.
+          weighed(undefined, [rebooked, undefined])
+        : (capped || wildcard) &&
+          weighed(capped ? undefined : star, [undefined]));
     if (!suspect) continue;
     unbooked ??= new Set(unbookedTransactions(errors, directives));
     if (unbooked.has(directive)) continue;
@@ -375,8 +435,8 @@ export function totalRoundingErrors(
     directive.postings.forEach((posting, index) => {
       const units = new BigNumber(posting.units!.number);
       const cost = costs[index];
-      const written = at.lines[index]!.price;
-      const price = written && stockPrice(written, units);
+      const line = at.lines[index]!;
+      const price = line.price && stockPrice(line.price, line.units ?? units);
       const [currency, weight] = cost
         ? [
             cost.currency,
@@ -408,26 +468,39 @@ export function totalRoundingErrors(
             : [{ number: price.toFixed(), currency: posting.price!.currency }],
       });
     });
-    const implied = inferPostingTolerances(
-      rows,
-      (multiplier ??= scanToleranceMultiplier(options)),
-      fromCost,
-    );
-    const off = [...sums].filter(([currency, sum]) =>
-      sum
-        .abs()
-        .isGreaterThan(
-          resolvedTolerance(currency, implied.get(currency), defaults),
-        ),
-    );
-    if (off.length === 0) continue;
-    const raised = errors.some(
-      (error) =>
-        error.file === at.file &&
-        error.line === at.line &&
-        error.message.startsWith(IMBALANCE),
-    );
-    if (raised) continue;
+    /** The currencies off by more than the tolerance `booking` implies. */
+    const offOn = (booking: Booking) => {
+      const implied = inferPostingTolerances(
+        booking === undefined
+          ? rows
+          : rows.map((row, index) => ({
+              ...row,
+              units: booking.get(index) ?? row.units,
+            })),
+        (multiplier ??= scanToleranceMultiplier(options)),
+        fromCost,
+      );
+      return [...sums].filter(([currency, sum]) =>
+        sum
+          .abs()
+          .isGreaterThan(
+            resolvedTolerance(currency, implied.get(currency), defaults),
+          ),
+      );
+    };
+    const off = offOn(rebooked);
+    if (off.length === 0 && rebooked === undefined) continue;
+    imbalances ??= imbalancesByLine(errors);
+    const raised = imbalances.get(`${at.file}\u0000${at.line}`) ?? [];
+    if (off.length === 0) {
+      // Stock balances it on the units it books; the engine weighed the
+      // written ones, and gives way where they alone leave it off.
+      if (raised.length > 0 && offOn(undefined).length > 0) {
+        raised.forEach((error) => withdrawn.add(error));
+      }
+      continue;
+    }
+    if (raised.length > 0) continue;
     for (const [currency, sum] of off) {
       found.push({
         message: `${IMBALANCE}: residual ${sum.toFixed()} ${currency}`,
@@ -443,5 +516,36 @@ export function totalRoundingErrors(
       });
     }
   }
-  return found;
+  return { errors: found, withdrawn };
+}
+
+/**
+ * Whether a posting `rebooked` changes is beside a posting of its commodity
+ * without a cost: without `infer_tolerance_from_cost`, its units' tolerance
+ * widens only that commodity, which only such a posting weighs in.
+ */
+function besideUncosted(
+  directive: Transaction,
+  rebooked: ReadonlyMap<number, Units>,
+): boolean {
+  return [...rebooked.values()].some(({ currency }) =>
+    directive.postings.some(
+      ({ cost, units }) => cost === undefined && units?.currency === currency,
+    ),
+  );
+}
+
+/** The engine's imbalances, by file and line. */
+function imbalancesByLine(
+  errors: readonly BeancountError[],
+): Map<string, BeancountError[]> {
+  const byLine = new Map<string, BeancountError[]>();
+  for (const error of errors) {
+    if (!error.message.startsWith(IMBALANCE)) continue;
+    const key = `${error.file}\u0000${error.line}`;
+    const list = byLine.get(key) ?? [];
+    list.push(error);
+    byLine.set(key, list);
+  }
+  return byLine;
 }

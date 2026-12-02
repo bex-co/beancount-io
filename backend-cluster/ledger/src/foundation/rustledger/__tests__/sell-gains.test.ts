@@ -1,4 +1,5 @@
 import type { DirectiveJson } from "@rustledger/wasm";
+import { stockBookedUnits } from "../booked-units";
 import { sellGainsErrors } from "../sell-gains";
 import { markUnbookedDirective } from "../plugins/provenance";
 
@@ -308,5 +309,83 @@ describe("sellGainsErrors reads the figures stock does (w31/207)", () => {
     ).toBe(
       "Invalid price vs. proceeds/gains: (12.00 USD) vs. (12.11 USD); difference: (-0.11 USD)",
     );
+  });
+});
+
+/**
+ * w31/231: stock books a sale that takes a whole lot at the lot's units, and
+ * sellgains reads that exponent for its tolerance and its priced value; the
+ * engine keeps the written units. Messages and lines are bean-check 3.2.3's.
+ */
+describe("sellGainsErrors weighs a whole-lot sale at the lot's units", () => {
+  const ledger = (lot: string, sold: string) => {
+    const source = [
+      'plugin "beancount.plugins.sellgains"',
+      'option "infer_tolerance_from_cost" "TRUE"',
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Income:Gains",
+      "",
+      '2026-01-02 * "buy"',
+      `  Assets:Broker  ${lot} QAY {465 USD}`,
+      "  Assets:Cash  -2790 USD",
+      "",
+      '2026-01-09 * "sell"',
+      `  Assets:Broker  ${sold} QAY {465 USD} @ 240.31 USD`,
+      "  Assets:Cash  1441.0 USD",
+      "  Income:Gains  1349.0 USD",
+      "",
+    ].join("\n");
+    const qay = (number: string) => ({
+      account: "Assets:Broker",
+      units: { number, currency: "QAY" },
+      cost: {
+        number: { kind: "per_unit", value: "465" },
+        currency: "USD",
+        date: "2026-01-02",
+      },
+    });
+    const usd = (account: string, number: string) => ({
+      account,
+      units: { number, currency: "USD" },
+    });
+    const txn = (date: string, narration: string, postings: unknown[]) =>
+      ({
+        type: "transaction",
+        date,
+        flag: "*",
+        narration,
+        tags: [],
+        links: [],
+        postings,
+      }) as unknown as DirectiveJson;
+    const stream = [
+      txn("2026-01-02", "buy", [qay(lot), usd("Assets:Cash", "-2790")]),
+      txn("2026-01-09", "sell", [
+        { ...qay(sold), price: { number: "240.31", currency: "USD" } },
+        usd("Assets:Cash", "1441.0"),
+        usd("Income:Gains", "1349.0"),
+      ]),
+    ];
+    const files = { "main.bean": source };
+    return sellGainsErrors(
+      stream,
+      files,
+      "main.bean",
+      stockBookedUnits(stream, [], files, "main.bean"),
+    ).map((error) => [error.line, error.message]);
+  };
+
+  it("accepts -6 from a 6.0 lot, booked -6.0: 2 × (0.5 + 0.5) covers 0.86", () => {
+    expect(ledger("6.0", "-6")).toEqual([]);
+  });
+
+  it("refuses -6.0 from a 6 lot, booked -6, and prints stock's figures", () => {
+    expect(ledger("6", "-6.0")).toEqual([
+      [
+        11,
+        "Invalid price vs. proceeds/gains: (1441.86 USD) vs. (1441.0 USD); difference: (0.86 USD)",
+      ],
+    ]);
   });
 });

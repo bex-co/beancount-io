@@ -78,6 +78,7 @@ import {
 } from "./zero-units-at-cost";
 import { priceAtCostErrors } from "./price-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
+import { stockBookedUnits } from "./booked-units";
 import { openAutoAccounts } from "./auto-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
 import { orderMetaAsWritten } from "./meta-order";
@@ -1289,10 +1290,22 @@ async function parseLedgerFilesUncached(
     ...priceAtCost.filter((error) => !autoPostings.covers(error)),
   ];
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
-  // the engine weighs the total at face value (w31/174).
+  // the engine weighs the total at face value (w31/174). Stock books a sale
+  // that takes a whole lot at the lot's units, and the engine's imbalance
+  // that the written ones alone leave gives way (w31/231).
+  const lotUnits = stockBookedUnits(directives, errors, files, entryPoint);
+  const rounding = totalRoundingErrors(
+    directives,
+    errors,
+    files,
+    entryPoint,
+    lotUnits,
+  );
   errors = [
-    ...errors,
-    ...totalRoundingErrors(directives, errors, files, entryPoint),
+    ...(rounding.withdrawn.size === 0
+      ? errors
+      : errors.filter((error) => !rounding.withdrawn.has(error))),
+    ...rounding.errors,
   ];
   // Stock books before any plugin runs, so its checking plugins never read a
   // transaction the engine failed to book; marked now, as the refusals above
@@ -1328,7 +1341,10 @@ async function parseLedgerFilesUncached(
   // Beancount's coherent_cost refuses any uncosted use of a currency held at
   // cost, on its line; the engine's only a priced one, unlocated (w31/129).
   errors = reconcileCoherentCostErrors(errors, directives, files, entryPoint);
-  errors = [...errors, ...sellGainsErrors(directives, files, entryPoint)];
+  errors = [
+    ...errors,
+    ...sellGainsErrors(directives, files, entryPoint, lotUnits),
+  ];
   // The engine validates before its plugins add close_tree's closes, and its
   // auto_accounts opens no account named only by a note or a close (w21/737).
   // A stream revalidated after the fava plugins saw those closes already, as

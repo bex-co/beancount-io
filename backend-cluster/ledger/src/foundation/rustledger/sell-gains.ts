@@ -1,6 +1,7 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { entryLocator, indexBlocks, transactionPostings } from "./block-index";
+import type { BookedUnits } from "./booked-units";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import {
@@ -238,12 +239,14 @@ const PROCEED_ROOTS = new Set(["Assets", "Liabilities", "Equity", "Expenses"]);
  * inferred only from the postings the ledger wrote. The engine's stream does
  * not mark an interpolated posting, so an elided gains leg such as
  * `-69.625 USD` widened USD to 0.001 and a sale 1E-26 off its proceeds read
- * clean where stock refuses it.
+ * clean where stock refuses it. A sale that takes a whole lot is weighed at
+ * the lot's units, as stock books it (`booked`, w31/231).
  */
 export function sellGainsErrors(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
+  booked?: BookedUnits,
 ): BeancountError[] {
   const source = files[entryPoint];
   const runs = beancountPluginRuns(source, "sellgains");
@@ -279,7 +282,12 @@ export function sellGainsErrors(
     const proceeds: Money = new Map();
     const rows: ToleranceRow[] = [];
     let complete = true;
-    directive.postings.forEach((posting, position) => {
+    const rebooked = booked?.get(directive);
+    directive.postings.forEach((engine, position) => {
+      // A sale that takes a whole lot carries the lot's units (w31/231).
+      const lotUnits = rebooked?.get(position);
+      const posting =
+        lotUnits === undefined ? engine : { ...engine, units: lotUnits };
       const units = text(posting.units?.number);
       const currency = posting.units?.currency;
       const stock = written[position];

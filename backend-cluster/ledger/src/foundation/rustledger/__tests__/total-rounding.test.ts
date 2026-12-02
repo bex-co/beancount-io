@@ -1,6 +1,10 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { totalRoundingErrors } from "../total-rounding";
 
+/** The errors the rule adds; {@link totalRoundingErrors} also names those it withdraws. */
+const added = (...args: Parameters<typeof totalRoundingErrors>) =>
+  totalRoundingErrors(...args).errors;
+
 /**
  * w31/174: stock Beancount 3.2.3 divides a `@@` total price and a `{{…}}`
  * total cost into a per-unit figure at 28 significant digits and weighs units
@@ -67,13 +71,20 @@ const HEADER = [
 /** 100 / 3 as the engine holds it, and as stock does. */
 const THIRD_OF_100 = "33.333333333333333333333333333";
 
+const OPTION = 'option "infer_tolerance_from_cost" "TRUE"';
+const OPENS = [
+  "2026-01-01 open Assets:Cash",
+  "2026-01-01 open Assets:Broker",
+  "",
+];
+
 /** The rule over `lines` (after three opens) as the ledger's one file. */
 const check = (
   directives: DirectiveJson[],
   lines: string[],
   errors: BeancountError[] = [],
 ) =>
-  totalRoundingErrors(
+  added(
     directives,
     errors,
     { "main.bean": [...HEADER, ...lines, ""].join("\n") },
@@ -178,7 +189,7 @@ describe("totalRoundingErrors", () => {
 
   it("accepts it under a ledger's inferred_tolerance_default", () => {
     expect(
-      totalRoundingErrors(
+      added(
         [txn([euro("3", THIRD_OF_100), cash("-100")])],
         [],
         {
@@ -317,7 +328,7 @@ describe("totalRoundingErrors", () => {
   it("widens by the per-unit price under infer_tolerance_from_cost", () => {
     // Stock widens USD by min(0.05 × 2, 0.5) = 0.1, not by 0.05 × 21.
     const ledger = (cashLeg: string) =>
-      totalRoundingErrors(
+      added(
         [txn([euro("10.5", "2"), cash(cashLeg)])],
         [],
         {
@@ -352,7 +363,7 @@ describe("totalRoundingErrors under a `*` tolerance default", () => {
   });
   /** The rule over one transaction dated 2026-09-01, under `options`. */
   const under = (options: string[], postings: Posting[], lines: string[]) =>
-    totalRoundingErrors(
+    added(
       [txn(postings)],
       [],
       {
@@ -483,7 +494,7 @@ describe("totalRoundingErrors under a `*` tolerance default", () => {
       severity: "error",
     };
     expect(
-      totalRoundingErrors(
+      added(
         [txn([spend("25.30"), cash("-25.32")])],
         [engine],
         {
@@ -510,12 +521,6 @@ describe("totalRoundingErrors under a `*` tolerance default", () => {
  * is stock `bean-check` 3.2.3's verdict on the same text.
  */
 describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cost", () => {
-  const OPTION = 'option "infer_tolerance_from_cost" "TRUE"';
-  const OPENS = [
-    "2026-01-01 open Assets:Cash",
-    "2026-01-01 open Assets:Broker",
-    "",
-  ];
   /** `10.7 QAX` as the engine books it, at `cost`, with an optional price. */
   const qax = (
     cost: NonNullable<Posting["cost"]>["number"],
@@ -534,7 +539,7 @@ describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cos
     lines: string[],
     options: string[] = [OPTION],
   ) =>
-    totalRoundingErrors(
+    added(
       [txn(postings, "2026-02-02")],
       [],
       {
@@ -614,7 +619,7 @@ describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cos
 
   it("refuses a sale at cost the cap leaves unbalanced", () => {
     expect(
-      totalRoundingErrors(
+      added(
         [
           txn([qax(at101), cash("-1080.7")], "2026-02-02"),
           txn([qax(at101, undefined, "-2.5"), cash("253.1")], "2026-02-03"),
@@ -664,5 +669,337 @@ describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cos
         [],
       ),
     ).toEqual([]);
+  });
+});
+
+/**
+ * w31/231: stock books a sale that takes a whole lot at the lot's units
+ * (`min(abs(lot), abs(units))` returns the lot on a tie), and
+ * `infer_tolerances` reads that exponent; rustledger 0.24.0 keeps the written
+ * units. Each expectation is stock `bean-check` 3.2.3's verdict on the same
+ * text: `added` is what the rule reports, `withdrawn` the lines of the
+ * engine's own imbalances it takes back.
+ */
+describe("totalRoundingErrors books a sale that takes a whole lot at the lot's units", () => {
+  const FIFO = 'option "booking_method" "FIFO"';
+  /** `QAY` as the engine books it, from the lot bought on `date` at `cost`. */
+  const qay = (
+    number: string,
+    {
+      date = "2026-01-02",
+      cost = "465",
+      price = undefined as string | undefined,
+    } = {},
+  ): Posting => ({
+    account: "Assets:Broker",
+    units: units(number, "QAY"),
+    cost: { number: { kind: "per_unit", value: cost }, currency: "USD", date },
+    ...(price === undefined ? {} : { price: units(price, "USD") }),
+  });
+  /** An entry's date, the postings the engine booked, and its written lines. */
+  type Entry = [date: string, postings: Posting[], lines: string[]];
+  /** A purchase of `number` QAY at `cost` on `date`, paid `paid`. */
+  const buy = (
+    number: string,
+    date = "2026-01-02",
+    cost = "465",
+    paid = "-2790",
+  ): Entry => [
+    date,
+    [qay(number, { date, cost }), cash(paid)],
+    [
+      `  Assets:Broker  ${number} QAY {${cost} USD}`,
+      `  Assets:Cash  ${paid} USD`,
+    ],
+  ];
+  /**
+   * A sale written `written` against `cashLeg`, which the engine booked as
+   * `-units` of the first lot, or as the postings `booked`.
+   */
+  const sell = (
+    booked: string | Posting[],
+    written: string,
+    cashLeg: string,
+    date = "2026-01-09",
+  ): Entry => [
+    date,
+    [...(typeof booked === "string" ? [qay(booked)] : booked), cash(cashLeg)],
+    [`  Assets:Broker  ${written}`, `  Assets:Cash  ${cashLeg} USD`],
+  ];
+  /** An error the engine reports on `line`. */
+  const engineError = (
+    line: number,
+    code: string,
+    message: string,
+  ): BeancountError => ({
+    message,
+    code,
+    phase: "validate",
+    hint: null,
+    file: "main.bean",
+    line,
+    column: 1,
+    end_line: null,
+    end_column: null,
+    severity: "error",
+  });
+  const imbalance = (line: number, residual: string) =>
+    engineError(
+      line,
+      "E3001",
+      `Transaction does not balance: residual ${residual} USD`,
+    );
+  /** The rule over `entries` after `head`, each a block, given `errors`. */
+  const ledger = (
+    entries: Entry[],
+    errors: BeancountError[] = [],
+    head = [OPTION, ...OPENS],
+    before: DirectiveJson[] = [],
+  ) => {
+    const text = [...head];
+    for (const [date, , lines] of entries) {
+      text.push(`${date} * "qa" "t"`, ...lines, "");
+    }
+    const result = totalRoundingErrors(
+      [...before, ...entries.map(([date, postings]) => txn(postings, date))],
+      errors,
+      { "main.bean": text.join("\n") },
+      "main.bean",
+    );
+    return {
+      added: result.errors.map((error) => [error.line, error.message]),
+      withdrawn: errors
+        .filter((error) => result.withdrawn.has(error))
+        .map((error) => error.line),
+    };
+  };
+  const off = (line: number, residual: string) => [
+    line,
+    `Transaction does not balance: residual ${residual} USD`,
+  ];
+
+  it("withdraws the engine's imbalance on -6 QAY {} from a 6.0 lot, booked -6.0", () => {
+    expect(
+      ledger(
+        [buy("6.0"), sell("-6", "-6 QAY {}", "2789.6")],
+        [imbalance(9, "-0.4")],
+      ),
+    ).toEqual({ added: [], withdrawn: [9] });
+  });
+
+  it("withdraws it at a cost and a price, 0.5 + 0.5", () => {
+    expect(
+      ledger(
+        [
+          buy("6.0"),
+          sell(
+            [qay("-6", { price: "240.31" })],
+            "-6 QAY {465 USD} @ 240.31 USD",
+            "2789.5",
+          ),
+        ],
+        [imbalance(9, "-0.5")],
+      ),
+    ).toEqual({ added: [], withdrawn: [9] });
+  });
+
+  it("refuses -6.0 QAY {} from a 6 lot, booked -6, and accepts it balanced", () => {
+    expect(ledger([buy("6"), sell("-6.0", "-6.0 QAY {}", "2789.6")])).toEqual({
+      added: [off(9, "-0.4")],
+      withdrawn: [],
+    });
+    expect(ledger([buy("6"), sell("-6.0", "-6.0 QAY {}", "2790.0")])).toEqual({
+      added: [],
+      withdrawn: [],
+    });
+  });
+
+  it("keeps a partial sale's written units", () => {
+    // Stock refuses -3 from either lot by its own decimals, as the engine does.
+    expect(
+      ledger(
+        [buy("6.0"), sell("-3", "-3 QAY {}", "1394.6")],
+        [imbalance(9, "-0.4")],
+      ),
+    ).toEqual({ added: [], withdrawn: [] });
+    expect(ledger([buy("6"), sell("-3.0", "-3.0 QAY {}", "1394.6")])).toEqual({
+      added: [],
+      withdrawn: [],
+    });
+  });
+
+  it("follows a lot as it is sold down, across entries and within one", () => {
+    // 6.0 - 2 holds 4.0, so -4 takes it whole at -4.0.
+    expect(
+      ledger(
+        [
+          buy("6.0"),
+          sell("-2", "-2 QAY {}", "930", "2026-01-05"),
+          sell("-4", "-4 QAY {}", "1859.6"),
+        ],
+        [imbalance(13, "-0.4")],
+      ),
+    ).toEqual({ added: [], withdrawn: [13] });
+    // The second -3 of one entry takes the 3.0 the first leaves.
+    expect(
+      ledger(
+        [
+          buy("6.0"),
+          [
+            "2026-01-09",
+            [qay("-3"), qay("-3"), cash("2789.6")],
+            [
+              "  Assets:Broker  -3 QAY {}",
+              "  Assets:Broker  -3 QAY {}",
+              "  Assets:Cash  2789.6 USD",
+            ],
+          ],
+        ],
+        [imbalance(9, "-0.4")],
+      ),
+    ).toEqual({ added: [], withdrawn: [9] });
+  });
+
+  it("weighs a sale the engine splits across lots", () => {
+    const head = [OPTION, FIFO, ...OPENS];
+    // FIFO takes the 1.500 lot, then the whole 2 lot, which stock books -2
+    // where the engine books -2.000: 0.2325 covers less than -0.3.
+    expect(
+      ledger(
+        [
+          buy("1.500", "2026-01-02", "465", "-697.500"),
+          buy("2", "2026-01-03", "465", "-930"),
+          sell(
+            [qay("-1.500"), qay("-2.000", { date: "2026-01-03" })],
+            "-3.50 QAY {}",
+            "1627.2",
+          ),
+        ],
+        [],
+        head,
+      ),
+    ).toEqual({ added: [off(14, "-0.3")], withdrawn: [] });
+    // The whole 1.5 lot is booked -1.5, not -1.50: 0.004 + 0.04 covers 0.02.
+    expect(
+      ledger(
+        [
+          buy("2.00", "2026-01-02", "0.8", "-1.600"),
+          buy("1.5", "2026-01-03", "0.8", "-1.20"),
+          sell(
+            [
+              qay("-2.00", { cost: "0.8" }),
+              qay("-1.50", { date: "2026-01-03", cost: "0.8" }),
+            ],
+            "-3.5 QAY {}",
+            "2.820",
+          ),
+        ],
+        [imbalance(14, "0.020")],
+        head,
+      ),
+    ).toEqual({ added: [], withdrawn: [14] });
+    // Found, a split sale is capped too (w31/230): -1.0 widens by 0.5, not 5.05.
+    expect(
+      ledger(
+        [
+          buy("3", "2026-01-02", "101", "-303"),
+          buy("4.0", "2026-01-03", "101", "-404.0"),
+          sell(
+            [
+              qay("-3", { cost: "101" }),
+              qay("-1.0", { date: "2026-01-03", cost: "101" }),
+            ],
+            "-4.0 QAY {101 USD}",
+            "404.900",
+          ),
+        ],
+        [],
+        head,
+      ),
+    ).toEqual({ added: [off(14, "0.9")], withdrawn: [] });
+  });
+
+  it("reads the booked units for their own currency, without the option", () => {
+    // `-6.00 QAY {}` from a `6` lot books `-6`, so QAY takes 1.004's 0.0005,
+    // not the 0.005 the written `-6.00` implies.
+    const other = (number: string): Posting => ({
+      account: "Assets:Other",
+      units: units(number, "QAY"),
+    });
+    expect(
+      ledger(
+        [
+          buy("6"),
+          [
+            "2026-01-09",
+            [qay("-6.00"), cash("2790"), other("1.004"), other("-1")],
+            [
+              "  Assets:Broker  -6.00 QAY {}",
+              "  Assets:Cash  2790 USD",
+              "  Assets:Other  1.004 QAY",
+              "  Assets:Other  -1 QAY",
+            ],
+          ],
+        ],
+        [],
+        [...OPENS.slice(0, 2), "2026-01-01 open Assets:Other", ""],
+      ),
+    ).toEqual({
+      added: [[9, "Transaction does not balance: residual 0.004 QAY"]],
+      withdrawn: [],
+    });
+  });
+
+  it("keeps an imbalance the written units do not explain", () => {
+    // Balanced on any units, so whatever the engine saw, it was not this.
+    expect(
+      ledger(
+        [buy("6.0"), sell("-6", "-6 QAY {}", "2790")],
+        [imbalance(9, "-0.4")],
+      ),
+    ).toEqual({ added: [], withdrawn: [] });
+  });
+
+  it("reduces no lot in an account booked NONE, nor in a refused entry", () => {
+    const none: DirectiveJson = {
+      type: "open",
+      date: "2026-01-01",
+      account: "Assets:Broker",
+      currencies: [],
+      booking: "NONE",
+    };
+    // NONE books the sale as written, -6, and stock refuses it as the engine does.
+    expect(
+      ledger(
+        [buy("6.0"), sell("-6", "-6 QAY {465 USD}", "2789.6")],
+        [imbalance(9, "-0.4")],
+        [
+          OPTION,
+          "2026-01-01 open Assets:Cash",
+          '2026-01-01 open Assets:Broker "NONE"',
+          "",
+        ],
+        [none],
+      ),
+    ).toEqual({ added: [], withdrawn: [] });
+    // Stock books none of a refused entry, here an ambiguous STRICT match,
+    // whatever the engine's stream keeps of it (w21/678): were it booked
+    // against the 6.0 lot, the whole sale after it would not take a lot.
+    const book = engineError(
+      13,
+      "BOOK",
+      'Ambiguous lot match for QAY: 2 lots match in Assets:Broker (2026-01-05, "t")',
+    );
+    expect(
+      ledger(
+        [
+          buy("6.0"),
+          buy("2", "2026-01-03", "465", "-930"),
+          sell("-2", "-2 QAY {465 USD}", "930", "2026-01-05"),
+          sell("-6", "-6 QAY {465 USD, 2026-01-02}", "2789.6"),
+        ],
+        [book, imbalance(17, "-0.4")],
+      ),
+    ).toEqual({ added: [], withdrawn: [17] });
   });
 });

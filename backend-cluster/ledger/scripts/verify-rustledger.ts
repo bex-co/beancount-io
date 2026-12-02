@@ -3323,6 +3323,126 @@ async function verifyTotalRounding(): Promise<void> {
   console.log(
     "✓ under infer_tolerance_from_cost a cost's share is capped at 0.5, as stock caps it (w31/230)",
   );
+  // w31/231: stock books a sale that takes a whole lot at the lot's units and
+  // reads its tolerance from them; the engine keeps the written units. The
+  // sale is on line 8. Stock's verdict per row.
+  const wholeLot = (lot: string, sale: string, cashLeg: string, head = "") =>
+    `option "infer_tolerance_from_cost" "TRUE"\n${head}${MAIN}${entry(`Assets:Broker  ${lot} QAY {465 USD}`, "  -2790 USD", "2026-01-02")}${entry(`Assets:Broker  ${sale}`, `  ${cashLeg} USD`, "2026-01-09")}`;
+  const WHOLE = wholeLot("6.0", "-6 QAY {}", "2789.6");
+  const rawWhole = await rawValidate({ "main.bean": WHOLE }, "main.bean");
+  assert(
+    !rawWhole.valid,
+    `the raw engine still weighs a whole-lot sale at its written units, so stockBookedUnits in booked-units.ts is load-bearing (w31/231; got ${JSON.stringify(rawWhole.errors.map((e) => e.message))})`,
+  );
+  const fifo = 'option "booking_method" "FIFO"\n';
+  // sellgains reads the same booked units for its tolerance and figures.
+  const sellGains = (lot: string, sold: string) =>
+    `plugin "beancount.plugins.sellgains"\noption "infer_tolerance_from_cost" "TRUE"\n${MAIN}2026-01-01 open Income:Gains\n${entry(`Assets:Broker  ${lot} QAY {465 USD}`, "  -2790 USD", "2026-01-02")}2026-01-09 * "qa" "sell"\n  Assets:Broker  ${sold} QAY {465 USD} @ 240.31 USD\n  Assets:Cash  1441.0 USD\n  Income:Gains  1349.0 USD\n`;
+  const lotRows: Array<[string, string, string[]]> = [
+    ["-6 QAY {} from a 6.0 lot", WHOLE, []],
+    [
+      "-6 QAY {465 USD} @ 240.31 USD from a 6.0 lot",
+      wholeLot("6.0", "-6 QAY {465 USD} @ 240.31 USD", "2789.5"),
+      [],
+    ],
+    [
+      "-6.0 QAY {} from a 6 lot",
+      wholeLot("6", "-6.0 QAY {}", "2789.6"),
+      [off("-0.4", 8)],
+    ],
+    [
+      "-6.0 QAY {} from a 6 lot, balanced",
+      wholeLot("6", "-6.0 QAY {}", "2790.0"),
+      [],
+    ],
+    [
+      "a partial sale, -3 QAY {} from a 6.0 lot",
+      wholeLot("6.0", "-3 QAY {}", "1394.6"),
+      [off("-0.4", 8)],
+    ],
+    [
+      "a FIFO sale of a 6.0 lot written -6",
+      wholeLot("6.0", "-6 QAY {}", "2789.6", fifo),
+      [],
+    ],
+    [
+      "a FIFO sale of a 6 lot written -6.0",
+      wholeLot("6", "-6.0 QAY {}", "2789.6", fifo),
+      [off("-0.4", 9)],
+    ],
+    // FIFO takes the 1.500 lot and the whole 2 lot, which stock books -2,
+    // not the engine's -2.000.
+    [
+      "sellgains on -6 from a 6.0 lot, booked -6.0",
+      sellGains("6.0", "-6"),
+      [],
+    ],
+    [
+      "sellgains on -6.0 from a 6 lot, booked -6",
+      sellGains("6", "-6.0"),
+      [
+        "10 PLUGIN Invalid price vs. proceeds/gains: (1441.86 USD) vs. (1441.0 USD); difference: (0.86 USD)",
+      ],
+    ],
+    [
+      "a FIFO sale split across lots",
+      `option "infer_tolerance_from_cost" "TRUE"\n${fifo}${MAIN}${entry("Assets:Broker  1.500 QAY {465 USD}", "  -697.500 USD", "2026-01-02")}${entry("Assets:Broker  2 QAY {465 USD}", "  -930 USD", "2026-01-03")}${entry("Assets:Broker  -3.50 QAY {}", "  1627.2 USD", "2026-01-09")}`,
+      [off("-0.3", 12)],
+    ],
+  ];
+  for (const [label, text, expected] of lotRows) {
+    const snapshot = await parseLedgerFiles({ "main.bean": text }, "main.bean");
+    deepStrictEqual(
+      snapshot.errors
+        .filter((e) => e.severity === "error")
+        .map((e) => `${e.line} ${e.code} ${e.message}`),
+      expected,
+      `under infer_tolerance_from_cost, ${label} reads stock's verdict (w31/231)`,
+    );
+  }
+  // The write gates read the same errors: appending the sale to the ledger
+  // that holds the lot is refused only where stock refuses it.
+  for (const [lot, sale, refused] of [
+    ["6.0", "-6 QAY {}", false],
+    ["6", "-6.0 QAY {}", true],
+  ] as const) {
+    const ledger = wholeLot(lot, sale, "2789.6");
+    const held = ledger.split("2026-01-09")[0]!;
+    const { factory: lotFactory } = committingRepo({ "main.bean": held });
+    const lotService = new LedgerDataService(
+      lotFactory as never,
+      {} as never,
+    );
+    const lotParams = { ledgerId: "synthetic/whole-lot", userId: undefined };
+    const preview = await projectNewLedgerErrors(
+      await lotService.checkProjectedErrors({
+        ...lotParams,
+        overlays: [
+          {
+            path: "main.bean",
+            content: Buffer.from(ledger).toString("base64"),
+          },
+        ],
+      }),
+      () => lotService.getErrors(lotParams),
+    );
+    let lotRefusal: unknown;
+    try {
+      refuseProjectedErrors(preview, "add");
+    } catch (error) {
+      lotRefusal = error;
+    }
+    assert(
+      refused
+        ? lotRefusal instanceof UnbalancedTransactionError &&
+            lotRefusal.message.includes("(main.bean:8)")
+        : lotRefusal === undefined && preview.newErrors.length === 0,
+      `appending ${sale} to a ${lot} lot is ${refused ? "refused UNBALANCED" : "accepted"}, as stock reads it (got ${String(lotRefusal)}, ${JSON.stringify(preview.newErrors)})`,
+    );
+  }
+  console.log(
+    "✓ a sale that takes a whole lot is weighed at the lot's units, as stock books it (w31/231)",
+  );
 
   // Every write preview and gate diffs this error list, and refuses a lone
   // imbalance as UNBALANCED.
