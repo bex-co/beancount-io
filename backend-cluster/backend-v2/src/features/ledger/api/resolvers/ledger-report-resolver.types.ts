@@ -1,6 +1,9 @@
 import { ArgsType, Field, Int, ObjectType } from "type-graphql";
 import { GraphQLJSONObject } from "graphql-scalars";
-import { BALANCE_CONVERSION_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
+import {
+  BALANCE_CONVERSION_DESCRIPTION,
+  REPORT_INTERVAL_DESCRIPTION,
+} from "@/features/ledger/utils/report-conversion";
 
 // Shared args/types used by both LedgerFinanceQueryResolver and LedgerDataQueryResolver.
 // Defined here once to avoid TypeGraphQL duplicate-type errors.
@@ -27,7 +30,10 @@ export class ConversionArgs extends BaseQueryArgs {
   })
   conversion?: string;
 
-  @Field(() => String, { defaultValue: "monthly" })
+  @Field(() => String, {
+    defaultValue: "monthly",
+    description: REPORT_INTERVAL_DESCRIPTION,
+  })
   interval?: string;
 }
 

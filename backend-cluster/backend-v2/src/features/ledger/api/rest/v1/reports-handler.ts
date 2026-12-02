@@ -10,7 +10,10 @@ import {
   summarizeBalanceSheet,
   summarizeIncomeStatement,
 } from "@/features/ledger/utils/report-summaries";
-import { BALANCE_CONVERSION_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
+import {
+  BALANCE_CONVERSION_DESCRIPTION,
+  REPORT_INTERVAL_DESCRIPTION,
+} from "@/features/ledger/utils/report-conversion";
 
 export const accountsQuerySchema = z
   .object({
@@ -62,7 +65,7 @@ export const statementQuerySchema = z
       example: "USD",
     }),
     interval: z.string().default("monthly").openapi({
-      description: "Bucket the period: day, week, month, quarter, year",
+      description: REPORT_INTERVAL_DESCRIPTION,
       example: "month",
     }),
   })

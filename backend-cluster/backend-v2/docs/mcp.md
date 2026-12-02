@@ -1447,7 +1447,14 @@ Additional report resources are `overview`, `documents`, `accounts`,
 `statements/income-statement`, and `statements/balance-sheet` under
 `beancount://{owner}/{name}/`. Statements and overview accept `account`, `filter`,
 `time`, `conversion`, and `interval`; defaults are `USD` and `monthly`, matching
-GraphQL. Events and documents accept `account`, `filter`, and `time`. Event
+GraphQL. `interval` takes `day`, `week`, `month`, `quarter`, or `year` (or
+`daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not
+`12-31`, it also takes `fiscal_year`, and `fiscal_quarter` when that fiscal year
+starts on the first of a month, as Fava 1.31 does; each period is labelled by
+its last day. Elsewhere the two fiscal names are refused with
+`BAD_USER_INPUT`, naming the option. The same values apply to `interval-totals`
+and `account-report`, on REST and GraphQL too. Events and documents accept
+`account`, `filter`, and `time`. Event
 reads retain date order; omitting filters returns every Event directive. For
 example, `beancount://alice/main/events?time=2016` selects that year. Accounts accept
 `status=open` or `status=closed`; other values return all accounts as in GraphQL.

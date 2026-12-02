@@ -917,6 +917,7 @@ export class LedgerDataService implements ILedgerDataService {
               reportAccounts.roots.income,
               reportAccounts.roots.expenses,
             ],
+            fiscalYearEnd,
           },
         ),
       ),
@@ -927,6 +928,7 @@ export class LedgerDataService implements ILedgerDataService {
         target,
         priceMap,
         window,
+        { fiscalYearEnd },
       ),
     };
   }
@@ -980,6 +982,7 @@ export class LedgerDataService implements ILedgerDataService {
       window,
       {
         flowRoots: [reportAccounts.roots.income, reportAccounts.roots.expenses],
+        fiscalYearEnd,
       },
     );
   }

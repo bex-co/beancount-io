@@ -9,6 +9,14 @@ import {
 } from "./lot-inventory";
 import { utcDate } from "./utc-date";
 import { localTodayStr } from "./plugins";
+import {
+  END_OF_YEAR,
+  fiscalYearBegin,
+  hasFiscalQuarters,
+  monthInFiscalQuarter,
+  parseFyeString,
+  type FiscalYearEnd,
+} from "./fiscal-year";
 
 export interface DateBalance {
   date: string;
@@ -19,7 +27,8 @@ export interface DateBalanceWithAccounts extends DateBalance {
   account_balances: Record<string, Record<string, string>>;
 }
 
-export type IntervalKey =
+/** Fava's `_INTERVALS`: the calendar groupings, each also spelled `-ly`. */
+type CalendarIntervalKey =
   | "year"
   | "yearly"
   | "quarter"
@@ -31,6 +40,13 @@ export type IntervalKey =
   | "day"
   | "daily";
 
+/**
+ * Every interval name a report accepts. The two fiscal ones exist only for a
+ * ledger whose `fiscal-year-end` is not `12-31` ({@link resolveInterval}).
+ */
+export type IntervalKey =
+  CalendarIntervalKey | "fiscal_year" | "fiscal_quarter";
+
 // --- date helpers (UTC, deterministic; no timezone drift) -------------------
 
 function parts(iso: string): [number, number, number] {
@@ -41,6 +57,11 @@ function iso(y: number, m: number, d: number): string {
   const pad = (n: number, width: number): string =>
     String(n).padStart(width, "0");
   return `${pad(y, 4)}-${pad(m, 2)}-${pad(d, 2)}`;
+}
+/** The first of a month, `month` counted on from January of `year`. */
+function firstOfMonth(year: number, month: number): string {
+  const yearDelta = Math.floor((month - 1) / 12);
+  return iso(year + yearDelta, month - yearDelta * 12, 1);
 }
 function addDays(isoDate: string, days: number): string {
   const [y, m, d] = parts(isoDate);
@@ -105,12 +126,41 @@ const INTERVALS: Record<string, Interval> = {
 };
 
 /**
- * Canonical interval for every accepted {@link IntervalKey} spelling. An
- * explicit map — NOT an `ly`-suffix strip, which turns "daily" into "dai" and
- * silently degraded daily series to monthly. `Record<IntervalKey, …>` makes
+ * Fava's `FiscalYear(fye)`: each period starts on the day after the fiscal
+ * year end, `04-01` for `03-31`.
+ */
+function fiscalYearInterval(fye: FiscalYearEnd): Interval {
+  const begin = (s: string, years: number): string => {
+    const [year, month, day] = parts(s);
+    const first = fiscalYearBegin(fye, { year, month, day });
+    return iso(first.year + years, first.month, first.day);
+  };
+  return { getPrev: (s) => begin(s, 0), getNext: (s) => begin(s, 1) };
+}
+
+/**
+ * Fava's `FiscalQuarter(fye)`: three-month periods counted from the first
+ * month of the fiscal year, so `06-30` opens them in July, October, January
+ * and April.
+ */
+function fiscalQuarterInterval(fye: FiscalYearEnd): Interval {
+  const begin = (s: string, months: number): string => {
+    const [year, month] = parts(s);
+    return firstOfMonth(
+      year,
+      month - monthInFiscalQuarter(fye, month) + months,
+    );
+  };
+  return { getPrev: (s) => begin(s, 0), getNext: (s) => begin(s, 3) };
+}
+
+/**
+ * Canonical interval for every accepted calendar spelling. An explicit map —
+ * NOT an `ly`-suffix strip, which turns "daily" into "dai" and silently
+ * degraded daily series to monthly. `Record<CalendarIntervalKey, …>` makes
  * the compiler enforce that every union member is covered.
  */
-const INTERVAL_ALIASES: Record<IntervalKey, Interval> = {
+const INTERVAL_ALIASES: Record<CalendarIntervalKey, Interval> = {
   year: INTERVALS.year,
   yearly: INTERVALS.year,
   quarter: INTERVALS.quarter,
@@ -123,7 +173,11 @@ const INTERVAL_ALIASES: Record<IntervalKey, Interval> = {
   daily: INTERVALS.day,
 };
 
-function resolveInterval(key: IntervalKey): Interval {
+/**
+ * Port of Fava 1.31's `get_interval(value, fye)`. `fiscalYearEnd` is the
+ * ledger's `fiscal-year-end` option as `MM-DD`.
+ */
+function resolveInterval(key: IntervalKey, fiscalYearEnd?: string): Interval {
   // Interval keys come from request params, so any string can arrive. Fava
   // lowercases a name before choosing (`fava/util/date.py`), which makes
   // `Daily` the daily interval rather than an unknown one (w6/012). Only own
@@ -133,12 +187,30 @@ function resolveInterval(key: IntervalKey): Interval {
   // as for `time`), resolving to the monthly default.
   const name = String(key).toLowerCase();
   if (name === "") return INTERVALS.month;
-  if (!Object.hasOwn(INTERVAL_ALIASES, name)) {
+  if (Object.hasOwn(INTERVAL_ALIASES, name)) {
+    return INTERVAL_ALIASES[name as CalendarIntervalKey];
+  }
+  if (name !== "fiscal_year" && name !== "fiscal_quarter") {
     throw new BadUserInputError(
-      `Unsupported interval "${String(key)}": pass day, week, month, quarter, or year (each also accepts its -ly spelling).`,
+      `Unsupported interval "${String(key)}": pass day, week, month, quarter, or year (each also accepts its -ly spelling), or fiscal_year or fiscal_quarter on a ledger with a fiscal-year-end option.`,
     );
   }
-  return INTERVAL_ALIASES[name as IntervalKey];
+  // Fava offers the fiscal intervals only for a year that does not end on
+  // 12-31, and fiscal quarters only for one that starts on a month's first
+  // day; there it falls back to monthly, and hosted refuses (w31/222).
+  const fye = (fiscalYearEnd && parseFyeString(fiscalYearEnd)) || END_OF_YEAR;
+  if (fye.month === END_OF_YEAR.month && fye.day === END_OF_YEAR.day) {
+    throw new BadUserInputError(
+      `Unsupported interval "${String(key)}": this ledger's fiscal year is the calendar year. Set the fiscal-year-end option (custom "fava-option" "fiscal-year-end" "MM-DD") to group by fiscal periods, or pass ${name === "fiscal_year" ? "year" : "quarter"}.`,
+    );
+  }
+  if (name === "fiscal_year") return fiscalYearInterval(fye);
+  if (!hasFiscalQuarters(fye)) {
+    throw new BadUserInputError(
+      `Unsupported interval "${String(key)}": a fiscal year ending ${fiscalYearEnd} does not start on the first of a month, so it has no quarters. Pass fiscal_year or month.`,
+    );
+  }
+  return fiscalQuarterInterval(fye);
 }
 
 export interface DateRange {
@@ -172,16 +244,17 @@ function saturate(date: string): string {
  * starts EXACTLY at `firstDate` and ends EXACTLY at `lastDate`, with interior
  * boundaries at each interval step. This boundary difference is why a
  * `time`-filtered report's intervals span `[begin, end)` rather than the
- * transaction span.
+ * transaction span. `fiscalYearEnd` (`MM-DD`) defines the fiscal intervals.
  */
 export function intervalRanges(
   firstDate: string,
   lastDate: string,
   key: IntervalKey,
   complete = true,
+  fiscalYearEnd?: string,
 ): DateRange[] {
   if (firstDate >= lastDate && firstDate !== lastDate) return [];
-  const interval = resolveInterval(key);
+  const interval = resolveInterval(key, fiscalYearEnd);
   const ends: string[] = [];
   // `interval_ends`: current = get_prev(begin) if complete else begin.
   let current = complete ? interval.getPrev(firstDate) : firstDate;
@@ -272,6 +345,12 @@ function matchesAccountOrChild(account: string, prefixes: string[]): boolean {
   );
 }
 
+/** What a series needs to know about the ledger beyond its entries. */
+interface SeriesOptions {
+  /** The `fiscal-year-end` option as `MM-DD`, for the fiscal intervals. */
+  fiscalYearEnd?: string;
+}
+
 /**
  * Resolve the interval boundaries for a chart series, matching
  * `FilteredLedger.interval_ranges`: with an explicit `window` (a `time` filter's
@@ -281,15 +360,18 @@ function matchesAccountOrChild(account: string, prefixes: string[]): boolean {
 function seriesRanges(
   directives: DirectiveJson[],
   key: IntervalKey,
-  window?: IntervalWindow,
-  withPrices = true,
+  window: IntervalWindow | undefined,
+  {
+    withPrices = true,
+    fiscalYearEnd,
+  }: SeriesOptions & { withPrices?: boolean },
 ): DateRange[] {
   if (window) {
-    return intervalRanges(window.begin, window.end, key, false);
+    return intervalRanges(window.begin, window.end, key, false, fiscalYearEnd);
   }
   const span = firstAndLastDate(directives, withPrices);
   if (!span) return [];
-  return intervalRanges(span[0], span[1], key, true);
+  return intervalRanges(span[0], span[1], key, true, fiscalYearEnd);
 }
 
 /**
@@ -322,6 +404,9 @@ export function windowEndInclusive(window: IntervalWindow): string {
  * accounts under them value each posting on its own date instead of the
  * interval end, as their account trees do (w1/m49), so the rows add up to
  * the trees at every interval.
+ *
+ * `fiscalYearEnd` (the ledger's option, `MM-DD`) defines the `fiscal_year`
+ * and `fiscal_quarter` intervals; without one, those names are refused.
  */
 export function intervalTotals(
   directives: DirectiveJson[],
@@ -330,12 +415,18 @@ export function intervalTotals(
   target: string,
   priceMap: PriceMap,
   window?: IntervalWindow,
-  { flowRoots = [] }: { flowRoots?: readonly string[] } = {},
+  {
+    flowRoots = [],
+    fiscalYearEnd,
+  }: SeriesOptions & { flowRoots?: readonly string[] } = {},
 ): DateBalanceWithAccounts[] {
   // A flow total ends at the last transaction: a price dated after it adds an
   // empty month, which moved Reports' anchor onto it (w21/889). Balance series
   // keep running to the last price, which values them.
-  const ranges = seriesRanges(directives, key, window, false);
+  const ranges = seriesRanges(directives, key, window, {
+    withPrices: false,
+    fiscalYearEnd,
+  });
   const flows =
     prefixes.length > 0 &&
     prefixes.every((prefix) => isFlowAccount(prefix, flowRoots));
@@ -410,6 +501,9 @@ export function intervalTotals(
  *
  * The interval that holds `today` (the server's local date by default)
  * counts only entries dated through today, valued at today.
+ *
+ * `fiscalYearEnd` (the ledger's option, `MM-DD`) defines the `fiscal_year`
+ * and `fiscal_quarter` intervals, as in {@link intervalTotals}.
  */
 export function accountBalanceSeries(
   directives: DirectiveJson[],
@@ -418,9 +512,12 @@ export function accountBalanceSeries(
   target: string,
   priceMap: PriceMap,
   window?: IntervalWindow,
-  today = localTodayStr(),
+  {
+    today = localTodayStr(),
+    fiscalYearEnd,
+  }: SeriesOptions & { today?: string } = {},
 ): DateBalance[] {
-  const ranges = seriesRanges(directives, key, window);
+  const ranges = seriesRanges(directives, key, window, { fiscalYearEnd });
   if (ranges.length === 0) return [];
   const txns = directives
     .filter(

@@ -5,6 +5,7 @@ import { MAX_SUGGEST_TRANSACTIONS } from "@/features/llm/utils/suggest-categorie
 import { tempAssetDownloadQuery } from "@/features/s3/api/temp-asset-routes";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { SUMMARY_PRECISION_DESCRIPTION } from "@/features/ledger/utils/report-summaries";
+import { REPORT_INTERVAL_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
 import {
   bankAccountQuery,
   unsyncedTransactionsQuery,
@@ -233,6 +234,13 @@ const vocabularyResources: readonly McpResourceDescriptor[] =
   }));
 
 /**
+ * A template has no per-parameter descriptions, so a read that takes
+ * `interval` says what it accepts in its own: REST states it on the query
+ * parameter and GraphQL on the argument (w31/222).
+ */
+const INTERVAL_HINT = `\`interval\`: ${REPORT_INTERVAL_DESCRIPTION}`;
+
+/**
  * The analysis reads, as templates (w3/m7).
  *
  * Same construction as the vocabulary ones and the same reason: one
@@ -246,7 +254,10 @@ const analysisResources: readonly McpResourceDescriptor[] = ANALYSIS_READS.map(
   (read) => ({
     name: ledgerResourceName(read.segment),
     title: read.summary,
-    description: read.description,
+    description:
+      "interval" in read.query.shape
+        ? `${read.description} ${INTERVAL_HINT}`
+        : read.description,
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${read.uriPath}`,
     ...(read.uriPathAliases && {
@@ -745,7 +756,7 @@ export const MCP_RESOURCES: readonly McpResourceDescriptor[] = [
         statement === "balance-sheet"
           ? "Balance sheet with report-only current earnings in equity and its interval series under the configured account names. Accepts account, filter, time, conversion, interval, and shape; returns the same structured data as REST."
           : "Financial statement with account, filter, time, conversion, interval, and shape parameters. Returns the same structured data as REST."
-      } ${SUMMARY_PRECISION_DESCRIPTION}`,
+      } ${SUMMARY_PRECISION_DESCRIPTION} ${INTERVAL_HINT}`,
       mimeType: "application/json",
       uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/statements/${statement}`,
       listSegment: `statements/${statement}`,

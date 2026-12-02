@@ -151,8 +151,10 @@ def sync_detailed(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        interval (str | Unset): Bucket the period: day, week, month, quarter, year Default:
-            'monthly'. Example: month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameOverviewShape | Unset): summary returns totals and
             non-zero accounts in one currency, as JSON numbers exact to 15 significant digits; fava
             returns the full chart payload, with exact decimal strings. Default:
@@ -215,8 +217,10 @@ def sync(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        interval (str | Unset): Bucket the period: day, week, month, quarter, year Default:
-            'monthly'. Example: month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameOverviewShape | Unset): summary returns totals and
             non-zero accounts in one currency, as JSON numbers exact to 15 significant digits; fava
             returns the full chart payload, with exact decimal strings. Default:
@@ -274,8 +278,10 @@ async def asyncio_detailed(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        interval (str | Unset): Bucket the period: day, week, month, quarter, year Default:
-            'monthly'. Example: month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameOverviewShape | Unset): summary returns totals and
             non-zero accounts in one currency, as JSON numbers exact to 15 significant digits; fava
             returns the full chart payload, with exact decimal strings. Default:
@@ -336,8 +342,10 @@ async def asyncio(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        interval (str | Unset): Bucket the period: day, week, month, quarter, year Default:
-            'monthly'. Example: month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameOverviewShape | Unset): summary returns totals and
             non-zero accounts in one currency, as JSON numbers exact to 15 significant digits; fava
             returns the full chart payload, with exact decimal strings. Default:

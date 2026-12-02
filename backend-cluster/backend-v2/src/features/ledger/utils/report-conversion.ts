@@ -8,6 +8,14 @@ export const BALANCE_CONVERSION_DESCRIPTION =
   "Value amounts as: a currency code; `units` (unconverted); `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost` (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held without a cost). Default: the ledger's operating currency.";
 
 /**
+ * How the reports' `interval` input is described on REST, GraphQL and MCP
+ * alike. The fiscal groupings follow Fava 1.31's `get_interval`, which offers
+ * them only for a fiscal year that does not end on 12-31 (w31/222).
+ */
+export const REPORT_INTERVAL_DESCRIPTION =
+  "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.";
+
+/**
  * Report conversion targets shared by the finance reads, mirroring
  * `bea report --conversion`.
  *

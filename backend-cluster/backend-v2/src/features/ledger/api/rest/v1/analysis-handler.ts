@@ -15,7 +15,10 @@ import {
 import { v1Route } from "@/server/rest/v1-route";
 import type { ServiceLayer } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
-import { BALANCE_CONVERSION_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
+import {
+  BALANCE_CONVERSION_DESCRIPTION,
+  REPORT_INTERVAL_DESCRIPTION,
+} from "@/features/ledger/utils/report-conversion";
 
 /**
  * Analysis reads: what happened in this ledger.
@@ -39,7 +42,7 @@ import { BALANCE_CONVERSION_DESCRIPTION } from "@/features/ledger/utils/report-c
 /** Filtering plus period grouping and currency conversion. */
 const conversionQuery = filterQuery.extend({
   interval: z.string().optional().openapi({
-    description: "Period grouping: day, week, month, quarter, or year",
+    description: REPORT_INTERVAL_DESCRIPTION,
     example: "month",
   }),
   conversion: z.string().optional().openapi({

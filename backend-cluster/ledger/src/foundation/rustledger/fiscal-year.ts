@@ -74,3 +74,44 @@ export function fiscalYearOf(fye: FiscalYearEnd, date: string): number {
   const wraps = start.month < monthOfYear(fye);
   return year + (afterStart && !wraps ? 1 : 0) - yearOffset(fye);
 }
+
+/**
+ * Port of `FiscalYear.get_prev`: the first day of the fiscal year a date is
+ * in. `FiscalYear.get_next` is the same day a year later. The `FY` time
+ * filter and the `fiscal_year` report interval both read it (w31/222).
+ */
+export function fiscalYearBegin(
+  fye: FiscalYearEnd,
+  date: { year: number; month: number; day: number },
+): { year: number; month: number; day: number } {
+  const start = fiscalYearStart(fye);
+  const beforeStart =
+    date.month < start.month ||
+    (date.month === start.month && date.day < start.day);
+  return {
+    year: date.year - (beforeStart ? 1 : 0),
+    month: start.month,
+    day: start.day,
+  };
+}
+
+/**
+ * Fava's `FiscalQuarter` exists only for a fiscal year that starts on the
+ * first of a month (`FyeHasNoQuartersError`): `04-05` starts on April 6 and
+ * has none.
+ */
+export function hasFiscalQuarters(fye: FiscalYearEnd): boolean {
+  return fiscalYearStart(fye).day === 1;
+}
+
+/**
+ * `FiscalQuarter.get_prev`'s `month_in_quarter`: how many months `month`
+ * lies past the first month of its fiscal quarter. The quarter starts on the
+ * first of the month that many months back; the next one, three months on.
+ */
+export function monthInFiscalQuarter(
+  fye: FiscalYearEnd,
+  month: number,
+): number {
+  return (((month - fiscalYearStart(fye).month) % 3) + 3) % 3;
+}

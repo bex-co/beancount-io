@@ -6,6 +6,7 @@ import {
   intervalTotals,
   type IntervalKey,
 } from "../interval-series";
+import favaFiscalGolden from "./fava-fiscal-intervals.golden.json";
 
 describe("intervalRanges", () => {
   it("buckets months (with a leap-year February end)", () => {
@@ -85,7 +86,10 @@ describe("intervalRanges", () => {
         tags: [],
         links: [],
         postings: [
-          { account: "Expenses:Food", units: { number: "10", currency: "USD" } },
+          {
+            account: "Expenses:Food",
+            units: { number: "10", currency: "USD" },
+          },
           { account: "Assets:Cash", units: { number: "-10", currency: "USD" } },
         ],
       },
@@ -143,7 +147,10 @@ describe("interval key normalization — every IntervalKey member", () => {
     ],
   };
 
-  const KEY_TO_CANONICAL: Record<IntervalKey, keyof typeof EXPECTED> = {
+  const KEY_TO_CANONICAL: Record<
+    Exclude<IntervalKey, `fiscal_${string}`>,
+    keyof typeof EXPECTED
+  > = {
     year: "year",
     yearly: "year",
     quarter: "quarter",
@@ -306,7 +313,7 @@ describe("accountBalanceSeries through today (w21/1014)", () => {
       "USD",
       usdMap,
       undefined,
-      "2026-10-22",
+      { today: "2026-10-22" },
     );
     expect(rows).toEqual([
       { date: "2026-09-30", balance: { USD: "10000" } },
@@ -323,7 +330,7 @@ describe("accountBalanceSeries through today (w21/1014)", () => {
       "USD",
       usdMap,
       undefined,
-      "2026-10-28",
+      { today: "2026-10-28" },
     );
     expect(rows[1]).toEqual({ date: "2026-10-31", balance: { USD: "7000" } });
   });
@@ -336,7 +343,7 @@ describe("accountBalanceSeries through today (w21/1014)", () => {
       "USD",
       usdMap,
       undefined,
-      "2026-12-31",
+      { today: "2026-12-31" },
     );
     expect(rows.at(-1)).toEqual({
       date: "2026-10-31",
@@ -838,4 +845,154 @@ describe("interval name case", () => {
       ).toBe(60);
     },
   );
+});
+
+/**
+ * w31/222. A ledger with a `fiscal-year-end` could not group a report by
+ * fiscal year or quarter: `fiscal_year` and `fiscal_quarter` were refused as
+ * unknown names, though Fava 1.31 offers both (`get_interval(value, fye)`).
+ */
+describe("fiscal intervals", () => {
+  // Fava 1.31's boundaries for each span (`fava-fiscal-intervals.golden.json`).
+  const corpus = favaFiscalGolden as unknown as {
+    cases: Array<
+      [IntervalKey, string, string, string, boolean, string[] | null]
+    >;
+  };
+  const ends = (
+    key: IntervalKey,
+    fye: string | undefined,
+    begin: string,
+    end: string,
+    complete = true,
+  ) => {
+    const ranges = intervalRanges(begin, end, key, complete, fye);
+    return [ranges[0].begin, ...ranges.map((range) => range.end)];
+  };
+
+  it("bounds every span of the corpus as Fava 1.31 does", () => {
+    expect(corpus.cases.length).toBeGreaterThanOrEqual(600);
+    const differences = corpus.cases.filter(
+      ([key, fye, begin, end, complete, expected]) => {
+        let actual: string[] | null;
+        try {
+          actual = ends(key, fye, begin, end, complete);
+        } catch {
+          actual = null;
+        }
+        return JSON.stringify(actual) !== JSON.stringify(expected);
+      },
+    );
+    expect(differences).toEqual([]);
+  });
+
+  it("groups the note's ledger by fiscal year and fiscal quarter", () => {
+    const span: [string, string] = ["2026-01-01", "2026-08-29"];
+    expect(ends("fiscal_year", "03-31", ...span)).toEqual([
+      "2025-04-01",
+      "2026-04-01",
+      "2027-04-01",
+    ]);
+    expect(ends("fiscal_quarter", "06-30", ...span)).toEqual([
+      "2026-01-01",
+      "2026-04-01",
+      "2026-07-01",
+      "2026-10-01",
+    ]);
+  });
+
+  it("reads the names in any letter case, as Fava lowercases them", () => {
+    const span: [string, string] = ["2026-01-01", "2026-08-29"];
+    expect(ends("Fiscal_Year" as IntervalKey, "03-31", ...span)).toEqual(
+      ends("fiscal_year", "03-31", ...span),
+    );
+    expect(ends("FISCAL_QUARTER" as IntervalKey, "03-31", ...span)).toEqual(
+      ends("fiscal_quarter", "03-31", ...span),
+    );
+  });
+
+  it.each([undefined, "12-31", "13-45"])(
+    "refuses both names when the fiscal year end is %s, naming the option",
+    (fye) => {
+      for (const key of ["fiscal_year", "fiscal_quarter"] as const) {
+        expect(() => ends(key, fye, "2026-01-01", "2026-08-29")).toThrow(
+          /^Unsupported interval "fiscal_(year|quarter)": this ledger's fiscal year is the calendar year\. Set the fiscal-year-end option/,
+        );
+      }
+    },
+  );
+
+  it("refuses fiscal quarters of a year that starts mid-month", () => {
+    expect(() =>
+      ends("fiscal_quarter", "04-05", "2026-01-01", "2026-08-29"),
+    ).toThrow(
+      'Unsupported interval "fiscal_quarter": a fiscal year ending 04-05 does not start on the first of a month, so it has no quarters.',
+    );
+    expect(ends("fiscal_year", "04-05", "2026-01-01", "2026-08-29")).toEqual([
+      "2025-04-06",
+      "2026-04-06",
+      "2027-04-06",
+    ]);
+  });
+
+  it("names the fiscal intervals when it refuses an unknown one", () => {
+    expect(() =>
+      ends("fiscal" as IntervalKey, "03-31", "2026-01-01", "2026-08-29"),
+    ).toThrow(
+      "or fiscal_year or fiscal_quarter on a ledger with a fiscal-year-end option.",
+    );
+  });
+
+  const spend = (date: string, amount: string): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: "Spend",
+    tags: [],
+    links: [],
+    postings: [
+      { account: "Expenses:Food", units: { number: amount, currency: "USD" } },
+      {
+        account: "Assets:Checking",
+        units: { number: `-${amount}`, currency: "USD" },
+      },
+    ],
+  });
+  const ledger = [spend("2026-02-10", "15.49"), spend("2026-07-03", "1800.00")];
+
+  it("labels each total by its interval's last day", () => {
+    const rows = intervalTotals(
+      ledger,
+      "fiscal_year",
+      ["Expenses"],
+      "USD",
+      usdMap,
+      undefined,
+      {
+        fiscalYearEnd: "03-31",
+      },
+    );
+    expect(rows.map((row) => [row.date, row.balance])).toEqual([
+      ["2026-03-31", { USD: "15.49" }],
+      ["2027-03-31", { USD: "1800.00" }],
+    ]);
+  });
+
+  it("runs a balance series to each fiscal quarter's end", () => {
+    const rows = accountBalanceSeries(
+      ledger,
+      "fiscal_quarter",
+      ["Assets"],
+      "USD",
+      usdMap,
+      { begin: "2025-07-01", end: "2026-07-01" },
+      { today: "2026-12-01", fiscalYearEnd: "06-30" },
+    );
+    expect(rows).toEqual([
+      { date: "2025-09-30", balance: {} },
+      { date: "2025-12-31", balance: {} },
+      { date: "2026-03-31", balance: { USD: "-15.49" } },
+      { date: "2026-06-30", balance: { USD: "-15.49" } },
+    ]);
+  });
 });

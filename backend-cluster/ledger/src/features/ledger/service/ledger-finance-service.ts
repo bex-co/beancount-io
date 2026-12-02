@@ -79,12 +79,14 @@ function statementBuilders(
   roots: ReportAccounts["roots"],
   window: IntervalWindow | undefined,
   valuationDate: string | undefined,
+  fiscalYearEnd: string,
 ) {
   const flowRoots = [roots.income, roots.expenses];
   return {
     periodic: (prefixes: string[]) =>
       intervalTotals(directives, key, prefixes, target, priceMap, window, {
         flowRoots,
+        fiscalYearEnd,
       }),
     tree: (root: string) =>
       accountHierarchy(directives, root, target, priceMap, valuationDate, {
@@ -113,6 +115,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       operatingCurrencies,
       allCommodities,
       roots,
+      fiscalYearEnd,
     } = await this.loadReportDirectives(ledgerId, userId, {
       account,
       filter,
@@ -126,7 +129,15 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     );
     const key = (interval ?? "month") as IntervalKey;
     const cumulative = (prefixes: string[]) =>
-      accountBalanceSeries(directives, key, prefixes, target, priceMap, window);
+      accountBalanceSeries(
+        directives,
+        key,
+        prefixes,
+        target,
+        priceMap,
+        window,
+        { fiscalYearEnd },
+      );
     const { periodic, tree } = statementBuilders(
       directives,
       key,
@@ -135,6 +146,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       roots,
       window,
       valuationDate,
+      fiscalYearEnd,
     );
     return {
       net_worth_data: cumulative([roots.assets, roots.liabilities]),
@@ -165,6 +177,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       operatingCurrencies,
       allCommodities,
       roots,
+      fiscalYearEnd,
     } = await this.loadReportDirectives(ledgerId, userId, {
       account,
       filter,
@@ -185,6 +198,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       roots,
       window,
       valuationDate,
+      fiscalYearEnd,
     );
     return {
       net_profit_data: periodic([roots.income, roots.expenses]).map((row) => ({
@@ -214,6 +228,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
       roots,
       clamp,
       unrealizedAccount,
+      fiscalYearEnd,
     } = await this.loadReportDirectives(ledgerId, userId, {
       account,
       filter,
@@ -238,7 +253,15 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     );
     const key = (interval ?? "month") as IntervalKey;
     const cumulative = (prefixes: string[]) =>
-      accountBalanceSeries(directives, key, prefixes, target, priceMap, window);
+      accountBalanceSeries(
+        directives,
+        key,
+        prefixes,
+        target,
+        priceMap,
+        window,
+        { fiscalYearEnd },
+      );
     return {
       net_worth_data: cumulative([roots.assets, roots.liabilities]),
       assets_data: cumulative([roots.assets]),
@@ -250,6 +273,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
         target,
         priceMap,
         window,
+        { fiscalYearEnd },
       ),
       assets_hierarchy_data: accountHierarchy(
         directives,
@@ -408,6 +432,8 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     clamp: ReportAccounts["clamp"];
     /** Fava's `unrealized` option: the Equity child unrealized gains go to. */
     unrealizedAccount: string;
+    /** The `fiscal-year-end` option as `MM-DD`, for the fiscal intervals. */
+    fiscalYearEnd: string;
     window?: IntervalWindow;
     /** Price date for tree balances; latest prices when absent. */
     valuationDate?: string;
@@ -459,6 +485,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
           roots,
           clamp,
           unrealizedAccount,
+          fiscalYearEnd,
           ledgerErrors,
         };
       }
@@ -483,6 +510,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
         roots,
         clamp,
         unrealizedAccount,
+        fiscalYearEnd,
         window,
         valuationDate: windowEndInclusive(window),
         ledgerErrors,

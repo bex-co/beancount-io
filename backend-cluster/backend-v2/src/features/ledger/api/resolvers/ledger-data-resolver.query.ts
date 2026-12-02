@@ -285,9 +285,6 @@ class NarrationArgs {
 class AccountReportArgs extends ConversionArgs {
   @Field(() => String)
   accountName: string;
-
-  @Field(() => String, { defaultValue: "monthly" })
-  interval?: string;
 }
 
 @Resolver()

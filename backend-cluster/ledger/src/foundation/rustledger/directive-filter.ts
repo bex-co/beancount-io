@@ -4,7 +4,10 @@ import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
 import {
   END_OF_YEAR,
+  fiscalYearBegin,
   fiscalYearStart,
+  hasFiscalQuarters,
+  monthInFiscalQuarter,
   monthOfYear,
   parseFyeString,
   yearOffset,
@@ -1286,13 +1289,11 @@ const DAY: Interval = {
 };
 
 function fiscalYearInterval(fye: FiscalYearEnd): Interval {
-  const start = fiscalYearStart(fye);
   return {
     next: (date) => {
-      const thisYear = calendarDay(date.year, start.month, start.day);
-      if (compareDays(date, thisYear) < 0) return thisYear;
+      const begin = fiscalYearBegin(fye, date);
       return saturated(() =>
-        calendarDay(date.year + 1, start.month, start.day),
+        calendarDay(begin.year + 1, begin.month, begin.day),
       );
     },
   };
@@ -1305,12 +1306,12 @@ function fiscalYearInterval(fye: FiscalYearEnd): Interval {
 function fiscalQuarterInterval(fye: FiscalYearEnd): Interval & {
   prev(date: CalendarDay): CalendarDay;
 } {
-  const start = fiscalYearStart(fye);
-  if (start.day !== 1) throw new DateExpressionError();
-  const prev = (date: CalendarDay): CalendarDay => {
-    const monthInQuarter = (((date.month - start.month) % 3) + 3) % 3;
-    return monthOffset(calendarDay(date.year, date.month, 1), -monthInQuarter);
-  };
+  if (!hasFiscalQuarters(fye)) throw new DateExpressionError();
+  const prev = (date: CalendarDay): CalendarDay =>
+    monthOffset(
+      calendarDay(date.year, date.month, 1),
+      -monthInFiscalQuarter(fye, date.month),
+    );
   return { prev, next: (date) => saturated(() => monthOffset(prev(date), 3)) };
 }
 
@@ -1471,11 +1472,9 @@ function periodForVariable(
 ): Period {
   switch (name) {
     case "fiscal_year": {
-      const start = fiscalYearStart(fye);
-      const thisYear = calendarDay(today.year, start.month, start.day);
-      const year = today.year - (compareDays(today, thisYear) < 0 ? 1 : 0);
+      const begin = fiscalYearBegin(fye, today);
       return fiscalYearPeriod(
-        calendarDay(year + offset, start.month, start.day),
+        calendarDay(begin.year + offset, begin.month, begin.day),
         fye,
       );
     }

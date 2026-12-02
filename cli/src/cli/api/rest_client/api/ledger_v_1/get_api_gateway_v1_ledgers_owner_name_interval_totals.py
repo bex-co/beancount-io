@@ -166,8 +166,10 @@ def sync_detailed(
             Single quotes work too; a quoted value cannot contain its own quote mark. Example:
             #travel.
         time (str | Unset): Fava time expression Example: 2026.
-        interval (str | Unset): Period grouping: day, week, month, quarter, or year Example:
-            month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
@@ -245,8 +247,10 @@ def sync(
             Single quotes work too; a quoted value cannot contain its own quote mark. Example:
             #travel.
         time (str | Unset): Fava time expression Example: 2026.
-        interval (str | Unset): Period grouping: day, week, month, quarter, or year Example:
-            month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
@@ -319,8 +323,10 @@ async def asyncio_detailed(
             Single quotes work too; a quoted value cannot contain its own quote mark. Example:
             #travel.
         time (str | Unset): Fava time expression Example: 2026.
-        interval (str | Unset): Period grouping: day, week, month, quarter, or year Example:
-            month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
@@ -396,8 +402,10 @@ async def asyncio(
             Single quotes work too; a quoted value cannot contain its own quote mark. Example:
             #travel.
         time (str | Unset): Fava time expression Example: 2026.
-        interval (str | Unset): Period grouping: day, week, month, quarter, or year Example:
-            month.
+        interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
+            (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
+            also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
+            elsewhere they are refused. Default: `monthly`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
