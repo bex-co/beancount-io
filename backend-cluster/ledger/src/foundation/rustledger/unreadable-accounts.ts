@@ -3,26 +3,33 @@ import { STOCK_ACCOUNT } from "./posting-syntax-errors";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 
 /**
- * An account part that starts with another script's digit (w31/212).
+ * An account part that starts where the engine cannot start one.
  *
  * Beancount starts a part after the root with any decimal digit
- * (`account.ACC_COMP_NAME_RE` is `[\p{Lu}\p{Nd}]…`, and its lexer takes any
- * non-ASCII character there), so a Persian account number
- * `Assets:Bank:Melli:۱۲۳۴`, an Arabic-Indic `Assets:Bank:١٢`, a Devanagari
- * `Assets:Bank:२०२६` or a full-width `Assets:Bank:１２` loads clean in stock
- * `bean-check`, `bea check` and Fava. rustledger 0.24.0 starts a part only at
- * a letter or `0-9`, reads such a digit as the start of a number, and ends the
- * account before it: `open`, `close`, `note`, `pad`, `balance`, `document`, a
- * `custom` value and a metadata value act on the parent with no error, and a
- * posting is refused with amount errors that never name the account. At the
- * first part (`Assets:١٢`) the line is a bare `parse error: unexpected input`.
+ * (`account.ACC_COMP_NAME_RE` is `[\p{Lu}\p{Nd}]…`, its lexer takes any
+ * non-ASCII character there, and the grammar only prefix-matches the root
+ * and the first part, so later parts go unchecked), so a Persian account
+ * number `Assets:Bank:Melli:۱۲۳۴`, an Arabic-Indic `Assets:Bank:١٢`, a
+ * Devanagari `Assets:Bank:२०२६` or a full-width `Assets:Bank:１２` loads
+ * clean in stock `bean-check`, `bea check` and Fava — and so does a later
+ * part starting with any other character the engine cannot start one with,
+ * such as `Assets:Qa:Bank:€x`. rustledger 0.24.0 starts a part only at a
+ * letter it reads (`Lu`, `Lt`, `Lo`, as entry-tokens and the dashboard and
+ * app have it) or `0-9`, and ends the account before anything else: `open`,
+ * `close`, `note`, `pad`, `balance`, `document`, a `custom` value and a
+ * metadata value act on the parent, and a posting is refused with amount
+ * errors that never name the account (w31/212 covered another script's
+ * digit, which the engine reads as the start of a number; every other
+ * unreadable start reads the same way). At the first part (`Assets:١٢`)
+ * the line is a bare `parse error: unexpected input`.
  *
  * So the engine never reads such a directive: {@link withoutUnreadableAccounts}
  * blanks its lines, and {@link unreadableAccountErrors} reports one error per
  * line that writes such an account, naming it. Nothing is filed under the
- * parent, and no amount error stands in for the cause. Each part's digits may
- * be any script's after the first character (`Assets:Bank:X١` reads as
- * written), and an ASCII digit starts a part as before.
+ * parent, and no amount error stands in for the cause. Each part may continue
+ * with any script's characters after the first (`Assets:Bank:X١` reads as
+ * written), and a letter the engine reads or an ASCII digit starts a part as
+ * before.
  *
  * Syntactic, like the stock-syntax scan: an account token is read as stock's
  * lexer reads one, outside strings and `;` comments, in a dated directive's
@@ -31,8 +38,13 @@ import { loadedFiles, splitIntoBlocks } from "./source-slice";
  * a part as written, which is the cue to delete this file.
  */
 
-/** A part that starts with a decimal digit other than `0-9`. */
-const UNREADABLE_PART = /:((?![0-9])\p{Nd})/u;
+/**
+ * A part that starts where the engine cannot start one: any non-ASCII
+ * character but a letter it reads (`Lu`, `Lt`, `Lo`). ASCII never matches:
+ * `A-Z0-9` starts a part the engine reads, and nothing else starts a part
+ * stock's lexer reads.
+ */
+const UNREADABLE_PART = /:((?![\p{Lu}\p{Lt}\p{Lo}])[^\x00-\x7f])/u;
 /** A string or a comment, matched whole and skipped, or an account token. */
 const TOKEN_RE = new RegExp(
   String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(${STOCK_ACCOUNT})`,
@@ -47,8 +59,8 @@ interface UnreadableAccount {
   /** 0-based column of the account on its line. */
   column: number;
   account: string;
-  /** The digit that starts the part the engine cannot read. */
-  digit: string;
+  /** The character that starts the part the engine cannot read. */
+  start: string;
 }
 
 /** A dated block's 0-based lines, its end exclusive, and what it writes. */
@@ -72,13 +84,13 @@ function unreadableBlocks(source: string): UnreadableBlock[] {
     for (const match of block.text.matchAll(TOKEN_RE)) {
       const account = match[1];
       if (account === undefined || !ENGINE_ROOT_START.test(account)) continue;
-      const digit = UNREADABLE_PART.exec(account)?.[1];
-      if (digit === undefined) continue;
+      const start = UNREADABLE_PART.exec(account)?.[1];
+      if (start === undefined) continue;
       const before = block.text.slice(0, match.index);
       const line = block.startLine + before.split("\n").length - 1;
       if (accounts.at(-1)?.line === line) continue;
       const column = match.index - (before.lastIndexOf("\n") + 1);
-      accounts.push({ line, column, account, digit });
+      accounts.push({ line, column, account, start });
     }
     if (accounts.length > 0) {
       found.push({
@@ -112,8 +124,8 @@ export function unreadableAccountErrors(
 ): BeancountError[] {
   return loadedFiles(files, entryPoint).flatMap((file) =>
     unreadableBlocks(files[file]!).flatMap(({ accounts }) =>
-      accounts.map(({ line, column, account, digit }) => ({
-        message: `Account "${account}": a part starting with "${digit}" cannot be read here; start it with a letter or a digit 0–9`,
+      accounts.map(({ line, column, account, start }) => ({
+        message: `Account "${account}": a part starting with "${start}" cannot be read here; start it with a letter or a digit 0–9`,
         code: "P0012",
         phase: "parse" as const,
         hint: null,

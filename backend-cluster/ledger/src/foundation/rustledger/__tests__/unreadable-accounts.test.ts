@@ -5,19 +5,21 @@ import {
 } from "../unreadable-accounts";
 
 /**
- * w31/212: an account part that starts with a decimal digit other than 0-9.
- * Stock Beancount 3.2.3 loads every ledger below clean; rustledger 0.24.0
- * reads the account as its parent (`open Assets:Bank:۱۲۳۴` opens
- * `Assets:Bank`), or refuses the line with errors that never name it. The
- * live engine's reading is pinned in `scripts/verify-rustledger.ts`.
+ * An account part that starts where the engine cannot start one (w31/212
+ * covered another script's digit; every other unreadable start reads the
+ * same way). Stock Beancount 3.2.3 loads every ledger below clean;
+ * rustledger 0.24.0 reads the account as its parent
+ * (`open Assets:Bank:۱۲۳۴` opens `Assets:Bank`), or refuses the line with
+ * errors that never name it. The live engine's reading is pinned in
+ * `scripts/verify-rustledger.ts`.
  */
 const check = (main: string, other?: Record<string, string>) =>
   unreadableAccountErrors({ "main.bean": main, ...other }, "main.bean").map(
     (e) => `${e.file}:${e.line}:${e.column} ${e.code} ${e.message}`,
   );
 
-const unreadable = (account: string, digit: string) =>
-  `P0012 Account "${account}": a part starting with "${digit}" cannot be read here; start it with a letter or a digit 0–9`;
+const unreadable = (account: string, start: string) =>
+  `P0012 Account "${account}": a part starting with "${start}" cannot be read here; start it with a letter or a digit 0–9`;
 
 const SCRIPTS = [
   ["Arabic-Indic", "١٢", "١"],
@@ -26,7 +28,7 @@ const SCRIPTS = [
   ["Devanagari", "२०२६", "२"],
 ] as const;
 
-describe("an account part that starts with another script's digit", () => {
+describe("an account part that starts where the engine cannot start one", () => {
   it.each(SCRIPTS)(
     "is reported at a later part (%s), naming the whole account",
     (_script, digits, first) => {
@@ -46,6 +48,54 @@ describe("an account part that starts with another script's digit", () => {
       ]);
     },
   );
+
+  // Every other start the engine cannot read (w31/212 stopped at other
+  // scripts' digits): stock loads each of these clean, and the raw engine
+  // files the parent, so each is reported the same way.
+  const STARTS = [
+    ["lowercase letter", "épargne", "é"],
+    ["modifier letter", "ʰx", "ʰ"],
+    ["letter number", "Ⅱx", "Ⅱ"],
+    ["other number", "²x", "²"],
+    ["spacing mark", "ाx", "ा"],
+    ["nonspacing mark", "́x", "́"],
+    ["currency symbol", "€x", "€"],
+    ["modifier symbol", "¯x", "¯"],
+    ["math symbol", "×x", "×"],
+    ["other symbol", "😀x", "😀"],
+    ["connector punctuation", "‿x", "‿"],
+    ["dash punctuation", "—x", "—"],
+    ["open punctuation", "「x", "「"],
+    ["other punctuation", "¿x", "¿"],
+    ["zero-width space", "\u200bx", "\u200b"],
+    ["zero-width non-joiner", "\u200cx", "\u200c"],
+    ["zero-width joiner", "\u200dx", "\u200d"],
+  ] as const;
+
+  it.each(STARTS)("is reported at a later part (%s)", (_label, part, first) => {
+    const account = `Assets:Qa:Bank:${part}`;
+    expect(check(`2026-01-01 open ${account} USD\n`)).toEqual([
+      `main.bean:1:17 ${unreadable(account, first)}`,
+    ]);
+  });
+
+  it("is reported on every line that writes one starting with a symbol", () => {
+    const account = "Assets:Qa:Bank:€x";
+    const lines = [
+      `2026-08-30 open ${account} USD`,
+      `2026-08-30 note ${account} "statement received"`,
+      '2026-08-30 * "deposit"',
+      `  ${account}  5.00 USD`,
+      "  ! Assets:Cash  -5.00 USD",
+      `2026-08-31 balance ${account}  5.00 USD`,
+    ];
+    expect(check(`${lines.join("\n")}\n`)).toEqual([
+      `main.bean:1:17 ${unreadable(account, "€")}`,
+      `main.bean:2:17 ${unreadable(account, "€")}`,
+      `main.bean:4:3 ${unreadable(account, "€")}`,
+      `main.bean:6:20 ${unreadable(account, "€")}`,
+    ]);
+  });
 
   it("is reported on every line that writes one, wherever it stands", () => {
     const account = "Assets:Qa:Bank:۱۲۳۴";
@@ -105,6 +155,7 @@ describe("an account part that starts with another script's digit", () => {
     "2026-01-01 open Assets:Bank:12 USD",
     "2026-01-01 open Assets:Bank:1١ USD",
     "2026-01-01 open Assets:Bank:日本 USD",
+    "2026-01-01 open Assets:Bank:ǅx USD",
     "2026-01-01 open Expenses:Food:Café USD",
     // Not an account: a string or a comment.
     '2026-01-01 note Assets:Cash "moved to Assets:Bank:١٢"',

@@ -2,11 +2,12 @@ import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 
 /**
  * Wiring test (w31/212): the engine is never handed a directive that writes an
- * account part starting with another script's digit, and the parse reports
+ * account part starting where it cannot start one, and the parse reports
  * that account at its line. The live engine's reading is pinned in
  * `scripts/verify-rustledger.ts`; here the loader is stubbed, records what it
  * is handed, and opens each `open` line's account the way rustledger 0.24.0
- * reads it: ended before a `:` and a digit other than 0-9.
+ * reads it: ended before a `:` and a character other than a letter it reads
+ * (`Lu`, `Lt`, `Lo`) or a digit `0-9`.
  */
 const builtFrom: Record<string, string>[] = [];
 
@@ -16,7 +17,10 @@ const opensIn = (source: string): DirectiveJson[] =>
     ([, date, account]) => ({
       type: "open",
       date: date!,
-      account: account!.replace(/:(?![0-9])\p{Nd}.*$/u, ""),
+      account: account!.replace(
+        /:(?![\p{Lu}\p{Lt}\p{Lo}0-9])[^\x00-\x7f].*$/u,
+        "",
+      ),
       currencies: [],
     }),
   );
@@ -54,7 +58,7 @@ import {
   parseLedgerFilesInProcess,
 } from "@/foundation/rustledger/engine";
 
-describe("an account part that starts with another script's digit", () => {
+describe("an account part that starts where the engine cannot start one", () => {
   beforeEach(() => {
     builtFrom.length = 0;
     clearLedgerSnapshotCache();
@@ -66,6 +70,7 @@ describe("an account part that starts with another script's digit", () => {
       "2026-08-30 open Assets:Qa:Bank:۱۲۳۴ USD",
       '  qa: "qa-1"',
       "2026-08-30 open Assets:Bank:X١ USD",
+      "2026-08-30 open Assets:Qa:Bank:€x USD",
       "",
     ].join("\n"),
   };
@@ -74,7 +79,10 @@ describe("an account part that starts with another script's digit", () => {
     const snapshot = await parseLedgerFilesInProcess(files, "main.bean");
     expect(
       builtFrom.every(
-        (built) => !Object.values(built).some((text) => text.includes("۱")),
+        (built) =>
+          !Object.values(built).some(
+            (text) => text.includes("۱") || text.includes("€"),
+          ),
       ),
     ).toBe(true);
     expect(
@@ -99,6 +107,12 @@ describe("an account part that starts with another script's digit", () => {
         2,
         "P0012",
         'Account "Assets:Qa:Bank:۱۲۳۴": a part starting with "۱" cannot be read here; start it with a letter or a digit 0–9',
+      ],
+      [
+        "main.bean",
+        5,
+        "P0012",
+        'Account "Assets:Qa:Bank:€x": a part starting with "€" cannot be read here; start it with a letter or a digit 0–9',
       ],
     ]);
     expect(snapshot.valid).toBe(false);

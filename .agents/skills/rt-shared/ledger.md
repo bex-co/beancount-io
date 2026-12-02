@@ -121,6 +121,7 @@ newest first.
 
 ### Skipped
 
+- 2026-12-01 ledger `fiscal-year.ts` + directive-filter `getFiscalPeriod`/`substitute` (w31/211) — modeled against the vendored Fava `date.py`: `fiscalYearOf`/`getFiscalPeriod`/`substitute` agree on every probed edge (02-28 leap day, month >12 offsets, quarter paths); the 1–24 month clamp is `bea`'s deliberate w5/809 refusal, not a divergence; no bug.
 - 2026-12-01 ledger balance-tolerance siblings of the pad-tolerance multiplier fix (this run) — engine's own balance verdicts agree with stock on the probed multiplier cases (mult 10 passes a 0.005 gap with no pad; mult 0.0 pads it), and the transaction-balance precheck plus the total-rounding recheck already thread `scanToleranceMultiplier`; only `dropPaddingWithinTolerance` hardcoded 0.5.
 - 2026-12-01 cli `treeify.py` delegation guards (`_decide_pattern` column vote, `_cell_aligned` restore, arg-forwarding/output guards) — read in full, every branch pins a past w5/xxx fix with a regression test; no divergence.
 - 2026-11-30 dashboard budget vs mobile `budgetHasEnded` close-day twin sweep — dashboard budget has no close-date/`endsOn`/Update-hiding concept at all, so the strict-`<` fix stays mobile-only with no drift guard; swept, nothing to mirror.
