@@ -257,12 +257,21 @@ role unmapped rather than guessing. `Description`-style headers map to
 `--date-format` is likewise read from the file when unset: bea keeps the one
 `strptime` format that parses every date in the column. A column whose days
 never pass the twelfth cannot distinguish `%m/%d/%Y` from `%d/%m/%Y`, and bea
-says so instead of choosing quietly. When an earlier export of the same header
-and account proved its convention, bea reads such a column that way and names
+says so instead of choosing quietly. A date cell that also gives the time of
+day (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`, `03/01/2026 09:15`) is
+read the same way: `T` or a space after the date, `HH:MM` with optional
+seconds and fraction, an optional AM/PM, and an optional `Z` or `±HH:MM`
+offset (`--date-format '%Y-%m-%d %H:%M:%S'`). The row books on the date
+written in the cell, with no time-zone conversion. When an earlier export of
+the same header and account proved its convention, bea reads a column whose
+days never pass the twelfth that way and names
 that file (`Read aug.csv day-first as jul.csv was (--date-format %d/%m/%Y)`),
 as the remembered mapping below describes. When no known format reads the whole
 column, the error names the row whose date ruled out the last one; correct
-that cell or pass `--date-format`. Anything read this way is printed as the
+that cell or pass `--date-format`, for which the error spells an example from
+that cell when it can. A column that writes the time on some rows and not on
+others, or with and without seconds, has no single format and is refused at
+the first row that differs. Anything read this way is printed as the
 equivalent flags, so a wrong reading is visible in the preview that writes
 nothing. An option you type always wins over one bea read or remembered.
 

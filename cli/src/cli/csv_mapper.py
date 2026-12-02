@@ -980,6 +980,7 @@ def inspect_date_column(
     """
     extra = [*also, *([prefer] if prefer is not None else [])]
     working = [*_DATE_FORMATS, *(item for item in dict.fromkeys(extra) if item not in _DATE_FORMATS)]
+    custom = working[len(_DATE_FORMATS) :]
     seen = False
     try:
         with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
@@ -1004,6 +1005,13 @@ def inspect_date_column(
                     continue
                 first = not seen
                 seen = True
+                suffix = _time_format(value) if first else None
+                if suffix is not None:
+                    # A date with its time of day (`2026-03-01 09:15:00`): each
+                    # known date format is tried with the time this cell writes,
+                    # and only the date is booked (w1/415).
+                    timed = [candidate + suffix for candidate in _DATE_FORMATS]
+                    working = [*timed, *(item for item in custom if item not in timed)]
                 working = [candidate for candidate in working if _parses(value, candidate)]
                 if not working:
                     return None, False, DateRejection(row=row_number, line=line, value=value, first=first)
@@ -1076,9 +1084,84 @@ def matches_known_date(value: str) -> bool:
     in circles (w5/758).
     """
     cell = value.strip()
+    time = _TIME_OF_DAY.search(cell)
+    if time is not None:
+        # A timestamped row is a data row: its date decides (w1/415).
+        cell = cell[: time.start()]
     return any(_parses(cell, candidate) for candidate in _DATE_FORMATS) or any(
         shape.match(cell) for shape in _DATE_SHAPES
     )
+
+
+#: A time of day after a cell's date: `T` or a space, `HH:MM`, optional seconds
+#: and fraction, then an optional AM/PM and a `Z` or `±HH:MM` offset (w1/415).
+_TIME_OF_DAY = re.compile(
+    r"(?P<sep>T|\s+)\d{1,2}:\d{2}(?P<seconds>:\d{2}(?P<fraction>\.\d{1,6})?)?"
+    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}:?\d{2}))?\Z"
+)
+
+
+def _time_format(value: str) -> str | None:
+    """The strptime suffix that reads the time of day after a cell's date, or None when it writes none.
+
+    Bank, card and exchange exports often put the time in the date cell
+    (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`), and no date-only format
+    reads it. The row books on the date written; the time is only read past,
+    never converted between zones (w1/415).
+    """
+    match = _TIME_OF_DAY.search(value)
+    if match is None:
+        return None
+    suffix = ("T" if match["sep"] == "T" else " ") + ("%I" if match["meridiem"] else "%H") + ":%M"
+    if match["seconds"]:
+        suffix += ":%S"
+    if match["fraction"]:
+        suffix += ".%f"
+    for group, directive in (("meridiem", "%p"), ("zone", "%z")):
+        if match[group]:
+            suffix += (" " if match[group][0].isspace() else "") + directive
+    return suffix
+
+
+def example_date_format(value: str) -> str | None:
+    """A strptime format spelled from one date cell, or None when the one spelled cannot read it.
+
+    For the refusal's example: a fixed `%d.%m.%y` sent a user whose cell read
+    `2026-03-01T09:15:00` to a format that could never read it (w1/415).
+    Day and month that read either way are spelled month-first, as inference
+    breaks the same tie.
+    """
+    cell = value.strip()
+    time = _TIME_OF_DAY.search(cell)
+    tokens = re.findall(r"\d+|[^\W\d_]+|\s+|.", cell if time is None else cell[: time.start()])
+    fields = [index for index, token in enumerate(tokens) if token[0].isalnum()]
+    if len(fields) != 3:
+        return None
+    spelled: dict[int, str] = {}
+    for index in fields:
+        token = tokens[index]
+        if not token.isdigit():
+            spelled[index] = "%b" if len(token) == 3 else "%B"
+        elif len(token) == 4:
+            spelled[index] = "%Y"
+    if "%Y" not in spelled.values():
+        # A two-digit year comes last (`15.03.26`).
+        if fields[-1] in spelled or len(tokens[fields[-1]]) != 2:
+            return None
+        spelled[fields[-1]] = "%y"
+    rest = [index for index in fields if index not in spelled]
+    if len(rest) == 1:
+        spelled[rest[0]] = "%d"
+    elif len(rest) == 2:
+        # A year-first date is year, month, day; otherwise a lead past 12 is the day.
+        day_first = spelled.get(fields[0]) != "%Y" and int(tokens[rest[0]]) > 12
+        spelled[rest[0]], spelled[rest[1]] = ("%d", "%m") if day_first else ("%m", "%d")
+    else:
+        return None
+    spelling = "".join(
+        spelled.get(index, " " if token.isspace() else token.replace("%", "%%")) for index, token in enumerate(tokens)
+    ) + (_time_format(cell) or "")
+    return spelling if _parses(cell, spelling) else None
 
 
 def find_header_record(source: Path, *, delimiter: str | None, encoding: str) -> tuple[int, int] | None:

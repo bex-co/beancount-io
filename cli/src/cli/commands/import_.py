@@ -1111,6 +1111,7 @@ def import_entries(
     from cli.csv_mapper import (
         date_order,
         detect_delimiter,
+        example_date_format,
         infer_date_format,
         inspect_date_column,
         matches_known_date,
@@ -1739,10 +1740,18 @@ def import_entries(
                         details=settings_notes(None, refusal=True),
                     )
                 fits = "any date format bea recognizes" if rejection.first else "the date format the rows above use"
+                # The example reads the cell it refuses, or there is none: a
+                # fixed `%d.%m.%y` named a format that could not (w1/415).
+                example = example_date_format(rejection.value)
+                advice = (
+                    f" (for example {shlex.join(['--date-format', example])})"
+                    if example is not None
+                    else ", spelled with %d for the day, %m the month, %Y the year and %H:%M the time"
+                )
                 raise UsageError(
                     f"Row {rejection.row} (line {rejection.line}): cannot parse date {rejection.value!r} in column "
                     f"{mapping.columns['date']!r} with {fits}. Correct the cell, or pass --date-format with the "
-                    "file's strptime format (for example --date-format %d.%m.%y).",
+                    f"file's strptime format{advice}.",
                     # The remembered-settings note first, as other refusals list it (w5/525).
                     details=settings_notes(None, refusal=True),
                 )
