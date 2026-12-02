@@ -76,6 +76,7 @@ import {
   totalOnlyCostErrors,
   zeroUnitsAtCostErrors,
 } from "./zero-units-at-cost";
+import { priceAtCostErrors } from "./price-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts } from "./auto-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
@@ -1126,6 +1127,9 @@ async function parseLedgerFilesUncached(
   // the posting's line; the engine's refusal says it otherwise (w31/218).
   const zeroUnitsAtCost = zeroUnitsAtCostErrors(directives, files, entryPoint);
   const totalOnly = totalOnlyCostErrors(directives, files, entryPoint);
+  // It refuses a price left out on a posting at cost (`{10 USD} @ USD`); the
+  // engine books the posting with no price (w31/219).
+  const priceAtCost = priceAtCostErrors(directives, errors, files, entryPoint);
 
   // Whether the balances were checked on the plugins' transformed stream.
   let validatedTransformed = false;
@@ -1272,6 +1276,7 @@ async function parseLedgerFilesUncached(
     ...errors.filter((error) => !totalOnly.replaces(error)),
     ...zeroUnitsAtCost,
     ...totalOnly.errors,
+    ...priceAtCost,
   ];
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
   // the engine weighs the total at face value (w31/174).

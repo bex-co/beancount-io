@@ -126,6 +126,7 @@ import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { verifyUnbookedAttributes } from "./unbooked-attributes";
 import { verifyAutoPostings, verifyUnfilledGroups } from "./auto-postings";
+import { verifyPriceAtCost } from "./price-at-cost";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -9300,6 +9301,7 @@ poptag #qa-pushed
   await verifyUnbookedAttributes();
   await verifyAutoPostings();
   await verifyUnfilledGroups();
+  await verifyPriceAtCost();
 
   console.log("\nAll rustledger engine checks passed.");
 }
