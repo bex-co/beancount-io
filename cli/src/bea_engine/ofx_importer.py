@@ -91,6 +91,10 @@ _OFX_CHARSETS = {
     "1252": "cp1252",
 }
 
+# `ENCODING:` values to their codec, for an OFX 1.x header whose `CHARSET`
+# names no code page: `NONE`, as UTF-8 and OFX 1.6 exports write, or absent.
+_OFX_ENCODINGS = {"utf-8": "utf-8-sig", "usascii": "ascii", "us-ascii": "ascii"}
+
 # Tags `extract` reads, directly or through `build_transaction`: present
 # but empty they crash upstream's `contents[0]` with an IndexError, so
 # they are dropped from the soup first and read as absent instead.
@@ -100,8 +104,10 @@ _OFX_ROW_TAGS = ("name", "memo", "trntype", "dtposted", "trnamt")
 def _decode_ofx(source: Path) -> str:
     """The file's text, decoded per its OFX header rather than the locale.
 
-    OFX 1.x declares its charset in the `KEY:VALUE` block before the first
-    tag; OFX 2.x declares it in the XML prolog, defaulting to UTF-8.
+    OFX 1.x declares it in the `KEY:VALUE` block before the first tag: a
+    `CHARSET` code page or, when `CHARSET` is `NONE` or missing, the
+    `ENCODING` alone. OFX 2.x declares it in the XML prolog, defaulting to
+    UTF-8.
     """
     raw = source.read_bytes()
     # One leading UTF-8 signature, as some exporters write before the XML
@@ -114,25 +120,43 @@ def _decode_ofx(source: Path) -> str:
         headers = head.decode("ascii")
     except UnicodeDecodeError:
         raise UsageError(f"{source} is not an OFX file: cannot read its header.") from None
-    match = re.search(r"^charset\s*:\s*(\S+)", headers, re.IGNORECASE | re.MULTILINE)
-    declared = match.group(1).strip().lower() if match else None
-    if declared is None:
-        prolog = re.search(r'<\?xml[^?]*encoding\s*=\s*["\']([^"\']+)', raw[:500].decode("ascii", "ignore"))
-        declared = prolog.group(1).strip().lower() if prolog else "utf-8"
-    codec = _OFX_CHARSETS.get(declared)
-    if codec is None:
-        raise UsageError(f"{source} declares OFX CHARSET {declared!r}, which bea cannot decode; re-export as UTF-8.")
+    charset, encoding = (_header_value(headers, key) for key in ("charset", "encoding"))
+    if charset in (None, "none") and encoding is not None:
+        # CHARSET names a code page for 8-bit text only; without one the
+        # decoding is ENCODING's, so a UTF-8 export reads as UTF-8 (w1/432).
+        declared = f"CHARSET {charset}, ENCODING {encoding}" if charset else f"ENCODING {encoding}"
+        codec = _OFX_ENCODINGS.get(encoding)
+        if codec is None:
+            raise UsageError(f"{source} declares OFX {declared}, which bea cannot decode; re-export as UTF-8.")
+    else:
+        if charset is None:
+            prolog = re.search(r'<\?xml[^?]*encoding\s*=\s*["\']([^"\']+)', raw[:500].decode("ascii", "ignore"))
+            charset = prolog.group(1).strip().lower() if prolog else "utf-8"
+        declared = f"CHARSET {charset}"
+        codec = _OFX_CHARSETS.get(charset)
+        if codec is None:
+            advice = (
+                "if the file is UTF-8 text, as its ENCODING:UTF-8 says, change its header to CHARSET:NONE."
+                if encoding == "utf-8"
+                else "re-export as UTF-8."
+            )
+            raise UsageError(f"{source} declares OFX CHARSET {charset!r}, which bea cannot decode; {advice}")
     if signed and codec not in ("utf-8-sig", "ascii"):
         raise UsageError(
-            f"{source} starts with a UTF-8 byte-order mark but declares OFX CHARSET {declared}; "
-            "re-export it in one encoding."
+            f"{source} starts with a UTF-8 byte-order mark but declares OFX {declared}; re-export it in one encoding."
         )
     if signed:
         codec = "utf-8-sig"
     try:
         return raw.decode(codec)
     except UnicodeDecodeError as exc:
-        raise UsageError(f"{source} cannot be decoded as {codec} (OFX CHARSET {declared}): {exc}.") from None
+        raise UsageError(f"{source} cannot be decoded as {codec} (OFX {declared}): {exc}.") from None
+
+
+def _header_value(headers: str, key: str) -> str | None:
+    """An OFX 1.x `KEY:VALUE` header's value, lowercased; None when absent."""
+    match = re.search(rf"^{key}\s*:\s*(\S+)", headers, re.IGNORECASE | re.MULTILINE)
+    return match.group(1).lower() if match else None
 
 
 def _tag_text(stmttrn: Any, name: str) -> str | None:

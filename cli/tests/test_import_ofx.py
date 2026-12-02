@@ -528,6 +528,85 @@ def test_ofx_unknown_charset_is_refused_not_guessed(
     assert error["message"].endswith("declares OFX CHARSET 'ebcdic-x', which bea cannot decode; re-export as UTF-8.")
 
 
+def _ofx_header(source: Path, encoding: str, charset: str) -> None:
+    """Rewrite the fixture's `ENCODING:USASCII`/`CHARSET:1252` header pair."""
+    raw = source.read_bytes().replace(
+        b"ENCODING:USASCII\nCHARSET:1252", f"ENCODING:{encoding}\nCHARSET:{charset}".encode()
+    )
+    source.write_bytes(raw)
+
+
+def test_ofx_charset_none_decodes_per_the_encoding_header(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """`CHARSET:NONE` names no code page, so `ENCODING:UTF-8` decides (w1/432)."""
+    ledger = _ledger(tmp_path)
+    source = _ofx(tmp_path, OFX_CHECKING_ROWS)
+    source.write_bytes(source.read_bytes().replace(b"PEETS COFFEE", "CAFÉ CRÈME".encode()))
+    _ofx_header(source, "UTF-8", "NONE")
+    preview = _answer(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert [row["status"] for row in preview["rows"]] == ["new", "new"]
+    assert preview["rows"][0]["narration"] == "CAFÉ CRÈME / CARD PURCHASE"
+
+
+def test_ofx_usascii_with_charset_none_imports_ascii_text(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    ledger = _ledger(tmp_path)
+    source = _ofx(tmp_path, OFX_CHECKING_ROWS)
+    _ofx_header(source, "USASCII", "NONE")
+    preview = _answer(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert [row["narration"] for row in preview["rows"]] == ["PEETS COFFEE / CARD PURCHASE", "PAYROLL / DIRECT DEP"]
+
+
+def test_ofx_usascii_with_charset_none_refuses_an_8bit_byte(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """A byte above 0x7F is refused as ASCII, never guessed as some code page."""
+    ledger = _ledger(tmp_path)
+    source = _ofx(tmp_path, OFX_CHECKING_ROWS)
+    source.write_bytes(source.read_bytes().replace(b"CARD PURCHASE", b"CARD \xfc"))
+    _ofx_header(source, "USASCII", "NONE")
+    error = _refusal(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert "cannot be decoded as ascii (OFX CHARSET none, ENCODING usascii)" in error["message"]
+    assert "0xfc" in error["message"]
+
+
+@pytest.mark.parametrize(
+    ("encoding", "charset", "message"),
+    [
+        ("EBCDIC", "NONE", "declares OFX CHARSET none, ENCODING ebcdic, which bea cannot decode; re-export as UTF-8."),
+        (
+            "UTF-8",
+            "EBCDIC-X",
+            "declares OFX CHARSET 'ebcdic-x', which bea cannot decode; "
+            "if the file is UTF-8 text, as its ENCODING:UTF-8 says, change its header to CHARSET:NONE.",
+        ),
+    ],
+    ids=["unknown-encoding", "unknown-charset-beside-utf8"],
+)
+def test_ofx_undecodable_header_pair_is_refused_naming_it(
+    tmp_path: Path,
+    ofx_engine: Callable[..., subprocess.CompletedProcess[str]],
+    encoding: str,
+    charset: str,
+    message: str,
+) -> None:
+    ledger = _ledger(tmp_path)
+    source = _ofx(tmp_path, OFX_CHECKING_ROWS)
+    _ofx_header(source, encoding, charset)
+    error = _refusal(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert error["message"].endswith(message)
+
+
 def test_ofx_undecodable_bytes_name_the_codec(
     tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
 ) -> None:

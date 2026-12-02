@@ -508,6 +508,12 @@ the same mapping the CSV path uses. Pass `--ofx` to force the OFX path, for
 example when the ledger also keeps Python importers: a configured ledger
 otherwise keeps using them for OFX files too.
 
+The file is decoded as its header says, never per the locale: an OFX 1.x
+`CHARSET` code page (`1252`, `ISO-8859-1`), or the `ENCODING` (`UTF-8`,
+`USASCII`) when `CHARSET` is `NONE` or missing, and an OFX 2.x file's XML
+prolog. An encoding bea cannot read, or a byte the declared one does not
+allow, is refused rather than guessed.
+
 Each statement row posts its amount with the sign the file states, dated per
 `DTPOSTED`. A row's `FITID` becomes `import-id: "ofx:<FITID>"`; a row without
 one gets an `ofx:sha256:` content-hash import-id and a preview note saying so.
