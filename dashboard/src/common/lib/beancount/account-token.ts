@@ -11,13 +11,25 @@
  * normalized.
  */
 const ACCOUNT_COMPONENT =
-  /^[\p{Lu}\p{Lt}\p{Lo}0-9](?:[\p{L}\p{M}\p{N}-]|\u200C|\u200D)*$/u;
+  /^[\p{Lu}\p{Lt}\p{Lo}0-9](?:[\p{L}\p{M}\p{N}-]|‌|‍)*$/u;
+
+/**
+ * Stock Beancount, and so the ledger's check, reads an account only when its
+ * root is a capital followed by letters, digits or hyphens and the part right
+ * after the root starts with a capital or a digit (w31/251). A caseless or
+ * titlecase letter may start a later part only: `Expenses:Food:食物` loads and
+ * `Expenses:食物` is reported on every line that writes it (w31/252).
+ */
+const ROOT = /^\p{Lu}[\p{L}\p{Nd}-]*$/u;
+const FIRST_COMPONENT_START = /^[\p{Lu}0-9]/u;
 
 /** Why a name is not a complete account token (w0/017). */
 export type AccountTokenProblem =
   | { kind: "incomplete" }
   | { kind: "whitespace" }
   | { kind: "empty-component" }
+  | { kind: "root"; component: string }
+  | { kind: "first-component-start"; root: string; component: string }
   | { kind: "component-start"; component: string }
   | { kind: "invalid-character"; component: string };
 
@@ -33,16 +45,21 @@ export function accountTokenProblem(
 ): AccountTokenProblem | null {
   if (account.length === 0) return { kind: "incomplete" };
   if (/\s/.test(account)) return { kind: "whitespace" };
-  const parts = account.split(":");
-  if (parts.length < 2) return { kind: "incomplete" };
-  if (parts.some((part) => part.length === 0)) {
+  const [root = "", ...components] = account.split(":");
+  if (components.length === 0) return { kind: "incomplete" };
+  if (root.length === 0 || components.some((part) => part.length === 0)) {
     return { kind: "empty-component" };
   }
-  for (const component of parts) {
-    if (ACCOUNT_COMPONENT.test(component)) continue;
-    return COMPONENT_START.test(component)
-      ? { kind: "invalid-character", component }
-      : { kind: "component-start", component };
+  if (!ROOT.test(root)) return { kind: "root", component: root };
+  for (const [index, component] of components.entries()) {
+    if (!ACCOUNT_COMPONENT.test(component)) {
+      return COMPONENT_START.test(component)
+        ? { kind: "invalid-character", component }
+        : { kind: "component-start", component };
+    }
+    if (index === 0 && !FIRST_COMPONENT_START.test(component)) {
+      return { kind: "first-component-start", root, component };
+    }
   }
   return null;
 }

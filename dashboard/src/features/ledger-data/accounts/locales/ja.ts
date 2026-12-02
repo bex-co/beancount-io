@@ -79,6 +79,18 @@ const jaAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "{root} の直後の部分は大文字または 0〜9 の数字で始める必要があります。「{component}」はそうなっていません。その下の部分なら「食」のような文字で始められます（例：Expenses:Food:食物）。",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "「{component}」は口座名の先頭に使えません。大文字の後に文字・数字・ハイフンを続けてください（例：Assets）。",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "「{component}」に使えるのは文字、数字、ハイフンだけです。",
     description:

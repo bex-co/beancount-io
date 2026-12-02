@@ -13,10 +13,14 @@ describe("isCompleteAccountToken", () => {
     "Assets:Qa-20261020:\u0939\u093F\u0902\u0926\u0940",
     "Assets:Qa-20261020:E\u0301pargne",
     "Assets:Qa-20261020:\u01C5ep",
-    "Assets:现金",
+    // w31/252: a caseless letter may start a part below the first one, or
+    // follow the first one's capital or digit.
+    "Assets:Cash:现金",
+    "Expenses:1食物",
+    "Expenses:Еда",
     // w4/1048: the zero-width joiners inside a word, and Unicode numbers
     // after a component's first character, all parsed by the ledger.
-    "Assets:فارسی\u200Cحساب",
+    "Assets:Bank:فارسی\u200Cحساب",
     "Assets:Qa\u0915\u094D\u200D\u0937",
     "Assets:Qa\u00B2",
     "Assets:Qa\u2163",
@@ -39,6 +43,11 @@ describe("isCompleteAccountToken", () => {
     // w4/1048: an initial Roman numeral or circled letter.
     "Assets:\u2163Fund",
     "Assets:\u24B6Fund",
+    // w31/252: stock Beancount, and so the ledger's check, reports these.
+    "Assets:现金",
+    "Expenses:\u01C5ep",
+    "资产:Cash",
+    "1Assets:Cash",
   ])("rejects %s", (account) => {
     expect(isCompleteAccountToken(account)).toBe(false);
   });
@@ -107,7 +116,7 @@ describe("buildOpenAccountSchema", () => {
   );
 
   it("keeps a joined or numbered name exactly as written", () => {
-    for (const account of ["Assets:فارسی\u200Cحساب", "Assets:Qa\u2163"]) {
+    for (const account of ["Assets:Bank:فارسی\u200Cحساب", "Assets:Qa\u2163"]) {
       expect(
         schema.safeParse({ date: "2026-10-23", account }).data?.account,
       ).toBe(account);
@@ -147,6 +156,33 @@ describe("account name reasons (w0/017)", () => {
     expect(message("Assets::Bank")).toBe("empty-component");
     expect(message("Assets:Bank:")).toBe("empty-component");
     expect(message("Assets:Bank_1")).toBe("invalid-character:Bank_1");
+  });
+
+  // w31/252: the check reports a first part that starts with a caseless or
+  // titlecase letter, as stock Beancount does, so the form says so first.
+  it.each([
+    ["Expenses:食物", "食物"],
+    ["Expenses:식비", "식비"],
+    ["Expenses:אוכל", "אוכל"],
+    ["Expenses:\u01C5ep", "\u01C5ep"],
+  ])("refuses %s, naming the part right after the root", (account, part) => {
+    expect(accountTokenProblem(account)).toEqual({
+      kind: "first-component-start",
+      root: "Expenses",
+      component: part,
+    });
+    expect(message(account)).toBe(`first-component-start:${part}`);
+  });
+
+  it("takes a non-Latin name one part down", () => {
+    expect(message("Expenses:Food:食物")).toBeUndefined();
+  });
+
+  it("names a root stock Beancount cannot read", () => {
+    expect(accountTokenProblem("资产:Cash")).toEqual({
+      kind: "root",
+      component: "资产",
+    });
   });
 
   it("still accepts Unicode, digit-led and hyphenated components", () => {

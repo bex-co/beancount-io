@@ -79,6 +79,18 @@ const ukAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "Частина одразу після {root} має починатися з великої літери або цифри від 0 до 9 — «{component}» так не починається. Частина нижче може починатися й з літери на кшталт 食, наприклад Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "«{component}» не може починати назву рахунку: використовуйте велику літеру, після якої йдуть літери, цифри або дефіси, наприклад Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "«{component}» може містити лише літери, цифри та дефіси.",
     description:

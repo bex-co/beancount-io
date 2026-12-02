@@ -79,6 +79,18 @@ const bgAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "Частта непосредствено след {root} трябва да започва с главна буква или цифра от 0 до 9 — „{component}“ не започва така. По-долна част може да започва и с буква като 食, например Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "„{component}“ не може да е началото на име на сметка: използвайте главна буква, следвана от букви, цифри или тирета, например Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "„{component}“ може да съдържа само букви, цифри и тирета.",
     description:

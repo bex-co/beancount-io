@@ -75,6 +75,18 @@ const zhAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "紧跟在 {root} 后面的那一部分必须以大写字母或数字 0–9 开头，“{component}”不符合。再下一级的部分可以用“食”这样的字开头，例如 Expenses:Food:食物。",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}”不能作为账户名称的开头：请使用大写字母，后面接字母、数字或连字符，例如 Assets。",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "“{component}”只能包含字母、数字和连字符。",
     description:

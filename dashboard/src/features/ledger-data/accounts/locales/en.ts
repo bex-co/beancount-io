@@ -77,6 +77,18 @@ const enAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "The part right after {root} must start with a capital letter or a digit 0–9, and “{component}” doesn't. A part below it may start with a letter like 食, as in Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}” can't begin an account name: use a capital letter followed by letters, digits or hyphens, as in Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "“{component}” can contain only letters, digits and hyphens.",
     description:

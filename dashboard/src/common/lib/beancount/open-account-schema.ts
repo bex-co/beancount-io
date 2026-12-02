@@ -78,6 +78,15 @@ export function accountProblemMessage(
         return t("page.accounts.accountNameWhitespace");
       case "empty-component":
         return t("page.accounts.accountNameEmptyComponent");
+      case "root":
+        return t("page.accounts.accountNameRoot", {
+          component: problem.component,
+        });
+      case "first-component-start":
+        return t("page.accounts.accountNameFirstComponentStart", {
+          root: problem.root,
+          component: problem.component,
+        });
       case "component-start":
         return t("page.accounts.accountNameComponentStart", {
           component: problem.component,

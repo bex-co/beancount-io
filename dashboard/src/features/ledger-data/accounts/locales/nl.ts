@@ -79,6 +79,18 @@ const nlAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "Het deel direct na {root} moet beginnen met een hoofdletter of een cijfer 0–9 — “{component}” doet dat niet. Een deel daaronder mag beginnen met een letter als 食, zoals in Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}” kan geen rekeningnaam beginnen: gebruik een hoofdletter gevolgd door letters, cijfers of koppeltekens, zoals in Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message:
       "“{component}” mag alleen letters, cijfers en koppeltekens bevatten.",

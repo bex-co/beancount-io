@@ -163,7 +163,7 @@ describe.each(surfaces)(
   "Joined and numbered account names in $name (w4/1048)",
   (surface) => {
     it.each([
-      ["a Persian name with its ZWNJ", "Assets:فارسی‌حساب"],
+      ["a Persian name with its ZWNJ", "Assets:Bank:فارسی‌حساب"],
       ["a conjunct with its ZWJ", "Assets:Qaक्‍ष"],
       ["a superscript digit after the start", "Assets:Qa²"],
       ["a Roman numeral after the start", "Assets:QaⅣ"],
@@ -206,3 +206,36 @@ describe.each(surfaces)(
     );
   },
 );
+
+// w31/252: the ledger's check reports a part right after the root that starts
+// with a caseless or titlecase letter, as stock Beancount does (w31/251), so
+// the form refuses it before a preview can, and takes it one part down.
+describe.each(surfaces)("A non-Latin first part in $name", (surface) => {
+  it.each([
+    ["Chinese", "食物"],
+    ["Hebrew", "אוכל"],
+    ["titlecase", "\u01C5ep"],
+  ])(
+    "refuses a %s part right after the root, says why, and recovers",
+    async (_, part) => {
+      surface.render();
+      fireEvent.change(surface.field(), {
+        target: { value: `Expenses:${part}` },
+      });
+
+      expect(
+        await screen.findByText(
+          `The part right after Expenses must start with a capital letter or a digit 0–9, and “${part}” doesn't. A part below it may start with a letter like 食, as in Expenses:Food:食物.`,
+        ),
+      ).toBeInTheDocument();
+      expect(surface.field()).toHaveAttribute("aria-invalid", "true");
+      expect(surface.submit()).toBeDisabled();
+
+      fireEvent.change(surface.field(), {
+        target: { value: `Expenses:Food:${part}` },
+      });
+      await waitFor(() => expect(surface.submit()).toBeEnabled());
+      expect(surface.field()).not.toHaveAttribute("aria-invalid", "true");
+    },
+  );
+});

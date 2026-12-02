@@ -77,6 +77,18 @@ const koAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "{root} 바로 다음 부분은 대문자나 0~9 숫자로 시작해야 합니다. “{component}”은(는) 그렇지 않습니다. 그 아래 부분은 “食” 같은 글자로 시작할 수 있습니다(예: Expenses:Food:食物).",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}”(으)로는 계정명을 시작할 수 없습니다. 대문자 뒤에 문자, 숫자 또는 하이픈을 붙이세요(예: Assets).",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "“{component}”에는 문자, 숫자, 하이픈만 사용할 수 있습니다.",
     description:

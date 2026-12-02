@@ -79,6 +79,18 @@ const skAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "Časť hneď za {root} musí začínať veľkým písmenom alebo číslicou 0 – 9 — „{component}“ tak nezačína. Časť pod ňou môže začínať aj písmenom ako 食, napríklad Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "„{component}“ nemôže začínať názov účtu: použite veľké písmeno, za ktorým nasledujú písmená, číslice alebo spojovníky, napríklad Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "„{component}“ môže obsahovať iba písmená, číslice a spojovníky.",
     description:

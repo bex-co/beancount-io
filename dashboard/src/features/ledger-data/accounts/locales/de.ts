@@ -79,6 +79,18 @@ const deAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "Der Teil direkt nach {root} muss mit einem Großbuchstaben oder einer Ziffer 0–9 beginnen – „{component}“ tut das nicht. Ein Teil darunter darf auch mit einem Zeichen wie 食 beginnen, zum Beispiel Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "„{component}“ kann keinen Kontonamen einleiten: Verwenden Sie einen Großbuchstaben, gefolgt von Buchstaben, Ziffern oder Bindestrichen, etwa Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message:
       "„{component}“ darf nur Buchstaben, Ziffern und Bindestriche enthalten.",

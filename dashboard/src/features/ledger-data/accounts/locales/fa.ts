@@ -78,6 +78,18 @@ const faAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
   },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "بخشِ درست بعد از {root} باید با حرف بزرگ یا رقم 0 تا 9 شروع شود — «{component}» این‌طور نیست. بخش‌های پایین‌تر می‌توانند با حرفی مانند 食 شروع شوند، برای نمونه Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "«{component}» نمی‌تواند آغاز نام حساب باشد: از یک حرف بزرگ و پس از آن حرف، رقم یا خط تیره استفاده کنید، مانند Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
   "page.accounts.accountNameInvalidCharacter": {
     message: "«{component}» فقط می‌تواند حرف، رقم و خط تیره داشته باشد.",
     description:
