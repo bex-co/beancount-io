@@ -2064,6 +2064,11 @@ def _render_beancount(rows: Any, out: TextIO, file: Path, options: Mapping[str, 
     # same way, number-less: stated, the reload dated each acquisition and a
     # later partial sale became ambiguous (w5/1066).
     rows = [(_with_inferred_units(entry) if isinstance(entry, Transaction) else entry,) for (entry,) in rows]
+    # A leg booking left a division quotient prints at the transaction's own
+    # precision: as a literal, every report of the reload printed its
+    # currency to 26 decimals (w1/453).
+    sources: dict[str, tuple[tuple[str, ...], list[int]]] = {}
+    rows = [(_with_settled_units(entry, sources) if isinstance(entry, Transaction) else entry,) for (entry,) in rows]
     _refuse_undated_lots(rows)
     switches, restore = _export_root_changes(rows, options)
     # Only ahead of rows: an empty result is an empty file, as an empty
@@ -2116,6 +2121,23 @@ def _refuse_undated_lots(rows: Sequence[tuple[Any, ...]]) -> None:
                     f"({entry.date}), changing which lot a later sale or cover closes. Export the full ledger "
                     "(without FROM OPEN ON ... CLOSE ON ...), or use JSON/text output. Nothing was written."
                 )
+
+
+def _with_settled_units(entry: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]]) -> Any:
+    """The transaction with each leg booking left a division quotient at its settled number (w1/453)."""
+    from beancount.core.amount import Amount
+
+    from bea_engine.report import settled_quotient
+
+    settled = [settled_quotient(entry, posting, sources) for posting in entry.postings]
+    if all(number is None for number in settled):
+        return entry
+    # Not compared with `!=`: `-100.0150000000000000000000000` equals `-100.015`.
+    postings = [
+        posting if number is None else posting._replace(units=Amount(number, posting.units.currency))
+        for posting, number in zip(entry.postings, settled, strict=True)
+    ]
+    return entry._replace(postings=postings)
 
 
 def _with_inferred_units(entry: Any) -> Any:

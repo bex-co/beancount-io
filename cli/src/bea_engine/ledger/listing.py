@@ -51,6 +51,11 @@ def _row(item: Any) -> dict[str, Any]:
     gains `date_left_open`: the table shows the date, and the frontend's JSON
     reports it as null, so a replay under another date opens its own lot
     (w1/406).
+
+    A booked quotient gains `settled`, the number the table shows: the
+    transaction's own precision, `-100.00 USD` for the cash leg of `90.00 EUR
+    @@ 100.00 USD`, which books `-99.99999999999999999999999999 USD`. The
+    frontend's JSON keeps only the booked `number` (w1/453).
     """
     data: dict[str, Any] = item.model_dump(mode="json")
     if item.generated:
@@ -58,6 +63,8 @@ def _row(item: Any) -> dict[str, Any]:
     for posting, row in zip(getattr(item, "postings", ()), data.get("postings") or (), strict=False):
         if posting.units is not None and posting.units.inferred:
             row["units"]["inferred"] = True
+        if posting.units is not None and posting.units.settled is not None:
+            row["units"]["settled"] = format(posting.units.settled, "f")
         if posting.cost is not None and posting.cost.date_left_open:
             row["cost"]["date_left_open"] = True
     return data

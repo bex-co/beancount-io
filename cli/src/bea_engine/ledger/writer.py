@@ -567,11 +567,16 @@ def format_transaction(directive: TransactionHeader, *, loaded: bool = False) ->
         # rather than the file gaining its quotient as a literal (w5/1018,
         # w1/327). Shown as loaded (`--details`), an inferred amount keeps its
         # booked number, except an undated lot's quantity: a stated number
-        # would date the lot natively (w5/1088).
+        # would date the lot natively (w5/1088). A booked quotient shows at
+        # the transaction's own precision: as a literal, its 26 decimals became
+        # the currency's in every report of the text pasted back (w1/453).
         left_open = p.units is not None and (
             p.units.number is None
             or (p.units.inferred and (not loaded or (p.cost is not None and p.cost.date is None)))
         )
+        number = p.units.number if p.units is not None else None
+        if loaded and p.units is not None and p.units.settled is not None:
+            number = p.units.settled
         cost = None
         if p.cost is not None:
             # A total with no per-unit number is a total cost, `{{total}}`, as
@@ -583,9 +588,7 @@ def format_transaction(directive: TransactionHeader, *, loaded: bool = False) ->
         postings.append(
             Posting(
                 account=p.account,
-                units=BcAmount(cast(Decimal, MISSING if left_open else p.units.number), p.units.currency)
-                if p.units
-                else None,
+                units=BcAmount(cast(Decimal, MISSING if left_open else number), p.units.currency) if p.units else None,
                 cost=cost,
                 price=price,
                 flag=p.flag,

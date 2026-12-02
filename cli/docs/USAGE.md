@@ -1094,6 +1094,11 @@ command with an output destination follows.
 `--format beancount` prints directives, so the query has to return entries:
 `bea query PRINT -f beancount` (or `SELECT entry`) preserves negative custom
 values as separate values, decimal precision, and complete cost specifications.
+An amount booking inferred for an omitted leg as a division quotient prints at
+the precision its transaction states that currency in, as `list --details`
+shows it: `-100.00 USD` for the cash leg of `90.00 EUR @@ 100.00 USD`, not
+`-99.99999999999999999999999999 USD`, which would make every report of the
+reloaded export print USD to 26 decimals.
 Existing multiline text stays intact. A padding transaction Beancount derived
 from a `pad` is left out when that `pad` and the balance assertion that called
 for it are both in the same result, so the export of a valid ledger passes
@@ -1439,8 +1444,15 @@ the lot sold. The table and `--details` show every lot date as the ledger
 holds it. `--details`
 labels its output as transactions rendered in Beancount syntax and shows every
 posting and its metadata, including inferred amounts; only an undated lot's
-inferred quantity is left open, so the text reloads as the same lot. Amounts
-on opposite sides are not combined into a zero total.
+inferred quantity is left open, so the text reloads as the same lot. An
+inferred amount that booking left as a division quotient (the omitted cash
+leg of `90.00 EUR @@ 100.00 USD`, or of a `{{100.00 USD}}` purchase of 3
+units, books `-99.99999999999999999999999999 USD`) shows in the table and in
+`--details` at the precision its transaction states that currency in,
+`-100.00 USD`; JSON keeps the booked number. The pasted text balances within
+its tolerance, and its reports keep the ledger's precision instead of printing
+the currency to 26 decimals. Amounts on opposite sides are not combined into
+a zero total.
 
 
 ## Adding directives

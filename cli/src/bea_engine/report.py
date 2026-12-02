@@ -21,7 +21,14 @@ from typing import Any
 
 from bea_engine import protocol
 from bea_engine.ledger.text import checked_operating_currencies, fold_account, regex_reads_otherwise
-from bea_engine.query import _UNWRITTEN_DIGITS, _significant_places, format_error, format_errors
+from bea_engine.query import (
+    _UNWRITTEN_DIGITS,
+    _before_residue,
+    _quantized,
+    _significant_places,
+    format_error,
+    format_errors,
+)
 
 KINDS = (
     "overview",
@@ -3208,6 +3215,53 @@ def _written_transaction_precision(
                         written.get(currency, 0), places(posting.units.number) + places(posting.price.number)
                     )
     return written
+
+
+def settled_quotient(
+    entry: Any, posting: Any, sources: dict[str, tuple[tuple[str, ...], list[int]]] | None = None
+) -> Decimal | None:
+    """The number Beancount text prints for a leg booking left a division quotient; None to print it as booked.
+
+    Booking divides an `@@` total price or a `{{total}}` cost by the units,
+    so the leg a ledger line leaves to booking weighs a quotient that runs to
+    the decimal context's precision: `90.00 EUR @@ 100.00 USD` books its
+    omitted cash leg at `-99.99999999999999999999999999 USD`. `list --details`
+    and `PRINT` wrote that literal, and once the text was pasted back or the
+    export reloaded, every report printed the currency to 26 decimals (w1/453).
+    It prints at the digits the transaction states the currency in
+    (`_written_transaction_precision`), `-100.00 USD`, or at the digits before
+    the quotient's residue (`query._before_residue`) where those are more. The
+    residue is all it drops, so the reloaded entry balances within its
+    tolerance and books the same position.
+
+    Only an interpolated leg whose weight is its units: an inferred lot
+    quantity or a converted amount is a real quotient that its cost or price
+    multiplies back, and rounding it would unbalance the entry.
+    """
+    units = posting.units
+    number = getattr(units, "number", None)
+    if (
+        not (posting.meta or {}).get("__automatic__")
+        or posting.cost is not None
+        or posting.price is not None
+        or not isinstance(number, Decimal)
+        or not number.is_finite()
+    ):
+        return None
+    _, digits, exponent = number.as_tuple()
+    if not isinstance(exponent, int) or exponent >= 0 or len(digits) < getcontext().prec:
+        return None
+    places = -exponent
+    kept = _before_residue(number, places)
+    if kept >= places:
+        return None
+    meta = entry.meta or {}
+    filename, lineno = meta.get("filename"), meta.get("lineno")
+    stated = None
+    if isinstance(filename, str) and isinstance(lineno, int) and not isinstance(lineno, bool) and lineno > 0:
+        stated = _written_transaction_precision(filename, lineno, {} if sources is None else sources)
+    target = max(kept, (stated or {}).get(units.currency, 0))
+    return _quantized(number, target) if target < places else None
 
 
 def _substring_match(accounts: Iterable[str]) -> Callable[[str], bool]:

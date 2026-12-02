@@ -135,9 +135,12 @@ def _posting_amount(posting: dict[str, Any]) -> str:
 
     The same text `--details` renders, so the table and the Beancount source
     agree. Booking normalises a `@@ total` into a per-unit `@`, so what shows
-    is what the ledger holds rather than what was typed.
+    is what the ledger holds rather than what was typed. A leg booking left a
+    division quotient reads as the engine settled it, `-100.00 USD` rather
+    than `-99.99999999999999999999999999 USD` (w1/453).
     """
-    text = _amount(posting["units"])
+    units = posting["units"]
+    text = _amount({**units, "number": units.get("settled") or units["number"]})
     if posting.get("cost"):
         text += f" {_cost(posting['cost'])}"
     if price := posting.get("price"):
@@ -162,6 +165,8 @@ def _replayable(item: dict[str, Any]) -> dict[str, Any]:
     date when the line names none. Reported as written, a row replayed under
     another date extended last month's lot instead of opening its own, so JSON
     leaves it null, as `add transaction --json` does. The table keeps it.
+    JSON also drops `settled`, the number the table shows a booked quotient
+    at: it reports the booked figure, which a replay is checked against (w1/453).
     """
     postings = []
     for posting in item.get("postings") or []:
@@ -169,6 +174,9 @@ def _replayable(item: dict[str, Any]) -> dict[str, Any]:
         if cost and cost.get("date_left_open"):
             cost = {key: value for key, value in cost.items() if key != "date_left_open"}
             posting = {**posting, "cost": {**cost, "date": None}}
+        units = posting.get("units")
+        if units and "settled" in units:
+            posting = {**posting, "units": {key: value for key, value in units.items() if key != "settled"}}
         postings.append(posting)
     return {**item, "postings": postings}
 

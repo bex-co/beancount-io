@@ -206,7 +206,8 @@ def test_details_still_show_an_inferred_leg_with_its_amount(tmp_path: Path) -> N
     listed = _bea(tmp_path, book, "list", "transaction", "--details", json_output=False)
 
     assert listed.returncode == 0, listed.stderr
-    # `--details` shows the booked amounts, as documented; only the JSON
-    # listing marks them for a replay.
-    assert re.search(r"\n  Assets:Cash\s+-99\.99999999999999999999999999 USD\n", listed.stdout), listed.stdout
+    # `--details` shows the inferred amounts, as documented; only the JSON
+    # listing marks them for a replay. A booked quotient shows at the
+    # transaction's own precision, so the text pasted back keeps cents (w1/453).
+    assert re.search(r"\n  Assets:Cash\s+-100\.00 USD\n", listed.stdout), listed.stdout
     assert re.search(r"\n  Assets:Cash\s+-12\.50 USD\n", listed.stdout), listed.stdout

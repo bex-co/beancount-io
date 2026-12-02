@@ -168,17 +168,29 @@ class Units(BaseModel):
     posting number-less again and refuses a row whose stated number differs
     from what booking then interpolates. Excluded from dumps; only a listing
     opts back in, for the postings it marks.
+
+    A listing also says what such a quotient reads as (`settled`): the
+    transaction's own precision for the currency, `-100.00 USD`, which the
+    table and `--details` show. `number` keeps the booked figure, which bulk
+    input compares an `inferred` row against (w1/453). The mark is private:
+    input never sets it.
     """
 
     model_config = ConfigDict(extra="forbid")
     number: AmountNumber | None
     currency: Commodity
     inferred: bool = Field(default=False, exclude=True)
+    _settled: Decimal | None = PrivateAttr(default=None)
 
     @property
     def left_open(self) -> bool:
         """Whether the written posting leaves its number for booking to interpolate."""
         return self.number is None or self.inferred
+
+    @property
+    def settled(self) -> Decimal | None:
+        """The booked quotient without its division noise, when a listing found one; else None."""
+        return self._settled
 
 
 class Cost(BaseModel):
