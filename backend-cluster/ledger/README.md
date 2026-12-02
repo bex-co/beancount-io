@@ -764,6 +764,46 @@ as two values whatever its signs. `yarn verify:rustledger`
 (`scripts/stacked-signs.ts`) fails once the raw engine reads `--5.00` as 5.00
 with no error, which is the cue to delete the rewrite.
 
+## Validation: a division keeps the places stock gives it
+
+Stock Beancount evaluates a number expression with Python's `Decimal`. An
+exact quotient keeps the ideal exponent, the dividend's minus the divisor's,
+or the fewest places that hold it where that is too few: `5 / 2` is `2.5`,
+`1.5 / 2` is `0.75`, `0.5 / 0.25` is `2` and `7.50 / 2.5` is `3.0`. An inexact
+one is rounded half-even to 28 significant digits: `10 / 3` is
+`3.333333333333333333333333333`. Tolerance is inferred from the places a
+number carries, so they are part of the value. The pinned engine often adds a
+place (`2.50`, `0.750`, `2.0`) and keeps 29 digits of an inexact quotient, so
+`Expenses:Food  5 / 2 USD` against `-2.54 USD` was refused unbalanced where
+stock reads it clean inside the ±0.05 that `2.5` gives, `0.5 / 0.25 USD`
+against `-2.04 USD` read clean where stock refuses it, a balance of
+`-5 / 2 USD` failed against `-2.54 USD`, and three `10 / 3 USD` read clean
+against `-10 USD` (w31/228).
+
+So the engine is handed stock's number: `withStockQuotients`
+(`stock-quotients.ts`), after the sign rewrite in the `parseableFiles` chain,
+writes each number expression that divides as its value, evaluated whole by
+the same `Decimal` reader the syntax checks use (`numberExpressions`,
+`posting-syntax-errors.ts`). The engine's `+`, `-` and `*` already give
+`Decimal`'s results, so an expression without a `/` is left alone. It reads
+amounts, costs, prices, balances, `price` directives, `custom` values and
+metadata alike; a shorter value is padded with spaces and a longer one
+(`100 / 3` is `33.33333333333333333333333333`) moves the rest of its line, as
+an interpolated figure does, but no line moves. Strings, comments, dates
+(`2026/02/01`), tags, links, keys and a futures currency after a number
+(`5/2USD` is 5 `/2USD`) are left as written, and so are a division by zero,
+which stock's parser cannot evaluate, a value with more than 28 digits
+before the point, which the engine cannot hold, and a run that opens more than
+100 parentheses, which would overflow the reader. Editing and source slices see
+the text as written. Checked against stock 3.2.3 on 3,400 random expressions
+in postings, costs, prices, balances, `price` directives and metadata: before,
+325 of 500 differed; after, the only differences are digits past the 28th
+decimal place, which the engine cannot hold (`1 / 7000`), and the sign of a
+negative price, which stock folds and refuses. No tracked ledger fixture
+changes. `yarn verify:rustledger`
+(`scripts/stock-quotients.ts`) fails once the raw engine reads `5 / 2` as `2.5`
+and the split clean, which is the cue to delete the rewrite.
+
 ## Validation: a lone elided posting is not an error
 
 Stock interpolation fills an elided posting from the transaction's residual.

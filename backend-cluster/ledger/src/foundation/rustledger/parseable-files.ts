@@ -11,6 +11,7 @@ import {
   withStockInterpolation,
 } from "./interpolation-rounding";
 import { SOURCE_DATE } from "./source-date";
+import { withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
 
 /**
@@ -596,6 +597,8 @@ export function withTotalCostsRead(
  * `unreadable-accounts.ts`) read as blank lines, lines Beancount skips read as
  * comments, an option with text after its value read as a blank line, a number without its leading zero given one,
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
+ * a number expression that divides written as the number stock gives it
+ * ({@link withStockQuotients}),
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a cost currency
  * left out written in where the transaction's text gives it
  * ({@link withCostCurrencies}), an elided posting given the number stock
@@ -636,12 +639,14 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                 withStockInterpolation(
                   withCostCurrencies(
                     withStockToleranceFromCost(
-                      withCollapsedSigns(
-                        withLeadingZeros(
-                          withoutOptionsWithTrailers(
-                            standIn === undefined
-                              ? commented
-                              : withPercentFlags(commented, standIn),
+                      withStockQuotients(
+                        withCollapsedSigns(
+                          withLeadingZeros(
+                            withoutOptionsWithTrailers(
+                              standIn === undefined
+                                ? commented
+                                : withPercentFlags(commented, standIn),
+                            ),
                           ),
                         ),
                       ),

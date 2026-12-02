@@ -1,4 +1,8 @@
-import { postingAmounts, postingSyntaxErrors } from "../posting-syntax-errors";
+import {
+  numberExpressions,
+  postingAmounts,
+  postingSyntaxErrors,
+} from "../posting-syntax-errors";
 import { stockSyntaxErrors } from "../stock-syntax-errors";
 
 /**
@@ -548,5 +552,52 @@ describe("postingAmounts", () => {
     expect(read("  ref: 1")).toBeUndefined();
     expect(read("  ; Assets:Cash 1 USD")).toBeUndefined();
     expect(read("  Assets:Cash  1 USD 2")).toBeUndefined();
+  });
+});
+
+// w31/228: each value and exponent below is what stock beancount 3.2.3's
+// parser holds for the same text.
+describe("numberExpressions", () => {
+  const read = (text: string) =>
+    numberExpressions(text).map(({ start, end, value, divides }) => ({
+      text: text.slice(start, end),
+      value: value.value.toFixed(Math.max(0, -value.exponent)),
+      divides,
+    }));
+
+  it("keeps the exponent Python's Decimal gives a quotient", () => {
+    expect(read("5 / 2")).toEqual([
+      { text: "5 / 2", value: "2.5", divides: true },
+    ]);
+    expect(read("0.5 / 0.25")[0]!.value).toBe("2");
+    expect(read("7.50 / 2.5")[0]!.value).toBe("3.0");
+    expect(read("10 / 3")[0]!.value).toBe("3.333333333333333333333333333");
+    expect(read("1.10 * 3")).toEqual([
+      { text: "1.10 * 3", value: "3.30", divides: false },
+    ]);
+  });
+
+  it("rounds a negated number to 28 digits, as Python's `-x` does, and keeps a `+x` as written", () => {
+    expect(read("-1.000000000000000000000000000001")[0]!.value).toBe(
+      "-1.000000000000000000000000000",
+    );
+    expect(read("+1.000000000000000000000000000001")[0]!.value).toBe(
+      "1.000000000000000000000000000001",
+    );
+  });
+
+  it("reads expressions in a row, and stops at one it cannot evaluate", () => {
+    expect(read("5 / 2 3 / 4 USD")).toEqual([
+      { text: "5 / 2", value: "2.5", divides: true },
+      { text: "3 / 4", value: "0.75", divides: true },
+    ]);
+    expect(read("5 / 2 -3 / 4")).toEqual([
+      { text: "5 / 2 -3 / 4", value: "1.75", divides: true },
+    ]);
+    expect(read("1 / 2 5 / 0 3 / 4")).toEqual([
+      { text: "1 / 2", value: "0.5", divides: true },
+    ]);
+    expect(read("5 / 2 -")).toEqual([]);
+    expect(read("USD 5 / 2")).toEqual([]);
   });
 });

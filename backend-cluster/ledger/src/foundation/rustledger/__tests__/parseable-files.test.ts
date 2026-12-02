@@ -237,6 +237,20 @@ describe("withCollapsedSigns", () => {
   });
 });
 
+// w31/228: the division rewrite runs after the leading zero and the signs, so
+// it reads the number and the one sign stock reads.
+describe("parseableFiles and a division", () => {
+  it("writes the quotient after the leading zero and the signs", () => {
+    const files = {
+      "main.bean":
+        '2026-02-01 * "split"\n  Expenses:Food  .5 / 2 USD\n  Expenses:Food  --5 / 2 USD\n  Assets:Cash  -2.54 USD\n',
+    };
+    expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
+      '2026-02-01 * "split"\n  Expenses:Food  0.25    USD\n  Expenses:Food   2.5    USD\n  Assets:Cash  -2.54 USD\n',
+    );
+  });
+});
+
 // w31/139: Beancount reads `on` as true and any other value it does not know
 // as false; rustledger refused both and left the flag off.
 describe("withStockToleranceFromCost", () => {

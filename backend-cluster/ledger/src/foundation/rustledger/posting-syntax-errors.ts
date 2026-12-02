@@ -345,9 +345,11 @@ class Reader {
       if (operand.value.isZero()) {
         return { value: operand.value.abs(), exponent: operand.exponent };
       }
+      // Stock keeps a `+` operand as written; its `-` is Python's `__neg__`,
+      // which rounds to 28 digits as every operation does.
       return sign === "+"
         ? operand
-        : { value: operand.value.negated(), exponent: operand.exponent };
+        : fitted(operand.value.negated(), operand.exponent);
     }
     if (this.peekOp("(") !== null) {
       this.at += 1;
@@ -379,6 +381,42 @@ class Reader {
     this.at += 1;
     return true;
   }
+}
+
+/** One number expression of a text, as stock's parser evaluates it. */
+export interface NumberExpression {
+  /** Where its first token starts in the text, and where its last one ends. */
+  start: number;
+  end: number;
+  value: Decimal;
+  /** Whether it holds a `/`. */
+  divides: boolean;
+}
+
+/**
+ * The number expressions `text` holds one after another, each read as far as
+ * stock's grammar takes it (a `custom` directive takes several in a row), with
+ * its value as Python's `Decimal` gives it. Reading stops at a token that
+ * starts none, at a malformed one, and at a division by zero, which stock's
+ * parser cannot evaluate.
+ */
+export function numberExpressions(text: string): NumberExpression[] {
+  const { tokens } = lex(text);
+  const reader = new Reader(tokens);
+  const found: NumberExpression[] = [];
+  while (!reader.done) {
+    const from = reader.position;
+    const value = reader.numberExpression();
+    if (!value) break;
+    const read = tokens.slice(from, reader.position);
+    found.push({
+      start: read[0]!.start,
+      end: read.at(-1)!.end,
+      value,
+      divides: read.some((token) => token.kind === "op" && token.op === "/"),
+    });
+  }
+  return found;
 }
 
 /** Stock's `incomplete_amount`: an optional number, an optional currency, nothing else. */
