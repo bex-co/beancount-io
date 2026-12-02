@@ -1508,7 +1508,9 @@ async function verifyTrialBalanceRounding(): Promise<void> {
 /**
  * A date-windowed plaintext export must load on its own: the window's opening
  * summaries carry a pre-window cost lot that an in-window sale reduces, and
- * the pad directives back the assertions that follow them.
+ * the pad directives back the assertions that follow them. A pad whose
+ * assertion falls after the window is written as the padding it generated,
+ * not as an unused pad, so its account keeps the amount (w31/213).
  */
 async function verifyWindowedPlaintextExport(): Promise<void> {
   const source = `option "operating_currency" "USD"
@@ -1516,6 +1518,7 @@ async function verifyWindowedPlaintextExport(): Promise<void> {
 2015-01-01 open Assets:Brokerage
 2015-01-01 open Equity:Opening
 2015-01-01 open Income:Gains USD
+2015-01-01 open Assets:Savings USD
 2015-06-01 * "Buy pre-window lot"
   Assets:Brokerage   10 VHT {100 USD}
   Assets:Cash      -1000 USD
@@ -1529,6 +1532,8 @@ async function verifyWindowedPlaintextExport(): Promise<void> {
   Income:Gains       -80 USD
 2016-05-02 balance Assets:Cash 1280 USD
 2016-05-02 balance Assets:Brokerage 6 VHT
+2016-12-20 pad Assets:Savings Equity:Opening
+2017-01-02 balance Assets:Savings 250 USD
 `;
   const journal = new LedgerJournalService(
     singleFileRepoFactory(source) as never,
@@ -1553,6 +1558,20 @@ async function verifyWindowedPlaintextExport(): Promise<void> {
     content.includes(' S "Opening balance for \'Assets:Brokerage\'') &&
       content.includes("2016-03-01 pad Assets:Cash Equity:Opening"),
     "the export carries the window's opening lots and its pad directives",
+  );
+  const savings = reloaded.directives
+    .flatMap((directive) =>
+      directive.type === "transaction" ? directive.postings : [],
+    )
+    .filter((posting) => posting.account === "Assets:Savings")
+    .reduce((sum, posting) => sum + Number(posting.units?.number ?? 0), 0);
+  assert(
+    !content.includes("pad Assets:Savings") &&
+      content.includes(
+        '2016-12-20 P "(Padding inserted for Balance of 250 USD',
+      ) &&
+      savings === 250,
+    `a pad whose assertion falls after the window is exported as its padding, and the account holds 250 USD (got ${savings})`,
   );
 }
 

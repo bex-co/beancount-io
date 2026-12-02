@@ -399,33 +399,96 @@ function makeReplaceTransform(
 const FLAG_PADDING = "P";
 const FLAG_SUMMARIZE = "S";
 
+type PadDirective = Extract<DirectiveJson, { type: "pad" }>;
+
+/**
+ * Which pads an export can write as pads, and the pad each padding transaction
+ * came from. A pad draws on the first balance assertion after it on its
+ * account in each currency, until the account's next pad, as the pad pass
+ * decides; the loader pads only against those. A pad whose assertion the
+ * export leaves out (a `time` window ending between them, an `account` filter
+ * that selects the pad by its source account) would load as an "Unused Pad
+ * entry", and its account would lose the padded amount (w31/213).
+ *
+ * `ledger` is the snapshot's stream, where each pad's padding follows it.
+ */
+function padsAndTheirPadding(
+  ledger: readonly DirectiveJson[],
+  selected: ReadonlySet<DirectiveJson>,
+): {
+  unbacked: Set<PadDirective>;
+  padOf: Map<DirectiveJson, PadDirective>;
+} {
+  const unbacked = new Set<PadDirective>();
+  const padOf = new Map<DirectiveJson, PadDirective>();
+  const active = new Map<string, { pad: PadDirective; drawn: Set<string> }>();
+  let previous: PadDirective | undefined;
+  for (const directive of ledger) {
+    if (directive.type === "pad") {
+      active.set(directive.account, { pad: directive, drawn: new Set() });
+      previous = directive;
+      continue;
+    }
+    if (
+      previous !== undefined &&
+      directive.type === "transaction" &&
+      directive.flag === FLAG_PADDING &&
+      isGeneratedDirective(directive) &&
+      directive.postings[0]?.account === previous.account
+    ) {
+      padOf.set(directive, previous);
+      continue;
+    }
+    previous = undefined;
+    if (directive.type !== "balance") continue;
+    const open = active.get(directive.account);
+    if (open === undefined || open.drawn.has(directive.amount.currency)) {
+      continue;
+    }
+    open.drawn.add(directive.amount.currency);
+    if (!selected.has(directive)) unbacked.add(open.pad);
+  }
+  return { unbacked, padOf };
+}
+
 /**
  * The directives a plaintext journal export writes, in stream order: the
  * ledger's transactions, balance assertions, and the pad directives those
- * assertions may depend on (the loader regenerates each pad's `P` transaction,
- * so the synthetic one stays out). With a `time` window the clamp's `S` opening
+ * assertions depend on (the loader regenerates each pad's `P` transaction,
+ * so the synthetic one stays out). A pad is written only with every assertion
+ * it draws on; otherwise the padding it generated is written in its place, as
+ * an ordinary transaction, so the text holds what the ledger holds and has no
+ * unused pad (w31/213). With a `time` window the clamp's `S` opening
  * summaries are kept too: they carry every pre-window balance and cost lot,
  * without which in-window assertions and lot reductions cannot hold on load;
  * its other entries (conversions) are left out.
  *
- * `ledger` holds the snapshot's own directives, so the clamp's are those not
+ * `ledger` is the snapshot's own stream, so the clamp's entries are those not
  * in it. Synthetic entries were told by their flag (journal.py's P, S, T, C,
  * U, R, M), which left out every transaction written with one of those flags
  * since the API accepts them (w21/652, w21/745).
  */
 export function plaintextExportDirectives(
   directives: DirectiveJson[],
-  opts: { windowed: boolean; ledger: ReadonlySet<DirectiveJson> },
+  opts: { windowed: boolean; ledger: readonly DirectiveJson[] },
 ): DirectiveJson[] {
+  const own = new Set(opts.ledger);
+  const selected = new Set(directives);
+  const { unbacked, padOf } = padsAndTheirPadding(opts.ledger, selected);
+  const padWritten = (pad: PadDirective) =>
+    selected.has(pad) && !unbacked.has(pad);
   return directives.filter((directive) => {
-    if (directive.type === "balance" || directive.type === "pad") return true;
+    if (directive.type === "balance") return true;
+    if (directive.type === "pad") return padWritten(directive);
     if (directive.type !== "transaction") return false;
-    if (!opts.ledger.has(directive)) {
+    if (!own.has(directive)) {
       return opts.windowed && directive.flag === FLAG_SUMMARIZE;
     }
-    return !(
-      directive.flag === FLAG_PADDING && isGeneratedDirective(directive)
-    );
+    if (directive.flag !== FLAG_PADDING || !isGeneratedDirective(directive)) {
+      return true;
+    }
+    const pad = padOf.get(directive);
+    return pad !== undefined && !padWritten(pad);
   });
 }
 
@@ -1260,7 +1323,7 @@ export class LedgerJournalService implements ILedgerJournalService {
 
     const exported = plaintextExportDirectives(filtered, {
       windowed: Boolean(query?.time),
-      ledger: new Set(snapshot.directives),
+      ledger: snapshot.directives,
     });
     // Every page keeps the option header, so each one parses on its own; the
     // whole ledger in one read was a context blowup for agents (w23/044).

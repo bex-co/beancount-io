@@ -1402,7 +1402,10 @@ ledger's option header, so each one parses on its own; but a page past the
 first carries no balances from before it, so its balance assertions, pads and
 lot reductions validate only across the whole export (w1/232). A `time` window
 read in one page does carry them, as opening `S` summaries, and checks on its
-own. `total` counts the
+own. A pad whose balance assertion the filters leave out (a window that ends
+between them, an `account` filter on the pad's source account) is written as
+the padding transaction it generated, flagged `P`, so the text keeps the padded
+amount and has no unused pad (w31/213). `total` counts the
 entries the filters select and `truncated` says whether more remain. Without
 `limit`, the MCP resource returns the first 200 entries — a whole ledger's text
 can run to hundreds of kilobytes — while REST and GraphQL return every entry,
