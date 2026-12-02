@@ -1,6 +1,7 @@
 import type { AmountValue, CellValue, QueryResult } from "@rustledger/wasm";
 import BigNumber from "bignumber.js";
 import { formatCellValue } from "@/foundation/rustledger";
+import { type ArgSpan, callSpans } from "@/foundation/rustledger/bql-call-args";
 import {
   bookedNumber,
   decimalTextWithPythonContext,
@@ -470,6 +471,26 @@ function withStockStrings(
 }
 
 /**
+ * Whether a result column is one `only()` call, bare or aliased (w31/254).
+ * Stock's `only(c, x)` is an Amount, and `0 c` when the inventory holds none
+ * of `c`, which the query path fills in where the engine reads NULL
+ * (`stock-only.ts`). A structured Amount cell otherwise reads as a
+ * one-position inventory and drops a zero, because the engine also answers
+ * with an Amount where stock's value is an inventory
+ * (`convert(sum(position), 'USD')`). This column keeps it. An expression
+ * over the call (`neg(only(…))`) does not.
+ */
+function isOnlyColumn(
+  name: string,
+  heads: ReadonlyMap<string, string>,
+): boolean {
+  const source = selectItemSource(name, heads).trim();
+  const [call] = callSpans(source, "only");
+  if (call?.start !== 0 || call.args.length !== 2) return false;
+  return (call.args[1] as ArgSpan).end + 1 === source.length;
+}
+
+/**
  * Map a rustledger BQL {@link QueryResult} into the `ShellQueryResult` table
  * shape the dashboard expects (columns → `types`, positional rows → `rows`).
  */
@@ -483,14 +504,18 @@ export function queryResultToShellResult(
     name,
     dtype: classifyColumnDtype(result.rows, index, name, aliases, heads),
   }));
+  const amounts = result.columns.map((name) => isOnlyColumn(name, heads));
   return {
     resultType: "table",
     table: {
       types,
       rows: result.rows.map((row) =>
-        row.map((cell, index) =>
-          toShellCell(withPythonDecimalContext(cell, types[index]?.dtype)),
-        ),
+        row.map((cell, index) => {
+          const value = withPythonDecimalContext(cell, types[index]?.dtype);
+          return amounts[index] === true && isAmountCell(value)
+            ? { [value.currency]: value.number }
+            : toShellCell(value);
+        }),
       ),
       t: "table",
     },

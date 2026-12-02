@@ -182,6 +182,7 @@ import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockFindfirst } from "./stock-findfirst";
 import { withStockGroupKeys } from "./stock-group-keys";
+import { withStockOnly } from "./stock-only";
 import {
   entryAccountsError,
   entryAccountsOf,
@@ -1838,10 +1839,10 @@ export async function queryLedgerFilesResultInProcess(
  * `ledger.query(query)` with the columns and functions the engine reads
  * differently read as stock reads them: `GROUP BY` and `DISTINCT` keys
  * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210),
- * `accounts` on `#entries` (w31/249), and the `findfirst()` match
- * (w31/253). If the rewritten query fails, the query runs again as written,
- * so the error reads the user's spelling. If it succeeds, it keeps the column
- * names the engine gives the query as written.
+ * `accounts` on `#entries` (w31/249), the `findfirst()` match (w31/253), and
+ * the zero `only()` reads (w31/254). If the rewritten query fails, the query
+ * runs again as written, so the error reads the user's spelling. If it
+ * succeeds, it keeps the column names the engine gives the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
  * ledger, which evaluates no row. Only a PIVOT BY takes columns from the
@@ -1854,8 +1855,12 @@ function queryAsStock(
   query: string,
 ): QueryResult {
   const entries = withStockEntryAccounts(query, () => entryAccountsIn(ledger));
-  const rewritten = withStockFindfirst(
-    withStockParentLeaf(withStockCostLabel(withStockGroupKeys(entries.query))),
+  const rewritten = withStockOnly(
+    withStockFindfirst(
+      withStockParentLeaf(
+        withStockCostLabel(withStockGroupKeys(entries.query)),
+      ),
+    ),
   );
   if (rewritten === query) return entries.finish(ledger.query(query));
   const result = ledger.query(rewritten);

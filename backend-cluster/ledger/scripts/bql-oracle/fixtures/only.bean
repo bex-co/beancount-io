@@ -1,0 +1,39 @@
+; Offline fixture for the BQL oracle (w31/254): only() of a currency an
+; inventory holds none of. The card is paid off, the brokerage holds no USD
+; units, and the loose lots of 1.50 and -1.50 QAPX, booked with NONE at
+; different costs, net to zero units without cancelling.
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking         USD
+2026-01-01 open Assets:Bank:Euro             EUR
+2026-01-01 open Assets:Brokerage             QAPX
+2026-01-01 open Assets:Brokerage:Loose       QAPX "NONE"
+2026-01-01 open Equity:Opening
+2026-01-01 open Expenses:Food                USD
+2026-01-01 open Liabilities:CreditCard:Visa  USD
+
+2026-01-02 * "Opening balance"
+  Assets:Bank:Checking   1000 USD
+  Assets:Bank:Euro        200 EUR
+  Equity:Opening        -1000 USD
+  Equity:Opening         -200 EUR
+
+2026-01-03 * "Buy"
+  Assets:Brokerage          5 QAPX {10 USD}
+  Assets:Bank:Checking    -50 USD
+
+2026-01-04 * "Loose buy"
+  Assets:Brokerage:Loose  1.50 QAPX {10 USD}
+  Assets:Bank:Checking   -15.00 USD
+
+2026-01-05 * "Loose sale"
+  Assets:Brokerage:Loose -1.50 QAPX {20 USD}
+  Assets:Bank:Checking    30.00 USD
+
+2026-07-05 * "Dinner"
+  Expenses:Food                 120.40 USD
+  Liabilities:CreditCard:Visa  -120.40 USD
+
+2026-07-20 * "Card payment"
+  Liabilities:CreditCard:Visa   120.40 USD
+  Assets:Bank:Checking         -120.40 USD

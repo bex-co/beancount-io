@@ -549,6 +549,66 @@ against stock, and allowlist the non-literal pattern and the member order.
 anywhere and in any case" check once an engine bump matches as stock does.
 The rewrite can go then.
 
+## BQL `only()`
+
+Stock's `only(currency, inventory)` is `inventory.get_currency_units(currency)`:
+the sum of the inventory's units in that currency, as an amount. When the
+inventory holds none of it, because the account never used the currency or
+its balance in it nets to zero, that is `0 <currency>`. Only a NULL argument
+reads NULL. The pinned engine reads NULL for any zero sum (w6/033 tracks the
+engine fix). So a credit card paid off in July read a blank
+`only('USD', units(sum(position)))`, not `0 USD`, `number(only(…))` read NULL,
+not `0`, `HAVING number(only(…)) = 0` listed no settled account, and
+`ORDER BY only(…)` put the settled accounts before every negative balance.
+
+The query path fills the zero in (`stock-only.ts`, w31/254):
+
+```sql
+-- only('USD', units(sum(position)))
+coalesce(only('USD', units(sum(position))),
+         convert(filter_currency(units(sum(position)), 'USD'), 'USD'))
+```
+
+The engine has no amount constructor, but `convert()` of an inventory is an
+amount, and of an empty one `0 USD`. `filter_currency()` keeps the positions
+whose units are in the currency, so the fallback sums what stock sums and keeps
+their places: lots of `1.50` and `-1.50 QAPX` at two costs read `0.00 QAPX`,
+as in stock. A currency read from a column (`only(currency, balance)`) runs the
+fallback inside `only(<currency>, …)`, so a NULL currency still reads NULL, as
+in stock (`only(cost_currency, balance)` on a cash posting). The rewrite covers
+every clause, every table and every subquery, and runs after the guards. An
+unaliased call keeps its column name.
+
+A selected `only()` column shows the zero as `{"USD": "0"}` in the structured
+result (REST, MCP `runBqlQueryStructured`, GraphQL `queryShell`) and as
+`0 USD` in the text table. Every other amount cell still shows a zero as `{}`,
+because the engine also answers with an amount where stock's value is an
+inventory: `convert(sum(position), 'USD')` of a settled account reads
+`0.00 USD`, where stock reads an empty inventory. An expression over the call,
+such as `neg(only('USD', x))`, follows that rule too. Three things still read
+otherwise:
+
+- An inventory argument that reads NULL reads `0 <currency>`, not NULL,
+  because the engine's `convert()` reads NULL as an empty inventory. Stock's
+  inventories are NULL only when a query makes them so
+  (`filter_currency(x, NULL)`). The engine's `sum()` over no rows is NULL as
+  well: without a `GROUP BY`, the engine answers one row, which now reads
+  `0 USD`, and stock answers no row at all.
+- A call with another `only()` in its arguments stays as written, and the
+  inner call is rewritten. The arguments are repeated, so rewriting both would
+  double the query at each level of nesting.
+- `only()` of one posting's amount or position (`only('USD', position)`), which
+  stock refuses. `filter_currency()` takes an inventory only, so the rewritten
+  query fails and the query runs again as written, without any rewrite.
+
+The oracle queries `only-*` (fixture `only.bean`) pin the answers against
+stock: a settled balance, a currency an account never held, cancelled lots,
+`number()`, `currency()`, `coalesce()`, `HAVING`, `ORDER BY`, a currency
+column, a NULL currency, a subquery and a `WHERE` over one.
+`yarn verify:rustledger` fails its "raw engine no longer reads only() of a zero
+sum as NULL" check once an engine bump reads the zero itself. The rewrite and
+the `only()` column rule can go then.
+
 ## BQL on a ledger with a `pad`
 
 A ledger with a `pad` is not queried as written. Its parsed entries, with the

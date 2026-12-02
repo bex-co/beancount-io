@@ -1200,6 +1200,72 @@ async function verifyStockFindfirst(): Promise<void> {
 }
 
 /**
+ * The engine reads `only(c, x)` NULL when the inventory holds none of `c`
+ * (w6/033), where stock reads `0 c`: a paid-off card and an account that
+ * never held the currency alike. The query path fills the zero
+ * (`stock-only.ts`, w31/254), and the BQL oracle pins the answers against
+ * stock. This raw check turns red once the engine reads the zero itself, and
+ * the rewrite can go then.
+ */
+async function verifyStockOnly(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Bank:Checking USD",
+      "2026-01-01 open Equity:Opening USD",
+      "2026-01-01 open Expenses:Food USD",
+      "2026-01-01 open Liabilities:CreditCard:Visa USD",
+      '2026-01-02 * "Opening balance"',
+      "  Assets:Bank:Checking   1000 USD",
+      "  Equity:Opening        -1000 USD",
+      '2026-07-05 * "Dinner"',
+      "  Expenses:Food                 120.40 USD",
+      "  Liabilities:CreditCard:Visa  -120.40 USD",
+      '2026-07-20 * "Card payment"',
+      "  Liabilities:CreditCard:Visa   120.40 USD",
+      "  Assets:Bank:Checking         -120.40 USD",
+      "",
+    ].join("\n"),
+  };
+  const query = [
+    "SELECT account, only('USD', units(sum(position))) AS usd,",
+    "only('EUR', units(sum(position))) AS eur",
+    "GROUP BY account ORDER BY account",
+  ].join(" ");
+  const usd = (number: string) => ({ number, currency: "USD" });
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query(query),
+  );
+  deepStrictEqual(
+    JSON.stringify(raw.rows),
+    JSON.stringify([
+      ["Assets:Bank:Checking", usd("879.60"), null],
+      ["Equity:Opening", usd("-1000"), null],
+      ["Expenses:Food", usd("120.40"), null],
+      ["Liabilities:CreditCard:Visa", null, null],
+    ]),
+    "the raw engine no longer reads only() of a zero sum as NULL, so the only() rewrite may be removable (w6/033)",
+  );
+  const eur = { number: "0", currency: "EUR" };
+  const piped = await queryLedgerFilesResult(files, "main.bean", query);
+  deepStrictEqual(
+    JSON.stringify({ columns: piped.columns, rows: piped.rows }),
+    JSON.stringify({
+      columns: ["account", "usd", "eur"],
+      rows: [
+        ["Assets:Bank:Checking", usd("879.60"), eur],
+        ["Equity:Opening", usd("-1000"), eur],
+        ["Expenses:Food", usd("120.40"), eur],
+        ["Liabilities:CreditCard:Visa", usd("0"), eur],
+      ],
+    }),
+    "the query path reads only() of a zero sum as a zero amount, as stock",
+  );
+  console.log(
+    "✓ only() of a currency the inventory holds none of reads a zero amount, as stock (w31/254)",
+  );
+}
+
+/**
  * RAW WASM validity — deliberately BYPASSES the sanitization pre-pass
  * (`neutralizeIncludedOptionsAndPlugins` + fava-plugin stripping) that the
  * production `parseLedgerFiles` pipeline applies. Used below to CONTRAST raw
@@ -10250,6 +10316,8 @@ poptag #qa-pushed
   await verifyStockEntryAccounts();
   // w31/253: the engine's findfirst() matches anywhere and ignores case.
   await verifyStockFindfirst();
+  // w31/254: the engine reads only() of a zero sum as NULL.
+  await verifyStockOnly();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   await verifyBqlOracle();

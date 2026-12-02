@@ -4445,6 +4445,617 @@
       ],
       "source": "w23/016"
     },
+    "only-absent-currency": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "eur"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, only('EUR', units(sum(position))) AS eur WHERE account ~ '^Assets' GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "0",
+            "EUR"
+          ]
+        ],
+        [
+          "Assets:Bank:Euro",
+          [
+            "200",
+            "EUR"
+          ]
+        ],
+        [
+          "Assets:Brokerage",
+          [
+            "0",
+            "EUR"
+          ]
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          [
+            "0",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-coalesce-number": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, coalesce(number(only('EUR', units(sum(position)))), 42.00) AS n GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          "0"
+        ],
+        [
+          "Assets:Bank:Euro",
+          "200"
+        ],
+        [
+          "Assets:Brokerage",
+          "0"
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          "0"
+        ],
+        [
+          "Equity:Opening",
+          "-200"
+        ],
+        [
+          "Expenses:Food",
+          "0"
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          "0"
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-currency-column": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "b"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT date, account, only(currency, balance) AS b WHERE account ~ 'Visa' ORDER BY date",
+      "rows": [
+        [
+          "2026-07-05",
+          "Liabilities:CreditCard:Visa",
+          [
+            "-120.40",
+            "USD"
+          ]
+        ],
+        [
+          "2026-07-20",
+          "Liabilities:CreditCard:Visa",
+          [
+            "0",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-empty-inventory": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "zero_amount"
+        },
+        {
+          "dtype": "Amount",
+          "name": "missing_amount"
+        },
+        {
+          "dtype": "bool",
+          "name": "is_empty"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT ONLY('USD', SUM(position)) AS zero_amount, ONLY('EUR', SUM(position)) AS missing_amount, EMPTY(SUM(position)) AS is_empty WHERE account ~ 'Visa'",
+      "rows": [
+        [
+          [
+            "0",
+            "USD"
+          ],
+          [
+            "0",
+            "EUR"
+          ],
+          true
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-having-zero": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account GROUP BY account HAVING number(only('USD', units(sum(position)))) = 0 ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Euro"
+        ],
+        [
+          "Assets:Brokerage"
+        ],
+        [
+          "Assets:Brokerage:Loose"
+        ],
+        [
+          "Liabilities:CreditCard:Visa"
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-lots-and-units": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "lots"
+        },
+        {
+          "dtype": "Amount",
+          "name": "units"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, only('QAPX', sum(position)) AS lots, only('QAPX', units(sum(position))) AS units WHERE account ~ '^Assets:Brokerage' GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Brokerage",
+          [
+            "5",
+            "QAPX"
+          ],
+          [
+            "5",
+            "QAPX"
+          ]
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          [
+            "0.00",
+            "QAPX"
+          ],
+          [
+            "0",
+            "QAPX"
+          ]
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-null-currency": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "b"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT date, account, only(cost_currency, balance) AS b WHERE account ~ 'Brokerage$|Visa' ORDER BY date, account",
+      "rows": [
+        [
+          "2026-01-03",
+          "Assets:Brokerage",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "2026-07-05",
+          "Liabilities:CreditCard:Visa",
+          null
+        ],
+        [
+          "2026-07-20",
+          "Liabilities:CreditCard:Visa",
+          null
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-number-currency": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        },
+        {
+          "dtype": "str",
+          "name": "c"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, number(only('USD', units(sum(position)))) AS n, currency(only('USD', units(sum(position)))) AS c GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          "844.60",
+          "USD"
+        ],
+        [
+          "Assets:Bank:Euro",
+          "0",
+          "USD"
+        ],
+        [
+          "Assets:Brokerage",
+          "0",
+          "USD"
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          "0",
+          "USD"
+        ],
+        [
+          "Equity:Opening",
+          "-1000",
+          "USD"
+        ],
+        [
+          "Expenses:Food",
+          "120.40",
+          "USD"
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          "0",
+          "USD"
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-order-by-alias": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "usd"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, only('USD', units(sum(position))) AS usd GROUP BY account ORDER BY usd, account",
+      "rows": [
+        [
+          "Equity:Opening",
+          [
+            "-1000",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Euro",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "120.40",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Checking",
+          [
+            "844.60",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-order-by-call": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "only('USD', units(sum(position)))"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, only('USD', units(sum(position))) GROUP BY account ORDER BY only('USD', units(sum(position))) DESC, account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "844.60",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "120.40",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Euro",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-1000",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-settled-and-absent": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "usd"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, only('USD', units(sum(position))) AS usd GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "844.60",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Euro",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-1000",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "120.40",
+            "USD"
+          ]
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "0",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "usd"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account, only('USD', inv) AS usd FROM (SELECT account, units(sum(position)) AS inv GROUP BY account) ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "844.60",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Euro",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Assets:Brokerage:Loose",
+          [
+            "0",
+            "USD"
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-1000",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "120.40",
+            "USD"
+          ]
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "0",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/254"
+    },
+    "only-where-subquery": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "only.bean",
+      "query": "SELECT account FROM (SELECT account, units(sum(position)) AS inv GROUP BY account) WHERE number(only('USD', inv)) = 0 ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:Euro"
+        ],
+        [
+          "Assets:Brokerage"
+        ],
+        [
+          "Assets:Brokerage:Loose"
+        ],
+        [
+          "Liabilities:CreditCard:Visa"
+        ]
+      ],
+      "source": "w31/254"
+    },
     "open-on-balances": {
       "columns": [
         {
@@ -6863,5 +7474,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "d5c7a2c5da313fa1209319e7f2dcb405b5e4f520bb22d69db2ed86893ccc47de"
+  "sourceHash": "23612ba8e770e21c5415a8ec6b92af2615930e1d8fa4536bedd57fe6ad7d2406"
 }

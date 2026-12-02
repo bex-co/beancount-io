@@ -2022,6 +2022,16 @@ pattern read from a column still matches anywhere and in any case. Without a
 accounts match it can pick another one than stock; `FROM #postings` reads them
 in name order. See the [ledger notes](../../ledger/README.md#bql-findfirst).
 
+`only(currency, inventory)` reads as it does in stock: `0 USD` when the
+inventory holds no USD, because the account never held it or its balance nets
+to zero, and NULL only when an argument is NULL. So a paid-off card reads
+`0 USD` (`{"USD": "0"}` in a structured result), `number(only(…))` reads `0`,
+`HAVING number(only('USD', units(sum(position)))) = 0` lists the settled
+accounts, and `ORDER BY` puts them between the negative and positive balances.
+The engine itself read NULL, and the query path fills the zero in every clause.
+An inventory that is itself NULL, such as a `sum()` over no rows, reads a zero
+too. See the [ledger notes](../../ledger/README.md#bql-only).
+
 On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
 one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
 there. Metadata and payees read as on a ledger without a pad: a quoted

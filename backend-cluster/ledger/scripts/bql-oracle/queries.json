@@ -1293,5 +1293,83 @@
     "ledger": "findfirst.bean",
     "source": "w31/253",
     "query": "SELECT account, findfirst('.*', other_accounts) AS f FROM #postings ORDER BY account"
+  },
+  {
+    "id": "only-settled-and-absent",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, only('USD', units(sum(position))) AS usd GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "only-number-currency",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, number(only('USD', units(sum(position)))) AS n, currency(only('USD', units(sum(position)))) AS c GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "only-absent-currency",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, only('EUR', units(sum(position))) AS eur WHERE account ~ '^Assets' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "only-having-zero",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account GROUP BY account HAVING number(only('USD', units(sum(position)))) = 0 ORDER BY account"
+  },
+  {
+    "id": "only-order-by-alias",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, only('USD', units(sum(position))) AS usd GROUP BY account ORDER BY usd, account"
+  },
+  {
+    "id": "only-order-by-call",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, only('USD', units(sum(position))) GROUP BY account ORDER BY only('USD', units(sum(position))) DESC, account"
+  },
+  {
+    "id": "only-lots-and-units",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, only('QAPX', sum(position)) AS lots, only('QAPX', units(sum(position))) AS units WHERE account ~ '^Assets:Brokerage' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "only-empty-inventory",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT ONLY('USD', SUM(position)) AS zero_amount, ONLY('EUR', SUM(position)) AS missing_amount, EMPTY(SUM(position)) AS is_empty WHERE account ~ 'Visa'"
+  },
+  {
+    "id": "only-coalesce-number",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, coalesce(number(only('EUR', units(sum(position)))), 42.00) AS n GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "only-currency-column",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT date, account, only(currency, balance) AS b WHERE account ~ 'Visa' ORDER BY date"
+  },
+  {
+    "id": "only-null-currency",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT date, account, only(cost_currency, balance) AS b WHERE account ~ 'Brokerage$|Visa' ORDER BY date, account"
+  },
+  {
+    "id": "only-subquery",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account, only('USD', inv) AS usd FROM (SELECT account, units(sum(position)) AS inv GROUP BY account) ORDER BY account"
+  },
+  {
+    "id": "only-where-subquery",
+    "ledger": "only.bean",
+    "source": "w31/254",
+    "query": "SELECT account FROM (SELECT account, units(sum(position)) AS inv GROUP BY account) WHERE number(only('USD', inv)) = 0 ORDER BY account"
   }
 ]
