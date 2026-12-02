@@ -76,11 +76,25 @@ const MAX_TOLERANCE_DIGITS = 5;
 /** Python `Decimal`'s default precision, in significant digits. */
 const PRECISION = 28;
 
+const TOLERANCE_OPTION_RE =
+  /inferred_tolerance_default|infer_tolerance_from_cost|use_precise_interpolation|tolerance_multiplier/u;
+
 /** The last entry point read, and its options: every query reads them again. */
-let lastRead: {
-  entryPoint: string;
-  options: InterpolationOptions | undefined;
-} = { entryPoint: "", options: undefined };
+let lastRead: { entryPoint: string; options: InterpolationOptions } | undefined;
+
+/** Every option stock reads from the entry point to round an interpolated number. */
+function toleranceOptions(
+  entryPoint: string | undefined,
+): InterpolationOptions {
+  const text =
+    entryPoint !== undefined && TOLERANCE_OPTION_RE.test(entryPoint)
+      ? entryPoint
+      : "";
+  if (lastRead?.entryPoint !== text) {
+    lastRead = { entryPoint: text, options: readOptions(text) };
+  }
+  return lastRead.options;
+}
 
 /**
  * The entry point's options for {@link withStockInterpolation}, or
@@ -89,29 +103,20 @@ let lastRead: {
 export function interpolationOptions(
   entryPoint: string | undefined,
 ): InterpolationOptions | undefined {
-  if (
-    entryPoint === undefined ||
-    !/inferred_tolerance_default|infer_tolerance_from_cost|use_precise_interpolation/u.test(
-      entryPoint,
-    )
-  ) {
-    return undefined;
-  }
-  if (lastRead.entryPoint !== entryPoint) {
-    lastRead = { entryPoint, options: readOptions(entryPoint) };
-  }
-  return lastRead.options;
+  const options = toleranceOptions(entryPoint);
+  const star = options.defaults.get("*");
+  return !options.fromCost &&
+    options.mode === "max" &&
+    (star === undefined || star.isZero())
+    ? undefined
+    : options;
 }
 
-function readOptions(entryPoint: string): InterpolationOptions | undefined {
+function readOptions(entryPoint: string): InterpolationOptions {
   const contents = [entryPoint];
   const defaults = scanInferredToleranceDefaults(contents);
   const fromCost = scanInferToleranceFromCost(contents);
   const mode = scanUsePreciseInterpolation(contents) ? "min" : "max";
-  const star = defaults.get("*");
-  if (!fromCost && mode === "max" && (star === undefined || star.isZero())) {
-    return undefined;
-  }
   const multiplier = scanToleranceMultiplier(contents);
   return {
     defaults,
@@ -144,6 +149,11 @@ const ZERO: Decimal = { value: new BigNumber(0), exponent: 0 };
 /** A `Decimal` as fixed-point text, all its digits kept (`10.50`, `-90`). */
 const fixedText = ({ value, exponent }: Decimal): string =>
   value.toFixed(Math.max(0, -exponent));
+
+const negated = (number: Decimal): Decimal => ({
+  value: number.value.negated(),
+  exponent: number.exponent,
+});
 
 const absolute = (number: Decimal): Decimal => ({
   value: number.value.abs(),
@@ -392,5 +402,154 @@ export function withStockInterpolation(
   const rewritten = lines === undefined ? source : lines.join("\n");
   if (scans.size >= SCANS_KEPT) scans.delete(scans.keys().next().value!);
   scans.set(source, { key: options.key, rewritten });
+  return rewritten;
+}
+
+/**
+ * Whether a posting line leaves its units number out at a full compound cost
+ * (`Assets:Broker  QAR {10 # 5 USD}`), the one number stock fills from the
+ * balance as `(weight − total) / per-unit`.
+ */
+const unitsLeftOutAtCompound = ({ units, cost }: PostingDecimals): boolean =>
+  units.number === undefined &&
+  units.currency !== undefined &&
+  cost !== undefined &&
+  !cost.total &&
+  !cost.refused &&
+  cost.amount?.hashed === true &&
+  cost.amount.per !== undefined &&
+  cost.amount.total !== undefined &&
+  cost.amount.currency !== undefined;
+
+/**
+ * A posting line that may be one: an account, a currency, then a `{` that
+ * holds a `#`. Read only to skip a file that holds none.
+ */
+const MAY_LEAVE_UNITS_OUT_AT_COMPOUND_RE =
+  /^[ \t]+(?:\S[ \t]+)?\S+[ \t]+\/?[A-Z][A-Z0-9'._-]*[ \t]*\{[^{}\n]*#/mu;
+
+/**
+ * The units stock books for the one posting of a transaction that leaves them
+ * out at a compound cost, and where on its line they go, or `undefined` when
+ * the text alone does not give them or stock books no positive number.
+ */
+function stockCompoundUnits(
+  postings: ReadonlyArray<{ line: number; read: PostingDecimals }>,
+  options: () => InterpolationOptions,
+): { line: number; at: number; amount: string } | undefined {
+  const targets = postings.filter(({ read }) => unitsLeftOutAtCompound(read));
+  if (targets.length !== 1) return undefined;
+  const target = targets[0]!;
+  const amount = target.read.cost!.amount!;
+  const [per, total, currency] = [amount.per!, amount.total!, amount.currency!];
+  // Stock refuses a zero per-unit cost: "Cannot infer per-unit cost only
+  // from total".
+  if (per.value.isZero()) return undefined;
+  // `compute_residual` over the other postings, which must all weigh.
+  const residual = new Map<string, Decimal>();
+  const rows: ToleranceRow[] = [];
+  for (const { read } of postings) {
+    if (read === target.read) continue;
+    const weighed = weigh(read);
+    if (weighed === undefined) return undefined;
+    rows.push(weighed.row);
+    const held = residual.get(weighed.currency);
+    const added =
+      held === undefined ? weighed.number : sum(held, weighed.number);
+    if (added.value.isZero()) residual.delete(weighed.currency);
+    else residual.set(weighed.currency, added);
+  }
+  // Stock fills each currency group on its own: the cost's is the one.
+  const left = residual.get(currency);
+  if (left === undefined) return undefined;
+  // `(weight − number_total) / number_per`, the weight the residual's negation.
+  const units = divided(sum(negated(left), negated(total)), per);
+  // Only a positive number balances: booked, `|units|` divides the total, so
+  // stock leaves a negative one unbalanced.
+  if (units === null || !units.value.isPositive()) return undefined;
+  const { multiplier, fromCost, mode, defaults } = options();
+  const unitsCurrency = target.read.units.currency!;
+  const rounded = quantized(
+    units,
+    resolvedTolerance(
+      unitsCurrency,
+      inferPostingTolerances(rows, multiplier, fromCost, mode).get(
+        unitsCurrency,
+      ),
+      defaults,
+      mode,
+    ),
+  );
+  if (rounded === null || rounded?.value.isZero()) return undefined;
+  return {
+    line: target.line,
+    at: target.read.accountEnd,
+    amount: fixedText(rounded ?? units),
+  };
+}
+
+/** The last texts {@link withStockCompoundUnits} wrote, as {@link scans}. */
+const compoundScans = new Map<string, { key: string; rewritten: string }>();
+
+/**
+ * `source` with the units stock books written into each posting that leaves
+ * them out at a full compound cost (w31/218).
+ *
+ * A broker fill with its commission folded into the cost basis is written
+ * `Assets:Broker  QAR {10 # 5 USD}` against `-55.00 USD`. Stock fills the
+ * units as `(weight − total) / per-unit` (`booking_full.interpolate_group`),
+ * rounds them as it rounds any interpolated number (twice the units
+ * currency's tolerance, under the entry point's options), and books the lot
+ * at `per-unit + total / units`: `5.00 QAR {11 USD}`. rustledger 0.24.0
+ * refuses it ("a compound cost `{a # b}` can balance at two different units
+ * numbers, one positive and one negative") and leaves the posting's number
+ * empty. Booked, only the positive number balances, as `|units|` divides the
+ * total; stock leaves a negative one unbalanced, so it is left to the engine.
+ *
+ * The number is written after the account, so the balances, BQL and the
+ * journal read it; no line moves. Left as written: a zero per-unit cost
+ * (stock's "Cannot infer per-unit cost only from total"), a total cost, a
+ * compound with a number left out, two such postings, any other posting whose
+ * weight the text does not fix (an elided leg, a sale written `{}`), no
+ * residual in the cost's currency, and a number that rounds to zero. Where no
+ * posting writes an amount in the cost's currency (a cash leg converted with
+ * `@`), the engine tolerates no residual there, so rounded or 28-digit units
+ * can leave it a dust imbalance stock's default tolerance accepts. Stock books the lot without a date where the engine dates
+ * it the transaction's day. Remove the rewrite when the engine interpolates
+ * the units as stock does; the live check in
+ * `scripts/compound-cost-interpolation.ts` shows when.
+ */
+export function withStockCompoundUnits(
+  source: string,
+  entryPoint: string | undefined,
+): string {
+  if (
+    !source.includes("#") ||
+    !MAY_LEAVE_UNITS_OUT_AT_COMPOUND_RE.test(source)
+  ) {
+    return source;
+  }
+  const options = () => toleranceOptions(entryPoint);
+  const cached = compoundScans.get(source);
+  if (cached !== undefined && cached.key === options().key) {
+    return cached.rewritten;
+  }
+  let lines: string[] | undefined;
+  for (const block of splitIntoBlocks(source)) {
+    if (!block.isDated) continue;
+    const postings = transactionPostings(block, postingDecimals);
+    if (postings === null) continue;
+    const written = stockCompoundUnits(postings, options);
+    if (written === undefined) continue;
+    lines ??= source.split("\n");
+    const text = lines[written.line - 1]!;
+    lines[written.line - 1] =
+      `${text.slice(0, written.at)}  ${written.amount}${text.slice(written.at)}`;
+  }
+  const rewritten = lines === undefined ? source : lines.join("\n");
+  if (compoundScans.size >= SCANS_KEPT) {
+    compoundScans.delete(compoundScans.keys().next().value!);
+  }
+  compoundScans.set(source, { key: options().key, rewritten });
   return rewritten;
 }

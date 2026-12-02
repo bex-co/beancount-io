@@ -1,5 +1,6 @@
 import {
   interpolationOptions,
+  withStockCompoundUnits,
   withStockInterpolation,
 } from "../interpolation-rounding";
 import { parseableFiles } from "../parseable-files";
@@ -289,5 +290,152 @@ describe("parseableFiles writes stock's elided number (w31/199)", () => {
     expect(parseableFiles(files, "main.bean")["main.bean"]).toContain(
       "  Equity:E  -5.83 USD\n",
     );
+  });
+});
+
+/**
+ * w31/218: stock fills units left out at a full compound cost as
+ * `(weight − total) / per-unit`, rounded as any interpolated number, and
+ * books the lot at `per-unit + total / units`. rustledger 0.24.0 refuses the
+ * posting and leaves its units empty. Each expected number is the one stock
+ * 3.2.3's `loader.load_file` books; the live run is
+ * `scripts/compound-cost-interpolation.ts`.
+ */
+describe("withStockCompoundUnits (w31/218)", () => {
+  const BUY = [
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Assets:Cash",
+    "",
+    '2026-08-30 * "Broker" "buy"',
+  ];
+  /** The broker line after the rewrite of a buy of `postings`, under `options`. */
+  const broker = (postings: string[], options: string[] = []): string => {
+    const source = [...options, ...BUY, ...postings, ""].join("\n");
+    return withStockCompoundUnits(source, source)
+      .split("\n")
+      .find((line) => line.includes("Assets:Broker") && line.includes("{"))!;
+  };
+
+  it.each([
+    ["QAR {10 # 5 USD}", "-55.00 USD", "5.00  QAR {10 # 5 USD}"],
+    [
+      "QAR {10.00 # 5.00 USD, 2026-02-01}",
+      "-55.00 USD",
+      "5  QAR {10.00 # 5.00 USD, 2026-02-01}",
+    ],
+    ["QAR {(20/2) # 0 USD}", "-55.00 USD", "5.50  QAR {(20/2) # 0 USD}"],
+    [
+      'QAR {10 # 5.5 USD, "c1"}',
+      "-55.00 USD",
+      '4.95  QAR {10 # 5.5 USD, "c1"}',
+    ],
+    [
+      "QAR {7 # 1 USD}",
+      "-55.00 USD",
+      "7.714285714285714285714285714  QAR {7 # 1 USD}",
+    ],
+    [
+      "QAR {10 # 5 USD} @ 12 USD",
+      "-55.00 USD",
+      "5.00  QAR {10 # 5 USD} @ 12 USD",
+    ],
+    ["QAR {10 # 5 USD}", "-50.00 EUR @ 1.1 USD", "5.000  QAR {10 # 5 USD}"],
+  ])("fills %s against %s as stock does", (cost, cash, expected) => {
+    expect(broker([`  Assets:Broker  ${cost}`, `  Assets:Cash  ${cash}`])).toBe(
+      `  Assets:Broker  ${expected}`,
+    );
+  });
+
+  it("rounds the units to twice their currency's tolerance, as stock does", () => {
+    // Stock then finds the buy 0.03 USD off, and so does the engine.
+    expect(
+      broker(
+        ["  Assets:Broker  QAR {7 # 1 USD}", "  Assets:Cash  -55.00 USD"],
+        ['option "inferred_tolerance_default" "*:0.005"'],
+      ),
+    ).toBe("  Assets:Broker  7.71  QAR {7 # 1 USD}");
+  });
+
+  it("fills the cost's currency group whatever another group leaves", () => {
+    // Stock reports the EUR group unbalanced, and books the units.
+    expect(
+      broker([
+        "  Assets:Broker  QAR {10 # 5 USD}",
+        "  Assets:Cash  -55.00 USD",
+        "  Assets:Cash  -10.00 EUR",
+        "  Assets:Cash  9.00 EUR",
+      ]),
+    ).toBe("  Assets:Broker  5.00  QAR {10 # 5 USD}");
+  });
+
+  it("weighs every other posting, flags and comments kept, other groups netted", () => {
+    expect(
+      broker([
+        "  ! Assets:Broker  QAR {10 # 5 USD}  ; fee in the basis",
+        '    note: "fill"',
+        "  Assets:Cash  -30.00 USD",
+        "  Assets:Cash  -25.00 USD",
+        "  Assets:Cash  -10.00 EUR",
+        "  Assets:Cash  10.00 EUR",
+      ]),
+    ).toBe("  ! Assets:Broker  5.00  QAR {10 # 5 USD}  ; fee in the basis");
+  });
+
+  it.each([
+    [
+      "a sale, whose negative units stock leaves unbalanced",
+      "QAR {10 # 5 USD}",
+      "45.00 USD",
+    ],
+    ["a zero per-unit cost", "QAR {0 # 500 USD}", "-55.00 USD"],
+    ["a total cost", "QAR {{55 USD}}", "-55.00 USD"],
+    ["a compound with a number left out", "QAR {# 5 USD}", "-55.00 USD"],
+    ["units written", "5 QAR {10 # 5 USD}", "-55.00 USD"],
+    ["a residual in another currency", "QAR {10 # 5 USD}", "-55.00 EUR"],
+    ["no residual", "QAR {10 # 5 USD}", "0.00 USD"],
+  ])("leaves %s as written", (_, cost, cash) => {
+    expect(broker([`  Assets:Broker  ${cost}`, `  Assets:Cash  ${cash}`])).toBe(
+      `  Assets:Broker  ${cost}`,
+    );
+  });
+
+  it("leaves two such postings, and one beside an elided leg, as written", () => {
+    const twice = [
+      ...BUY,
+      "  Assets:Broker  QAR {10 # 5 USD}",
+      "  Assets:Broker  QAR {10 # 5 USD}",
+      "  Assets:Cash  -55.00 USD",
+      "",
+      '2026-08-31 * "Broker" "buy"',
+      "  Assets:Broker  QAR {10 # 5 USD}",
+      "  Assets:Cash  -55.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    expect(withStockCompoundUnits(twice, twice)).toBe(twice);
+  });
+
+  it("leaves a file with no such line alone, as the same string", () => {
+    const source = [...BUY, "  Assets:Broker  5 QAR {10 # 5 USD}", ""].join(
+      "\n",
+    );
+    expect(withStockCompoundUnits(source, source)).toBe(source);
+  });
+
+  it("is written into every file parseableFiles hands the engine", () => {
+    const files = {
+      "main.bean": 'include "trades.bean"\n',
+      "trades.bean": [
+        ...BUY,
+        "  Assets:Broker  QAR {10 # 5 USD}",
+        "  Assets:Cash  -55.00 USD",
+        "",
+      ].join("\n"),
+    };
+    const lines = parseableFiles(files, "main.bean")["trades.bean"]!.split(
+      "\n",
+    );
+    expect(lines).toHaveLength(files["trades.bean"].split("\n").length);
+    expect(lines[4]).toBe("  Assets:Broker  5.00  QAR {10 # 5 USD}");
   });
 });

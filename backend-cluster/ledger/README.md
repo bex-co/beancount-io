@@ -480,6 +480,7 @@ engine reports `E3002` on. Each row names the file whose rule finds it:
 | `P0012` | a `\|` after a transaction header's tags or links (`* "x" #tag \|`) | `syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK` | `stock-syntax-errors.ts` |
 | `TOLERANCE` | a currency before a balance tolerance's `~` (`balance Assets:Cash 49.75 USD ~ 0.05 USD`, where the grammar wants `49.75 ~ 0.05 USD`), on the `balance` line | `syntax error, unexpected TILDE, expecting end of file or EOL` | `balance-tolerance-syntax.ts` |
 | `ZERO_UNITS_AT_COST` | a posting of zero units at a cost with a number (`0 VTI {5 USD}`, `0.00 VTI {0 USD}`), on the posting's line; `0 VTI {}`, a date or a label alone, and `0 EUR @ 1.1 USD` stay clean, as in stock | `Amount is zero: "0 VTI"` | `zero-units-at-cost.ts` |
+| `BOOK` | units left out at a cost with no per-unit number (`QAR {{55 USD}}`, `QAR {0 # 500 USD}`, `QAR {0 USD}`), on the posting's line, in place of the engine's refusal on the transaction's; the transaction stays not booked (w31/218) | `Cannot infer per-unit cost only from total` | `zero-units-at-cost.ts` |
 | `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; and under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, and a ledger with `inferred_tolerance_default "*:0.001"` stay clean, as in stock | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
@@ -1133,6 +1134,34 @@ number now, none that matched differs, and the 13 still off are 28-digit dust
 number and every error line matches stock. `yarn verify:rustledger` (`scripts/interpolation-rounding.ts`)
 pins stock's answers on the parse and BQL, and fails its raw-engine check once
 the engine stops booking the night `-87.496 USD`, the cue to drop the rewrite.
+
+## Booking: units left out at a compound cost
+
+A broker fill with the commission folded into the cost basis is written with
+its units left out, `Assets:Broker  QAR {10 # 5 USD}` against `-55.00 USD`.
+Stock fills them as `(weight − total) / per-unit`, rounds them as any
+interpolated number, and books the lot at `per-unit + total / units`:
+`5.00 QAR {11 USD}`. The pinned engine refuses the posting ("a compound cost
+`{a # b}` can balance at two different units numbers, one positive and one
+negative") and leaves its units number empty. Read with `new BigNumber`, that
+empty number threw, so one such line failed every read of its ledger (w31/218).
+
+`withStockCompoundUnits` (`interpolation-rounding.ts`, in the `parseableFiles`
+chain after `withStockInterpolation`) writes stock's number after the account
+when the other postings' text fixes the residual in the cost's currency, so
+the balances, BQL and the journal read it. No line moves. Only a positive
+number balances once booked, so a sale is left to the engine, and so are a
+zero per-unit cost, a total, two such postings and an elided leg. Stock books
+the lot without a date; the engine dates it the transaction's day. Where no
+posting writes an amount in the cost's currency (cash converted with `@`), the
+engine tolerates no residual in it, so rounded or 28-digit units can leave a
+dust imbalance that stock's default tolerance accepts.
+
+A posting the engine still cannot fill reads as not booked wherever its error
+cannot say which transaction it is (a same-day twin, a plugin's revalidation),
+and every reader of a booked number treats the empty one as none. `yarn
+verify:rustledger` (`scripts/compound-cost-interpolation.ts`) pins stock's
+answers and fails its raw-engine check once the engine fills the units itself.
 
 ## Booking: a total price on a sale split across lots
 

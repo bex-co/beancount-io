@@ -1,7 +1,10 @@
 import type { AmountValue, CellValue, QueryResult } from "@rustledger/wasm";
 import BigNumber from "bignumber.js";
 import { formatCellValue } from "@/foundation/rustledger";
-import { decimalTextWithPythonContext } from "@/foundation/rustledger/decimal-context";
+import {
+  bookedNumber,
+  decimalTextWithPythonContext,
+} from "@/foundation/rustledger/decimal-context";
 import type { ShellQueryResult } from "./ledger-shell-types";
 import { STRING_LITERAL_ROOT } from "./bql-select-aliases";
 import {
@@ -523,7 +526,7 @@ function formatTextCell(cell: CellValue): string {
  */
 function heldPositions<P extends { units: AmountValue }>(positions: P[]): P[] {
   return positions.filter(
-    (position) => !new BigNumber(position.units.number).isZero(),
+    (position) => bookedNumber(position.units.number)?.isZero() !== true,
   );
 }
 

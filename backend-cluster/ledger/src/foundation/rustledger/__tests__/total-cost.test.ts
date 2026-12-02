@@ -14,4 +14,9 @@ describe("total-cost Python Decimal context", () => {
     expect(perUnitFromTotalCostString("1000.00", "-10")).toBe("100.00");
     expect(perUnitFromTotalCost("1000.00", "0")).toBeNull();
   });
+
+  it("resolves nothing for units the engine could not fill, without throwing (w31/218)", () => {
+    expect(perUnitFromTotalCost("55", "")).toBeNull();
+    expect(perUnitFromTotalCostString("55", "")).toBeNull();
+  });
 });

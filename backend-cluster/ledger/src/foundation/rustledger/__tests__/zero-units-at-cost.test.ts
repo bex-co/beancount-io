@@ -1,5 +1,8 @@
 import type { DirectiveJson } from "@rustledger/wasm";
-import { zeroUnitsAtCostErrors } from "../zero-units-at-cost";
+import {
+  totalOnlyCostErrors,
+  zeroUnitsAtCostErrors,
+} from "../zero-units-at-cost";
 
 /**
  * w31/140: stock bean-check 3.2.3 refuses a posting held at cost whose units
@@ -243,5 +246,130 @@ describe("zeroUnitsAtCostErrors", () => {
     expect(errors.map((e) => [e.file, e.line, e.message])).toEqual([
       [null, null, 'Amount is zero: "0 VTI"'],
     ]);
+  });
+});
+
+/**
+ * w31/218: the engine leaves the units of a posting it could not fill as an
+ * empty number. `new BigNumber("")` throws, so the zero check above failed
+ * the whole parse, and every read of the ledger with it.
+ */
+describe("a posting the engine could not fill", () => {
+  const unfilled = (cost: NonNullable<Posting["cost"]>): Posting => ({
+    account: "Assets:Broker",
+    units: { number: "", currency: "QAR" },
+    cost,
+  });
+  const compound = (perUnit: string, total: string) => ({
+    number: { kind: "compound" as const, per_unit: perUnit, total },
+    currency: "USD",
+  });
+  const totalCost = (value: string) => ({
+    number: { kind: "total" as const, value },
+    currency: "USD",
+  });
+
+  it("holds no zero units, and reading it does not throw", () => {
+    expect(
+      check(
+        [txn("buy", [unfilled(compound("10", "5")), cash("-55.00")])],
+        '2026-09-01 * "qa" "buy"',
+        "  Assets:Broker  QAR {10 # 5 USD}",
+        "  Assets:Cash  -55.00 USD",
+      ),
+    ).toEqual([]);
+  });
+
+  /** The total-only rule over `lines` (after two opens) as the ledger's one file. */
+  const totalOnly = (directives: DirectiveJson[], ...lines: string[]) =>
+    totalOnlyCostErrors(
+      directives,
+      { "main.bean": [...HEADER, ...lines, ""].join("\n") },
+      "main.bean",
+    );
+  const engineRefusal = (account: string, narration: string) => ({
+    message: `interpolation failed: cannot interpolate the units number for the ${account} posting: a total cost \`{{...}}\` contributes the same weight whatever the units are, so the balance cannot single one out; write the cost per unit (\`{...}\`) or state the units (2026-09-01, "${narration}")`,
+    code: "BOOK",
+    phase: "validate",
+    hint: null,
+    file: null,
+    line: null,
+    column: null,
+    end_line: null,
+    end_column: null,
+    severity: "error" as const,
+  });
+
+  it("at a total cost alone is refused on its line in stock's words, in place of the engine's refusal", () => {
+    const found = totalOnly(
+      [
+        txn("total", [unfilled(totalCost("55")), cash("-55.00")]),
+        txn("labelled", [
+          {
+            ...unfilled(totalCost("500")),
+            cost: { ...totalCost("500"), label: "lot" },
+          },
+          cash("-55.00"),
+        ]),
+        txn("free", [
+          unfilled({
+            number: { kind: "per_unit", value: "0" },
+            currency: "USD",
+          }),
+          cash("-55.00"),
+        ]),
+        txn("compound", [unfilled(compound("0", "500")), cash("-55.00")]),
+      ],
+      '2026-09-01 * "qa" "total"',
+      "  Assets:Broker  QAR {{55 USD}}",
+      "  Assets:Cash  -55.00 USD",
+      '2026-09-01 * "qa" "labelled"',
+      '  Assets:Broker  QAR {{500 USD, "lot"}}  ; a } in a "comment"',
+      "  Assets:Cash  -55.00 USD",
+      '2026-09-01 * "qa" "free"',
+      "  ! Assets:Broker  QAR {0 USD}",
+      "  Assets:Cash  -55.00 USD",
+      '2026-09-01 * "qa" "compound"',
+      "  Assets:Broker  QAR {0 # 500 USD}",
+      "  Assets:Cash  -55.00 USD",
+    );
+    expect(
+      found.errors.map((error) => [error.line, error.code, error.message]),
+    ).toEqual([
+      [5, "BOOK", "Cannot infer per-unit cost only from total"],
+      [8, "BOOK", "Cannot infer per-unit cost only from total"],
+      [11, "BOOK", "Cannot infer per-unit cost only from total"],
+      [14, "BOOK", "Cannot infer per-unit cost only from total"],
+    ]);
+    expect(found.replaces(engineRefusal("Assets:Broker", "total"))).toBe(true);
+    expect(found.replaces(engineRefusal("Assets:Broker", "free"))).toBe(true);
+    // Another account's or transaction's refusal stays.
+    expect(found.replaces(engineRefusal("Assets:Other", "total"))).toBe(false);
+    expect(found.replaces(engineRefusal("Assets:Broker", "other"))).toBe(false);
+  });
+
+  it("at a per-unit number, or with its units, is left to the engine", () => {
+    const found = totalOnly(
+      [
+        txn("compound", [unfilled(compound("10", "5")), cash("-55.00")]),
+        txn("held", [
+          atCost("5", {
+            number: { kind: "total", value: "55" },
+            currency: "USD",
+          }),
+          cash("-55.00"),
+        ]),
+      ],
+      '2026-09-01 * "qa" "compound"',
+      "  Assets:Broker  QAR {10 # 5 USD}",
+      "  Assets:Cash  -55.00 USD",
+      '2026-09-01 * "qa" "held"',
+      "  Assets:Broker  5 VTI {{55 USD}}",
+      "  Assets:Cash  -55.00 USD",
+    );
+    expect(found.errors).toEqual([]);
+    expect(found.replaces(engineRefusal("Assets:Broker", "compound"))).toBe(
+      false,
+    );
   });
 });

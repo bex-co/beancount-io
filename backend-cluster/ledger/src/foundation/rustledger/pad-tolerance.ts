@@ -173,7 +173,8 @@ export function dropPaddingWithinTolerance(
         : undefined;
     if (
       balance &&
-      posting?.units &&
+      // A posting the engine could not fill has an empty number (w31/218).
+      posting?.units?.number &&
       new BigNumber(posting.units.number)
         .abs()
         .isLessThanOrEqualTo(balanceTolerance(balance, multiplier))

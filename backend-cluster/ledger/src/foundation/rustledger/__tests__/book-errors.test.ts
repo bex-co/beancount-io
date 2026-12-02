@@ -176,6 +176,41 @@ describe("unbookedTransactions", () => {
   it("finds nothing when no error names a transaction", () => {
     expect(unbookedTransactions([], [buy, sell])).toEqual([]);
   });
+
+  // w31/218: the engine leaves the units of a posting it could not fill
+  // empty. Its twin, or a plugin's revalidation that dropped its error, must
+  // not let a balance read that number.
+  const unfilled = (narration: string): DirectiveJson =>
+    ({
+      type: "transaction",
+      date: "2026-03-01",
+      narration,
+      postings: [
+        {
+          account: "Assets:Broker",
+          units: { number: "", currency: "QAR" },
+          cost: { number: { kind: "total", value: "55" }, currency: "USD" },
+        },
+        { account: "Assets:Cash", units: { number: "-55", currency: "USD" } },
+      ],
+    }) as never;
+
+  it("names a transaction holding a posting the engine could not fill, whatever its errors", () => {
+    const refused = unfilled("QA Buy");
+    expect(unbookedTransactions([], [buy, refused])).toEqual([refused]);
+    // One error for two twins tells neither apart; the empty number does.
+    const twin = tx("2026-03-01", "QA Buy");
+    expect(
+      unbookedTransactions([noLot("2026-03-01", "QA Buy")], [refused, twin]),
+    ).toEqual([refused]);
+  });
+
+  it("names it once when its error names it too", () => {
+    const refused = unfilled("QA Sell");
+    expect(
+      unbookedTransactions([noLot("2026-03-01", "QA Sell")], [refused]),
+    ).toEqual([refused]);
+  });
 });
 
 // w31/138: stock drops a transaction's only posting when it has no amount and

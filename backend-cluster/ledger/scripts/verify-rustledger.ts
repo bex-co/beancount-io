@@ -106,7 +106,10 @@ import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
-import { verifyCompoundCostInterpolation } from "./compound-cost-interpolation";
+import {
+  verifyCompoundCostInterpolation,
+  verifyCompoundCostUnits,
+} from "./compound-cost-interpolation";
 import { verifyCostCurrencyInference } from "./cost-currency-inference";
 import { verifyInterpolationRounding } from "./interpolation-rounding";
 import { verifyPercentFlags } from "./percent-flags";
@@ -9279,6 +9282,7 @@ poptag #qa-pushed
   await verifyAverageSaleNotBooked();
   await verifyBareTotalCostSale();
   await verifyCompoundCostInterpolation();
+  await verifyCompoundCostUnits();
   await verifyPercentFlags();
   await verifyDuplicateBalances();
   await verifyPadAtCost();

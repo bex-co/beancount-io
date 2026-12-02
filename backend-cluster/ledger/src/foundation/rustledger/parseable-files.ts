@@ -7,6 +7,7 @@ import {
 import { withCostCurrencies } from "./cost-currency";
 import {
   interpolationOptions,
+  withStockCompoundUnits,
   withStockInterpolation,
 } from "./interpolation-rounding";
 import { SOURCE_DATE } from "./source-date";
@@ -520,8 +521,9 @@ export function withTotalCostsRead(
  * left out written in where the transaction's text gives it
  * ({@link withCostCurrencies}), an elided posting given the number stock
  * books for it where the engine would round it otherwise
- * ({@link withStockInterpolation}), a total cost
- * written as the compound Beancount reads it as, a compound cost with a number
+ * ({@link withStockInterpolation}), the units a posting leaves out at a
+ * compound cost given the number stock books ({@link withStockCompoundUnits}),
+ * a total cost written as the compound Beancount reads it as, a compound cost with a number
  * left out written as the currency-only cost Beancount books it as, a `%`
  * flag written as a flag the engine reads ({@link percentFlagStandIn}), and a
  * hidden file no include reaches is left out, since the engine's glob matches
@@ -551,19 +553,22 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
         ? ""
         : withCurrencyOnlyCompoundCosts(
             withCompoundTotalCosts(
-              withStockInterpolation(
-                withCostCurrencies(
-                  withStockToleranceFromCost(
-                    withLeadingZeros(
-                      withoutOptionsWithTrailers(
-                        standIn === undefined
-                          ? commented
-                          : withPercentFlags(commented, standIn),
+              withStockCompoundUnits(
+                withStockInterpolation(
+                  withCostCurrencies(
+                    withStockToleranceFromCost(
+                      withLeadingZeros(
+                        withoutOptionsWithTrailers(
+                          standIn === undefined
+                            ? commented
+                            : withPercentFlags(commented, standIn),
+                        ),
                       ),
                     ),
                   ),
+                  interpolation,
                 ),
-                interpolation,
+                files[entryPoint],
               ),
             ),
           );

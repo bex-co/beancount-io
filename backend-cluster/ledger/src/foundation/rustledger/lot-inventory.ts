@@ -351,7 +351,8 @@ export class LotInventory {
 
   /** Net a posting's units into its `(currency, cost)` lot. */
   addPosting(posting: PostingJson): void {
-    if (!posting.units) return;
+    // A posting the engine could not fill has an empty number (w31/218).
+    if (!posting.units?.number) return;
     const perUnit = bookedCostPerUnit(posting);
     const costNumber = perUnit?.number ?? null;
     const costScale = perUnit?.scale ?? 0;

@@ -62,3 +62,18 @@ export function decimalTextWithPythonContext(text: string): string {
   const scale = PYTHON_DECIMAL_PRECISION - 1 - (rounded.e ?? 0);
   return rounded.toFixed(Math.max(scale, 0));
 }
+
+/**
+ * A number the engine booked, or `undefined` where it booked none. The engine
+ * gives a posting whose units it could not fill an empty number (`QAR {10 #
+ * 5 USD}` beside a leg it cannot balance), and `BigNumber` throws on that, so
+ * one such line failed every read of its ledger (w31/218).
+ */
+export function bookedNumber(text: string): BigNumber | undefined {
+  if (text === "") return undefined;
+  try {
+    return new BigNumber(text);
+  } catch {
+    return undefined;
+  }
+}

@@ -3,6 +3,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { bodyLines, indexBlocks, NOT_POSTING } from "./block-index";
 import { unbookedTransactions } from "./book-errors";
 import {
+  bookedNumber,
   divideWithPythonDecimalContext,
   roundWithPythonDecimalContext,
 } from "./decimal-context";
@@ -79,8 +80,8 @@ function stockCost(
     return null;
   }
   if (number.kind === "per_unit_from_total") {
-    const units = new BigNumber(posting.units.number);
-    if (units.isZero()) return null;
+    const units = bookedNumber(posting.units.number);
+    if (units === undefined || units.isZero()) return null;
     const perUnit = divideWithPythonDecimalContext(number.total, units.abs());
     const differs = !perUnit.isEqualTo(number.per_unit);
     if (differs) lots.set(lotKey(posting, number.per_unit), perUnit);
@@ -138,7 +139,9 @@ function writes(lines: readonly PostingAmounts[], directive: Transaction) {
       if (line.account !== posting.account || posting.units === undefined) {
         return false;
       }
-      const units = new BigNumber(posting.units.number);
+      // A posting the engine could not fill writes nothing (w31/218).
+      const units = bookedNumber(posting.units.number);
+      if (units === undefined) return false;
       if (line.units !== undefined && !line.units.isEqualTo(units)) {
         return false;
       }

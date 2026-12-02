@@ -1,6 +1,8 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { bodyLines, entryLocator, indexBlocks } from "./block-index";
+import { bookErrorEntryKey, transactionEntryKey } from "./book-errors";
+import { bookedNumber } from "./decimal-context";
 import { SOURCE_DATE } from "./source-date";
 
 type Posting = Extract<
@@ -24,11 +26,16 @@ const DATE = new RegExp(SOURCE_DATE, "gu");
  */
 const COST_NUMBER = /(?:^|[\s,#({+*/-])\.?\d/u;
 
-/** Whether booked `posting` holds zero units at a cost with a number. */
+/**
+ * Whether booked `posting` holds zero units at a cost with a number. A posting
+ * whose units the engine could not fill has an empty number (`QAR {10 # 5
+ * USD}` beside a cash leg it cannot balance); it holds no zero, and reading it
+ * must not throw, or the whole ledger fails to load (w31/218).
+ */
 const zeroAtCost = (posting: Posting): boolean =>
   posting.cost?.number !== undefined &&
   posting.units !== undefined &&
-  new BigNumber(posting.units.number).isZero();
+  bookedNumber(posting.units.number)?.isZero() === true;
 
 /**
  * Whether `line` may write booked `posting`: a posting to its account held at
@@ -72,24 +79,139 @@ export function zeroUnitsAtCostErrors(
   files: FileMap,
   entryPoint: string,
 ): BeancountError[] {
+  return postingErrors(directives, files, entryPoint, {
+    pick: zeroAtCost,
+    writes: mayWrite,
+    error: (posting) => ({
+      message: `Amount is zero: "${posting.units!.number} ${posting.units!.currency}"`,
+      code: "ZERO_UNITS_AT_COST",
+    }),
+  });
+}
+
+/** Stock's error for units left out at a cost with no per-unit number. */
+const TOTAL_ONLY = "Cannot infer per-unit cost only from total";
+
+/**
+ * The engine's refusal of a posting whose units it cannot fill, the account
+ * captured: "interpolation failed: cannot interpolate the units number for
+ * the Assets:Broker posting: a total cost `{{...}}` contributes the same
+ * weight whatever the units are, …".
+ */
+const UNITS_NOT_FILLED =
+  /^interpolation failed: cannot interpolate the units number for the (\S+) posting: /u;
+
+/**
+ * Whether the engine left booked `posting`'s units empty at a cost whose
+ * per-unit number is zero: a total `{{55 USD}}`, `{0 # 500 USD}` or `{0 USD}`.
+ */
+function unfilledAtTotalOnly(posting: Posting): boolean {
+  const number = posting.cost?.number;
+  if (posting.units?.number !== "" || number === undefined) return false;
+  switch (number.kind) {
+    case "total":
+      return true;
+    case "compound":
+      return bookedNumber(number.per_unit)?.isZero() === true;
+    case "per_unit":
+      return bookedNumber(number.value)?.isZero() === true;
+    default:
+      return false;
+  }
+}
+
+/** A posting line to `posting`'s account, at a cost, that writes only its currency before the `{`. */
+function mayLeaveOut(line: string, posting: Posting): boolean {
+  const found = COSTED_POSTING.exec(line.replace(STRING, '""'));
+  return (
+    found !== null &&
+    found[1] === posting.account &&
+    found[2]!.trim() === posting.units?.currency
+  );
+}
+
+/**
+ * Stock cannot fill the units a posting leaves out at a cost whose per-unit
+ * number is zero (`Assets:Broker  QAR {{55 USD}}`, `QAR {0 # 500 USD}`,
+ * `QAR {0 USD}`): `interpolate_group` reports "Cannot infer per-unit cost only
+ * from total" on the posting's line and books none of its group. The engine
+ * refuses it too, with its own words on the transaction's line, and leaves
+ * the units empty (w31/218). This reports stock's error in their place, found
+ * from the booked stream, so a plugin's revalidation that drops the engine's
+ * error does not drop it; `replaces` tells the engine's error for the same
+ * posting. The transaction stays not booked (`unbookedTransactions`). Stock
+ * then fails in validation on the posting it kept; nothing here does.
+ */
+export function totalOnlyCostErrors(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): {
+  errors: BeancountError[];
+  replaces: (error: BeancountError) => boolean;
+} {
+  const refused = new Set<string>();
+  const errors = postingErrors(directives, files, entryPoint, {
+    pick: unfilledAtTotalOnly,
+    writes: mayLeaveOut,
+    error: (posting, directive) => {
+      refused.add(`${transactionEntryKey(directive)}\u0000${posting.account}`);
+      return { message: TOTAL_ONLY, code: "BOOK" };
+    },
+  });
+  return {
+    errors,
+    replaces: (error) => {
+      if (refused.size === 0) return false;
+      const key = bookErrorEntryKey(error);
+      const account = UNITS_NOT_FILLED.exec(error.message.trim())?.[1];
+      return (
+        key !== undefined &&
+        account !== undefined &&
+        refused.has(`${key}\u0000${account}`)
+      );
+    },
+  };
+}
+
+type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+
+/**
+ * An error for each posting of `directives` that `pick` names, placed on its
+ * line: in the first unclaimed dated block that day, in include order,
+ * holding a line that `writes` it. A posting not found there takes its
+ * block's first line, and one whose block is not found has no place.
+ */
+function postingErrors(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+  rule: {
+    pick: (posting: Posting) => boolean;
+    writes: (line: string, posting: Posting) => boolean;
+    error: (
+      posting: Posting,
+      directive: Transaction,
+    ) => Pick<BeancountError, "message" | "code">;
+  },
+): BeancountError[] {
   let locate: ReturnType<typeof entryLocator> | undefined;
   let index: ReturnType<typeof indexBlocks> | undefined;
   const errors: BeancountError[] = [];
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
-    const zero = directive.postings.filter(zeroAtCost);
-    if (zero.length === 0) continue;
+    const picked = directive.postings.filter(rule.pick);
+    if (picked.length === 0) continue;
     locate ??= entryLocator(files, entryPoint);
     index ??= indexBlocks(files);
-    const at = locate(directive.date, (line) => mayWrite(line, zero[0]!));
+    const at = locate(directive.date, (line) => rule.writes(line, picked[0]!));
     const block = at === null ? undefined : index.at(at.file, at.line);
     const lines = block === undefined ? [] : bodyLines(block);
-    for (const posting of zero) {
-      const found = lines.findIndex(({ text }) => mayWrite(text, posting));
+    for (const posting of picked) {
+      const found = lines.findIndex(({ text }) => rule.writes(text, posting));
       const line = found === -1 ? at?.line : lines.splice(found, 1)[0]!.line;
       errors.push({
-        message: `Amount is zero: "${posting.units!.number} ${posting.units!.currency}"`,
-        code: "ZERO_UNITS_AT_COST",
+        ...rule.error(posting, directive),
         phase: "validate",
         hint: null,
         file: at?.file ?? null,

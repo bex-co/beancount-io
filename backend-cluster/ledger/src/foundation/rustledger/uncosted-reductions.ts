@@ -12,7 +12,10 @@ import {
   unbookedTransactions,
 } from "./book-errors";
 import { costCurrencyRefusals } from "./cost-currency";
-import { divideWithPythonDecimalContext } from "./decimal-context";
+import {
+  bookedNumber,
+  divideWithPythonDecimalContext,
+} from "./decimal-context";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
   type Decimal,
@@ -515,8 +518,9 @@ function walk(
       if (method === undefined || method === "NONE" || !units || !cost) {
         continue;
       }
-      const number = new BigNumber(units.number);
-      if (number.isZero()) continue;
+      // A posting the engine could not fill has an empty number (w31/218).
+      const number = bookedNumber(units.number);
+      if (number === undefined || number.isZero()) continue;
       const own = holding(posting.account, units.currency);
       // The engine reduces when a lot has the other sign, as stock does.
       if (number.isNegative() ? own.positiveLots > 0 : own.negativeLots > 0) {
@@ -573,7 +577,7 @@ function walk(
       continue;
     }
     for (const posting of directive.postings) {
-      if (!tracked.has(posting.account) || !posting.units) continue;
+      if (!tracked.has(posting.account) || !posting.units?.number) continue;
       if (intoLots.has(posting)) continue;
       const cost = bookedCost(posting.cost);
       if (posting.cost != null && cost === undefined) continue;

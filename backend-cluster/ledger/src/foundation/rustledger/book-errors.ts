@@ -137,6 +137,15 @@ export function locateBookErrors(
 }
 
 /**
+ * Whether the engine left a posting of `directive` with an empty units
+ * number: it could not fill it (`QAR {10 # 5 USD}` beside a leg it cannot
+ * balance, `QAR {{55 USD}}`), so it did not book the transaction (w31/218).
+ */
+const holdsUnfilledPosting = (directive: DirectiveJson): boolean =>
+  directive.type === "transaction" &&
+  directive.postings.some((posting) => posting.units?.number === "");
+
+/**
  * The transactions a `BOOK` error is about, found in the stream by the date and
  * narration its message ends with. Beancount books none of such an entry's
  * postings; the engine keeps it, half booked, so balances must be told which
@@ -146,9 +155,23 @@ export function locateBookErrors(
  * Transactions sharing a date and narration cannot be told apart by the
  * message alone, so a key is marked only when the transactions with it are
  * exactly as many as the errors that name it: an unproven twin stays counted
- * rather than a good entry being hidden.
+ * rather than a good entry being hidden. A transaction holding a posting the
+ * engine could not fill is one it did not book whatever its errors say, so it
+ * is always among them: its twin, or a plugin's revalidation that dropped its
+ * error, must not let a balance read the empty number (w31/218).
  */
 export function unbookedTransactions(
+  errors: readonly BeancountError[],
+  directives: readonly DirectiveJson[],
+): DirectiveJson[] {
+  const unfilled = directives.filter(holdsUnfilledPosting);
+  const named = transactionsNamed(errors, directives);
+  if (unfilled.length === 0) return named;
+  return [...new Set([...named, ...unfilled])];
+}
+
+/** The transactions a `BOOK` error names, as {@link unbookedTransactions} counts them. */
+function transactionsNamed(
   errors: readonly BeancountError[],
   directives: readonly DirectiveJson[],
 ): DirectiveJson[] {

@@ -136,3 +136,116 @@ export async function verifyCompoundCostInterpolation(): Promise<void> {
     "✓ a compound cost with a number left out books the lot the balance gives, and a sale books its lot by currency, as stock (w31/189)",
   );
 }
+
+/**
+ * Units left out at a full compound cost (w31/218): a broker fill with the
+ * commission folded into the basis. Stock fills them as `(weight − total) /
+ * per-unit` and books `5.00 QACU {11 USD}`; rustledger 0.24.0 refused the
+ * buy and left the units empty, and that empty number failed every read of
+ * the ledger. The parse writes stock's number in (`withStockCompoundUnits`).
+ */
+const UNITS_LEFT_OUT = [
+  "2026-08-20 open Assets:Broker",
+  "2026-08-20 open Assets:Cash USD",
+  "2026-08-20 open Income:Gains USD",
+  "2026-08-20 open Equity:Opening-Balances",
+  "",
+  '2026-08-20 * "fund"',
+  "  Assets:Cash  3000 USD",
+  "  Equity:Opening-Balances",
+  "",
+  '2026-08-21 * "buy"',
+  "  Assets:Broker  QACU {10 # 5 USD}",
+  "  Assets:Cash  -55.00 USD",
+  "",
+  '2026-08-21 * "buy, labelled"',
+  '  Assets:Broker  QACL {10 # 5.5 USD, "c1"}',
+  "  Assets:Cash  -55.00 USD",
+  "",
+  '2026-08-22 * "sell"',
+  "  Assets:Broker  -5 QACU {}",
+  "  Assets:Cash  60.00 USD",
+  "  Income:Gains",
+  "",
+].join("\n");
+
+/**
+ * Units left out at a total cost alone: stock reports "Cannot infer per-unit
+ * cost only from total" on the posting's line (and then crashes in
+ * validation), and books none of it.
+ */
+const TOTAL_ONLY = [
+  "2026-08-20 open Assets:Broker",
+  "2026-08-20 open Assets:Cash USD",
+  "2026-08-20 open Equity:Opening-Balances",
+  "",
+  '2026-08-20 * "fund"',
+  "  Assets:Cash  3000 USD",
+  "  Equity:Opening-Balances",
+  "",
+  '2026-08-21 * "buy, total only"',
+  "  Assets:Broker  QACT {{55 USD}}",
+  "  Assets:Cash  -55.00 USD",
+  "",
+].join("\n");
+
+export async function verifyCompoundCostUnits(): Promise<void> {
+  // The raw engine still refuses units left out at a compound cost. Once it
+  // fills them as Beancount does, drop withStockCompoundUnits.
+  const mod = await loadRustledger();
+  const buy = UNITS_LEFT_OUT.slice(0, UNITS_LEFT_OUT.indexOf('2026-08-21 * "buy, labelled"'));
+  const raw = mod.Ledger.fromFiles({ "main.bean": buy }, "main.bean");
+  const rawErrors = raw.getErrors().map((error) => error.message);
+  raw.free();
+  deepStrictEqual(
+    rawErrors,
+    [
+      'interpolation failed: cannot interpolate the units number for the Assets:Broker posting: a compound cost `{a # b}` can balance at two different units numbers, one positive and one negative (2026-08-21, "buy")',
+    ],
+    "the raw engine fills units left out at a compound cost now; check it books {10 # 5 USD} as stock does, then drop the rewrite (w31/218)",
+  );
+
+  // Stock 3.2.3's bean-query answers: 5.00 QACU at 11 USD, sold for a 5 USD
+  // gain, and 4.95 QACL at 11.11111111111111111111111111 USD.
+  deepStrictEqual(
+    await surfaces("compound-units", UNITS_LEFT_OUT),
+    {
+      errors: [],
+      sales: { sell: { notBooked: false, cost: ["11 USD 2026-08-21"] } },
+      trial: {
+        "Assets:Broker": { QACL: "4.95" },
+        "Assets:Cash": { USD: "2950.00" },
+        "Income:Gains": { USD: "-5.00" },
+      },
+      lots: [
+        [
+          "Assets:Broker",
+          "QACL",
+          "11.11111111111111111111111111",
+          units("4.95", "QACL"),
+          units("55.00000000000000000000000000", "USD"),
+        ],
+        ["Assets:Broker", "QACU", "11", {}, {}],
+      ],
+      balances: [
+        ["Assets:Cash", units("2950.00", "USD")],
+        ["Income:Gains", units("-5.00", "USD")],
+      ],
+    },
+    "units left out at a compound cost are filled from the balance and booked at per-unit + total / units, as stock books them (w31/218)",
+  );
+  deepStrictEqual(
+    await surfaces("compound-units-total-only", TOTAL_ONLY),
+    {
+      errors: [[10, "Cannot infer per-unit cost only from total"]],
+      sales: {},
+      trial: { "Assets:Cash": { USD: "3000" } },
+      lots: [],
+      balances: [["Assets:Cash", units("3000", "USD")]],
+    },
+    "units left out at a total cost alone are refused on the posting's line in stock's words, and every read still answers (w31/218)",
+  );
+  console.log(
+    "✓ units left out at a compound cost book as stock books them, and at a total cost alone are refused in stock's words, without failing the ledger (w31/218)",
+  );
+}

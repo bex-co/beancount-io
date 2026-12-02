@@ -88,6 +88,11 @@ function amortizeTransaction(
   }
   const first = txn.postings[0];
   const second = txn.postings[1];
+  // A posting the engine could not fill has an empty number: the transaction
+  // is not booked, so it passes through as written (w31/218).
+  if (first.units?.number === "" || second.units?.number === "") {
+    return { entries: [txn], errs: [] };
+  }
   const specifiedUnits =
     first.units?.number !== undefined
       ? first.units

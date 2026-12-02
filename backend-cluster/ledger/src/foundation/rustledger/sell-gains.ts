@@ -123,7 +123,8 @@ function writtenPostings(
       const found = candidates[0];
       if (found === undefined) return -1;
       const written = found.read.units.number?.value.abs();
-      const legs = new BigNumber(posting.units?.number ?? 0).abs();
+      // A posting the engine could not fill has an empty number (w31/218).
+      const legs = new BigNumber(posting.units?.number || 0).abs();
       const remaining = (left.get(found.index) ?? written)?.minus(legs);
       if (remaining === undefined || !remaining.isPositive()) {
         used.add(found.index);

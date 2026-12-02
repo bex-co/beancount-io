@@ -364,7 +364,8 @@ function balanceByAccount(
     if (directive.date >= date) break;
     if (directive.type !== "transaction") continue;
     for (const posting of directive.postings) {
-      if (!posting.units) continue;
+      // A posting the engine could not fill has an empty number (w31/218).
+      if (!posting.units?.number) continue;
       let inv = balances.get(posting.account);
       if (!inv) {
         inv = new Inventory();
@@ -708,7 +709,8 @@ function conversions(
     if (entry.date >= date) break;
     if (entry.type !== "transaction") continue;
     for (const posting of entry.postings) {
-      if (!posting.units) continue;
+      // A posting the engine could not fill has an empty number (w31/218).
+      if (!posting.units?.number) continue;
       balance.addPosition(
         fromSource(posting.units.number),
         posting.units.currency,

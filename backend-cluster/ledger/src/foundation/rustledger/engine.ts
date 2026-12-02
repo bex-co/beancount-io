@@ -72,7 +72,10 @@ import {
 } from "./uncosted-reductions";
 import { withoutRefusedImplicitPrices } from "./refused-implicit-prices";
 import { scanToleranceMultiplier } from "./tolerance-options";
-import { zeroUnitsAtCostErrors } from "./zero-units-at-cost";
+import {
+  totalOnlyCostErrors,
+  zeroUnitsAtCostErrors,
+} from "./zero-units-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts } from "./auto-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
@@ -1118,8 +1121,11 @@ async function parseLedgerFilesUncached(
   // own, and an identical written one must keep its identity.
   directives = mergeDiscoveredDocuments(directives, discovered.documents);
   // Stock books before plugins run, and refuses a posting held at cost with
-  // zero units; the engine books it as an empty lot (w31/140).
+  // zero units; the engine books it as an empty lot (w31/140). It refuses
+  // units left out at a cost with no per-unit number in its own words, on
+  // the posting's line; the engine's refusal says it otherwise (w31/218).
   const zeroUnitsAtCost = zeroUnitsAtCostErrors(directives, files, entryPoint);
+  const totalOnly = totalOnlyCostErrors(directives, files, entryPoint);
 
   // Whether the balances were checked on the plugins' transformed stream.
   let validatedTransformed = false;
@@ -1262,7 +1268,11 @@ async function parseLedgerFilesUncached(
     engineFiles,
     entryPoint,
   );
-  errors = [...errors, ...zeroUnitsAtCost];
+  errors = [
+    ...errors.filter((error) => !totalOnly.replaces(error)),
+    ...zeroUnitsAtCost,
+    ...totalOnly.errors,
+  ];
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
   // the engine weighs the total at face value (w31/174).
   errors = [
