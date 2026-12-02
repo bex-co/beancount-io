@@ -2423,7 +2423,8 @@ class _IncluderBudget:
     listings: dict[Path, tuple[Path, ...]] = field(default_factory=dict)
     snapshots: dict[Path, LedgerSnapshot] = field(default_factory=dict)
     candidates: set[Path] = field(default_factory=set)
-    read_attempts: set[Path] = field(default_factory=set)
+    probes: set[Path] = field(default_factory=set)
+    own: set[tuple[int, int]] | None = None
 
     def incomplete(self, reason: str) -> IncompleteRootSearch:
         return IncompleteRootSearch(
@@ -2465,15 +2466,23 @@ class _IncluderBudget:
             self.listings[directory] = tuple(sorted(found))
         return self.listings[directory]
 
-    def read(self, path: Path) -> bytes:
+    def read(self, path: Path, *, probe: bool = False) -> bytes:
+        """A file's bytes, read once; `probe` counts it against the nearby-file read budget.
+
+        Only a probe — opening a nearby file to see whether it includes the
+        target — counts: a candidate's closure is bounded by the work and byte
+        budgets. With the closure counted too, a write named on one month file
+        of a root holding more than 128 of them was refused (w1/424).
+        """
         if path not in self.contents:
             status = self.stat(path)
             remaining = min(_INCLUDER_MAX_BYTES, _INCLUDER_TOTAL_BYTES - self.bytes_read)
             if (
-                path not in self.read_attempts and len(self.read_attempts) >= _INCLUDER_READS
+                probe and path not in self.probes and len(self.probes) >= _INCLUDER_READS
             ) or status.st_size > remaining:
                 raise self.incomplete("the ledger-file read/byte search budget was exhausted")
-            self.read_attempts.add(path)
+            if probe:
+                self.probes.add(path)
             self.spend()
             with path.open("rb") as stream:
                 content = stream.read(remaining + 1)
@@ -2488,6 +2497,32 @@ class _IncluderBudget:
         if path not in self.snapshots:
             self.snapshots[path] = LedgerSnapshot.capture(path, discovery=self)
         return self.snapshots[path]
+
+    def own_closure(self) -> set[tuple[int, int]]:
+        """The files the target loads itself, by identity: none of them can be its includer.
+
+        One that included the target back would be a `Duplicate include`. Read
+        as nearby candidates, a root's own month files spent the read budget:
+        once more than 128 sat beside it, every plain write was refused, and a
+        read's errors were replaced by that refusal (w1/424). The closure is
+        the ledger the command loads anyway, so it is read outside the budget,
+        and its bytes serve the candidates that include it.
+        """
+        if self.own is None:
+            self.own = set()
+            try:
+                snapshot = LedgerSnapshot.capture(self.target)
+            except (OSError, UsageError, ValueError):
+                # The command's own load reports it; nothing is skipped.
+                return self.own
+            self.snapshots.setdefault(snapshot.root, snapshot)
+            for path, status in snapshot.stats.items():
+                if status is not None:
+                    self.stats.setdefault(path, status)
+                    self.own.add((status.st_dev, status.st_ino))
+            for path, content in snapshot.contents.items():
+                self.contents.setdefault(path, content)
+        return self.own
 
     def candidate(self, path: Path) -> None:
         if path not in self.candidates:
@@ -2555,6 +2590,7 @@ def _scan_includers(file: Path) -> Iterator[Path]:
             except OSError:
                 continue
         name = target.name.casefold().encode()
+        own = budget.own_closure() if target == budget.target else set()
         for directory in dict.fromkeys(near):
             try:
                 entries = budget.entries(directory)
@@ -2566,9 +2602,13 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                 try:
                     info = budget.stat(candidate)
                     # Never open a FIFO or device during discovery.
-                    if not stat.S_ISREG(info.st_mode) or budget.same_file(candidate, target):
+                    if (
+                        not stat.S_ISREG(info.st_mode)
+                        or (info.st_dev, info.st_ino) in own
+                        or budget.same_file(candidate, target)
+                    ):
                         continue
-                    text = budget.read(candidate)
+                    text = budget.read(candidate, probe=True)
                 except OSError:
                     continue
                 if b"include" not in text or (
@@ -2762,9 +2802,17 @@ def root_read_hint(file: Path) -> str | None:
     which answers for part of the ledger, never naming the root that loads
     the accounts it uses (w5/348). A file that reads nothing from its
     includer is no leaf (w5/578). Under more than one root it names them
-    all, never one picked by file-name order (w1/384).
+    all, never one picked by file-name order (w1/384). A search that cannot
+    finish only says so: raised, its refusal replaced the read's own errors
+    and exit code, and told a read that nothing was written (w1/424).
     """
-    roots = defining_roots(file)
+    try:
+        roots = defining_roots(file)
+    except IncompleteRootSearch:
+        return (
+            f"The search for a root ledger that includes {file.name} did not finish; if one does, run with "
+            "--file and that root to read the whole ledger."
+        )
     if not roots:
         return None
     if len(roots) > 1:
@@ -2865,10 +2913,15 @@ def root_ledger_hints(file: Path) -> list[str]:
     It names the root a write through the leaf is checked against. Judging
     only the nearest includer, a month file under a year index got no recipe
     at all (w1/375). Under more than one root it gives the recipe for each,
-    never one root picked by file-name order (w1/384).
+    never one root picked by file-name order (w1/384). They annotate a write
+    already refused, so a search that cannot finish adds none instead of
+    replacing that refusal (w1/424).
     """
     with _includer_search(file):
-        roots = defining_roots(file)
+        try:
+            roots = defining_roots(file)
+        except IncompleteRootSearch:
+            return []
         if not roots:
             return []
         recipes = " or ".join(

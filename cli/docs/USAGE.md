@@ -1581,14 +1581,20 @@ that whole ledger and edits each in its existing file. It does not infer an
 `--into` constraint from the file the command started on.
 
 Across one discovery request, the search allows 8,192 directory-entry and
-metadata steps, 128 distinct ledger-file reads, 16 MiB per file and 64 MiB of
-file contents in total. Glob preflight reserves work for the native traversal
+metadata steps, 128 distinct reads of nearby ledger files that might include
+the named one, 16 MiB per file and 64 MiB of file contents in total. The files
+the named ledger includes itself are never candidates and spend none of this,
+so a root with hundreds of month files writes like a small one; the closures
+of candidates that do include it count toward the step and byte limits only.
+Glob preflight reserves work for the native traversal
 that follows it; repeated lookups reuse cached results. If discovery cannot
-finish within those limits, the command exits **2** before
+finish within those limits, a write exits **2** before
 writing and asks you to name the governing root with `--file` and the included
 destination with `--into`. An incomplete search cannot establish that a file
 has no including root. Explicit root/destination selection skips discovery
-and still validates the write against the whole selected ledger.
+and still validates the write against the whole selected ledger. A read that
+fails on ledger errors still reports them and exits **1**; the root hint it
+would add becomes a line saying the search did not finish.
 
 Beancount applies `option "name_assets"` and the other root-renaming options
 only while it parses the file that sets them, so an included file reads the

@@ -116,7 +116,9 @@ def test_non_including_ledgers_cannot_bypass_the_read_budget(tmp_path: Path, mon
     original = Path.open
 
     def counted(path: Path, *args: Any, **kwargs: Any) -> Any:
-        if path.suffix == ".bean":
+        # The target is read once, as the ledger the command loads anyway; the
+        # budget bounds its neighbors (w1/424).
+        if path.name.startswith("other-"):
             opened.append(path)
         return original(path, *args, **kwargs)
 
@@ -290,10 +292,7 @@ def test_a_growing_candidate_is_read_only_up_to_the_remaining_budget(
     assert reads == [17]
 
 
-@pytest.mark.parametrize("resolver", ["defining", "hints", "nearest"])
-def test_incomplete_closure_cannot_be_swallowed_by_root_classification(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolver: str
-) -> None:
+def _incomplete_closures(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root, leaf = _books(tmp_path, 0)
     monkeypatch.setattr(write, "including_roots", lambda _file: iter((root, tmp_path / "other.bean")))
 
@@ -301,13 +300,69 @@ def test_incomplete_closure_cannot_be_swallowed_by_root_classification(
         raise write.IncompleteRootSearch("incomplete test closure")
 
     monkeypatch.setattr(write.LedgerSnapshot, "capture", incomplete)
+    return leaf
+
+
+@pytest.mark.parametrize("resolver", ["defining", "nearest"])
+def test_incomplete_closure_cannot_be_swallowed_by_root_classification(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolver: str
+) -> None:
+    leaf = _incomplete_closures(tmp_path, monkeypatch)
     with pytest.raises(write.UsageError, match="incomplete"):
         if resolver == "defining":
             write.defining_roots(leaf)
-        elif resolver == "hints":
-            write.root_ledger_hints(leaf)
         else:
             write._nearest_includers(leaf)
+
+
+def test_an_incomplete_search_never_replaces_the_answer_a_hint_annotates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A hint is an extra line on a read that failed or a write already refused;
+    # raised, the refusal replaced that answer (w1/424).
+    leaf = _incomplete_closures(tmp_path, monkeypatch)
+
+    assert write.root_ledger_hints(leaf) == []
+    hint = write.root_read_hint(leaf)
+    assert hint is not None and "did not finish" in hint
+    assert "Nothing was written" not in hint and "--into" not in hint
+
+
+def _crowd(path: Path) -> None:
+    for n in range(256):
+        (path / f"000-unrelated-{n:03d}.bean").write_text("; no include\n")
+
+
+def test_a_failing_read_in_a_crowded_workspace_reports_its_errors(tmp_path: Path) -> None:
+    root, _ = _books(tmp_path, 0)
+    _crowd(tmp_path)
+    root.write_text(root.read_text() + '2024-01-03 * "typo"\n  Expenses:Fod 1 USD\n  Assets:Cash\n')
+
+    result = bea(["--json", "--no-input", "--offline", "--file", str(root), "check"], tmp_path)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    error = json.loads(result.stderr)["error"]
+    assert error["category"] == "validation"
+    assert any(f"{root}:" in line and "Expenses:Fod" in line for line in error["details"])
+    assert any("did not finish" in line for line in error["details"])
+    assert "Nothing was written" not in result.stderr
+
+
+def test_explicit_root_write_in_a_crowded_workspace_keeps_its_own_refusal(tmp_path: Path) -> None:
+    root, leaf = _books(tmp_path, 0)
+    _crowd(tmp_path)
+    original = leaf.read_bytes()
+    args = ["--json", "--no-input", "--offline", "--file", str(root), "add", "transaction", "Lunch"]
+    args += ["--date", "2024-02-01", "-p", "Expenses:Fod 12.00 USD", "-p", "Assets:Cash", "--into", leaf.name]
+
+    result = bea(args, tmp_path)
+
+    assert result.returncode == 1, result.stdout + result.stderr
+    error = json.loads(result.stderr)["error"]
+    assert error["category"] == "validation"
+    assert "Expenses:Fod" in "\n".join(error["details"])
+    assert "incomplete" not in result.stderr
+    assert leaf.read_bytes() == original
 
 
 def test_import_refuses_incomplete_search_and_explicit_selection_recovers(tmp_path: Path) -> None:
