@@ -122,6 +122,7 @@ import { verifyUnitsCurrencyInference } from "./units-currency-inference";
 import { verifyInterpolationRounding } from "./interpolation-rounding";
 import { verifyPercentFlags } from "./percent-flags";
 import { verifyFuturesCurrencies } from "./futures-currencies";
+import { verifyStockAccountNames } from "./stock-account-names";
 import { verifyStackedSigns } from "./stacked-signs";
 import { verifyStockQuotients } from "./stock-quotients";
 import { verifyDuplicateBalances } from "./duplicate-balances";
@@ -9952,6 +9953,11 @@ async function main(): Promise<void> {
   // w31/082: every accepted Unicode account-start category parses intact, and
   // every rejected category (Ll, Sc, So, Pd, Ps, Cf at start, Lm, Nl, No, Mn,
   // non-ASCII Nd) fails to parse intact in rustledger.
+  // w31/251: stock refuses a root that starts with a caseless or titlecase
+  // letter (`option "name_assets" "资产"` keeps `Assets`), so the parse reports
+  // those two though the engine and the validator read them.
+  const stockRefusesRoot = new Set(["资产:现金", "ǅ:Bank"]);
+  const accountEngine = await loadRustledger();
   for (const [account, expected] of [
     ["Assets:Bank:Épargne", true],
     ["Assets:Bank:Café", true],
@@ -9987,20 +9993,25 @@ async function main(): Promise<void> {
     const root = account.split(":")[0]!;
     const rootOpt =
       root === "Assets" ? "" : `option "name_assets" "${root}"\n`;
-    const opened = await parseLedgerFiles(
-      { "main.bean": `${rootOpt}2024-01-01 open ${account}\n` },
-      "main.bean",
-    );
-    const engineIntact =
-      opened.errors.length === 0 &&
-      opened.directives.some(
+    const files = { "main.bean": `${rootOpt}2024-01-01 open ${account}\n` };
+    const intact = (errors: unknown[], directives: DirectiveJson[]) =>
+      errors.length === 0 &&
+      directives.some(
         (directive) =>
           directive.type === "open" && directive.account === account,
       );
+    const raw = accountEngine.Ledger.fromFiles(files, "main.bean");
+    const engineIntact = intact(raw.getErrors(), raw.getDirectives());
+    raw.free();
+    const opened = await parseLedgerFiles(files, "main.bean");
+    const hostedIntact = intact(opened.errors, opened.directives);
     const validatorAccepts = accepts({ postings: [{ account }] });
+    const stockLoads = expected && !stockRefusesRoot.has(account);
     assert(
-      validatorAccepts === expected && engineIntact === expected,
-      `the validator and engine both ${expected ? "accept" : "refuse"} account ${JSON.stringify(account)} (validator=${validatorAccepts}, engine=${engineIntact})`,
+      validatorAccepts === expected &&
+        engineIntact === expected &&
+        hostedIntact === stockLoads,
+      `the validator and engine both ${expected ? "accept" : "refuse"} account ${JSON.stringify(account)}, and the check ${stockLoads ? "accepts" : "refuses"} it as stock does (validator=${validatorAccepts}, engine=${engineIntact}, check=${hostedIntact})`,
     );
   }
 
@@ -10213,6 +10224,7 @@ poptag #qa-pushed
   await verifyStackedSigns();
   await verifyStockQuotients();
   await verifyFuturesCurrencies();
+  await verifyStockAccountNames();
   await verifyDuplicateBalances();
   await verifyPadAtCost();
   await verifyPadToleranceMultiplier();

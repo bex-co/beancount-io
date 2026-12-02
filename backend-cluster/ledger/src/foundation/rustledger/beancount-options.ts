@@ -3,6 +3,7 @@ import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
 import { isSkippedLine } from "./parseable-files";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { endsInsideString, stockLoadOrder } from "./source-slice";
+import { isValidLeafAccount, isValidRootAccount } from "./stock-account-names";
 import { BOOKING_METHODS } from "./stock-booking-methods";
 import type { ClampAccountOptions } from "./time-clamp";
 import {
@@ -55,32 +56,6 @@ const DEFAULTS = {
   account_previous_balances: "Opening-Balances",
   conversion_currency: "NOTHING",
 } as const;
-
-/**
- * Root-account name validator — mirrors Beancount's
- * `account.ACC_COMP_TYPE_RE` (`[\p{Lu}][\p{L}\p{Nd}\-]*`) applied via
- * `is_valid_root` (a full match). Used for the `name_*` options.
- */
-const ROOT_ACCOUNT_RE = /^[\p{Lu}][\p{L}\p{Nd}-]*$/u;
-
-/**
- * Leaf/component-name validator — mirrors Beancount's
- * `account.ACC_COMP_NAME_RE` (`[\p{Lu}\p{Nd}][\p{L}\p{Nd}\-]*`). `is_valid_leaf`
- * splits on ":" and requires every component to match. Used for the
- * `account_current_*` and `account_previous_*` options.
- */
-const LEAF_COMPONENT_RE = /^[\p{Lu}\p{Nd}][\p{L}\p{Nd}-]*$/u;
-
-/** `is_valid_root(value)` from `beancount.core.account`. */
-function isValidRootAccount(value: string): boolean {
-  return ROOT_ACCOUNT_RE.test(value);
-}
-
-/** `is_valid_leaf(value)` from `beancount.core.account`. */
-function isValidLeafAccount(value: string): boolean {
-  const parts = value.split(":");
-  return parts.every((part) => LEAF_COMPONENT_RE.test(part));
-}
 
 /**
  * `options_validate_boolean(value)` from `beancount.parser.options`:

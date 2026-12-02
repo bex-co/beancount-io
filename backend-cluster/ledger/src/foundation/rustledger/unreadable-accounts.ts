@@ -44,14 +44,14 @@ import { loadedFiles, splitIntoBlocks } from "./source-slice";
  * `A-Z0-9` starts a part the engine reads, and nothing else starts a part
  * stock's lexer reads.
  */
-const UNREADABLE_PART = /:((?![\p{Lu}\p{Lt}\p{Lo}])\P{ASCII})/u;
+export const UNREADABLE_PART = /:((?![\p{Lu}\p{Lt}\p{Lo}])\P{ASCII})/u;
 /** A string or a comment, matched whole and skipped, or an account token. */
-const TOKEN_RE = new RegExp(
+export const ACCOUNT_TOKEN_RE = new RegExp(
   String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(${STOCK_ACCOUNT})`,
   "gu",
 );
 /** A root the engine reads as one: an uppercase, titlecase or caseless letter. */
-const ENGINE_ROOT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
+export const ENGINE_ROOT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
 
 interface UnreadableAccount {
   /** 0-based line of the file. */
@@ -81,7 +81,7 @@ function unreadableBlocks(source: string): UnreadableBlock[] {
   for (const block of splitIntoBlocks(source)) {
     if (!block.isDated || !UNREADABLE_PART.test(block.text)) continue;
     const accounts: UnreadableAccount[] = [];
-    for (const match of block.text.matchAll(TOKEN_RE)) {
+    for (const match of block.text.matchAll(ACCOUNT_TOKEN_RE)) {
       const account = match[1];
       if (account === undefined || !ENGINE_ROOT_START.test(account)) continue;
       const start = UNREADABLE_PART.exec(account)?.[1];

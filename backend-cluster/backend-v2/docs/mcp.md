@@ -700,11 +700,11 @@ an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic) or
 a digit 0–9. ASCII inside a component is limited to letters, digits and
 hyphens, and a name holds no spaces or control characters. `from` may also be a
 name only one of the two loads: one whose root or first component starts with a
-non-ASCII letter, such as `Expenses:日本`, which only the hosted engine loads,
+non-ASCII letter, such as `Expenses:日本`, which only the hosted engine reads,
 or one with a component that starts with another script's digit, such as
-`Assets:Bank:۱۲۳۴`, which only stock Beancount loads (the hosted check reports
-each line that writes it). Renaming it to a name both load is how a ledger gets
-rid of it.
+`Assets:Bank:۱۲۳۴`, which only stock Beancount loads. The hosted check reports
+each line that writes either, as stock reports `Expenses:日本` (w31/251).
+Renaming it to a name both load is how a ledger gets rid of it.
 
 It refuses, writing nothing:
 
@@ -883,6 +883,15 @@ stock's message for each, under
 Stock tests a repeated key by object identity, so it accepts a repeated
 `TRUE`, a repeated one-character string or a repeated account name, and so does
 the ledger; a repeated key on an `open` or `commodity` is accepted by both.
+An account name stock refuses is reported the same way, though the engine
+reads it: a first part after the root that starts with a caseless or
+titlecase letter (`Expenses:食物`, `Expenses:식비`, `Expenses:ǅx`) or a root
+no option names is `Invalid account name: Expenses:食物` on every line that
+writes it, and a `name_*` or leaf option stock refuses
+(`option "name_expenses" "支出"`, `option "account_current_earnings" "收益"`)
+is `Error for option …` at its line. The root stays the one stock keeps.
+`Expenses:Food:食物` and `Expenses:Еда` stay clean
+([an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses), w31/251).
 The other way round, two kinds of text stock loads are reported where the
 pinned engine would misread them: an account part that starts with another
 script's digit (`Assets:Bank:۱۲۳۴`), which the engine reads as its parent, and

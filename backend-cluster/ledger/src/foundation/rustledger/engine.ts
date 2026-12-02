@@ -114,6 +114,7 @@ import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
 import { withStockBookingMethodErrors } from "./stock-booking-methods";
 import { unreadableAccountErrors } from "./unreadable-accounts";
 import { unreadableCurrencyErrors } from "./unreadable-currencies";
+import { withStockAccountNameErrors } from "./stock-account-names";
 import { SOURCE_DATE } from "./source-date";
 import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
 import {
@@ -1377,6 +1378,12 @@ async function parseLedgerFilesUncached(
     // a directive, and this names the currency at each line (w31/250).
     ...unreadableCurrencyErrors(files, entryPoint),
   ];
+  // Stock refuses an account whose first part starts with a caseless or
+  // titlecase letter (`Expenses:食物`) or whose root no option names, on
+  // every line, and a root or leaf option value its account rules refuse;
+  // the engine read them clean, and applied any root, which the parse now
+  // hands it as stock keeps it (w31/251).
+  errors = withStockAccountNameErrors(errors, files, entryPoint);
   // Stock reads a booking method only by its exact name. The engine is
   // handed each as stock applies it, and stock's errors for the rest stand
   // in for the engine's, but where stock's parser drops the `open` (w31/246).

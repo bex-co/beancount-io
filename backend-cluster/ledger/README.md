@@ -870,6 +870,61 @@ refuses the currency (`entry-tokens.ts`, w21/651). `yarn verify:rustledger`
 written, which is the cue to delete the file and let `entry-tokens.ts` take a
 digit after the slash.
 
+## Validation: an account name stock refuses
+
+Stock Beancount's lexer reads an account with any non-ASCII character, and
+its grammar then checks each account it read against `valid_account_regexp`,
+a prefix match of `(<roots>)(:[\p{Lu}\p{Nd}][\p{L}\p{Nd}-]*)+`. The root must
+be one the file's `name_*` options name, and the first part after it must start
+with an uppercase letter or a digit; later parts go unchecked. So a first part
+that starts with a caseless letter, as Chinese, Japanese, Korean, Hebrew,
+Arabic, Thai and Devanagari words do, or a titlecase one (`Expenses:食物`,
+`Expenses:식비`, `Expenses:אוכל`, `Expenses:ǅx`), and an account under a root
+no option names (`Foo:Bar`), is `Invalid account name: Expenses:食物` in
+`bean-check`, `bea check` and Fava on every line that writes it, though stock
+keeps the entries. `Expenses:Food:食物`, `Expenses:Ölkosten`, `Expenses:Еда`
+and `Expenses:1食物` load clean. The pinned engine starts a part at an
+uppercase, titlecase or caseless letter (upstream keeps that on purpose,
+rustledger#2908) and reports an unknown root only on its `open` (`E1005`), so
+every other such line read clean (w31/251).
+
+The root options go the same way. Stock refuses a `name_*` value that is not a
+capital followed by letters, digits or hyphens (`option "name_expenses" "支出"`,
+`"ǅx"`, `"expenses"`) with `Error for option 'name_expenses': Invalid root
+account name: '支出'`, and keeps the root it had. The engine applied any value,
+so `支出:Food` read clean, `Expenses:Food` was its `E1005`, and the reports,
+which keep `Expenses` as stock does, left `支出:Food` out of every statement
+with no error. Stock refuses a leaf option value (`account_current_earnings`,
+`account_previous_*`, `account_current_conversions`,
+`account_unrealized_gains`, `account_rounding`) unless each of its parts
+starts with an uppercase letter or a digit: `Error for option
+'account_current_earnings': Invalid leaf account name: '收益'`. The engine
+checks only the first part, its own way, and its error for `收益` was dropped
+as one for a valid leaf.
+
+So `parseableFiles` hands the engine a root option stock refuses as a blank
+line (`stock-account-names.ts`), and the engine, the reports and
+`getLedgerOptions` keep the same root. The check reports `E1005` `Invalid
+account name: Expenses:食物` at each account stock refuses, at its column, once
+per account as stock reports it: postings, `open`, `close`, `balance`, both
+accounts of a `pad`, `note`, `document`, `custom` and metadata values, and a
+`pushmeta` value. Where the engine's own `E1005` already names the account on
+its `open`, that one stands. A root or leaf option stock refuses is `E7002` with
+stock's message at the option's line, in place of the engine's leaf error.
+Each file reads its own options, in order, as stock reads them: a root renamed
+below a line does not apply to it, and an included file's `name_*` options
+apply to its own lines alone. The entries stay, as in stock, and a write that
+adds such a line is refused unless `allowInvalid`. Accounts are read as
+stock's lexer reads them, outside strings and comments; one whose part starts
+where the engine cannot start one is the error above, and one whose root the
+engine cannot start is its own parse error. The structured writes
+(`addLedgerEntries`' `entry-tokens.ts`, backend-v2's, the dashboard's and the
+app's Open Account) still take a caseless or titlecase first part, so their
+preview of one is invalid. backend-v2's `renameAccount` takes such a name as
+`from`, which is how a ledger gets rid of it. `yarn verify:rustledger`
+(`scripts/stock-account-names.ts`) pins the raw engine's reading; once it
+reports these itself, drop the matching half of the file.
+
 ## Validation: a number written with two signs
 
 Stock Beancount reads a sign as a unary operator over any number expression,

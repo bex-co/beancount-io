@@ -42,6 +42,11 @@ describe("reconcileOptionErrors", () => {
       "Under_score",
       "-Lead",
       "",
+      // Caseless, titlecase and a combining mark: stock's `is_valid_leaf`
+      // refuses each too (w31/251).
+      "收益",
+      "ǅx",
+      "Cafe\u0301",
     ]) {
       const bad = error(`[E7002] Invalid leaf account name: '${leaf}'`);
       expect(reconcileOptionErrors([bad])).toEqual([bad]);

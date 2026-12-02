@@ -12,6 +12,7 @@ import {
   withStockInterpolation,
 } from "./interpolation-rounding";
 import { SOURCE_DATE } from "./source-date";
+import { withStockRootOptions } from "./stock-account-names";
 import { withStockBookingMethods } from "./stock-booking-methods";
 import { withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
@@ -649,7 +650,9 @@ export function withTotalCostsRead(
  * statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
  * {@link withoutRefusedStackStatements}) read as a blank line, lines
  * Beancount skips read as
- * comments, an option with text after its value read as a blank line, a number without its leading zero given one,
+ * comments, an option with text after its value read as a blank line, a
+ * `name_*` option whose value stock refuses read as a blank line, so the
+ * root stays the one stock keeps ({@link withStockRootOptions}), a number without its leading zero given one,
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * a number expression that divides written as the number stock gives it
  * ({@link withStockQuotients}),
@@ -704,10 +707,12 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                         withStockQuotients(
                           withCollapsedSigns(
                             withLeadingZeros(
-                              withoutOptionsWithTrailers(
-                                standIn === undefined
-                                  ? commented
-                                  : withPercentFlags(commented, standIn),
+                              withStockRootOptions(
+                                withoutOptionsWithTrailers(
+                                  standIn === undefined
+                                    ? commented
+                                    : withPercentFlags(commented, standIn),
+                                ),
                               ),
                             ),
                           ),

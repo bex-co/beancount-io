@@ -1,4 +1,5 @@
 import type { BeancountError } from "@rustledger/wasm";
+import { isValidLeafAccount } from "./stock-account-names";
 
 /**
  * Reconcile the engine's option-value checks with Beancount's.
@@ -10,10 +11,14 @@ import type { BeancountError } from "@rustledger/wasm";
  * - `[E7002] Invalid leaf account name: 'Opening-Balances'` for
  *   `option "account_previous_balances"` (and `account_rounding`,
  *   `account_current_earnings`, …). Beancount joins the value under the Equity
- *   root, so what matters is that the leaf is a valid account component: an
- *   uppercase letter or digit first, then letters, digits and hyphens. The
- *   engine rejects the hyphen. The error is dropped only when the quoted leaf IS
- *   a valid component; a genuinely bad one (`rounding`, `my rounding`) stays.
+ *   root and checks it with `is_valid_leaf`: each part an uppercase letter or a
+ *   digit first, then letters, digits and hyphens. The engine rejects the
+ *   hyphen and a leading digit. The error is dropped only when the quoted leaf
+ *   IS valid there; a genuinely bad one (`rounding`, `my rounding`) stays, and
+ *   so does a caseless or titlecase start (`收益`, `ǅx`), which the engine
+ *   reports and stock refuses too (w31/251). The parse puts stock's own
+ *   `Error for option …` in its place (`stock-account-names.ts`), which also
+ *   covers a later part the engine does not check (`Earnings:本期`).
  * - `[E7007] Option 'account_rounding' is accepted for compatibility but has no
  *   effect`: a compatibility notice, not an error. It is kept, as a warning.
  *
@@ -44,15 +49,12 @@ const SET_TWICE =
 const STOCK_BOOLEAN =
   /^\[E7002\] Invalid value "[\s\S]*" for option "(?:render_commas|infer_tolerance_from_cost)": expected TRUE, FALSE, 1 or 0$/u;
 
-/** A valid Beancount account component, as the grammar allows it. */
-const ACCOUNT_COMPONENT = /^[\p{Lu}\p{Lt}\p{Lo}\p{Nd}][\p{L}\p{M}\p{Nd}-]*$/u;
-
 export function reconcileOptionErrors(
   errors: readonly BeancountError[],
 ): BeancountError[] {
   return errors.flatMap((error): BeancountError[] => {
     const leaf = INVALID_LEAF.exec(error.message)?.[1];
-    if (leaf !== undefined && ACCOUNT_COMPONENT.test(leaf)) return [];
+    if (leaf !== undefined && isValidLeafAccount(leaf)) return [];
     if (STOCK_BOOLEAN.test(error.message)) return [];
     if (error.message.startsWith(NO_EFFECT) || SET_TWICE.test(error.message)) {
       return [{ ...error, severity: "warning" }];

@@ -1,0 +1,317 @@
+import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { decodeStringLiteral } from "./plugins/collect-plugins";
+import { pythonStringRepr } from "./python-literal";
+import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import {
+  ACCOUNT_TOKEN_RE,
+  ENGINE_ROOT_START,
+  UNREADABLE_PART,
+} from "./unreadable-accounts";
+
+/**
+ * Account names stock Beancount refuses and the engine reads (w31/251).
+ *
+ * Stock's lexer reads an account with any non-ASCII character, and its
+ * grammar checks each account it reads against `valid_account_regexp`
+ * (`beancount/parser/grammar.py`), a prefix match of
+ * `(<roots>)(:[\p{Lu}\p{Nd}][\p{L}\p{Nd}-]*)+`. The root must be one the
+ * file's options name, and the first part after it must start with an
+ * uppercase letter or a digit; later parts go unchecked, so
+ * `Expenses:Food:食物` is valid. A first part that starts with a caseless or
+ * titlecase letter (`Expenses:食物`, `Expenses:식비`, `Expenses:אוכל`,
+ * `Expenses:ǅx`), and a root no option names (`Foo:Bar`), is
+ * `Invalid account name: Expenses:食物` on every line that writes it, though
+ * stock keeps the entries. rustledger 0.24.0 starts a part at `\p{Lu}`,
+ * `\p{Lt}` or `\p{Lo}` (upstream keeps that on purpose, rustledger#2908) and
+ * reports an unknown root only on its `open` (E1005), so every other such
+ * line read clean.
+ *
+ * The roots are the ones stock applies at that line: Beancount's, then each
+ * `name_*` option above it in the same file whose value `is_valid_root`
+ * takes. An included file reads its own options here, as stock reads them.
+ * A value it refuses (`支出`, `ǅx`, `expenses`) is
+ * `Error for option 'name_expenses': Invalid root account name: '支出'`, and
+ * the root stays as it was. The engine applied any value, so `支出:Food` read
+ * clean and `Expenses:Food` was its E1005: {@link withStockRootOptions} hands
+ * it the root stock keeps. A leaf option (`account_current_earnings` and six
+ * others) whose value `is_valid_leaf` refuses (`收益`, `Earnings:本期`) is
+ * `Error for option 'account_current_earnings': Invalid leaf account name:
+ * '收益'`; the engine checks a leaf its own way, and only its first part.
+ *
+ * Syntactic, like `unreadable-accounts.ts`: an account token is read as
+ * stock's lexer reads one, outside strings and `;` comments, in a dated
+ * directive's lines or a `pushmeta` value. A token the engine cannot read
+ * at all (a part `unreadable-accounts.ts` reports, a root it cannot start)
+ * is left to that error.
+ */
+
+/** Beancount's root names, by the option that renames each. */
+const DEFAULT_ROOTS: Readonly<Record<string, string>> = {
+  name_assets: "Assets",
+  name_liabilities: "Liabilities",
+  name_equity: "Equity",
+  name_income: "Income",
+  name_expenses: "Expenses",
+};
+
+/** The options Beancount checks with `is_valid_leaf`. */
+const LEAF_OPTIONS: ReadonlySet<string> = new Set([
+  "account_previous_balances",
+  "account_previous_earnings",
+  "account_previous_conversions",
+  "account_current_earnings",
+  "account_current_conversions",
+  "account_unrealized_gains",
+  "account_rounding",
+]);
+
+/**
+ * An account token that Beancount's own roots do not read clean: one under
+ * another root, or with a non-ASCII start to its first part. A file with none,
+ * and no option that renames a root, holds no account stock refuses.
+ */
+const MAY_HOLD_REFUSED_ACCOUNT_RE = new RegExp(
+  String.raw`(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(?!(?:${Object.values(DEFAULT_ROOTS).join("|")}):[A-Z0-9])(?:[A-Z]|[^\x00-\x7f])(?:[A-Za-z0-9-]|[^\x00-\x7f])*:(?:[A-Z0-9]|[^\x00-\x7f])`,
+  "u",
+);
+
+/** `account.ACC_COMP_TYPE_RE`, full match: a root option's value. */
+const ROOT_RE = /^\p{Lu}[\p{L}\p{Nd}-]*$/u;
+/** `account.ACC_COMP_NAME_RE`, full match: each part of a leaf option's value. */
+const LEAF_PART_RE = /^[\p{Lu}\p{Nd}][\p{L}\p{Nd}-]*$/u;
+/** How `account.ACC_COMP_NAME_RE` starts: the first part after a root. */
+const FIRST_PART_START_RE = /^[\p{Lu}\p{Nd}]/u;
+
+/** `is_valid_root(value)` from `beancount.core.account`. */
+export function isValidRootAccount(value: string): boolean {
+  return ROOT_RE.test(value);
+}
+
+/** `is_valid_leaf(value)` from `beancount.core.account`. */
+export function isValidLeafAccount(value: string): boolean {
+  return value.split(":").every((part) => LEAF_PART_RE.test(part));
+}
+
+/** The `option` lines a file may name a root or a leaf in. */
+const MAY_HOLD_ACCOUNT_OPTION_RE = /option[ \t]*"(?:name|account)_/u;
+/**
+ * A line Beancount skips, a string or a comment, matched whole so a quote on
+ * one opens nothing; or an `option` line stock applies (an indented one too),
+ * its name and value captured, with any space and comment after it but not a
+ * CRLF line's `\r`.
+ */
+const OPTION_OR_TOKEN_RE = new RegExp(
+  [
+    String.raw`^[*#:!&?%][^\n]*`,
+    String.raw`^[ \t]*option[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*(?:;[^\r\n]*)?(?=\r?$)`,
+    String.raw`"(?:[^"\\]|\\.)*"`,
+    String.raw`;[^\n]*`,
+  ].join("|"),
+  "gmu",
+);
+
+/** A `name_*` or leaf option a file sets. */
+interface AccountOption {
+  /** 0-based line. */
+  line: number;
+  /** Where its line's text starts and how long it is. */
+  at: number;
+  length: number;
+  name: string;
+  value: string;
+  /** Whether stock takes the value: `is_valid_root` or `is_valid_leaf`. */
+  valid: boolean;
+}
+
+/** Each `name_*` and leaf option `source` sets, in order. */
+function accountOptions(source: string): AccountOption[] {
+  if (!MAY_HOLD_ACCOUNT_OPTION_RE.test(source)) return [];
+  const found: AccountOption[] = [];
+  let line = 0;
+  let scanned = 0;
+  for (const match of source.matchAll(OPTION_OR_TOKEN_RE)) {
+    if (match[1] === undefined) continue;
+    const name = decodeStringLiteral(match[1]);
+    const root = Object.hasOwn(DEFAULT_ROOTS, name);
+    if (!root && !LEAF_OPTIONS.has(name)) continue;
+    for (; scanned < match.index; scanned += 1) {
+      if (source.charCodeAt(scanned) === 10) line += 1;
+    }
+    const value = decodeStringLiteral(match[2]!);
+    found.push({
+      line,
+      at: match.index,
+      length: match[0].length,
+      name,
+      value,
+      valid: root ? isValidRootAccount(value) : isValidLeafAccount(value),
+    });
+  }
+  return found;
+}
+
+/**
+ * `source` with each `name_*` option whose value stock refuses blanked, its
+ * line break kept, so the engine keeps the root stock keeps: the one an
+ * option above it set, or Beancount's. The engine applied any value
+ * (`option "name_expenses" "支出"`), with no error for a caseless or
+ * titlecase one, so `Expenses:Food` was its E1005 and `支出:Food` read clean
+ * where stock reads the reverse. {@link withStockAccountNameErrors} reports
+ * stock's error at the option's line.
+ */
+export function withStockRootOptions(source: string): string {
+  let rewritten: string | undefined;
+  let end = 0;
+  for (const option of accountOptions(source)) {
+    if (option.valid || !Object.hasOwn(DEFAULT_ROOTS, option.name)) continue;
+    rewritten = `${rewritten ?? ""}${source.slice(end, option.at)}`;
+    end = option.at + option.length;
+  }
+  return rewritten === undefined ? source : rewritten + source.slice(end);
+}
+
+/** What stock reports in a file, with where. */
+interface Finding {
+  /** 0-based line and column. */
+  line: number;
+  column: number;
+  message: string;
+  /** An account stock refuses, or a leaf option's value it refuses. */
+  account?: string;
+  leaf?: string;
+}
+
+/** A `pushmeta` statement, whose value may be an account. */
+const PUSHMETA_RE = /^pushmeta[ \t]/u;
+
+/**
+ * Stock's account-name errors in one file, in line order: each option value
+ * stock refuses, and each account it refuses under the roots in force at its
+ * line.
+ */
+function stockFindings(source: string): Finding[] {
+  const options = accountOptions(source);
+  if (options.length === 0 && !MAY_HOLD_REFUSED_ACCOUNT_RE.test(source)) {
+    return [];
+  }
+  const findings: Finding[] = [];
+  const roots = { ...DEFAULT_ROOTS };
+  let names = new Set(Object.values(roots));
+  let next = 0;
+  /** Apply, and report, the options above `line`. */
+  const applyOptionsBefore = (line: number) => {
+    for (; next < options.length && options[next]!.line < line; next += 1) {
+      const option = options[next]!;
+      const root = Object.hasOwn(DEFAULT_ROOTS, option.name);
+      if (option.valid) {
+        if (root) {
+          roots[option.name] = option.value;
+          names = new Set(Object.values(roots));
+        }
+        continue;
+      }
+      findings.push({
+        line: option.line,
+        column: 0,
+        message: `Error for option '${option.name}': Invalid ${root ? "root" : "leaf"} account name: ${pythonStringRepr(option.value)}`,
+        leaf: root ? undefined : option.value,
+      });
+    }
+  };
+  for (const block of splitIntoBlocks(source)) {
+    if (!block.isDated && !PUSHMETA_RE.test(block.text)) continue;
+    for (const match of block.text.matchAll(ACCOUNT_TOKEN_RE)) {
+      const account = match[1];
+      if (
+        account === undefined ||
+        !ENGINE_ROOT_START.test(account) ||
+        UNREADABLE_PART.test(account)
+      ) {
+        continue;
+      }
+      const before = block.text.slice(0, match.index);
+      const line = block.startLine + before.split("\n").length - 1;
+      applyOptionsBefore(line);
+      const colon = account.indexOf(":");
+      if (
+        names.has(account.slice(0, colon)) &&
+        FIRST_PART_START_RE.test(account.slice(colon + 1))
+      ) {
+        continue;
+      }
+      findings.push({
+        line,
+        column: match.index - (before.lastIndexOf("\n") + 1),
+        message: `Invalid account name: ${account}`,
+        account,
+      });
+    }
+  }
+  applyOptionsBefore(Infinity);
+  return findings;
+}
+
+/** The engine's E1005 on an `open` of an account no root names. */
+const ENGINE_INVALID_ACCOUNT_RE = /^Invalid account name "([^"]*)"/u;
+/** The engine's leaf check, its value quoted. */
+const ENGINE_INVALID_LEAF_RE = /^Invalid leaf account name: '([\s\S]*)'$/u;
+
+/**
+ * `errors` with stock's account-name errors in every file `entryPoint`
+ * loads (see the file comment): `Invalid account name: Expenses:食物` at the
+ * account's line and column, once per account, as stock reports it, but
+ * where the engine's E1005 already names it on that line; and
+ * `Error for option 'name_expenses': Invalid root account name: '支出'` or
+ * `… Invalid leaf account name: '收益'` at the option's line, in place of the
+ * engine's leaf error for the same value.
+ */
+export function withStockAccountNameErrors(
+  errors: readonly BeancountError[],
+  files: FileMap,
+  entryPoint: string,
+): BeancountError[] {
+  const found: BeancountError[] = [];
+  const leaves = new Set<string>();
+  let engineReported: Set<string> | undefined;
+  for (const file of loadedFiles(files, entryPoint)) {
+    for (const finding of stockFindings(files[file]!)) {
+      if (finding.account !== undefined) {
+        engineReported ??= new Set(
+          errors.flatMap(({ code, file: at, line, message }) => {
+            const named = ENGINE_INVALID_ACCOUNT_RE.exec(message)?.[1];
+            return code === "E1005" && named !== undefined
+              ? [`${at}\n${line}\n${named}`]
+              : [];
+          }),
+        );
+        if (
+          engineReported.has(`${file}\n${finding.line + 1}\n${finding.account}`)
+        ) {
+          continue;
+        }
+      }
+      if (finding.leaf !== undefined) leaves.add(finding.leaf);
+      found.push({
+        message: finding.message,
+        code: finding.account === undefined ? "E7002" : "E1005",
+        phase: "parse",
+        hint: null,
+        file,
+        line: finding.line + 1,
+        column: finding.column + 1,
+        end_line: null,
+        end_column: null,
+        severity: "error",
+      });
+    }
+  }
+  if (found.length === 0) return [...errors];
+  const kept =
+    leaves.size === 0
+      ? errors
+      : errors.filter(({ code, message }) => {
+          const leaf = ENGINE_INVALID_LEAF_RE.exec(message)?.[1];
+          return code !== "E7002" || leaf === undefined || !leaves.has(leaf);
+        });
+  return [...kept, ...found];
+}
