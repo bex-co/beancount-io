@@ -87,13 +87,15 @@ _OFX_CHARSETS = {
     "usascii": "ascii",
     "us-ascii": "ascii",
     "iso-8859-1": "latin-1",
+    "8859-1": "latin-1",
     "windows-1252": "cp1252",
     "1252": "cp1252",
 }
 
 # `ENCODING:` values to their codec, for an OFX 1.x header whose `CHARSET`
 # names no code page: `NONE`, as UTF-8 and OFX 1.6 exports write, or absent.
-_OFX_ENCODINGS = {"utf-8": "utf-8-sig", "usascii": "ascii", "us-ascii": "ascii"}
+# OFX 1.0.2 spells UTF-8 `UNICODE`, which ofxtools and ofxparse read as UTF-8.
+_OFX_ENCODINGS = {"utf-8": "utf-8-sig", "unicode": "utf-8-sig", "usascii": "ascii", "us-ascii": "ascii"}
 
 # Tags `extract` reads, directly or through `build_transaction`: present
 # but empty they crash upstream's `contents[0]` with an IndexError, so
@@ -151,8 +153,9 @@ def _decode_ofx(source: Path) -> str:
         codec = _OFX_CHARSETS.get(charset)
         if codec is None:
             advice = (
-                "if the file is UTF-8 text, as its ENCODING:UTF-8 says, change its header to CHARSET:NONE."
-                if encoding == "utf-8"
+                f"if the file is UTF-8 text, as its ENCODING:{encoding.upper()} says, "
+                "change its header to CHARSET:NONE."
+                if encoding is not None and _OFX_ENCODINGS.get(encoding) == "utf-8-sig"
                 else "re-export as UTF-8."
             )
             raise UsageError(f"{source} declares OFX CHARSET {charset!r}, which bea cannot decode; {advice}")

@@ -509,10 +509,11 @@ example when the ledger also keeps Python importers: a configured ledger
 otherwise keeps using them for OFX files too.
 
 The file is decoded as its header says, never per the locale: an OFX 1.x
-`CHARSET` code page (`1252`, `ISO-8859-1`), or the `ENCODING` (`UTF-8`,
-`USASCII`) when `CHARSET` is `NONE` or missing, and an OFX 2.x file's XML
-prolog. An encoding bea cannot read, or a byte the declared one does not
-allow, is refused rather than guessed.
+`CHARSET` code page (`1252`, `ISO-8859-1` or `8859-1`), or the `ENCODING`
+(`UTF-8`, which OFX 1.0.2 spells `UNICODE`, or `USASCII`) when `CHARSET` is
+`NONE` or missing, and an OFX 2.x file's XML prolog. An encoding bea cannot
+read, or a byte the declared one does not allow, is refused rather than
+guessed.
 
 Each statement row posts its amount with the sign the file states, dated per
 `DTPOSTED`. A comma radix point, which OFX allows and many European banks
