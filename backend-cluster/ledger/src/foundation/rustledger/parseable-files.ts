@@ -206,6 +206,84 @@ export function leadingDotOffsets(source: string): number[] {
   return offsets;
 }
 
+/** Two signs, or one and a blank, before a number or a `(`. */
+const SIGN_RUN = String.raw`[-+](?:[ \t]*[-+][ \t]*|[ \t]+)(?:[\d(]|\.\d)`;
+const SIGN_RUN_RE = new RegExp(SIGN_RUN, "u");
+const SIGN_RUN_OR_QUOTED_RE = new RegExp(
+  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(${SIGN_RUN})`,
+  "gu",
+);
+/**
+ * A string, a comment, a date, a word a `-` can be part of (an account, a
+ * currency, a tag, a link, a key) or a number, matched whole; or the signs
+ * before a number or a `(`: after a number or `)` with the first of them, the
+ * binary operator, captured apart, or otherwise two or more of them, or one
+ * and a blank, not first on a line, which would then be indented.
+ */
+const SIGN_RUN_OR_TOKEN_RE = new RegExp(
+  [
+    String.raw`"(?:[^"\\]|\\.)*"`,
+    String.raw`;[^\n]*`,
+    String.raw`\d{4,}[-/]\d+[-/]\d+`,
+    String.raw`[\p{L}_#^][\p{L}\p{M}\p{N}_#^'./:-]*`,
+    String.raw`((?:\d[\d,]*(?:\.\d*)?|\))[ \t]*[-+])((?:[ \t]*[-+])*[ \t]*)(?=[\d(]|\.\d)`,
+    String.raw`(?<=[^\n])(?<![-+][ \t]*)((?:[-+][ \t]*){2,}|[-+][ \t]+)(?=[\d(]|\.\d)`,
+    String.raw`\d[\d,]*(?:\.\d*)?`,
+  ].join("|"),
+  "gu",
+);
+
+/**
+ * Whether `source` has two signs, or one and a blank, before a number outside
+ * its strings and comments: a narration's `- 5` alone costs no full scan.
+ */
+function mayHoldSignRun(source: string): boolean {
+  if (!SIGN_RUN_RE.test(source)) return false;
+  for (const match of source.matchAll(SIGN_RUN_OR_QUOTED_RE)) {
+    if (match[1] !== undefined) return true;
+  }
+  return false;
+}
+
+/** `signs` written as the one sign they come to, against what follows. */
+function oneSign(signs: string): string {
+  const minuses = signs.split("-").length - 1;
+  const sign = signs.trim() === "" ? "" : minuses % 2 === 1 ? "-" : "+";
+  return " ".repeat(signs.length - sign.length) + sign;
+}
+
+/**
+ * `source` with each run of unary signs written as the one sign it comes to,
+ * `-` for an odd number of minuses and `+` otherwise, against its number:
+ * `--5.00` is ` +5.00`, `- -5.00` is `  +5.00`, `-+5` is ` -5`, `5 - --2` is
+ * `5 -  +2` and `5 * - 2` is `5 *  -2`. Beancount's grammar reads a sign as a
+ * unary operator over any number expression, so signs stack and may stand
+ * apart from their number: an importer that negates a cell already written
+ * `-42.10` writes a 42.10 refund. rustledger 0.24 refuses a second sign at the
+ * start of an amount or after an operator, and a sign set apart from its
+ * number after an operator, then keeps the posting with only the sign nearest
+ * its number, or with the number before the operator, so the refund counted as
+ * a 42.10 charge (w31/227). Strings, `;` comments, dates and words
+ * (`Assets:A--B`, a `X--5` currency, `#a--b`) are matched first and left as
+ * they are; the signs become spaces, so no line or column moves. The live
+ * check is `scripts/stacked-signs.ts`.
+ */
+export function withCollapsedSigns(source: string): string {
+  if (!mayHoldSignRun(source)) return source;
+  return source.replace(
+    SIGN_RUN_OR_TOKEN_RE,
+    (
+      token,
+      operand: string | undefined,
+      after: string | undefined,
+      run: string | undefined,
+    ) => {
+      if (operand !== undefined) return operand + oneSign(after!);
+      return run === undefined ? token : oneSign(run);
+    },
+  );
+}
+
 const TOLERANCE_FROM_COST_RE =
   /^[ \t]*option[ \t]*"infer_tolerance_from_cost"/mu;
 const TOLERANCE_FROM_COST_OR_TOKEN_RE =
@@ -517,6 +595,7 @@ export function withTotalCostsRead(
  * directive that writes an account part the engine cannot start (`:١٢`, see
  * `unreadable-accounts.ts`) read as blank lines, lines Beancount skips read as
  * comments, an option with text after its value read as a blank line, a number without its leading zero given one,
+ * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a cost currency
  * left out written in where the transaction's text gives it
  * ({@link withCostCurrencies}), an elided posting given the number stock
@@ -557,11 +636,13 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                 withStockInterpolation(
                   withCostCurrencies(
                     withStockToleranceFromCost(
-                      withLeadingZeros(
-                        withoutOptionsWithTrailers(
-                          standIn === undefined
-                            ? commented
-                            : withPercentFlags(commented, standIn),
+                      withCollapsedSigns(
+                        withLeadingZeros(
+                          withoutOptionsWithTrailers(
+                            standIn === undefined
+                              ? commented
+                              : withPercentFlags(commented, standIn),
+                          ),
                         ),
                       ),
                     ),

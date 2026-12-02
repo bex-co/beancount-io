@@ -5,6 +5,7 @@ import {
   percentFlagStandIn,
   readAsWritten,
   withCompoundTotalCosts,
+  withCollapsedSigns,
   withCurrencyOnlyCompoundCosts,
   withLeadingZeros,
   withoutOptionsWithTrailers,
@@ -113,6 +114,125 @@ describe("withLeadingZeros", () => {
       "  A  0.5 USD",
     );
     const plain = { "main.bean": "  A  0.5 USD" };
+    expect(parseableFiles(plain, "main.bean")).toBe(plain);
+  });
+});
+
+// w31/227: Beancount reads `--5.00` as 5.00; rustledger refused the second
+// sign and kept the posting at -5.00, so a refund counted as a charge.
+describe("withCollapsedSigns", () => {
+  const posting = (amount: string) => `  Expenses:Food  ${amount} USD`;
+
+  it.each([
+    // The note's table: each form as the one sign stock reads it with.
+    ["--5.00", " +5.00"],
+    ["- -5.00", "  +5.00"],
+    ["-+5", " -5"],
+    ["+-5", " -5"],
+    ["---5", "  -5"],
+    ["5 - --2", "5 -  +2"],
+    ["10 EUR @ --1.10", "10 EUR @  +1.10"],
+    // Spaced, before a parenthesis, after `*` and `(`, and in a cost.
+    ["- - 5", "   +5"],
+    ["-+-5", "  +5"],
+    ["++5", " +5"],
+    ["--(2)", " +(2)"],
+    ["5 * --2", "5 *  +2"],
+    ["5*-+2", "5* -2"],
+    ["(1+2)---3", "(1+2)- +3"],
+    ["(--2)", "( +2)"],
+    ["10 VTI {--5", "10 VTI { +5"],
+    // One sign apart from its number after an operator, which the engine
+    // refused as trailing tokens.
+    ["5 * - 2", "5 *  -2"],
+    ["3 + - 5", "3 +  -5"],
+    ["5 - - 2", "5 -  -2"],
+    ["2 + ( + 3)", "2 + (  +3)"],
+  ])("writes %j as %j, keeping every column", (written, read) => {
+    const source = posting(written);
+    const rewritten = withCollapsedSigns(source);
+    expect(rewritten).toBe(posting(read));
+    expect(rewritten).toHaveLength(source.length);
+  });
+
+  it("collapses a run in a balance, a price, a custom value and metadata", () => {
+    const source = [
+      '2026-02-01 * "refund"',
+      "  amount: --5.00 USD",
+      "  Expenses:Food  --5.00 USD",
+      "  Assets:Cash    -5.00 USD",
+      "2026-02-02 balance Assets:Cash  --5.00 ~ --0.01 USD",
+      "2026-02-03 price EUR --1.10 USD",
+      '2026-02-04 custom "budget" Expenses:Food --5 USD',
+      "",
+    ].join("\n");
+    expect(withCollapsedSigns(source).split("\n")).toEqual([
+      '2026-02-01 * "refund"',
+      "  amount:  +5.00 USD",
+      "  Expenses:Food   +5.00 USD",
+      "  Assets:Cash    -5.00 USD",
+      "2026-02-02 balance Assets:Cash   +5.00 ~  +0.01 USD",
+      "2026-02-03 price EUR  +1.10 USD",
+      '2026-02-04 custom "budget" Expenses:Food  +5 USD',
+      "",
+    ]);
+  });
+
+  it("leaves one sign, binary operators and the controls that already read right alone", () => {
+    for (const amount of [
+      "-5.00",
+      "+5",
+      "- 5",
+      "5 - 2",
+      "5 - -2",
+      "5 -2",
+      "5--2",
+      "5 * -2",
+      "-2 * 3 + 4",
+      "-(-5.00)",
+      "1,000.00 - -2",
+    ]) {
+      expect(withCollapsedSigns(posting(amount))).toBe(
+        amount === "- 5" ? posting(" -5") : posting(amount),
+      );
+    }
+  });
+
+  it("leaves strings, comments, accounts, currencies, tags, links, keys and dates alone", () => {
+    const source = [
+      '2026-02-01 * "pay --5" "minus - 5" #tag--5 ^link--5',
+      '  memo--x: "--5"',
+      "  Assets:A--5  1 X--5 ; refund --5, then - 5",
+      "  Assets:B-1--2  -1 AB-C",
+      '2026-02-02 note Assets:A--5 "was\n--5 over two lines"',
+      "",
+    ].join("\n");
+    expect(withCollapsedSigns(source)).toBe(source);
+  });
+
+  it("leaves a run that starts a line, which would otherwise be indented", () => {
+    const source = [
+      '2026-02-01 * "x"',
+      "  Assets:Cash  1 USD",
+      "--5 not a posting",
+      "- 5 not one either",
+      "+ - 5",
+      "",
+    ].join("\n");
+    expect(withCollapsedSigns(source)).toBe(source);
+  });
+
+  it("is applied to the files the engine parses after the leading zero, and nothing else changes", () => {
+    const files = {
+      "main.bean":
+        '2026-02-01 * "refund written by an importer"\n  Expenses:Food  --5.00 USD\n  Assets:Cash  --.5 USD\n',
+    };
+    expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
+      '2026-02-01 * "refund written by an importer"\n  Expenses:Food   +5.00 USD\n  Assets:Cash   +0.5 USD\n',
+    );
+    const plain = {
+      "main.bean": '2026-02-01 * "a - 5 note"\n  Expenses:Food  -5.00 USD\n',
+    };
     expect(parseableFiles(plain, "main.bean")).toBe(plain);
   });
 });

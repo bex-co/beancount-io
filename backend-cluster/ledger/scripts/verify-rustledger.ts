@@ -113,6 +113,7 @@ import {
 import { verifyCostCurrencyInference } from "./cost-currency-inference";
 import { verifyInterpolationRounding } from "./interpolation-rounding";
 import { verifyPercentFlags } from "./percent-flags";
+import { verifyStackedSigns } from "./stacked-signs";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyPadAtCost } from "./pad-at-cost";
 import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
@@ -9390,6 +9391,7 @@ poptag #qa-pushed
   await verifyCompoundCostInterpolation();
   await verifyCompoundCostUnits();
   await verifyPercentFlags();
+  await verifyStackedSigns();
   await verifyDuplicateBalances();
   await verifyPadAtCost();
   await verifyPadToleranceMultiplier();

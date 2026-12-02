@@ -737,6 +737,33 @@ only. Every structured write already refuses the name: `addLedgerEntries`
 the dashboard's and app's Open Account. `yarn verify:rustledger` fails once the
 raw engine reads such a part as written, which is the cue to delete the file.
 
+## Validation: a number written with two signs
+
+Stock Beancount reads a sign as a unary operator over any number expression,
+so signs stack and may stand apart from their number: `--5.00 USD` and
+`- -5.00 USD` are 5.00, `-+5 USD` is -5, `5 - --2 USD` is 3 and `5 * - 2 USD`
+is -10, all clean. An importer that negates a cell already written `-42.10`
+writes exactly this for a refund. The pinned engine refuses a second sign at
+the start of an amount or after an operator, and a sign set apart from its
+number after an operator, then keeps the posting anyway, with only the sign
+nearest the number or with the number before the operator. The refund counted
+as a 42.10 charge and its transaction read unbalanced by twice that (w31/227).
+
+So the engine is handed one sign per run: `withCollapsedSigns`
+(`parseable-files.ts`) writes the run as `-` for an odd number of minuses and
+`+` otherwise, against its number, and turns the other signs into spaces, so
+no line or column moves (`--5.00` is ` +5.00`). It reads amounts, costs,
+prices, balances, `price` directives, `custom` values and metadata alike, and
+leaves strings, comments, dates, accounts, currencies, tags and links
+(`Assets:A--B`, `X--5`, `#a--b`) as written, and a run that starts a line,
+which would otherwise become indented. Editing and source slices see the text
+as written. Checked against stock 3.2.3 on 1,200 random expressions in those
+positions and on the 134 tracked ledger fixtures with no difference besides a
+`custom` value written as an expression (`5 - 2 USD`), which the engine reads
+as two values whatever its signs. `yarn verify:rustledger`
+(`scripts/stacked-signs.ts`) fails once the raw engine reads `--5.00` as 5.00
+with no error, which is the cue to delete the rewrite.
+
 ## Validation: a lone elided posting is not an error
 
 Stock interpolation fills an elided posting from the transaction's residual.
