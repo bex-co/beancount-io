@@ -3,6 +3,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { directiveAccounts } from "./auto-accounts";
 import { markGeneratedDirective } from "./plugins/provenance";
 import { pluginError } from "./plugins/types";
+import { stockDateRefusal } from "./refused-dates";
 
 /** Text after the value makes the line a syntax error stock drops (w31/184). */
 const DOCUMENTS_OPTION =
@@ -15,18 +16,6 @@ const SORT_ORDER: Partial<Record<DirectiveJson["type"], number>> = {
   document: 1,
   close: 2,
 };
-
-/** Why Python's `datetime.date` refuses a date, or null when it takes it. */
-function invalidDate(year: number, month: number, day: number): string | null {
-  if (year < 1) return `year ${year} is out of range`;
-  if (month < 1 || month > 12) return "month must be in 1..12";
-  const days = new Date(Date.UTC(2000, month, 0)).getUTCDate();
-  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  if (day < 1 || day > (month === 2 && !leap ? 28 : days)) {
-    return "day is out of range for month";
-  }
-  return null;
-}
 
 const normalize = (path: string) =>
   posix.normalize(path).replace(/^\/+/u, "").replace(/\/+$/u, "");
@@ -109,8 +98,12 @@ export function discoverDocuments(
       const dated = DATED.exec(file);
       if (dated === null || !accounts.has(account)) continue;
       const [, year = "", month = "", day = ""] = dated;
-      const invalid = invalidDate(Number(year), Number(month), Number(day));
-      if (invalid !== null) {
+      const invalid = stockDateRefusal(
+        Number(year),
+        Number(month),
+        Number(day),
+      );
+      if (invalid !== undefined) {
         errors.push(
           pluginError(`Invalid date on document file '${file}': ${invalid}`, {
             file: entryPoint,

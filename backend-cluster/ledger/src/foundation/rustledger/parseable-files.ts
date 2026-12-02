@@ -4,6 +4,7 @@ import { withCostCurrencies } from "./cost-currency";
 import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
+import { refusedDates } from "./refused-dates";
 import { withoutRefusedStackStatements } from "./pushed-meta";
 import { splitIntoBlocks } from "./source-slice";
 import {
@@ -11,7 +12,7 @@ import {
   withStockCompoundUnits,
   withStockInterpolation,
 } from "./interpolation-rounding";
-import { engineSpelling, SOURCE_DATE } from "./source-date";
+import { DATE_TOKEN_START, engineSpelling, SOURCE_DATE } from "./source-date";
 import { withStockRootOptions } from "./stock-account-names";
 import { withStockBookingMethods } from "./stock-booking-methods";
 import { withStockQuotients } from "./stock-quotients";
@@ -92,12 +93,11 @@ export function withFlagsSpacedFromAccounts(source: string): string {
 
 /**
  * A date as stock's lexer reads one ({@link SOURCE_DATE}), where no account,
- * tag, link, currency or number runs into it (`Assets:2026-01-005`,
- * `#trip-2026-01-005`, `1,2026-01-05`). Strings and `;` comments are matched
- * whole and left alone.
+ * tag, link, currency or number runs into it ({@link DATE_TOKEN_START}).
+ * Strings and `;` comments are matched whole and left alone.
  */
 const STOCK_DATE_OR_TOKEN_RE = new RegExp(
-  String.raw`(?<![\w:.'#^/-]|\P{ASCII}|\d,)(${SOURCE_DATE})|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+  String.raw`${DATE_TOKEN_START}(${SOURCE_DATE})|"(?:[^"\\]|\\.)*"|;[^\n]*`,
   "gu",
 );
 /** A date part longer than the engine reads: the cheap test first. */
@@ -295,9 +295,33 @@ export function leadingDotOffsets(source: string): number[] {
  * with it.
  */
 export function withoutLowercaseBoolDirectives(source: string): string {
-  const offsets = lowercaseBoolOffsets(source);
+  return withoutDirectivesHolding(source, lowercaseBoolOffsets(source));
+}
+
+/**
+ * `source` with each dated directive that holds a date stock's lexer refuses
+ * blanked, its own date included, line breaks kept, so no line moves
+ * (w31/259, see `refused-dates.ts`). Stock's parser drops the directive, so
+ * its postings count nowhere; the engine read a metadata or `custom` value
+ * as `null` or a difference of numbers, and a cost's date as the
+ * transaction's. `stockSyntaxErrors` reports stock's `ValueError` at the
+ * same offsets, so the directive never leaves without a word; the engine's
+ * own errors in it leave with it.
+ */
+export function withoutRefusedDateDirectives(source: string): string {
+  return withoutDirectivesHolding(
+    source,
+    refusedDates(source).map(({ offset }) => offset),
+  );
+}
+
+/**
+ * `source` with each dated directive that holds one of `offsets` (in order)
+ * blanked, its line breaks kept.
+ */
+function withoutDirectivesHolding(source: string, offsets: number[]): string {
   if (offsets.length === 0) return source;
-  const boolLines = new Set<number>();
+  const heldLines = new Set<number>();
   let line = 0;
   let lineStart = 0;
   for (const offset of offsets) {
@@ -309,13 +333,13 @@ export function withoutLowercaseBoolDirectives(source: string): string {
       line += 1;
       lineStart = newline + 1;
     }
-    boolLines.add(line);
+    heldLines.add(line);
   }
   let lines: string[] | undefined;
   for (const block of splitIntoBlocks(source)) {
     if (!block.isDated) continue;
     for (let at = block.startLine; at < block.endLine; at += 1) {
-      if (!boolLines.has(at)) continue;
+      if (!heldLines.has(at)) continue;
       lines ??= source.split("\n");
       lines.fill("", block.startLine, block.endLine);
       break;
@@ -713,9 +737,10 @@ export function withTotalCostsRead(
  * directive that writes an account part the engine cannot start (`:١٢`, see
  * `unreadable-accounts.ts`), a futures currency it reads as a division
  * (`/6E`, see `unreadable-currencies.ts`) or a cost it reads short (`{1 500.00 USD}`, see
- * `cost-read-short.ts`) or a bool spelled `true`, `True`, `false` or `False`
- * ({@link withoutLowercaseBoolDirectives}) read as blank lines, a stack
- * statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
+ * `cost-read-short.ts`), a bool spelled `true`, `True`, `false` or `False`
+ * ({@link withoutLowercaseBoolDirectives}) or a date that is no calendar day
+ * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, a
+ * stack statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
  * {@link withoutRefusedStackStatements}) read as a blank line, lines
  * Beancount skips read as
  * comments, a posting flag written against its account given a space after it
@@ -760,7 +785,9 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                   withoutUnreadableAccounts(
                     withoutRefusedStackStatements(
                       withoutCostsReadShort(
-                        withoutLowercaseBoolDirectives(content),
+                        withoutRefusedDateDirectives(
+                          withoutLowercaseBoolDirectives(content),
+                        ),
                       ),
                     ),
                   ),

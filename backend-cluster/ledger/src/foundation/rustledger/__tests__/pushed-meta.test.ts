@@ -187,6 +187,33 @@ describe("withoutRefusedStackStatements", () => {
     ]);
   });
 
+  // w31/259: stock's lexer refuses a date that is no calendar day, and its
+  // parser drops the statement that holds one.
+  it("blanks each stack statement with a date stock refuses, and keeps a calendar day", () => {
+    const source = [
+      "pushmeta due: 2026-02-30",
+      "pushmeta posted: 0000-00-00 ; placeholder",
+      "pushmeta leap: 2024-02-29",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "popmeta leap: 2026-13-01",
+      "popmeta leap:",
+      "",
+    ].join("\n");
+    expect(withoutRefusedStackStatements(source).split("\n")).toEqual([
+      "",
+      "",
+      "pushmeta leap: 2024-02-29",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "",
+      "popmeta leap:",
+      "",
+    ]);
+  });
+
   it("is what the engine parses", () => {
     const source = 'pushmeta qa-r6: "a" "b"\n2026-09-02 open Assets:Cash\n';
     expect(parseableFiles({ "main.bean": source }, "main.bean")).toEqual({

@@ -10,6 +10,15 @@
  */
 export const SOURCE_DATE = String.raw`\d{4,}[-/]\d+[-/]\d+`;
 
+/**
+ * Where stock's lexer starts a date token: where no account, tag, link,
+ * currency, key or number runs into it (`Assets:2026-01-005`,
+ * `#trip-2026-01-005`, `Assets:X-2026-01-005`, `1,2026-01-05`). A `-` after
+ * a space or a bracket is a sign of its own (`due: -2026-02-30`). A
+ * lookbehind, to go before {@link SOURCE_DATE} in a pattern with the `u` flag.
+ */
+export const DATE_TOKEN_START = String.raw`(?<![\w:.'#^/]|\P{ASCII}|\d,|(?:[\w:.'#^/-]|\P{ASCII})-)`;
+
 const SOURCE_DATE_PREFIX = /^(\d{4,})[-/](\d+)[-/](\d+)/u;
 
 /** `digits` without leading zeros, padded with zeros to `width`. */

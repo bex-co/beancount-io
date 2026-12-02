@@ -93,6 +93,29 @@ const VALUE_TOKEN =
 const VALUE_CURRENCY = /^\/?[A-Z][A-Z0-9'._-]*$/;
 /** A bool spelled otherwise than `TRUE` or `FALSE`; not a key's or an account's colon. */
 const LOWERCASE_BOOL = /^(?:[tT]rue|[fF]alse)(?![A-Za-z0-9_-]*:)/;
+/** A date as Beancount's lexer reads one, its year, month and day captured. */
+const VALUE_DATE = /^(\d{4,})[-/](\d+)[-/](\d+)$/;
+
+/**
+ * Whether `value` is a date Beancount's lexer refuses: it builds each date
+ * with Python's `datetime.date`, each part read as a C `int` (its low 32
+ * bits), so `2026-02-30`, `0000-00-00`, `2026-13-01` and `10000-01-01` are
+ * its `ValueError`, and it drops the statement that holds one (w31/259).
+ */
+function isRefusedDate(value: string): boolean {
+  const parts = VALUE_DATE.exec(value);
+  if (!parts) return false;
+  const [year, month, day] = parts
+    .slice(1)
+    .map((digits) => Number(BigInt.asIntN(32, BigInt(digits))));
+  if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1) {
+    return true;
+  }
+  // Day 0 of the next month is the last of this one.
+  const last = new Date(0);
+  last.setUTCFullYear(year, month, 0);
+  return day > last.getUTCDate();
+}
 type ValueToken = { kind: "value" | "number" | "op" | "word"; text: string };
 
 /**
@@ -209,6 +232,12 @@ function readStackStatement(line: string): StackStatement | string | null {
   // around one inserted inside it, the word would be refused there too.
   if (keyword === "pushmeta" && LOWERCASE_BOOL.test(value)) {
     return "`pushmeta` writes a bool as TRUE or FALSE, in capitals; Beancount refuses `true`, `True`, `false` and `False`";
+  }
+  // A date that is no calendar day is Beancount's lexer error, and it drops
+  // the statement (w31/259). Copied onto the entries, the date would be
+  // refused on each of them.
+  if (keyword === "pushmeta" && isRefusedDate(value)) {
+    return "`pushmeta` writes a date that is no calendar day, which Beancount refuses; write a real day as YYYY-MM-DD, or quote the value to keep it as text";
   }
   return { keyword, key, value };
 }

@@ -206,6 +206,10 @@ describe("parseDirectiveText", () => {
     '"Lisbon" ; the trip',
     "Assets:My-Bank",
     "2026-01-01",
+    "2024-02-29",
+    "2026/02/28",
+    "2026-02-028",
+    '"2026-02-30"',
     "USD",
     "/ESZ24",
     "#trip",
@@ -386,6 +390,24 @@ describe("parseDirectiveText", () => {
         `line 1: \`pushmeta\` writes a bool as TRUE or FALSE, in capitals; Beancount refuses \`true\`, \`True\`, \`false\` and \`False\`: pushmeta reviewed: ${value}`,
       ],
     ),
+    // w31/259: Beancount builds a date with `datetime.date`, so a day the
+    // calendar lacks is its lexer's error and it drops the statement; copied
+    // onto the entry, the date was refused there.
+    ...[
+      "2026-02-30",
+      "2026-02-29",
+      "0000-00-00",
+      "2026-13-01",
+      "2026-04-31",
+      "10000-01-01",
+      "2026/02/30",
+      "2026-02-030",
+      "4294967296-01-01",
+      "2026-02-30 ; due",
+    ].map((value): [string, string] => [
+      `pushmeta due: ${value}\n2026-01-02 open Assets:Cash\npopmeta due:`,
+      `line 1: \`pushmeta\` writes a date that is no calendar day, which Beancount refuses; write a real day as YYYY-MM-DD, or quote the value to keep it as text: pushmeta due: ${value}`,
+    ]),
   ])("refuses an unbalanced or malformed stack: %p", (text, message) => {
     expect(() => parseDirectiveText(text)).toThrow(message);
   });
@@ -797,11 +819,13 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
   // opens or closes no scope. Closing one around the new entry wrote a
   // `popmeta` of a key never pushed and a second copy of the refused line.
   // w31/248: its lexer drops one with a bool spelled `true` all the same, and
-  // the second copy wrote the word again.
+  // the second copy wrote the word again; and one with a date that is no
+  // calendar day (w31/259).
   it("opens and closes no scope with a statement Beancount refuses", () => {
     const refused = [
       'pushmeta trip: "Lisbon" "Porto"',
       "pushmeta reviewed: true",
+      "pushmeta due: 2026-02-30",
       "pushtag #trip #more",
       txn("2026-09-02", "First"),
       "",
@@ -811,10 +835,10 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
     ];
     expect(insert(refused, txn("2026-09-03", "New")).content).toBe(
       file(
-        ...refused.slice(0, 4),
+        ...refused.slice(0, 5),
         "",
         txn("2026-09-03", "New"),
-        ...refused.slice(4),
+        ...refused.slice(5),
       ),
     );
     // A `popmeta` with a value closes nothing: the scope stays open there.

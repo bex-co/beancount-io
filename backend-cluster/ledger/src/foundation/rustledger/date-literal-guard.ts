@@ -1,5 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { daysInMonth } from "./directive-filter";
+import { nearestCalendarDay, stockDateRefusal } from "./refused-dates";
 
 /**
  * A date literal that is not a calendar day (w31/196).
@@ -37,22 +37,9 @@ export function dateLiteralError(query: string): QueryResult | undefined {
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-    const reason =
-      year < 1
-        ? "year 0 is out of range"
-        : month < 1 || month > 12
-          ? "month must be in 1..12"
-          : day < 1 || day > daysInMonth(year, month)
-            ? "day is out of range for month"
-            : undefined;
+    const reason = stockDateRefusal(year, month, day);
     if (reason === undefined) continue;
-    const realYear = Math.max(year, 1);
-    const realMonth = Math.min(Math.max(month, 1), 12);
-    const realDay = Math.min(
-      Math.max(day, 1),
-      daysInMonth(realYear, realMonth),
-    );
-    const example = `${String(realYear).padStart(4, "0")}-${String(realMonth).padStart(2, "0")}-${String(realDay).padStart(2, "0")}`;
+    const example = nearestCalendarDay(year, month, day);
     const hint = `Write dates as YYYY-MM-DD with a real month and day, for example ${example}.`;
     return {
       columns: [],

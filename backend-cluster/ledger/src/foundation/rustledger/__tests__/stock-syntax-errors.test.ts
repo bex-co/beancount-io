@@ -3172,6 +3172,213 @@ describe("a bool spelled true, True, false or False", () => {
   });
 });
 
+// w31/259: stock's lexer builds each date it reads with `datetime.date`, so a
+// day the calendar lacks is its `ValueError`, wherever the date stands, and
+// its parser drops what holds it; the engine read a metadata or `custom`
+// value as `null` or a number, and a cost's date as the transaction's. Each
+// expectation is stock 3.2.3's loader on the same text.
+describe("a date that is no calendar day", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food",
+    "",
+  ];
+  /** A transaction from line 4 with `meta` under its header. */
+  const tagged = (meta: string) => [
+    '2026-01-02 * "x"',
+    `  ${meta}`,
+    "  Assets:Cash  -1.00 USD",
+    "  Expenses:Food  1.00 USD",
+  ];
+  const at = (...lines: string[]) => check([...OPENS, ...lines, ""].join("\n"));
+  const DAY = "day is out of range for month";
+  const MONTH = "month must be in 1..12";
+  const refused = (line: number, reason: string) =>
+    `main.bean:${line} P0012 ValueError: ${reason}`;
+
+  it.each<[string, string[], string[]]>([
+    [
+      "as a transaction's metadata",
+      tagged("due: 2026-02-30"),
+      [refused(5, DAY)],
+    ],
+    [
+      "as a placeholder",
+      tagged("posted: 0000-00-00"),
+      [refused(5, "year 0 is out of range")],
+    ],
+    [
+      "on a posting",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  -1.00 USD",
+        "    due: 2026-04-31",
+        "  Expenses:Food  1.00 USD",
+      ],
+      [refused(6, DAY)],
+    ],
+    [
+      "as a custom value",
+      ['2026-01-02 custom "budget" 2026-13-01'],
+      [refused(4, MONTH)],
+    ],
+    [
+      "among custom values",
+      ['2026-01-02 custom "budget" 2026-13-01 "y" 0000-00-00 1 USD 2026-02-29'],
+      [
+        refused(4, MONTH),
+        refused(4, "year 0 is out of range"),
+        refused(4, DAY),
+      ],
+    ],
+    [
+      "as a cost's date",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  1 QAX {6 USD, 2026-13-05}",
+        "  Expenses:Food",
+      ],
+      [refused(5, MONTH)],
+    ],
+    [
+      "first in a cost",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  1 QAX {2026-13-05, 6 USD}",
+        "  Expenses:Food",
+      ],
+      [refused(5, MONTH)],
+    ],
+    [
+      "as the directive's own date",
+      ['2026/02/30 * "x"', "  Assets:Cash  -1.00 USD", "  Expenses:Food"],
+      [refused(4, DAY)],
+    ],
+    [
+      // Stock drops the open too; the posting to it is the engine's error.
+      "on an open",
+      [
+        "2026-01-02 open Expenses:Tips USD",
+        "  since: 10000-01-01",
+        '2026-01-03 * "x"',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Tips  1.00 USD",
+      ],
+      [refused(5, "year 10000 is out of range")],
+    ],
+    [
+      // The popmeta below is the engine's error, as it is stock's.
+      "on a pushmeta",
+      ["pushmeta due: 2026-02-30", ...tagged("other: TRUE"), "popmeta due:"],
+      [refused(4, DAY)],
+    ],
+    [
+      "on an event",
+      ['2026-01-02 event "loc" "x"', "  when: 2026-02-29"],
+      [refused(5, DAY)],
+    ],
+    // Where its grammar wants another token, the lexer's error stands alone.
+    [
+      "after a header's strings",
+      [
+        '2026-01-02 * "x" 2026-02-30',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Food",
+      ],
+      [refused(4, DAY)],
+    ],
+    [
+      "after a posting's amount",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  -1.00 USD 2026-02-30",
+        "  Expenses:Food",
+      ],
+      [refused(5, DAY)],
+    ],
+    [
+      "after an open's account",
+      ["2026-01-02 open Assets:B 2026-02-30"],
+      [refused(4, DAY)],
+    ],
+    [
+      "as a balance's amount",
+      ["2026-01-02 balance Assets:Cash  2026-02-30 USD"],
+      [refused(4, DAY)],
+    ],
+    ["as a price", ["2026-01-02 price QAX  2026-02-30 USD"], [refused(4, DAY)]],
+    ["as an option's value", ['option "title" 2026-02-30'], [refused(4, DAY)]],
+    [
+      "after an option's value",
+      ['option "title" "x" 2026-02-30'],
+      [refused(4, DAY)],
+    ],
+    ["after a value", tagged("due: 2026-01-05 2026-02-30"), [refused(5, DAY)]],
+    [
+      "twice",
+      tagged("due: 2026-02-30 2026-13-01"),
+      [refused(5, DAY), refused(5, MONTH)],
+    ],
+    ["after a sign", tagged("due: -2026-02-30"), [refused(5, DAY)]],
+    ["in parentheses", tagged("due: (2026-02-30)"), [refused(5, DAY)]],
+  ])("is refused %s", (_where, lines, expected) => {
+    expect(at(...lines)).toEqual(expected);
+  });
+
+  it("reports the date's column, and what to write instead", () => {
+    const [found] = stockSyntaxErrors(
+      { "main.bean": [...OPENS, ...tagged("due: 2026-02-30")].join("\n") },
+      "main.bean",
+    );
+    expect(found?.column).toBe("  due: ".length + 1);
+    expect(found?.hint).toBe(
+      '2026-02-30 is no calendar day, so Beancount drops the entry or statement that holds it; write a real day as YYYY-MM-DD (such as 2026-02-28), or quote the value ("2026-02-30") to keep it as text',
+    );
+  });
+
+  it("leaves calendar days, strings, comments, accounts, tags and skipped lines", () => {
+    expect(
+      at(
+        '2026-01-02 * "x 2026-02-30"',
+        "  ; due: 2026-02-30",
+        '  quoted: "0000-00-00"',
+        "  leap: 2024-02-29",
+        "  padded: 2026-02-028",
+        "  wrapped: 4294967297-01-01",
+        "  acct: Assets:X-2026-02-30",
+        "  tag: #trip-2026-02-30",
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Food  1.00 USD",
+        "* heading 2026-02-30",
+        "; 2026-02-30",
+      ),
+    ).toEqual([]);
+  });
+
+  it("is one invalid token with what runs into it", () => {
+    expect(at(...tagged("due: true,2026-02-30"))).toEqual([
+      invalid(5, "true,2026-02-30"),
+    ]);
+  });
+
+  it("reports nothing more from the directive stock drops", () => {
+    expect(
+      at(
+        '2026-01-02 * "x"',
+        '  qa-a: "1"',
+        "  due: 2026-02-30",
+        '  qa-a: "2"',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Food  1.00 USD",
+        "",
+        "2026-01-02 commodity QAB",
+        "  since: 2026-02-30",
+        "2026-01-03 commodity QAB",
+      ),
+    ).toEqual([refused(6, DAY), refused(12, DAY)]);
+  });
+});
+
 describe("a line the engine refuses itself", () => {
   // w31/255. Each expectation is stock 3.2.3's for the same text; the line
   // under test is the one the engine raises its own parse error on.

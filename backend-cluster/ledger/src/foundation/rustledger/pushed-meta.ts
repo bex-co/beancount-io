@@ -53,7 +53,8 @@ const STACK_STATEMENT_RE =
  * pushed `"a"` onto every entry under it. `pushtag #a #b`, `poptag #a #b` and
  * `popmeta trip: "x"` likewise push or pop nothing, and so does a statement
  * with a bool spelled `true`, `True`, `false` or `False`, which stock's lexer
- * refuses (`pushmeta reviewed: true`, w31/248).
+ * refuses (`pushmeta reviewed: true`, w31/248), or a date that is no calendar
+ * day (`pushmeta due: 2026-02-30`, w31/259).
  */
 export function withoutRefusedStackStatements(source: string): string {
   if (!STACK_STATEMENT_RE.test(source)) return source;

@@ -124,6 +124,7 @@ import { verifyInterpolationRounding } from "./interpolation-rounding";
 import { verifyPercentFlags } from "./percent-flags";
 import { verifyFlagsAgainstAccounts } from "./flags-against-accounts";
 import { verifyStockDates } from "./stock-dates";
+import { verifyRefusedDates } from "./refused-dates";
 import { verifyFuturesCurrencies } from "./futures-currencies";
 import { verifyStockAccountNames } from "./stock-account-names";
 import { verifyStackedSigns } from "./stacked-signs";
@@ -10420,6 +10421,7 @@ poptag #qa-pushed
   await verifyPercentFlags();
   await verifyFlagsAgainstAccounts();
   await verifyStockDates();
+  await verifyRefusedDates();
   await verifyStackedSigns();
   await verifyStockQuotients();
   await verifyFuturesCurrencies();

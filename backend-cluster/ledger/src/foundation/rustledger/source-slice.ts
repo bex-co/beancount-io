@@ -183,8 +183,8 @@ export class PushScopes {
 
   /**
    * Apply one block; false when it is not a stack statement. One stock
-   * refuses (`pushmeta k: "a" "b"`, w31/243; `pushmeta k: true`, w31/248)
-   * pushes and pops nothing.
+   * refuses (`pushmeta k: "a" "b"`, w31/243; `pushmeta k: true`, w31/248;
+   * `pushmeta k: 2026-02-30`, w31/259) pushes and pops nothing.
    */
   apply(blockText: string): boolean {
     const statement = STACK_KEYWORD_RE.exec(blockText);

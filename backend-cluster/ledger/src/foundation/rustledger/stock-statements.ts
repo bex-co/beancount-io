@@ -1,4 +1,5 @@
 import { holdsLowercaseBool } from "./lowercase-bools";
+import { holdsRefusedDate } from "./refused-dates";
 import {
   END_OF_LINE,
   stockTokens,
@@ -131,10 +132,13 @@ export function statementSyntaxError(
 /**
  * Whether stock refuses the statement on `line`, so it sets, pushes and pops
  * nothing: its grammar, or its lexer at a bool spelled `true`, `True`,
- * `false` or `False` (`pushmeta reviewed: true`, w31/248).
+ * `false` or `False` (`pushmeta reviewed: true`, w31/248) or at a date that
+ * is no calendar day (`pushmeta due: 2026-02-30`, w31/259).
  */
 export function stockRefusesStatement(line: string): boolean {
   return (
-    statementSyntaxError(line, false) !== undefined || holdsLowercaseBool(line)
+    statementSyntaxError(line, false) !== undefined ||
+    holdsLowercaseBool(line) ||
+    holdsRefusedDate(line)
   );
 }

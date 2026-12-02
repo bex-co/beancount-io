@@ -2,6 +2,7 @@ import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
 import { costReadShortLine, mayReadCostShort } from "./cost-read-short";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
+import { type RefusedDate, refusedDates } from "./refused-dates";
 import {
   commentSkippedLines,
   isSkippedLine,
@@ -139,6 +140,15 @@ import {
  *    lexer reads `Invalid token: 'true'` (to the next whitespace: `true,`,
  *    `trueX`) and drops the directive or statement. The engine read a bool,
  *    so it is handed no dated directive or stack statement that holds one;
+ *  - a date that is no calendar day (w31/259, see `refused-dates.ts`):
+ *    stock's lexer builds each date with `datetime.date`, so `due:
+ *    2026-02-30`, a `custom` value `2026-13-01`, a cost's `{6 USD,
+ *    2026-13-05}` and a directive's own `2026-02-30` are its `ValueError:
+ *    day is out of range for month` (`month must be in 1..12`, `year 0 is
+ *    out of range`), and it drops the directive or statement. The engine
+ *    read a metadata or `custom` value as `null` or a difference of numbers
+ *    and a cost's date as the transaction's, so it is handed no dated
+ *    directive or stack statement that holds one;
  *  - a line of a dated directive the engine refuses with its own parse error
  *    (w31/255, see {@link refusedLineErrors}): stock's lexer's `Invalid
  *    token` at each token it cannot read there (`source: bank`, `10.00 usd`,
@@ -1259,26 +1269,32 @@ function currencyTailOffsets(text: string): number[] {
   return offsets;
 }
 
-/** An invalid token, where it stands, and whether it is a bool stock refuses. */
+/** A token stock's lexer refuses, where it stands, its error, and what to do about it. */
 interface InvalidToken {
   line: number;
   column: number;
-  token: string;
-  bool: boolean;
+  message: string;
+  hint: string | null;
 }
 
 /** What to write instead of a bool stock's lexer refuses (w31/248). */
 const LOWERCASE_BOOL_HINT =
   'a bool is TRUE or FALSE, in capitals; write one of those, or quote the word ("true") for a string. Beancount drops the entry or statement that holds this one';
 
+/** What to write instead of a date that is no calendar day (w31/259). */
+const refusedDateHint = ({ date, nearest }: RefusedDate) =>
+  `${date} is no calendar day, so Beancount drops the entry or statement that holds it; write a real day as YYYY-MM-DD (such as ${nearest}), or quote the value ("${date}") to keep it as text`;
+
 /**
- * Each invalid token stock's lexer reads in `source`: a number with no leading
+ * Each token stock's lexer refuses in `source`: a number with no leading
  * digit (`.50`, `-.5`), at the dots `withLeadingZeros` gives a zero so none is
  * read clean, a currency that ends in `.`, `_` or `'` (`QAB.`), a lone
  * capital before anything but whitespace (`X.`, `X}`), and a bool spelled
- * `true`, `True`, `false` or `False` (`bool`). The token runs to the next whitespace
- * (`(.5+1)` is `.5+1)`, `{1 QAB.}` is `.}`, `true,` is `true,`), and the lexer skips all of it, so
- * a dot or a currency inside one starts no other. Lines are counted from 0.
+ * `true`, `True`, `false` or `False`, each an `Invalid token`, and a date
+ * that is no calendar day (`2026-02-30`), a `ValueError` (w31/259). An
+ * invalid token runs to the next whitespace (`(.5+1)` is `.5+1)`, `{1 QAB.}`
+ * is `.}`, `true,` is `true,`), and the lexer skips all of it, so a dot, a
+ * currency or a date inside one starts no other. Lines are counted from 0.
  */
 function invalidTokens(source: string): InvalidToken[] {
   const text = commentSkippedLines(source);
@@ -1286,11 +1302,18 @@ function invalidTokens(source: string): InvalidToken[] {
   const tails = currencyTailOffsets(text);
   const dots = leadingDotOffsets(text);
   const bools = lowercaseBoolOffsets(text);
+  const dates = refusedDates(text);
   const offsets =
-    tails.length === 0 && bools.length === 0
+    tails.length === 0 && bools.length === 0 && dates.length === 0
       ? dots
-      : [...dots, ...tails, ...bools].sort((a, b) => a - b);
+      : [
+          ...dots,
+          ...tails,
+          ...bools,
+          ...dates.map(({ offset }) => offset),
+        ].sort((a, b) => a - b);
   const boolAt = new Set(bools);
+  const dateAt = new Map(dates.map((date) => [date.offset, date]));
   let line = 0;
   let lineStart = 0;
   let tokenEnd = 0;
@@ -1304,14 +1327,25 @@ function invalidTokens(source: string): InvalidToken[] {
       line += 1;
       lineStart = newline + 1;
     }
+    const date = dateAt.get(offset);
+    if (date !== undefined) {
+      tokenEnd = offset + date.date.length;
+      found.push({
+        line,
+        column: offset - lineStart,
+        message: `ValueError: ${date.reason}`,
+        hint: refusedDateHint(date),
+      });
+      continue;
+    }
     INVALID_TOKEN.lastIndex = offset;
     const token = INVALID_TOKEN.exec(text)![0];
     tokenEnd = offset + token.length;
     found.push({
       line,
       column: offset - lineStart,
-      token,
-      bool: boolAt.has(offset),
+      message: `Invalid token: '${token}'`,
+      hint: boolAt.has(offset) ? LOWERCASE_BOOL_HINT : null,
     });
   }
   return found;
@@ -1653,16 +1687,8 @@ export function stockSyntaxErrors(
     const source = files[file]!;
     const sourceLines = source.split("\n");
     const invalid = invalidTokens(source);
-    const fileErrors = invalid.map(({ line, column, token, bool }) =>
-      error(
-        `Invalid token: '${token}'`,
-        "P0012",
-        "parse",
-        file,
-        line + 1,
-        column + 1,
-        bool ? LOWERCASE_BOOL_HINT : null,
-      ),
+    const fileErrors = invalid.map(({ line, column, message, hint }) =>
+      error(message, "P0012", "parse", file, line + 1, column + 1, hint),
     );
     const invalidColumn = new Map<number, number>();
     for (const { line, column } of invalid) {
@@ -1738,7 +1764,10 @@ export function stockSyntaxErrors(
         if (
           statement !== undefined &&
           statement.shifted >= outer.quiet &&
-          !engineRefusedLine(block.startLine)
+          !engineRefusedLine(block.startLine) &&
+          !lexedAt.has(
+            `${block.startLine + (statement.nextLine ? 1 : 0)}:${statement.column}`,
+          )
         ) {
           fileErrors.push(
             error(
@@ -1825,7 +1854,10 @@ export function stockSyntaxErrors(
         }
       }
       lexed = earlier(lexed, restated[0]);
-      const failed = earlier(earlier(earlier(syntax, lexed), unread), opening);
+      // Where the lexer refuses the token, its parser is handed an error, not
+      // the token, so it raises no syntax error of its own there (a date that
+      // is no calendar day where the grammar wants an amount, w31/259).
+      const failed = earlier(earlier(earlier(lexed, syntax), unread), opening);
       // The date shifts one token; the string is the next.
       const quiet = syntax?.flagless === true && outer.quiet >= 2;
       // Whether an error of the directive's is reported here: an invalid

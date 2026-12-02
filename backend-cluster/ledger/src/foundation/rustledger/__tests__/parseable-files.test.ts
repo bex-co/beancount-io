@@ -11,6 +11,7 @@ import {
   withLeadingZeros,
   withoutLowercaseBoolDirectives,
   withoutOptionsWithTrailers,
+  withoutRefusedDateDirectives,
   withPercentFlagCells,
   withPercentFlags,
   withStockDates,
@@ -313,6 +314,113 @@ describe("withStockToleranceFromCost", () => {
     });
     const plain = { "main.bean": `${option("TRUE")}\n` };
     expect(parseableFiles(plain, "main.bean")).toBe(plain);
+  });
+});
+
+/**
+ * w31/259: stock's lexer refuses a date that is no calendar day wherever it
+ * reads one, and its parser drops the directive that holds it; the engine
+ * read a metadata or `custom` value as `null` or a difference of numbers, and
+ * a cost's date as the transaction's. The live engine and the services'
+ * balances are pinned in `scripts/refused-dates.ts`.
+ */
+describe("withoutRefusedDateDirectives", () => {
+  const OPENS = ["2026-01-01 open Assets:Cash USD", "2026-01-01 open Equity:O"];
+  const kept = [
+    '2026-01-03 * "kept" "2026-02-30"',
+    "  leap: 2024-02-29",
+    '  quoted: "0000-00-00"',
+    "  padded: 2026-02-028",
+    "  Assets:Cash  1 USD ; 2026-13-01",
+    "  Equity:O",
+  ];
+
+  it.each<[string, string[]]>([
+    [
+      "metadata",
+      [
+        '2026-01-02 * "x"',
+        "  due: 2026-02-30",
+        "  Assets:Cash  1 USD",
+        "  Equity:O",
+      ],
+    ],
+    [
+      "a posting's metadata",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  1 USD",
+        "    posted: 0000-00-00",
+        "  Equity:O",
+      ],
+    ],
+    ["a custom value", ['2026-01-02 custom "budget" 2026-13-01']],
+    [
+      "a cost",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  1 QAX {6 USD, 2026-13-05}",
+        "  Equity:O",
+      ],
+    ],
+    [
+      "an open's metadata",
+      ["2026-01-02 open Assets:B", "  since: 10000-01-01"],
+    ],
+    [
+      "its own date",
+      ['2026-02-30 * "x"', "  Assets:Cash  1 USD", "  Equity:O"],
+    ],
+  ])(
+    "blanks a dated directive with one in %s, keeping every line",
+    (_where, refused) => {
+      const source = [...OPENS, ...refused, ...kept, ""].join("\r\n");
+      const crlf = (line: string) => `${line}\r`;
+      expect(withoutRefusedDateDirectives(source).split("\n")).toEqual([
+        ...OPENS.map(crlf),
+        ...refused.map(() => ""),
+        ...kept.map(crlf),
+        "",
+      ]);
+    },
+  );
+
+  it("leaves calendar days, strings, comments and lines Beancount skips", () => {
+    const source = [
+      ...OPENS,
+      ...kept,
+      "* 2026-02-30 heading",
+      '2026-01-04 note Assets:Cash "first',
+      "  due: 2026-02-30",
+      'last"',
+      "",
+    ].join("\n");
+    expect(withoutRefusedDateDirectives(source)).toBe(source);
+  });
+
+  it("is what the engine parses, with the stack statement stock refuses", () => {
+    const source = [
+      ...OPENS,
+      "pushmeta due: 2026-02-30",
+      ...kept,
+      "popmeta due:",
+      '2026-01-04 custom "budget" 2026-02-29',
+      "",
+    ];
+    expect(
+      parseableFiles({ "main.bean": source.join("\n") }, "main.bean"),
+    ).toEqual({
+      "main.bean": [
+        ...OPENS,
+        "",
+        ...kept.slice(0, 3),
+        "  padded: 2026-02-28 ",
+        ...kept.slice(4),
+        "popmeta due:",
+        "",
+        "",
+      ].join("\n"),
+    });
   });
 });
 

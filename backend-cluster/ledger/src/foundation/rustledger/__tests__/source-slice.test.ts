@@ -1273,6 +1273,27 @@ describe("slicesWithPushScopes", () => {
     ]);
   });
 
+  it("writes no scope a pushmeta with a date stock refuses opened (w31/259)", () => {
+    const files: FileMap = {
+      "main.bean": [
+        "pushmeta due: 2026-02-30",
+        "pushmeta leap: 2024-02-29",
+        '2026-09-02 * "PAYEE-A"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+        "",
+      ].join("\n"),
+    };
+    expect(moved(files, "main.bean", "2026-09-02")).toEqual([
+      [
+        '2026-09-02 * "PAYEE-A"',
+        "  leap: 2024-02-29",
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+      ].join("\n"),
+    ]);
+  });
+
   it("writes a pushtag scope's tag and a pushmeta scope's metadata onto the entries inside them", () => {
     const files: FileMap = {
       "main.bean": [
