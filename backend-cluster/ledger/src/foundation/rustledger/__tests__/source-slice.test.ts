@@ -1223,6 +1223,35 @@ describe("slicesWithPushScopes", () => {
       heads.map((head) => sliceOf(files, file, head)),
     );
 
+  it("writes no scope a statement stock refuses opened or closed (w31/243)", () => {
+    const files: FileMap = {
+      "main.bean": [
+        "pushtag #qa-a #qa-b",
+        'pushmeta qa-r6: "a" "b"',
+        'pushmeta qa-r7: "kept"',
+        '2026-09-02 * "PAYEE-A"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+        'popmeta qa-r7: "x"',
+        '2026-09-03 * "PAYEE-B"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+        "",
+      ].join("\n"),
+    };
+    const kept = (payee: string) =>
+      [
+        `2026-09-0${payee === "PAYEE-A" ? 2 : 3} * "${payee}"`,
+        '  qa-r7: "kept"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+      ].join("\n");
+    expect(moved(files, "main.bean", "2026-09-02", "2026-09-03")).toEqual([
+      kept("PAYEE-A"),
+      kept("PAYEE-B"),
+    ]);
+  });
+
   it("writes a pushtag scope's tag and a pushmeta scope's metadata onto the entries inside them", () => {
     const files: FileMap = {
       "main.bean": [

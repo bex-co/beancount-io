@@ -200,6 +200,37 @@ describe("parseDirectiveText", () => {
     );
   });
 
+  // w31/243: one value as Beancount's grammar reads it, however it is spelled.
+  it.each([
+    '"Lisbon"',
+    '"Lisbon" ; the trip',
+    "Assets:My-Bank",
+    "2026-01-01",
+    "USD",
+    "/ESZ24",
+    "#trip",
+    "TRUE",
+    "NULL",
+    "-2",
+    "1 - 2 USD",
+    "1-2",
+    "10/4",
+    "1,000.00 USD",
+    "(1 + 2) * 3 USD",
+    "100USD",
+  ])("writes a pushed value Beancount reads as one: %p", (value) => {
+    const [entry] = parseDirectiveText(
+      [
+        `pushmeta trip: ${value}`,
+        "2026-01-02 open Expenses:Travel",
+        "popmeta trip:",
+      ].join("\n"),
+    );
+    expect(entry!.text).toBe(
+      `2026-01-02 open Expenses:Travel\n  trip: ${value.replace(/ ; .*$/, "")}`,
+    );
+  });
+
   // w31/029: Beancount keeps a stack of values per key. A second `pushmeta`
   // of a key shadows the first until its `popmeta` brings the first back; the
   // text was refused at its second `popmeta`, and an entry between the two
@@ -316,6 +347,31 @@ describe("parseDirectiveText", () => {
     [
       'pushmeta 1k: "x"\n2026-01-02 open Assets:Cash',
       'line 1: `pushmeta` takes a metadata key: pushmeta 1k: "x"',
+    ],
+    // w31/243: Beancount's grammar takes one value after a pushed key, and
+    // nothing after a popped one; it drops either statement at its syntax
+    // error, so it pushes or pops nothing.
+    ...[
+      '"a" "b"',
+      '"a" 1',
+      "1 USD 2",
+      "USD EUR",
+      "Assets:Cash USD",
+      "TRUE FALSE",
+      "#a #b",
+      "1 2",
+      "1 +",
+      "(1 USD",
+      "1 (2)",
+      "1 TRUE",
+      "2026-01-01 1",
+    ].map((value): [string, string] => [
+      `pushmeta trip: ${value} ; why\n2026-01-02 open Assets:Cash\npopmeta trip:`,
+      `line 1: \`pushmeta\` takes one value: a string, a date, an account, a currency, a tag, or a number with an optional currency: pushmeta trip: ${value} ; why`,
+    ]),
+    [
+      'pushmeta trip: "x"\n2026-01-02 open Assets:Cash\npopmeta trip: "x"',
+      'line 3: `popmeta` takes a metadata key and nothing after it: popmeta trip: "x"',
     ],
   ])("refuses an unbalanced or malformed stack: %p", (text, message) => {
     expect(() => parseDirectiveText(text)).toThrow(message);
@@ -702,6 +758,49 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
       expect(at).toEqual(['2026-09-03 * "New" "note"']);
     },
   );
+
+  // w31/243: Beancount drops a stack statement at its syntax error, so it
+  // opens or closes no scope. Closing one around the new entry wrote a
+  // `popmeta` of a key never pushed and a second copy of the refused line.
+  it("opens and closes no scope with a statement Beancount refuses", () => {
+    const refused = [
+      'pushmeta trip: "Lisbon" "Porto"',
+      "pushtag #trip #more",
+      txn("2026-09-02", "First"),
+      "",
+      txn("2026-09-05", "Last"),
+      "popmeta trip:",
+      "poptag #trip",
+    ];
+    expect(insert(refused, txn("2026-09-03", "New")).content).toBe(
+      file(
+        ...refused.slice(0, 3),
+        "",
+        txn("2026-09-03", "New"),
+        ...refused.slice(3),
+      ),
+    );
+    // A `popmeta` with a value closes nothing: the scope stays open there.
+    const push = 'pushmeta trip: "Lisbon"';
+    const unclosed = [
+      push,
+      txn("2026-09-02", "First"),
+      'popmeta trip: "Lisbon"',
+      "",
+      txn("2026-09-05", "Last"),
+      "popmeta trip:",
+    ];
+    expect(insert(unclosed, txn("2026-09-03", "New")).content).toBe(
+      file(
+        ...unclosed.slice(0, 3),
+        "",
+        "popmeta trip:",
+        txn("2026-09-03", "New"),
+        push,
+        ...unclosed.slice(3),
+      ),
+    );
+  });
 
   it("pops nested scopes last-first and pushes them again with the same values", () => {
     const pushes = [

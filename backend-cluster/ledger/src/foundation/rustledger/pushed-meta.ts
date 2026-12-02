@@ -1,6 +1,7 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { buildEntryIdMap } from "./entry-hash";
 import { splitIntoBlocks } from "./source-slice";
+import { stockRefusesStatement } from "./stock-statements";
 
 /** A block that is a `pushmeta`/`popmeta` statement. */
 const META_STACK_RE = /^(?:pushmeta|popmeta)[^\S\r\n]/u;
@@ -38,6 +39,30 @@ export function withoutMetaStacks(files: FileMap): FileMap {
       return [file, lines.join("\n")];
     }),
   );
+}
+
+/** A tag or metadata stack statement's line, bare or with what follows. */
+const STACK_STATEMENT_RE =
+  /^(?:pushtag|poptag|pushmeta|popmeta)(?=[ \t\r;]|$)/mu;
+
+/**
+ * `source` with each tag or metadata stack statement stock's grammar refuses
+ * blanked, its line breaks kept (w31/243). Stock drops it at its syntax error
+ * (`stockSyntaxErrors` reports it), so `pushmeta trip: "a" "b"` pushes
+ * nothing and a `popmeta trip:` below pops a key never pushed; the engine
+ * pushed `"a"` onto every entry under it. `pushtag #a #b`, `poptag #a #b` and
+ * `popmeta trip: "x"` likewise push or pop nothing.
+ */
+export function withoutRefusedStackStatements(source: string): string {
+  if (!STACK_STATEMENT_RE.test(source)) return source;
+  let lines: string[] | undefined;
+  for (const block of splitIntoBlocks(source)) {
+    if (block.isDated || !STACK_STATEMENT_RE.test(block.text)) continue;
+    if (!stockRefusesStatement(block.text.split("\n", 1)[0]!)) continue;
+    lines ??= source.split("\n");
+    lines.fill("", block.startLine, block.headerEndLine + 1);
+  }
+  return lines === undefined ? source : lines.join("\n");
 }
 
 /**

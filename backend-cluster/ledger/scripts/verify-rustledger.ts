@@ -108,6 +108,7 @@ import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
 import { verifyCostReadShort } from "./cost-read-short";
+import { verifyStockStatements } from "./stock-statements";
 import {
   verifyCompoundCostInterpolation,
   verifyCompoundCostUnits,
@@ -10101,6 +10102,7 @@ poptag #qa-pushed
   await verifyCompoundCostInterpolation();
   await verifyCompoundCostUnits();
   await verifyCostReadShort();
+  await verifyStockStatements();
   await verifyPercentFlags();
   await verifyStackedSigns();
   await verifyStockQuotients();

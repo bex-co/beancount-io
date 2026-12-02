@@ -1341,10 +1341,12 @@ async function parseLedgerFilesUncached(
   // metadata key repeated on a transaction or posting, a posting's negative
   // price, merge cost, repeated cost component, or cost and price in two
   // currencies, a tags line after a posting, a header's `|`, an indented
-  // comment no directive holds, and a cost the engine reads short, whose
-  // transaction it is not handed (w31/242); rustledger loads them. The scan's pipe errors
-  // replace the engine's (w31/148). The engine's parse errors show where
-  // stock's parser stays quiet after one (w31/240).
+  // comment no directive holds, a cost the engine reads short, whose
+  // transaction it is not handed (w31/242), a token where its grammar needs
+  // another and a statement short of its fields (w31/243); rustledger loads
+  // them. The scan's pipe errors replace the engine's (w31/148). The engine's
+  // parse errors show where stock's parser stays quiet after one (w31/240),
+  // and which lines it refuses itself (w31/243).
   errors = [
     ...errors.filter((error) => !ENGINE_PIPE_ERROR.test(error.message)),
     ...stockSyntaxErrors(files, entryPoint, located),

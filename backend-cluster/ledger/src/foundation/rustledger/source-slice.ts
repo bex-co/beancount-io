@@ -18,6 +18,7 @@ import {
 } from "./file-map-loader";
 import { SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
+import { stockRefusesStatement } from "./stock-statements";
 
 /**
  * Fava-EXACT source-slice location + editing — a faithful port of
@@ -180,10 +181,14 @@ export class PushScopes {
   /** Each pushed key's values, latest last; `popmeta` pops the latest. */
   private readonly meta = new Map<string, string[]>();
 
-  /** Apply one block; false when it is not a stack statement. */
+  /**
+   * Apply one block; false when it is not a stack statement. One stock's
+   * grammar refuses (`pushmeta k: "a" "b"`) pushes and pops nothing (w31/243).
+   */
   apply(blockText: string): boolean {
     const statement = STACK_KEYWORD_RE.exec(blockText);
     if (!statement) return false;
+    if (stockRefusesStatement(blockText.split("\n", 1)[0]!)) return true;
     const keyword = statement[1];
     const body = blockText.slice(statement[0].length);
     if (keyword === "pushtag" || keyword === "poptag") {

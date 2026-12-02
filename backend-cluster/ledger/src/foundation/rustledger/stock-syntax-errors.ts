@@ -19,6 +19,15 @@ import {
 } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { endsInsideString, loadedFiles } from "./source-slice";
+import { statementSyntaxError } from "./stock-statements";
+import {
+  END_OF_LINE,
+  SPACE,
+  stockTokens,
+  type LexedToken,
+  type TokenWalk,
+  unexpectedAt,
+} from "./stock-token-walk";
 
 /**
  * What stock `bean-check` refuses that rustledger 0.24.0 loads without a word
@@ -105,7 +114,18 @@ import { endsInsideString, loadedFiles } from "./source-slice";
  *    LCURL`), which it reads as the cost or skips. Stock drops the
  *    transaction, so the engine is handed none of it (`cost-read-short.ts`),
  *    and where the first error in it is one only the engine reports, stock's
- *    at the short cost stands in for it.
+ *    at the short cost stands in for it;
+ *  - a token where stock's grammar needs another (w31/243): after an `open`
+ *    currency list's comma (`USD,`, `USD,,EUR`, `USD, "FIFO"`), between a
+ *    `balance` or `price` amount's number and its currency (`49.75 ~ 0.01,
+ *    USD`), and after a number expression's operator or in place of its `)`
+ *    (`ref: 1 +`). The engine reads past most; where it raises its own parse
+ *    error on the line, that error stands alone (`unlessEngineRefuses`);
+ *  - an `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` or
+ *    `popmeta` line short of its fields or with one too many (w31/243,
+ *    `stock-statements.ts`): `option "title"`, a bare `plugin`, `pushmeta k:
+ *    "a" "b"`. Stock drops the statement, so a stack statement it refused is
+ *    handed to the engine blank and pushes or pops nothing.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
@@ -583,6 +603,11 @@ interface StockSyntaxError extends Place {
   silent?: boolean;
   /** An unexpected end of the line, which stock places on the next line. */
   nextLine?: boolean;
+  /**
+   * One the engine may refuse itself or read past: reported only when it
+   * raised no parse error on the line it is read from (w31/243).
+   */
+  unlessEngineRefuses?: boolean;
 }
 
 /** `line` as tokens: each string's content blanked, the comment cut, columns kept. */
@@ -699,107 +724,6 @@ function customCurrencyMinus(
   return token && refused({ index: 0, column }, token[1]);
 }
 
-/** A token as stock's lexer reads it, by its grammar name, and where it stands on its line. */
-interface LexedToken {
-  name: string;
-  start: number;
-  end: number;
-}
-
-/** A keyword a reading met where its currency goes, and the tokens stock expected there. */
-interface KeywordAt {
-  token: LexedToken;
-  expecting: string | null;
-  /** Whether the engine reads the keyword alone there as a currency, not only `TRUE-`. */
-  bare: boolean;
-}
-
-/** A reader over one line's tokens, for the fields of a directive or a metadata value. */
-class TokenWalk {
-  at = 0;
-  keyword: KeywordAt | undefined;
-
-  constructor(
-    readonly tokens: readonly LexedToken[],
-    /** Where the tokens stop: at an invalid token, or (`end`) the line's end. */
-    readonly stop?: { at: number; end: boolean },
-  ) {}
-
-  /** Whether the next token is one of `names`. */
-  sees(...names: string[]): boolean {
-    const token = this.tokens[this.at];
-    return token !== undefined && names.includes(token.name);
-  }
-
-  take(...names: string[]): boolean {
-    if (!this.sees(...names)) return false;
-    this.at += 1;
-    return true;
-  }
-
-  /** A currency or a lone capital; a keyword there (only `NULL`: `nullOnly`) is kept as stock's error. */
-  currency(expecting: string | null, bare = false, nullOnly = false): boolean {
-    if (this.take("CURRENCY", "CAPITAL")) return true;
-    const token = this.tokens[this.at];
-    if (token?.name === "NONE" || (token?.name === "BOOL" && !nullOnly)) {
-      this.keyword = { token, expecting, bare };
-    }
-    return false;
-  }
-
-  /** A number expression, as stock's grammar reads one. */
-  expression(): boolean {
-    if (!this.product()) return false;
-    while (this.take("PLUS", "MINUS")) if (!this.product()) return false;
-    return true;
-  }
-
-  /** Whether an operator goes on with the expression before. */
-  seesOperator(): boolean {
-    return this.sees("PLUS", "MINUS", "ASTERISK", "SLASH", "LPAREN");
-  }
-
-  private product(): boolean {
-    if (!this.unary()) return false;
-    while (this.take("ASTERISK", "SLASH")) if (!this.unary()) return false;
-    return true;
-  }
-
-  private unary(): boolean {
-    if (this.take("PLUS", "MINUS")) return this.unary();
-    if (this.take("LPAREN")) return this.expression() && this.take("RPAREN");
-    return this.take("NUMBER");
-  }
-}
-
-const SPACE = /[ \t\r]*/y;
-
-/**
- * `line`'s tokens as stock's lexer reads them, up to a comment, in a walk. They
- * stop short at a string that goes on past the line, or at an invalid token,
- * which the walk's `stop` then holds, as it holds the line's end when they
- * reach it.
- */
-function stockTokens(line: string, endsFile: boolean): TokenWalk {
-  const tokens: LexedToken[] = [];
-  for (let at = 0; ;) {
-    SPACE.lastIndex = at;
-    at += SPACE.exec(line)![0].length;
-    if (at >= line.length || line[at] === ";") {
-      return new TokenWalk(tokens, { at, end: true });
-    }
-    const token = stockTokenAt(line, at, endsFile);
-    if (token === undefined) {
-      return new TokenWalk(
-        tokens,
-        line[at] === '"' ? undefined : { at, end: false },
-      );
-    }
-    tokens.push({ name: token.name, start: at, end: token.end });
-    at = token.end;
-  }
-}
-
 /**
  * A line's fields as stock's grammar reads them, what it expects after the
  * last (`null`: too many to list), what the message says ends there, and the
@@ -811,28 +735,21 @@ interface LineReading {
   ends: string;
   refused?: readonly string[];
 }
-const END_OF_LINE = "end of file or EOL";
 const CURRENCY_LIST_ITEM = "CAPITAL or CURRENCY";
 const END_OF_LINE_OR_TAG_LINK = "end of file or EOL or TAG or LINK";
 const tagsAndLinks = (walk: TokenWalk) => {
   while (walk.take("TAG", "LINK"));
   return true;
 };
-/** What starts a metadata value: a value, or an expression's first token. */
-const KEY_VALUE_STARTS = [
-  "STRING",
-  "ACCOUNT",
-  "TAG",
-  "DATE",
-  "BOOL",
-  "NONE",
-  "CURRENCY",
-  "CAPITAL",
-  "NUMBER",
-  "PLUS",
-  "MINUS",
-  "LPAREN",
-];
+/**
+ * The currency that ends a `price` or `balance` amount, or stock's error where
+ * none does (w31/243): after its number expression any token but an operator
+ * or a currency, with too many expected to list (`balance … 49.75 ~ 0.01,
+ * USD`, `syntax error, unexpected COMMA`).
+ */
+const amountCurrency = (walk: TokenWalk, hint: string) =>
+  walk.currency(null) ||
+  (walk.keyword === undefined && walk.expect(null, hint));
 /**
  * Each dated directive with fixed fields, by the keyword's token, and a
  * `custom` directive's values. Stock's `currency` is a currency or a lone
@@ -881,7 +798,10 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
     read: (walk) =>
       walk.currency(CURRENCY_LIST_ITEM) &&
       walk.expression() &&
-      walk.currency(null),
+      amountCurrency(
+        walk,
+        "a price is a number, then its currency (1.25 USD), nothing between them",
+      ),
     expecting: END_OF_LINE,
     ends: "nothing may follow a price directive's amount",
     refused: ["TILDE"],
@@ -891,24 +811,35 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
       walk.take("ACCOUNT") &&
       walk.expression() &&
       (!walk.take("TILDE") || walk.expression()) &&
-      walk.currency(null),
+      amountCurrency(
+        walk,
+        "a balance is a number, an optional ~ and tolerance, then its currency (49.75 ~ 0.01 USD), nothing between them",
+      ),
     expecting: END_OF_LINE,
     ends: "nothing may follow a balance directive's amount",
     refused: ["TILDE"],
   },
-  // Before the booking method, a `,` with no currency after it is refused on
-  // the next line.
+  // Stock's currency list may start empty (`open Assets:X ,USD`), and each
+  // comma takes a currency after it (w31/243): `USD,`, `USD,,EUR` and `USD,
+  // "FIFO"` are refused at the token after the comma.
   OPEN: {
     read: (walk) => {
       if (!walk.take("ACCOUNT")) return false;
-      if (walk.currency(END_OF_LINE, true)) {
-        while (walk.take("COMMA")) {
-          if (!walk.currency(CURRENCY_LIST_ITEM, true)) return false;
-        }
-      } else if (walk.keyword !== undefined) {
+      if (!walk.currency(END_OF_LINE, true) && walk.keyword !== undefined) {
         return false;
       }
-      return walk.take("STRING") || !walk.sees("COMMA");
+      while (walk.take("COMMA")) {
+        if (walk.currency(CURRENCY_LIST_ITEM, true)) continue;
+        if (walk.keyword === undefined) {
+          walk.expect(
+            CURRENCY_LIST_ITEM,
+            "a comma in an open directive's currencies stands between two of them (USD,EUR)",
+          );
+        }
+        return false;
+      }
+      walk.take("STRING");
+      return true;
     },
     expecting: END_OF_LINE,
     ends: "nothing may follow an open directive's currencies and booking method",
@@ -934,22 +865,9 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
     refused: ["CURRENCY", "CAPITAL", "NONE"],
   },
 };
-/**
- * A metadata value, after its key and colon. A number may stand alone, unless
- * an operator goes on with it; with no value, what starts none follows.
- */
+/** A metadata line: its key, its colon and its value ({@link TokenWalk.value}). */
 const KEY_VALUE_READING: LineReading = {
-  read: (walk) => {
-    if (!walk.take("KEY") || !walk.take("COLON")) return false;
-    if (!walk.sees(...KEY_VALUE_STARTS)) return true;
-    if (walk.take("STRING", "ACCOUNT", "TAG", "DATE", "BOOL", "NONE")) {
-      return true;
-    }
-    if (walk.take("CURRENCY", "CAPITAL")) return true;
-    if (!walk.expression()) return false;
-    if (walk.currency(END_OF_LINE, true)) return true;
-    return walk.keyword === undefined && !walk.seesOperator();
-  },
+  read: (walk) => walk.take("KEY") && walk.take("COLON") && walk.value(),
   expecting: END_OF_LINE,
   ends: "nothing may follow a metadata value",
 };
@@ -989,13 +907,18 @@ const accountColon = (
 
 /**
  * The syntax error stock's grammar meets in `line` read as `reading`: a
- * keyword where a currency goes, or a token after the last field. One the
- * engine refuses itself is `silent`: a keyword alone where the engine reads no
- * currency, or a token after the fields it refuses (a tag on a `close`). So is
- * an invalid token before the reading meets anything else, since stock drops
- * the directive at its lexer's error too, and the end of a line the reading
- * needs more of (`ref: 1 +`), which stock refuses on the next line. A line
- * that does not read as `reading` up to there is left alone.
+ * keyword where a currency goes, a token after the last field, or a token
+ * where the reading needed another (w31/243): the token after an `open`
+ * comma, a `balance` or `price` amount's in place of its currency, a number
+ * expression's after an operator (`ref: 1 +`, on the next line) or in place
+ * of its `)`. One the engine refuses itself is `silent`: a keyword alone where
+ * the engine reads no currency, or a token after the fields it refuses (a tag
+ * on a `close`). So is an invalid token before the reading meets anything
+ * else, since stock drops the directive at its lexer's error too. The engine
+ * refuses some of the needed tokens and not others (`balance … 49.75 ~ 0.01,
+ * USD` it reads clean, `… 49.75 ~ 0.01, NULL` not), so those are reported
+ * `unlessEngineRefuses`. A line that does not read as `reading` up to there
+ * is left alone.
  */
 function readingSyntaxError(
   line: string,
@@ -1019,7 +942,23 @@ function readingSyntaxError(
         };
   if (!reading.read(walk)) {
     const keyword = walk.keyword;
-    if (keyword === undefined) return stopped(false);
+    if (keyword === undefined) {
+      const needed = unexpectedAt(walk);
+      return needed === undefined
+        ? stopped(false)
+        : {
+            column: needed.column,
+            code: "P0012",
+            message: strayMessage(
+              needed.name,
+              needed.expecting,
+              needed.hint ?? reading.ends,
+            ),
+            flagless: false,
+            nextLine: needed.nextLine,
+            unlessEngineRefuses: true,
+          };
+    }
     const written = KEYWORD_WRITTEN.exec(line.slice(keyword.token.start))![0];
     const bare = written.length === keyword.token.end - keyword.token.start;
     return {
@@ -1598,6 +1537,8 @@ export function stockSyntaxErrors(
       while (refusedLines[refusedAt]! < start) refusedAt += 1;
       return refusedLines[refusedAt]! < end;
     };
+    /** Whether the engine raised a parse error on 0-based `line` (w31/243). */
+    const engineRefusedLine = (line: number) => refusedLines.includes(line);
     // Stock reads options per file, as it meets them.
     let allowPipe = false;
     for (const block of index.blocks(file)) {
@@ -1612,12 +1553,40 @@ export function stockSyntaxErrors(
       }
       outer.readTo(block.startLine);
       if (!block.isDated) {
+        // A statement stock's grammar refuses (w31/243). Stock's parser
+        // reports it once it has shifted as many tokens as its quiet window
+        // has left: a bare `plugin` straight below a failed line is dropped
+        // without a word.
+        const statement = statementSyntaxError(
+          lines[0]!,
+          block.startLine === sourceLines.length - 1,
+        );
+        if (
+          statement !== undefined &&
+          statement.shifted >= outer.quiet &&
+          !engineRefusedLine(block.startLine)
+        ) {
+          fileErrors.push(
+            error(
+              statement.message,
+              "P0012",
+              "parse",
+              file,
+              block.startLine + (statement.nextLine ? 2 : 1),
+              statement.column + 1,
+            ),
+          );
+        }
         // Its indented lines, below the header, are read as stray ones.
+        // Stock's lexer refuses a token the scan above does not report
+        // (`popmeta trip: X"a"`), and its parser stays quiet after it too.
         const headerLines = block.headerEndLine - block.startLine + 1;
         outer.read(
           block.headerEndLine + 1,
           (lexed !== undefined && lexed.index < headerLines) ||
             failedOptions.has(block.startLine) ||
+            statement !== undefined ||
+            stockTokens(lines[0]!, false).stop?.end === false ||
             engineRefused(block.startLine, block.headerEndLine + 1),
         );
         const allow = ALLOW_PIPE.exec(lines[0]!)?.[1];
@@ -1674,11 +1643,19 @@ export function stockSyntaxErrors(
           ),
         );
       }
+      // A token the reading needed another in place of, which the engine
+      // refused itself on the line it was read from (w31/243).
+      const engineOwns =
+        syntax?.unlessEngineRefuses === true &&
+        engineRefusedLine(
+          block.startLine + syntax.index - (syntax.nextLine === true ? 1 : 0),
+        );
       if (
         syntax !== undefined &&
         failed === syntax &&
         !quiet &&
-        syntax.silent !== true
+        syntax.silent !== true &&
+        !engineOwns
       ) {
         reported = true;
         fileErrors.push(

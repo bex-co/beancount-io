@@ -1339,6 +1339,8 @@ const ENDS = {
   value: "nothing may follow a metadata value",
   posting: "nothing may follow a posting's amount, cost and price",
 };
+const OPERAND = "PLUS or MINUS or LPAREN or NUMBER";
+const OPERAND_HINT = "an operator, or the start of an amount, needs a number";
 /** `value` as a metadata value on a commodity, on line 2. */
 const keyValue = (value: string) =>
   `2026-08-30 commodity QAZ\n  ref: ${value}\n`;
@@ -1663,10 +1665,6 @@ describe("a token after a line's last field", () => {
     posting("1 QAB - 1"),
     posting("1 QAB USD"),
     posting("1 QAB 2"),
-    // Stock refuses these at the next line's start, which is left alone: a
-    // comma or an operator that ends the line.
-    "2026-08-30 open Assets:A USD,",
-    keyValue("1 -"),
   ])("leaves alone what is no token after a line's last field: %j", (text) => {
     expect(check(`${text}\n`)).toEqual([]);
   });
@@ -1703,18 +1701,28 @@ describe("a token after a line's last field", () => {
   });
 
   it.each([
-    // A token the engine refuses itself (`2`), a cost the line never closes,
-    // an invalid token (`^`) and an operator that ends the line each end
-    // what stock reads of the transaction, so nothing below is reported.
+    // A token the engine refuses itself (`2`), a cost the line never closes
+    // and an invalid token (`^`) each end what stock reads of the
+    // transaction, so nothing below is reported.
     '2026-08-30 * "qa"\n  Assets:QaCur  1 QAB 2\n  Assets:Cash  10 EUR @ -1.10 USD\n',
     '2026-08-30 * "qa"\n  Assets:QaCur  1 QAB {1 USD\n  Assets:Cash  10 EUR @ -1.10 USD\n',
     '2026-08-30 * "qa"\n  ref: 1^\n  Assets:QaCur  1 QAB -\n',
-    '2026-08-30 * "qa"\n  ref: 1 +\n  Assets:QaCur  1 QAB -\n',
-    '2026-08-30 custom "qa" 1 QAB +\n  ref: 1 QAB -\n',
   ])(
     "stops at the first error stock meets, even one it does not report: %j",
     (text) => {
       expect(check(text)).toEqual([]);
+    },
+  );
+
+  it.each<[string, number]>([
+    ['2026-08-30 * "qa"\n  ref: 1 +\n  Assets:QaCur  1 QAB -\n', 3],
+    ['2026-08-30 custom "qa" 1 QAB +\n  ref: 1 QAB -\n', 2],
+  ])(
+    "reports an operator that ends the line on the next line, and nothing below it (w31/243): %j",
+    (text, line) => {
+      expect(check(text)).toEqual([
+        strayError(line, "EOL", OPERAND, OPERAND_HINT),
+      ]);
     },
   );
 });
@@ -2301,6 +2309,358 @@ describe("a cost the engine reads short", () => {
           "",
         ].join("\n"),
       ),
+    ).toEqual([]);
+  });
+});
+
+// w31/243: where stock's grammar needs a token and meets another, which the
+// engine reads past. Each expectation is stock 3.2.3's loader on the same
+// text; the hint after the colon is the service's.
+describe("a token where stock's grammar needs another", () => {
+  const COMMA =
+    "a comma in an open directive's currencies stands between two of them (USD,EUR)";
+  const BALANCE =
+    "a balance is a number, an optional ~ and tolerance, then its currency (49.75 ~ 0.01 USD), nothing between them";
+  const PRICE =
+    "a price is a number, then its currency (1.25 USD), nothing between them";
+  const PAREN = "each ( in a number expression needs its )";
+  const engineError = (line: number) => ({
+    message: "parse error: unexpected input",
+    code: "P0012",
+    phase: "parse" as const,
+    hint: null,
+    file: "main.bean",
+    line,
+    column: 1,
+    end_line: null,
+    end_column: null,
+    severity: "error" as const,
+  });
+
+  it.each<[string, string]>([
+    // The note's rows: an open's currency list and a balance's tolerance.
+    ["2026-09-01 open Assets:X USD,\n", strayError(2, "EOL", LIST_ITEM, COMMA)],
+    [
+      "2026-09-01 open Assets:X USD,,EUR\n",
+      strayError(1, "COMMA", LIST_ITEM, COMMA),
+    ],
+    [
+      '2026-09-01 open Assets:X USD, "FIFO"\n',
+      strayError(1, "STRING", LIST_ITEM, COMMA),
+    ],
+    [
+      "2026-09-01 balance Assets:Cash 49.75 ~ 0.01, USD\n",
+      strayError(1, "COMMA", null, BALANCE),
+    ],
+    // The end of the file, a comment, a CRLF line, an empty list.
+    [
+      "2026-09-01 open Assets:X USD,",
+      strayError(1, "end of file", LIST_ITEM, COMMA),
+    ],
+    [
+      "2026-09-01 open Assets:X USD, ; note\n",
+      strayError(2, "EOL", LIST_ITEM, COMMA),
+    ],
+    [
+      "2026-09-01 open Assets:X USD,EUR,\r\n2026-09-02 open Assets:Y\r\n",
+      strayError(2, "EOL", LIST_ITEM, COMMA),
+    ],
+    ["2026-09-01 open Assets:X ,\n", strayError(2, "EOL", LIST_ITEM, COMMA)],
+    [
+      "2026-09-01 open Assets:X ,,USD\n",
+      strayError(1, "COMMA", LIST_ITEM, COMMA),
+    ],
+    [
+      '2026-09-01 open Assets:X USD, EUR, "FIFO"\n',
+      strayError(1, "STRING", LIST_ITEM, COMMA),
+    ],
+    [
+      "2026-09-01 open Assets:X USD, 1\n",
+      strayError(1, "NUMBER", LIST_ITEM, COMMA),
+    ],
+    // A balance or price amount with something between its number and its
+    // currency.
+    [
+      '2026-09-01 balance Assets:Cash 49.75 ~ 0.01 "x" USD\n',
+      strayError(1, "STRING", null, BALANCE),
+    ],
+    [
+      "2026-09-01 balance Assets:Cash 49.75 ~ 0.01 @ USD\n",
+      strayError(1, "AT", null, BALANCE),
+    ],
+    ['2026-09-01 price QAB 1 "x" USD\n', strayError(1, "STRING", null, PRICE)],
+    ["2026-09-01 price QAB 1 @ USD\n", strayError(1, "AT", null, PRICE)],
+    // A number expression short of an operand or a `)`.
+    [
+      "2026-09-01 balance Assets:Cash 49.75 ~ 0.01 * USD\n",
+      strayError(1, "CURRENCY", OPERAND, OPERAND_HINT),
+    ],
+    [
+      "2026-09-01 balance Assets:Cash (49.75 USD\n",
+      strayError(1, "CURRENCY", null, PAREN),
+    ],
+    [
+      "2026-09-01 price QAB 1 + USD\n",
+      strayError(1, "CURRENCY", OPERAND, OPERAND_HINT),
+    ],
+    ['2026-09-01 custom "qa" (1 "x"\n', strayError(1, "STRING", null, PAREN)],
+    [keyValue("1 -"), strayError(3, "EOL", OPERAND, OPERAND_HINT)],
+    [keyValue("(1"), strayError(3, "EOL", null, PAREN)],
+    [keyValue("1 * USD"), strayError(2, "CURRENCY", OPERAND, OPERAND_HINT)],
+    // After a number value, stock reads no `(`.
+    [keyValue("1 (2)"), strayError(2, "LPAREN", AT_EOL, ENDS.value)],
+  ])("is reported where stock reports it: %j", (text, expected) => {
+    expect(check(text)).toEqual([expected]);
+  });
+
+  it("reports the token's column", () => {
+    const [comma] = stockSyntaxErrors(
+      { "main.bean": "2026-09-01 open Assets:X USD,,EUR\n" },
+      "main.bean",
+    );
+    expect(comma?.column).toBe("2026-09-01 open Assets:X USD,".length + 1);
+    const [tolerance] = stockSyntaxErrors(
+      { "main.bean": "2026-09-01 balance Assets:Cash 49.75 ~ 0.01, USD\n" },
+      "main.bean",
+    );
+    expect(tolerance?.column).toBe(
+      "2026-09-01 balance Assets:Cash 49.75 ~ 0.01".length + 1,
+    );
+  });
+
+  it.each([
+    // An empty list, then a comma and a currency, is stock's too.
+    "2026-09-01 open Assets:X ,USD",
+    "2026-09-01 open Assets:X USD,EUR",
+    '2026-09-01 open Assets:X USD, EUR "FIFO"',
+    '2026-09-01 open Assets:X "FIFO"',
+    "2026-09-01 balance Assets:Cash 49.75 ~ 0.01 USD",
+    "2026-09-01 balance Assets:Cash (49.75 + 1) * 2 USD",
+    "2026-09-01 price QAB -1.25 USD",
+    keyValue("(1 + 2) USD").trimEnd(),
+  ])("leaves stock's own spelling alone: %j", (text) => {
+    expect(check(`${text}\n`)).toEqual([]);
+  });
+
+  it("leaves to the engine a line it refuses itself", () => {
+    const text =
+      "2026-09-01 open Assets:X USD, #tag\n2026-09-01 balance Assets:Cash 1 ~ 0.01 ,\n";
+    // The engine's own errors, here each line's.
+    expect(
+      stockSyntaxErrors({ "main.bean": text }, "main.bean", [
+        engineError(1),
+        engineError(2),
+      ]),
+    ).toEqual([]);
+    // Without them, stock's are reported.
+    expect(check(text)).toEqual([
+      strayError(1, "TAG", LIST_ITEM, COMMA),
+      strayError(2, "COMMA", null, BALANCE),
+    ]);
+    // An error the engine raises on the line below an end of line is no
+    // refusal of it.
+    expect(
+      stockSyntaxErrors(
+        { "main.bean": "2026-09-01 open Assets:X USD,\n  k: 1\n" },
+        "main.bean",
+        [engineError(2)],
+      ).map((e) => e.line),
+    ).toEqual([2]);
+  });
+
+  it("drops a flagless header straight below the refused directive unheard", () => {
+    expect(
+      check(
+        [
+          "2026-09-01 open Assets:X USD,",
+          '2026-09-02 "flagless"',
+          "  Assets:Cash  1 USD",
+          "",
+          "2026-09-01 open Assets:X USD,",
+          "",
+          '2026-09-02 "flagless"',
+          "  Assets:Cash  1 USD",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      strayError(2, "EOL", LIST_ITEM, COMMA),
+      strayError(6, "EOL", LIST_ITEM, COMMA),
+      "main.bean:7 P0012 syntax error, unexpected STRING: a transaction has a flag (* or !) or txn after its date",
+    ]);
+  });
+});
+
+// w31/243: `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` and
+// `popmeta` as stock's grammar reads them. Each expectation is stock 3.2.3's
+// loader on the same text.
+describe("a statement stock's grammar refuses", () => {
+  const HINT = {
+    option:
+      'an option is two strings, its name and its value (option "title" "Household"), so this one is not set',
+    plugin:
+      "a plugin is its module's name and an optional configuration, each a string",
+    include: "an include is one quoted path",
+    pushtag: "a pushtag names one tag (pushtag #trip), so nothing is pushed",
+    poptag: "a poptag names one tag (poptag #trip), so nothing is popped",
+    pushmeta:
+      'a pushmeta is one key and at most one value (pushmeta trip: "Paris"), so nothing is pushed',
+    popmeta: "a popmeta names one key (popmeta trip:), so nothing is popped",
+  };
+  const at = (
+    line: number,
+    unexpected: string,
+    expecting: string | null,
+    statement: keyof typeof HINT,
+  ) => strayError(line, unexpected, expecting, HINT[statement]);
+
+  it.each<[string, string]>([
+    // The note's rows.
+    ['option "title"\n', at(2, "EOL", "STRING", "option")],
+    ["plugin\n", at(2, "EOL", "STRING", "plugin")],
+    ['pushmeta qa-r6: "a" "b"\n', at(1, "STRING", AT_EOL, "pushmeta")],
+    // Each statement, short of a field or with one too many.
+    ["option\n", at(2, "EOL", "STRING", "option")],
+    ['option "title"', at(1, "end of file", "STRING", "option")],
+    ['option "title" ; note\n', at(2, "EOL", "STRING", "option")],
+    [
+      'option "operating_currency" USD\n',
+      at(1, "CURRENCY", "STRING", "option"),
+    ],
+    ['option 1 "x"\n', at(1, "NUMBER", "STRING", "option")],
+    ['plugin "x" "y" "z"\n', at(1, "STRING", AT_EOL, "plugin")],
+    ['plugin "x" 1\n', at(1, "NUMBER", `${AT_EOL} or STRING`, "plugin")],
+    ["plugin #t\n", at(1, "TAG", "STRING", "plugin")],
+    ["include\n", at(2, "EOL", "STRING", "include")],
+    ['include "a.bean" "b"\n', at(1, "STRING", AT_EOL, "include")],
+    ["pushtag\n", at(2, "EOL", "TAG", "pushtag")],
+    ["pushtag #a #b\n", at(1, "TAG", AT_EOL, "pushtag")],
+    ['poptag #a "x"\n', at(1, "STRING", AT_EOL, "poptag")],
+    ["pushmeta\n", at(2, "EOL", "KEY", "pushmeta")],
+    ['pushmeta "a"\n', at(1, "STRING", "KEY", "pushmeta")],
+    ["pushmeta qa: 1 USD 2\n", at(1, "NUMBER", AT_EOL, "pushmeta")],
+    ["pushmeta qa: 1 +\n", at(2, "EOL", OPERAND, "pushmeta")],
+    ["pushmeta qa: (1\n", at(2, "EOL", null, "pushmeta")],
+    ["pushmeta qa: 1 * USD\n", at(1, "CURRENCY", OPERAND, "pushmeta")],
+    ["pushmeta qa: 1 TRUE\n", at(1, "BOOL", AT_EOL, "pushmeta")],
+    ["pushmeta qa: 1 (2)\n", at(1, "LPAREN", AT_EOL, "pushmeta")],
+    ["popmeta\n", at(2, "EOL", "KEY", "popmeta")],
+    ['popmeta qa: "a"\n', at(1, "STRING", AT_EOL, "popmeta")],
+  ])("is reported where stock reports it: %j", (text, expected) => {
+    expect(check(text)).toEqual([expected]);
+  });
+
+  it("is reported in an included file, at its column", () => {
+    expect(check('include "b.bean"\n', { "b.bean": 'plugin "x" 1\n' })).toEqual(
+      [
+        `b.bean:1 P0012 syntax error, unexpected NUMBER, expecting ${AT_EOL} or STRING: ${HINT.plugin}`,
+      ],
+    );
+    const [found] = stockSyntaxErrors(
+      { "main.bean": "pushtag #a #b\n" },
+      "main.bean",
+    );
+    expect(found?.column).toBe("pushtag #a ".length + 1);
+  });
+
+  it.each([
+    'option "title" "Household"',
+    'option "title" "Household" ; note',
+    'plugin "beancount.plugins.auto_accounts"',
+    'plugin "beancount.plugins.check_closing" ; note',
+    'plugin "x" "config"',
+    'include "a.bean"',
+    "pushtag #trip",
+    "poptag #trip ; note",
+    "pushmeta qa:",
+    'pushmeta qa: "a"',
+    "pushmeta qa: 1 USD",
+    "pushmeta qa: (1 + 2) USD",
+    "pushmeta qa: -1",
+    "pushmeta qa: Assets:Cash",
+    "pushmeta qa: 2026-01-01",
+    "pushmeta qa: TRUE",
+    "pushmeta qa: NULL",
+    "pushmeta qa: USD",
+    "pushmeta qa: #tag",
+    "popmeta qa:",
+    "popmeta qa: ; note",
+  ])("leaves stock's own spelling alone: %j", (text) => {
+    expect(check(`${text}\n`)).toEqual([]);
+  });
+
+  it("is left to the lexer at an invalid token, and to the option rule after the value", () => {
+    expect(check('option "title" "x" "y"\n')).toEqual([
+      "main.bean:1 P0012 syntax error, unexpected STRING, expecting end of file or EOL: nothing may follow an option's name and value, so the option is not applied",
+    ]);
+    expect(check("pushmeta qa: QAB.\n")).toEqual([
+      "main.bean:1 P0012 Invalid token: '.'",
+    ]);
+    // A string that goes on past the line.
+    expect(check('plugin "x" "y\nz"\n')).toEqual([]);
+  });
+
+  it("follows stock's quiet window after an error", () => {
+    const close = "2026-09-01 close Assets:Cash USD";
+    const closeError = strayError(1, "CURRENCY", AT_EOL, ENDS.close);
+    // One token shifted, of the three stock waits for: unheard.
+    expect(check(`${close}\nplugin\n`)).toEqual([closeError]);
+    expect(check("plugin\nplugin\n")).toEqual([
+      at(2, "EOL", "STRING", "plugin"),
+    ]);
+    // A blank line between them shifts one more.
+    expect(check(`${close}\n\nplugin\n`)).toEqual([
+      closeError,
+      at(4, "EOL", "STRING", "plugin"),
+    ]);
+    // Two tokens shifted are enough after one line.
+    expect(check(`${close}\noption "title"\n`)).toEqual([
+      closeError,
+      at(3, "EOL", "STRING", "option"),
+    ]);
+    // A refused statement is an error stock stays quiet after: neither the
+    // indented comments nor the `plugin` below are heard, and with two blank
+    // lines the `plugin` is, but not the flagless header straight below it.
+    const below = (...gap: string[]) =>
+      check(
+        [
+          'option "title"',
+          "  ; indented",
+          ...gap,
+          "plugin",
+          '2026-09-02 "flagless"',
+          "  Assets:Cash  1 USD",
+          "",
+        ].join("\n"),
+      );
+    expect(below("", "  ; one blank line below")).toEqual([
+      at(2, "EOL", "STRING", "option"),
+    ]);
+    expect(below("", "")).toEqual([
+      at(2, "EOL", "STRING", "option"),
+      at(6, "EOL", "STRING", "plugin"),
+    ]);
+    // So is one whose line its lexer refuses.
+    expect(check('popmeta qa: X"a"\n  ; indented\n')).toEqual([]);
+  });
+
+  it("leaves to the engine a statement it refuses itself", () => {
+    const engine = [
+      {
+        message: "parse error: unexpected input",
+        code: "P0012",
+        phase: "parse" as const,
+        hint: null,
+        file: "main.bean",
+        line: 1,
+        column: 1,
+        end_line: null,
+        end_column: null,
+        severity: "error" as const,
+      },
+    ];
+    expect(
+      stockSyntaxErrors({ "main.bean": "plugin 1\n" }, "main.bean", engine),
     ).toEqual([]);
   });
 });

@@ -1,8 +1,10 @@
 import type { DirectiveJson } from "@rustledger/wasm";
+import { parseableFiles } from "../parseable-files";
 import {
   keepOwnMetaOverPushed,
   sourceMayShadowPushedMeta,
   withoutMetaStacks,
+  withoutRefusedStackStatements,
 } from "../pushed-meta";
 
 /**
@@ -102,6 +104,63 @@ describe("withoutMetaStacks", () => {
     const blanked = withoutMetaStacks(files);
     expect(blanked["main.bean"]).toBe(narration);
     expect(blanked["plain.bean"]).toBe(files["plain.bean"]);
+  });
+});
+
+// w31/243: stock drops a stack statement at its syntax error, so it pushes or
+// pops nothing; the engine pushed `"a"` for `pushmeta qa-r6: "a" "b"`.
+describe("withoutRefusedStackStatements", () => {
+  it("blanks each stack statement stock refuses, line for line", () => {
+    const source = [
+      'pushmeta qa-r6: "a" "b"',
+      "pushmeta",
+      "pushtag #a #b",
+      'poptag #a "x"',
+      "pushmeta qa-r7: 1 +",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      'popmeta qa-r6: "a" ; why',
+      "popmeta qa-r6:",
+      "",
+    ].join("\r\n");
+    expect(withoutRefusedStackStatements(source).split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "",
+      '2026-09-02 * "x"\r',
+      "  Assets:Cash  1 USD\r",
+      "  Equity:Opening\r",
+      "",
+      "popmeta qa-r6:\r",
+      "",
+    ]);
+  });
+
+  it("keeps the statements stock reads, the others, and a line inside a string", () => {
+    const source = [
+      "pushtag #trip ; why",
+      'pushmeta qa-r6: "a"',
+      "pushmeta qa-r7:",
+      "pushmeta qa-r8: (1 + 2) USD",
+      "popmeta qa-r8:",
+      'option "title"',
+      "plugin",
+      '2026-09-02 * "first',
+      'pushmeta qa-r9: "a" "b"',
+      'last"',
+      "",
+    ].join("\n");
+    expect(withoutRefusedStackStatements(source)).toBe(source);
+  });
+
+  it("is what the engine parses", () => {
+    const source = 'pushmeta qa-r6: "a" "b"\n2026-09-02 open Assets:Cash\n';
+    expect(parseableFiles({ "main.bean": source }, "main.bean")).toEqual({
+      "main.bean": "\n2026-09-02 open Assets:Cash\n",
+    });
   });
 });
 

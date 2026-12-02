@@ -83,6 +83,94 @@ type StackStatement =
     };
 
 /**
+ * A metadata value's tokens as Beancount's lexer splits them: a string (one
+ * that runs on to the next line too), a date, a number, a futures currency,
+ * an operator or parenthesis, or a word (an account, a currency, a tag, a
+ * bool, or anything else the lexer judges).
+ */
+const VALUE_TOKEN =
+  /\s*(?:("(?:[^"\\]|\\.)*(?:"|$))|(\d{4,}[-/]\d+[-/]\d+)|(\d[\d,]*(?:\.\d*)?)|(\/[A-Z][^\s"()]*)|([-+*/()])|([^\s"()+*/-][^\s"()]*))/y;
+const VALUE_CURRENCY = /^\/?[A-Z][A-Z0-9'._-]*$/;
+type ValueToken = { kind: "value" | "number" | "op" | "word"; text: string };
+
+/**
+ * Whether `value`, after a `pushmeta` key, is one metadata value as
+ * Beancount's grammar reads one (w31/243): a string, a date, an account, a
+ * currency, a tag, a bool or `NULL`, or a number expression with an optional
+ * currency. Any one word passes, for the ledger's own check to judge; two
+ * values side by side (`"a" "b"`, `1 USD 2`), or an operator with nothing
+ * after it (`1 +`), are a syntax error Beancount drops the statement for, so
+ * it pushes nothing.
+ */
+function isOneMetadataValue(value: string): boolean {
+  const tokens: ValueToken[] = [];
+  for (let at = 0; at < value.length; ) {
+    VALUE_TOKEN.lastIndex = at;
+    const found = VALUE_TOKEN.exec(value);
+    if (found === null) return /^\s*$/.test(value.slice(at));
+    const [, string, date, number, futures, op] = found;
+    tokens.push({
+      kind:
+        string !== undefined || date !== undefined
+          ? "value"
+          : number !== undefined
+            ? "number"
+            : op !== undefined
+              ? "op"
+              : "word",
+      text: (string ?? date ?? number ?? futures ?? op ?? found[6])!,
+    });
+    at = VALUE_TOKEN.lastIndex;
+  }
+  if (tokens.length <= 1) return tokens[0]?.kind !== "op";
+  // A number expression, then at most a currency.
+  let next = 0;
+  const sees = (...ops: string[]) =>
+    tokens[next]?.kind === "op" && ops.includes(tokens[next].text);
+  const unary = (): boolean => {
+    if (sees("+", "-")) {
+      next += 1;
+      return unary();
+    }
+    if (sees("(")) {
+      next += 1;
+      if (!expression() || !sees(")")) return false;
+      next += 1;
+      return true;
+    }
+    if (tokens[next]?.kind !== "number") return false;
+    next += 1;
+    return true;
+  };
+  const product = (): boolean => {
+    if (!unary()) return false;
+    while (sees("*", "/")) {
+      next += 1;
+      if (!unary()) return false;
+    }
+    return true;
+  };
+  const expression = (): boolean => {
+    if (!product()) return false;
+    while (sees("+", "-")) {
+      next += 1;
+      if (!product()) return false;
+    }
+    return true;
+  };
+  if (!expression()) return false;
+  const currency = tokens[next];
+  if (
+    currency?.kind === "word" &&
+    VALUE_CURRENCY.test(currency.text) &&
+    !["TRUE", "FALSE", "NULL"].includes(currency.text)
+  ) {
+    next += 1;
+  }
+  return next === tokens.length;
+}
+
+/**
  * Read a stack statement at column 0: null when the line is not one, and
  * what is wrong with it, as a string, when it is one written wrongly.
  */
@@ -105,6 +193,14 @@ function readStackStatement(line: string): StackStatement | string | null {
   }
   const [, key, value] = pair;
   if (keyword === "pushmeta" && !value) return "`pushmeta` needs a value";
+  // Beancount refuses either and drops it, so it pushes or pops nothing
+  // (w31/243).
+  if (keyword === "pushmeta" && !isOneMetadataValue(value)) {
+    return "`pushmeta` takes one value: a string, a date, an account, a currency, a tag, or a number with an optional currency";
+  }
+  if (keyword === "popmeta" && value) {
+    return "`popmeta` takes a metadata key and nothing after it";
+  }
   return { keyword, key, value };
 }
 

@@ -1,0 +1,133 @@
+import {
+  END_OF_LINE,
+  stockTokens,
+  type TokenWalk,
+  type UnexpectedAt,
+  unexpectedAt,
+} from "./stock-token-walk";
+
+/**
+ * The statements stock's grammar reads outside dated directives, read as it
+ * reads them (w31/243): `option` takes two strings, `plugin` one or two,
+ * `include` one, `pushtag` and `poptag` a tag, `pushmeta` a key and at most
+ * one value, `popmeta` a key, and nothing may follow. Anything else is
+ * `syntax error, unexpected <TOKEN>, expecting <what it took>`, and stock
+ * drops the statement: the option is not set, nothing is pushed or popped.
+ * rustledger 0.24.0 reads past most of these (`option "title"`, `plugin`,
+ * `pushmeta k: "a" "b"`, which pushed `"a"`), so they read clean.
+ *
+ * `stockSyntaxErrors` reports these errors, and `parseableFiles` hands the
+ * engine no stack statement stock refuses (`withoutRefusedStackStatements`),
+ * so its tags and metadata reach no entry, as in stock. Text after an
+ * option's two strings is `optionsWithTrailers`' (w31/184).
+ */
+
+/** A statement's fields after its keyword: what stock expects after them, `null` when another rule reads the rest, `false` where its grammar stops. */
+interface StatementReading {
+  read: (walk: TokenWalk) => string | null | false;
+  /** What the message says to write instead. */
+  hint: string;
+}
+
+const string = (walk: TokenWalk) =>
+  walk.take("STRING") || walk.expect("STRING");
+const tag = (walk: TokenWalk) => walk.take("TAG") || walk.expect("TAG");
+const key = (walk: TokenWalk) =>
+  (walk.take("KEY") || walk.expect("KEY")) && walk.take("COLON");
+
+const STATEMENT_READINGS: Readonly<Record<string, StatementReading>> = {
+  OPTION: {
+    read: (walk) => string(walk) && string(walk) && null,
+    hint: 'an option is two strings, its name and its value (option "title" "Household"), so this one is not set',
+  },
+  PLUGIN: {
+    read: (walk) =>
+      string(walk) &&
+      (walk.take("STRING") ? END_OF_LINE : `${END_OF_LINE} or STRING`),
+    hint: "a plugin is its module's name and an optional configuration, each a string",
+  },
+  INCLUDE: {
+    read: (walk) => string(walk) && END_OF_LINE,
+    hint: "an include is one quoted path",
+  },
+  PUSHTAG: {
+    read: (walk) => tag(walk) && END_OF_LINE,
+    hint: "a pushtag names one tag (pushtag #trip), so nothing is pushed",
+  },
+  POPTAG: {
+    read: (walk) => tag(walk) && END_OF_LINE,
+    hint: "a poptag names one tag (poptag #trip), so nothing is popped",
+  },
+  PUSHMETA: {
+    read: (walk) => key(walk) && walk.value() && END_OF_LINE,
+    hint: 'a pushmeta is one key and at most one value (pushmeta trip: "Paris"), so nothing is pushed',
+  },
+  POPMETA: {
+    read: (walk) => key(walk) && END_OF_LINE,
+    hint: "a popmeta names one key (popmeta trip:), so nothing is popped",
+  },
+};
+
+const STATEMENT_KEYWORD =
+  /^(?:option|plugin|include|pushtag|poptag|pushmeta|popmeta)(?=[ \t\r;]|$)/u;
+
+/** Stock's syntax error on a statement line, and where it stands. */
+export interface StatementSyntaxError {
+  /** Its column from 0; 0 for an end of line, which is on the next line. */
+  column: number;
+  /** An unexpected end of the line, which stock places on the next line. */
+  nextLine: boolean;
+  message: string;
+  /**
+   * The tokens stock's parser shifted on the line before it: after another
+   * error it reports none until it has shifted three.
+   */
+  shifted: number;
+}
+
+/**
+ * The syntax error stock's grammar meets in a statement's first line (see the
+ * module comment), or `undefined` when it reads clean, is no statement, or
+ * stops at an invalid token or a string that goes on past the line, which are
+ * the lexer's. `endsFile` says whether the line is the file's last, with no
+ * line break after it.
+ */
+export function statementSyntaxError(
+  line: string,
+  endsFile: boolean,
+): StatementSyntaxError | undefined {
+  const keyword = STATEMENT_KEYWORD.exec(line)?.[0].toUpperCase();
+  if (keyword === undefined) return undefined;
+  const reading = STATEMENT_READINGS[keyword]!;
+  const walk = stockTokens(line, endsFile);
+  if (!walk.take(keyword)) return undefined;
+  const expecting = reading.read(walk);
+  if (typeof expecting === "string" && walk.at < walk.tokens.length) {
+    walk.expect(expecting);
+  }
+  // A keyword where a metadata value's currency goes (`pushmeta k: 1 TRUE`).
+  const found: UnexpectedAt | undefined =
+    expecting === false && walk.keyword !== undefined
+      ? {
+          column: walk.keyword.token.start,
+          name: walk.keyword.token.name,
+          nextLine: false,
+          expecting: walk.keyword.expecting,
+          shifted: walk.at,
+        }
+      : expecting === null
+        ? undefined
+        : unexpectedAt(walk);
+  if (found === undefined) return undefined;
+  return {
+    column: found.column,
+    nextLine: found.nextLine,
+    message: `syntax error, unexpected ${found.name}${found.expecting === null ? "" : `, expecting ${found.expecting}`}: ${reading.hint}`,
+    shifted: found.shifted,
+  };
+}
+
+/** Whether stock's grammar refuses the statement on `line`, so it sets, pushes and pops nothing. */
+export function stockRefusesStatement(line: string): boolean {
+  return statementSyntaxError(line, false) !== undefined;
+}
