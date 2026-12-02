@@ -176,6 +176,7 @@ import { dateLiteralError } from "./date-literal-guard";
 import { mixedComparisonError } from "./mixed-comparison-guard";
 import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
+import { withStockGroupKeys } from "./stock-group-keys";
 import {
   aggregateOperatingCurrencies,
   OPTION_LINE_RE,
@@ -1791,8 +1792,9 @@ export async function queryLedgerFilesResultInProcess(
 
 /**
  * `ledger.query(query)` with the columns and functions the engine reads
- * differently read as stock reads them: `cost_label` (w31/209), `parent()`
- * and `leaf()` (w31/210). If the rewritten query fails, the query runs again
+ * differently read as stock reads them: `GROUP BY` and `DISTINCT` keys
+ * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210). If
+ * the rewritten query fails, the query runs again
  * as written, so the error reads the user's spelling. If it succeeds, it keeps
  * the column names the engine gives the query as written. The engine names an
  * unaliased column after its expression, and the user wrote
@@ -1805,7 +1807,9 @@ function queryAsStock(
   ledger: Ledger,
   query: string,
 ): QueryResult {
-  const rewritten = withStockParentLeaf(withStockCostLabel(query));
+  const rewritten = withStockParentLeaf(
+    withStockCostLabel(withStockGroupKeys(query)),
+  );
   if (rewritten === query) return ledger.query(query);
   const result = ledger.query(rewritten);
   if (result.errors.some((error) => error.severity === "error")) {

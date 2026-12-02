@@ -405,6 +405,50 @@ against stock. `yarn verify:rustledger` fails its "raw engine still reads
 cost_label NULL without a cost" check once an engine bump reads `''`. The
 rewrite can go then.
 
+## BQL `GROUP BY` and `DISTINCT` keys
+
+Stock beanquery groups on values: `4.5` and `4.50` are one number, an amount
+compares its number and currency, and a position compares its units and its
+cost (number, currency, date, label). The pinned engine keys a group by text.
+A number keeps the places it was written with, so a `4.5` and a `4.50` coffee
+were two groups of one where stock has one group of two, and an imported
+`-42.1` never met a typed `-42.10` in a `HAVING count(*) > 1` duplicate hunt.
+An amount split the same way, and a position was keyed by its units alone, so
+two lots of `5 QAPX` at different costs folded into one group. `DISTINCT`
+split numbers the same way (it keeps lots apart), and `PIVOT BY` spread the
+split groups into one column with only the first group's cell.
+
+The engine has no function that drops trailing zeros, and `grep` over
+`str(number)` compiles its pattern on every row (over a second on 100,000
+postings). So the query path groups by arithmetic that reads a number's value
+alone: `round(x, 0)`, then the first 18 and the next 10 places of the
+fraction as integers (`stock-group-keys.ts`, w31/235). On one SELECT over
+postings with no subquery:
+
+- a `GROUP BY` key that reads a number (`number`, `cost_number`,
+  `abs(number)`, `number * 2`) groups by that value. An amount (`weight`,
+  `price`, `units(position)`, `cost(position)`) groups by its number's value
+  and its currency, and `position` by its units and every part of its cost.
+  An ordinal or a SELECT alias reads the item it names. The SELECT list is
+  left alone, so a group shows its first row's number, as stock does. A bare
+  `number` key keeps a call named `number()` so `PIVOT BY …, number` still
+  finds it;
+- `SELECT DISTINCT` with no `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate,
+  over items it can read, and an `ORDER BY` that names only those items, runs
+  as a `GROUP BY` of every item's key. Both keep the first of each set of
+  equal rows, in order;
+- strings, dates, accounts, integers and sets group as written, as they did.
+
+Each number a key reads adds about 0.1 s per 100,000 postings (in process,
+Node 22). It runs after the guards, on the text the engine executes. A key the
+engine cannot compute (an integer part past 2^63) fails the rewritten query, which
+then runs as written. A `PIVOT BY` on a number column named anything but
+`number`, or on a position, runs as written too. The oracle queries
+`group-keys-*` (fixture `group-keys.bean`) pin the answers against stock.
+`yarn verify:rustledger` fails its "raw engine still keys 4.5, 4.50 and 4.500
+apart" check once an engine bump keys any of them as stock does. That part of
+the rewrite can go then.
+
 ## BQL on a ledger with a `pad`
 
 A ledger with a `pad` is not queried as written. Its parsed entries, with the

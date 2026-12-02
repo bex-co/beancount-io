@@ -4,13 +4,14 @@ import type { QueryResult } from "@rustledger/wasm";
  * `GROUP BY` over the inventory column (w23/129).
  *
  * rustledger 0.24.0 collapses `GROUP BY balance` into one group holding
- * every row — while `SELECT DISTINCT balance` finds each value and
- * `GROUP BY position` / `GROUP BY tags` group correctly — and stock
+ * every row — while `SELECT DISTINCT balance` finds each value — and stock
  * beanquery refuses the query (`GROUP-BY a non-hashable type is not
  * supported`). Refused before the query runs, naming the distinct-keys
- * form. Only the inventory column is refused: position and tags group
- * correctly on this engine, so refusing them would regress working
- * answers toward stock's capability gap.
+ * form. Only the inventory column is refused. `GROUP BY tags` groups as
+ * stock does. The engine keys `GROUP BY position` by its units alone and a
+ * number by its written places, so the query path groups those by keys
+ * that compare as stock does (`stock-group-keys.ts`, w31/235) instead of
+ * refusing them.
  *
  * Two arms, both syntactic:
  *

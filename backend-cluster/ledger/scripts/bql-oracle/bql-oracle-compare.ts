@@ -80,17 +80,43 @@ function inventoryPositions(cell: unknown): string[] | null {
 }
 
 /**
+ * A position as Beancount writes a lot, the engine's string as it is: stock's
+ * pair of units and cost (`number, currency, date, label`, the cost NULL when
+ * there is none) reads `5 QAPX {10 USD, 2026-08-30}`.
+ */
+function positionText(cell: unknown): string | null {
+  if (typeof cell === "string") return cell;
+  if (!Array.isArray(cell) || cell.length !== 2) return null;
+  const units = amountText(cell[0]);
+  if (units === null) return null;
+  const cost: unknown = cell[1];
+  if (cost === null) return units;
+  if (!Array.isArray(cost) || cost.length !== 4) return null;
+  const [number, currency, date, label] = cost as unknown[];
+  const parts = [`${String(number)} ${String(currency)}`];
+  if (date !== null) parts.push(String(date));
+  if (label !== null) parts.push(JSON.stringify(label));
+  return `${units} {${parts.join(", ")}}`;
+}
+
+/**
  * Renders one cell in the form both sides can share. The representation
  * differences removed here are the ones that carry no meaning: an Amount is a
- * pair in stock and a one-entry map in the engine, an Inventory is a list in
- * stock and a map in the engine, a set is a list in stock and the
- * double-space-joined string stock itself prints in the engine, and a number
- * is a number or its decimal text. Anything else compares as it is.
+ * pair in stock and a one-entry map in the engine, a Position is a pair of
+ * units and cost in stock and the lot as Beancount writes it in the engine,
+ * an Inventory is a list in stock and a map in the engine, a set is a list in
+ * stock and the double-space-joined string stock itself prints in the engine,
+ * and a number is a number or its decimal text. Anything else compares as it
+ * is.
  */
 export function normalizeCell(dtype: string, cell: unknown): string {
   if (cell === null || cell === undefined) return "null";
   if (dtype === "Amount") {
     const text = amountText(cell);
+    if (text !== null) return JSON.stringify(text);
+  }
+  if (dtype === "Position") {
+    const text = positionText(cell);
     if (text !== null) return JSON.stringify(text);
   }
   if (dtype === "Inventory") {

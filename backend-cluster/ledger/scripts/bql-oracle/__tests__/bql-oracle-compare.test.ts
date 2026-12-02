@@ -42,6 +42,35 @@ describe("normalizeCell: representation differences carry no meaning", () => {
     ).not.toBe(normalizeCell("Inventory", { STOCK: "10" }));
   });
 
+  it("reads a stock Position pair as the lot the engine prints", () => {
+    expect(
+      normalizeCell("Position", [
+        ["5", "QAPX"],
+        ["10", "USD", "2026-08-30", null],
+      ]),
+    ).toBe(normalizeCell("Position", "5 QAPX {10 USD, 2026-08-30}"));
+    expect(
+      normalizeCell("Position", [
+        ["2", "QAVT"],
+        ["50.00", "USD", "2026-01-03", "grant-1"],
+      ]),
+    ).toBe(
+      normalizeCell("Position", '2 QAVT {50.00 USD, 2026-01-03, "grant-1"}'),
+    );
+    expect(normalizeCell("Position", [["4.5", "USD"], null])).toBe(
+      normalizeCell("Position", "4.5 USD"),
+    );
+  });
+
+  it("keeps two lots at different costs apart", () => {
+    expect(
+      normalizeCell("Position", [
+        ["5", "QAPX"],
+        ["10", "USD", "2026-08-30", null],
+      ]),
+    ).not.toBe(normalizeCell("Position", "5 QAPX {20 USD, 2026-08-30}"));
+  });
+
   it("reads a stock set as the double-space-joined string the engine prints", () => {
     expect(normalizeCell("set", ["b", "a"])).toBe(
       normalizeCell("str", "a  b"),

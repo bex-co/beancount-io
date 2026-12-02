@@ -1,0 +1,521 @@
+import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
+import {
+  BOOL_FUNCTIONS,
+  DATE_FUNCTIONS,
+  INT_FUNCTIONS,
+  STR_FUNCTIONS,
+} from "./mixed-comparison-guard";
+
+/**
+ * `GROUP BY` and `DISTINCT` keys read as stock compares them (w31/235).
+ *
+ * Stock beanquery 0.2.0 groups on Python values: `Decimal('4.5')` and
+ * `Decimal('4.50')` are equal and hash alike, an Amount compares its number
+ * and currency, and a Position compares its units and its cost (number,
+ * currency, date, label). rustledger 0.24.0 keys a group by text instead: a
+ * number by the places it was written with, so a `4.5` and a `4.50` coffee
+ * are two groups of one where stock has one group of two, an amount the same
+ * way, and a position by its units alone, so two lots of `5 QAPX` at
+ * different costs fold into one group. Its `DISTINCT` hashes a number with
+ * its places too (positions keep their cost there). `PIVOT BY` then spreads
+ * the split groups into one column and keeps the first group's cell.
+ *
+ * The engine has no function that drops trailing zeros, and a `grep` over
+ * `str(number)` compiles its pattern on every row (13 µs, over a second on
+ * 100,000 postings). Arithmetic does it instead: `round(E, 0)` holds the
+ * whole part with no places, and `int()` turns the first 18 and the next 10
+ * places of the fraction into integers. A Decimal has at most 28 places, so
+ * the key {@link exactNumberKey} builds from those three parts is equal
+ * exactly when the numbers are. Every part after `int()` is an integer, so
+ * its text no longer carries the places E was written with.
+ *
+ * The rewrite runs after the guards, on the text the engine executes, and
+ * only on one SELECT over postings with no subquery (anything else is left
+ * as written):
+ *
+ * - Each `GROUP BY` key that reads a number (`number`, `cost_number`,
+ *   `abs(number)`, `number * 2`, …) is grouped by its exact key, an amount
+ *   (`weight`, `price`, `units(position)`, `cost(position)`) by its number's
+ *   exact key and its currency, and `position` by its units and every part
+ *   of its cost. An ordinal or a SELECT alias resolves to the SELECT item it
+ *   names first. The SELECT list is left alone: the engine reads a grouped
+ *   column from the group's first row, as stock does.
+ * - The key for a bare `number` is wrapped in `number()`, the identity on a
+ *   number. The engine accepts a `PIVOT BY` column only when a `GROUP BY`
+ *   key resolves to it, and a call resolves to the column its function is
+ *   named after, so `PIVOT BY payee, number` still finds its key.
+ * - `SELECT DISTINCT` with no `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate,
+ *   whose items are all scalar columns, numbers, amounts or positions, and
+ *   whose `ORDER BY` names only its items, runs as a `GROUP BY` of every
+ *   item's key. Both keep the first row of each set of equal rows, in the
+ *   order the rows came.
+ * - A key whose type this cannot read (a date, a string, a set, a value it
+ *   does not know) stays as written: it groups as it did before.
+ *
+ * A key the engine cannot compute (an integer part past 2^63) fails the
+ * rewritten query, and the query then runs as written. Pinned against stock
+ * by the BQL oracle (`scripts/bql-oracle/`, `source: w31/235`). Remove once
+ * the engine keys numbers, amounts and positions as stock does;
+ * `verify:rustledger` checks the raw engine and fails when it does.
+ */
+
+/** 10^18 and 10^10: the two halves of a Decimal's 28 places. */
+const HIGH_PLACES = "1000000000000000000";
+const LOW_PLACES = "10000000000";
+
+/** A number with no trace of the places `expr` was written with. */
+export function exactNumberKey(expr: string): string {
+  const value = `(${expr})`;
+  const whole = `round(${value}, 0)`;
+  const shifted = `(${value} - ${whole}) * ${HIGH_PLACES}`;
+  const high = `int(${shifted})`;
+  const low = `int((${shifted} - ${high}) * ${LOW_PLACES})`;
+  return `${whole} + (${high} + ${low} / ${LOW_PLACES}) / ${HIGH_PLACES}`;
+}
+
+type Kind =
+  "number" | "int" | "amount" | "position" | "scalar" | "aggregate" | "unknown";
+
+const NUMBER_COLUMNS = new Set(["number", "cost_number", "price_number"]);
+const AMOUNT_COLUMNS = new Set(["weight", "price"]);
+const SCALAR_COLUMNS = new Set([
+  "account",
+  "cost_currency",
+  "cost_date",
+  "cost_label",
+  "currency",
+  "date",
+  "day",
+  "description",
+  "filename",
+  "flag",
+  "lineno",
+  "month",
+  "narration",
+  "payee",
+  "posting_flag",
+  "type",
+  "year",
+]);
+const AGGREGATES = new Set([
+  "avg",
+  "count",
+  "first",
+  "last",
+  "max",
+  "min",
+  "sum",
+]);
+const NUMBER_CALLS = new Set(["decimal", "getprice", "number", "safediv"]);
+/** Calls that read a number when their first argument does. */
+const NUMBER_PRESERVING = new Set(["abs", "neg", "round"]);
+/** Calls that read an amount from `position`. */
+const AMOUNT_OF_POSITION = new Set(["cost", "units"]);
+
+/** The keys that group `expr` as stock does, or `undefined` when it already does. */
+function stockKeys(expr: string, kind: Kind): string[] | undefined {
+  if (kind === "number") {
+    const key = exactNumberKey(expr);
+    return [expr.trim().toLowerCase() === "number" ? `number(${key})` : key];
+  }
+  if (kind === "amount") {
+    return [exactNumberKey(`number(${expr})`), `currency(${expr})`];
+  }
+  if (kind === "position") {
+    return [
+      exactNumberKey("number"),
+      "currency",
+      exactNumberKey("cost_number"),
+      "cost_currency",
+      "cost_date",
+      "cost_label",
+    ];
+  }
+  return undefined;
+}
+
+/** `query` with its `GROUP BY` and `DISTINCT` keys compared as stock compares them. */
+export function withStockGroupKeys(query: string): string {
+  if (!/\b(?:group|distinct)\b/i.test(query)) return query;
+  const tokens = tokenize(query);
+  if (tokens === undefined) return query;
+  const statement = parseSelect(
+    query,
+    tokens.filter((t) => t.kind !== "space"),
+  );
+  if (statement === undefined) return query;
+  const edits = statement.clauses.has("group")
+    ? groupByEdits(query, statement)
+    : distinctEdits(query, statement);
+  if (edits.length === 0) return query;
+  edits.sort((a, b) => a.start - b.start);
+  let out = "";
+  let cursor = 0;
+  for (const edit of edits) {
+    out += query.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
+  }
+  return out + query.slice(cursor);
+}
+
+type Edit = { start: number; end: number; text: string };
+type Item = { expr: string; alias: string | undefined };
+type Clause = { keyword: Token; body: Token[] };
+type Statement = {
+  distinct: Token | undefined;
+  items: Item[];
+  clauses: Map<string, Clause>;
+  last: Token;
+};
+
+const CLAUSE_WORDS = new Set(["from", "where", "having", "limit"]);
+const BY_CLAUSE_WORDS = new Set(["group", "order", "pivot"]);
+
+/**
+ * One SELECT with no subquery, split into its items and clauses, or
+ * `undefined` for any other shape and for a SELECT whose rows are not
+ * postings.
+ */
+function parseSelect(
+  query: string,
+  significant: Token[],
+): Statement | undefined {
+  const first = significant[0];
+  if (first === undefined || first.text.toLowerCase() !== "select") {
+    return undefined;
+  }
+  const words = significant.filter((t) => t.kind === "word");
+  if (words.filter((t) => t.text.toLowerCase() === "select").length !== 1) {
+    return undefined;
+  }
+  let at = 1;
+  const modifier = significant[at]?.text.toLowerCase();
+  const distinct =
+    modifier === "distinct" ? (significant[at] as Token) : undefined;
+  if (modifier === "distinct" || modifier === "all") at += 1;
+  const list: Token[] = [];
+  const clauses = new Map<string, Clause>();
+  let current: Token[] = list;
+  let depth = 0;
+  for (let i = at; i < significant.length; i += 1) {
+    const token = significant[i] as Token;
+    if (token.text === "(") depth += 1;
+    if (token.text === ")") depth -= 1;
+    if (depth < 0) return undefined;
+    if (depth === 0 && token.text === ";") return undefined;
+    const word = token.kind === "word" ? token.text.toLowerCase() : "";
+    const by =
+      BY_CLAUSE_WORDS.has(word) &&
+      significant[i + 1]?.text.toLowerCase() === "by";
+    if (depth === 0 && (CLAUSE_WORDS.has(word) || by)) {
+      if (clauses.has(word)) return undefined;
+      current = [];
+      clauses.set(word, { keyword: token, body: current });
+      if (by) i += 1;
+      continue;
+    }
+    current.push(token);
+  }
+  if (depth !== 0) return undefined;
+  const from = clauses.get("from");
+  if (from !== undefined && rowsAfterFrom(from.body, 0) !== "postings") {
+    return undefined;
+  }
+  const items = splitList(list).map((tokens) => item(query, tokens));
+  if (items.some((entry) => entry === undefined)) return undefined;
+  return {
+    distinct,
+    items: items as Item[],
+    clauses,
+    last: significant[significant.length - 1] as Token,
+  };
+}
+
+/** Tokens split at commas outside any parentheses; an empty part is `undefined`. */
+function splitList(tokens: Token[]): (Token[] | undefined)[] {
+  const parts: (Token[] | undefined)[] = [];
+  let current: Token[] = [];
+  let depth = 0;
+  for (const token of tokens) {
+    if (token.text === "(") depth += 1;
+    if (token.text === ")") depth -= 1;
+    if (depth === 0 && token.text === ",") {
+      parts.push(current.length > 0 ? current : undefined);
+      current = [];
+      continue;
+    }
+    current.push(token);
+  }
+  parts.push(current.length > 0 ? current : undefined);
+  return parts;
+}
+
+/** One SELECT item's expression text and alias. */
+function item(query: string, tokens: Token[] | undefined): Item | undefined {
+  if (tokens === undefined) return undefined;
+  const n = tokens.length;
+  const aliased =
+    n >= 3 &&
+    tokens[n - 2]?.text.toLowerCase() === "as" &&
+    tokens[n - 1]?.kind === "word";
+  const expr = aliased ? tokens.slice(0, n - 2) : tokens;
+  return {
+    expr: spanText(query, expr),
+    alias: aliased ? (tokens[n - 1] as Token).text.toLowerCase() : undefined,
+  };
+}
+
+function spanText(query: string, tokens: Token[]): string {
+  const first = tokens[0];
+  const last = tokens[tokens.length - 1];
+  return first === undefined || last === undefined
+    ? ""
+    : query.slice(first.start, last.end);
+}
+
+/** The SELECT item a key names by ordinal or alias, or the key itself. */
+function resolveKey(
+  query: string,
+  key: Token[],
+  items: Item[],
+): string | undefined {
+  const only = key.length === 1 ? (key[0] as Token) : undefined;
+  if (only !== undefined && /^\d+$/.test(only.text)) {
+    return items[Number.parseInt(only.text, 10) - 1]?.expr;
+  }
+  if (only?.kind === "word") {
+    const named = items.find(
+      (entry) => entry.alias === only.text.toLowerCase(),
+    );
+    if (named !== undefined) return named.expr;
+  }
+  return spanText(query, key);
+}
+
+function groupByEdits(query: string, statement: Statement): Edit[] {
+  const group = statement.clauses.get("group") as Clause;
+  const edits: Edit[] = [];
+  for (const key of splitList(group.body)) {
+    if (key === undefined) return [];
+    const expr = resolveKey(query, key, statement.items);
+    if (expr === undefined) continue;
+    const keys = stockKeys(expr, classify(expr));
+    if (keys === undefined) continue;
+    edits.push({
+      start: (key[0] as Token).start,
+      end: (key[key.length - 1] as Token).end,
+      text: keys.join(", "),
+    });
+  }
+  return edits;
+}
+
+function distinctEdits(query: string, statement: Statement): Edit[] {
+  const { distinct, items, clauses } = statement;
+  if (distinct === undefined) return [];
+  if (clauses.has("having") || clauses.has("pivot")) return [];
+  const kinds = items.map((entry) => classify(entry.expr));
+  if (kinds.some((kind) => kind === "aggregate" || kind === "unknown")) {
+    return [];
+  }
+  const keys = items.map((entry, index) =>
+    stockKeys(entry.expr, kinds[index] as Kind),
+  );
+  // Nothing compares differently when every key stays as written.
+  if (keys.every((key) => key === undefined)) return [];
+  const order = clauses.get("order");
+  if (order !== undefined && !orderNamesItems(query, order.body, items)) {
+    return [];
+  }
+  const group = `GROUP BY ${keys
+    .flatMap((key, index) => key ?? [(items[index] as Item).expr])
+    .join(", ")}`;
+  const tail = order ?? clauses.get("limit");
+  const at = tail?.keyword.start ?? statement.last.end;
+  return [
+    { start: distinct.start, end: tokenAfter(query, distinct), text: "" },
+    {
+      start: at,
+      end: at,
+      text: tail === undefined ? ` ${group}` : `${group} `,
+    },
+  ];
+}
+
+/** Where the text after `token` and its trailing whitespace begins. */
+function tokenAfter(query: string, token: Token): number {
+  let at = token.end;
+  while (at < query.length && /\s/.test(query[at] as string)) at += 1;
+  return at;
+}
+
+/** Whether every ORDER BY key names a SELECT item by ordinal, alias or text. */
+function orderNamesItems(query: string, body: Token[], items: Item[]): boolean {
+  const texts = new Set(items.map((entry) => normalized(entry.expr)));
+  return splitList(body).every((key) => {
+    if (key === undefined) return false;
+    const last = key[key.length - 1] as Token;
+    const direction = /^(?:asc|desc)$/i.test(last.text);
+    const named = direction ? key.slice(0, -1) : key;
+    if (named.length === 0) return false;
+    const only = named.length === 1 ? (named[0] as Token) : undefined;
+    if (only !== undefined && /^\d+$/.test(only.text)) {
+      const ordinal = Number.parseInt(only.text, 10);
+      return ordinal >= 1 && ordinal <= items.length;
+    }
+    if (
+      only?.kind === "word" &&
+      items.some((entry) => entry.alias === only.text.toLowerCase())
+    ) {
+      return true;
+    }
+    return texts.has(normalized(spanText(query, named)));
+  });
+}
+
+function normalized(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** What a key expression reads, as far as its grouping is concerned. */
+function classify(text: string, depth = 0): Kind {
+  const expr = text.trim().toLowerCase();
+  if (expr === "" || depth > 20) return "unknown";
+  if (/^'[^']*'$|^"[^"]*"$/.test(expr)) return "scalar";
+  if (/^\d+$/.test(expr)) return "int";
+  if (/^(?:\d+\.\d*|\.\d+)$/.test(expr)) return "number";
+  const inner = unwrapped(expr);
+  if (inner !== undefined) return classify(inner, depth + 1);
+  const terms = arithmeticTerms(expr);
+  if (terms !== undefined) {
+    const kinds = terms.terms.map((term) => classify(term, depth + 1));
+    if (kinds.some((kind) => kind !== "number" && kind !== "int")) {
+      return "unknown";
+    }
+    return kinds.includes("number") || terms.divides ? "number" : "int";
+  }
+  if (expr.startsWith("-") || expr.startsWith("+")) {
+    const operand = classify(expr.slice(1), depth + 1);
+    return operand === "number" || operand === "int" ? operand : "unknown";
+  }
+  const call = parseCall(expr);
+  if (call !== undefined) return classifyCall(call.head, call.args, depth);
+  if (NUMBER_COLUMNS.has(expr)) return "number";
+  if (AMOUNT_COLUMNS.has(expr)) return "amount";
+  if (expr === "position") return "position";
+  if (SCALAR_COLUMNS.has(expr)) return "scalar";
+  return "unknown";
+}
+
+function classifyCall(head: string, args: string[], depth: number): Kind {
+  if (AGGREGATES.has(head)) return "aggregate";
+  if (NUMBER_CALLS.has(head)) return "number";
+  if (NUMBER_PRESERVING.has(head)) {
+    const operand = classify(args[0] ?? "", depth + 1);
+    return operand === "number" || operand === "int" ? operand : "unknown";
+  }
+  if (AMOUNT_OF_POSITION.has(head)) {
+    return args.length === 1 && args[0]?.trim() === "position"
+      ? "amount"
+      : "unknown";
+  }
+  if (INT_FUNCTIONS.has(head)) return "int";
+  if (
+    STR_FUNCTIONS.has(head) ||
+    DATE_FUNCTIONS.has(head) ||
+    BOOL_FUNCTIONS.has(head)
+  ) {
+    return "scalar";
+  }
+  return "unknown";
+}
+
+/** The inside of one pair of parentheses around the whole text. */
+function unwrapped(expr: string): string | undefined {
+  if (!expr.startsWith("(")) return undefined;
+  return closingParen(expr, 0) === expr.length - 1
+    ? expr.slice(1, -1)
+    : undefined;
+}
+
+/** The index of the `)` closing the `(` at `open`, outside quotes, or -1. */
+function closingParen(expr: string, open: number): number {
+  let depth = 0;
+  let quote: string | undefined;
+  for (let i = open; i < expr.length; i += 1) {
+    const ch = expr[i] as string;
+    if (quote !== undefined) {
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** A call spanning the whole text: its lowercased name and arguments. */
+function parseCall(expr: string): { head: string; args: string[] } | undefined {
+  const head = /^([a-z_]\w*)\s*\(/.exec(expr);
+  if (head === null) return undefined;
+  const open = head[0].length - 1;
+  if (closingParen(expr, open) !== expr.length - 1) return undefined;
+  return {
+    head: head[1] as string,
+    args: splitOutside(expr.slice(open + 1, -1), new Set([","])).parts,
+  };
+}
+
+/**
+ * The terms of a top-level `+ - * / %` chain, or `undefined` when there is no
+ * binary operator. A sign at the start or after another operator is unary.
+ */
+function arithmeticTerms(
+  expr: string,
+): { terms: string[]; divides: boolean } | undefined {
+  const split = splitOutside(expr, new Set(["+", "-", "*", "/", "%"]));
+  if (split.operators.length === 0) return undefined;
+  return { terms: split.parts, divides: split.operators.includes("/") };
+}
+
+/**
+ * `expr` split at the given one-character operators outside quotes and
+ * parentheses. A `+` or `-` with no operand before it is a sign, not an
+ * operator.
+ */
+function splitOutside(
+  expr: string,
+  operators: ReadonlySet<string>,
+): { parts: string[]; operators: string[] } {
+  const parts: string[] = [];
+  const found: string[] = [];
+  let current = "";
+  let depth = 0;
+  let quote: string | undefined;
+  for (const ch of expr) {
+    if (quote !== undefined) {
+      current += ch;
+      if (ch === quote) quote = undefined;
+      continue;
+    }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === "(") depth += 1;
+    else if (ch === ")") depth -= 1;
+    const sign =
+      (ch === "+" || ch === "-") &&
+      /(?:^|[-+*/%(,]|\b(?:and|or|not))\s*$/.test(current);
+    if (depth === 0 && operators.has(ch) && !sign) {
+      parts.push(current);
+      found.push(ch);
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+  return { parts, operators: found };
+}

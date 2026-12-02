@@ -914,6 +914,79 @@ async function verifyCostLabelWithoutCost(): Promise<void> {
 }
 
 /**
+ * The engine keys a group by a number's written places and a position by its
+ * units alone (w31/235), where stock compares values: `4.5` and `4.50` group
+ * together, and lots of one size at different costs stay apart. The query
+ * path groups by keys that read as stock compares them
+ * (`stock-group-keys.ts`), and the BQL oracle pins the answers against stock.
+ * This raw check turns red once the engine keys any of number, amount,
+ * position or `DISTINCT` as stock does, and that part of the rewrite can go.
+ */
+async function verifyStockGroupKeys(): Promise<void> {
+  const files = {
+    "main.bean": readFileSync(
+      join(__dirname, "bql-oracle", "fixtures", "group-keys.bean"),
+      "utf8",
+    ),
+  };
+  const coffee = "account = 'Expenses:Food:Coffee' AND number > 4";
+  const queries = {
+    number: `SELECT number, count(*) AS n WHERE ${coffee} GROUP BY number`,
+    amount: `SELECT units(position) AS u, count(*) AS n WHERE ${coffee} GROUP BY u`,
+    distinct: `SELECT DISTINCT number WHERE ${coffee}`,
+    position:
+      "SELECT position, count(*) AS n WHERE account = 'Assets:Broker' AND number = 5 GROUP BY position",
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    Object.fromEntries(
+      Object.entries(queries).map(([key, query]) => [
+        key,
+        ledger.query(query).rows.length,
+      ]),
+    ),
+  );
+  deepStrictEqual(
+    raw,
+    { number: 3, amount: 3, distinct: 3, position: 1 },
+    "the raw engine still keys 4.5, 4.50 and 4.500 apart and two lots of 5 QAPX together, so the group-key rewrite is load-bearing",
+  );
+  const piped: Record<string, unknown> = {};
+  for (const [key, query] of Object.entries(queries)) {
+    piped[key] = (
+      await queryLedgerFilesResult(files, "main.bean", query)
+    ).rows;
+  }
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(piped)),
+    {
+      number: [["4.5", 3]],
+      amount: [[{ number: "4.5", currency: "USD" }, 3]],
+      distinct: [["4.5"]],
+      position: [
+        [
+          {
+            units: { number: "5", currency: "QAPX" },
+            cost: { number: "10", currency: "USD", date: "2026-08-30" },
+          },
+          1,
+        ],
+        [
+          {
+            units: { number: "5", currency: "QAPX" },
+            cost: { number: "20", currency: "USD", date: "2026-08-30" },
+          },
+          1,
+        ],
+      ],
+    },
+    "the query path groups numerically equal numbers and amounts together and lots apart by cost, as stock",
+  );
+  console.log(
+    "✓ GROUP BY and DISTINCT key numbers by value and positions by units and cost, as stock (w31/235)",
+  );
+}
+
+/**
  * The engine reads `parent()` of a one-component name as NULL and `leaf('')`
  * as `''` (w31/164), where stock reads `''` and NULL, so the query path runs
  * both through `parent-leaf-functions.ts` (w31/210). The BQL oracle pins the
@@ -9826,6 +9899,8 @@ poptag #qa-pushed
   await verifyCostLabelWithoutCost();
   // w31/210: the engine reverses parent() and leaf() at a root.
   await verifyStockParentLeaf();
+  // w31/235: the engine keys a group by a number's places, a lot by its units.
+  await verifyStockGroupKeys();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   await verifyBqlOracle();

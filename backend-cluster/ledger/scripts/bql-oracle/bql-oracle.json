@@ -1785,6 +1785,637 @@
       "rows": [],
       "source": "w23/212"
     },
+    "group-keys-account-position": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT account, position, count(*) AS n WHERE account = 'Assets:Broker' OR account = 'Expenses:Food:Coffee' GROUP BY account, position ORDER BY account",
+      "rows": [
+        [
+          "Assets:Broker",
+          [
+            [
+              "5",
+              "QAPX"
+            ],
+            [
+              "10",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          1
+        ],
+        [
+          "Assets:Broker",
+          [
+            [
+              "5",
+              "QAPX"
+            ],
+            [
+              "20",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          1
+        ],
+        [
+          "Assets:Broker",
+          [
+            [
+              "4",
+              "QAPX"
+            ],
+            [
+              "16.00",
+              "USD",
+              "2026-09-01",
+              null
+            ]
+          ],
+          1
+        ],
+        [
+          "Assets:Broker",
+          [
+            [
+              "2",
+              "QAPX"
+            ],
+            [
+              "16",
+              "USD",
+              "2026-09-01",
+              null
+            ]
+          ],
+          1
+        ],
+        [
+          "Expenses:Food:Coffee",
+          [
+            [
+              "4.5",
+              "USD"
+            ],
+            null
+          ],
+          3
+        ],
+        [
+          "Expenses:Food:Coffee",
+          [
+            [
+              "3",
+              "USD"
+            ],
+            null
+          ],
+          1
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-cost-number": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "cost_number"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "units"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT cost_number, sum(number) AS units WHERE account = 'Assets:Broker' GROUP BY cost_number ORDER BY cost_number",
+      "rows": [
+        [
+          "10",
+          "5"
+        ],
+        [
+          "16.00",
+          "6"
+        ],
+        [
+          "20",
+          "5"
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-distinct-number": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT DISTINCT number WHERE account = 'Expenses:Food:Coffee'",
+      "rows": [
+        [
+          "4.5"
+        ],
+        [
+          "3"
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-distinct-number-ordered": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT DISTINCT payee, number WHERE account = 'Expenses:Food:Coffee' ORDER BY number DESC, payee",
+      "rows": [
+        [
+          "Bakery",
+          "4.500"
+        ],
+        [
+          "Cafe",
+          "4.5"
+        ],
+        [
+          "Cafe",
+          "3"
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-distinct-position": {
+      "columns": [
+        {
+          "dtype": "Position",
+          "name": "position"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker'",
+      "rows": [
+        [
+          [
+            [
+              "5",
+              "QAPX"
+            ],
+            [
+              "10",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              "5",
+              "QAPX"
+            ],
+            [
+              "20",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              "4",
+              "QAPX"
+            ],
+            [
+              "16.00",
+              "USD",
+              "2026-09-01",
+              null
+            ]
+          ]
+        ],
+        [
+          [
+            [
+              "2",
+              "QAPX"
+            ],
+            [
+              "16",
+              "USD",
+              "2026-09-01",
+              null
+            ]
+          ]
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-number": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "total"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT number, count(*) AS n, sum(number) AS total WHERE account = 'Expenses:Food:Coffee' GROUP BY number",
+      "rows": [
+        [
+          "4.5",
+          3,
+          "13.500"
+        ],
+        [
+          "3",
+          1,
+          "3"
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-number-alias": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "a"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT abs(number) AS a, count(*) AS n WHERE account = 'Assets:Cash' GROUP BY a ORDER BY a",
+      "rows": [
+        [
+          "3",
+          1
+        ],
+        [
+          "4.5",
+          3
+        ],
+        [
+          "32",
+          1
+        ],
+        [
+          "50",
+          1
+        ],
+        [
+          "64.00",
+          1
+        ],
+        [
+          "100",
+          1
+        ],
+        [
+          "1000.00",
+          1
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-number-ordinal-having": {
+      "columns": [
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT number, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY 1 HAVING count(*) > 1",
+      "rows": [
+        [
+          "4.5",
+          3
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-pivot-number": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee/number"
+        },
+        {
+          "dtype": "int",
+          "name": "4.5"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT payee, number, count(*) AS n WHERE account = 'Expenses:Food:Coffee' AND payee = 'Cafe' AND number > 4 GROUP BY payee, number PIVOT BY payee, number",
+      "rows": [
+        [
+          "Cafe",
+          2
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-position": {
+      "columns": [
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "units"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT position, count(*) AS n, sum(number) AS units WHERE account = 'Assets:Broker' GROUP BY position",
+      "rows": [
+        [
+          [
+            [
+              "5",
+              "QAPX"
+            ],
+            [
+              "10",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          1,
+          "5"
+        ],
+        [
+          [
+            [
+              "5",
+              "QAPX"
+            ],
+            [
+              "20",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          1,
+          "5"
+        ],
+        [
+          [
+            [
+              "4",
+              "QAPX"
+            ],
+            [
+              "16.00",
+              "USD",
+              "2026-09-01",
+              null
+            ]
+          ],
+          1,
+          "4"
+        ],
+        [
+          [
+            [
+              "2",
+              "QAPX"
+            ],
+            [
+              "16",
+              "USD",
+              "2026-09-01",
+              null
+            ]
+          ],
+          1,
+          "2"
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-scalars": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "int",
+          "name": "year"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT account, payee, date, year, count(*) AS n GROUP BY account, payee, date, year ORDER BY account, payee, date",
+      "rows": [
+        [
+          "Assets:Broker",
+          "Broker",
+          "2026-08-30",
+          2026,
+          2
+        ],
+        [
+          "Assets:Broker",
+          "Broker",
+          "2026-09-01",
+          2026,
+          2
+        ],
+        [
+          "Assets:Cash",
+          null,
+          "2026-01-02",
+          2026,
+          1
+        ],
+        [
+          "Assets:Cash",
+          "Bakery",
+          "2026-08-31",
+          2026,
+          1
+        ],
+        [
+          "Assets:Cash",
+          "Broker",
+          "2026-08-30",
+          2026,
+          2
+        ],
+        [
+          "Assets:Cash",
+          "Broker",
+          "2026-09-01",
+          2026,
+          2
+        ],
+        [
+          "Assets:Cash",
+          "Cafe",
+          "2026-08-30",
+          2026,
+          2
+        ],
+        [
+          "Assets:Cash",
+          "Cafe",
+          "2026-08-31",
+          2026,
+          1
+        ],
+        [
+          "Equity:Opening",
+          null,
+          "2026-01-02",
+          2026,
+          1
+        ],
+        [
+          "Expenses:Food:Coffee",
+          "Bakery",
+          "2026-08-31",
+          2026,
+          1
+        ],
+        [
+          "Expenses:Food:Coffee",
+          "Cafe",
+          "2026-08-30",
+          2026,
+          2
+        ],
+        [
+          "Expenses:Food:Coffee",
+          "Cafe",
+          "2026-08-31",
+          2026,
+          1
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-units": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "u"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT units(position) AS u, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY u",
+      "rows": [
+        [
+          [
+            "4.5",
+            "USD"
+          ],
+          3
+        ],
+        [
+          [
+            "3",
+            "USD"
+          ],
+          1
+        ]
+      ],
+      "source": "w31/235"
+    },
+    "group-keys-weight": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "weight"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-keys.bean",
+      "query": "SELECT weight, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY weight",
+      "rows": [
+        [
+          [
+            "4.5",
+            "USD"
+          ],
+          3
+        ],
+        [
+          [
+            "3",
+            "USD"
+          ],
+          1
+        ]
+      ],
+      "source": "w31/235"
+    },
     "header-alias-wins": {
       "columns": [
         {
@@ -5304,5 +5935,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "0dbd0448882ff191a12a16256bd0e3c4f48161c546dee01bbc3187633e66cc6a"
+  "sourceHash": "70af40c497481705a2eb79809c3ba1ed7c84dcfff3b3999acf92e0df2ac374e2"
 }

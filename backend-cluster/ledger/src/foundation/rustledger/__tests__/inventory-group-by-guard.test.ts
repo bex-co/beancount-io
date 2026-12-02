@@ -52,7 +52,7 @@ describe("inventoryGroupByError", () => {
   });
 
   it.each([
-    // position and tags group correctly; never refused.
+    // position and tags are never refused (stock-group-keys.ts keys position).
     "SELECT position, count(*) FROM postings GROUP BY position",
     "SELECT tags, count(*) FROM postings GROUP BY tags",
     "SELECT payee, count(*) FROM postings GROUP BY payee",

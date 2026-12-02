@@ -1,0 +1,44 @@
+; w31/235: numbers that differ only in the places they were written with,
+; and lots of one size at different costs.
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Assets:Broker QAPX
+2026-01-01 open Expenses:Food:Coffee USD
+2026-01-01 open Equity:Opening
+
+2026-01-02 * "Opening"
+  Assets:Cash             1000.00 USD
+  Equity:Opening
+
+2026-08-30 * "Cafe" "flat white"
+  Expenses:Food:Coffee    4.5 USD
+  Assets:Cash            -4.5 USD
+
+2026-08-30 * "Cafe" "flat white"
+  Expenses:Food:Coffee    4.50 USD
+  Assets:Cash            -4.50 USD
+
+2026-08-31 * "Bakery" "flat white and a roll"
+  Expenses:Food:Coffee    4.500 USD
+  Assets:Cash            -4.500 USD
+
+2026-08-31 * "Cafe" "espresso"
+  Expenses:Food:Coffee    3 USD
+  Assets:Cash            -3 USD
+
+2026-08-30 * "Broker" "buy lot A"
+  Assets:Broker           5 QAPX {10 USD}
+  Assets:Cash            -50 USD
+
+2026-08-30 * "Broker" "buy lot B"
+  Assets:Broker           5 QAPX {20 USD}
+  Assets:Cash            -100 USD
+
+2026-09-01 * "Broker" "buy at a total cost"
+  Assets:Broker           4 QAPX {{64.00 USD}}
+  Assets:Cash            -64.00 USD
+
+2026-09-01 * "Broker" "buy at a unit cost"
+  Assets:Broker           2 QAPX {16 USD}
+  Assets:Cash            -32 USD

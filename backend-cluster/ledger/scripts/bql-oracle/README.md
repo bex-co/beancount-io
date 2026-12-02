@@ -49,7 +49,7 @@ A query is compared on five axes, so an entry can excuse exactly the difference 
 | `row-count` | A different number of rows. |
 | `cells` | A different value in a row both sides returned. |
 
-Representation differences that carry no meaning are removed before comparing cells: an Amount is a pair in stock and a one-entry map in the engine, an Inventory is a list in stock and a map in the engine, a set is a list in stock and the double-space-joined string stock prints, and a number is a number or its decimal text.
+Representation differences that carry no meaning are removed before comparing cells: an Amount is a pair in stock and a one-entry map in the engine, a Position is a pair of units and cost in stock and the lot as Beancount writes it (`5 QAPX {10 USD, 2026-08-30}`) in the engine, an Inventory is a list in stock and a map in the engine, a set is a list in stock and the double-space-joined string stock prints, and a number is a number or its decimal text.
 
 ## The allowlist
 

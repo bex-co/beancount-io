@@ -1077,5 +1077,83 @@
     "ledger": "main.bean",
     "source": "w31/210",
     "query": "SELECT year, parent(parent(account)), count(*) GROUP BY 1, 2 ORDER BY 1, 2 PIVOT BY 1, 2"
+  },
+  {
+    "id": "group-keys-number",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT number, count(*) AS n, sum(number) AS total WHERE account = 'Expenses:Food:Coffee' GROUP BY number"
+  },
+  {
+    "id": "group-keys-number-ordinal-having",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT number, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY 1 HAVING count(*) > 1"
+  },
+  {
+    "id": "group-keys-number-alias",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT abs(number) AS a, count(*) AS n WHERE account = 'Assets:Cash' GROUP BY a ORDER BY a"
+  },
+  {
+    "id": "group-keys-distinct-number",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT DISTINCT number WHERE account = 'Expenses:Food:Coffee'"
+  },
+  {
+    "id": "group-keys-distinct-number-ordered",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT DISTINCT payee, number WHERE account = 'Expenses:Food:Coffee' ORDER BY number DESC, payee"
+  },
+  {
+    "id": "group-keys-pivot-number",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT payee, number, count(*) AS n WHERE account = 'Expenses:Food:Coffee' AND payee = 'Cafe' AND number > 4 GROUP BY payee, number PIVOT BY payee, number"
+  },
+  {
+    "id": "group-keys-units",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT units(position) AS u, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY u"
+  },
+  {
+    "id": "group-keys-weight",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT weight, count(*) AS n WHERE account = 'Expenses:Food:Coffee' GROUP BY weight"
+  },
+  {
+    "id": "group-keys-cost-number",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT cost_number, sum(number) AS units WHERE account = 'Assets:Broker' GROUP BY cost_number ORDER BY cost_number"
+  },
+  {
+    "id": "group-keys-position",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT position, count(*) AS n, sum(number) AS units WHERE account = 'Assets:Broker' GROUP BY position"
+  },
+  {
+    "id": "group-keys-account-position",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT account, position, count(*) AS n WHERE account = 'Assets:Broker' OR account = 'Expenses:Food:Coffee' GROUP BY account, position ORDER BY account"
+  },
+  {
+    "id": "group-keys-distinct-position",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT DISTINCT position WHERE account = 'Assets:Broker'"
+  },
+  {
+    "id": "group-keys-scalars",
+    "ledger": "group-keys.bean",
+    "source": "w31/235",
+    "query": "SELECT account, payee, date, year, count(*) AS n GROUP BY account, payee, date, year ORDER BY account, payee, date"
   }
 ]
