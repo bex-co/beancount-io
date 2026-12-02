@@ -30,6 +30,7 @@ import {
   TransactionSubtype,
 } from "@/foundation/ledger-api-types";
 import BigNumber from "bignumber.js";
+import { isIsoDate } from "./directive-filter";
 import { documentFilePath } from "./document-validation";
 import { hashEntry } from "./entry-hash";
 import { isUnbookedDirective } from "./plugins/provenance";
@@ -614,15 +615,20 @@ function escapeString(value: string): string {
  * (`MetaValueJson` has no number/date variant), so a `3` arrives
  * indistinguishable from `"3"`. Render number/date-shaped strings unquoted —
  * matching the Python printer for the overwhelmingly-common case (numeric
- * plugin meta like `amortize_months`). Caveat (documented): a source value
- * that was a QUOTED numeric string round-trips to the unquoted literal.
+ * plugin meta like `amortize_months`). A caller that has the source says
+ * which of them it quoted (`quotedInSource`); without it, a QUOTED numeric
+ * string round-trips to the unquoted literal.
  */
 const NUMBER_LITERAL_RE = /^-?\d+(\.\d+)?$/;
-const DATE_LITERAL_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Whether `directiveToText` guesses a string meta value is a number or date. */
+/**
+ * Whether `directiveToText` guesses a string meta value is a number or date.
+ * A date-shaped value that is no calendar day (`0000-00-00`, `2026-02-30`)
+ * is not: stock refuses it written bare, so it can only have been a string,
+ * and written bare it failed the export's bean-check (w31/257).
+ */
 export function looksLikeMetaLiteral(value: string): boolean {
-  return NUMBER_LITERAL_RE.test(value) || DATE_LITERAL_RE.test(value);
+  return NUMBER_LITERAL_RE.test(value) || isIsoDate(value);
 }
 
 /**
@@ -635,7 +641,8 @@ export interface DirectiveTextOptions {
   readonly literalStringMeta?: boolean;
   /**
    * Whether the source wrote a number- or date-shaped value in quotes, for a
-   * stream the engine reads back (w31/179). `undefined` leaves it to the guess.
+   * stream the engine reads back (w31/179) and the plaintext export
+   * (w31/257). `undefined` leaves it to the guess.
    */
   readonly quotedInSource?: (key: string, value: string) => boolean | undefined;
   /**

@@ -1997,6 +1997,55 @@ async function verifyPlaintextExportValidityOptions(): Promise<void> {
   );
 }
 
+/**
+ * w31/257: the engine's parse turns a number or a date in metadata into
+ * text, and the export wrote every number- or date-shaped value bare. A
+ * quoted `invoice: "00123"` came back as the number 123, and a quoted
+ * `posted: "0000-00-00"` as a date stock refuses. The export reads the
+ * source for which values it quoted, through the real file load and parse.
+ */
+async function verifyPlaintextExportMetadataQuoting(): Promise<void> {
+  const source = [
+    "2026-01-01 open Assets:Cash USD",
+    '2026-11-30 * "qa" "metadata export probe"',
+    '  invoice: "00123"',
+    '  due: "2026-03-01"',
+    '  posted: "0000-00-00"',
+    "  months: 3",
+    "  effective: 2025-03-01",
+    "  Expenses:Food:Coffee  5.00 USD",
+    '    po: "0007"',
+    "  Assets:Cash",
+    "",
+  ].join("\n");
+  const { content } = await new LedgerJournalService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  ).plaintextJournal({ ledgerId: "synthetic/meta", userId: undefined });
+  for (const line of [
+    '  invoice: "00123"',
+    '  due: "2026-03-01"',
+    '  posted: "0000-00-00"',
+    "  months: 3",
+    "  effective: 2025-03-01",
+    '    po: "0007"',
+  ]) {
+    assert(
+      content.includes(`${line}\n`),
+      `the export writes metadata as the ledger does (${line.trim()}):\n${content}`,
+    );
+  }
+  const reloaded = await parseLedgerFiles(
+    { "main.beancount": content },
+    "main.beancount",
+  );
+  assert(
+    reloaded.valid && reloaded.errors.length === 0,
+    `the export reloads without errors (got ${JSON.stringify(reloaded.errors.map((error) => error.message))})`,
+  );
+  console.log("✓ the plaintext export keeps quoted metadata quoted (w31/257)");
+}
+
 async function verifyUnavailableUnrealizedPlugin(): Promise<void> {
   const plugin = 'plugin "beancount.plugins.unrealized" "Unrealized"';
   const source = [
@@ -4484,6 +4533,7 @@ async function main(): Promise<void> {
   await verifyTrialBalanceRounding();
   await verifyWindowedPlaintextExport();
   await verifyPlaintextExportValidityOptions();
+  await verifyPlaintextExportMetadataQuoting();
   await verifyUnavailableUnrealizedPlugin();
   await verifyEngineOnlyPluginsRefused();
   await verifyDottedPluginPathsRefused();

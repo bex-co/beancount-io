@@ -626,7 +626,10 @@ and a bare `3` or `2025-03-01` stays a number or a date, with or without a
 pad, as in stock. A transaction written `* "" "Rent"` keeps its empty payee,
 so `WHERE payee = ''` finds it on both (w31/179). If one key has the same
 value written both ways on one date, the value is read as a number or a date
-when it looks like one, which is what the plaintext export writes.
+when it looks like one. The plaintext export reads the source the same way,
+so `invoice: "00123"` is exported quoted, and a date-shaped value that is no
+calendar day (`"0000-00-00"`, `"2026-02-30"`) is always quoted, since stock
+refuses it bare (w31/257).
 
 The file is built once for each cached parse, not once for each query. On a
 4.3 MB ledger of 37,000 transactions, each with two quoted number-shaped

@@ -125,9 +125,32 @@ describe("directiveToText options for a stream the engine reads back", () => {
     );
   });
 
-  it("prints as stock's printer does by default, for the export", () => {
+  it("prints as stock's printer does by default", () => {
     const text = directiveToText(transaction);
     expect(text).toMatch(/^2026-08-30 \* "Rent"\n/u);
     expect(text).toContain("  ref: 00123\n");
+  });
+
+  // w31/257: stock refuses a bare date that is no calendar day, so such a
+  // value can only have been a string, whatever the lookup says.
+  it("quotes a date-shaped value that is no calendar day", () => {
+    const text = directiveToText(
+      {
+        ...transaction,
+        meta: {
+          zero: "0000-00-00",
+          month: "2026-13-45",
+          day: "2026-02-30",
+          common: "2026-02-29",
+          leap: "2024-02-29",
+        },
+      },
+      { quotedInSource: () => false },
+    );
+    expect(text).toContain('  zero: "0000-00-00"\n');
+    expect(text).toContain('  month: "2026-13-45"\n');
+    expect(text).toContain('  day: "2026-02-30"\n');
+    expect(text).toContain('  common: "2026-02-29"\n');
+    expect(text).toContain("  leap: 2024-02-29\n");
   });
 });

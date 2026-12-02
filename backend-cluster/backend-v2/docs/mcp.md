@@ -1444,11 +1444,13 @@ entries balance and book (`booking_method`, `inferred_tolerance_default`,
 `tolerance_multiplier`, `infer_tolerance_from_cost`, where the ledger sets them)
 and keeps the `open` of each account that names a booking method, so a ledger
 that checks clean exports text that checks clean (w31/175); `auto_accounts`
-opens every other account. It is not a copy of the ledger, and its `total` is not
-`listLedgerEntries`'s: a ledger's prices, and with them every market valuation,
-its commodity declarations, events, custom directives, closes and real open dates
-are absent. Read `source-files` (or `readLedgerFiles`), or the archive, for a full
-copy (w23/239).
+opens every other account. Metadata keeps the ledger's quotes: a quoted
+`invoice: "00123"` or `due: "2026-03-01"` stays a string, and a bare `3` or
+`2025-03-01` stays a number or a date (w31/257). It is not a copy of the
+ledger, and its `total` is not `listLedgerEntries`'s: a ledger's prices, and
+with them every market valuation, its commodity declarations, events, custom
+directives, closes and real open dates are absent. Read `source-files` (or
+`readLedgerFiles`), or the archive, for a full copy (w23/239).
 Plaintext journal returns `{ "content": "...", "total": N, "truncated": … }`
 and takes `limit` (1–1,000 entries) and `offset`. Every page keeps the
 ledger's option header, so each one parses on its own; but a page past the

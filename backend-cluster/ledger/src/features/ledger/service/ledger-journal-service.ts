@@ -113,6 +113,7 @@ import {
   collectLedgerCommodities,
   resolveConversion,
 } from "@/foundation/rustledger/cost-valuation";
+import { quotedMetaInSource } from "@/foundation/rustledger/source-meta-quoting";
 
 const log = logger.child({ module: "ledger-journal-service" });
 
@@ -1315,10 +1316,21 @@ export class LedgerJournalService implements ILedgerJournalService {
       content += `${line}\n`;
     }
     content += 'plugin "beancount.plugins.auto_accounts"\n\n';
+    // The engine's parse turns a number or a date in metadata into text, so
+    // the source says which of those values it quoted: `invoice: "00123"`
+    // was written `invoice: 00123`, the number 123, and `"0000-00-00"`
+    // failed the export's bean-check (w31/257).
+    const quotedMeta = quotedMetaInSource(snapshot.files, snapshot.entryPoint);
+    const textOf = (directive: DirectiveJson) =>
+      directiveToText(directive, {
+        quotedInSource:
+          quotedMeta &&
+          ((key, value) => quotedMeta(directive.date, key, value)),
+      });
     const bookingOpens = snapshot.directives.filter(
       (directive) => directive.type === "open" && directive.booking,
     );
-    for (const open of bookingOpens) content += directiveToText(open);
+    for (const open of bookingOpens) content += textOf(open);
     if (bookingOpens.length > 0) content += "\n";
 
     const exported = plaintextExportDirectives(filtered, {
@@ -1334,9 +1346,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       limit === undefined
         ? exported.slice(offset)
         : exported.slice(offset, offset + limit);
-    for (const directive of page) {
-      content += `${directiveToText(directive)}\n`;
-    }
+    for (const directive of page) content += `${textOf(directive)}\n`;
 
     return {
       content,
