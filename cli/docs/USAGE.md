@@ -2312,7 +2312,10 @@ their text, every other line keeps its bytes, and the preview diff shows the
 line as it will be written. The preview
 validates the edit as the apply does: one the ledger would refuse (an unknown
 account, say) prints its diff and the ledger error and exits **1**, and
-`--json` keeps the diff in `error.result`.
+`--json` keeps the diff in `error.result`. With `--allow-errors`, an error the
+edited transaction already had is tolerated only while it reads word for word
+as before: moving a leg off a closed account onto a misspelled one is refused
+as a new error, as the same misspelling on a transaction with no error is.
 
 The line in `file:line` may be any of the transaction's own lines: its
 header, a metadata line, a posting, or a posting's metadata. So the location

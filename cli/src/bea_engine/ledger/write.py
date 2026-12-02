@@ -3386,11 +3386,25 @@ def validate_candidate(
     # The error set before the write, matched so the same failure after the
     # append reads as the same error. Appends land at end of file over
     # verbatim existing bytes, so a pre-existing error keeps its file and
-    # line; anything unmatched in the after set is newly introduced.
+    # line; anything unmatched in the after set is newly introduced. An
+    # update rewrites lines in place, so the directive it edits is judged as
+    # it would read (`_written_lines`), not as it did (w1/446).
     tolerated: dict[int, int] = {}
     before_entries: list[Any] = []
     before_errors: list[Any] | None = None
     existing_plugin_errors: dict[int, int] | None = None
+    written_lines: dict[Path, list[bytes]] | None = None
+
+    def _written_lines() -> dict[Path, list[bytes]]:
+        # Every file the write changes, as it would stand, read only when an
+        # error's anchor is about to excuse it.
+        nonlocal written_lines
+        if written_lines is None:
+            written_lines = {
+                path.resolve(): lexer_lines(stand_in.read_bytes())
+                for path, stand_in in {file: candidate, **(also or {})}.items()
+            }
+        return written_lines
 
     def _own_lifecycle_accounts() -> set[str]:
         # Accounts this write itself opens or closes, walked only when an
@@ -3404,7 +3418,9 @@ def validate_candidate(
 
     if allow_errors:
         before_entries, before_errors, _ = managed_load.load_file(ledger, snapshot=snapshot, check_types=True)
-        tolerated = _preexisting_errors(errors, before_errors, filenames, original_lines, _own_lifecycle_accounts)
+        tolerated = _preexisting_errors(
+            errors, before_errors, filenames, original_lines, _own_lifecycle_accounts, _written_lines
+        )
         existing_plugin_errors = tolerated
     accounts = [entry.account for entry in entries if isinstance(entry, Open)]
     on_disk_accounts: list[str] | None = None
@@ -3832,7 +3848,7 @@ def validate_candidate(
             # only when the error was absent before it (w5/666).
             if existing_plugin_errors is None:
                 existing_plugin_errors = _preexisting_errors(
-                    errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts
+                    errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
                 )
             if index not in existing_plugin_errors:
                 hints.append(f"The proposed append (not written) triggers this error from plugin {plugin}.")
@@ -4366,9 +4382,13 @@ def validate_candidate(
     new_records = [record for record, is_new in zip(records, introduced, strict=True) if is_new]
     if errors and (not allow_errors or syntax_errors or invalid_pad_accounts or new_records):
         if not allow_errors and type_errors and not (syntax_errors or invalid_pad_accounts):
-            if _preexisting_errors(type_errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts):
+            if _preexisting_errors(
+                type_errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
+            ):
                 described = _on_disk(
-                    _preexisting_errors(errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts)
+                    _preexisting_errors(
+                        errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
+                    )
                 )
                 raise CandidateRejected(
                     f"The ledger already has {len(_before_errors())} error(s); nothing was written. "
@@ -4381,7 +4401,9 @@ def validate_candidate(
         # An error on an appended line is the write's own; only books whose
         # every error sits elsewhere are worth a load of the version before.
         if not allow_errors and not any_appended:
-            pairs = _preexisting_errors(errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts)
+            pairs = _preexisting_errors(
+                errors, _before_errors(), filenames, original_lines, _own_lifecycle_accounts, _written_lines
+            )
             if len(pairs) == len(errors):
                 # The write adds nothing wrong; the books were already broken,
                 # which is the case --allow-errors exists for, unless a syntax
@@ -5511,6 +5533,7 @@ def _preexisting_errors(
     filenames: dict[Path, Path],
     original_lines: dict[Path, list[bytes]],
     own_accounts: Callable[[], set[str]] | None = None,
+    written: Callable[[], dict[Path, list[bytes]]] | None = None,
 ) -> dict[int, int]:
     """Positions in `after` of the errors the ledger already had in `before`, each to the one it matched there.
 
@@ -5526,9 +5549,14 @@ def _preexisting_errors(
     message alone that error read as new and a ledger with one failing sale
     could never be backfilled a purchase at a time (w5/150). An append never
     alters an existing line, so the same kind of error on the same directive
-    is the same entry still failing. Errors on appended lines or without a
-    line have no such anchor; they match what is still left by the looser
-    identity of an account-level plugin error the append moved (w5/153).
+    is the same entry still failing. An update does alter the directive it
+    rewrites, so an anchor stands only while its directive reads in `written`
+    — the changed files as they would stand — as it did: moving a leg off a
+    closed account onto a typo traded one invalid reference for another on
+    the same line, and the typo was written as the old error (w1/446). Errors
+    on appended lines or without a line have no such anchor; they match what
+    is still left by the looser identity of an account-level plugin error the
+    append moved (w5/153).
     """
 
     def anchor(error: Any, key: tuple[str, int | None, str]) -> tuple[str, int, str] | None:
@@ -5572,8 +5600,16 @@ def _preexisting_errors(
     for position, anchored, _ in left:
         if anchored is not None:
             anchors.setdefault(anchored, []).append(position)
+
+    def unchanged(anchored: tuple[str, int, str]) -> bool:
+        name, lineno = Path(anchored[0]), anchored[1]
+        rewritten = written().get(name) if written is not None else None
+        return rewritten is None or _directive_text(rewritten, lineno) == _directive_text(
+            original_lines.get(name, []), lineno
+        )
+
     for index, anchored in unmatched:
-        if anchors.get(anchored):
+        if anchors.get(anchored) and unchanged(anchored):
             matched[index] = anchors[anchored].pop()
     # Only a before-error no anchored after-error spent can have moved.
     unspent = {position for positions in anchors.values() for position in positions}
@@ -5585,6 +5621,21 @@ def _preexisting_errors(
         if moved.get(moved_key):
             matched[index] = moved[moved_key].pop()
     return matched
+
+
+def _directive_text(lines: list[bytes], lineno: int) -> list[bytes]:
+    """The directive on 1-based `lineno` with its indented lines, its first line read without a byte-order mark.
+
+    A batch update judges its rows on copies without the mark, and leaving
+    it off edits no directive.
+    """
+    end = lineno
+    while end < len(lines) and lines[end][:1] in (b" ", b"\t"):
+        end += 1
+    text = lines[lineno - 1 : end]
+    if lineno == 1 and text:
+        text[0] = text[0].removeprefix(b"\xef\xbb\xbf")
+    return text
 
 
 def _error_kind(error: Any) -> str:
