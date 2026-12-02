@@ -56,6 +56,12 @@ describe("planDiscrepancy", () => {
     for (const query of [
       "SELECT date, account, amount, discrepancy FROM balances ORDER BY 4",
       "SELECT date, account, amount, discrepancy FROM balances ORDER BY 4 DESC",
+      // An ordinal past the last visible column: stock refuses it
+      // (`invalid ORDER-BY column index`), but the appended key columns
+      // would make it sort by one of them instead.
+      "SELECT discrepancy FROM balances ORDER BY 2",
+      "SELECT date, discrepancy FROM #balances ORDER BY 3",
+      "SELECT date, discrepancy FROM balances ORDER BY 5",
     ])
       expect(() => planDiscrepancy(query)).toThrow(
         /balances\.discrepancy cannot be used here/,
@@ -68,6 +74,9 @@ describe("planDiscrepancy", () => {
     ).toMatchObject({ columns: [3] });
     expect(
       fill("SELECT date, account, amount, discrepancy FROM balances ORDER BY 1"),
+    ).toMatchObject({ columns: [3] });
+    expect(
+      fill("SELECT date, account, amount, discrepancy FROM balances ORDER BY 2"),
     ).toMatchObject({ columns: [3] });
   });
 

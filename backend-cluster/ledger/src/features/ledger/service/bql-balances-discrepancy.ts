@@ -115,10 +115,13 @@ function ordersByDiscrepancyPosition(
     const position = /^\s*[+-]?(\d+)\b/.exec(term);
     if (!position) return false;
     const index = Number(position[1]) - 1;
+    // An ordinal past the last visible column would resolve against the
+    // appended key columns instead, answering where stock refuses it
+    // (`invalid ORDER-BY column index`).
     return (
       index >= 0 &&
-      index < trimmed.length &&
-      BARE_DISCREPANCY.test(trimmed[index] as string)
+      (index >= trimmed.length ||
+        BARE_DISCREPANCY.test(trimmed[index] as string))
     );
   });
 }
@@ -150,10 +153,12 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
   const aggregated = AGGREGATE.test(query.slice(start, end));
   // `discrepancy` anywhere but as a bare SELECT item: a filter, an ordering,
   // a function argument or a computed column. An alias of a bare projection
-  // (`AS d` then `ORDER BY d` or `WHERE d IS NOT NULL`) and a SELECT position
-  // holding one (`ORDER BY 4`) reach the same NULL cell without naming it, so
-  // they refuse the same way; a redundant alias (`AS discrepancy`) still names
-  // the plain projection and fills.
+  // (`AS d` then `ORDER BY d` or `WHERE d IS NOT NULL`), a SELECT position
+  // holding one (`ORDER BY 4`), and a position past the last column (the
+  // appended keys would otherwise make it sort by one of them) reach the
+  // same NULL cell without naming it, so they refuse the same way; a
+  // redundant alias (`AS discrepancy`) still names the plain projection and
+  // fills.
   const fromIndex = words.indexOf(from);
   const misused =
     mentions > bare.length + redundantAliasSelfMentions(trimmed) ||
