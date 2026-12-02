@@ -837,6 +837,39 @@ only. Every structured write already refuses the name: `addLedgerEntries`
 the dashboard's and app's Open Account. `yarn verify:rustledger` fails once the
 raw engine reads such a part as written, which is the cue to delete the file.
 
+## Validation: a futures currency with a digit after its slash
+
+Stock Beancount lets a currency start with `/` for futures and options
+symbols: its lexer reads `/`, then any of `A-Z0-9'._-` up to a capital, then
+optionally more ending in a capital or a digit. So `/6E` (Euro FX), `/6J` and
+`/6JZ26`, as thinkorswim writes the CME currency futures, load clean in
+`bean-check`, `bea check` and Fava. The pinned engine reads such a currency
+only with a capital right after the slash, and reads `/6E` as `/`, `6` and
+`E`: `2 /6E {1.0850 USD}` booked a third of `E` and an elided cash leg of
+-0.36 USD, `price /6E 1.09 USD` read as `price E 6 USD`, `commodity /6E` and
+an `open`'s `/6E` named `E`, and `1/6JZ26` booked a sixth of `JZ26`, all with
+no error, while a buy with every leg written was refused as unbalanced
+(w31/250). Upstream fixed its lexer in rustledger 8013f043b9, which no release
+carries yet.
+
+So the engine is never handed such a directive: `parseableFiles` blanks its
+lines (`unreadable-currencies.ts`), and the check reports `P0012` `Currency
+"/6E" cannot be read here yet: the hosted engine needs a capital letter right
+after "/", not "6"` at each line that writes one, at the currency's column:
+postings, costs, prices, `price`, `commodity`, `balance`, an `open`'s
+currencies, metadata and `custom` values alike. Any of `'._-` before the first
+capital is read the same way (`/.X`). The directive reads nowhere (journal,
+balances, BQL) and a write that adds such a line is refused unless
+`allowInvalid`: a refusal where the engine's reading was a silent misread. A
+capital after the slash (`/ESZ26`, `/NQH21_QNEG21C13100`) reads as written, and
+a `/` stock reads as a division (`10/6 USD`, `10 / 6 USD`) stays one.
+Currencies are read as stock's lexer reads them, outside strings, comments,
+dates, tags and links, in dated directives only. Every structured write already
+refuses the currency (`entry-tokens.ts`, w21/651). `yarn verify:rustledger`
+(`scripts/futures-currencies.ts`) fails once the raw engine reads `/6E` as
+written, which is the cue to delete the file and let `entry-tokens.ts` take a
+digit after the slash.
+
 ## Validation: a number written with two signs
 
 Stock Beancount reads a sign as a unary operator over any number expression,
@@ -891,7 +924,9 @@ metadata alike; a shorter value is padded with spaces and a longer one
 (`100 / 3` is `33.33333333333333333333333333`) moves the rest of its line, as
 an interpolated figure does, but no line moves. Strings, comments, dates
 (`2026/02/01`), tags, links, keys and a futures currency after a number
-(`5/2USD` is 5 `/2USD`) are left as written, and so are a division by zero,
+(`5/2USD` is 5 `/2USD`, which the engine cannot read: see
+[a futures currency with a digit after its slash](#validation-a-futures-currency-with-a-digit-after-its-slash))
+are left as written, and so are a division by zero,
 which stock's parser cannot evaluate, a value with more than 28 digits
 before the point, which the engine cannot hold, and a run that opens more than
 100 parentheses, which would overflow the reader. Editing and source slices see

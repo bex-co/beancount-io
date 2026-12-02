@@ -21,11 +21,12 @@ import { numberExpressions, type Decimal } from "./posting-syntax-errors";
  * moves what follows it on its line, as an interpolated figure does. Strings,
  * `;` comments, dates (`2026/02/01`), words (accounts, currencies, tags,
  * links, keys) and a futures currency after a number (`5/2USD` is `5` of
- * `/2USD`) are left alone, as are a malformed expression, a division by zero,
- * which stock's parser cannot evaluate, a value with more than 28 digits
- * before the point, which the engine cannot hold, and a run that opens more
- * than 100 parentheses. Editing and source slices
- * read the text as written. The live check is `scripts/stock-quotients.ts`.
+ * `/2USD`, which `unreadable-currencies.ts` reports) are left alone, as are a
+ * malformed expression, a division by zero, which stock's parser cannot
+ * evaluate, a value with more than 28 digits before the point, which the
+ * engine cannot hold, and a run that opens more than 100 parentheses. Editing
+ * and source slices read the text as written. The live check is
+ * `scripts/stock-quotients.ts`.
  */
 
 /**

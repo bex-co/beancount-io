@@ -121,6 +121,7 @@ import { verifyCostCurrencyInference } from "./cost-currency-inference";
 import { verifyUnitsCurrencyInference } from "./units-currency-inference";
 import { verifyInterpolationRounding } from "./interpolation-rounding";
 import { verifyPercentFlags } from "./percent-flags";
+import { verifyFuturesCurrencies } from "./futures-currencies";
 import { verifyStackedSigns } from "./stacked-signs";
 import { verifyStockQuotients } from "./stock-quotients";
 import { verifyDuplicateBalances } from "./duplicate-balances";
@@ -10004,7 +10005,8 @@ async function main(): Promise<void> {
   }
 
   // w21/651: a futures currency is accepted exactly when the engine reads it
-  // as written (`/6E` is read as one sixth of `E`).
+  // as written (the engine reads `/6E` as one sixth of `E`, so the parse
+  // reports it instead, w31/250).
   for (const currency of ["/ESZ24", "/NQH21_QNEG21C13100", "/6E", "/6.3"]) {
     const futures = await parseLedgerFiles(
       {
@@ -10210,6 +10212,7 @@ poptag #qa-pushed
   await verifyPercentFlags();
   await verifyStackedSigns();
   await verifyStockQuotients();
+  await verifyFuturesCurrencies();
   await verifyDuplicateBalances();
   await verifyPadAtCost();
   await verifyPadToleranceMultiplier();

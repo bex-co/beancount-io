@@ -113,6 +113,7 @@ import { duplicateBalanceErrors } from "./duplicate-balances";
 import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
 import { withStockBookingMethodErrors } from "./stock-booking-methods";
 import { unreadableAccountErrors } from "./unreadable-accounts";
+import { unreadableCurrencyErrors } from "./unreadable-currencies";
 import { SOURCE_DATE } from "./source-date";
 import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
 import {
@@ -1371,6 +1372,10 @@ async function parseLedgerFilesUncached(
     // (`Assets:Bank:۱۲۳۴`); the engine read the parent. The parse never sees
     // such a directive, and this names the account at each line (w31/212).
     ...unreadableAccountErrors(files, entryPoint),
+    // Stock reads a futures currency with a digit after its slash (`/6E`);
+    // the engine read `2 /6E` as two sixths of `E`. The parse never sees such
+    // a directive, and this names the currency at each line (w31/250).
+    ...unreadableCurrencyErrors(files, entryPoint),
   ];
   // Stock reads a booking method only by its exact name. The engine is
   // handed each as stock applies it, and stock's errors for the rest stand

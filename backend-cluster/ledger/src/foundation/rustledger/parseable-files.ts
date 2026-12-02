@@ -15,6 +15,7 @@ import { SOURCE_DATE } from "./source-date";
 import { withStockBookingMethods } from "./stock-booking-methods";
 import { withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
+import { withoutUnreadableCurrencies } from "./unreadable-currencies";
 
 /**
  * Beancount skips a whole line that starts with `*`, `#`, `:`, `!`, `&`, `?`
@@ -641,7 +642,8 @@ export function withTotalCostsRead(
 /**
  * The files the engine parses: undecodable sources read as empty files, a
  * directive that writes an account part the engine cannot start (`:١٢`, see
- * `unreadable-accounts.ts`) or a cost it reads short (`{1 500.00 USD}`, see
+ * `unreadable-accounts.ts`), a futures currency it reads as a division
+ * (`/6E`, see `unreadable-currencies.ts`) or a cost it reads short (`{1 500.00 USD}`, see
  * `cost-read-short.ts`) or a bool spelled `true`, `True`, `false` or `False`
  * ({@link withoutLowercaseBoolDirectives}) read as blank lines, a stack
  * statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
@@ -679,9 +681,13 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
       content === UNDECODABLE_SOURCE
         ? ""
         : commentSkippedLines(
-            withoutUnreadableAccounts(
-              withoutRefusedStackStatements(
-                withoutCostsReadShort(withoutLowercaseBoolDirectives(content)),
+            withoutUnreadableCurrencies(
+              withoutUnreadableAccounts(
+                withoutRefusedStackStatements(
+                  withoutCostsReadShort(
+                    withoutLowercaseBoolDirectives(content),
+                  ),
+                ),
               ),
             ),
           );

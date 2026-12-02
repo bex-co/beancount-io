@@ -883,6 +883,18 @@ stock's message for each, under
 Stock tests a repeated key by object identity, so it accepts a repeated
 `TRUE`, a repeated one-character string or a repeated account name, and so does
 the ledger; a repeated key on an `open` or `commodity` is accepted by both.
+The other way round, two kinds of text stock loads are reported where the
+pinned engine would misread them: an account part that starts with another
+script's digit (`Assets:Bank:۱۲۳۴`), which the engine reads as its parent, and
+a futures currency with a digit after its slash (`/6E`, `/6JZ26`), which it
+reads as a division, so `2 /6E` would book two sixths of a currency `E`. Each
+line that writes one carries an error naming it, the directive reads nowhere
+until it is renamed or the engine is upgraded, and a write that adds one is
+refused unless `allowInvalid`. A futures currency with a capital after the
+slash (`/ESZ26`) reads as written. The ledger README lists both under
+[an account part that starts with another script's digit](../../ledger/README.md#validation-an-account-part-that-starts-with-another-scripts-digit)
+and
+[a futures currency with a digit after its slash](../../ledger/README.md#validation-a-futures-currency-with-a-digit-after-its-slash).
 New errors are a refusal — `UNBALANCED` when a transaction does not balance —
 unless `allowInvalid` records them deliberately. `dry_run` returns the unified diff
 and the projected errors without committing, with `valid: false` when there are
