@@ -19,6 +19,7 @@ import datetime
 import math
 import os
 import re
+import shlex
 import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -1897,7 +1898,11 @@ def _transaction(
         normalized.append(posting._replace(units=units, meta=meta))
     if elided > 1:
         raise protocol.UsageError(_ONE_ELIDED)
-    if elided == 1 and _inferred_leg_is_zero(normalized):
+    # A sale typed with its price but not its lot nets to zero beside an
+    # amount-less gains leg. Whether it sells a lot is the ledger's to say, so
+    # with such a leg that refusal waits for the rendered text (w1/437).
+    zero_net = elided == 1 and _inferred_leg_is_zero(normalized)
+    if zero_net and not any(_sells_for_price(posting) for posting in normalized):
         raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
     entry = entry._replace(postings=normalized, meta=write.metadata_for_write(entry.meta))
     # The answer below is built from this entry, so it is normalized first:
@@ -1922,6 +1927,14 @@ def _transaction(
         posting["price_total"] = None if total is None else protocol.jsonable(total)
         if total is not None:
             posting["price"] = None
+    if zero_net:
+        try:
+            write.validate_append(file, [rendered], allow_errors=allow_errors, into=into, snapshot=snapshot)
+        except write.UncostedSaleRejected as refused:
+            raise _uncosted_sale_refusal(refused) from None
+        except protocol.LedgerError:
+            pass
+        raise protocol.UsageError(f"{_ZERO_NET_INFERRED} Nothing was written.")
     try:
         warnings = write.append(
             file,
@@ -1936,6 +1949,8 @@ def _transaction(
         # the posting the typed `{USD}` above is refused for (w1/355).
         first = refused.refused[0]
         raise protocol.UsageError(f"--posting {first.number} {first.tail} Nothing was written.") from None
+    except write.UncostedSaleRejected as refused:
+        raise _uncosted_sale_refusal(refused) from None
     return {
         "written": 1,
         "directive": directive,
@@ -1951,6 +1966,20 @@ _ZERO_NET_INFERRED = (
     "(for example 'Assets:Cash 0 USD') or use nonzero postings."
 )
 _ONE_ELIDED = "Only one posting may omit its amount; supply amounts for the other postings."
+
+
+def _sells_for_price(posting: Any) -> bool:
+    """Whether a parsed leg takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
+    number = getattr(posting.units, "number", None)
+    return posting.cost is None and posting.price is not None and isinstance(number, Decimal) and number < 0
+
+
+def _uncosted_sale_refusal(refused: write.UncostedSaleRejected) -> protocol.UsageError:
+    """A single add's refusal of a sale priced without its lot, naming the posting and the sale form (w1/437)."""
+    first = refused.sold[0]
+    return protocol.UsageError(
+        f"--posting {first.number} {shlex.quote(first.leg)} {first.tail} {first.hint} Nothing was written."
+    )
 
 
 def _amountless_postings(directive: Any) -> int:
@@ -2485,17 +2514,26 @@ def _transactions(
     # its one-elided-posting rule: two number-less legs each infer zero, a
     # ghost transaction the checks pass (w5/801).
     kept: list[tuple[int, Any]] = []
+    # A zero-net row with a leg sold for a price alone waits for the ledger,
+    # which says whether that leg sells a lot, as the single add does (w1/437).
+    zero_net: set[int] = set()
     for index, directive in valid:
         if _amountless_postings(directive) > 1:
             rejected.append(f"Row {index + 1}: {_ONE_ELIDED}")
             rejected_rows.append(index)
         elif _directive_infers_zero(directive):
-            rejected.append(f"Row {index + 1}: {_ZERO_NET_INFERRED}")
-            rejected_rows.append(index)
+            if not _row_sells_for_price(directive):
+                rejected.append(f"Row {index + 1}: {_ZERO_NET_INFERRED}")
+                rejected_rows.append(index)
+                continue
+            zero_net.add(index)
+            kept.append((index, directive))
         else:
             kept.append((index, directive))
     valid = kept
     misbooked = _misbooked_rows(file, valid, allow_errors=allow_errors, into=into)
+    for index in sorted(zero_net - set(misbooked)):
+        misbooked[index] = [f"Row {index + 1}: {_ZERO_NET_INFERRED}"]
     if misbooked:
         for index in misbooked:
             rejected.extend(misbooked[index])
@@ -3072,11 +3110,13 @@ def _misbooked_rows(
     listing must not book something else (w5/1018). A cost that names no
     currency (`{}`) beside another leg in the units' own commodity books as a
     lot costed in itself, the posting a typed `{USD}` is refused for (w1/355).
-    The batch is loaded once, as it would stand, and only when a row has
-    either shape; each marked posting is read back from its own line. One
-    that does not book (the batch is refused for that) stands aside; ledger
-    validation reports it. Judged before the booking order is searched, which
-    a refused row would send through every order it tries.
+    A leg sold for a price alone, where its account holds lots of its
+    commodity, books as a new short beside them and is told the sale form
+    (w1/437). The batch is loaded once, as it would stand, and only when a
+    row has one of those shapes; each marked posting is read back from its
+    own line. One that does not book (the batch is refused for that) stands
+    aside; ledger validation reports it. Judged before the booking order is
+    searched, which a refused row would send through every order it tries.
     """
     from beancount.core.data import Transaction
     from beancount.parser import parser
@@ -3098,7 +3138,7 @@ def _misbooked_rows(
         lines = [int((posting.meta or {}).get("lineno") or 0) for posting in parsed[0].postings]
         if len(lines) == len(directive.postings):
             marked.extend((position, n, lines[n]) for n in stated)
-    if not marked and not any(_may_cost_in_itself(directive) for _, directive in rows):
+    if not marked and not any(_may_cost_in_itself(d) or _row_sells_for_price(d) for _, d in rows):
         return {}
     target = write.destination(file, into)
     try:
@@ -3121,13 +3161,23 @@ def _misbooked_rows(
                     booked[line] = posting.units
 
     self_costs: list[write.SelfCost] = []
+    sold: list[write.UncostedSale] = []
     try:
         write.validate_append(file, texts, allow_errors=allow_errors, into=into, inspect=collect)
     except write.SelfCostRejected as refused:
         self_costs = refused.refused
+    except write.UncostedSaleRejected as refused:
+        sold = refused.sold
     except protocol.LedgerError:
         pass  # Judged again, and reported, by the batch validation.
     problems: dict[int, list[str]] = {}
+    for sale in sold:
+        placed = next((p for p, (first, last) in enumerate(spans) if first <= sale.lineno <= last), None)
+        if placed is not None:
+            index = rows[placed][0]
+            problems.setdefault(index, []).append(
+                f"Row {index + 1}, postings.{sale.number - 1}: {shlex.quote(sale.leg)} {sale.tail} {sale.hint}"
+            )
     for item in self_costs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= item.lineno <= last), None)
         if placed is not None:
@@ -3147,6 +3197,18 @@ def _misbooked_rows(
             'Give the inferred number, or drop "inferred" to write the stated one.'
         )
     return problems
+
+
+def _row_sells_for_price(directive: Any) -> bool:
+    """Whether a bulk row takes units away at a price with no cost: a sale, if its account holds lots (w1/437)."""
+    return any(
+        posting.cost is None
+        and (posting.price is not None or posting.price_total is not None)
+        and posting.units is not None
+        and posting.units.number is not None
+        and posting.units.number < 0
+        for posting in directive.postings
+    )
 
 
 def _may_cost_in_itself(directive: Any) -> bool:

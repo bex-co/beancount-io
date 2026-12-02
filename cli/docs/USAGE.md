@@ -2204,6 +2204,21 @@ carrying `number_total` instead. A plain two-token amount reads the same
 numbers as the flag too: comma grouping (`"1,234.56 USD"`) and arithmetic
 (`"84/2 EUR"`) are written as `1234.56 USD` and `42 EUR`.
 
+A sale names its lot. A leg that takes away units its account holds at cost
+with a price but no cost (`-5 HOOL @ 120 USD`) is what Beancount books as a
+new short beside the lot: the lot stays whole and no gain is booked. A
+`--posting` like that is refused (exit **2**, nothing written) with the sale
+form at the price given, `'Assets:Broker -5 HOOL {} @ 120 USD'` and an income
+account with no amount to take the gain; under `STRICT` booking with several
+lots it names the oldest lot that covers the sale. Bulk input rejects the row
+as `Row N, postings.<i>`, `bea import` marks it `invalid`, and `bea ask` text
+is refused the same way. A price-only leg in a commodity the account holds no
+lots of (a currency exchange, an uncosted holding, a deliberate short) and an
+account under `NONE` booking are written as before. In a ledger that already
+holds such a short, the next purchase at cost is refused for want of a
+position to match, and that refusal names the line of the sale that opened the
+short and the form to rewrite it in.
+
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a
 returned posting pipes back into `--from -` unedited. A `@@` total is

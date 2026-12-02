@@ -2363,6 +2363,121 @@ def _early_sales(
     return early
 
 
+# A position no lot matches, as `query._booking_message` words it, with the inventory held.
+_NO_POSITION = re.compile(
+    r"No position matches \S+ (?P<currency>\S+)(?: \{.*?\})? in (?P<account>[^\s;]+); it holds \((?P<held>[^)]*)\)"
+)
+# Why a priced leg with no lot is refused where its account holds lots (w1/437).
+_UNCOSTED_SALE = (
+    "sells {currency} that {account} holds at cost for a price alone, which Beancount books as a new "
+    "{currency} short beside the lot: the lot stays whole and no gain is booked."
+)
+
+
+@dataclass(frozen=True)
+class UncostedSale:
+    """A new leg that sells units held at cost for a price alone, naming no lot (w1/437)."""
+
+    leg: str  # as written, `Assets:Broker -5 HOOL @ 120 USD`
+    tail: str  # what it does, after the leg
+    hint: str  # the sale form that reduces the lot
+    number: int  # 1-based, in the transaction's posting order
+    source: Path
+    lineno: int
+
+
+class UncostedSaleRejected(CandidateRejected):
+    """New legs that sell units held at cost for a price alone, which a write refuses (w1/437).
+
+    Beancount books a leg with a price and no cost as a new position, so
+    `-5 HOOL @ 120 USD` beside a `10 HOOL {100 USD}` lot opened a 5 HOOL
+    short with no cost: exit 0, a passing check, `report capital-gains` with
+    no sale, and the next purchase at cost refused for a position nothing
+    named. Each carries the sale form that reduces the lot, its price kept.
+    """
+
+    def __init__(self, sold: list[UncostedSale]) -> None:
+        records = [
+            _ErrorRecord(
+                "uncosted sale",
+                f"Proposed append (not written): {shlex.quote(item.leg)} {item.tail}",
+                item.lineno,
+                [item.hint],
+                item.source,
+            )
+            for item in sold
+        ]
+        super().__init__(
+            "A sale names a price but not the lot it sells; nothing was written.",
+            details=_collapse_repeats(records),
+            locations=[(item.source, item.lineno) for item in sold],
+            records=records,
+        )
+        self.sold = sold
+
+
+def _uncosted_sales(entries: list[Any], own: Callable[[Any], bool], booking_method: Any) -> list[tuple[Any, Any]]:
+    """The legs of `own` transactions that sell, for a price alone, units their account holds at cost.
+
+    Such a leg takes units away (negative, priced, with no cost) in an account
+    whose booking matches lots (anything but NONE) and that holds positive
+    lots of that commodity at cost before the leg's transaction, more than
+    the units it holds with no cost can cover. A price-only leg in a commodity
+    the account holds no lots of stays: a currency exchange, an uncosted
+    holding, a deliberate short (w1/437).
+    """
+    from beancount.core.data import Booking, Open, Transaction
+    from beancount.core.inventory import Inventory
+    from beancount.core.position import Cost
+
+    def sells(posting: Any) -> bool:
+        return (
+            posting.cost is None
+            and posting.price is not None
+            and isinstance(getattr(posting.units, "number", None), Decimal)
+            and posting.units.number < 0
+            and not (posting.meta or {}).get("__automatic__")
+        )
+
+    transactions: list[Any] = [entry for entry in entries if isinstance(entry, Transaction)]
+    watched = {
+        (posting.account, posting.units.currency)
+        for entry in transactions
+        if own(entry)
+        for posting in entry.postings
+        if sells(posting)
+    }
+    if not watched:
+        return []
+    bookings: dict[str, Any] = {}
+    lots: dict[tuple[str, str], Inventory] = {}
+    uncosted: dict[tuple[str, str], Decimal] = {}
+    found: list[tuple[Any, Any]] = []
+    for entry in entries:
+        if isinstance(entry, Open):
+            bookings[entry.account] = entry.booking
+        if not isinstance(entry, Transaction):
+            continue
+        postings: list[Any] = entry.postings
+        if own(entry):
+            for posting in postings:
+                if not sells(posting) or (bookings.get(posting.account) or booking_method) is Booking.NONE:
+                    continue
+                key = (posting.account, posting.units.currency)
+                held = any(lot.units.number > 0 for lot in lots.get(key, ()))
+                if held and uncosted.get(key, Decimal(0)) + posting.units.number < 0:
+                    found.append((entry, posting))
+        for posting in postings:
+            key = (posting.account, getattr(posting.units, "currency", ""))
+            if key not in watched or not isinstance(getattr(posting.units, "number", None), Decimal):
+                continue
+            if isinstance(posting.cost, Cost):
+                lots.setdefault(key, Inventory()).add_amount(posting.units, posting.cost)
+            elif posting.cost is None:
+                uncosted[key] = uncosted.get(key, Decimal(0)) + posting.units.number
+    return found
+
+
 def _cost_terms(cost: Any, units: Any, date: datetime.date | None = None) -> tuple[Any, ...]:
     """A cost's per-unit number, currency, date and label, each None where it leaves that part open.
 
@@ -3105,6 +3220,7 @@ def validate_candidate(
     inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
     also: Mapping[Path, Path] | None = None,
     appended_costs: bool = False,
+    appended_prices: bool = False,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
 
@@ -3116,6 +3232,10 @@ def validate_candidate(
     commodity is refused (`SelfCostRejected`, w1/355). A rewrite moves
     existing entries past those lines and keeps it off; an append with no
     `{` cannot book a cost and pays for no walk of the entries.
+    `appended_prices` says the same of an append holding an `@`: one of its
+    transactions that sells units its account holds at cost for a price
+    alone, naming no lot, is refused with the sale form that reduces the lot
+    (`UncostedSaleRejected`, w1/437).
 
     `inspect` is handed the candidate's loaded entries, in the order every
     read sees them, so a caller can judge the write against the ledger as it
@@ -3324,6 +3444,99 @@ def validate_candidate(
             details.append(f'"{escape_string(lot.cost.label)}"')  # type: ignore[no-untyped-call]
         return "{" + ", ".join(details) + "}"
 
+    candidate_lines: list[bytes] | None = None
+
+    def _price_text(posting: Any) -> str:
+        # A leg's price as written: a `@@` total stays a total, which its
+        # divided unit price, repeating or rounded, would not balance.
+        nonlocal candidate_lines
+        from bea_engine.amounts import split_total_price
+
+        path = Path(str((posting.meta or {}).get("filename", "")))
+        path = filenames.get(path, path).resolve()
+        lineno = (posting.meta or {}).get("lineno")
+        lines = original_lines.get(path, [])
+        if isinstance(lineno, int) and lineno > len(lines) and path == file.resolve():
+            if candidate_lines is None:
+                candidate_lines = lexer_lines(candidate.read_bytes())
+            lines = candidate_lines
+        if isinstance(lineno, int) and 0 < lineno <= len(lines):
+            total = split_total_price(lines[lineno - 1].decode("utf-8", errors="replace"))
+            if total is not None:
+                return f"@@ {format(total[0], 'f')} {total[1]}"
+        return f"@ {format(posting.price.number, 'f')} {posting.price.currency}"
+
+    def _uncosted_sale(entry: Any, posting: Any) -> tuple[str, str]:
+        # A leg selling units held at cost for a price alone, as written, and
+        # the sale form that reduces the lot at that price instead (w1/437).
+        price = _price_text(posting)
+        leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {price}"
+        lot = _sale_lot(entry, posting)
+        return leg, _sale_hint(entry, [posting], [lot], income=options.get("name_income", "Income"), prices=[price])
+
+    if appended_prices:
+        target = file.resolve()
+        existing_lines = len(original_lines.get(target, []))
+        targets: dict[str, bool] = {}
+
+        def _own(entry: Any) -> bool:
+            line = entry.meta.get("lineno")
+            if not isinstance(line, int) or line <= existing_lines:
+                return False
+            name = str(entry.meta.get("filename", ""))
+            if name not in targets:
+                targets[name] = filenames.get(Path(name), Path(name)).resolve() == target
+            return targets[name]
+
+        if sold := _uncosted_sales(entries, _own, options.get("booking_method")):
+            uncosted: list[UncostedSale] = []
+            for entry, posting in sold:
+                # Booking may regroup the postings by currency; their lines keep the order they were written in.
+                order = sorted(
+                    {at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)}
+                )
+                leg, hint = _uncosted_sale(entry, posting)
+                tail = _UNCOSTED_SALE.format(currency=posting.units.currency, account=posting.account)
+                path = Path(str(entry.meta.get("filename", "")))
+                written = posting.meta["lineno"]
+                number = order.index(written) + 1
+                uncosted.append(UncostedSale(leg, tail, hint, number, filenames.get(path, path), written))
+            raise UncostedSaleRejected(uncosted)
+
+    def _short_origins(entry: Any, message: str) -> list[str]:
+        # A position no lot matches, where the account holds a short with no
+        # cost: name each priced sale that opened it beside a lot, and the
+        # form that would have reduced the lot instead (w1/437).
+        found = _NO_POSITION.search(message)
+        if found is None or not isinstance(entry, Transaction):
+            return []
+        account, currency = found["account"], found["currency"]
+        if not re.search(rf"(?:^|, )-[\d.,]+ {re.escape(currency)}(?=, |$)", found["held"]):
+            return []
+        origins = _uncosted_sales(
+            entries,
+            lambda prior: (
+                prior is not entry
+                and prior.date <= entry.date
+                and any(leg.account == account for leg in prior.postings)
+            ),
+            options.get("booking_method"),
+        )
+        hints = []
+        for prior, posting in origins:
+            if (
+                posting.account == account
+                and posting.units.currency == currency
+                and not _proposed_entry(prior, filenames, original_lines)
+            ):
+                leg, sale = _uncosted_sale(prior, posting)
+                hints.append(
+                    f"The {currency} short with no cost comes from {_location(posting, filenames)}, "
+                    f"{shlex.quote(leg)}: a price alone booked a new short beside the lot instead of reducing it. "
+                    f"Rewrite that leg there, then retry. {sale}"
+                )
+        return hints
+
     roots = ledger_roots(options)
     records: list[_ErrorRecord] = []
     # Each record's text as the loader worded it, before any hint joined it,
@@ -3485,6 +3698,8 @@ def validate_candidate(
             if lifecycles is None:
                 lifecycles = _lifecycles(entries, original_lines)
             message += _average_booking_suffix(error, options, lifecycles)
+        if "No position matches " in message:
+            hints.extend(_short_origins(getattr(error, "entry", None), message))
         if "inactive account '" in message:
             account = message.split("inactive account '", 1)[1].split("'", 1)[0]
             if lifecycles is None:
@@ -4810,6 +5025,7 @@ def _sale_hint(
     currency: str | None = None,
     gains: str | None = None,
     cash: str | None = None,
+    prices: Sequence[str] = (),
 ) -> str:
     """Name the sale form the guides use: the lot, the sale price, and a gains leg with no amount (w1/398).
 
@@ -4819,7 +5035,9 @@ def _sale_hint(
     units, when that divides exactly; anything else gets a placeholder, in
     `currency` when no leg states the proceeds. `gains` is a gains leg already
     written without an amount; `cash` is a leg Beancount filled in, which
-    needs the proceeds written so the gains leg can take the rest.
+    needs the proceeds written so the gains leg can take the rest. `prices`
+    are the sales' own prices as written (`@ 120 USD`, `@@ 480 USD`), kept
+    in place of any worked out (w1/437).
     """
     from beancount.core.convert import get_weight
 
@@ -4839,15 +5057,15 @@ def _sale_hint(
             received[weight.currency] = received.get(weight.currency, Decimal(0)) + weight.number
     paid = [name for name, number in received.items() if number > 0]
     proceeds = paid[0] if len(paid) == 1 else currency or "CURRENCY"
-    prices = [f"PRICE {proceeds}"] * len(sales)
+    worked = [f"@ PRICE {proceeds}"] * len(sales)
     if len(sales) == 1 and len(paid) == 1:
         units = -sales[0].units.number
         per_unit = received[proceeds] / units
         if per_unit * units == received[proceeds]:
-            prices = [f"{format(per_unit, 'f')} {proceeds}"]
+            worked = [f"@ {format(per_unit, 'f')} {proceeds}"]
     legs = [
-        shlex.quote(f"{sale.account} {format(sale.units.number, 'f')} {sale.units.currency} {lot} @ {price}")
-        for sale, lot, price in zip(sales, lots, prices, strict=True)
+        shlex.quote(f"{sale.account} {format(sale.units.number, 'f')} {sale.units.currency} {lot} {price}")
+        for sale, lot, price in zip(sales, lots, prices or worked, strict=True)
     ]
     if cash is not None:
         legs.append(shlex.quote(f"{cash} PROCEEDS {proceeds}"))
@@ -5529,6 +5747,7 @@ def validate_append(
             stages_open=_only_opens(texts),
             inspect=inspect,
             appended_costs=_holds_cost(texts),
+            appended_prices=_holds_price(texts),
         )
     snapshot.verify()
     return warnings + respelled_account_notes(texts, snapshot)
@@ -5540,6 +5759,11 @@ _OPEN_TEXT = re.compile(r"\s*\d{4}[-/]\d+[-/]\d+\s*open\b")
 def _holds_cost(texts: list[str]) -> bool:
     """Whether appended text may book a cost: only a `{` opens one."""
     return any("{" in text for text in texts)
+
+
+def _holds_price(texts: list[str]) -> bool:
+    """Whether appended text may price a leg: only an `@` writes a price."""
+    return any("@" in text for text in texts)
 
 
 def _only_opens(texts: list[str]) -> bool:
@@ -5777,6 +6001,7 @@ def append(
                     pad_date_explicit=pad_date_explicit,
                     operating_defaults=operating_defaults,
                     appended_costs=_holds_cost(texts),
+                    appended_prices=_holds_price(texts),
                 )
             snapshot.verify()
             if original_stat is None:
