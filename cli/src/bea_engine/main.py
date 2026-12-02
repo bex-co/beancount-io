@@ -658,6 +658,13 @@ def import_entries(
     delimiter_source: Annotated[
         str, typer.Option("--delimiter-source", help="Where the delimiter was given: --delimiter or --csv.")
     ] = "--delimiter",
+    time_per_row: Annotated[
+        bool,
+        typer.Option(
+            "--time-per-row",
+            help="Read each --csv date cell's time of day on its own; --date-format's date reads the date.",
+        ),
+    ] = False,
 ) -> None:
     """Extract bank-export entries, review duplicates, optionally append.
 
@@ -704,6 +711,7 @@ def import_entries(
                 allow_errors=allow_errors,
                 config_source="--ofx" if ofx else config_source,
                 delimiter_source=delimiter_source,
+                time_per_row=time_per_row,
             )
 
 

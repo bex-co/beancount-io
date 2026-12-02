@@ -1111,7 +1111,6 @@ def import_entries(
     from cli.csv_mapper import (
         date_order,
         detect_delimiter,
-        example_date_format,
         infer_date_format,
         inspect_date_column,
         matches_known_date,
@@ -1236,6 +1235,9 @@ def import_entries(
     # dates proved is kept apart, only to break a later export's tie (w1/379).
     chosen_date_format = date_format
     date_format_inferred = False
+    # An inferred timed column's time is read row by row, and when no one
+    # strptime format reads every row's time, none is offered to paste (w1/417).
+    times_per_row = times_vary = False
     date_proof: str | None = None
     earlier_proof: tuple[str, str] | None = None
     chosen_default_account = default_account
@@ -1713,7 +1715,7 @@ def import_entries(
             earlier_proof = _date_proof(prior)
         if date_format is None:
             with preserve_settings_notes():
-                date_format, ambiguous, rejection = inspect_date_column(
+                date_format, ambiguous, rejection, times_per_row, times_vary = inspect_date_column(
                     source,
                     mapping.columns["date"],
                     delimiter=csv_delimiter,
@@ -1740,9 +1742,20 @@ def import_entries(
                         details=settings_notes(None, refusal=True),
                     )
                 fits = "any date format bea recognizes" if rejection.first else "the date format the rows above use"
-                # The example reads the cell it refuses, or there is none: a
-                # fixed `%d.%m.%y` named a format that could not (w1/415).
-                example = example_date_format(rejection.value)
+                if rejection.mixed:
+                    # An example spelled from this cell fails a row above, so
+                    # it would only move the refusal up the file (w1/417).
+                    raise UsageError(
+                        f"Row {rejection.row} (line {rejection.line}): cannot parse date {rejection.value!r} in "
+                        f"column {mapping.columns['date']!r} with {fits}, and no single --date-format reads it and "
+                        "the rows above alike. Correct the cell, or the rows above, so the column writes every date "
+                        "one way.",
+                        details=settings_notes(None, refusal=True),
+                    )
+                # The example reads the cell it refuses and every row above,
+                # or there is none: a fixed `%d.%m.%y` named a format that
+                # could not (w1/415).
+                example = rejection.example
                 advice = (
                     f" (for example {shlex.join(['--date-format', example])})"
                     if example is not None
@@ -1756,6 +1769,14 @@ def import_entries(
                     details=settings_notes(None, refusal=True),
                 )
             date_format_inferred = True
+            if times_vary:
+                # The format spells the first row's time; pasted, it would
+                # refuse the first row written another way (w1/417).
+                inferred_notes.append(
+                    f"Read each row's time of day in column {mapping.columns['date']!r} on its own: no single "
+                    f"--date-format reads every row's time ({shlex.join(['--date-format', date_format or ''])} "
+                    "spells the first row's), so leave --date-format unset for this file."
+                )
             if date_format is None:
                 date_format = "%Y-%m-%d"
             elif not ambiguous:
@@ -1809,7 +1830,9 @@ def import_entries(
                     details=settings_notes(date_format, refusal=True),
                 )
 
-        frontend_notes = settings_notes(date_format)
+        # The note's flags are paste-ready, so it offers no format that
+        # refuses a row (w1/417).
+        frontend_notes = settings_notes(None if times_vary else date_format)
         if rules_is_descriptor:
             frontend_notes.append(
                 f"--rules {csv_rules_arg} is a file descriptor; it applies to this import only and is not "
@@ -1829,6 +1852,10 @@ def import_entries(
         if csv_skip is not None:
             argv += ["--skip", str(csv_skip)]
         argv += ["--date-format", date_format]
+        if times_per_row:
+            # Inferred from a timed column: the engine reads each row's time
+            # as inference did, not through the first row's suffix (w1/417).
+            argv.append("--time-per-row")
         if default_account is not None:
             # Unset, the engine derives it from the ledger's expenses root,
             # which only the loaded options can name.

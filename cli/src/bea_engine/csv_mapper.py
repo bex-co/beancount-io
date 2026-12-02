@@ -17,7 +17,7 @@ from collections import Counter
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -1408,6 +1408,63 @@ def _has_year_directive(date_format: str) -> bool:
     return any(directive in date_format.replace("%%", "") for directive in ("%Y", "%y", "%G"))
 
 
+#: A time of day after a cell's date, the pattern `cli.csv_mapper` infers a
+#: timed column with: `T` or a space, `HH:MM`, optional seconds and fraction,
+#: an optional AM/PM and a `Z`, `±HH`, `±HHMM` or `±HH:MM` offset. A test pins
+#: that the two agree (w1/417).
+_TIME_OF_DAY = re.compile(
+    r"(?P<sep>T|\s+)(?P<hour>\d{1,2}):(?P<minute>\d{2})(?P<seconds>:(?P<second>\d{2})(?P<fraction>\.\d{1,6})?)?"
+    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?))?\Z"
+)
+
+
+def _clock(match: re.Match[str]) -> time | None:
+    """The time of day a `_TIME_OF_DAY` match states, or None when there is no such time (`25:00`, `13:00 PM`).
+
+    Exporters leave out a zero fraction (`09:15:00`, then `18:40:12.25`) and
+    write the offset in hours alone (`-05`), which no one strptime format
+    reads, so each row's time is read on its own (w1/417). It is the same
+    reading as `cli.csv_mapper`'s, which a test pins.
+    """
+    hour, minute, second = int(match["hour"]), int(match["minute"]), int(match["second"] or 0)
+    digits = (match["fraction"] or ".")[1:]
+    meridiem = (match["meridiem"] or "").strip().upper()
+    if meridiem:
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if meridiem == "PM" else 0)
+    zone = (match["zone"] or "").strip()
+    offset: timezone | None = None
+    if zone == "Z":
+        offset = UTC
+    elif zone:
+        minutes = int(zone[-2:]) if len(zone) > 3 else 0
+        if minutes > 59:
+            return None
+        sign = -1 if zone[0] == "-" else 1
+        try:
+            offset = timezone(sign * timedelta(hours=int(zone[1:3]), minutes=minutes))
+        except ValueError:
+            return None
+    try:
+        return time(hour, minute, second, int(digits.ljust(6, "0")) if digits else 0, offset)
+    except ValueError:
+        return None
+
+
+def _timed_stamp(value: str, date_format: str, separator: str) -> datetime:
+    """A cell's date read with `date_format` and its time of day read on its own (w1/417).
+
+    `ValueError` when the cell states no time after `separator` (`T` or a
+    space), one that cannot be, or a date the format does not read.
+    """
+    match = _TIME_OF_DAY.search(value)
+    clock = _clock(match) if match is not None else None
+    if match is None or clock is None or ("T" if match["sep"] == "T" else " ") != separator:
+        raise ValueError(f"no time of day after {separator!r} in {value!r}")
+    return datetime.combine(_strptime(value[: match.start()], date_format).date(), clock)
+
+
 def _has_hour_directive(date_format: str) -> bool:
     """Whether a strptime format reads a time of day from the cell, not just a date (w1/416)."""
     return any(directive in date_format.replace("%%", "") for directive in ("%H", "%I", "%X"))
@@ -1503,6 +1560,7 @@ class CsvImporter:
         skip: int = 0,
         delimiter_source: str = "--delimiter",
         ledger: Path | None = None,
+        time_per_row: bool = False,
     ) -> None:
         self._delimiter_source = delimiter_source
         # A remedy to paste names the ledger it is about (w5/838, as w5/619).
@@ -1530,6 +1588,16 @@ class CsvImporter:
         self._skip = skip
         self._date_format = date_format
         self._clocked = _has_hour_directive(date_format)
+        # A timed column bea inferred: the format's date reads each cell's
+        # date, and each row's time is read on its own, as inference read it,
+        # not through the first row's suffix (w1/417). A typed format stays
+        # exact strptime.
+        self._timed: tuple[str, str] | None = None
+        if time_per_row:
+            split = re.search(r"(?P<sep>T|\s)%[HI]", date_format)
+            if split is None:
+                raise UsageError(f"--time-per-row needs a --date-format that reads a time of day; got {date_format!r}.")
+            self._timed = (date_format[: split.start()], "T" if split["sep"] == "T" else " ")
         self._rules = rules or []
         self._default_account = default_account
         self._currency = currency
@@ -1869,7 +1937,11 @@ class CsvImporter:
                 where = _at(row_number, line)
                 date_column = columns["date"]
                 try:
-                    stamp = _strptime(self._cell(row, where, "date"), self._date_format)
+                    stamp = (
+                        _strptime(self._cell(row, where, "date"), self._date_format)
+                        if self._timed is None
+                        else _timed_stamp(self._cell(row, where, "date"), *self._timed)
+                    )
                 except ValueError:
                     # A pending charge often has no posted date: say so when an
                     # unmapped column marks this row pending (w5/831).

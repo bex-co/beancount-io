@@ -258,12 +258,19 @@ role unmapped rather than guessing. `Description`-style headers map to
 `strptime` format that parses every date in the column. A column whose days
 never pass the twelfth cannot distinguish `%m/%d/%Y` from `%d/%m/%Y`, and bea
 says so instead of choosing quietly. A date cell that also gives the time of
-day (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`, `03/01/2026 09:15`) is
-read the same way: `T` or a space after the date, `HH:MM` with optional
-seconds and fraction, an optional AM/PM, and an optional `Z` or `±HH:MM`
-offset (`--date-format '%Y-%m-%d %H:%M:%S'`). The row books on the date
-written in the cell, with no time-zone conversion, and the entry keeps the
-time as `time` metadata (`time: "09:15:00"`; see
+day (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`, `03/01/2026 09:15`) has
+its date read the same way and its time read row by row: `T` or a space after
+the date, `HH:MM` with optional seconds and a fraction of up to six digits, an
+optional AM/PM, and an optional `Z`, `±HH`, `±HHMM` or `±HH:MM` offset. A
+column that leaves a zero fraction out (`09:15:00`, then `18:40:12.25`, as
+PostgreSQL and Python's `isoformat()` write) or whose hours-only offset changes
+with daylight saving time (`-05`, then `-04`) therefore reads too. The format
+read is printed as a flag (`--date-format '%Y-%m-%d %H:%M:%S'`) when one reads
+every row; when none does, a note says each row's time was read on its own
+and to leave `--date-format` unset, since a typed `--date-format` is always one
+exact `strptime` format. The row books on the date written in the cell, with
+no time-zone conversion, and the entry keeps the time as `time` metadata
+(`time: "09:15:00"`, `time: "09:15:00-05:00"`; see
 [Duplicate decisions](#duplicate-decisions)). When an earlier export of
 the same header and account proved its convention, bea reads a column whose
 days never pass the twelfth that way and names
@@ -271,11 +278,12 @@ that file (`Read aug.csv day-first as jul.csv was (--date-format %d/%m/%Y)`),
 as the remembered mapping below describes. When no known format reads the whole
 column, the error names the row whose date ruled out the last one; correct
 that cell or pass `--date-format`, for which the error spells an example from
-that cell when it can. A column that writes the time on some rows and not on
-others, or with and without seconds, has no single format and is refused at
-the first row that differs. Anything read this way is printed as the
-equivalent flags, so a wrong reading is visible in the preview that writes
-nothing. An option you type always wins over one bea read or remembered.
+that cell when one reads it and every row above it. A column that writes the
+time on some rows and not on others, changes the separator before it, or
+turns from day-first to month-first has no single format: it is refused at
+the first row that differs, saying so, with no example. Anything read this
+way is printed as the equivalent flags, so a wrong reading is visible in the
+preview that writes nothing. An option you type always wins over one bea read or remembered.
 
 An `id` column becomes `bank_id` metadata, so stable bank IDs deduplicate like
 a Python importer's. Rows without one get the same `csv:sha256:` content hash

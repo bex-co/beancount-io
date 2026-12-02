@@ -12,12 +12,12 @@ import hashlib
 import io
 import re
 import unicodedata
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Generator, Iterator, Sequence
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, time, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from cli.errors import UsageError
 from cli.utils import regex_reads_otherwise
@@ -870,12 +870,21 @@ def open_records(
 
 @dataclass(frozen=True)
 class DateRejection:
-    """The date cell that ruled out the last candidate format."""
+    """The date cell that ruled out the last candidate format, and the example a refusal may offer.
+
+    ``example`` is a strptime format spelled from the cell that reads it and
+    every date above it, or None. ``mixed`` says one spelled from the cell
+    reads it but not a date above it: the column writes its dates more than one
+    way, and an example would send the user to a format an earlier row fails
+    (w1/417).
+    """
 
     row: int
     line: int
     value: str
     first: bool
+    example: str | None = None
+    mixed: bool = False
 
 
 def infer_date_format(
@@ -898,10 +907,10 @@ def infer_date_format(
     `mapped_columns` lets the status column exclude pending and declined rows,
     which the import skips, so an ignored authorization cannot vote (w5/1087).
     """
-    date_format, ambiguous, _rejection = inspect_date_column(
+    reading = inspect_date_column(
         source, column, delimiter=delimiter, encoding=encoding, skip=skip, also=also, mapped_columns=mapped_columns
     )
-    return date_format, ambiguous
+    return reading.date_format, reading.ambiguous
 
 
 #: The engine's status words for a row that is not posted (`bea_engine.csv_mapper`),
@@ -945,6 +954,60 @@ def is_unposted(value: str | None) -> bool:
     return text.startswith("pending") or text in UNPOSTED_STATUSES
 
 
+class DateReading(NamedTuple):
+    """How a CSV date column reads, from `inspect_date_column`.
+
+    ``timed`` says every row states a time of day after its date, read apart
+    from the date; ``times_vary`` that no one strptime format reads every
+    row's time, so ``date_format`` spells only the first row's (w1/417).
+    """
+
+    date_format: str | None
+    ambiguous: bool
+    rejection: DateRejection | None
+    timed: bool = False
+    times_vary: bool = False
+
+
+def _date_cells(
+    source: Path,
+    column: str,
+    *,
+    delimiter: str | None,
+    encoding: str,
+    mapped_columns: dict[str, str] | None,
+    skip: int,
+) -> Generator[tuple[int, int, str]]:
+    """Each non-empty date cell the import reads, as (row, line, stripped value).
+
+    Rows are numbered the way the import preview numbers them — data rows
+    counted from 1, skipping rows whose mapped cells are all blank — so an
+    error points at the record to fix. ``mapped_columns`` is the `--csv`
+    mapping that decides which cells count; without it only the date cell
+    does. A file without the column yields nothing.
+    """
+    with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
+        if column not in headers:
+            return
+        counted = set((mapped_columns or {"date": column}).values())
+        if mapped_columns is not None and "category" not in mapped_columns:
+            counted.update(header for header in headers if header.casefold() == "category")
+        row_number = 0
+        status = (mapped_columns or {}).get("status")
+        for line, row in rows:
+            if _is_header_repeat(row, headers):
+                continue
+            if status is not None and is_unposted(row.get(status)):
+                # Left out by the import, numbered by none of its rows: a
+                # pending charge's `Pending` date cell refused the export (w5/831).
+                continue
+            if any((row.get(header) or "").strip() for header in counted):
+                row_number += 1
+            value = row[column].strip()
+            if value:
+                yield row_number, line, value
+
+
 def inspect_date_column(
     source: Path,
     column: str,
@@ -955,7 +1018,7 @@ def inspect_date_column(
     skip: int = 0,
     also: Sequence[str] = (),
     prefer: str | None = None,
-) -> tuple[str | None, bool, DateRejection | None]:
+) -> DateReading:
     """The one date format that parses this column, whether others also did,
     and — when none fits — the cell that ruled out the last candidate.
 
@@ -973,54 +1036,65 @@ def inspect_date_column(
     was `13/04/2024`, then refused that valid date. Candidates are narrowed as
     the rows stream, so no value is kept.
 
-    The rejection names its row the way the import preview does — data rows
-    counted from 1, skipping rows whose mapped cells are all blank — so the
-    error points at the record to fix. ``mapped_columns`` is the `--csv`
-    mapping that decides which cells count; without it only the date cell does.
+    A first cell that also gives the time of day (`2026-03-01 09:15:00`) makes
+    the column timed: each cell's date is read against the known date formats,
+    and its time apart, row by row (w1/415). Exporters drop a zero fraction
+    (`09:15:00`, then `18:40:12.25`) and write an hours-only UTC offset that
+    changes with daylight saving time (`-05`, then `-04`), and no one strptime
+    format reads either (w1/417). Every cell must still state a time after the
+    first one's separator. The format returned spells the first row's time.
+
+    The rejection names its row the way the import preview does, so the error
+    points at the record to fix. ``mapped_columns`` is the `--csv` mapping that
+    decides which cells count; without it only the date cell does.
     """
     extra = [*also, *([prefer] if prefer is not None else [])]
     working = [*_DATE_FORMATS, *(item for item in dict.fromkeys(extra) if item not in _DATE_FORMATS)]
     custom = working[len(_DATE_FORMATS) :]
+    suffix: str | None = None
+    vary = False
     seen = False
+    refused: tuple[int, int, str, bool] | None = None
+
+    def cells() -> Generator[tuple[int, int, str]]:
+        return _date_cells(
+            source, column, delimiter=delimiter, encoding=encoding, mapped_columns=mapped_columns, skip=skip
+        )
+
     try:
-        with open_records(source, delimiter=delimiter, encoding=encoding, skip=skip) as (headers, rows):
-            if column not in headers:
-                return None, False, None
-            counted = set((mapped_columns or {"date": column}).values())
-            if mapped_columns is not None and "category" not in mapped_columns:
-                counted.update(header for header in headers if header.casefold() == "category")
-            row_number = 0
-            status = (mapped_columns or {}).get("status")
-            for line, row in rows:
-                if _is_header_repeat(row, headers):
-                    continue
-                if status is not None and is_unposted(row.get(status)):
-                    # Left out by the import, numbered by none of its rows: a
-                    # pending charge's `Pending` date cell refused the export (w5/831).
-                    continue
-                if any((row.get(header) or "").strip() for header in counted):
-                    row_number += 1
-                value = row[column].strip()
-                if not value:
-                    continue
+        with closing(cells()) as stream:
+            for row_number, line, value in stream:
                 first = not seen
                 seen = True
-                suffix = _time_format(value) if first else None
+                if first:
+                    suffix = _time_format(value)
+                    if suffix is not None:
+                        parts = (_date_part(candidate) for candidate in custom)
+                        working = list(dict.fromkeys([*_DATE_FORMATS, *(part for part in parts if part is not None)]))
+                date = value
                 if suffix is not None:
-                    # A date with its time of day (`2026-03-01 09:15:00`): each
-                    # known date format is tried with the time this cell writes,
-                    # and only the date is booked (w1/415).
-                    timed = [candidate + suffix for candidate in _DATE_FORMATS]
-                    working = [*timed, *(item for item in custom if item not in timed)]
-                working = [candidate for candidate in working if _parses(value, candidate)]
+                    timed = _split_time(value)
+                    if timed is None or timed[1] != suffix[0]:
+                        # The time is gone, follows another separator, or
+                        # cannot be (`25:00`): a row the others do not read.
+                        refused = (row_number, line, value, first)
+                        break
+                    date = timed[0]
+                    vary = vary or not _parses(value[len(date) :], suffix)
+                working = [candidate for candidate in working if _parses(date, candidate)]
                 if not working:
-                    return None, False, DateRejection(row=row_number, line=line, value=value, first=first)
+                    refused = (row_number, line, value, first)
+                    break
+        if refused is not None:
+            return DateReading(None, False, _rejection(cells, *refused))
     except (OSError, UnicodeDecodeError, UsageError):
-        return None, False, None
+        return DateReading(None, False, None)
     if not seen:
-        return None, False, None
-    if prefer in working:
-        return prefer, len(working) > 1, None
+        return DateReading(None, False, None)
+    tail = suffix or ""
+    preferred = _date_part(prefer) if suffix is not None and prefer is not None else prefer
+    if preferred in working:
+        return DateReading(f"{preferred}{tail}", len(working) > 1, None, bool(tail), vary)
     # The proved format may not read this file — a dash-separated export after
     # slash-separated proofs — while its convention still does. A day-first
     # proof's day-first twin reads what the proof cannot, so it wins the tie
@@ -1033,7 +1107,27 @@ def inspect_date_column(
             same = [candidate for candidate in working if date_order(candidate) == proved]
             if same:
                 chosen = same[0]
-    return chosen, len(working) > 1, None
+    return DateReading(chosen + tail, len(working) > 1, None, bool(tail), vary)
+
+
+def _rejection(
+    cells: Callable[[], Generator[tuple[int, int, str]]], row: int, line: int, value: str, first: bool
+) -> DateRejection:
+    """The refused cell, with an example spelled from it only when that reads every date above it too.
+
+    An example checked against the refused cell alone sent a column that
+    dropped its time on row 2 (`2026-03-01 09:15:00`, then `2026-03-02`) to
+    `--date-format %Y-%m-%d`, which row 1 fails (w1/417).
+    """
+    example = example_date_format(value)
+    if example is not None and not first:
+        with closing(cells()) as stream:
+            for _row, earlier_line, earlier in stream:
+                if earlier_line >= line:
+                    break
+                if not _parses(earlier, example):
+                    return DateRejection(row=row, line=line, value=value, first=first, mixed=True)
+    return DateRejection(row=row, line=line, value=value, first=first, example=example)
 
 
 def date_order(date_format: str) -> str | None:
@@ -1084,21 +1178,79 @@ def matches_known_date(value: str) -> bool:
     in circles (w5/758).
     """
     cell = value.strip()
-    time = _TIME_OF_DAY.search(cell)
-    if time is not None:
+    clock = _TIME_OF_DAY.search(cell)
+    if clock is not None:
         # A timestamped row is a data row: its date decides (w1/415).
-        cell = cell[: time.start()]
+        cell = cell[: clock.start()]
     return any(_parses(cell, candidate) for candidate in _DATE_FORMATS) or any(
         shape.match(cell) for shape in _DATE_SHAPES
     )
 
 
 #: A time of day after a cell's date: `T` or a space, `HH:MM`, optional seconds
-#: and fraction, then an optional AM/PM and a `Z` or `±HH:MM` offset (w1/415).
+#: and fraction, then an optional AM/PM and a `Z`, `±HH`, `±HHMM` or `±HH:MM`
+#: offset (w1/415; the hours-only offset PostgreSQL writes, w1/417). The engine
+#: reads cells with the same pattern (`bea_engine.csv_mapper`); a test pins it.
 _TIME_OF_DAY = re.compile(
-    r"(?P<sep>T|\s+)\d{1,2}:\d{2}(?P<seconds>:\d{2}(?P<fraction>\.\d{1,6})?)?"
-    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}:?\d{2}))?\Z"
+    r"(?P<sep>T|\s+)(?P<hour>\d{1,2}):(?P<minute>\d{2})(?P<seconds>:(?P<second>\d{2})(?P<fraction>\.\d{1,6})?)?"
+    r"(?P<meridiem>\s*[AaPp][Mm])?(?P<zone>\s*(?:Z|[+-]\d{2}(?::?\d{2})?))?\Z"
 )
+
+
+def _clock(match: re.Match[str]) -> time | None:
+    """The time of day a `_TIME_OF_DAY` match states, or None when there is no such time (`25:00`, `13:00 PM`).
+
+    Read on its own rather than through one strptime suffix, so a row may
+    leave out a zero fraction or write its offset in hours alone (w1/417). The
+    engine reads each row the same way, into the entry's `time` metadata.
+    """
+    hour, minute, second = int(match["hour"]), int(match["minute"]), int(match["second"] or 0)
+    digits = (match["fraction"] or ".")[1:]
+    meridiem = (match["meridiem"] or "").strip().upper()
+    if meridiem:
+        if not 1 <= hour <= 12:
+            return None
+        hour = hour % 12 + (12 if meridiem == "PM" else 0)
+    zone = (match["zone"] or "").strip()
+    offset: timezone | None = None
+    if zone == "Z":
+        offset = UTC
+    elif zone:
+        minutes = int(zone[-2:]) if len(zone) > 3 else 0
+        if minutes > 59:
+            return None
+        sign = -1 if zone[0] == "-" else 1
+        try:
+            offset = timezone(sign * timedelta(hours=int(zone[1:3]), minutes=minutes))
+        except ValueError:
+            return None
+    try:
+        return time(hour, minute, second, int(digits.ljust(6, "0")) if digits else 0, offset)
+    except ValueError:
+        return None
+
+
+def _split_time(cell: str) -> tuple[str, str, time] | None:
+    """A cell's date, the separator before its time of day (`T` or a space), and that time.
+
+    None when the cell states no time of day, or one that cannot be.
+    """
+    match = _TIME_OF_DAY.search(cell)
+    clock = _clock(match) if match is not None else None
+    if match is None or clock is None:
+        return None
+    return cell[: match.start()], "T" if match["sep"] == "T" else " ", clock
+
+
+def _date_part(date_format: str) -> str | None:
+    """A format's date, without the time of day it reads after it (`%d/%m/%Y` of `%d/%m/%Y %H:%M`).
+
+    A date-only format is its own date; None when the time cannot be told apart.
+    """
+    clock = re.search(r"(?:T|\s)%[HI]", date_format)
+    if clock is not None:
+        return date_format[: clock.start()]
+    return None if re.search(r"%[HIMSXcfpz]", date_format.replace("%%", "")) else date_format
 
 
 def _time_format(value: str) -> str | None:
@@ -1132,8 +1284,8 @@ def example_date_format(value: str) -> str | None:
     breaks the same tie.
     """
     cell = value.strip()
-    time = _TIME_OF_DAY.search(cell)
-    tokens = re.findall(r"\d+|[^\W\d_]+|\s+|.", cell if time is None else cell[: time.start()])
+    clock = _TIME_OF_DAY.search(cell)
+    tokens = re.findall(r"\d+|[^\W\d_]+|\s+|.", cell if clock is None else cell[: clock.start()])
     fields = [index for index, token in enumerate(tokens) if token[0].isalnum()]
     if len(fields) != 3:
         return None
