@@ -66,14 +66,17 @@ TYPOGRAPHIC_MINUS = "\u2212"
 #: `_GROUPED_BEFORE_A_DECIMAL_COMMA`: the two execution environments cannot
 #: import each other's modules.
 GROUP_SEPARATORS = "\u00a0\u202f\u2009'\u2019"
+#: A number's sign may be a U+2212, which reads as `-` (w1/397, w1/414).
 _SPACED_NUMBER = re.compile(
-    r"(?<![\w.:#^'\u2019,+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
+    r"(?<![\w.:#^'\u2019,+\-\u2212])[+\-\u2212]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
 )
-_GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
+_GROUPED_IN_THREES = re.compile(
+    r"[+\-\u2212]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?"
+)
 #: The same grouping with its fraction after a decimal comma (`1<U+202F>250,50`,
 #: `1'250,50`): the separators group in threes, and the comma is refused (w1/413).
 _GROUPED_BEFORE_A_DECIMAL_COMMA = re.compile(
-    r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*,[0-9]+"
+    r"[+\-\u2212]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*,[0-9]+"
 )
 #: Twin of `bea_engine.amounts._DECIMAL_COMMA_RULE`.
 _DECIMAL_COMMA_RULE = (
@@ -97,15 +100,17 @@ def _misgrouped(text: str) -> tuple[int, str] | None:
     Its index in `text`, and the number it sits in without the separators,
     with a decimal point for the decimal comma: refusing `1'250,50` for its
     well-placed apostrophe suggested `1250,50`, which the comma rule refused
-    next (w1/413).
+    next (w1/413). A U+2212 sign is written as `-`: left out, pasting the
+    suggestion booked the amount the other way (w1/414).
     """
     for found in _SPACED_NUMBER.finditer(text):
         token = found[0]
+        number = _without_group_separators(token).replace(TYPOGRAPHIC_MINUS, "-")
         if _GROUPED_BEFORE_A_DECIMAL_COMMA.fullmatch(token):
-            return found.start() + token.index(","), _without_group_separators(token).replace(",", ".")
+            return found.start() + token.index(","), number.replace(",", ".")
         offsets = [index for index, character in enumerate(token) if character in GROUP_SEPARATORS]
         if offsets and not _GROUPED_IN_THREES.fullmatch(token):
-            return found.start() + offsets[0], _without_group_separators(token)
+            return found.start() + offsets[0], number
     return None
 
 

@@ -44,16 +44,20 @@ GROUP_SEPARATORS = "\u00a0\u202f\u2009'\u2019"
 #: A number token that may hold one of them between its digits. It starts
 #: where a number can: not after a name character, `.`, `,`, an apostrophe,
 #: or a sign that follows one, where the digits belong to an account,
-#: currency, tag or another number and the space sits between fields.
+#: currency, tag or another number and the space sits between fields. Its
+#: sign may be a U+2212, which these paths read as `-` (w1/397): left out of
+#: the token, a refusal's suggested number dropped it (w1/414).
 _SPACED_NUMBER = re.compile(
-    r"(?<![\w.:#^'\u2019,+\-])[+-]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
+    r"(?<![\w.:#^'\u2019,+\-\u2212])[+\-\u2212]?[0-9](?:[.,]?[0-9]|[\u00a0\u202f\u2009'\u2019](?=[0-9]))*\.?"
 )
-_GROUPED_IN_THREES = re.compile(r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?")
+_GROUPED_IN_THREES = re.compile(
+    r"[+\-\u2212]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*(?:\.[0-9]*)?"
+)
 #: The same grouping with its fraction after a decimal comma, as French and
 #: Belgian statements write `1<U+202F>250,50` and Swiss ones `1'250,50`. The
 #: separators group in threes; the comma is what `bea` does not read (w1/413).
 _GROUPED_BEFORE_A_DECIMAL_COMMA = re.compile(
-    r"[+-]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*,[0-9]+"
+    r"[+\-\u2212]?[0-9]{1,3}([\u00a0\u202f\u2009'\u2019])[0-9]{3}(?:\1[0-9]{3})*,[0-9]+"
 )
 
 _ZERO_DIVISOR = re.compile(r"/\s*[-+]?(?:0+(?:\.0*)?|\.0+)(?![\d.]|[A-Z0-9'._-]*[A-Z])")
@@ -506,15 +510,18 @@ def misgrouped(text: str) -> tuple[int, str] | None:
     the separators, for a refusal that names the character (w1/399, w1/411).
     After a decimal comma that number takes a decimal point, the only one
     these flags read: refusing `1'250,50` for its well-placed apostrophe
-    suggested `1250,50`, which the comma rule refused next (w1/413).
+    suggested `1250,50`, which the comma rule refused next (w1/413). A
+    U+2212 sign is written as the `-` it reads as: left out, pasting the
+    suggestion booked the amount the other way (w1/414).
     """
     for found, grouped in _spaced_numbers(text):
         token = found[0]
+        number = with_ascii_sign(_without_group_separators(token))
         if _GROUPED_BEFORE_A_DECIMAL_COMMA.fullmatch(token):
-            return found.start() + token.index(","), _without_group_separators(token).replace(",", ".")
+            return found.start() + token.index(","), number.replace(",", ".")
         if not grouped:
             offset = next(index for index, character in enumerate(token) if character in GROUP_SEPARATORS)
-            return found.start() + offset, _without_group_separators(token)
+            return found.start() + offset, number
     return None
 
 

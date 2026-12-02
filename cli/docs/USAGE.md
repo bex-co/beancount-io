@@ -1450,7 +1450,9 @@ and anywhere else (`12'50.00`) it is refused naming it and showing
 decimal comma, as French, Belgian and Swiss statements write it
 (`1<U+202F>250,50`, `1'250,50`), is refused naming the decimal comma and
 showing the number these flags read (`1250.50`, which `bea import` reads from
-the same text). Quoted text, comments, account names and currencies keep it as
+the same text). The number shown keeps the sign typed before it, a
+typographic minus written as `-` (`−1'250,50` shows `-1250.50`, `−12'50.00`
+shows `-1250.00`). Quoted text, comments, account names and currencies keep it as
 typed. A number grouped either way is read whole inside amount arithmetic,
 so `10/(1'000 - 1'000)` is refused as a division by zero. Structured
 `units.number` values, which refuse comma grouping, refuse these separators too. Bulk JSON amounts must be decimal strings or
