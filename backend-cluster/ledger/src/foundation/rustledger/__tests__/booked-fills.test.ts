@@ -311,3 +311,231 @@ describe("withStockBookedFills", () => {
     ).toBe(false);
   });
 });
+
+/**
+ * w31/236: stock keeps a currency's own `inferred_tolerance_default` only for
+ * a currency a line of the transaction names (`seen_currencies`). A sale
+ * written `{}`, a date or a label names no cost currency, so with the other
+ * leg elided the leg is rounded by `*` alone; rustledger 0.24.0 rounds it by
+ * the cost currency's own default. Every expected number is `bean-check`
+ * 3.2.3's for the same text.
+ */
+describe("withStockBookedFills under a currency's own tolerance default", () => {
+  const USD = 'option "inferred_tolerance_default" "USD:0.01"';
+  /** 14 QAPY at 19.2072 USD (268.9008), then `sale` beside `leg` elided. */
+  const donation = (options: string[], sale: string, leg: string) =>
+    [
+      ...options,
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Assets:Broker",
+      `2026-01-01 open ${leg}`,
+      "",
+      '2026-01-03 * "buy"',
+      '  Assets:Broker  14 QAPY {19.2072 USD, "lotA"}',
+      "  Assets:Cash  -268.9008 USD",
+      "",
+      '2026-02-01 * "donate"',
+      `  Assets:Broker  ${sale}`,
+      `  ${leg}`,
+      "",
+    ].join("\n");
+  const share = (units: string, price?: string): Posting => ({
+    account: "Assets:Broker",
+    units: { number: units, currency: "QAPY" },
+    cost: {
+      number: { kind: "per_unit", value: "19.2072" },
+      currency: "USD",
+      date: "2026-01-03",
+      label: "lotA",
+    },
+    ...(price === undefined
+      ? {}
+      : { price: { number: price, currency: "USD" } }),
+  });
+  /** What the engine books for {@link donation}, its leg filled `filled`. */
+  const engine = (
+    units: string,
+    leg: string,
+    filled: string,
+    price?: string,
+  ): DirectiveJson[] => [
+    txn("2026-01-03", "buy", [share("14"), usd("Assets:Cash", "-268.9008")]),
+    txn("2026-02-01", "donate", [share(units, price), usd(leg, filled)]),
+  ];
+  /** The leg's line as `withStockBookedFills` leaves it, or `undefined`. */
+  const leg = (
+    options: string[],
+    sale: string,
+    account: string,
+    units: string,
+    filled: string,
+    price?: string,
+  ) =>
+    written(
+      engine(units, account, filled, price),
+      donation(options, sale, account),
+      11 + options.length,
+    );
+
+  it("writes stock's 268.9008 where the engine rounded by USD's own default to 268.90", () => {
+    for (const spec of ["{}", '{"lotA"}', "{2026-01-03}"]) {
+      expect(
+        leg([USD], `-14 QAPY ${spec}`, "Expenses:Donations", "-14", "268.90"),
+      ).toBe("  Expenses:Donations  268.9008 USD");
+    }
+    expect(
+      mayFillBesideBookedCost(
+        { "main.bean": donation([USD], "-14 QAPY {}", "Expenses:Donations") },
+        "main.bean",
+      ),
+    ).toBe(true);
+  });
+
+  it("writes stock's 7.106664 for a fee paid in shares, where the engine booked 7.11", () => {
+    expect(leg([USD], "-0.37 QAPY {}", "Expenses:Fees", "-0.37", "7.11")).toBe(
+      "  Expenses:Fees  7.106664 USD",
+    );
+  });
+
+  it("writes stock's 268.9008 under USD:0.003, where the engine booked 268.901", () => {
+    expect(
+      leg(
+        ['option "inferred_tolerance_default" "USD:0.003"'],
+        "-14 QAPY {}",
+        "Expenses:Donations",
+        "-14",
+        "268.901",
+      ),
+    ).toBe("  Expenses:Donations  268.9008 USD");
+  });
+
+  it("rounds by `*` alone beside USD's own default: 268.9008 and 7.1067 under *:0.0001", () => {
+    const both = [USD, 'option "inferred_tolerance_default" "*:0.0001"'];
+    expect(
+      leg(both, "-14 QAPY {}", "Expenses:Donations", "-14", "268.90"),
+    ).toBe("  Expenses:Donations  268.9008 USD");
+    expect(leg(both, "-0.37 QAPY {}", "Expenses:Fees", "-0.37", "7.11")).toBe(
+      "  Expenses:Fees  7.1067 USD",
+    );
+  });
+
+  it("skips the own default under use_precise_interpolation and infer_tolerance_from_cost too", () => {
+    for (const option of [
+      'option "use_precise_interpolation" "TRUE"',
+      'option "infer_tolerance_from_cost" "TRUE"',
+    ]) {
+      expect(
+        leg(
+          [USD, option],
+          "-14 QAPY {}",
+          "Expenses:Donations",
+          "-14",
+          "268.90",
+        ),
+      ).toBe("  Expenses:Donations  268.9008 USD");
+    }
+  });
+
+  it("leaves a leg whose currency a line names, which stock rounds by its own default as the engine does", () => {
+    // `{USD}` names it through the cost, a price through the price.
+    expect(
+      leg([USD], "-14 QAPY {USD}", "Expenses:Donations", "-14", "268.90"),
+    ).toBeUndefined();
+    expect(
+      leg(
+        [USD],
+        "-14 QAPY {} @ 20 USD",
+        "Expenses:Donations",
+        "-14",
+        "268.90",
+        "20",
+      ),
+    ).toBeUndefined();
+  });
+
+  it("leaves a leg under *:0.01 alone, or with no option, which the engine rounds as stock does", () => {
+    expect(
+      leg(
+        ['option "inferred_tolerance_default" "*:0.01"'],
+        "-14 QAPY {}",
+        "Expenses:Donations",
+        "-14",
+        "268.90",
+      ),
+    ).toBeUndefined();
+    const plain = donation([], "-14 QAPY {}", "Expenses:Donations");
+    expect(mayFillBesideBookedCost({ "main.bean": plain }, "main.bean")).toBe(
+      false,
+    );
+    expect(
+      mayFillBesideBookedCost(
+        {
+          "main.bean": donation(
+            ['option "inferred_tolerance_default" "USD:0"'],
+            "-14 QAPY {}",
+            "Expenses:Donations",
+          ),
+        },
+        "main.bean",
+      ),
+    ).toBe(false);
+  });
+
+  it("reads the tolerance from the sale as written, not with the cost currency the parse writes into a split {}", () => {
+    // LIFO splits -10.2 QAY {} into -6 {79.62} and -4.2 {175.8219}; the parse
+    // books it with `{USD}` written in (w31/202). Stock reads `{}`, which
+    // names no USD, and keeps 1216.17198 under USD:0.01, and under
+    // infer_tolerance_from_cost, where `{USD}` would add a share of 0.5.
+    for (const [option, engineFilled] of [
+      [USD, "1216.17"],
+      ['option "infer_tolerance_from_cost" "TRUE"', "1216"],
+    ] as const) {
+      const text = [
+        option,
+        "2026-01-01 open Assets:Cash",
+        '2026-01-01 open Assets:Broker "LIFO"',
+        "2026-01-01 open Expenses:Food",
+        "",
+        '2026-01-05 * "buy"',
+        "  Assets:Broker  5.3 QAY {175.8219 USD}",
+        "  Assets:Cash  -931.86 USD",
+        "",
+        '2026-01-23 * "buy"',
+        "  Assets:Broker  6 QAY {79.62 USD}",
+        "  Assets:Cash  -477.72 USD",
+        "",
+        '2026-02-05 * "sell"',
+        "  Assets:Broker  -10.2 QAY {}",
+        "  Expenses:Food",
+        "",
+      ].join("\n");
+      const directives = [
+        txn("2026-01-05", "buy", [
+          lot("5.3", "175.8219", "2026-01-05"),
+          usd("Assets:Cash", "-931.86"),
+        ]),
+        txn("2026-01-23", "buy", [
+          lot("6", "79.62", "2026-01-23"),
+          usd("Assets:Cash", "-477.72"),
+        ]),
+        txn("2026-02-05", "sell", [
+          lot("-6", "79.62", "2026-01-23"),
+          lot("-4.2", "175.8219", "2026-01-05"),
+          usd("Expenses:Food", engineFilled),
+        ]),
+      ];
+      const held = {
+        "main.bean": text.replace("-10.2 QAY {}", "-10.2 QAY {USD}"),
+      };
+      expect(
+        withStockBookedFills(directives, [], held, "main.bean", {
+          "main.bean": text,
+        })?.["main.bean"]?.split("\n")[15],
+      ).toBe("  Expenses:Food  1216.17198 USD");
+      // Read from the written-in `{USD}`, the leg would keep the engine's.
+      expect(
+        withStockBookedFills(directives, [], held, "main.bean"),
+      ).toBeUndefined();
+    }
+  });
+});

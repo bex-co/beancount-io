@@ -277,7 +277,7 @@ function parsedPrice(posting: PostingDecimals): Decimal | null | undefined {
  * price. A line that leaves its units number out reads nothing, as stock
  * skips it. `undefined` when stock refuses the line.
  */
-export function writtenToleranceRow(
+function writtenToleranceRow(
   posting: PostingDecimals,
 ): ToleranceRow | undefined {
   const { units, cost } = posting;
@@ -310,16 +310,70 @@ export function writtenToleranceRow(
   return row;
 }
 
+/** A transaction's lines as `infer_tolerances` reads them, before booking. */
+export interface WrittenTolerances {
+  /** Each line's {@link writtenToleranceRow}. */
+  rows: readonly ToleranceRow[];
+  /**
+   * Stock's `seen_currencies`: each line's units, cost and price currency,
+   * its number written or not. A cost spec of `{}`, a date or a label alone
+   * names none.
+   */
+  named: ReadonlySet<string>;
+}
+
+/** The currencies `postings` name, as {@link WrittenTolerances} reads them. */
+function namedCurrencies(postings: readonly PostingDecimals[]): Set<string> {
+  const named = new Set<string>();
+  for (const { units, cost, price } of postings) {
+    for (const currency of [
+      units.currency,
+      cost?.amount?.currency,
+      price?.currency,
+    ]) {
+      if (currency !== undefined) named.add(currency);
+    }
+  }
+  return named;
+}
+
+/**
+ * `postings`' {@link WrittenTolerances}, or `undefined` when stock refuses
+ * one of them.
+ */
+export function writtenTolerances(
+  postings: readonly PostingDecimals[],
+): WrittenTolerances | undefined {
+  const rows: ToleranceRow[] = [];
+  for (const posting of postings) {
+    const row = writtenToleranceRow(posting);
+    if (row === undefined) return undefined;
+    rows.push(row);
+  }
+  return { rows, named: namedCurrencies(postings) };
+}
+
 /**
  * The tolerance stock rounds an interpolated number in `currency` to, from
- * the other postings' `rows` as written ({@link writtenToleranceRow}): the
- * transaction's own, under `options`, then the currency's default, then `*`.
+ * the lines as written: the transaction's own, under `options`, then the
+ * currency's default, then `*`.
+ *
+ * Stock keeps a currency's own default only for a currency a line names
+ * (`seen_currencies`). Beside a sale written `{}`, a date or a label, whose
+ * lot booking gives the cost currency, with the other leg elided, no line
+ * names it: under `USD:0.01` stock fills a donation of `-14 QAPY {}` from a
+ * `{19.2072 USD}` lot `268.9008 USD`, rounded by `*` alone, where the engine
+ * rounds by USD's own default to `268.90` (w31/236). A currency no line
+ * names implies no tolerance either, so `*` alone rounds it.
  */
 export function interpolationTolerance(
   currency: string,
-  rows: readonly ToleranceRow[],
+  { rows, named }: WrittenTolerances,
   options: InterpolationOptions,
 ): BigNumber {
+  if (!named.has(currency)) {
+    return options.defaults.get("*") ?? new BigNumber(0);
+  }
   return resolvedTolerance(
     currency,
     inferPostingTolerances(
@@ -409,7 +463,11 @@ function stockInterpolation(
   };
   const rounded = quantized(
     owed,
-    interpolationTolerance(currency, rows, options),
+    interpolationTolerance(
+      currency,
+      { rows, named: namedCurrencies(postings.map(({ read }) => read)) },
+      options,
+    ),
   );
   // Unrounded, stock's figure must be the one the engine weighs the other
   // postings to, or the engine would find the transaction off by the dust
@@ -532,7 +590,11 @@ function stockCompoundUnits(
   if (units === null || !units.value.isPositive()) return undefined;
   const rounded = quantized(
     units,
-    interpolationTolerance(target.read.units.currency!, rows, options()),
+    interpolationTolerance(
+      target.read.units.currency!,
+      { rows, named: namedCurrencies(postings.map(({ read }) => read)) },
+      options(),
+    ),
   );
   if (rounded === null || rounded?.value.isZero()) return undefined;
   return {

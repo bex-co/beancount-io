@@ -18,13 +18,15 @@ import {
   interpolationTolerance,
   quantized,
   toleranceOptions,
-  writtenToleranceRow,
+  type WrittenTolerances,
+  writtenTolerances,
 } from "./interpolation-rounding";
 import {
   type Decimal,
   postingAmounts,
   postingDecimals,
   type PostingAmounts,
+  type PostingDecimals,
 } from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
 import { includeTraversalOrder, type SourceBlock } from "./source-slice";
@@ -214,20 +216,18 @@ function postingLines(block: SourceBlock): PostingAmounts[] | null {
 }
 
 /**
- * The tolerance rows of a block's posting lines as stock's interpolation
- * reads them ({@link writtenToleranceRow}), or `undefined` when one does not
- * read.
+ * A block's posting lines as stock's interpolation reads them
+ * ({@link writtenTolerances}), or `undefined` when one does not read.
  */
-function writtenRows(block: SourceBlock): ToleranceRow[] | undefined {
-  const rows: ToleranceRow[] = [];
+function writtenBlock(block: SourceBlock): WrittenTolerances | undefined {
+  const postings: PostingDecimals[] = [];
   for (const { text } of bodyLines(block)) {
     if (text.trim() === "" || NOT_POSTING.test(text)) continue;
     const posting = postingDecimals(text);
-    const row = posting && writtenToleranceRow(posting);
-    if (row === undefined) return undefined;
-    rows.push(row);
+    if (posting === undefined) return undefined;
+    postings.push(posting);
   }
-  return rows;
+  return writtenTolerances(postings);
 }
 
 /** Whether a posting line is the account alone, which stock interpolates. */
@@ -546,7 +546,7 @@ export function totalRoundingErrors(
       const filled = stockFilled(
         weights,
         auto,
-        () => writtenRows(at.block),
+        () => writtenBlock(at.block),
         options,
       );
       if (filled === undefined) continue;
@@ -675,25 +675,25 @@ function weightSums(
  * The number stock books for the elided posting at `auto`: the other
  * postings' `weights` owed in its one currency, rounded to the tolerance of
  * the lines as written (`booking_full._book` infers it from `entry.postings`
- * before booking), the tolerance rows `written` reads ({@link writtenRows}).
+ * before booking), the lines `written` reads ({@link writtenBlock}).
  * `undefined` when the residual is in no currency or two, the engine filled
  * another, or the text does not give it.
  */
 export function stockFilled(
   weights: ReadonlyArray<readonly [string, BigNumber]>,
   auto: number,
-  written: () => readonly ToleranceRow[] | undefined,
+  written: () => WrittenTolerances | undefined,
   options: InterpolationOptions,
 ): Decimal | undefined {
   const residual = weightSums(weights, auto);
   if (residual.size !== 1) return undefined;
   const [[currency, left]] = [...residual] as [[string, BigNumber]];
-  const rows = written();
-  if (rows === undefined || weights[auto]![0] !== currency) return undefined;
+  const lines = written();
+  if (lines === undefined || weights[auto]![0] !== currency) return undefined;
   const owed = { value: left.negated(), exponent: -left.dp()! };
   const rounded = quantized(
     owed,
-    interpolationTolerance(currency, rows, options),
+    interpolationTolerance(currency, lines, options),
   );
   return rounded === null ? undefined : (rounded ?? owed);
 }

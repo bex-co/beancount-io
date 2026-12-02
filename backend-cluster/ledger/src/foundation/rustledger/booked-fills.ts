@@ -7,11 +7,11 @@ import {
   type InterpolationOptions,
   interpolationOptions,
   toleranceOptions,
-  writtenToleranceRow,
+  type WrittenTolerances,
+  writtenTolerances,
 } from "./interpolation-rounding";
 import { postingDecimals, type PostingDecimals } from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
-import type { ToleranceRow } from "./tolerance-options";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import {
   accountAlone,
@@ -47,13 +47,17 @@ import {
  * engine's number, writes it after the account (`Income:Gains` becomes
  * `Income:Gains  -1795 USD`). The parse books that source again and BQL reads
  * it, so the stream, the balances and every query hold stock's number; no
- * line moves. It reads a ledger whose entry point sets what
- * `withStockInterpolation` reads (`infer_tolerance_from_cost`,
- * `use_precise_interpolation`, a `*` default above zero), or that buys a lot
- * with a total or compound cost: stock weighs a sale from such a lot rounded
- * to 28 digits where the engine keeps the whole product, which can round the
- * leg the other way at a tie (`-444.17` where the engine booked `-444.18`).
- * Elsewhere the engine fills the leg as stock does. The verdict stays
+ * line moves. It reads a ledger whose entry point sets
+ * `infer_tolerance_from_cost`, `use_precise_interpolation` or any
+ * `inferred_tolerance_default` above zero, or that buys a lot with a total or
+ * compound cost: stock weighs a sale from such a lot rounded to 28 digits
+ * where the engine keeps the whole product, which can round the leg the other
+ * way at a tie (`-444.17` where the engine booked `-444.18`). A currency's own
+ * default rounds the leg in stock only where a line of the transaction names
+ * the currency, which a `{}` does not, and in the engine always: under
+ * `USD:0.01`, donating `-14 QAPY {}` from a `{19.2072 USD}` lot with the
+ * expense leg elided fills `268.9008 USD` in stock and `268.90` in the engine
+ * (w31/236). Elsewhere the engine fills the leg as stock does. The verdict stays
  * `total-rounding.ts`', which reads the source as written. Remove the rule
  * when the engine rounds an elided leg as stock does; the live check in
  * `scripts/verify-rustledger.ts` shows when.
@@ -65,8 +69,8 @@ interface Candidate {
   /** The elided posting's 1-based line, and where its account ends. */
   line: number;
   at: number;
-  /** Its lines' tolerance rows, `undefined` when one does not read. */
-  rows: ToleranceRow[] | undefined;
+  /** Its lines as written, `undefined` when one does not read. */
+  written: WrittenTolerances | undefined;
 }
 
 /**
@@ -105,12 +109,11 @@ function fileCandidates(text: string): Map<number, Candidate> {
       const auto = postings.filter(({ read }) => elided(read));
       const date = sourceDateOf(block.text);
       if (auto.length !== 1 || date === undefined) continue;
-      const rows = postings.map(({ read }) => writtenToleranceRow(read));
       found.set(block.startLine + 1, {
         date,
         line: auto[0]!.line,
         at: auto[0]!.read.accountEnd,
-        rows: rows.includes(undefined) ? undefined : (rows as ToleranceRow[]),
+        written: writtenTolerances(postings.map(({ read }) => read)),
       });
     }
   }
@@ -152,23 +155,26 @@ const TOTAL_COST = /\{\{|\{[^{}\n]*#/u;
 
 /**
  * The options stock rounds an elided leg under, or `undefined` when the
- * engine fills it as stock does: without what `withStockInterpolation` reads,
- * it does but beside a lot bought with a total or compound cost, whose
- * per-unit figure runs to 28 digits, and whose weight stock rounds to 28
- * digits where the engine keeps the whole product.
+ * engine fills it as stock does. Without what `withStockInterpolation` reads
+ * or a currency's own default above zero, which the engine applies to a
+ * currency no line names, it does but beside a lot bought with a total or
+ * compound cost, whose per-unit figure runs to 28 digits, and whose weight
+ * stock rounds to 28 digits where the engine keeps the whole product.
  */
 function fillOptions(
   files: FileMap,
   entryPoint: string,
 ): InterpolationOptions | undefined {
-  return (
-    interpolationOptions(files[entryPoint]) ??
-    (loadedFiles(files, entryPoint).some((file) =>
+  const options = toleranceOptions(files[entryPoint]);
+  return interpolationOptions(files[entryPoint]) !== undefined ||
+    [...options.defaults.values()].some((tolerance) =>
+      tolerance.isGreaterThan(0),
+    ) ||
+    loadedFiles(files, entryPoint).some((file) =>
       TOTAL_COST.test(files[file] ?? ""),
     )
-      ? toleranceOptions(files[entryPoint])
-      : undefined)
-  );
+    ? options
+    : undefined;
 }
 
 /**
@@ -176,17 +182,21 @@ function fillOptions(
  * otherwise beside a cost booking fills (see the module comment), or
  * `undefined` when it fills none otherwise. No line moves.
  *
- * `directives` and `errors` are the engine's booking of `files`.
+ * `directives` and `errors` are the engine's booking of `files`. `written`
+ * is the source as its author wrote it, on the same lines, which the
+ * tolerance reads: the parse books a sale the engine splits across lots with
+ * the cost currency written into its `{}` (w31/202), which would name it.
  */
 export function withStockBookedFills(
   directives: readonly DirectiveJson[],
   errors: readonly BeancountError[],
   files: FileMap,
   entryPoint: string,
+  written: FileMap = files,
 ): FileMap | undefined {
   const options = fillOptions(files, entryPoint);
   if (options === undefined) return undefined;
-  const found = candidates(files, entryPoint);
+  const found = candidates(written, entryPoint);
   if (found.size === 0) return undefined;
   const dates = new Set([...found.values()].map(({ date }) => date));
   const unbooked = new Set(unbookedTransactions(errors, directives));
@@ -232,7 +242,7 @@ export function withStockBookedFills(
     const weights = directive.postings.map((posting, index) =>
       stockWeight(posting, costs[index], at.lines[index]!),
     );
-    const filled = stockFilled(weights, auto, () => target.rows, options);
+    const filled = stockFilled(weights, auto, () => target.written, options);
     const [currency, engine] = weights[auto]!;
     if (filled === undefined || filled.value.isEqualTo(engine)) continue;
     const list = writes.get(at.file) ?? [];

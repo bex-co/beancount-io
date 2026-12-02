@@ -1267,7 +1267,9 @@ the account of each elided posting (`Assets:Bank` becomes
 `Assets:Bank  -87.50 USD`), so the balances, BQL and the journal read it. It
 runs only when the entry point sets a `*` default above zero,
 `infer_tolerance_from_cost` or `use_precise_interpolation`; without them the
-engine already rounds as stock does. No line moves. It weighs the other
+engine already rounds such a posting as stock does, since a residual the text
+fixes is in a currency a line names, and both apply that currency's own
+default. No line moves. It weighs the other
 postings from their text, a `@@` total and a `{{…}}` total divided to 28 digits
 as stock divides them. Left as the engine books it: a residual a lot booking
 decides (a sale written `{}`, which `booked-fills.ts` writes once the engine
@@ -1556,14 +1558,36 @@ source again after the `@@` rewrite above, so the stream, the balances, the
 journal and `sellgains` read stock's number, and BQL's probe parse writes the
 same leg, so every query does too. No line moves. It reads a ledger whose
 entry point sets `infer_tolerance_from_cost`, `use_precise_interpolation` or
-a `*` default above zero, or that buys a lot with a total or compound cost:
-stock weighs a sale from such a lot rounded to 28 digits where the engine
-keeps the whole product, which rounds the leg the other way at a tie
-(`-444.17` where the engine booked `-444.18`). Elsewhere the engine fills the
-leg as stock does. For the same reason the residual beside a rounded leg can
-sit either side of the tolerance by its 28th digit, so `total-rounding.ts`
-weighs a transaction that elides a leg beside such a cost as stock does, and
-withdraws the engine's imbalance where stock balances it.
+any `inferred_tolerance_default` above zero, or that buys a lot with a total
+or compound cost: stock weighs a sale from such a lot rounded to 28 digits
+where the engine keeps the whole product, which rounds the leg the other way
+at a tie (`-444.17` where the engine booked `-444.18`). Elsewhere the engine
+fills the leg as stock does. For the same reason the residual beside a
+rounded leg can sit either side of the tolerance by its 28th digit, so
+`total-rounding.ts` weighs a transaction that elides a leg beside such a cost
+as stock does, and withdraws the engine's imbalance where stock balances it.
+
+Stock keeps a currency's own default (`"USD:0.01"`) only for a currency a line
+of the transaction names as its units', cost's or price's (`seen_currencies`
+in `infer_tolerances`), and a `{}`, a date or a label names none. So with the
+other leg elided, the leg is rounded by `*` alone, or not at all; the engine
+rounds it by the cost currency's own default. Under `USD:0.01`, after
+`14 QAPY {19.2072 USD}`, donating the shares with `-14 QAPY {}` and an elided
+`Expenses:Donations` booked `268.90 USD` where stock books `268.9008`, so
+`balance … 268.9008 USD` failed on every surface and passed in `bean-check`
+and `bea check`; a fee paid in shares booked `7.11` for stock's `7.106664`
+(w31/236). The tolerance now skips the own default of a currency no line
+names, which also corrects the rule under the options above (`USD:0.01`
+beside `use_precise_interpolation` booked `268.90` too). A `{USD}` or a price
+names USD, and both sides round by its default. The rule reads the lines as
+the author wrote them: the parse books a sale the engine splits across lots
+with the cost currency written into its `{}` (w31/202, above), which would
+name it, so LIFO's `-10.2 QAY {}` over two lots booked `1216.17` under
+`USD:0.01` and `1216` under `infer_tolerance_from_cost`, where stock keeps
+`1216.17198`. On 1,000 random ledgers weighted to own defaults, beside `*`,
+`use_precise_interpolation` and `infer_tolerance_from_cost`, the 13 whose
+legs and BQL sums differed from stock 3.2.3 now match, and none that matched
+differs.
 
 Checked against stock 3.2.3 on 13,400 random ledgers of whole, partial and
 split sales (`STRICT`, `FIFO`, `LIFO`, `HIFO`) written `{}`, `{USD}`, a date or
@@ -1578,9 +1602,10 @@ The exponent stock keeps is not always written: an unrounded leg reads
 did before. On a 1 MB ledger of 4,000 such sales the rule costs about 70 ms
 on a parse and 120 ms on the first query, which reads the booked stream out
 of the engine once; a ledger without one pays a text scan, cached per file.
-`yarn verify:rustledger` pins the leg on
-the parse and BQL, and fails its raw-engine check once the engine fills
-`-1795` itself, the cue to drop the rule.
+Since w31/236 a ledger whose entry point sets only a currency's own default
+pays the same. `yarn verify:rustledger` pins the leg on the parse and BQL,
+and fails its raw-engine checks once the engine fills `-1795` itself, or the
+donation `268.9008` under `USD:0.01`, the cue to drop the rule.
 
 ## Booking: same-day lots in two files
 

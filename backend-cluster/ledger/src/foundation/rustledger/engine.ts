@@ -469,6 +469,7 @@ async function snapshotBookedByGroup(
     settled.snapshot.errors,
     settled.files,
     entryPoint,
+    files,
   );
   if (filled === undefined) return settled;
   return {

@@ -3837,6 +3837,93 @@ async function verifyTotalRounding(): Promise<void> {
     "✓ an elided leg beside a {} sale books stock's number in the stream and BQL (w31/234)",
   );
 
+  // w31/236: stock keeps USD's own default only where a line names USD, which
+  // `-14 QAPY {}` does not, so it fills the donation 268.9008 and the
+  // statement balance passes (bean-check 3.2.3); the engine alone rounds it
+  // by USD:0.01 to 268.90. LIFO splits `-10.2 QAY {}` across two lots, and
+  // the parse writes `{USD}` into it to book it (w31/202); stock reads `{}`
+  // and keeps 1216.17198.
+  const donated = (sale: string, lots: string[], leg: string) =>
+    [
+      'option "inferred_tolerance_default" "USD:0.01"',
+      "2026-01-01 open Assets:Cash",
+      '2026-01-01 open Assets:Broker "LIFO"',
+      `2026-01-01 open ${leg}`,
+      "",
+      ...lots.flatMap((lot, at) => [
+        `2026-01-0${at + 2} * "qa" "buy"`,
+        `  Assets:Broker  ${lot}`,
+        "  Assets:Cash",
+        "",
+      ]),
+      '2026-02-01 * "qa" "donate"',
+      `  Assets:Broker  ${sale}`,
+      `  ${leg}`,
+      "",
+      `2026-02-02 balance ${leg}  ${leg === "Expenses:Donations" ? "268.9008" : "1216.17198"} USD`,
+      "",
+    ].join("\n");
+  const legOf = (directives: readonly DirectiveJson[], leg: string) =>
+    directives.flatMap((directive) =>
+      directive.type === "transaction" && directive.date === "2026-02-01"
+        ? directive.postings
+            .filter(({ account }) => account === leg)
+            .map(({ units }) => units?.number)
+        : [],
+    );
+  const DONATION = donated(
+    "-14 QAPY {}",
+    ["14 QAPY {19.2072 USD}"],
+    "Expenses:Donations",
+  );
+  const rawDonation = await withLedger(
+    { "main.bean": DONATION },
+    "main.bean",
+    (ledger, read) =>
+      legOf(read(ledger.getDirectives()), "Expenses:Donations"),
+  );
+  assert(
+    rawDonation[0] === "268.90",
+    `the raw engine still rounds the leg beside a {} sale by a currency no line names, so booked-fills.ts reads own defaults (w31/236; got ${JSON.stringify(rawDonation)})`,
+  );
+  for (const [label, text, leg, number] of [
+    ["-14 QAPY {}", DONATION, "Expenses:Donations", "268.9008"],
+    [
+      "-10.2 QAY {} split across two lots",
+      donated(
+        "-10.2 QAY {}",
+        ["5.3 QAY {175.8219 USD}", "6 QAY {79.62 USD}"],
+        "Expenses:Food",
+      ),
+      "Expenses:Food",
+      "1216.17198",
+    ],
+  ] as const) {
+    const files = { "main.bean": text };
+    const snapshot = await parseLedgerFiles(files, "main.bean");
+    deepStrictEqual(
+      {
+        leg: legOf(snapshot.directives, leg),
+        errors: snapshot.errors.filter((e) => e.severity === "error"),
+      },
+      { leg: [number], errors: [] },
+      `under USD:0.01, ${label} books the elided leg at stock's number and its balance passes (w31/236)`,
+    );
+    const summed = await queryLedgerFiles(
+      files,
+      "main.bean",
+      `SELECT sum(number) WHERE account = '${leg}'`,
+    );
+    deepStrictEqual(
+      summed.rows.map((row) => Object.values(row)),
+      [[number]],
+      `BQL reads ${label}'s elided leg at stock's number (w31/236)`,
+    );
+  }
+  console.log(
+    "✓ an elided leg beside a {} sale is rounded by a currency's own default only where a line names it (w31/236)",
+  );
+
   // Every write preview and gate diffs this error list, and refuses a lone
   // imbalance as UNBALANCED.
   const fixture = `${MAIN}${repro}`;
