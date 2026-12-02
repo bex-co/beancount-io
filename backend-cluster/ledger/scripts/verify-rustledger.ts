@@ -3408,12 +3408,15 @@ async function verifyMultilineSources(): Promise<void> {
 
 /**
  * w31/212: Beancount starts an account part with any decimal digit, and
- * rustledger 0.24.0 only with a letter or 0-9. It reads
- * `Assets:Qa:Bank:۱۲۳۴` as `Assets:Qa:Bank`: the `open`, `note` and `close`
- * act on the parent with no error, and the posting is refused with amount
- * errors. The parse never hands the engine such a directive and names the
- * account at each line (`unreadable-accounts.ts`). The raw-engine assertion
- * says when the engine reads the part as written: delete that file then.
+ * rustledger 0.24.0 only with a letter it reads (`Lu`, `Lt`, `Lo`) or 0-9.
+ * It reads `Assets:Qa:Bank:۱۲۳۴` as `Assets:Qa:Bank` — and a later part
+ * starting with any other unreadable character the same way
+ * (`Assets:Qa:Wallet:€x` as `Assets:Qa:Wallet`): the `open`, `note` and
+ * `close` act on the parent with no error, and the posting is refused with
+ * amount errors. The parse never hands the engine such a directive and names
+ * the account at each line (`unreadable-accounts.ts`). The raw-engine
+ * assertion says when the engine reads the part as written: delete that
+ * file then.
  */
 async function verifyUnreadableAccountParts(): Promise<void> {
   const account = "Assets:Qa:Bank:۱۲۳۴";
@@ -3430,6 +3433,7 @@ async function verifyUnreadableAccountParts(): Promise<void> {
       "2026-08-31 open Assets:Qa:Bank:X١ USD",
       "2026-08-31 open Assets:Qa:Bank:12 USD",
       "2026-08-31 open Assets:१२ USD",
+      "2026-08-31 open Assets:Qa:Wallet:€x USD",
       "",
     ].join("\n"),
   };
@@ -3442,17 +3446,19 @@ async function verifyUnreadableAccountParts(): Promise<void> {
     );
   raw.free();
   assert(
-    rawOpens.includes("Assets:Qa:Bank") && !rawOpens.includes(account),
-    `the raw engine still reads ${account} as Assets:Qa:Bank, so unreadable-accounts.ts is load-bearing (got ${JSON.stringify(rawOpens)})`,
+    rawOpens.includes("Assets:Qa:Bank") &&
+      !rawOpens.includes(account) &&
+      rawOpens.includes("Assets:Qa:Wallet"),
+    `the raw engine still reads ${account} as Assets:Qa:Bank and Assets:Qa:Wallet:€x as Assets:Qa:Wallet, so unreadable-accounts.ts is load-bearing (got ${JSON.stringify(rawOpens)})`,
   );
   const snapshot = await parseLedgerFiles(files, "main.bean");
   const unreadable = (
     line: number,
     column: number,
     name: string,
-    digit: string,
+    start: string,
   ) =>
-    `${line}:${column} P0012 Account "${name}": a part starting with "${digit}" cannot be read here; start it with a letter or a digit 0–9`;
+    `${line}:${column} P0012 Account "${name}": a part starting with "${start}" cannot be read here; start it with a letter or a digit 0–9`;
   deepStrictEqual(
     snapshot.errors
       .filter((error) => error.severity === "error")
@@ -3466,6 +3472,7 @@ async function verifyUnreadableAccountParts(): Promise<void> {
       unreadable(6, 3, account, "۱"),
       unreadable(8, 18, account, "۱"),
       unreadable(11, 17, "Assets:१२", "१"),
+      unreadable(12, 17, "Assets:Qa:Wallet:€x", "€"),
     ],
     "each line that writes an account part the engine cannot start is reported, naming the account, and nothing else",
   );
@@ -3492,7 +3499,7 @@ async function verifyUnreadableAccountParts(): Promise<void> {
     "BQL lists no parent the account was cut to",
   );
   console.log(
-    "✓ an account part that starts with another script's digit is reported, not read as its parent (w31/212)",
+    "✓ an account part that starts where the engine cannot start one is reported, not read as its parent (w31/212)",
   );
 }
 
