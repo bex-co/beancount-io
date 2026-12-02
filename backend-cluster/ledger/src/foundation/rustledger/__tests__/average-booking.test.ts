@@ -202,6 +202,25 @@ describe("averageBookingErrors", () => {
     ).toHaveLength(1);
   });
 
+  // w31/246: stock refuses a value that is no `Booking` name and keeps the
+  // method set before it; BOGUS read as the default, so the sale was booked.
+  it("keeps the last booking_method option stock reads", () => {
+    const options = (...values: string[]) =>
+      values.map((value) => `option "booking_method" "${value}"\n`).join("");
+    expect(
+      check(
+        [open("Assets:Broker"), ...buys, sell],
+        options("AVERAGE", "BOGUS"),
+      ),
+    ).toHaveLength(1);
+    expect(
+      check([open("Assets:Broker"), ...buys, sell], options("AVERAGE", "fifo")),
+    ).toHaveLength(1);
+    expect(
+      check([open("Assets:Broker"), ...buys, sell], options("average")),
+    ).toEqual([]);
+  });
+
   it("leaves purchases, other methods and other accounts alone", () => {
     expect(check([open("Assets:Broker", "AVERAGE"), ...buys], "")).toEqual([]);
     expect(check([open("Assets:Broker", "FIFO"), ...buys, sell], "")).toEqual(

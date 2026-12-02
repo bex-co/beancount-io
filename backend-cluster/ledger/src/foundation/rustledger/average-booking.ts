@@ -5,6 +5,7 @@ import {
   reducedAccount,
   transactionEntryKey,
 } from "./book-errors";
+import { BOOKING_METHODS } from "./stock-booking-methods";
 
 const AVERAGE = "AVERAGE";
 /** Text after the value makes the line a syntax error stock drops (w31/184). */
@@ -188,13 +189,17 @@ function supersededBySale(
 /**
  * The ledger's `booking_method` option, or `undefined` when it sets none. The
  * last one wins, as the engine says when an option is set twice; the first
- * was read, so AVERAGE then FIFO raised a false error (w21/722).
+ * was read, so AVERAGE then FIFO raised a false error (w21/722). A value that
+ * is no `Booking` name sets nothing, as in stock: AVERAGE then BOGUS is still
+ * AVERAGE (w31/246).
  */
 export function defaultBookingMethod(
   files: FileMap,
   entryPoint: string,
 ): string | undefined {
-  return [...(files[entryPoint] ?? "").matchAll(OPTION)].at(-1)?.[1];
+  return [...(files[entryPoint] ?? "").matchAll(OPTION)]
+    .filter((option) => BOOKING_METHODS.has(option[1]!))
+    .at(-1)?.[1];
 }
 
 /** The accounts opened with the AVERAGE method, or left to it by default. */

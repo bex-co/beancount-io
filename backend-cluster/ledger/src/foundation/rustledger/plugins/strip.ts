@@ -1,5 +1,6 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { refusedPlugin } from "../plugin-typos";
+import { withStockBookingMethods } from "../stock-booking-methods";
 import { decodeStringLiteral, scanDirectives } from "./collect-plugins";
 import { pluginError } from "./types";
 
@@ -226,6 +227,10 @@ function rewritePluginLines(
  * preserved. The entry-point file is never touched (its
  * options/plugins are authoritative). A ledger with no includes, or whose
  * includes carry no option/plugin lines, is returned by reference unchanged.
+ *
+ * Stock does read an included file's `booking_method` for one thing: an
+ * `open` in that file whose method is no `Booking` name opens with it. Such a
+ * method is written as that one first (w31/246).
  */
 export function neutralizeIncludedOptionsAndPlugins(
   files: FileMap,
@@ -233,9 +238,10 @@ export function neutralizeIncludedOptionsAndPlugins(
 ): FileMap {
   let changed = false;
   const result: FileMap = { ...files };
-  for (const [path, source] of Object.entries(files)) {
-    if (path === entryPoint || source === undefined) continue;
-    if (!source.includes("option") && !source.includes("plugin")) continue;
+  for (const [path, written] of Object.entries(files)) {
+    if (path === entryPoint || written === undefined) continue;
+    if (!written.includes("option") && !written.includes("plugin")) continue;
+    const source = withStockBookingMethods(written);
     const { ranges } = scanDirectives(source);
     if (ranges.length === 0) continue;
     const lines = source.split(/\r\n|\r|\n/u);

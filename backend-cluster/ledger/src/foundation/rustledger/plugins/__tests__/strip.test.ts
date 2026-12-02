@@ -541,6 +541,32 @@ describe("neutralizeIncludedOptionsAndPlugins (#4)", () => {
     ]);
   });
 
+  // w31/246: stock opens an included file's account written with a method that
+  // is no `Booking` name with that file's own `booking_method`.
+  it("opens an included account with an unread method by its file's own option", () => {
+    const files: FileMap = {
+      "main.bean": 'option "booking_method" "FIFO"\ninclude "b.bean"\n',
+      "b.bean": [
+        '2024-01-01 open Assets:Before "fifo"',
+        'option "booking_method" "LIFO"',
+        '2024-01-01 open Assets:After "fifo"',
+        '2024-01-01 open Assets:None ""',
+        "",
+      ].join("\n"),
+    };
+    expect(
+      neutralizeIncludedOptionsAndPlugins(files, "main.bean")["b.bean"],
+    ).toBe(
+      [
+        '2024-01-01 open Assets:Before "STRICT"',
+        "",
+        '2024-01-01 open Assets:After "LIFO"',
+        "2024-01-01 open Assets:None   ",
+        "",
+      ].join("\n"),
+    );
+  });
+
   it("never touches the entry-point file's option/plugin directives", () => {
     const files: FileMap = {
       "main.bean": 'option "name_assets" "Actif"\ninclude "a.bean"',

@@ -28,8 +28,9 @@ import type { BeancountError } from "@rustledger/wasm";
  *   for `1`, `true` or `yes`, `infer_tolerance_from_cost` for `1`, `true` or
  *   `on`), so the error is dropped. `parseableFiles` hands the engine the
  *   second as Beancount reads it, since `on` changes the books; this rule
- *   catches a value it leaves. Every other E7002 (a bad booking method, a bad
- *   decimal) stays.
+ *   catches a value it leaves. Every other E7002 (a bad decimal) stays. A
+ *   bad booking method never reaches the engine: `parseableFiles` hands it
+ *   the method stock applies, and the parse reports stock's error (w31/246).
  *
  * None of these errors carries a source line (their `code` is null; the code
  * is a tag in the message), so they are told apart by that tag, as the

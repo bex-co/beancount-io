@@ -28,7 +28,9 @@ type LocatingModule = {
  * dedupe. It moves to the first line of its span Beancount reads, the bad
  * directive's line, where stock reports it (w31/239). The tag and metadata
  * stack errors span the same way, so a `poptag` or `popmeta` of nothing pushed
- * and an unclosed `pushtag` or `pushmeta` move to their own line too (w31/241).
+ * and an unclosed `pushtag` or `pushmeta` move to their own line too (w31/241),
+ * as does an `open`'s booking method the engine refuses (`P0025`), where the
+ * parse still hands it one (w31/246).
  *
  * Errors stay as they were when there is no summary, when the module cannot
  * locate, or when it finds nothing to replace them with.
@@ -74,8 +76,9 @@ export function locateParseErrors(
 
 /**
  * The engine's errors that span from the first line after the previous
- * directive: its recovery error for a bad dated line, and a `poptag` or
- * `popmeta` of nothing pushed and a `pushtag` or `pushmeta` never popped.
+ * directive: its recovery error for a bad dated line, a `poptag` or `popmeta`
+ * of nothing pushed and a `pushtag` or `pushmeta` never popped, and an
+ * invalid booking method.
  */
 const DIRECTIVE_SPAN_CODES = new Set([
   "P0012",
@@ -83,6 +86,7 @@ const DIRECTIVE_SPAN_CODES = new Set([
   "P0021",
   "P0022",
   "P0023",
+  "P0025",
 ]);
 
 /** A blank line, a `;` comment, or another line Beancount skips whole. */

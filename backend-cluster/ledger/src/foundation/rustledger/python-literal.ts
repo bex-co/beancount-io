@@ -172,7 +172,7 @@ function floatRepr(value: number): string {
 }
 
 /** Python's `repr` of a string. */
-function quoted(text: string): string {
+export function pythonStringRepr(text: string): string {
   const quote = text.includes("'") && !text.includes('"') ? '"' : "'";
   const escaped = text
     .replace(/\\/gu, "\\\\")
@@ -188,7 +188,7 @@ function pythonRepr(value: PythonValue): string {
     items.map(pythonRepr).join(", ");
   switch (value.type) {
     case "str":
-      return quoted(value.value);
+      return pythonStringRepr(value.value);
     case "list":
       return `[${all(value.items)}]`;
     case "tuple":

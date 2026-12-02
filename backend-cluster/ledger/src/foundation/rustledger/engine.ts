@@ -111,6 +111,7 @@ import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
 import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
+import { withStockBookingMethodErrors } from "./stock-booking-methods";
 import { unreadableAccountErrors } from "./unreadable-accounts";
 import { SOURCE_DATE } from "./source-date";
 import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
@@ -1363,6 +1364,10 @@ async function parseLedgerFilesUncached(
     // such a directive, and this names the account at each line (w31/212).
     ...unreadableAccountErrors(files, entryPoint),
   ];
+  // Stock reads a booking method only by its exact name. The engine is
+  // handed each as stock applies it, and stock's errors for the rest stand
+  // in for the engine's, but where stock's parser drops the `open` (w31/246).
+  errors = withStockBookingMethodErrors(errors, files, entryPoint);
   // Beancount's coherent_cost refuses any uncosted use of a currency held at
   // cost, on its line; the engine's only a priced one, unlocated (w31/129).
   errors = reconcileCoherentCostErrors(errors, directives, files, entryPoint);

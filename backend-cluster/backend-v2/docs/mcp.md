@@ -872,7 +872,9 @@ Before committing, it bean-checks the projected ledger. The ledger's check is
 stock beancount's: where the pinned engine loads text stock `bean-check`
 refuses, the ledger reports stock's error itself, at its line, like any
 bean-check error. Among those constructs are an unquoted booking method
-(`open Assets:Stock ABC STRICT`, where the grammar wants `"STRICT"`), a second
+(`open Assets:Stock ABC STRICT`, where the grammar wants `"STRICT"`), a booking
+method that is not Beancount's exact name (`option "booking_method" "fifo"`,
+`open Assets:Broker "Fifo"`), which stock refuses and does not apply, a second
 `commodity` directive for one currency, a metadata key repeated on one
 transaction or one posting, a negative price (`10 EUR @ -1.10 USD`) and an
 account with a colon after it (`Assets:Cash:`). The ledger lists them, with

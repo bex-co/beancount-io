@@ -3,6 +3,7 @@ import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
 import { isSkippedLine } from "./parseable-files";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { endsInsideString, stockLoadOrder } from "./source-slice";
+import { BOOKING_METHODS } from "./stock-booking-methods";
 import type { ClampAccountOptions } from "./time-clamp";
 import {
   DEFAULT_TOLERANCE_MULTIPLIER,
@@ -368,17 +369,6 @@ export function deriveReportAccounts(input: {
     },
   };
 }
-
-/** Beancount's `Booking` names, the values `booking_method` accepts. */
-const BOOKING_METHODS = new Set([
-  "STRICT",
-  "STRICT_WITH_SIZE",
-  "NONE",
-  "AVERAGE",
-  "FIFO",
-  "LIFO",
-  "HIFO",
-]);
 
 const quoted = (text: string) =>
   `"${text.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;

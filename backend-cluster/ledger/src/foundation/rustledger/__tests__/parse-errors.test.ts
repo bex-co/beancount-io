@@ -284,6 +284,51 @@ describe("locateParseErrors on a tag or metadata stack error", () => {
   );
 });
 
+// w31/246: the engine's refusal of an `open`'s booking method spans the same
+// way, so after a blank or comment line it named the line above the `open`.
+// The parse hands the engine the method stock applies where it can; this is
+// the refusal it still raises, for a method written over two lines (span and
+// message are rustledger 0.24's).
+describe("locateParseErrors on a refused booking method", () => {
+  const message =
+    "invalid booking method 'fi\nfo': must be one of FIFO, STRICT, STRICT_WITH_SIZE, LIFO, HIFO, NONE, AVERAGE";
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "",
+      "; a comment",
+      '2026-01-01 open Assets:Broker "fi',
+      'fo"',
+      "",
+    ].join("\n"),
+  };
+
+  it("names the open's own line", () => {
+    const result = locateParseErrors(
+      [summary("main.bean")],
+      files,
+      "main.bean",
+      {
+        parseMultiFile: () => [
+          error({
+            message: `main.bean: ${message}`,
+            code: "P0025",
+            phase: "parse",
+            file: "main.bean",
+            line: 2,
+            column: 1,
+            end_line: 6,
+            end_column: 1,
+          }),
+        ],
+      },
+    );
+    expect(result.map((e) => [e.code, e.line, e.column, e.message])).toEqual([
+      ["P0025", 4, 1, message],
+    ]);
+  });
+});
+
 // w21/900: the engine kept the header it could read of a transaction that failed
 // to parse, and listed it with no postings.
 describe("dropUnparsedTransactions", () => {
