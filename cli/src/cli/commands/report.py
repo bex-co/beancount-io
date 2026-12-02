@@ -43,6 +43,10 @@ class ReportInterval(StrEnum):
     yearly = "yearly"
     weekly = "weekly"
     daily = "daily"
+    # Periods of the ledger's `custom "fava-option" "fiscal-year-end"`, as
+    # Fava 1.31 groups them; the engine refuses them on a calendar year end.
+    fiscal_year = "fiscal_year"
+    fiscal_quarter = "fiscal_quarter"
 
 
 class ReportFormat(StrEnum):
@@ -82,7 +86,14 @@ CashFlowAccountOpt = Annotated[
 ]
 CashFlowFromOpt = Annotated[str | None, typer.Option("--from-date", help="Cash-flow entries on or after YYYY-MM-DD.")]
 CashFlowToOpt = Annotated[str | None, typer.Option("--to-date", help="Cash-flow entries on or before YYYY-MM-DD.")]
-IntervalOpt = Annotated[ReportInterval, typer.Option("--interval", "-i", help="Reporting interval")]
+IntervalOpt = Annotated[
+    ReportInterval,
+    typer.Option(
+        "--interval",
+        "-i",
+        help="Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option",
+    ),
+]
 GroupByOpt = Annotated[HoldingsGrouping, typer.Option("--group-by", help="Holdings grouping: account or commodity")]
 FormatOpt = Annotated[
     ReportFormat | None,
@@ -439,6 +450,11 @@ def _ask(
     return file, data
 
 
+def _interval_title(data: Mapping[str, Any]) -> str:
+    """`Monthly`, or `Fiscal year` for `fiscal_year`: the interval as a table heading starts."""
+    return str(data["interval"]).replace("_", " ").capitalize()
+
+
 def _precision(data: dict[str, Any]) -> dict[str, int]:
     raw = data.get("display_precision") or {}
     return {str(currency): int(digits) for currency, digits in raw.items()}
@@ -541,7 +557,7 @@ def overview(
     totals["net_worth"] = _footed(totals["net_worth"], [totals["assets"], totals["liabilities"]], precision)
     for title, balance in totals.items():
         typer.echo(f"  {title.replace('_', ' ').title() + ':':<16} {_amounts(balance, conversion, precision)}")
-    typer.echo(f"\n{data['interval'].title()} breakdown")
+    typer.echo(f"\n{_interval_title(data)} breakdown")
     # Join flow and balance series by their valuation date. The balance series
     # span the whole filtered period; a flow series stops one bucket earlier
     # when the filter clipped the last interval into a quiet fragment, so the
@@ -603,7 +619,7 @@ def income_statement(
         return _amounts(_footed(total, map(_negated, parts), precision), conversion, precision)
 
     typer.echo(f"\nNet Profit: {profit(data['net_profit'], *(tree['balance_children'] for tree in trees))}")
-    typer.echo(f"\n{data['interval'].title()} breakdown")
+    typer.echo(f"\n{_interval_title(data)} breakdown")
     output.table(
         ["PERIOD END", "INCOME", "EXPENSES", "NET PROFIT"],
         [
@@ -678,7 +694,7 @@ def balance_sheet(
     typer.echo(f"\nCredit lines above are negative for a gain; the same period's Net Profit is {profit}.")
     worth = _footed(data["net_worth"], [sections.get("assets"), sections.get("liabilities")], precision)
     typer.echo(f"Net Worth: {_amounts(worth, conversion, precision)}")
-    typer.echo(f"\n{str(data['interval']).title()} net worth")
+    typer.echo(f"\n{_interval_title(data)} net worth")
 
     def series_cell(point: Mapping[str, Any]) -> str:
         # The as-of row is the headline's figure, and prints as the headline does.

@@ -2380,7 +2380,16 @@ currencies it defaults to `units` and keeps currencies separate.
 `capital-gains` takes no conversion — gains stay in each lot's cost currency
 so the rows tie to the booked gain postings. All but `trial-balance`,
 `holdings`, `register`, and `capital-gains` accept `--interval / -i`
-(`monthly`, `quarterly`, `yearly`, `weekly`, `daily`; default `monthly`).
+(`monthly`, `quarterly`, `yearly`, `weekly`, `daily`, `fiscal_year`,
+`fiscal_quarter`; default `monthly`). As in Fava, `fiscal_year` and
+`fiscal_quarter` group by the ledger's `fiscal-year-end` option (see fiscal
+periods below): under `"03-31"`, `-i fiscal_year` closes its buckets on March
+31, and under `"01-31"`, `-i fiscal_quarter` closes them on April 30, July 31,
+October 31 and January 31. A ledger whose fiscal year is the calendar year
+(no option, or `"12-31"`) refuses both names (exit 2) naming the option, and so
+does `fiscal_quarter` on a year that does not start on the first of a month
+(`"04-05"`); an invalid option refuses them as it refuses a fiscal `--time`
+(exit 1).
 
 `holdings` lists every non-cash position with units, average cost, cost
 basis, and market value, grouped by account or — with `--group-by commodity`

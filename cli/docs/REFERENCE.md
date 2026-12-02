@@ -911,7 +911,7 @@ Usage: bea report overview [OPTIONS]
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
 | `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
-| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily | monthly | Reporting interval |
+| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
 | `--output, -o` | path |  | With csv, write the table to this file, not stdout |
 | `--spreadsheet-safe` | flag |  | With csv, prefix text cells starting with = + - @ tab or CR with ' so spreadsheets do not run them as formulas |
@@ -930,7 +930,7 @@ Usage: bea report income-statement [OPTIONS]
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
 | `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
-| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily | monthly | Reporting interval |
+| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
 | `--output, -o` | path |  | With csv, write the table to this file, not stdout |
 | `--spreadsheet-safe` | flag |  | With csv, prefix text cells starting with = + - @ tab or CR with ' so spreadsheets do not run them as formulas |
@@ -949,7 +949,7 @@ Usage: bea report balance-sheet [OPTIONS]
 | `--conversion, -x` | str |  | Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units |
 | `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
-| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily | monthly | Reporting interval |
+| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
 | `--output, -o` | path |  | With csv, write the table to this file, not stdout |
 | `--spreadsheet-safe` | flag |  | With csv, prefix text cells starting with = + - @ tab or CR with ' so spreadsheets do not run them as formulas |
@@ -1063,7 +1063,7 @@ Usage: bea report budget [OPTIONS]
 | --- | --- | --- | --- |
 | `--time, -t` | str |  | Time filter: year, month, 2026, 2026-08, or "2026-01 - 2026-06" |
 | `--account, -a` | str |  | Account filter: a parent account or a regular expression |
-| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily | monthly | Reporting interval |
+| `--interval, -i` | choice: monthly \| quarterly \| yearly \| weekly \| daily \| fiscal_year \| fiscal_quarter | monthly | Reporting interval; fiscal_year and fiscal_quarter follow the ledger's fiscal-year-end option |
 | `--format` | choice: text \| csv |  | Output format: text (default) or csv. csv prints the figures --json carries. |
 | `--output, -o` | path |  | With csv, write the table to this file, not stdout |
 | `--spreadsheet-safe` | flag |  | With csv, prefix text cells starting with = + - @ tab or CR with ' so spreadsheets do not run them as formulas |

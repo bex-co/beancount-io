@@ -302,6 +302,29 @@ INTERVALS = {
 }
 
 
+def get_interval(value: str, fye: FiscalYearEnd) -> Interval | None:
+    """The interval a name stands for under a fiscal year end, as in Fava 1.31.
+
+    `fiscal_year` and `fiscal_quarter` exist only for a fiscal year that does
+    not end on 12-31, and fiscal quarters only for one that starts on the
+    first of a month; None otherwise, and for an unknown name.
+    """
+    lowered = value.lower()
+    interval = INTERVALS.get(lowered)
+    if interval is not None:
+        return interval
+    if fye == END_OF_YEAR:
+        return None
+    if lowered == "fiscal_year":
+        return FiscalYear(fye)
+    if lowered == "fiscal_quarter":
+        try:
+            return FiscalQuarter(fye)
+        except FyeHasNoQuartersError:
+            return None
+    return None
+
+
 class InvalidDateRangeError(ValueError):
     """End date needs to be after begin date."""
 

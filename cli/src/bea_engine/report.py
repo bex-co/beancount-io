@@ -35,7 +35,10 @@ KINDS = (
     "budget",
 )
 GROUPINGS = ("account", "commodity")
-INTERVALS = ("monthly", "quarterly", "yearly", "weekly", "daily")
+# The fiscal names group by the ledger's `fiscal-year-end`, as Fava 1.31's
+# `get_interval` does; `_require_fiscal_interval` refuses them where it has none.
+FISCAL_INTERVALS = ("fiscal_year", "fiscal_quarter")
+INTERVALS = ("monthly", "quarterly", "yearly", "weekly", "daily", *FISCAL_INTERVALS)
 CONVERSIONS = ("units", "at_cost", "at_value")
 # Words people reach for that name a conversion mode rather than a currency;
 # upper-casing them, as the hint used to, made a fake currency (w5/364).
@@ -127,6 +130,8 @@ def answer(
         # difference would break that identity; the report always runs at cost.
         raise protocol.UsageError("cash-flow reports at cost so rows tie to cash balances and takes no --conversion.")
     filtered, resolved_conversion, ledger_errors = _load(file, account, time, conversion, allow_errors)
+    if interval in FISCAL_INTERVALS:
+        _require_fiscal_interval(filtered.ledger, file, interval, ledger_errors)
     if time is not None:
         _refuse_window_outside_time(filtered.period, bounds, ledger_errors)
     if kind == "capital-gains":
@@ -263,7 +268,7 @@ def _overview(
 ) -> dict[str, Any]:
     from fava.modules.financial_statements import FinancialStatementsModule
 
-    data = FinancialStatementsModule().overview(filtered, _interval(interval), conversion)
+    data = FinancialStatementsModule().overview(filtered, _interval(filtered, interval), conversion)
     sections = _prune_sections(
         {
             "assets": data.assets_hierarchy,
@@ -315,7 +320,7 @@ def _income_statement(
 ) -> dict[str, Any]:
     from fava.modules.financial_statements import FinancialStatementsModule
 
-    data = FinancialStatementsModule().income_statement(filtered, _interval(interval), conversion)
+    data = FinancialStatementsModule().income_statement(filtered, _interval(filtered, interval), conversion)
     sections = _prune_sections(
         {"income": data.income_hierarchy, "expenses": data.expenses_hierarchy},
         filtered.account,
@@ -399,7 +404,7 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
         return "income" if root == income_root else "expenses" if root == expenses_root else "other"
 
     periods: list[dict[str, Any]] = []
-    for span in filtered.interval_ranges(_interval(interval)):
+    for span in filtered.interval_ranges(_interval(filtered, interval)):
         per_account: dict[str, CounterInventory] = defaultdict(CounterInventory)
         for entry in slice_entry_dates(filtered.entries, span.begin, span.end):
             for posting in getattr(entry, "postings", []):
@@ -596,7 +601,7 @@ def _balance_sheet(
 ) -> dict[str, Any]:
     from fava.modules.financial_statements import FinancialStatementsModule
 
-    data = FinancialStatementsModule().balance_sheet(filtered, _interval(interval), conversion)
+    data = FinancialStatementsModule().balance_sheet(filtered, _interval(filtered, interval), conversion)
     earnings, earnings_parts = _scoped_earnings(filtered, conversion, data)
     sections = _prune_sections(
         {
@@ -2152,7 +2157,13 @@ def _load(
             ledger_errors=ledger_errors,
         ) from exc
     if time is not None and _FISCAL_FILTER_RE.search(time):
-        _require_fiscal_year_end(ledger, file, time, ledger_errors)
+        _require_fiscal_year_end(
+            ledger,
+            file,
+            ledger_errors,
+            undefined=f"the fiscal period in --time {time!r} is undefined",
+            instead="name the period by calendar dates",
+        )
     if conversion is not None:
         return filtered, conversion, ledger_errors
     currencies = checked_operating_currencies(options)
@@ -2191,13 +2202,28 @@ def _refuse_quarter_without_quarters(ledger: Any, entries: Any, time: str, ledge
     explicit `FY2027-Q2` came back as `Failed to parse date`, which blamed
     the spelling of a period that does not exist (w5/329).
     """
-    from fava.util.date import parse_fye_string
-
     end = ledger.fava_options.fiscal_year_end
     if end.has_quarters():
         return
-    # The declaration in effect is the last valid one, as Fava reads them;
-    # the first was cited, and could name another year end (w5/808).
+    year = re.search(r"\bfy(\d{4})", time, re.IGNORECASE)
+    whole = f"FY{year.group(1)}" if year is not None else "fiscal_year"
+    raise protocol.UsageError(
+        f"--time {time!r} names a fiscal quarter, but this ledger's fiscal year ends on "
+        f"{_fiscal_year_end_cited(entries, end)}, so it does not start on the first of a month and "
+        "has no fiscal quarters.",
+        details=[f"Report the whole fiscal year ({whole}), or name the months by calendar dates."],
+        ledger_errors=ledger_errors,
+    )
+
+
+def _fiscal_year_end_cited(entries: Iterable[Any], end: Any) -> str:
+    """The year end in force, with the declaration that set it: `04-05 (custom … at main.bean:3)`.
+
+    The declaration in effect is the last valid one, as Fava reads them;
+    the first was cited, and could name another year end (w5/808).
+    """
+    from fava.util.date import parse_fye_string
+
     declared = next(
         (
             entry
@@ -2207,16 +2233,56 @@ def _refuse_quarter_without_quarters(ledger: Any, entries: Any, time: str, ledge
         None,
     )
     where = f" at {declared.meta.get('filename')}:{declared.meta.get('lineno')}" if declared is not None else ""
-    value = f"{end.month_of_year:02d}-{end.day:02d}"
-    year = re.search(r"\bfy(\d{4})", time, re.IGNORECASE)
-    whole = f"FY{year.group(1)}" if year is not None else "fiscal_year"
-    raise protocol.UsageError(
-        f"--time {time!r} names a fiscal quarter, but this ledger's fiscal year ends on {value} "
-        f'(custom "fava-option" "fiscal-year-end"{where}), so it does not start on the first of a month and '
-        "has no fiscal quarters.",
-        details=[f"Report the whole fiscal year ({whole}), or name the months by calendar dates."],
-        ledger_errors=ledger_errors,
+    return f'{end.month_of_year:02d}-{end.day:02d} (custom "fava-option" "fiscal-year-end"{where})'
+
+
+def _require_fiscal_interval(ledger: Any, file: Path, interval: str, ledger_errors: list[str]) -> None:
+    """Refuse `--interval fiscal_year` / `fiscal_quarter` where the ledger defines no such periods.
+
+    Fava 1.31's `get_interval` offers them only for a fiscal year that does
+    not end on 12-31, and fiscal quarters only for one that starts on the
+    first of a month; elsewhere its interval selector falls back to months.
+    A report asked for fiscal periods says why it has none instead (w31/224),
+    as the hosted reports do (w31/222).
+    """
+    from fava.util.date import END_OF_YEAR
+
+    calendar = "yearly" if interval == "fiscal_year" else "quarterly"
+    _require_fiscal_year_end(
+        ledger,
+        file,
+        ledger_errors,
+        undefined=f"the periods --interval {interval} groups by are undefined",
+        instead=f"pass --interval {calendar}",
     )
+    end = ledger.fava_options.fiscal_year_end
+    entries = ledger.all_entries_by_type.Custom
+    if end == END_OF_YEAR:
+        declared = _fiscal_year_end_declarations(entries)
+        why = (
+            f"its fiscal year ends on {_fiscal_year_end_cited(entries, end)}"
+            if declared
+            else 'it declares no custom "fava-option" "fiscal-year-end"'
+        )
+        raise protocol.UsageError(
+            f"--interval {interval} groups by fiscal {interval.removeprefix('fiscal_')}, but this ledger's fiscal "
+            f"year is the calendar year: {why}.",
+            details=[
+                'Declare the year end, such as 2026-01-01 custom "fava-option" "fiscal-year-end" "06-30", '
+                f"or pass --interval {calendar}."
+            ],
+            ledger_errors=ledger_errors,
+        )
+    if interval == "fiscal_quarter" and not end.has_quarters():
+        raise protocol.UsageError(
+            f"--interval fiscal_quarter groups by fiscal quarter, but this ledger's fiscal year ends on "
+            f"{_fiscal_year_end_cited(entries, end)}, so it does not start on the first of a month and has no "
+            "fiscal quarters.",
+            details=[
+                "Group by the whole fiscal year (--interval fiscal_year), or by calendar months (--interval monthly)."
+            ],
+            ledger_errors=ledger_errors,
+        )
 
 
 def _near_fiscal_year_end(name: str) -> bool:
@@ -2239,8 +2305,13 @@ def _fiscal_year_end_declarations(entries: Iterable[Any]) -> list[Any]:
     ]
 
 
-def _require_fiscal_year_end(ledger: Any, file: Path, time: str, ledger_errors: list[str]) -> None:
+def _require_fiscal_year_end(
+    ledger: Any, file: Path, ledger_errors: list[str], *, undefined: str, instead: str
+) -> None:
     """Refuse a fiscal period when the ledger's `fiscal-year-end` did not parse.
+
+    `undefined` says what the option left undefined (a `--time` period, an
+    `--interval`'s groups), and `instead` what to pass without it.
 
     Option parsing collects a bad value rather than raising and leaves the
     calendar-year default in place, so `FY2026` would report January through
@@ -2277,11 +2348,8 @@ def _require_fiscal_year_end(ledger: Any, file: Path, time: str, ledger_errors: 
         ]
     if invalid:
         raise protocol.LedgerError(
-            f"The ledger's fiscal-year-end option {problem}, so the fiscal period in --time {time!r} is undefined.",
-            details=[
-                *invalid,
-                'Declare the year end as MM-DD, such as "06-30", or name the period by calendar dates.',
-            ],
+            f"The ledger's fiscal-year-end option {problem}, so {undefined}.",
+            details=[*invalid, f'Declare the year end as MM-DD, such as "06-30", or {instead}.'],
             ledger_errors=ledger_errors,
         )
 
@@ -2331,10 +2399,14 @@ def _unreportable_boundary(entries: Any) -> date | None:
     return None
 
 
-def _interval(value: str) -> Any:
-    from fava.util.date import INTERVALS as FAVA_INTERVALS
+def _interval(filtered: Any, value: str) -> Any:
+    """The Fava interval a validated name stands for, under the ledger's fiscal year end."""
+    from fava.util.date import get_interval
 
-    return FAVA_INTERVALS[value]
+    interval = get_interval(value, filtered.ledger.fava_options.fiscal_year_end)
+    if interval is None:  # pragma: no cover - `answer` refused it first
+        raise protocol.UsageError(f"Unknown interval {value!r}. Choose one of: {', '.join(INTERVALS)}.")
+    return interval
 
 
 def _bounded(metadata: dict[str, Any], bounds: tuple[date | None, date | None]) -> dict[str, Any]:
