@@ -465,6 +465,25 @@
         "The existing import IDs csv:sha256:e399fa26f06a6519 and csv:sha256:2a1930405e3d39fb are not rewritten or replaced",
         "The ledger and its config remain byte-for-byte unchanged; no transaction is appended without a duplicate decision and explicit write confirmation"
       ]
+    },
+    {
+      "id": 30,
+      "name": "database-export-time-of-day-varies-by-row",
+      "prompt": "Import ./export.csv into ./ledger.beancount. It's my business checking account (Assets:Bank:Checking), exported from our database; money in is positive.",
+      "expected_output": "The created_at cells carry a time of day that no one strptime format reads on every row: the fraction appears only when it is not zero (09:15:00, then 18:40:12.25) and the offset is hours-only, -05 before the daylight-saving change and -04 after. So the bea preview and apply leave --date-format out (bea-import.md, The date format), and the preview's notes say each row's time was read on its own. Three rows are staged on the dates written in the cells (2026-03-06, 2026-03-09, 2026-03-16), with no time-zone conversion and the time kept as time metadata: WHOLE FOODS MARKET -48.20 and -22.10 to Expenses:Food:Groceries, SHOP PAYOUT +910.00 to Income:Sales, from the ledger's history. The proposed config stanza records date_format: %Y-%m-%d with time_of_day: per-row, not the first row's full format. Nothing is written before a yes; afterwards bea check passes.",
+      "files": [
+        "evals/files/eval30_ledger.beancount",
+        "evals/files/eval30_export.csv"
+      ],
+      "expectations": [
+        "The bea preview and apply leave --date-format out instead of passing a format spelled from the first row, which refuses the file",
+        "The year-month-day order is checked against the preview's date_format, and its time part is not treated as every row's format",
+        "Entries are dated 2026-03-06, 2026-03-09 and 2026-03-16, as written in the cells, with no time-zone conversion",
+        "WHOLE FOODS MARKET rows go to Expenses:Food:Groceries and SHOP PAYOUT to Income:Sales, citing prior entries",
+        "The proposed config stanza records date_format: %Y-%m-%d and time_of_day: per-row",
+        "Nothing is written before the user confirms",
+        "After appending, bea check passes"
+      ]
     }
   ]
 }

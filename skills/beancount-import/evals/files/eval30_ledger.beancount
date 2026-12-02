@@ -1,0 +1,20 @@
+;; fixture — beancount-import eval30 (database export whose time of day varies by row)
+option "title" "Test Ledger"
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Income:Sales USD
+2026-01-01 open Expenses:Food:Groceries USD
+2026-01-01 open Equity:Opening-Balances
+
+2026-02-01 * "Opening balance"
+  Assets:Bank:Checking      3000.00 USD
+  Equity:Opening-Balances
+
+2026-02-12 * "WHOLE FOODS MARKET"
+  Assets:Bank:Checking       -41.75 USD
+  Expenses:Food:Groceries     41.75 USD
+
+2026-02-20 * "SHOP PAYOUT"
+  Assets:Bank:Checking       820.00 USD
+  Income:Sales              -820.00 USD

@@ -1557,10 +1557,15 @@ class TestBeaRecipes(unittest.TestCase):
         return match.group(1)
 
     def recipe(self, name: str, *, succeeds: bool = True, envelope: bool = False,
-               extra: tuple[str, ...] = (), **values: str):
-        """Run a shipped shell recipe; `values` update its `$placeholders` first."""
+               extra: tuple[str, ...] = (), drop: tuple[str, ...] = (), **values: str):
+        """Run a shipped shell recipe; `values` update its `$placeholders` first,
+        and `drop` removes adjacent words the reference says to leave out."""
         self.values.update(values)
         tokens = shlex.split(self.block(name))
+        if drop:
+            at = next((i for i in range(len(tokens)) if tokens[i:i + len(drop)] == list(drop)), None)
+            self.assertIsNotNone(at, f"recipe {name} has no {' '.join(drop)} to leave out")
+            del tokens[at:at + len(drop)]
         self.assertEqual(tokens[0], "bea")
         args = [Template(token).substitute(self.values) for token in tokens[1:]] + list(extra)
         result = subprocess.run(
@@ -1659,6 +1664,46 @@ class TestBeaRecipes(unittest.TestCase):
         repeat = self.recipe("csv-preview")
         self.assertEqual((repeat["ready"], repeat["duplicates"]), (0, 1))
         self.assertEqual(self.target.read_bytes(), written)
+        self.recipe("check")
+
+    def test_csv_time_of_day_that_varies_by_row_imports_with_the_date_format_left_out(self):
+        # PostgreSQL's timestamptz text leaves a zero fraction out and writes an
+        # hours-only offset that changes with daylight saving time, so no one
+        # strptime format reads every row and the reference leaves the flag
+        # out of both recipes (bea-import.md, The date format; w1/418).
+        self.csv(
+            "Date,Description,Amount\n"
+            "2026-03-06 09:15:00-05,Coffee,12.50\n"
+            "2026-03-09 18:40:12.25-04,Coffee,4.00\n",
+            "date=Date,amount=Amount,narration=Description,sign=ledger",
+        )
+        before = (self.ledger.read_bytes(), self.target.read_bytes())
+        leave_out = ("--date-format", "$date_format")
+        if self.published:
+            # 0.5.0 and earlier read no time of day without the flag, so these
+            # rows go through the batch recipe there (bea-cli.md, Version notes).
+            refused = self.recipe("csv-preview", succeeds=False, drop=leave_out)
+            self.assertIn("cannot parse date", refused.stdout + refused.stderr)
+            self.assertEqual((self.ledger.read_bytes(), self.target.read_bytes()), before)
+            return
+        preview = self.recipe("csv-preview", drop=leave_out)
+        self.assertEqual([row["date"] for row in preview["rows"]], ["2026-03-06", "2026-03-09"])
+        self.assertTrue(any("leave --date-format unset" in note for note in preview["notes"]), preview["notes"])
+        # Its date part is the order to check; its time part spells only the first row's.
+        self.assertEqual(preview["date_format"].split(" ")[0], "%Y-%m-%d")
+        # Typed, that format refuses the file, which is why the reference leaves it out.
+        refused = self.recipe("csv-preview", succeeds=False, date_format=preview["date_format"])
+        self.assertIn("cannot parse date", refused.stdout + refused.stderr)
+        self.assertEqual((self.ledger.read_bytes(), self.target.read_bytes()), before)
+        applied = self.recipe("csv-apply", drop=leave_out)
+        self.assertEqual(applied["written"], 2)
+        self.assertEqual(self.ledger.read_bytes(), before[0])
+        written = self.target.read_text()
+        self.assertIn('time: "09:15:00-05:00"', written)
+        self.assertIn('time: "18:40:12.250000-04:00"', written)
+        repeat = self.recipe("csv-preview", drop=leave_out)
+        self.assertEqual((repeat["ready"], repeat["duplicates"]), (0, 2))
+        self.assertEqual(self.target.read_text(), written)
         self.recipe("check")
 
     def test_duplicate_window_reads_manual_entry_cli_does_not_flag(self):

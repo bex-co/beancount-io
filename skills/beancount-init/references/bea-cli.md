@@ -442,6 +442,12 @@ suite's minimum version no longer needs it.
   themselves need it.
 - **CSV import memory (0.3.1).** `bea import` remembers column mappings and
   the rules path for a source, but not the sign convention.
+- **CSV time of day (after 0.5.0).** With `--date-format` unset, `bea import`
+  reads a date column that also gives the time of day, each row's time on its
+  own, so a fraction or hours-only offset that varies by row reads too.
+  0.5.0 and earlier read only dates alone that way and refuse a timed column
+  without the flag, so a time of day written differently across rows has no
+  `bea import` route there: write those rows through the `batch` recipe.
 - **Red-ledger reads (0.3.1).** An `--allow-errors` read answers without
   `ledger_valid` and `ledger_errors`; the `check` recipe reports the errors.
   Later releases include them in the answer.

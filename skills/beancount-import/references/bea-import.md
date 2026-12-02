@@ -14,9 +14,10 @@ negates them. Choose by inspecting the source rows, not the account type or
 the option's name. Preserve this decision in the skill's per-source config.
 
 `bea` remembers column mappings but **not the sign** (beancount-init's `references/bea-cli.md`, Version notes).
-Pass the full mapping, source `account`, `date_format`, `rules`, and `target`
-on every preview and apply, including repeat imports. Matching headers alone
-do not establish which account a file belongs to.
+Pass the full mapping, source `account`, `date_format` (except as
+[The date format](#the-date-format) says), `rules`, and `target` on every
+preview and apply, including repeat imports. Matching headers alone do not
+establish which account a file belongs to.
 
 Set `rules` to the source's durable TOML file under the ledger repository,
 for example `import-rules/chase-checking.toml`. `bea` remembers its **path**,
@@ -34,6 +35,27 @@ marks a categorized row pending, use a batch with an explicit `!` instead.
 A rule may also set `client` and `project`, which every row it matches
 carries as metadata (`bea` 0.3.1 differs:
 beancount-init's `references/bea-cli.md`, Version notes).
+
+## The date format
+
+Set `date_format` to the confirmed `strptime` format of the date cells.
+Without it, `bea` picks one reading for a column whose days never pass the
+twelfth and only notes the ambiguity.
+
+Leave `--date-format "$date_format"` out of both recipes below only when no
+one format reads every row's time of day: a fraction written only when it is
+not zero (`09:15:00`, then `18:40:12.25`), or an hours-only offset (`-05`,
+then `-04` after a daylight-saving change), which no `%z` reads. A typed
+format is one exact `strptime` format and refuses the first row it cannot
+read. Unset, `bea` reads each row's time on its own, books the date written
+in the cell, keeps the time as `time` metadata, and its preview notes say to
+leave `--date-format` unset. Check that the preview's `date_format` reads the
+date in the confirmed order (its time part spells only the first row's). When
+it reads the other order, the mapper cannot represent the source: use the
+normalized batch path. Record such a source's `date_format:` for its dates
+alone (`%Y-%m-%d`) with `time_of_day: per-row`, and leave the flag out of its
+repeat imports too. `bea` 0.5.0 and earlier read no time of day without the
+flag (beancount-init's `references/bea-cli.md`, Version notes).
 
 ## Preview and duplicate review
 
