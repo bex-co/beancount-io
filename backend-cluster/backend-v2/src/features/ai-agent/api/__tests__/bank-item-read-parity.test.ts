@@ -478,6 +478,8 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
     "Assets:Bad Account",
     "assets:checking",
     "Assets",
+    // Another script's digit starts no part the hosted engine reads (w31/212).
+    "Assets:Bank:Melli:۱۲۳۴",
   ])(
     "refuses invalid ledgerAccount %j as BAD_USER_INPUT before auth, Fava, or Postgres",
     async (ledgerAccount) => {

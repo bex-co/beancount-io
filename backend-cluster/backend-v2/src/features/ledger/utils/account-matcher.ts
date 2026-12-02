@@ -49,16 +49,35 @@ const WIDE = "(?:[^\\p{ASCII}\\s\\p{Cc}\\p{Cf}]|[\\u200c\\u200d])";
 export const ACCOUNT_CHAR = new RegExp(`[A-Za-z0-9-]|${WIDE}`, "u");
 
 /**
- * The rustledger lexer's account token, whole: a root starting with an
- * uppercase, titlecase, or caseless letter (`Lu`, `Lt`, `Lo`), then one or
- * more `:` components starting with `Lu`, `Lt`, `Lo`, or a decimal digit
- * (`Nd`), each continuing with ASCII letters, digits and `-` or a non-ASCII
- * continuation character (w31/081).
+ * An account token whose root starts with an uppercase, titlecase, or caseless
+ * letter (`Lu`, `Lt`, `Lo`), then one or more `:` components each starting
+ * with a character of `componentStart`, each continuing with ASCII letters,
+ * digits and `-` or a non-ASCII continuation character (w31/081).
  */
-const ACCOUNT_TOKEN_RE = new RegExp(
-  `^[\\p{Lu}\\p{Lt}\\p{Lo}](?:[A-Za-z0-9-]|${WIDE})*(?::[\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}](?:[A-Za-z0-9-]|${WIDE})*)+$`,
-  "u",
-);
+const accountToken = (componentStart: string) =>
+  new RegExp(
+    `^[\\p{Lu}\\p{Lt}\\p{Lo}](?:[A-Za-z0-9-]|${WIDE})*(?::[${componentStart}](?:[A-Za-z0-9-]|${WIDE})*)+$`,
+    "u",
+  );
+
+/**
+ * The rustledger lexer's account token, whole: a component starts with `Lu`,
+ * `Lt`, `Lo`, or a digit 0-9. At any other decimal digit (`١`, `۱`, `１`,
+ * `२`) the engine ends the account, so `open Assets:Bank:۱۲۳۴` opened
+ * `Assets:Bank` (w31/212).
+ */
+const ACCOUNT_TOKEN_RE = accountToken("\\p{Lu}\\p{Lt}\\p{Lo}0-9");
+
+/**
+ * An account token as a ledger may hold it written: a component may also
+ * start with any decimal digit (`Nd`), which stock Beancount loads and the
+ * hosted engine cannot read.
+ */
+const WRITTEN_ACCOUNT_TOKEN_RE = accountToken("\\p{Lu}\\p{Lt}\\p{Lo}\\p{Nd}");
+
+/** What {@link lexesAsAccount} asks of a name, as a refusal states it. */
+export const ACCOUNT_TOKEN_RULE =
+  "An account name joins a root and its parts with colons: the root starts with an uppercase or titlecase letter or a caseless letter (such as CJK or Arabic), each later part with one of those or a digit 0–9, and the name holds no spaces or control characters.";
 
 /**
  * Whether the lexer reads `value` as one account token. The hosted engine
@@ -67,6 +86,17 @@ const ACCOUNT_TOKEN_RE = new RegExp(
  */
 export function lexesAsAccount(value: string): boolean {
   return !NOT_IN_A_NAME.test(value) && ACCOUNT_TOKEN_RE.test(value);
+}
+
+/**
+ * Whether a ledger can hold `value` as one written account token: one the
+ * lexer reads, or one with a component that starts with another script's
+ * digit (`Assets:Bank:۱۲۳۴`). Stock Beancount loads the second kind and the
+ * hosted engine cannot read it, so it is never written; renaming it to a name
+ * the engine reads is how a ledger gets rid of it (w31/212).
+ */
+export function writtenAsAccount(value: string): boolean {
+  return !NOT_IN_A_NAME.test(value) && WRITTEN_ACCOUNT_TOKEN_RE.test(value);
 }
 
 /**

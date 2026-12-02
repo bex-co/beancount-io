@@ -276,7 +276,7 @@ export function previewLedgerSetup(
       !lexesAsAccount(selection.name)
     ) {
       fail(
-        `Account ${JSON.stringify(selection.name)} is not a Beancount account name: it starts with Assets, Liabilities, Equity, Income or Expenses, each further part starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a decimal digit, and it holds no spaces or control characters`,
+        `Account ${JSON.stringify(selection.name)} is not a Beancount account name: it starts with Assets, Liabilities, Equity, Income or Expenses, each further part starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9, and it holds no spaces or control characters`,
       );
     }
     if (listed.has(selection.name)) {

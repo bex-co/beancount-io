@@ -38,6 +38,12 @@ const YEAR =
 /** A non-Latin leaf, which stock Beancount and the hosted engine both load (w31/013). */
 const FOOD =
   '2026-01-01 open Expenses:Food:日本 USD\n2026-03-01 * "Ramen"\n  Expenses:Food:日本  12 USD\n  Expenses:Coffee\n';
+/**
+ * An account whose last part starts with a Persian digit, which stock
+ * Beancount loads and the hosted engine cannot read (w31/212).
+ */
+const DIGITS =
+  "2026-08-30 open Assets:Cash:۱۲۳۴ USD\n2026-08-31 close Assets:Cash:۱۲۳۴\n";
 /** Lines Beancount skips whole, one with an unmatched quote (w31/099). */
 const SKIPPED = [
   "2026-08-30 open Assets:Qa:Wallet USD",
@@ -150,6 +156,8 @@ async function fixture(
     options?: string;
     /** main.bean and books/statements.bean name the statements (w31/181). */
     documentLines?: boolean;
+    /** digits.bean holds an account whose part starts with `۱` (w31/212). */
+    digits?: boolean;
   } = {},
 ) {
   const files = new Map([
@@ -167,6 +175,9 @@ async function fixture(
     ["skipped.bean", { content: SKIPPED, sha: "sha-skipped" }],
     ...(options.undeclaredUsd
       ? [["savings.bean", { content: SAVINGS, sha: "sha-savings" }] as const]
+      : []),
+    ...(options.digits
+      ? [["digits.bean", { content: DIGITS, sha: "sha-digits" }] as const]
       : []),
     ...(options.documentLines
       ? [
@@ -636,8 +647,12 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     ["an emoji start", "Expenses:Food:😀"],
     ["an em-dash start", "Expenses:Food:—"],
     ["a zero-width space", "Expenses:Food:Foo\u200bBar"],
+    ["a Persian digit start", "Expenses:Food:۱۲۳۴"],
+    ["an Arabic-Indic digit first component", "Expenses:١٢"],
+    ["a full-width digit start", "Expenses:Food:１２"],
+    ["a Devanagari digit start", "Expenses:Food:२०२६"],
   ])(
-    "refuses a to with %s by BAD_USER_INPUT, stating the rule (w31/013, w31/081)",
+    "refuses a to with %s by BAD_USER_INPUT, stating the rule (w31/013, w31/081, w31/212)",
     async (_case, to) => {
       const env = await fixture();
       try {
@@ -654,7 +669,7 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
           `to "${to}" is not an account name Beancount loads.`,
         );
         expect(refused.message).toContain(
-          "the first component starts with a capital letter or a digit",
+          "the first component starts with a capital letter or a digit 0–9",
         );
         expect(env.commits).toHaveLength(0);
       } finally {
@@ -662,6 +677,41 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
       }
     },
   );
+
+  it("renames out of an account whose part starts with another script's digit (w31/212)", async () => {
+    const env = await fixture({ digits: true });
+    const rename = { from: "Assets:Cash:۱۲۳۴", to: "Assets:Cash:N1234" };
+    try {
+      const preview = await env.call(surface, { ...rename, dryRun: true });
+      expect(preview.success).toBe(true);
+      expect(preview.result).toMatchObject({
+        files: [
+          {
+            path: "digits.bean",
+            changes: [
+              { line: 1, after: "2026-08-30 open Assets:Cash:N1234 USD" },
+              { line: 2, after: "2026-08-31 close Assets:Cash:N1234" },
+            ],
+          },
+        ],
+      });
+      expect(env.commits).toHaveLength(0);
+      const renamed = await env.call(surface, rename);
+      expect(renamed.success).toBe(true);
+      expect(env.commits).toEqual([
+        [
+          {
+            operation: "update",
+            path: "digits.bean",
+            content: DIGITS.replaceAll("Assets:Cash:۱۲۳۴", "Assets:Cash:N1234"),
+            sha: "sha-digits",
+          },
+        ],
+      ]);
+    } finally {
+      await env.close();
+    }
+  });
 
   it.each([
     "Expenses:Food:Épargne",

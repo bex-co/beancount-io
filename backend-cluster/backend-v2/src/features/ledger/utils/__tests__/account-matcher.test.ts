@@ -4,6 +4,7 @@ import {
   isAccountSpelling,
   lexesAsAccount,
   loadsAsAccount,
+  writtenAsAccount,
   matchesAccountPattern,
 } from "../account-matcher";
 
@@ -124,7 +125,7 @@ describe("lexesAsAccount and loadsAsAccount (w31/013)", () => {
     ["Expenses:Food:Café", true, true],
     ["Assets:Bank:Épargne", true, true],
     ["Assets:Bank:ǅ", true, true],
-    ["Assets:Bank:١", true, true],
+    ["Assets:Bank:X١", true, true],
     ["Assets:Bank:خانه‌ها", true, true],
     ["Assets:Bank:Foo\u200dBar", true, true],
     ["Assets:Bank:Foo—Bar", true, true],
@@ -145,6 +146,14 @@ describe("lexesAsAccount and loadsAsAccount (w31/013)", () => {
     ["Assets:épargne", false, false],
     ["épargne:Bank", false, false],
     ["١:Bank", false, false],
+    // Another script's digit: stock loads it, the hosted engine reads the
+    // parent (w31/212).
+    ["Assets:Bank:١", false, false],
+    ["Assets:Bank:۱۲۳۴", false, false],
+    ["Assets:Bank:１２", false, false],
+    ["Assets:Bank:२०२६", false, false],
+    ["Assets:١٢", false, false],
+    ["Assets:１Bank:Sub", false, false],
     ["Assets:Bank:€", false, false],
     ["Assets:Bank:😀", false, false],
     ["Assets:Bank:—", false, false],
@@ -173,5 +182,35 @@ describe("lexesAsAccount and loadsAsAccount (w31/013)", () => {
   ])("%p: lexes %p, loads %p", (name, lexes, loads) => {
     expect(lexesAsAccount(name)).toBe(lexes);
     expect(loadsAsAccount(name)).toBe(loads);
+  });
+});
+
+describe("writtenAsAccount (w31/212)", () => {
+  it.each([
+    // Read by the hosted engine.
+    "Assets:Bank:Checking",
+    "Expenses:日本",
+    "Assets:Bank:X١",
+    // A part that starts with another script's digit: written in a ledger
+    // stock loads, and renamed out of.
+    "Assets:Bank:١",
+    "Assets:Bank:۱۲۳۴",
+    "Assets:Bank:１２",
+    "Assets:Bank:२०२६",
+    "Assets:١٢",
+    "Assets:１Bank:Sub",
+  ])("takes %p", (name) => {
+    expect(writtenAsAccount(name)).toBe(true);
+  });
+
+  it.each([
+    "Assets:Bank:épargne",
+    "Assets:Bank:²",
+    "Assets:Bank:",
+    "١:Bank",
+    "Assets:Bank:۱۲ ۳۴",
+    "Assets:Bank:۱۲\u200b",
+  ])("refuses %p", (name) => {
+    expect(writtenAsAccount(name)).toBe(false);
   });
 });

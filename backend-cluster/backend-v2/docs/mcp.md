@@ -675,22 +675,26 @@ changed ones. The preview and the commit check the tree the moves leave, so a
 `document` line or a documents root that the moves would break is a new error
 like any other.
 
-`to` may be any name stock Beancount loads, and that includes non-Latin
-components after the first: `Expenses:Food:日本` renames to
-`Expenses:Food:食品` or `Expenses:Food:Japan` and back. The root is a capital
-letter followed by letters, digits or hyphens. The first component starts with
-a capital letter or a digit. Each later component starts with a capital
-letter, a digit or a non-ASCII character. ASCII inside a component is limited
-to letters, digits and hyphens, and a name holds no spaces or control
-characters. `from` may also be a name only the hosted engine loads, whose root
-or first component starts with a non-ASCII character, such as `Expenses:日本`.
-Renaming it to a name stock Beancount loads is how a ledger gets rid of it.
+`to` may be any name stock Beancount loads and the hosted engine reads, and
+that includes non-Latin components after the first: `Expenses:Food:日本`
+renames to `Expenses:Food:食品` or `Expenses:Food:Japan` and back. The root is a
+capital letter followed by letters, digits or hyphens. The first component
+starts with a capital letter or a digit 0–9. Each later component starts with
+an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic) or
+a digit 0–9. ASCII inside a component is limited to letters, digits and
+hyphens, and a name holds no spaces or control characters. `from` may also be a
+name only one of the two loads: one whose root or first component starts with a
+non-ASCII letter, such as `Expenses:日本`, which only the hosted engine loads,
+or one with a component that starts with another script's digit, such as
+`Assets:Bank:۱۲۳۴`, which only stock Beancount loads (the hosted check reports
+each line that writes it). Renaming it to a name both load is how a ledger gets
+rid of it.
 
 It refuses, writing nothing:
 
-- a `from` or `to` that breaks those rules, such as `Expenses:Food:coffee`
-  or a `to` of `Expenses:日本` (`BAD_USER_INPUT`, with the rule in the
-  message), or the same account twice (`BAD_USER_INPUT`);
+- a `from` or `to` that breaks those rules, such as `Expenses:Food:coffee`,
+  or a `to` of `Expenses:日本` or `Assets:Bank:۱۲۳۴` (`BAD_USER_INPUT`, with
+  the rule in the message), or the same account twice (`BAD_USER_INPUT`);
 - a `to` under another root, such as `Assets:` to `Liabilities:`
   (`BAD_USER_INPUT`); that is a reclassification that changes how reports read
   the account, not a rename;

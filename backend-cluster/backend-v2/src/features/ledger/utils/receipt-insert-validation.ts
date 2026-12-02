@@ -1,4 +1,4 @@
-import { lexesAsAccount } from "./account-matcher";
+import { ACCOUNT_TOKEN_RULE, lexesAsAccount } from "./account-matcher";
 import { BadUserInputError } from "@/shared/errors";
 
 const POSTINGS_HINT =
@@ -23,7 +23,7 @@ export function assertValidReceiptInsertInput(input: {
   }
   if (!lexesAsAccount(input.documentAccount)) {
     throw new BadUserInputError(
-      `documentAccount ${JSON.stringify(input.documentAccount)} is not a valid Beancount account name`,
+      `documentAccount ${JSON.stringify(input.documentAccount)} is not a valid Beancount account name. ${ACCOUNT_TOKEN_RULE}`,
       "documentAccount",
       DOCUMENT_ACCOUNT_HINT,
     );

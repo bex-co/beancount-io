@@ -478,8 +478,13 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     ["emoji start", "Assets:Bank:😀"],
     ["em-dash start", "Assets:Bank:—"],
     ["zero-width space inside component", "Assets:Bank:Foo\u200bBar"],
+    // Stock loads these; the hosted engine reads the parent (w31/212).
+    ["Persian digit start", "Assets:Bank:۱۲۳۴"],
+    ["Arabic-Indic digit first component", "Assets:١٢"],
+    ["full-width digit start", "Assets:Bank:１２"],
+    ["Devanagari digit start", "Assets:Bank:२०२६"],
   ])(
-    "refuses blank@1 account with %s (%s) with VALIDATION_FAILED on setup across MCP, REST, and GraphQL (w31/081)",
+    "refuses blank@1 account with %s (%s) with VALIDATION_FAILED on setup across MCP, REST, and GraphQL (w31/081, w31/212)",
     async (_label, accountName) => {
       const h = await createHarness();
       try {

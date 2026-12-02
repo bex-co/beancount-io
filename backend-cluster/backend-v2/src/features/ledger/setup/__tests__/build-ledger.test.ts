@@ -840,6 +840,13 @@ describe("names and titles written into main.bean", () => {
     "Assets:Bank:\u200cFoo",
     "Assets:Bank:Foo\u200bBar",
     "Assets:Bank:Foo\u00adBar",
+    // Another script's digit starts no part the hosted engine reads (w31/212).
+    "Assets:Bank:١",
+    "Assets:Bank:۱۲۳۴",
+    "Assets:Bank:１２",
+    "Assets:Bank:२०२६",
+    "Assets:١٢",
+    "Assets:۱Bank",
   ])("refuses the account name %j", (name) => {
     expect(() =>
       previewLedgerSetup({ preset: "blank@1", accounts: [{ name }] }),
@@ -856,7 +863,7 @@ describe("names and titles written into main.bean", () => {
     "Assets:Bank:日本",
     "Assets:Bank:خانه‌ها",
     "Assets:Bank:Foo\u200dBar",
-    "Assets:Bank:١",
+    "Assets:Bank:X١",
     "Assets:Bank:ǅ",
     "Assets:Bank:Foo—Bar",
   ])("accepts the account name %j", (name) => {

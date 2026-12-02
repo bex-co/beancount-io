@@ -20,8 +20,8 @@ import {
   documentRoots,
 } from "@/features/ledger/utils/document-folders";
 import {
-  lexesAsAccount,
   loadsAsAccount,
+  writtenAsAccount,
 } from "@/features/ledger/utils/account-matcher";
 import {
   accountNamesAt,
@@ -430,19 +430,22 @@ export function reportMappingMoves(
 
 /** The rule a refused name breaks, as stock Beancount loads an account. */
 const ACCOUNT_NAME_RULE =
-  "Join a root and its components with colons (Expenses:Food:日本). The root is a capital letter followed by letters, digits or hyphens; the first component starts with a capital letter or a digit; each later component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a decimal digit. ASCII inside a component is limited to letters, digits and hyphens, and a name holds no spaces or control characters.";
+  "Join a root and its components with colons (Expenses:Food:日本). The root is a capital letter followed by letters, digits or hyphens; the first component starts with a capital letter or a digit 0–9; each later component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9. ASCII inside a component is limited to letters, digits and hyphens, and a name holds no spaces or control characters.";
 
 /**
  * The refusals that need no read: names, the root, and a rename onto itself.
- * `to` must be a name stock Beancount loads, a non-Latin leaf included
- * (w31/013). `from` need only be one account token, its root or first
- * component starting with a caseless or titlecase letter: the hosted engine
- * loads `Expenses:日本`, which stock refuses, and renaming it is how a ledger
- * gets rid of it.
+ * `to` must be a name stock Beancount loads and the hosted engine reads, a
+ * non-Latin leaf included (w31/013), so no component starts with another
+ * script's digit (w31/212). `from` need only be one account token as a ledger
+ * may hold it written: its root or first component may start with a caseless
+ * or titlecase letter (`Expenses:日本`, which the hosted engine loads and
+ * stock refuses), and a component with any decimal digit
+ * (`Assets:Bank:۱۲۳۴`, which stock loads and the hosted engine cannot read).
+ * Renaming either is how a ledger gets rid of it.
  */
 function assertRenamable(from: string, to: string): void {
   for (const [name, value, loads] of [
-    ["from", from, lexesAsAccount],
+    ["from", from, writtenAsAccount],
     ["to", to, loadsAsAccount],
   ] as const) {
     if (!loads(value)) {

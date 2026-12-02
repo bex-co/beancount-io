@@ -842,6 +842,7 @@ describe("PlaidItemService", () => {
       "Assets:Bank:€",
       "Assets:Bank:😀",
       "Assets:Bank:Foo\u200bBar",
+      "Assets:Bank:۱۲۳۴",
     ])(
       "refuses invalid ledgerAccount %j before authorization or lookup",
       async (invalidLedgerAccount) => {

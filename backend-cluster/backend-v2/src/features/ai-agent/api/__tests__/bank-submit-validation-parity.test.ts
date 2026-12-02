@@ -343,6 +343,7 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31/
     "Assets:Bank:€",
     "Assets:Bank:😀",
     "Assets:Bank:Foo\u200bBar",
+    "Expenses:Food:१२",
   ])(
     "refuses invalid targetAccount %j as BAD_USER_INPUT before auth, Fava, or Postgres",
     async (targetAccount) => {
@@ -398,6 +399,7 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31/
     "Assets:Bank:€",
     "Assets:Bank:😀",
     "Assets:Bank:Foo\u200bBar",
+    "Assets:Bank:１２",
   ])(
     "refuses invalid sourceAccount %j as BAD_USER_INPUT before auth, Fava, or Postgres",
     async (sourceAccount) => {

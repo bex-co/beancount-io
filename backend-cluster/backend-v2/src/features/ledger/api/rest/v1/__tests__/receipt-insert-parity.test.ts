@@ -1161,6 +1161,9 @@ describe("upfront documentAccount and postings validation (w31/053)", () => {
     "Assets:Bank:€",
     "Assets:Bank:😀",
     "Assets:Bank:Foo\u200bBar",
+    // Another script's digit starts no part the hosted engine reads (w31/212).
+    "Expenses:Receipts:۱۲۳۴",
+    "Expenses:١٢",
   ])(
     "refuses invalid documentAccount %j as BAD_USER_INPUT on REST, GraphQL, and MCP before any effect",
     async (documentAccount) => {
