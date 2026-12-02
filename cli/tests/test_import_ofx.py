@@ -512,7 +512,50 @@ def test_ofx_unparseable_trnamt_names_the_value(
     error = _refusal(
         ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
     )
-    assert error["message"].endswith("OFX row 2 has a TRNAMT beangulp cannot parse ('lots').")
+    assert error["message"].endswith("OFX row 2 has a TRNAMT that is not a number ('lots').")
+
+
+def test_ofx_comma_radix_amounts_post_at_their_value(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """OFX allows a comma radix point; upstream's D would read `-42,50` as -4250 (w1/433)."""
+    ledger = _ledger(tmp_path)
+    rows = [(*row[:2], row[2].replace(".", ","), *row[3:]) for row in OFX_CHECKING_ROWS]
+    source = _ofx(tmp_path, rows)
+    assert "<TRNAMT>-42,50" in source.read_text() and "<TRNAMT>1200,00" in source.read_text()
+    run = ("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    preview = _answer(ofx_engine(*run))
+    assert [row["status"] for row in preview["rows"]] == ["new", "new"]
+    debit, credit = (row["entry"] for row in preview["rows"])
+    assert 'import-id: "ofx:TXN-001"' in debit and 'import-id: "ofx:TXN-002"' in credit
+    assert "Assets:Checking         -42.50 USD" in debit
+    assert "Assets:Checking          1200.00 USD" in credit
+    assert "4250" not in debit and "120000" not in credit
+
+    assert _answer(ofx_engine(*run, "--apply"))["written"] == 2
+    text = ledger.read_text()
+    assert "-42.50 USD" in text and "1200.00 USD" in text and "4250" not in text
+    again = _answer(ofx_engine(*run))
+    assert [row["status"] for row in again["rows"]] == ["duplicate", "duplicate"]
+    assert all("already in the ledger" in row["reason"] for row in again["rows"])
+
+
+@pytest.mark.parametrize("amount", ["1.234,56", "1,234,56", "1,234.56"])
+def test_ofx_grouped_trnamt_is_refused_naming_the_row(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]], amount: str
+) -> None:
+    """A thousands separator is ambiguous and OFX forbids it, so it is refused, not guessed."""
+    ledger = _ledger(tmp_path)
+    source = _ofx(tmp_path, OFX_CHECKING_ROWS)
+    source.write_text(source.read_text().replace("<TRNAMT>1200.00", f"<TRNAMT>{amount}", 1))
+    error = _refusal(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert error["message"].endswith(
+        f"OFX row 2 has a TRNAMT with digit grouping ('{amount}'), which OFX does not allow; "
+        "remove the thousands separators in the file and import again."
+    )
+    assert ledger.read_text() == LEDGER
 
 
 def test_ofx_unknown_charset_is_refused_not_guessed(

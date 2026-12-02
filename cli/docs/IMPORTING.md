@@ -515,7 +515,12 @@ prolog. An encoding bea cannot read, or a byte the declared one does not
 allow, is refused rather than guessed.
 
 Each statement row posts its amount with the sign the file states, dated per
-`DTPOSTED`. A row's `FITID` becomes `import-id: "ofx:<FITID>"`; a row without
+`DTPOSTED`. A comma radix point, which OFX allows and many European banks
+write (`-42,50`), reads as a decimal point; an amount with digit grouping
+(`1.234,56`), which OFX forbids, is refused naming the row. A `--config`
+importer built on Beangulp's OFX example does not do this: it reads amounts
+with Beancount's `D`, which drops commas and books `-42,50` as `-4250`, so
+such an importer must rewrite the comma itself. A row's `FITID` becomes `import-id: "ofx:<FITID>"`; a row without
 one gets an `ofx:sha256:` content-hash import-id and a preview note saying so.
 A file mixing several account ids is refused — import one account per run, or
 use `--config` with one importer per account — as is a file holding no bank

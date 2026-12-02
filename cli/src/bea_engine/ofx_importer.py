@@ -100,6 +100,13 @@ _OFX_ENCODINGS = {"utf-8": "utf-8-sig", "usascii": "ascii", "us-ascii": "ascii"}
 # they are dropped from the soup first and read as absent instead.
 _OFX_ROW_TAGS = ("name", "memo", "trntype", "dtposted", "trnamt")
 
+# An amount whose radix point is a comma, as OFX allows (2.1.1 §3.2.9.1)
+# and French or Brazilian exports write it: `-42,50`. OFX forbids digit
+# grouping, so a lone comma between digits can only be the radix point.
+_COMMA_RADIX = re.compile(r"[+-]?[0-9]+,[0-9]+")
+# Digits split by several separators, `1.234,56` or `1,234.56`: grouping.
+_GROUPED = re.compile(r"[+-]?[0-9]+(?:[.,][0-9]+)+")
+
 
 def _decode_ofx(source: Path) -> str:
     """The file's text, decoded per its OFX header rather than the locale.
@@ -351,13 +358,24 @@ class OfxImporter:
         raw_amount = _tag_text(stmttrn, "trnamt")
         if raw_amount is None:
             raise UsageError(f"{where} has no TRNAMT amount; cannot post it.")
+        if _COMMA_RADIX.fullmatch(raw_amount):
+            # Upstream re-reads the tag and converts with Beancount's D,
+            # which drops commas as grouping: `-42,50` would book -4250
+            # (w1/433). Rewrite the node so upstream reads the period form.
+            raw_amount = raw_amount.replace(",", ".")
+            stmttrn.find("trnamt").contents[0].replace_with(raw_amount)
         try:
             Decimal(raw_amount)
         except InvalidOperation:
             # Beancount's D, which upstream converts with, reports garbage
             # as ValueError — the same type a bad DTPOSTED raises — so the
             # amount is judged here, where the row names the right tag.
-            raise UsageError(f"{where} has a TRNAMT beangulp cannot parse ({raw_amount!r}).") from None
+            if _GROUPED.fullmatch(raw_amount):
+                raise UsageError(
+                    f"{where} has a TRNAMT with digit grouping ({raw_amount!r}), which OFX does not allow; "
+                    "remove the thousands separators in the file and import again."
+                ) from None
+            raise UsageError(f"{where} has a TRNAMT that is not a number ({raw_amount!r}).") from None
         try:
             return upstream.build_transaction(stmttrn, "*", self._account, currency)
         except ValueError as exc:
