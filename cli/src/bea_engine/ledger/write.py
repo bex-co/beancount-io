@@ -416,11 +416,9 @@ class LedgerSnapshot:
                 None,
             )
             existing = (
-                f"an existing one such as {shlex.quote(os.path.relpath(example, self.root.parent))}, or "
-                if example is not None
-                else ""
+                f"an existing one such as {shlex.quote(self._from_root(example))}, or " if example is not None else ""
             )
-            include = _quoted_include(os.path.relpath(pattern, self.root.parent))
+            include = _quoted_include(self._from_root(pattern))
             advice += f": {existing}a new name that include {include} takes in"
         raise UsageError(
             f"{what} is a pattern, not a file: a write destination names one file, and this would create one "
@@ -429,7 +427,7 @@ class LedgerSnapshot:
 
     def _include_advice(self, resolved: Path) -> str:
         """The include line that would take in `resolved`, and a directory glob when one fits."""
-        relative = os.path.relpath(resolved, self.root.parent)
+        relative = self._from_root(resolved)
         advice = f"include {literal_include(relative)} to the root"
         directory = os.path.dirname(relative)
         # A glob over the root's own directory would include the root itself,
@@ -449,9 +447,30 @@ class LedgerSnapshot:
             return None
         for member in self.contents:
             if same_file(alternative, member):
-                relative = os.path.relpath(member, self.root.parent)
-                return f"Did you mean --into {shlex.quote(relative)}?"
+                return f"Did you mean --into {shlex.quote(self._from_root(member))}?"
         return None
+
+    def _from_root(self, path: Path | str) -> str:
+        """`path` relative to the root ledger's directory, as `--into` and an include line spell it.
+
+        A resolved path names a symlinked folder by its target (on macOS `/tmp`
+        is `/private/tmp`). Taken relative to the folder as the user reached
+        it, the advice climbed out through `../../private/tmp/…`, and `--into`
+        follows `..` through the link, so the command it suggested named
+        another directory (w1/427). A path inside the folder's target is named
+        from there; any other keeps its lexical path, which is how an include
+        line reads `..`.
+        """
+        directory = self.root.parent
+        relative = os.path.relpath(path, directory)
+        if Path(relative).parts[:1] != (os.pardir,):
+            return relative
+        try:
+            inside = os.path.relpath(path, os.path.realpath(directory))
+        except ValueError:
+            # Another drive on Windows.
+            return relative
+        return relative if Path(inside).parts[:1] == (os.pardir,) else inside
 
     def _respelling(self, accepted: Path, given: Path) -> str:
         """Which spelling `--into` takes: the include's, relative to the root, which is what bea matches.
@@ -460,7 +479,7 @@ class LedgerSnapshot:
         user had passed the on-disk name, and a Unicode-form difference looks
         identical in a terminal, so it is named too (w5/434).
         """
-        spelled = os.path.relpath(accepted, self.root.parent)
+        spelled = self._from_root(accepted)
         # A file an include glob matched is named by the disk, not by any
         # include line, which says only `Ausgaben/*.bean` (w5/536).
         globbed = any(
