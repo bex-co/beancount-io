@@ -40,7 +40,7 @@ import { utcDate } from "./utc-date";
  * posting in that grammar is left alone: stock refuses it as a syntax error,
  * and so does the engine.
  *
- * Three syntax errors are read here too, for `stock-syntax-errors.ts`:
+ * Four syntax errors are read here too, for `stock-syntax-errors.ts`:
  *
  *  - a currency that runs into a `-` (`1 QAB-`, w31/154). Stock's currency
  *    ends in a capital or a digit, so it reads `QAB` and then a `-` its grammar
@@ -51,7 +51,12 @@ import { utcDate } from "./utc-date";
  *    currency; the engine reads one currency named `TRUE-`. See
  *    {@link postingKeywordCurrency};
  *  - a token after a posting's amount, cost or price (`1 QAB -`, `1 QAB ,`,
- *    w31/157), which the engine skips. See {@link postingStrayToken}.
+ *    w31/157), which the engine skips. See {@link postingStrayToken};
+ *  - a cost the engine reads short (w31/242): a second number in one of its
+ *    amounts (`{1 500.00 USD}`, a thousands group written with a space), which
+ *    the engine skips, keeping the first, and a second cost or one after the
+ *    price (`{1 USD} {1500 USD}`, `@ 2 USD {3 USD}`). See
+ *    {@link postingStrayToken}'s `readShort`.
  *
  * {@link stockTokenAt} names a token the way stock's grammar does in those
  * messages. {@link postingAmounts} gives a posting's units and price as stock
@@ -1157,16 +1162,19 @@ const BRACE_NAMES: Readonly<Record<string, string>> = {
 
 /**
  * What the engine refuses itself after a posting's amount, cost or price, or
- * reads as more of it: a number, a currency, a capital, a `{` or a `(`.
+ * reads as more of it: a number, a currency, a capital or a `(`. A `{` or `{{`
+ * there it reads as a second cost and skips, or as the cost after a price
+ * (w31/242).
  */
 const ENGINE_REFUSES_AFTER_POSTING: ReadonlySet<string> = new Set([
   "NUMBER",
   "CURRENCY",
   "CAPITAL",
-  "LCURL",
-  "LCURLCURL",
   "LPAREN",
 ]);
+
+/** The braces that open a cost, as stock's grammar names them. */
+const COST_OPENS: ReadonlySet<string> = new Set(["LCURL", "LCURLCURL"]);
 
 /** A posting's syntax error after its amount: see {@link postingStrayToken}. */
 interface PostingStray {
@@ -1177,6 +1185,116 @@ interface PostingStray {
   engineRefuses: boolean;
   /** It stands where the posting's amount goes, which it has none of. */
   noAmount?: boolean;
+  /**
+   * The engine reads the posting's cost short here and loads it clean
+   * (w31/242): a second number in a cost's amount, whose text runs from the
+   * first number to the second (`written`), or a second cost, or one after
+   * the price. Stock drops the transaction, so the engine must not read it
+   * (`cost-read-short.ts`).
+   */
+  readShort?: { written?: string };
+}
+
+/** Whether `token` starts a number expression where one has just ended: a number or a `(`. */
+const startsNumber = (token: Token | undefined) =>
+  token?.kind === "number" || isOp(token, "(");
+
+/**
+ * The first syntax error stock's grammar meets in one component of a cost
+ * when it is a number expression straight after a complete one: before a `#`
+ * or the currency (`1 500.00 USD`, `1 (5) USD`, `1 500 # 5 USD`), where it
+ * expects the cost's close or a comma (the default reductions leave it no
+ * other token), or after the `#` (`10 # 1 500 USD`), where it expects the
+ * currency. `"valid"` when the component reads, `"other"` when its first
+ * error is another one.
+ */
+function componentNumberAfterNumber(
+  component: readonly Token[],
+  total: boolean,
+): { first: number; second: number; expecting: string } | "valid" | "other" {
+  const reader = new Reader(component);
+  const per = reader.numberExpression();
+  if (per === null) return "other";
+  if (per !== undefined && startsNumber(component[reader.position])) {
+    return {
+      first: 0,
+      second: reader.position,
+      expecting: total ? AFTER_TOTAL_COST : AFTER_COST,
+    };
+  }
+  if (reader.hash()) {
+    const first = reader.position;
+    const after = reader.numberExpression();
+    if (after === null) return "other";
+    if (after !== undefined && startsNumber(component[reader.position])) {
+      return {
+        first,
+        second: reader.position,
+        expecting: "CAPITAL or CURRENCY",
+      };
+    }
+    if (reader.currency() === undefined) return "other";
+  } else {
+    reader.currency();
+  }
+  return reader.done ? "valid" : "other";
+}
+
+/**
+ * A cost's first syntax error when it is a second number expression in one
+ * of its amounts (see {@link componentNumberAfterNumber}), which rustledger
+ * 0.24.0 skips: it keeps the first number and loads the posting clean, so
+ * `2 QAR {1 500.00 USD}` booked a lot at 1 USD (w31/242). `tokens` are the
+ * cost's, from after its `{` or `{{` up to its close or the line's end, and
+ * `text` is the line they were read from. `undefined` when its first error is
+ * another one, or it has none.
+ */
+function numberAfterNumber(
+  text: string,
+  tokens: readonly Token[],
+  total: boolean,
+): PostingStray | undefined {
+  let from = 0;
+  while (from < tokens.length) {
+    let to = tokens.findIndex(
+      (token, index) => index >= from && isOp(token, ","),
+    );
+    if (to < 0) to = tokens.length;
+    const component = tokens.slice(from, to);
+    const [only, ...rest] = component;
+    // `{,` and `{1 USD,,`: stock's error is the comma.
+    if (only === undefined) return undefined;
+    const other =
+      rest.length === 0 &&
+      (only.kind === "date" || only.kind === "string" || isOp(only, "*"));
+    if (!other) {
+      const found = componentNumberAfterNumber(component, total);
+      if (found === "other") return undefined;
+      if (found !== "valid") {
+        const second = component[found.second]!;
+        const unexpected = stockTokenAt(text, second.start, false)?.name;
+        if (unexpected !== "NUMBER" && unexpected !== "LPAREN") {
+          return undefined;
+        }
+        const after = new Reader(component.slice(found.second));
+        const end =
+          after.numberExpression() && after.position > 0
+            ? component[found.second + after.position - 1]!.end
+            : second.end;
+        return {
+          column: second.start,
+          unexpected,
+          expecting: found.expecting,
+          engineRefuses: false,
+          readShort: {
+            written: text.slice(component[found.first]!.start, end),
+          },
+        };
+      }
+    }
+    from = to + 1;
+  }
+  return undefined;
 }
 
 /**
@@ -1187,11 +1305,15 @@ interface PostingStray {
  * account the same way. The engine skips the token and loads the posting
  * clean. Returns the token's column (from 0), its name, the expected tokens
  * and whether the engine refuses the token itself (a number, a currency, a
- * `{` or `(`, a sign before a number, an account with a colon after it, a
- * cost the line never closes, an invalid token); `undefined` when nothing
- * follows, or when the line does not read as a posting up to a currency or a
- * cost's close. A `-` written against the currency is
- * {@link postingCurrencyMinus}'s.
+ * `(`, a sign before a number, an account with a colon after it, a cost the
+ * line never closes, an invalid token); `undefined` when nothing follows, or
+ * when the line does not read as a posting up to a currency or a cost's
+ * close. A `-` written against the currency is {@link postingCurrencyMinus}'s.
+ *
+ * A number expression straight after another in one of the cost's amounts
+ * (`{1 500.00 USD}`, `{10 # 1 500 USD}`) is the stray too, wherever the cost
+ * ends, and so is a `{` or `{{` after the cost or the price: the engine reads
+ * the cost short there (`readShort`, w31/242).
  */
 export function postingStrayToken(line: string): PostingStray | undefined {
   const account = POSTING.exec(line);
@@ -1249,6 +1371,12 @@ function strayAfterAmount(
       (token, index) => index > open && isOp(token, "{", "{{", "}", "}}"),
     );
     const inCost = total ? AFTER_TOTAL_COST : AFTER_COST;
+    const short = numberAfterNumber(
+      text,
+      tokens.slice(open + 1, end < 0 ? tokens.length : end),
+      total,
+    );
+    if (short !== undefined) return short;
     // A cost the line never closes is stock's error at the line's end, and
     // the engine's own.
     if (end < 0) {
@@ -1310,5 +1438,8 @@ function strayAfterAmount(
     expecting,
     engineRefuses,
     noAmount: next === 0,
+    // Only a cost or a price stands before a `{` here: after the units it
+    // opens the cost.
+    ...(COST_OPENS.has(token.name) ? { readShort: {} } : {}),
   };
 }

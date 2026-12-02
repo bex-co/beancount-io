@@ -2114,3 +2114,193 @@ describe("an indented comment no dated directive holds", () => {
     expect(check(text)).toEqual([]);
   });
 });
+
+/**
+ * w31/242: a cost rustledger 0.24.0 reads short. Stock 3.2.3 takes one number
+ * in a cost's amount before its `#` or currency and one after the `#`, so a
+ * thousands group written with a space is a syntax error, and so is a second
+ * cost or one after the price; it drops the transaction. The engine kept the
+ * first number, or the first cost. Each expectation is stock's error, line and
+ * message, for the same text.
+ */
+describe("a cost the engine reads short", () => {
+  const SPACED = (written: string) =>
+    `"${written}" is not one number; a number has no spaces in it (1500.00 or 1,500.00)`;
+  const ONE_COST = "a posting has one cost, written before its price";
+
+  it.each<[string, string, string, string]>([
+    ["{1 500.00 USD}", "NUMBER", COST, SPACED("1 500.00")],
+    ["{1 234 567.89 USD}", "NUMBER", COST, SPACED("1 234")],
+    ["{1 500 USD, 2026-01-01}", "NUMBER", COST, SPACED("1 500")],
+    ['{2026-01-01, "a", 1 500 USD}', "NUMBER", COST, SPACED("1 500")],
+    ["{*, 1 500 USD}", "NUMBER", COST, SPACED("1 500")],
+    ["{1 USD, 2 3 USD}", "NUMBER", COST, SPACED("2 3")],
+    ["{{3 000.00 USD}}", "NUMBER", TOTAL_COST, SPACED("3 000.00")],
+    ["{{1 (5) USD}}", "LPAREN", TOTAL_COST, SPACED("1 (5)")],
+    ["{1 500.00 # 9.95 USD}", "NUMBER", COST, SPACED("1 500.00")],
+    ["{10 # 1 500 USD}", "NUMBER", LIST_ITEM, SPACED("1 500")],
+    ["{# 1 500 USD}", "NUMBER", LIST_ITEM, SPACED("1 500")],
+    ["{1 # 5 (6) USD}", "LPAREN", LIST_ITEM, SPACED("5 (6)")],
+    ["{1 (5) USD}", "LPAREN", COST, SPACED("1 (5)")],
+    ["{(1) 5 USD}", "NUMBER", COST, SPACED("(1) 5")],
+    ["{1 500/4 USD}", "NUMBER", COST, SPACED("1 500/4")],
+    ["{1 500}", "NUMBER", COST, SPACED("1 500")],
+    ["{1 500USD}", "NUMBER", COST, SPACED("1 500")],
+    ["{1 500 # 5 USD}", "NUMBER", COST, SPACED("1 500")],
+    ["{1 500 USD} @ 1600 USD", "NUMBER", COST, SPACED("1 500")],
+    // Stock's first error is the number, wherever the cost ends.
+    ["{1 500 USD}}", "NUMBER", COST, SPACED("1 500")],
+    ["{1 500 USD", "NUMBER", COST, SPACED("1 500")],
+    ["{1 500 ; c}", "NUMBER", COST, SPACED("1 500")],
+    ["{1 USD} {1500 USD}", "LCURL", AFTER_UNITS, ONE_COST],
+    ["{1 USD}{2 USD}", "LCURL", AFTER_UNITS, ONE_COST],
+    ["{10 USD} {{20 USD}}", "LCURLCURL", AFTER_UNITS, ONE_COST],
+    ["{{10 USD}} {20 USD}", "LCURL", AFTER_UNITS, ONE_COST],
+    ["{} {1 USD}", "LCURL", AFTER_UNITS, ONE_COST],
+    ["{1 USD} {", "LCURL", AFTER_UNITS, ONE_COST],
+    ["@ 2 USD {3 USD}", "LCURL", AT_EOL, ONE_COST],
+    ["{1 USD} @ 2 USD {3 USD}", "LCURL", AT_EOL, ONE_COST],
+    ["@@ 4 USD {{3 USD}}", "LCURLCURL", AT_EOL, ONE_COST],
+  ])(
+    "is stock's syntax error on the posting: 2 QAB %s",
+    (cost, unexpected, expecting, ends) => {
+      expect(check(posting(`2 QAB ${cost}`))).toEqual([
+        strayError(2, unexpected, expecting, ends),
+      ]);
+    },
+  );
+
+  it("columns the token stock stops on", () => {
+    const at = (cost: string) =>
+      stockSyntaxErrors(
+        { "main.bean": posting(`2 QAB ${cost}`) },
+        "main.bean",
+      )[0]?.column;
+    expect(at("{1 500.00 USD}")).toBe("  Assets:QaCur  2 QAB {1 ".length + 1);
+    expect(at("{10 # 1 500 USD}")).toBe(
+      "  Assets:QaCur  2 QAB {10 # 1 ".length + 1,
+    );
+    expect(at("{1 USD} {1500 USD}")).toBe(
+      "  Assets:QaCur  2 QAB {1 USD} ".length + 1,
+    );
+  });
+
+  it("is reported on a sale and with no units, as on a buy", () => {
+    expect(check(posting("-2 QAB {1 500 USD}"))).toEqual([
+      strayError(2, "NUMBER", COST, SPACED("1 500")),
+    ]);
+    expect(check(posting("{1 500 USD}"))).toEqual([
+      strayError(2, "NUMBER", COST, SPACED("1 500")),
+    ]);
+  });
+
+  it.each([
+    // One number each, as stock reads them.
+    "{1,500.00 USD}",
+    "{1500.00 USD}",
+    "{1 -5 USD}",
+    "{1 * 5 USD}",
+    "{1 + 2 USD}",
+    "{(1000 + 500) USD}",
+    "{1 # 5 USD}",
+    '{1,500 # 9.95 USD, 2026-01-01, "a"}',
+    "{{3,000.00 USD}}",
+    "{1 USD} @ 1600 USD",
+    // A space and a number outside the cost, or inside a label.
+    '{1 USD, "1 500"}',
+    "{1 USD} ; was {1 500 USD}",
+    // The engine refuses these itself, so its own error stands.
+    "{10 USD 2026-01-01}",
+    '{10 USD "lbl"}',
+    "{1 USD 2}",
+    "{1 USD EUR}",
+    "{1 USD 2 3}",
+    '{"a" 1 500 USD}',
+    "{1 USD} 5",
+    "{1 USD} USD",
+    "{1 USD} (",
+  ])("leaves %s alone", (cost) => {
+    expect(check(posting(`2 QAB ${cost}`))).toEqual([]);
+  });
+
+  it("leaves a space before units and a price to the engine, which refuses them", () => {
+    expect(check(posting("2 500 QAB {1 USD}"))).toEqual([]);
+    expect(check(posting("2 QAB {1 USD} @ 1 600 USD"))).toEqual([]);
+  });
+
+  it("reports the posting's error only once stock reads it, after an earlier one", () => {
+    // A merge cost on the first posting is stock's error too; it keeps both.
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:Cash  10 EUR @ -1.10 USD",
+          "  Assets:QaCur  2 QAB {1 500 USD}",
+          "  Assets:QaCur  2 QAB {1 500 USD}",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "main.bean:2 NEGATIVE_PRICE Negative prices are not allowed: -1.10 USD (see http://furius.ca/beancount/doc/bug-negative-prices for workaround)",
+      strayError(3, "NUMBER", COST, SPACED("1 500")),
+    ]);
+    // A stray stock reports above it is the transaction's one error.
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  1 QAB ,",
+          "  Assets:QaCur  2 QAB {1 500 USD}",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(2, "COMMA", AFTER_UNITS, ENDS.posting)]);
+  });
+
+  it("stands in for an error only the engine reports above it, which the engine no longer reads", () => {
+    // `1 QAB 2` is the engine's own refusal; the transaction is blanked from
+    // what the engine reads, so the short cost's error is the one left.
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  1 QAB 2",
+          "  Assets:QaCur  2 QAB {1 500 USD}",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(3, "NUMBER", COST, SPACED("1 500"))]);
+    // So it does under a header's text the engine refuses.
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa" #tag "late"',
+          "  Assets:QaCur  2 QAB {1 500 USD}",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(2, "NUMBER", COST, SPACED("1 500"))]);
+  });
+
+  it("is read on a flagged posting, a txn header and a CRLF line", () => {
+    expect(
+      check('2026-08-30 txn "qa"\r\n  ! Assets:QaCur  2 QAB {1 500 USD}\r\n'),
+    ).toEqual([strayError(2, "NUMBER", COST, SPACED("1 500"))]);
+  });
+
+  it("leaves a line inside a string, a comment and a metadata value alone", () => {
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa',
+          '  Assets:QaCur  2 QAB {1 500 USD}"',
+          "  ; Assets:QaCur  2 QAB {1 500 USD}",
+          '  memo: "{1 500 USD}"',
+          "  Assets:QaCur  2 QAB {1500 USD}",
+          "  Equity:Open",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+});

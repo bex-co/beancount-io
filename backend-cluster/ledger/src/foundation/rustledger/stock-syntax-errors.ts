@@ -1,5 +1,6 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
+import { costReadShortLine, mayReadCostShort } from "./cost-read-short";
 import {
   commentSkippedLines,
   isSkippedLine,
@@ -95,7 +96,16 @@ import { endsInsideString, loadedFiles } from "./source-slice";
  *    `include`, `pushtag`, …) or on a file's first line. Stock's grammar takes
  *    an indented line only inside a dated directive's block, so it is `syntax
  *    error, unexpected INDENT` there; the engine skips it. Every other
- *    indented line out there the engine refuses itself.
+ *    indented line out there the engine refuses itself;
+ *  - a cost the engine reads short (w31/242): a second number in one of its
+ *    amounts (`2 QAR {1 500.00 USD}`, a thousands group written with a
+ *    space: `syntax error, unexpected NUMBER, expecting RCURL or COMMA`, or
+ *    `CAPITAL or CURRENCY` after a `#` number), which the engine skips, and a
+ *    second cost or one after the price (`{1 USD} {1500 USD}`, `unexpected
+ *    LCURL`), which it reads as the cost or skips. Stock drops the
+ *    transaction, so the engine is handed none of it (`cost-read-short.ts`),
+ *    and where the first error in it is one only the engine reports, stock's
+ *    at the short cost stands in for it.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
@@ -1122,7 +1132,13 @@ function postingStray(
       flagless: false,
     };
   }
-  if (SIMPLE_POSTING.test(line) && !MAYBE_KEYWORD.test(line)) return undefined;
+  if (
+    SIMPLE_POSTING.test(line) &&
+    !MAYBE_KEYWORD.test(line) &&
+    !mayReadCostShort(line)
+  ) {
+    return undefined;
+  }
   const stray = postingStrayToken(line);
   if (stray === undefined) return undefined;
   // A keyword where the units go, which the engine reads as a currency.
@@ -1141,7 +1157,11 @@ function postingStray(
       : strayMessage(
           stray.unexpected,
           stray.expecting,
-          "nothing may follow a posting's amount, cost and price",
+          stray.readShort === undefined
+            ? "nothing may follow a posting's amount, cost and price"
+            : stray.readShort.written === undefined
+              ? "a posting has one cost, written before its price"
+              : `"${stray.readShort.written}" is not one number; a number has no spaces in it (1500.00 or 1,500.00)`,
         ),
     flagless: false,
     silent: stray.engineRefuses,
@@ -1632,11 +1652,17 @@ export function stockSyntaxErrors(
         ? (read?.unread ?? unreadTagsLine(lines, firstBodyLine))
         : undefined;
       const failed = earlier(earlier(syntax, lexed), unread);
+      // The date shifts one token; the string is the next.
+      const quiet = syntax?.flagless === true && outer.quiet >= 2;
+      // Whether an error of the directive's is reported here: an invalid
+      // token always is, and stock's quiet window keeps a flagless header's.
+      let reported = lexed !== undefined || quiet;
       if (
         read?.unread !== undefined &&
         failed === read.unread &&
         read.unread.pipe
       ) {
+        reported = true;
         fileErrors.push(
           error(
             "syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK: a | stands only between the payee and the narration, before any tag or link",
@@ -1648,14 +1674,13 @@ export function stockSyntaxErrors(
           ),
         );
       }
-      // The date shifts one token; the string is the next.
-      const quiet = syntax?.flagless === true && outer.quiet >= 2;
       if (
         syntax !== undefined &&
         failed === syntax &&
         !quiet &&
         syntax.silent !== true
       ) {
+        reported = true;
         fileErrors.push(
           error(
             syntax.message,
@@ -1667,9 +1692,33 @@ export function stockSyntaxErrors(
           ),
         );
       }
+      // A directive with a cost the engine reads short is blanked from what
+      // the engine reads (w31/242), and its own errors with it: where the
+      // first error here is one only the engine reports, stock's at the short
+      // cost stands in for it.
+      const short =
+        reported || !mayReadCostShort(block.text)
+          ? undefined
+          : costReadShortLine(lines, firstBodyLine);
+      const shortError =
+        short === undefined ? undefined : postingStray(lines[short]!);
+      if (shortError !== undefined) {
+        fileErrors.push(
+          error(
+            shortError.message,
+            shortError.code,
+            "parse",
+            file,
+            block.startLine + short! + 1,
+            shortError.column + 1,
+          ),
+        );
+      }
       outer.read(
         block.endLine,
-        failed !== undefined || engineRefused(block.startLine, block.endLine),
+        failed !== undefined ||
+          short !== undefined ||
+          engineRefused(block.startLine, block.endLine),
       );
 
       // Stock reports each pipe as it reads it, so one before the directive's

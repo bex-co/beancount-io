@@ -5,6 +5,7 @@ import {
   UNDECODABLE_SOURCE,
 } from "./file-map-loader";
 import { withCostCurrencies } from "./cost-currency";
+import { withoutCostsReadShort } from "./cost-read-short";
 import {
   interpolationOptions,
   withStockCompoundUnits,
@@ -594,7 +595,8 @@ export function withTotalCostsRead(
 /**
  * The files the engine parses: undecodable sources read as empty files, a
  * directive that writes an account part the engine cannot start (`:١٢`, see
- * `unreadable-accounts.ts`) read as blank lines, lines Beancount skips read as
+ * `unreadable-accounts.ts`) or a cost it reads short (`{1 500.00 USD}`, see
+ * `cost-read-short.ts`) read as blank lines, lines Beancount skips read as
  * comments, an option with text after its value read as a blank line, a number without its leading zero given one,
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * a number expression that divides written as the number stock gives it
@@ -629,7 +631,9 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     const commented =
       content === UNDECODABLE_SOURCE
         ? ""
-        : commentSkippedLines(withoutUnreadableAccounts(content));
+        : commentSkippedLines(
+            withoutUnreadableAccounts(withoutCostsReadShort(content)),
+          );
     const text =
       content === UNDECODABLE_SOURCE
         ? ""

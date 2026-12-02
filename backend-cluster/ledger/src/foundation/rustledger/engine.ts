@@ -1340,8 +1340,9 @@ async function parseLedgerFilesUncached(
   // Stock refuses an unquoted booking method, a second commodity directive, a
   // metadata key repeated on a transaction or posting, a posting's negative
   // price, merge cost, repeated cost component, or cost and price in two
-  // currencies, a tags line after a posting, a header's `|`, and an indented
-  // comment no directive holds; rustledger loads them. The scan's pipe errors
+  // currencies, a tags line after a posting, a header's `|`, an indented
+  // comment no directive holds, and a cost the engine reads short, whose
+  // transaction it is not handed (w31/242); rustledger loads them. The scan's pipe errors
   // replace the engine's (w31/148). The engine's parse errors show where
   // stock's parser stays quiet after one (w31/240).
   errors = [
