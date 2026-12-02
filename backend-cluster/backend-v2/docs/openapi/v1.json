@@ -1956,7 +1956,8 @@
                       },
                       "historyStart": {
                         "type": "string",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date."
                       },
                       "capabilities": {
                         "type": "object",
@@ -6259,7 +6260,8 @@
                       },
                       "historyStart": {
                         "type": "string",
-                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                        "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+                        "description": "First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date."
                       },
                       "capabilities": {
                         "type": "object",

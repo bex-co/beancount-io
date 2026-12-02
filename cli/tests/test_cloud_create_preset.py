@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import datetime
 import json
+import time
+from collections.abc import Iterator
 
 import pytest
 from pytest_httpx import HTTPXMock
@@ -55,6 +58,40 @@ def test_create_with_preset_sends_setup_and_request_id(httpx_mock: HTTPXMock) ->
     assert body["setup"]["operatingCurrency"] == "EUR"
     assert body["setup"]["historyStart"] == "2026-02-01"
     assert body["requestId"]
+
+
+@pytest.fixture
+def evening_in_los_angeles(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """21:30 on 2026-12-01 in Los Angeles, when UTC is already 2026-12-02.
+
+    Yields the local day. `date.today()` reads `time.time()` in the process
+    time zone, so both are switched for this test and restored after it.
+    """
+    if not hasattr(time, "tzset"):
+        pytest.skip("time.tzset is POSIX-only")
+    instant = datetime.datetime(2026, 12, 2, 5, 30, tzinfo=datetime.UTC).timestamp()
+    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    time.tzset()
+    monkeypatch.setattr(time, "time", lambda: instant)
+    try:
+        assert datetime.datetime.fromtimestamp(instant, datetime.UTC).date().isoformat() == "2026-12-02"
+        yield "2026-12-01"
+    finally:
+        monkeypatch.undo()
+        time.tzset()
+
+
+def test_create_with_preset_and_no_date_sends_the_local_date(
+    httpx_mock: HTTPXMock, evening_in_los_angeles: str
+) -> None:
+    """w31/225: left out, the server used its UTC date, already tomorrow in the
+    Americas' evening, so every account opened after the user's today and the
+    first entry dated today was refused for an inactive account. The CLI sends
+    the local day instead, as `bea init --preset` does."""
+    httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/ledgers", json=_WIRE)
+    result = CliRunner().invoke(app, ["--json", "cloud", "ledger", "create", "new2", "--preset", "personal@1"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(httpx_mock.get_requests()[0].content)["setup"]["historyStart"] == evening_in_los_angeles
 
 
 def test_create_without_preset_sends_request_id_only(httpx_mock: HTTPXMock) -> None:

@@ -11,6 +11,7 @@ import {
 } from "@/features/ledger/setup";
 import {
   CREATE_REQUEST_ID_MAX,
+  HISTORY_START_DESCRIPTION,
   SETUP_TITLE_MAX,
 } from "@/features/ledger/setup/build-ledger";
 import { v1Route } from "@/server/rest/v1-route";
@@ -79,7 +80,8 @@ const ledgerSetupInput = z
     historyStart: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .optional(),
+      .optional()
+      .describe(HISTORY_START_DESCRIPTION),
     capabilities: z
       .record(z.string(), z.enum(["enabled", "declined", "deferred"]))
       .optional()

@@ -25,7 +25,9 @@ class CreateLedgerBodySetupType0:
         modules (list[CreateLedgerBodySetupType0ModulesItem] | Unset): personal@1 only; each module at most once.
         title (str | Unset):
         operating_currency (str | Unset):
-        history_start (str | Unset):
+        history_start (str | Unset): First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the
+            server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive
+            account. Pass the user's local date.
         capabilities (CreateLedgerBodySetupType0Capabilities | Unset): Keyed by preset question id; only enabled adds
             its accounts.
         accounts (list[CreateLedgerBodySetupType0AccountsItem] | Unset):

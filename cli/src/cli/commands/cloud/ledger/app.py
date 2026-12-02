@@ -73,7 +73,13 @@ def ledger_create(
     currency: Annotated[
         str | None, typer.Option("--currency", help="Operating currency for the preset, e.g. EUR")
     ] = None,
-    date: Annotated[str | None, typer.Option("--date", help="History start YYYY-MM-DD for the preset")] = None,
+    date: Annotated[
+        str | None,
+        typer.Option(
+            "--date",
+            help="History start YYYY-MM-DD for the preset: every account opens on it (default: today's local date)",
+        ),
+    ] = None,
     module: Annotated[
         list[str] | None,
         typer.Option(
@@ -93,6 +99,8 @@ def ledger_create(
     flag cannot put someone's finances on the open internet.
     """
     ctx = context.current()
+    import datetime
+
     import httpx
 
     from cli.api.client import authenticated_client
@@ -129,6 +137,12 @@ def ledger_create(
         date = None if date is None else parse_date(date).isoformat()
     except typer.BadParameter as exc:
         raise UsageError(f"--date {date!r}: {exc.message}") from None
+    if preset is not None and date is None:
+        # Today here, as `bea init --preset` takes it. Left out, the server
+        # opens every account on its UTC date, which in the evening across the
+        # Americas is already tomorrow, so the first entry dated today was
+        # refused for an inactive account (w31/225).
+        date = datetime.date.today().isoformat()
     selection = module_accounts(preset, module, property_name)
     if clone:
         manager.ensure_git_available()

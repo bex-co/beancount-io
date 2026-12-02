@@ -1230,7 +1230,12 @@ return a preview of the change instead of applying it.
   `template` (`STARTER` or `SAMPLE`) or `setup`; passing both is a validation
   error, and omitting both selects starter files. `setup` takes a `preset` and
   optional `title`, `operatingCurrency`, `historyStart`, `capabilities`, and
-  `accounts`. Names use lowercase
+  `accounts`. `historyStart` is the first day of the books: every account
+  opens on it. Omitted, it is the server's current date in UTC, which in the
+  evening across the Americas is already the user's tomorrow, and an entry
+  dated before it is refused as using an inactive account — pass the user's
+  local date. The `historyStart` field says the same on REST, GraphQL, and
+  MCP (w31/225). Names use lowercase
   letters, numbers, and underscores joined by single hyphens, up to 100
   characters — the name the ledger is stored under. A name the service would
   store differently (`x-`, `-x`, `a--b`) is refused, naming the form to use

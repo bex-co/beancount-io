@@ -537,7 +537,10 @@ repeated module, or `--property-name` without `rental-property@1` exits **2**
 before anything is created; keep a company, a club, or money shared with
 others in its own ledger. `bea cloud ledger create` takes the same
 `--preset`, `--title`, `--module`, and `--property-name` options, plus
-`--currency` and `--date`, and sends them to the server as `setup`.
+`--currency` and `--date`, and sends them to the server as `setup`. Without
+`--date` it sends today's local date, as `init` does, so the accounts never
+open on the server's UTC date, which in the evening across the Americas is
+already tomorrow.
 
 These are alternative ways to create a new ledger. `init` never overwrites an
 existing file. Pass a directory (creates `main.bean`) or a `.bean`/`.beancount`

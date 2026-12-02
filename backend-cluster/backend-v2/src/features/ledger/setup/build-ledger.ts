@@ -45,6 +45,14 @@ export interface LedgerSetup {
 export const SETUP_TITLE_MAX = 200;
 /** Bounds of a ledger-creation `requestId`, on every surface (w21/203). */
 export const CREATE_REQUEST_ID_MAX = 200;
+/**
+ * The setup `historyStart` field's own words, on REST, GraphQL and MCP
+ * (w31/225). An omitted value falls back to the server's UTC date, which in
+ * the Americas' evening is already the caller's tomorrow; the server cannot
+ * know the caller's time zone, so the field asks for the caller's own date.
+ */
+export const HISTORY_START_DESCRIPTION =
+  "First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date.";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const AMOUNT_PATTERN = /^[+-]?\d+(\.\d+)?$/;

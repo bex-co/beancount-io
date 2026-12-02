@@ -353,9 +353,16 @@ describe("MCP tool list", () => {
     // renameAccount, without which an agent that only calls tools cannot tell
     // that a mapping still names the new account after the undo. Its prose is
     // one line, and the tool description adds none.
+    //
+    // 137 KB since w31/225 described `setup.historyStart` on createLedger and
+    // previewLedgerSetup: measured at 139,646 bytes (+490). The list sat 108
+    // bytes under 136 KB. The sentence is the shared HISTORY_START_DESCRIPTION
+    // REST and GraphQL publish too, and the only place an agent that only reads
+    // tools learns that an omitted day is the server's UTC date, already the
+    // user's tomorrow in the Americas' evening, so it must send the local date.
     const { tools } = await listToolsRaw();
     const bytes = Buffer.byteLength(JSON.stringify(tools), "utf8");
-    expect(bytes).toBeLessThan(136 * 1024);
+    expect(bytes).toBeLessThan(137 * 1024);
   });
 
   // w23/173: the schema keeps both spellings of an alias pair optional (the

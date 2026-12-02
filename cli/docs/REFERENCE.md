@@ -1468,7 +1468,7 @@ Usage: bea cloud ledger create [OPTIONS] {name}
 | `--preset` | str |  | Setup-catalog preset id, e.g. personal@1 (ADR026) |
 | `--title` | str |  | Ledger title; only with --preset |
 | `--currency` | str |  | Operating currency for the preset, e.g. EUR |
-| `--date` | str |  | History start YYYY-MM-DD for the preset |
+| `--date` | str |  | History start YYYY-MM-DD for the preset: every account opens on it (default: today's local date) |
 | `--module` | str (repeatable) |  | Also track investments@1, rental-property@1, or side-business@1 in a --preset personal@1 ledger; repeat for each |
 | `--property-name` | str |  | Account name for the rental property, e.g. OakSt (default Property1) |
 

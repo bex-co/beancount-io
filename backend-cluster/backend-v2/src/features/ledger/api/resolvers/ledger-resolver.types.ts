@@ -31,6 +31,7 @@ import {
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
 import { RENAMED_DOCUMENTS_DESCRIPTION } from "@/features/ledger/utils/account-rename";
+import { HISTORY_START_DESCRIPTION } from "@/features/ledger/setup/build-ledger";
 
 registerEnumType(LedgerTemplate, {
   name: "LedgerTemplate",
@@ -126,7 +127,10 @@ export class LedgerSetupInput {
   @Field(() => String, { nullable: true })
   operatingCurrency?: string;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, {
+    nullable: true,
+    description: HISTORY_START_DESCRIPTION,
+  })
   historyStart?: string;
 
   @Field(() => GraphQLJSONObject, {
