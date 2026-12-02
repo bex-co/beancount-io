@@ -256,6 +256,31 @@ describe("locateIncludeAndPluginErrors", () => {
     expect(place(error!)).toEqual(["main.bean", 2]);
   });
 
+  // w31/237: a config written over several lines, after strings that span
+  // lines and hold plugin text.
+  it("puts a plugin written over several lines on its first line", () => {
+    const [error] = locateIncludeAndPluginErrors(
+      [
+        engine(
+          'Python plugin "my_plugins.custom" requires the python-plugins feature',
+          "E8005",
+        ),
+      ],
+      {
+        "main.bean": [
+          '2020-01-01 custom "memo" "',
+          'plugin ""',
+          '"',
+          'plugin "my_plugins.custom" "{',
+          "  'key': 'value',",
+          '}"',
+        ].join("\n"),
+      },
+      "main.bean",
+    );
+    expect(place(error!)).toEqual(["main.bean", 4]);
+  });
+
   // w1/208: an unknown bare plugin name had no line to open.
   it("puts an unknown bare plugin on its plugin line in the entry point", () => {
     const [error] = locateIncludeAndPluginErrors(

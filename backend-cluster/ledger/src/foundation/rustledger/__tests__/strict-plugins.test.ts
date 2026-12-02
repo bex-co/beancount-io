@@ -198,6 +198,23 @@ describe("reconcileCheckCommodityErrors", () => {
     ]);
   });
 
+  // w31/237: the config is a Python dict, often written one key per line
+  // with a trailing comma, its strings read with Python's escapes.
+  it("reads an ignore dict as Python does, written over several lines or not", () => {
+    const equityOnly = [
+      [
+        "error",
+        null,
+        "Missing Commodity directive for 'USD' in 'Equity:Opening'",
+      ],
+    ];
+    expect(check(`${declared} "{\n  'Assets:.*': 'US',\n}"`)).toEqual(
+      equityOnly,
+    );
+    expect(check(`${declared} "{'Assets:.*': 'US',}"`)).toEqual(equityOnly);
+    expect(check(`${declared} "{'Assets:\\\\w+': 'US'}"`)).toEqual(equityOnly);
+  });
+
   it("refuses an ignore pattern too complex to run, and checks without it", () => {
     expect(check(`${declared} "{'Assets:(A+)+B': 'USD'}"`)).toEqual([
       [

@@ -2,6 +2,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { patternRefusal } from "./pattern-complexity";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
+import { isDict, readPythonLiteral } from "./python-literal";
 
 /** rustledger's own finding, a warning, which the server does not show. */
 const RUSTLEDGER = /^commodity '.*' used but not declared$/u;
@@ -20,25 +21,6 @@ const unlocated = (message: string): BeancountError => ({
   severity: "error",
 });
 
-/**
- * The plugin's config, a Python dict of context pattern to currency pattern
- * (`{"Assets:.*": "VT.*"}`) naming uses that need no `commodity`; `null` when
- * it is not one. Read as JSON, with single quotes allowed.
- */
-function ignorePatterns(config: string): Record<string, unknown> | null {
-  for (const text of [config, config.replace(/'/gu, '"')]) {
-    try {
-      const value: unknown = JSON.parse(text);
-      if (value !== null && typeof value === "object" && !Array.isArray(value))
-        return value as Record<string, unknown>;
-      return null;
-    } catch {
-      // Not JSON; try the next spelling.
-    }
-  }
-  return null;
-}
-
 /** Beancount's check, once: its errors for one run with `config`. */
 function checkCommodities(
   directives: readonly DirectiveJson[],
@@ -47,8 +29,10 @@ function checkCommodities(
   const errors: BeancountError[] = [];
   const ignore: [RegExp, RegExp][] = [];
   if (config) {
-    const patterns = ignorePatterns(config);
-    if (patterns === null) {
+    // A Python dict of context pattern to currency pattern
+    // (`{"Assets:.*": "VT.*"}`): the uses that need no `commodity`.
+    const patterns = readPythonLiteral(config);
+    if (!isDict(patterns)) {
       return [
         unlocated(
           "Invalid configuration for check_commodity plugin; skipping.",

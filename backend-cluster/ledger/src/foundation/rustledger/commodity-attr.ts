@@ -6,6 +6,7 @@ import type {
 } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
+import { isDict, readPythonLiteral } from "./python-literal";
 import { SOURCE_DATE } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
 
@@ -30,49 +31,6 @@ const configError = (): BeancountError => ({
   end_column: null,
   severity: "error",
 });
-
-/** A Python literal's text outside its strings, as JSON. */
-const asJson = (code: string) =>
-  code
-    .replace(/\bNone\b/gu, "null")
-    .replace(/\bTrue\b/gu, "true")
-    .replace(/\bFalse\b/gu, "false")
-    .replace(/\(/gu, "[")
-    .replace(/\)/gu, "]")
-    .replace(/,(\s*[\]}])/gu, "$1");
-
-/**
- * Whether the plugin's config, which it reads with Python's `eval`, is a
- * dict: rewritten as JSON (quotes, `None`, `True`, `False`, tuples, trailing
- * commas), and not one when it does not read at all.
- */
-function readsAsDict(config: string): boolean {
-  let json = "";
-  let code = "";
-  for (let at = 0; at < config.length; at += 1) {
-    const quote = config[at]!;
-    if (quote !== "'" && quote !== '"') {
-      code += quote;
-      continue;
-    }
-    let text = "";
-    let end = at + 1;
-    for (; end < config.length && config[end] !== quote; end += 1) {
-      if (config[end] === "\\") end += 1;
-      text += config[end] ?? "";
-    }
-    if (end >= config.length) return false;
-    json += asJson(code) + JSON.stringify(text);
-    code = "";
-    at = end;
-  }
-  try {
-    const value: unknown = JSON.parse(json + asJson(code));
-    return value !== null && typeof value === "object" && !Array.isArray(value);
-  } catch {
-    return false;
-  }
-}
 
 /** A metadata value as Python's `str` gives it. */
 function pythonText(value: Exclude<MetaValueJson, null>): string {
@@ -171,7 +129,9 @@ export function reconcileCommodityAttrErrors(
   return [
     ...reconciled,
     ...runs.flatMap((config) =>
-      config !== null && !readsAsDict(config) ? [configError()] : [],
+      config !== null && !isDict(readPythonLiteral(config))
+        ? [configError()]
+        : [],
     ),
   ];
 }

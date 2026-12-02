@@ -7,7 +7,7 @@ import {
   resolveIncludeTarget,
 } from "./file-map-loader";
 import { loadedFiles } from "./source-slice";
-import { PLUGIN_LINE_RE, decodeStringLiteral } from "./plugins/collect-plugins";
+import { scanDirectives } from "./plugins/collect-plugins";
 
 const ENGINE_READ_FAILURE = "failed to read file ";
 
@@ -138,13 +138,10 @@ export function locateIncludeAndPluginErrors(
     })),
   );
   const pluginLines = new Map<string, number>();
-  (files[entryPoint] ?? "").split(/\r\n|\r|\n/u).forEach((text, index) => {
-    const name = PLUGIN_LINE_RE.exec(text)?.[1];
-    if (name !== undefined) {
-      const plugin = decodeStringLiteral(name);
-      if (!pluginLines.has(plugin)) pluginLines.set(plugin, index + 1);
-    }
-  });
+  const { plugins } = scanDirectives(files[entryPoint] ?? "");
+  for (const { name, line } of plugins) {
+    if (!pluginLines.has(name)) pluginLines.set(name, line);
+  }
   const at = (place: { file: string; line: number } | undefined) =>
     place === undefined ? null : place;
 

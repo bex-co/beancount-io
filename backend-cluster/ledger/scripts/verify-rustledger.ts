@@ -96,6 +96,7 @@ import { verifyDrainedAndCommodityAttrErrors } from "./drained-and-attr-errors";
 import { verifyKnownCommodityErrors } from "./known-commodity-errors";
 import { verifyKnownLotErrors } from "./known-lot-errors";
 import { verifyKnownPlacedErrors } from "./known-placed-errors";
+import { verifyMultiLinePlugins } from "./multi-line-plugins";
 import {
   verifyEditErrorLines,
   verifyProjectedEditLines,
@@ -4251,6 +4252,7 @@ async function main(): Promise<void> {
   await verifyUnavailableUnrealizedPlugin();
   await verifyEngineOnlyPluginsRefused();
   await verifyDottedPluginPathsRefused();
+  await verifyMultiLinePlugins();
   await verifyCurrencyAccountsBase();
   await verifyCheckClosingMarkers();
   await verifyJournalRoundTrip();

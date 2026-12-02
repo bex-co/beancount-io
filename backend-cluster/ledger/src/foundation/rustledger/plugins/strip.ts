@@ -1,9 +1,6 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
-import { OPTION_LINE_RE } from "../beancount-options";
-import { isSkippedLine } from "../parseable-files";
 import { refusedPlugin } from "../plugin-typos";
-import { endsInsideString } from "../source-slice";
-import { PLUGIN_LINE_RE, decodeStringLiteral } from "./collect-plugins";
+import { decodeStringLiteral, scanDirectives } from "./collect-plugins";
 import { pluginError } from "./types";
 
 /** The python-only plugin namespace the WASM engine cannot run (emits `E8005`). */
@@ -145,9 +142,10 @@ const BUNDLE_MEMBERS = new Map([
  * config, as Beancount passes it to every member.
  *
  * Plugins run in the order declared, and every other line must keep its
- * number, so the bundle and each plugin line after it are blanked in place
- * and written again, in order and with the bundle expanded, after the file's
- * last line. A file that ends inside a string is left as it is.
+ * number, so the bundle and each plugin directive after it are blanked in
+ * place and written again, in order and with the bundle expanded, after the
+ * file's last line. A file with a string that never closes is left as it is:
+ * written after it, the plugins would be inside it.
  */
 export function runPluginBundlesAsMembers(
   files: FileMap,
@@ -155,34 +153,31 @@ export function runPluginBundlesAsMembers(
 ): FileMap {
   const source = files[entryPoint];
   if (source === undefined) return files;
+  const { plugins, unclosedQuote } = scanDirectives(source);
+  const first = plugins.findIndex(({ name }) => BUNDLE_MEMBERS.has(name));
+  if (first === -1 || unclosedQuote) return files;
   const lines = source.split(/\r\n|\r|\n/u);
-  const moved: string[] = [];
-  let inString = false;
-  lines.forEach((line, index) => {
-    if (!inString && isSkippedLine(line)) return;
-    const startsInsideString = inString;
-    inString = endsInsideString(line, inString);
-    const match = startsInsideString ? null : PLUGIN_LINE_RE.exec(line);
-    if (match === null) return;
-    const members = BUNDLE_MEMBERS.get(decodeStringLiteral(match[1]));
-    if (members === undefined && moved.length === 0) return;
-    const config = match[2] === undefined ? "" : ` "${match[2]}"`;
-    moved.push(
-      ...(members?.map((name) => `plugin "${name}"${config}`) ?? [line]),
+  const moved = plugins.slice(first).flatMap((plugin) => {
+    lines.fill("", plugin.line - 1, plugin.endLine);
+    const config =
+      plugin.rawConfig === undefined ? "" : ` "${plugin.rawConfig}"`;
+    return (
+      BUNDLE_MEMBERS.get(plugin.name)?.map(
+        (name) => `plugin "${name}"${config}`,
+      ) ?? [plugin.text]
     );
-    lines[index] = "";
   });
-  if (moved.length === 0 || inString) return files;
   return { ...files, [entryPoint]: [...lines, ...moved].join("\n") };
 }
 
 /**
- * Hand each `plugin` line Beancount reads in the entry-point file to
- * `rewrite`, with its decoded name, its 1-based line number and its config
- * literal as written (`undefined` without one), and put the line it returns
- * in that line's place; `null` keeps the line. Beancount only reads `plugin`
- * directives from the entry point (`include`d files are ignored). The FileMap
- * comes back by reference when no line changed.
+ * Hand each `plugin` directive Beancount reads in the entry-point file to
+ * `rewrite`, with its decoded name, the 1-based line of its keyword and its
+ * config literal as written (`undefined` without one), and put the line it
+ * returns in the directive's place, the rest of a directive written over
+ * several lines blanked; `null` keeps the directive. Beancount only reads
+ * `plugin` directives from the entry point (`include`d files are ignored).
+ * The FileMap comes back by reference when nothing changed.
  */
 function rewritePluginLines(
   files: FileMap,
@@ -196,27 +191,18 @@ function rewritePluginLines(
   const source = files[entryPoint];
   if (source === undefined) return files;
 
-  const lines = source.split(/\r\n|\r|\n/u);
-  let changed = false;
-  let inString = false;
-  lines.forEach((line, index) => {
-    // A line Beancount skips whole opens no string (w31/099).
-    if (!inString && isSkippedLine(line)) return;
-    const startsInsideString = inString;
-    inString = endsInsideString(line, inString);
-    const match = startsInsideString ? null : PLUGIN_LINE_RE.exec(line);
-    if (match === null) return;
-    const replacement = rewrite(
-      decodeStringLiteral(match[1]),
-      index + 1,
-      match[2],
-    );
-    if (replacement === null) return;
-    lines[index] = replacement;
-    changed = true;
-  });
+  let lines: string[] | undefined;
+  for (const plugin of scanDirectives(source).plugins) {
+    const replacement = rewrite(plugin.name, plugin.line, plugin.rawConfig);
+    if (replacement === null) continue;
+    lines ??= source.split(/\r\n|\r|\n/u);
+    lines.fill("", plugin.line, plugin.endLine);
+    lines[plugin.line - 1] = replacement;
+  }
 
-  return changed ? { ...files, [entryPoint]: lines.join("\n") } : files;
+  return lines === undefined
+    ? files
+    : { ...files, [entryPoint]: lines.join("\n") };
 }
 
 /**
@@ -234,9 +220,10 @@ function rewritePluginLines(
  * root, so the entry-point's `Assets:Cash` postings fail with `E1005` even
  * though real Beancount would have ignored the included option entirely.
  *
- * Each matched directive line is blanked **in place** (not removed) so every
- * other directive's line number — and therefore the source location of any
- * remaining error — is preserved. The entry-point file is never touched (its
+ * Each directive is blanked **in place** (not removed), every line of one
+ * whose string runs over several (w31/237), so every other directive's line
+ * number — and therefore the source location of any remaining error — is
+ * preserved. The entry-point file is never touched (its
  * options/plugins are authoritative). A ledger with no includes, or whose
  * includes carry no option/plugin lines, is returned by reference unchanged.
  */
@@ -248,18 +235,13 @@ export function neutralizeIncludedOptionsAndPlugins(
   const result: FileMap = { ...files };
   for (const [path, source] of Object.entries(files)) {
     if (path === entryPoint || source === undefined) continue;
-    let fileChanged = false;
+    if (!source.includes("option") && !source.includes("plugin")) continue;
+    const { ranges } = scanDirectives(source);
+    if (ranges.length === 0) continue;
     const lines = source.split(/\r\n|\r|\n/u);
-    lines.forEach((line, index) => {
-      if (OPTION_LINE_RE.test(line) || PLUGIN_LINE_RE.test(line)) {
-        lines[index] = "";
-        fileChanged = true;
-      }
-    });
-    if (fileChanged) {
-      result[path] = lines.join("\n");
-      changed = true;
-    }
+    for (const { line, endLine } of ranges) lines.fill("", line - 1, endLine);
+    result[path] = lines.join("\n");
+    changed = true;
   }
   return changed ? result : files;
 }

@@ -1,3 +1,5 @@
+import { isSkippedLine } from "../parseable-files";
+
 /**
  * The list of Beancount plugins configured in a ledger — a faithful port of the
  * `getLedgerPlugins` endpoint (`reports.py`):
@@ -45,11 +47,12 @@
  *     (`plugin "name" "config" extra` is NOT applied)
  *   - both string literals are double-quoted; embedded quotes must be escaped
  *     (`\"`), and Beancount's C-lexer string escapes are decoded
+ *   - either string may run over several lines (a dict config is often
+ *     written one key per line), but the config starts on the line where the
+ *     name closes
+ *   - `plugin` text inside another string or a comment is no directive
  *   - an empty name (`plugin ""`) yields `[""]` (parse-valid; only fails later at
  *     plugin *load* time, which the endpoint's options read never reaches)
- *
- * These are exactly the semantics {@link deriveBeancountOptions} implements for
- * `option` directives; this module mirrors that structure for `plugin`.
  */
 
 /**
@@ -78,22 +81,146 @@ export function decodeStringLiteral(raw: string): string {
   return out;
 }
 
+/** One string token as Beancount's lexer reads it, its text captured. */
+const STRING = String.raw`"((?:[^"\\]|\\[^\n])*)"`;
+
+/** What may end a directive: space, an optional `;` comment, the line break. */
+const DIRECTIVE_END = String.raw`[ \t]*(?:;[^\r\n]*)?(?=[\r\n]|$)`;
+
 /**
- * Match one `plugin "<name>"` or `plugin "<name>" "<config>"` directive per
- * source line and capture the (unescaped) plugin name and config.
+ * A `plugin` directive from the start of a line: the keyword, the name
+ * string, an optional config string starting on the line where the name
+ * closes, then only space and a comment. A string may run over several
+ * lines; a backslash before a line break is no escape Beancount's lexer
+ * reads, so a string holding one is no string.
  *
- * Mirrors {@link deriveBeancountOptions}'s `OPTION_LINE_RE` structure:
- *   - `^[ \t]*` — leading whitespace tolerated (indented directive still applies).
- *   - `plugin` — the keyword.
- *   - `[ \t]*"..."` — the required name literal, keyword/string space optional.
- *   - `(?:[ \t]*"...")?` — the optional config literal.
- *   - `[ \t]*(?:;.*)?$` — only trailing whitespace and an optional `;` comment
- *     may follow; any other trailing content fails the match (invalidating the
- *     directive, matching Beancount).
- * Each string capture stops at the first unescaped `"`.
+ * - Leading whitespace is tolerated (an indented directive still applies).
+ * - The space between the keyword and each string is optional.
+ * - Any other content after the last string invalidates the directive.
  */
-export const PLUGIN_LINE_RE =
-  /^[ \t]*plugin[ \t]*"((?:[^"\\]|\\.)*)"(?:[ \t]*"((?:[^"\\]|\\.)*)")?[ \t]*(?:;.*)?$/;
+const PLUGIN_DIRECTIVE_RE = new RegExp(
+  String.raw`[ \t]*plugin[ \t]*${STRING}(?:[ \t]*${STRING})?${DIRECTIVE_END}`,
+  "y",
+);
+
+/** An `option` directive from the start of a line, read the same way. */
+const OPTION_DIRECTIVE_RE = new RegExp(
+  String.raw`[ \t]*option[ \t]*${STRING}[ \t]*${STRING}${DIRECTIVE_END}`,
+  "y",
+);
+
+const STRING_RE = new RegExp(STRING, "y");
+/** Text that opens no string or comment and ends no line. */
+const PLAIN_RE = /[^"\r\n;]+/y;
+/** Stock's invalid token: a quote with no string, through the next space. */
+const INVALID_TOKEN_RE = /[^ \t\r\n]*/y;
+const REST_OF_LINE_RE = /[^\r\n]*/y;
+const LINE_BREAK_RE = /\r\n|\r|\n/gu;
+
+const lineBreaks = (text: string) => text.match(LINE_BREAK_RE)?.length ?? 0;
+
+/** A `plugin` directive as Beancount reads it, with the lines it covers. */
+interface PluginDirective {
+  name: string;
+  /** What Beancount passes the plugin as `config`; `null` without one. */
+  config: string | null;
+  /** The config literal as written, between its quotes. */
+  rawConfig: string | undefined;
+  /** 1-based line of the `plugin` keyword. */
+  line: number;
+  /** 1-based line the directive ends on, past `line` when a string spans lines. */
+  endLine: number;
+  /** The directive as written, from the start of its first line. */
+  text: string;
+}
+
+interface DirectiveScan {
+  plugins: PluginDirective[];
+  /** The lines of every `option` and `plugin` directive, in source order. */
+  ranges: { line: number; endLine: number }[];
+  /** Whether a quote opens a string that never closes. */
+  unclosedQuote: boolean;
+}
+
+let lastScan: { source: string; scan: DirectiveScan } | undefined;
+
+/**
+ * Every `option` and `plugin` directive in `source`, read as Beancount's
+ * lexer reads them. Strings and `;` comments are tokens, so directive text
+ * inside either is none; a line Beancount skips whole opens no string
+ * (w31/099); and a directive's strings may run over several lines (w31/237).
+ * A quote whose string never closes is an invalid token through the next
+ * space, as stock reads it. Lines count `\r\n`, `\r` and `\n` breaks, as
+ * every caller splits the source.
+ *
+ * Every rule that settles a plugin reads its directives here, so a config
+ * written over several lines is the same directive to all of them. The last
+ * source's scan is kept: one parse asks about the same entry point often.
+ */
+export function scanDirectives(source: string): DirectiveScan {
+  if (lastScan?.source === source) return lastScan.scan;
+  const scan: DirectiveScan = { plugins: [], ranges: [], unclosedQuote: false };
+  let at = 0;
+  let line = 1;
+  let lineStart = true;
+  // Every token skipped holds at least the character it starts on.
+  const skip = (re: RegExp) => {
+    re.lastIndex = at;
+    at = re.test(source) ? Math.max(re.lastIndex, at + 1) : at + 1;
+  };
+  while (at < source.length) {
+    if (lineStart) {
+      lineStart = false;
+      if (isSkippedLine(source[at]!)) {
+        skip(REST_OF_LINE_RE);
+        continue;
+      }
+      PLUGIN_DIRECTIVE_RE.lastIndex = at;
+      const plugin = PLUGIN_DIRECTIVE_RE.exec(source);
+      OPTION_DIRECTIVE_RE.lastIndex = at;
+      const directive = plugin ?? OPTION_DIRECTIVE_RE.exec(source);
+      if (directive !== null) {
+        const range = { line, endLine: line + lineBreaks(directive[0]) };
+        scan.ranges.push(range);
+        if (plugin !== null) {
+          scan.plugins.push({
+            name: decodeStringLiteral(plugin[1]!),
+            config:
+              plugin[2] === undefined ? null : decodeStringLiteral(plugin[2]),
+            rawConfig: plugin[2],
+            ...range,
+            text: plugin[0],
+          });
+        }
+        at += directive[0].length;
+        line = range.endLine;
+        continue;
+      }
+    }
+    const char = source[at];
+    if (char === "\r" || char === "\n") {
+      at += char === "\r" && source[at + 1] === "\n" ? 2 : 1;
+      line += 1;
+      lineStart = true;
+    } else if (char === ";") {
+      skip(REST_OF_LINE_RE);
+    } else if (char === '"') {
+      STRING_RE.lastIndex = at;
+      const string = STRING_RE.exec(source);
+      if (string === null) {
+        scan.unclosedQuote = true;
+        skip(INVALID_TOKEN_RE);
+      } else {
+        line += lineBreaks(string[0]);
+        at += string[0].length;
+      }
+    } else {
+      skip(PLAIN_RE);
+    }
+  }
+  lastScan = { source, scan };
+  return scan;
+}
 
 /**
  * The ordered list of Beancount plugin names declared in the entry-point source,
@@ -122,16 +249,10 @@ export function collectLedgerPluginDeclarations(
   entryPointSource: string | undefined,
 ): { name: string; config: string | null }[] {
   if (!entryPointSource) return [];
-  const plugins: { name: string; config: string | null }[] = [];
-  entryPointSource.split(/\r\n|\r|\n/u).forEach((line) => {
-    const match = PLUGIN_LINE_RE.exec(line);
-    if (!match) return;
-    plugins.push({
-      name: decodeStringLiteral(match[1]),
-      config: match[2] === undefined ? null : decodeStringLiteral(match[2]),
-    });
-  });
-  return plugins;
+  return scanDirectives(entryPointSource).plugins.map(({ name, config }) => ({
+    name,
+    config,
+  }));
 }
 
 /** The plugins each of Beancount's bundles runs, in its order (`combine_plugins`). */

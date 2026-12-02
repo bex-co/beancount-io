@@ -204,6 +204,50 @@ describe("stripUnavailablePlugins", () => {
     ]);
   });
 
+  // w31/237: a config written one key per line is one directive, which the
+  // engine ran when only its first line was read.
+  it("blanks every line of a refused plugin written over several, reporting its first", () => {
+    const files = {
+      "main.bean": [
+        'option "operating_currency" "USD"',
+        'plugin "beancount.plugins.rename_accounts" "{',
+        "  'Expenses:Food:Coffee': 'Expenses:Food:Restaurants',",
+        '}"',
+        '  plugin "beancount_reds_plugins.effective_date.effective_date" "{',
+        "  'Expenses': {'earnings_account': 'Equity:Earnings:Current'},",
+        '}" ; reds',
+        'plugin "beancount.plugins.check_commodity" "{',
+        "  'Assets:.*': 'VT.*',",
+        '}"',
+        "2026-01-01 open Assets:Cash",
+      ].join("\n"),
+    };
+    const result = stripUnavailablePlugins(files, "main.bean");
+    expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
+      'option "operating_currency" "USD"',
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      'plugin "beancount.plugins.check_commodity" "{',
+      "  'Assets:.*': 'VT.*',",
+      '}"',
+      "2026-01-01 open Assets:Cash",
+    ]);
+    expect(result.errors.map(({ line, message }) => [line, message])).toEqual([
+      [
+        2,
+        'Unknown plugin "beancount.plugins.rename_accounts": Beancount.io can\'t run this plugin',
+      ],
+      [
+        5,
+        'Unknown plugin "beancount_reds_plugins.effective_date.effective_date": Beancount.io can\'t run this plugin',
+      ],
+    ]);
+  });
+
   it("leaves plugin text in comments, quoted content and included files alone", () => {
     const plugin = 'plugin "beancount.plugins.unrealized"';
     const files = {
@@ -280,6 +324,29 @@ describe("stripUnavailablePlugins", () => {
       expect(result.strippedFiles["main.bean"].split("\n")[1]).toBe(
         `plugin "${CURRENCY_ACCOUNTS}" "Equity:Trading"`,
       );
+      expect(result.errors).toEqual([]);
+    });
+
+    it("hands the engine the base of a config written over several lines, on its first", () => {
+      const result = stripUnavailablePlugins(
+        {
+          "main.bean": [
+            'option "operating_currency" "USD"',
+            `plugin "${CURRENCY_ACCOUNTS}" "`,
+            "  Equity:Trading",
+            '" ; trading',
+            "2026-01-01 open Assets:Cash",
+          ].join("\n"),
+        },
+        "main.bean",
+      );
+      expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
+        'option "operating_currency" "USD"',
+        `plugin "${CURRENCY_ACCOUNTS}" "Equity:Trading"`,
+        "",
+        "",
+        "2026-01-01 open Assets:Cash",
+      ]);
       expect(result.errors).toEqual([]);
     });
 
@@ -372,6 +439,38 @@ describe("runPluginBundlesAsMembers", () => {
     ]);
   });
 
+  // w31/237: a plugin written over several lines moves whole.
+  it("moves a plugin written over several lines whole, and hands members such a config", () => {
+    expect(
+      rewrite(
+        'plugin "beancount.plugins.pedantic"',
+        'plugin "beancount.plugins.check_commodity" "{',
+        "  'Assets:.*': 'USD',",
+        '}" ; ignore USD',
+        "2026-01-01 open Assets:Cash",
+      ),
+    ).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "2026-01-01 open Assets:Cash",
+      'plugin "beancount.plugins.pedantic"',
+      'plugin "beancount.plugins.check_drained"',
+      'plugin "beancount.plugins.check_commodity" "{',
+      "  'Assets:.*': 'USD',",
+      '}" ; ignore USD',
+    ]);
+    expect(rewrite('plugin "beancount.plugins.auto" "a', 'b"')).toEqual([
+      "",
+      "",
+      'plugin "beancount.plugins.auto_accounts" "a',
+      'b"',
+      'plugin "beancount.plugins.implicit_prices" "a',
+      'b"',
+    ]);
+  });
+
   it("leaves a ledger without a bundle, or one in a string or comment, as it is", () => {
     for (const source of [
       'plugin "beancount.plugins.auto_accounts"\n',
@@ -412,6 +511,34 @@ describe("neutralizeIncludedOptionsAndPlugins (#4)", () => {
     expect(opts[2]).toBe("2023-06-01 open Assets:Cash"); // real directive untouched
     // The entry point's own option/plugin directives are authoritative — untouched.
     expect(out["main.bean"]).toBe(files["main.bean"]);
+  });
+
+  // w31/237: the engine ran an included directive whose string spans lines.
+  it("blanks every line of an included directive written over several", () => {
+    const files: FileMap = {
+      "main.bean": 'include "sub.bean"\n2024-01-01 open Assets:Cash',
+      "sub.bean": [
+        'plugin "beancount.plugins.rename_accounts" "{',
+        "  'Assets:Cash': 'Assets:Bank',",
+        '}"',
+        'option "title" "Sub',
+        'Ledger" ; two lines',
+        '2024-01-02 custom "memo" "',
+        'plugin ""', // the memo's text, not a directive
+        '"',
+      ].join("\n"),
+    };
+    const out = neutralizeIncludedOptionsAndPlugins(files, "main.bean");
+    expect(out["sub.bean"].split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "",
+      '2024-01-02 custom "memo" "',
+      'plugin ""',
+      '"',
+    ]);
   });
 
   it("never touches the entry-point file's option/plugin directives", () => {

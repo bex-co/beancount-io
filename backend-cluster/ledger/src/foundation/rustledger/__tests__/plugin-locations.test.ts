@@ -498,6 +498,29 @@ describe("reconcileCommodityAttrErrors", () => {
     ]);
   });
 
+  // w31/237: the plugin's own docstring writes its config one key per line.
+  it("places the findings of a config written over several lines", () => {
+    const text = source.replace(
+      `"${config}"`,
+      "\"{\n  'name': None,\n  'sector': ['Tech', 'Energy'],\n}\"",
+    );
+    expect(
+      reconcile(
+        [
+          missing("QAX", "name"),
+          invalid("QAX", "sector", "Other", '["Tech", "Energy"]'),
+        ],
+        text,
+      ),
+    ).toEqual([
+      [5, "Missing attribute 'name' for Commodity directive QAX"],
+      [
+        5,
+        "Invalid value 'Other' for attribute sector, Commodity directive QAX; valid options: Tech, Energy",
+      ],
+    ]);
+  });
+
   it("reports a config that is not a dict, unlocated", () => {
     const CONFIG = "Invalid configuration for commodity_attr plugin; skipping.";
     for (const [written, refused] of [

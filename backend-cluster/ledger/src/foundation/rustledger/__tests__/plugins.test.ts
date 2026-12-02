@@ -1,4 +1,8 @@
 import { collectLedgerPlugins } from "@/foundation/rustledger/plugins";
+import {
+  collectLedgerPluginDeclarations,
+  scanDirectives,
+} from "@/foundation/rustledger/plugins/collect-plugins";
 import golden from "./plugins.golden.json";
 
 /**
@@ -60,5 +64,123 @@ describe("collectLedgerPlugins", () => {
 
   it("tolerates no space between the keyword and the name literal", () => {
     expect(collectLedgerPlugins('plugin"p.nospace"\n')).toEqual(["p.nospace"]);
+  });
+});
+
+/**
+ * w31/237: a plugin's config, a Python literal, is often a dict written one
+ * key per line, and Beancount's strings may run over several lines. Each
+ * expected list is stock 3.2.3's `options_map["plugin"]` for its source
+ * (`parser.parse_string`), config kept.
+ */
+describe("collectLedgerPluginDeclarations over several lines", () => {
+  const plugin = (name: string, config: string | null = null) => ({
+    name,
+    config,
+  });
+  const DOCSTRING_CONFIG =
+    "{\n  'sector': ['Technology', 'Financials', 'Energy'],\n  'name': None,\n}";
+
+  it.each([
+    [
+      "commodity_attr's docstring config",
+      `plugin "beancount.plugins.commodity_attr" "${DOCSTRING_CONFIG}"\n`,
+      [plugin("beancount.plugins.commodity_attr", DOCSTRING_CONFIG)],
+    ],
+    ["a name over two lines", 'plugin "a\nb" "c"\n', [plugin("a\nb", "c")]],
+    [
+      "a comment after the config",
+      'plugin "a" "{\nx}" ; note\n',
+      [plugin("a", "{\nx}")],
+    ],
+    [
+      "an escaped quote in the config",
+      'plugin "a" "{\n\'k\': \\"v\\"\n}"\n',
+      [plugin("a", "{\n'k': \"v\"\n}")],
+    ],
+    [
+      "CRLF line breaks",
+      'plugin "a" "{\r\n x\r\n}"\r\n',
+      [plugin("a", "{\r\n x\r\n}")],
+    ],
+    [
+      "a plugin after one",
+      'plugin "a" "{\n}"\nplugin "b"\n',
+      [plugin("a", "{\n}"), plugin("b")],
+    ],
+    [
+      "a skipped line with a quote before it",
+      '* heading "q\nplugin "a" "{\nx}"\n',
+      [plugin("a", "{\nx}")],
+    ],
+    // The config starts where the name closes; a later line is no config.
+    ["a config on the next line", 'plugin "a"\n"cfg"\n', [plugin("a")]],
+    ["a name on the next line", 'plugin\n"a"\n', []],
+    ["content after the config", 'plugin "a" "{\nx}" junk\n', []],
+    // A backslash before a line break is no escape stock's lexer reads.
+    ["a backslash before a line break", 'plugin "a" "x\\\ny"\n', []],
+    // Plugin text inside another string is that string's content.
+    [
+      "plugin text inside a custom's strings",
+      '2026-01-01 custom "memo" "\nplugin ""\n"\nplugin "real"\n',
+      [plugin("real")],
+    ],
+    [
+      "plugin text inside a note",
+      '2026-01-01 open Assets:Cash\n2026-01-02 note Assets:Cash "see\nplugin "beancount.plugins.check_commodity"\n"\n',
+      [],
+    ],
+    [
+      "a quote that never closes",
+      '2026-01-01 note Assets:Cash "open\nplugin\n',
+      [],
+    ],
+  ])("reads %s as stock does", (_case, source, expected) => {
+    expect(collectLedgerPluginDeclarations(source)).toEqual(expected);
+  });
+
+  it("gives each directive the lines it covers, as callers split them", () => {
+    const source = [
+      'option "title" "My', // 1
+      'Ledger"', // 2
+      "plugin \"beancount.plugins.check_commodity\" \"{\r\n  'A:.*': 'VT.*',\r", // 3-4
+      '}" ; ignore VT', // 5
+      '  plugin "beancount.plugins.leafonly"', // 6
+    ].join("\n");
+    const { plugins, ranges, unclosedQuote } = scanDirectives(source);
+    expect(ranges).toEqual([
+      { line: 1, endLine: 2 },
+      { line: 3, endLine: 5 },
+      { line: 6, endLine: 6 },
+    ]);
+    expect(
+      plugins.map(({ name, rawConfig, line, endLine, text }) => ({
+        name,
+        rawConfig,
+        line,
+        endLine,
+        text,
+      })),
+    ).toEqual([
+      {
+        name: "beancount.plugins.check_commodity",
+        rawConfig: "{\r\n  'A:.*': 'VT.*',\r\n}",
+        line: 3,
+        endLine: 5,
+        text: "plugin \"beancount.plugins.check_commodity\" \"{\r\n  'A:.*': 'VT.*',\r\n}\" ; ignore VT",
+      },
+      {
+        name: "beancount.plugins.leafonly",
+        rawConfig: undefined,
+        line: 6,
+        endLine: 6,
+        text: '  plugin "beancount.plugins.leafonly"',
+      },
+    ]);
+    expect(source.split(/\r\n|\r|\n/u)).toHaveLength(6);
+    expect(unclosedQuote).toBe(false);
+    expect(
+      scanDirectives('2026-01-01 note Assets:Cash "open\n').unclosedQuote,
+    ).toBe(true);
   });
 });
