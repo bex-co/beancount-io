@@ -2,8 +2,9 @@
 
 This is only a preflight: callers still use ``glob.glob`` for their matches.
 It also names the include a glob can never match because of a folder name
-(``unmatchable_include_cause``). Keep the engine twin identical; the two
-execution environments cannot import one another.
+(``unmatchable_include_cause``), and the files an include reaches in another
+folder because of one (``stray_matches``). Keep the engine twin identical;
+the two execution environments cannot import one another.
 """
 
 from __future__ import annotations
@@ -169,6 +170,57 @@ def unmatchable_folder_cause(directory: str) -> str | None:
     return (
         f'Beancount reads "{pattern}" in the folder {folder} as a glob pattern, so no relative include in a file '
         "under it can match (stock bean-check fails the same way)."
+    )
+
+
+def stray_matches(folder: str, target: str) -> list[str]:
+    """The files a relative include in a file in `folder` matches outside it, named as the loader names them.
+
+    Beancount globs a relative include joined to its file's folder without
+    escaping it (w1/421). A folder named `Books*` holds `*`, which matches
+    the folder itself and also `Books-old` beside it, so `include
+    "accounts.bean"` there loaded `Books-old/accounts.bean` too, in bea and
+    stock bean-check alike, without a word (w1/423); `Books [2026]` matched
+    `Books 2` the same way. A match counts as stray when the include, with
+    the folder read as its literal name, does not match it.
+    """
+    folder = os.path.abspath(folder)
+    if os.path.isabs(target) or not glob.has_magic(folder):
+        return []
+    named = {os.path.normpath(p) for p in glob.glob(os.path.join(glob.escape(folder), target), recursive=True)}
+    reached = (os.path.normpath(p) for p in glob.glob(os.path.join(folder, target), recursive=True))
+    return sorted({path for path in reached if path not in named})
+
+
+def stray_include_message(includer: str, target: str, stray: str) -> str:
+    """The load error for a file a relative include reaches outside its includer's folder (`stray_matches`).
+
+    Names the folder whose name the glob read as a pattern, the folder it
+    matched instead when that is plain, and the fix. bea leaves the file out
+    of the load, as it leaves out a file reached under a second name.
+    """
+    folder = os.path.dirname(os.path.abspath(includer))
+    stray = os.path.normpath(os.path.abspath(stray))
+    parts = Path(stray).parts
+    culprits = []
+    current = ""
+    for depth, part in enumerate(Path(folder).parts):
+        current = os.path.join(current, part)
+        if glob.has_magic(part):
+            culprits.append((current, part, depth))
+    # The outermost such folder the file does not lie under; a `../` in the
+    # include can lead out of every one, and then the outermost is the cause.
+    culprit, name, depth = next(
+        (found for found in culprits if os.path.commonpath([stray, found[0]]) != found[0]), culprits[0]
+    )
+    beside = 0 < depth < len(parts) and Path(*parts[:depth]) == Path(culprit).parent
+    sibling = parts[depth] if beside else ""
+    also = f' that also matches "{sibling}"' if sibling and sibling != name else ""
+    which = "that folder" if culprit == folder else f"the folder {culprit}"
+    return (
+        f'include "{target}" reaches {stray}, outside {folder}: Beancount reads the folder name "{name}" as a glob '
+        f"pattern{also}, so stock bean-check loads that file without a word. bea leaves it out. Rename {which} "
+        "without *, ? or [ ]."
     )
 
 

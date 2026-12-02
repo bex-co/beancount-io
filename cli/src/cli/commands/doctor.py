@@ -877,12 +877,14 @@ def _register(op: str) -> None:
             refuse_expanding_ledger_path(os.path.abspath(positionals[0]))
         if positionals and op not in _NON_LOADING_OPS:
             ledger = Path(positionals[0])
-            if output.has_unreadable_include(ledger) or output.has_duplicate_member(ledger):
+            if output.has_unreadable_include(ledger) or output.loads_unlike_beancount(ledger):
                 # Upstream answers an include it cannot open with a traceback;
                 # the helper names the include and its includer, as every
                 # read does (w5/120, w5/438). Upstream also loads one file
                 # reached under two names twice, counting it twice, where the
-                # helper refuses with `Duplicate include` (w5/433, w5/569).
+                # helper refuses with `Duplicate include` (w5/433, w5/569),
+                # and another folder's file reached through a folder name
+                # read as a glob, which the helper names (w1/423).
                 launch.helper_json(["check", "--file", positionals[0]])
             _refuse_undecodable(positionals[0])
             _refuse_load_failures(op, positionals[0])

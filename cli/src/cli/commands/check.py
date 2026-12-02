@@ -87,11 +87,12 @@ def check(ctx: typer.Context) -> None:
         # Python's root logger, a raw `WARNING:root:` line (w5/417).
         output.note("--no-cache turns the load cache off, so --cache-filename is ignored.")
         args = _without_cache_file(args)
-    if output.has_unreadable_include(file) or output.has_duplicate_member(file):
+    if output.has_unreadable_include(file) or output.loads_unlike_beancount(file):
         # bean-check answers an include it cannot open with a traceback, and
-        # loads a file reached under two names twice without a word; the
+        # loads a file reached under two names twice, or another folder's
+        # file through a folder name it reads as a glob, without a word; the
         # helper names the include and the file that includes it (w5/120),
-        # or both names of the one file (w5/433).
+        # both names of the one file (w5/433), or the folder (w1/423).
         try:
             launch.helper_json(["check", "--file", str(file)])
         except BeaError as error:

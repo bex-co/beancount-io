@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from bea_engine import stopping
-from bea_engine.include_glob import check_glob, unmatchable_folder_cause
+from bea_engine.include_glob import check_glob, stray_include_message, stray_matches, unmatchable_folder_cause
 from bea_engine.ledger.text import (
     bea_command,
     escape_format_characters,
@@ -134,12 +134,18 @@ class LedgerSnapshot:
 
     A planned destination has empty contents and a None stat. It participates
     in staged loads, but must remain absent until the validated write commits.
+
+    `strays` holds, per include pattern, the files it matches only because a
+    folder name on the includer's path holds `*`, `?` or `[` (w1/423). They
+    are left out of `patterns` and of the closure: a load reports each one
+    at its include line instead of reading another folder's files.
     """
 
     root: Path
     contents: dict[Path, bytes] = field(default_factory=dict)
     stats: dict[Path, os.stat_result | None] = field(default_factory=dict)
     patterns: dict[str, tuple[Path, ...]] = field(default_factory=dict)
+    strays: dict[str, tuple[Path, ...]] = field(default_factory=dict)
 
     @classmethod
     def capture(cls, root: Path, *, discovery: _IncluderBudget | None = None) -> LedgerSnapshot:
@@ -204,6 +210,10 @@ class LedgerSnapshot:
                 # so messages quoted the staged copy and an error already in
                 # that file read as newly introduced (w5/096).
                 matches = _glob_members(pattern, discovery=discovery)
+                strays = {Path(stray) for stray in stray_matches(str(path.parent), name)}
+                if strays:
+                    snapshot.strays[pattern] = tuple(sorted(strays))
+                    matches = tuple(match for match in matches if match not in strays)
                 snapshot.patterns[pattern] = matches
                 for match in matches:
                     includers.setdefault(match, path)
@@ -236,7 +246,14 @@ class LedgerSnapshot:
                     f"Write destination {target} is the ledger file {path} spelled in another letter case or "
                     f"Unicode form. {self._respelling(path, resolved)} Nothing was written."
                 )
+        self._refuse_stray_destination(target, resolved)
         matching = [pattern for pattern in self.patterns if _included_new_file(resolved, pattern)]
+        if matching and self.strays:
+            # Only the folder the includer names takes in a new file: one beside
+            # it that the folder's name also matches is what the next read
+            # leaves out (w1/423).
+            named = {pattern: literal for _, _, pattern, literal in self._glob_folder_includes()}
+            matching = [pattern for pattern in matching if _included_new_file(resolved, named.get(pattern, pattern))]
         if not (resolved.exists() or resolved.is_symlink()):
             self._refuse_pattern_destination(target, resolved, into, matching)
         if matching:
@@ -298,6 +315,37 @@ class LedgerSnapshot:
             f"Write destination {target} is not included by {self.root}. {base} {create} {include}. "
             "Nothing was written."
         )
+
+    def _glob_folder_includes(self) -> Iterator[tuple[Path, Any, str, str]]:
+        """Each relative include in a file under a folder whose name holds `*`, `?` or `[`.
+
+        As (includer, span, pattern, literal): `pattern` is how the loader
+        globs it, `literal` the same with the folder escaped (w1/423).
+        """
+        from bea_engine.ledger.text import iter_includes
+
+        for path, content in self.contents.items():
+            if not glob.has_magic(str(path.parent)):
+                continue
+            for span in iter_includes(content):
+                if not os.path.isabs(span.target):
+                    literal = os.path.join(glob.escape(str(path.parent)), span.target)
+                    yield path, span, str(path.parent / span.target), literal
+
+    def _refuse_stray_destination(self, target: Path, resolved: Path) -> None:
+        """Refuse a destination an include reaches only through its folder's name read as a glob (w1/423).
+
+        The load leaves such a file out, so it is not part of the ledger, and
+        the pattern that matched it read the write as a concurrent edit.
+        """
+        for path, span, pattern, _ in self._glob_folder_includes() if self.strays else ():
+            for stray in self.strays.get(pattern, ()):
+                if stray.resolve() == resolved:
+                    reason = stray_include_message(str(path), span.target, str(stray))
+                    raise UsageError(
+                        f"Write destination {target} is not part of the ledger: {path}:{span.line}: {reason} "
+                        "Nothing was written."
+                    )
 
     def _refuse_pattern_destination(self, target: Path, resolved: Path, into: Path | None, matching: list[str]) -> None:
         """Refuse a new destination named as a glob pattern rather than as a file.
@@ -435,6 +483,10 @@ class LedgerSnapshot:
         for pattern, before_paths in self.patterns.items():
             current_paths = _glob_members(pattern)
             existing_paths = tuple(path for path in before_paths if self.stats[path] is not None)
+            # The glob still lists the files it reached outside the includer's
+            # folder, which capture left out (w1/423).
+            if pattern in self.strays:
+                existing_paths = tuple(sorted({*existing_paths, *self.strays[pattern]}))
             missing_still_included = all(
                 _included_new_file(path, pattern) for path in before_paths if self.stats[path] is None
             )
@@ -480,8 +532,9 @@ class LedgerSnapshot:
         A file the ledger reaches again under another name is left out of a
         staged include line, as a read leaves it out: the staged copy's new
         inode hid it from that check, and the candidate was validated beside
-        a second copy of its own entries (w5/574). `duplicate_include_errors`
-        restores the error the read reports for it.
+        a second copy of its own entries (w5/574). So is a file a glob
+        reaches through a folder name read as a pattern (w1/423).
+        `staged_include_errors` restores the errors the read reports for them.
 
         `also` maps other files to the candidates standing in for them, so a
         later file of a multi-file write is judged beside the earlier files'
@@ -500,8 +553,9 @@ class LedgerSnapshot:
                 )
                 content = stand_in.read_bytes() if stand_in is not None else self.contents[path]
                 for start, end, name in reversed(list(_includes(content))):
-                    matches = self.patterns.get(str(path.parent / name), ())
-                    if matches:
+                    pattern = str(path.parent / name)
+                    matches = self.patterns.get(pattern, ())
+                    if matches or pattern in self.strays:
                         kept = [paths.get(p, p) for p in matches if p not in duplicates]
                         replacement = staged_include(stack, path, kept)
                         content = content[:start] + replacement.encode() + content[end:]
@@ -513,12 +567,13 @@ class LedgerSnapshot:
         identity = self._identity(target)
         return path.resolve() == target or (identity is not None and self._identity(path) == identity)
 
-    def duplicate_include_errors(self, target: Path) -> list[Any]:
-        """The `Duplicate include` errors a read reports on the include lines `staged` rewrites.
+    def staged_include_errors(self, target: Path) -> list[Any]:
+        """The errors a read reports on the include lines `staged` rewrites.
 
-        Reported where the read reports them, so a ledger that already had one
-        keeps it through a write: its gate applies, and `--allow-errors` sees
-        it as the error it was, not a new one (w5/574).
+        `Duplicate include` (w5/574) and a file reached through a folder name
+        read as a glob (w1/423). Reported where the read reports them, so a
+        ledger that already had one keeps it through a write: its gate
+        applies, and `--allow-errors` sees it as the error it was, not a new one.
         """
         from beancount.loader import LoadError
 
@@ -526,20 +581,18 @@ class LedgerSnapshot:
         from bea_engine.managed_load import _duplicate_members, duplicate_include_message
 
         duplicates = _duplicate_members(self)
-        if not duplicates:
+        if not duplicates and not self.strays:
             return []
         found = []
         for path in sorted(self._includers(target)):
             for span in iter_includes(self.contents[path]):
-                for again in self.patterns.get(str(path.parent / span.target), ()):
+                where = {"filename": str(path), "lineno": span.line}
+                pattern = str(path.parent / span.target)
+                for again in self.patterns.get(pattern, ()):
                     if again in duplicates:
-                        found.append(
-                            LoadError(
-                                {"filename": str(path), "lineno": span.line},
-                                duplicate_include_message(again, duplicates[again]),
-                                None,
-                            )
-                        )
+                        found.append(LoadError(where, duplicate_include_message(again, duplicates[again]), None))
+                for stray in self.strays.get(pattern, ()):
+                    found.append(LoadError(where, stray_include_message(str(path), span.target, str(stray)), None))
         return found
 
 
@@ -3005,7 +3058,7 @@ def validate_candidate(
         else:
             with snapshot.staged(candidate, file, also) as (root, filenames):
                 entries, errors, options = managed_load.load_file(root)
-            errors = [*errors, *snapshot.duplicate_include_errors(file)]
+            errors = [*errors, *snapshot.staged_include_errors(file)]
             original_lines = {path.resolve(): lexer_lines(content) for path, content in snapshot.contents.items()}
     except InvalidOperation as exc:
         # Booking quantizes an interpolated amount under the 28-digit decimal

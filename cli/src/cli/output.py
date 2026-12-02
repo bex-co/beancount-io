@@ -28,7 +28,7 @@ import typer
 from cli import context
 from cli.config import package_version
 from cli.errors import AuthError, BeaError, LedgerError, UsageError, to_bea_error
-from cli.include_glob import check_glob, unmatchable_folder, unmatchable_include_cause
+from cli.include_glob import check_glob, stray_matches, unmatchable_folder, unmatchable_include_cause
 from cli.paths import expand_path, refuse_too_long_name
 from cli.utils import atomic_write, inert_text, single_line
 
@@ -461,8 +461,8 @@ def not_a_file(path: Path) -> str:
     return f"{path} is not a regular file"
 
 
-def _include_matches(source: Path, raw: str) -> tuple[list[Path], list[Path]]:
-    """What one `include` string resolves to, beancount's way: the files, then the rest.
+def _include_matches(source: Path, raw: str) -> tuple[list[Path], list[Path], list[Path]]:
+    """What one `include` string resolves to, beancount's way: the files, the rest, then the strays.
 
     Every include is a glob, matched against the including file's directory —
     the only base the loader uses for a ledger read from a file. The working
@@ -473,17 +473,24 @@ def _include_matches(source: Path, raw: str) -> tuple[list[Path], list[Path]]:
     The loader globs the absolute path, so a relative include under a folder
     whose name it reads as a glob matches nothing, even where the relative
     spelling walked here would (`main.bean` named from inside `Books [2026]/`,
-    w1/421).
+    w1/421). The strays are the files the loader's glob also reaches in
+    another folder through a `*`, `?` or `[` in a folder name (`Books*` taking
+    in `Books-old/`, w1/423); the helper leaves them out, and so does this walk.
     """
+    strays = [Path(path) for path in stray_matches(str(source.parent), raw)]
     if not Path(raw).is_absolute() and unmatchable_folder(str(source.parent)) is not None:
-        return [], []
+        return [], [], strays
     pattern = raw if Path(raw).is_absolute() else str(source.parent / raw)
     check_glob(pattern)
     # Named as the loader names them: it `normpath`s each match, so
     # `link/../other.bean` through a symlinked `link` is the `other.bean`
     # beside the includer, not the one beside the link's target (w5/451).
-    found = sorted(Path(os.path.normpath(p)) for p in glob.glob(pattern, recursive=True))
-    return [path for path in found if path.is_file()], [path for path in found if not path.is_file()]
+    found = sorted(
+        Path(os.path.normpath(p))
+        for p in glob.glob(pattern, recursive=True)
+        if Path(os.path.normpath(os.path.abspath(p))) not in strays
+    )
+    return [path for path in found if path.is_file()], [path for path in found if not path.is_file()], strays
 
 
 def is_encrypted(path: Path) -> bool:
@@ -507,7 +514,7 @@ def is_encrypted(path: Path) -> bool:
 
 def walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude]]:
     """The roots plus every reachable file, with the includes that resolve nowhere."""
-    members, missing, _, _ = _walk_closure(*roots)
+    members, missing, _, _, _ = _walk_closure(*roots)
     return members, missing
 
 
@@ -520,20 +527,24 @@ def has_unreadable_include(root: Path) -> bool:
     return bool(_walk_closure(root)[2])
 
 
-def has_duplicate_member(root: Path) -> bool:
-    """Whether the ledger reaches one file under two names (w5/433).
+def loads_unlike_beancount(root: Path) -> bool:
+    """Whether the helper leaves out a file stock Beancount loads, and reports it.
 
-    A link, or another letter case or Unicode form on a volume that ignores
-    them: Beancount compares include paths as text and loads such a file
-    twice, counting its entries twice, where the helper loads it once and
-    names both.
+    One file reached under two names (w5/433): a link, or another letter
+    case or Unicode form on a volume that ignores them. Beancount compares
+    include paths as text and loads such a file twice, counting its entries
+    twice, where the helper loads it once and names both. Or a file a
+    relative include reaches in another folder because a folder name on its
+    path holds `*`, `?` or `[` (w1/423): Beancount loads `Books-old/` beside
+    `Books*/` without a word, where the helper names the folder.
     """
-    return bool(_walk_closure(root)[3])
+    _, _, _, again, strays = _walk_closure(root)
+    return bool(again or strays)
 
 
-def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[Path], list[Path]]:
+def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[Path], list[Path], list[Path]]:
     """The roots plus every reachable file, the includes that resolve nowhere, the unreadable matches,
-    and the files reached again under another name.
+    the files reached again under another name, and the files reached through a folder name read as a glob.
 
     Several roots share one walk, so a file reachable from many of them is
     read once: walking each root separately is quadratic on a long include
@@ -548,6 +559,7 @@ def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[
     missing: list[MissingInclude] = []
     unreadable: list[Path] = []
     again: list[Path] = []
+    strayed: list[Path] = []
     seen: dict[Path, str] = {}
     inodes: set[tuple[int, int]] = set()
     stack = list(reversed(roots))
@@ -598,7 +610,7 @@ def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[
                 # file here to read, format, alias, or report as missing.
                 continue
             try:
-                matches, others = _include_matches(current, _unescape(raw))
+                matches, others, strays = _include_matches(current, _unescape(raw))
             except OSError as exc:
                 failed = Path(os.fsdecode(exc.filename)) if exc.filename else current
                 unreadable.append(failed)
@@ -610,6 +622,7 @@ def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[
                     )
                 )
                 continue
+            strayed.extend(strays)
             if matches:
                 for found in matches:
                     named_by.setdefault(found, []).append((raw, current))
@@ -633,7 +646,7 @@ def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[
                     MissingInclude(include=include, source=source, reason=f"{found} cannot be read: {reason}")
                     for include, source in includers
                 )
-    return members, missing, unreadable, again
+    return members, missing, unreadable, again, strayed
 
 
 def ledger_closure(root: Path) -> list[Path]:

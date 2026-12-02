@@ -395,7 +395,13 @@ def _load_with_sources(
     refused: dict[str, str] = {}
     managed = _collect_managed(snapshot, allowed_origins, refused)
     duplicates = _duplicate_members(snapshot)
-    if not managed and not refused and not duplicates and all(state is not None for state in snapshot.stats.values()):
+    if (
+        not managed
+        and not refused
+        and not duplicates
+        and not snapshot.strays
+        and all(state is not None for state in snapshot.stats.values())
+    ):
         entries, errors, options = _load_fresh(entry, snapshot)
         _refuse_undecodable(errors, snapshot)
         return LoadedLedger(list(entries), list(errors), dict(options), ())
@@ -493,6 +499,7 @@ def _load_with_sources(
                     stack,
                     refused,
                     duplicates,
+                    snapshot.strays,
                 )
                 try:
                     staged[path].write_bytes(content)
@@ -629,6 +636,9 @@ def _managed_fingerprint(
         "effective": texts,
         "refused": sorted(refused.items()),
         "primary": sorted(primary),
+        # A stray file left out of the load is no member, so its appearing
+        # or going is in no stat above (w1/423).
+        "strays": sorted([pattern, [str(path) for path in paths]] for pattern, paths in snapshot.strays.items()),
     }
     return sha256(json.dumps(record, sort_keys=True).encode("utf-8")).hexdigest()
 
@@ -1622,6 +1632,7 @@ def _rewrite_includes(
     stack: ExitStack,
     refused: dict[str, str],
     duplicates: dict[Path, Path],
+    strays: dict[str, tuple[Path, ...]],
 ) -> bytes:
     """Rewrite one closure file's includes for its staged twin.
 
@@ -1630,8 +1641,11 @@ def _rewrite_includes(
     repeat occurrences become placeholders, so the same URL included twice
     never multiplies entries. An unresolvable managed include becomes an
     unavailable comment with a loader error naming the include as written,
-    its file and line, and the cause. Anything else stays byte-identical.
+    its file and line, and the cause. A file a local include reaches only
+    through a folder name read as a glob is left out, with an error at that
+    include (w1/423). Anything else stays byte-identical.
     """
+    from bea_engine.include_glob import stray_include_message
     from bea_engine.ledger.text import iter_includes
     from bea_engine.ledger.write import literal_include, staged_include
 
@@ -1651,13 +1665,21 @@ def _rewrite_includes(
             continue
         source = by_target.get(span.target)
         if source is None:
-            matches = patterns.get(str(path.parent / span.target), ())
-            if matches:
+            pattern = str(path.parent / span.target)
+            matches = patterns.get(pattern, ())
+            if matches or pattern in strays:
                 for again in (match for match in matches if match in duplicates):
                     unavailable.append(
                         load_error(
                             {"filename": str(path), "lineno": span.line},
                             duplicate_include_message(again, duplicates[again]),
+                        )
+                    )
+                for stray in strays.get(pattern, ()):
+                    unavailable.append(
+                        load_error(
+                            {"filename": str(path), "lineno": span.line},
+                            stray_include_message(str(path), span.target, str(stray)),
                         )
                     )
                 # One line stays one line, so every later line of this file

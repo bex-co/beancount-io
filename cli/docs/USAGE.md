@@ -780,6 +780,18 @@ a `[...]` while a file by its literal name exists is told the escaped spelling
 that names it (`include "2024 [[]old].bean"`). `bea format` lists either as an
 `unmatchable include:` (under `--json`, a `missing` entry with a `cause`), and
 `init --existing` and `doctor` name it the same way.
+The same glob can reach another folder's files: `Books*` matches itself and
+also `Books-old` beside it (`Books?` matches `Books1`, `Books [2026]` matches
+`Books 2`), so `include "accounts.bean"` in `Books*/main.bean` also matches
+`Books-old/accounts.bean`, which stock bean-check loads without a word. bea
+leaves such a file out of every read and write and reports it at the include
+that reached it, on every command, `bea check` included, whatever bean-check
+options it is given: `FILE:LINE: include "PATTERN" reaches PATH, outside
+FOLDER: Beancount reads the folder name "Books*" as a glob pattern that also
+matches "Books-old", …`. Rename the folder without `*`, `?`, `[` or `]`.
+`--into` a file reached that way is refused, and a new `--into` file is taken
+in only from the folder the includer is in; `bea format` leaves such files
+alone.
 A file loaded a second time is reported the same way, at the include that
 loaded it again, naming where it was first included: `FILE:LINE: include
 "PATTERN" loads PATH, already included at FIRST:LINE`. An include that leads
