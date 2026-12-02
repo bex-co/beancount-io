@@ -96,6 +96,18 @@ class RefusedTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertIn(f"starts with {name}, which this command does not set", reason(command))
 
+    def test_a_zsh_parameter_expansion_flag(self) -> None:
+        # Both cli-qa stalls of 2026-12-01 split words this way inside a for loop.
+        stalled = (
+            'for args in "-v account:X -v amount:300.00_USD"; do '
+            "$B add custom -t budget ${(s: :)args//_/ }; done"
+        )
+        for command in (stalled, 'print -l ${(f)"$(ls)"}', "echo ${(j:,:)names}"):
+            with self.subTest(command=command):
+                text = reason(command)
+                self.assertIn("zsh parameter-expansion flag", text)
+                self.assertIn('"${args[@]}"', text)
+
     def test_sudo_and_flags_do_not_hide_the_target(self) -> None:
         self.assertIsNotNone(reason("cd x && sudo rm -rf -- *"))
 
@@ -118,6 +130,27 @@ class AllowedTest(unittest.TestCase):
             "export R=/work/repo/.internal/qa; rm -rf \"$R/sub\"",
             "rm -rf $HOME/.cache/bea-test",
         ):
+            with self.subTest(command=command):
+                self.assertIsNone(reason(command))
+
+    def test_a_here_document_body_is_text_not_commands(self) -> None:
+        # A cli-qa worker writing its cleanup script was refused before this (2026-12-01).
+        script = (
+            "cat > /work/repo/.internal/cleanup.zsh <<'EOF'\n"
+            "while IFS= read -r p; do /bin/rm -rf -- \"$p\"; done < list\n"
+            "print -l ${(f)\"$(cat list)\"}\n"
+            "EOF\n"
+            "zsh /work/repo/.internal/cleanup.zsh"
+        )
+        self.assertIsNone(reason(script))
+        self.assertIsNone(reason("python3 - <<-EOF\n\trm -rf *\n\tEOF"))
+
+    def test_commands_after_a_here_document_are_still_checked(self) -> None:
+        self.assertIn("changes directory first", reason("cat > f <<'EOF'\nx\nEOF\ncd y; rm -rf *"))
+        self.assertIsNotNone(reason('grep x <<< "$v"; cd y && rm -rf ./*'))
+
+    def test_ordinary_parameter_expansions(self) -> None:
+        for command in ('bea "${args[@]}"', "echo ${#names} ${name:-x} ${name//_/ }", 'echo "${HOME}/x"'):
             with self.subTest(command=command):
                 self.assertIsNone(reason(command))
 

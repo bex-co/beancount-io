@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Refuse `rm` shapes that would hold a background agent forever.
+"""Refuse Bash shapes that would hold a background agent forever: risky `rm`
+targets, and zsh parameter-expansion flags.
 
 Claude Code platform note: this is a `PreToolUse` hook on the Bash tool,
 registered in `.claude/settings.json`. Codex has no such hook; its agents follow
@@ -27,8 +28,13 @@ cost the whole run. The shapes:
   most one folder deeper (`"$PWD/$D"`, `$TMPDIR/x`): if the variable is empty,
   the rm reaches `/` or a top-level folder. `R=/abs; rm -rf $R/x` passes.
 
-Replaying the 274 `rm`-bearing Bash commands in this checkout's local worker
-transcripts refuses exactly the two that stalled. The check also has a rule for targets built from a command
+The same holds for a zsh parameter-expansion flag such as `${(s: :)args}`:
+Claude Code cannot check the command, so it asks. The only two worker commands
+in the local transcripts that used one both stalled (cli-qa, 2026-12-01), so a
+command containing `${(` is refused too.
+
+Replaying all 6364 Bash commands in this checkout's local worker transcripts
+refuses exactly the four that stalled (two `rm` shapes, two zsh flags). The check also has a rule for targets built from a command
 substitution (`rm -rf "$(cat path)"`), but this build ran such a command in
 seconds, so it is not refused here. Anything the hook cannot parse is let
 through: Claude Code's own check still runs.
@@ -52,6 +58,17 @@ TRANSPARENT = {"{", "}", "!", "if", "then", "else", "elif", "do", "while", "unti
                "sudo", "command", "builtin", "exec"}
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 GLOB = re.compile(r"[*?[]")
+# A here-document marker (`<<EOF`, `<<-'EOF'`), not a here-string (`<<<`).
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+# A zsh parameter-expansion flag: `${(s: :)name}`, `${(f)"$(cmd)"}`, `${(j:,:)arr}`.
+ZSH_FLAG = "${("
+ZSH_REWRITE = (
+    "Claude Code cannot check a zsh parameter-expansion flag, so it holds the command for an "
+    "approval that a background agent cannot answer (two /loopx QA runs stalled on "
+    "`${(s: :)…}`). Split the words without it: assign an array first "
+    "(`args=(-v account:X -v text:monthly)`) and pass `\"${args[@]}\"`, or write the loop to a "
+    "script under .internal/ and run it as `zsh /abs/path/probe.zsh`."
+)
 # A target that starts with a variable expansion: the variable, and what follows it.
 EXPANSION = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-])\}|([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-]))(.*)", re.S)
 
@@ -62,6 +79,20 @@ REWRITE = (
     "`cd`, and no `..`. For repeated probes, make each one a fresh folder with "
     "`mktemp -d /abs/path/.internal/<job>/probe.XXXX` rather than deleting and recreating one."
 )
+
+
+def strip_heredocs(command: str) -> str:
+    """COMMAND without here-document bodies: text written to a file is not run here."""
+    kept: list[str] = []
+    waiting: list[str] = []
+    for line in command.split("\n"):
+        if waiting:
+            if line.lstrip("\t") == waiting[0]:
+                waiting.pop(0)
+            continue
+        kept.append(line)
+        waiting.extend(found.group(2) for found in HEREDOC.finditer(line))
+    return "\n".join(kept)
 
 
 def words(command: str) -> list[str] | None:
@@ -161,7 +192,12 @@ def verdict(payload: dict) -> str | None:
     if payload.get("tool_name") != "Bash":
         return None
     command = (payload.get("tool_input") or {}).get("command")
-    if not isinstance(command, str) or "rm" not in command:
+    if not isinstance(command, str):
+        return None
+    command = strip_heredocs(command)
+    if ZSH_FLAG in command:
+        return f"Refused before it ran: the command uses a zsh parameter-expansion flag (`${{(…)…}}`). {ZSH_REWRITE}"
+    if "rm" not in command:
         return None
     tokens = words(command)
     if tokens is None:
