@@ -7,7 +7,13 @@ import type {
   LedgerOptions,
   QueryResult,
 } from "@rustledger/wasm";
-import { dropUnparsedTransactions, locateParseErrors } from "./parse-errors";
+import {
+  dropUnparsedTransactions,
+  isParseSummary,
+  locatedParseErrors,
+  locateParseErrors,
+} from "./parse-errors";
+import { withoutParseRefusedDirectives } from "./parse-refused-directives";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import { dropPaddingWithinTolerance } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
@@ -110,7 +116,11 @@ import { reconcileLeafOnlyErrors } from "./leafonly";
 import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
-import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
+import {
+  ENGINE_PIPE_ERROR,
+  restatesEngineParseError,
+  stockSyntaxErrors,
+} from "./stock-syntax-errors";
 import { withStockBookingMethodErrors } from "./stock-booking-methods";
 import { unreadableAccountErrors } from "./unreadable-accounts";
 import { unreadableCurrencyErrors } from "./unreadable-currencies";
@@ -309,10 +319,7 @@ export async function withLedger<T>(
   fn: (ledger: Ledger, read: DirectiveReader) => T,
 ): Promise<T> {
   const mod = await loadRustledger();
-  const ledger = mod.Ledger.fromFiles(
-    parseableFiles(files, entryPoint),
-    entryPoint,
-  );
+  const ledger = ledgerFromFiles(mod, files, entryPoint);
   try {
     return fn(ledger, (directives) => readAsWritten(directives, files));
   } finally {
@@ -321,6 +328,70 @@ export async function withLedger<T>(
 }
 
 type DirectiveReader = (directives: DirectiveJson[]) => DirectiveJson[];
+
+/**
+ * What a load of a source found that the engine cannot parse: its located
+ * parse errors, and the source handed to the engine with each dated directive
+ * they are in blank, `null` when none is (see {@link ledgerFromFiles}).
+ */
+interface ParseRefusal {
+  entryPoint: string;
+  parseable: FileMap | null;
+  errors: BeancountError[];
+}
+const parseRefusals = new WeakMap<FileMap, ParseRefusal>();
+
+/**
+ * The engine's ledger of `files`, handed over as {@link parseableFiles} gives
+ * them, with each dated directive the engine raised a parse error on a line of
+ * handed over blank, line breaks kept: stock's parser drops it, so none of its
+ * postings count in a balance, BQL or the journal (w31/255, see
+ * `parse-refused-directives.ts`). Only a load that reports a syntax error is
+ * located and loaded again, once per source.
+ */
+function ledgerFromFiles(
+  mod: RustledgerModule,
+  files: FileMap,
+  entryPoint: string,
+): Ledger {
+  const known = parseRefusals.get(files);
+  if (known?.entryPoint === entryPoint) {
+    return mod.Ledger.fromFiles(
+      known.parseable ?? parseableFiles(files, entryPoint),
+      entryPoint,
+    );
+  }
+  const parseable = parseableFiles(files, entryPoint);
+  const ledger = mod.Ledger.fromFiles(parseable, entryPoint);
+  if (ledger.isValid() || !ledger.getErrors().some(isParseSummary)) {
+    return ledger;
+  }
+  const errors = locatedParseErrors(parseable, entryPoint, mod) ?? [];
+  const blanked = withoutParseRefusedDirectives(parseable, errors);
+  parseRefusals.set(files, {
+    entryPoint,
+    parseable: blanked === parseable ? null : blanked,
+    errors,
+  });
+  if (blanked === parseable) return ledger;
+  ledger.free();
+  return mod.Ledger.fromFiles(blanked, entryPoint);
+}
+
+/**
+ * The engine's located parse errors in `files` as a load of them found them,
+ * before any directive was blanked for them; `undefined` when no load of
+ * these files located any.
+ */
+function knownParseErrors(
+  files: FileMap,
+  entryPoint: string,
+): BeancountError[] | undefined {
+  const known = parseRefusals.get(files);
+  return known?.entryPoint === entryPoint && known.errors.length > 0
+    ? known.errors
+    : undefined;
+}
 
 /** Materialize the plain snapshot out of a live WASM ledger. */
 function snapshotOf(
@@ -1078,11 +1149,14 @@ async function parseLedgerFilesUncached(
   // engine groups a day by directive kind (w21/134).
   // A syntax error is reported once per file with no location; find it
   // (w21/187).
+  // A directive the engine could not parse a line of was handed to it blank
+  // (w31/255); its errors are the ones that load located.
   const located = locateParseErrors(
     raw.errors,
     parseableFiles(engineFiles, entryPoint),
     entryPoint,
     await loadRustledger(),
+    knownParseErrors(engineFiles, entryPoint),
   );
   let directives = dropUnparsedTransactions(
     restoreEntrySortOrder(raw.directives, engineFiles, entryPoint),
@@ -1368,9 +1442,23 @@ async function parseLedgerFilesUncached(
   // rustledger loads them. The scan's pipe errors replace the engine's
   // (w31/148). The engine's parse errors show where stock's parser stays
   // quiet after one (w31/240), and which lines it refuses itself (w31/243).
+  // On a line it refused, stock's words stand in for its own (w31/255).
+  const scanned = stockSyntaxErrors(files, entryPoint, located);
+  const restated = new Set(
+    scanned
+      .filter(restatesEngineParseError)
+      .map((error) => `${error.file}\u0000${error.line}`),
+  );
   errors = [
-    ...errors.filter((error) => !ENGINE_PIPE_ERROR.test(error.message)),
-    ...stockSyntaxErrors(files, entryPoint, located),
+    ...errors.filter(
+      (error) =>
+        !ENGINE_PIPE_ERROR.test(error.message) &&
+        !(
+          error.code === "P0012" &&
+          restated.has(`${error.file}\u0000${error.line}`)
+        ),
+    ),
+    ...scanned,
     // Stock reads an account part that starts with another script's digit
     // (`Assets:Bank:۱۲۳۴`); the engine read the parent. The parse never sees
     // such a directive, and this names the account at each line (w31/212).
@@ -1766,11 +1854,7 @@ export async function queryLedgerFilesResultInProcess(
   // the ledger is released/evicted.
   const answer = await queryLedgerCache.withLedger(
     key,
-    async () =>
-      mod.Ledger.fromFiles(
-        parseableFiles(queryFiles, queryEntryPoint),
-        queryEntryPoint,
-      ),
+    async () => ledgerFromFiles(mod, queryFiles, queryEntryPoint),
     (ledger) => {
       if (stream !== undefined) {
         const parseErrors = ledger
@@ -1959,13 +2043,7 @@ async function probeBookErrors(
   });
   return queryLedgerCache.withLedger(
     key,
-    async () => {
-      const mod = await loadRustledger();
-      return mod.Ledger.fromFiles(
-        parseableFiles(files, entryPoint),
-        entryPoint,
-      );
-    },
+    async () => ledgerFromFiles(await loadRustledger(), files, entryPoint),
     (ledger) => {
       const errors = ledger.getErrors();
       const engine = errors.filter((error) => error.code === "BOOK");
@@ -2049,11 +2127,7 @@ async function probeBookedFills(
   });
   const filled = await queryLedgerCache.withLedger(
     key,
-    async () =>
-      (await loadRustledger()).Ledger.fromFiles(
-        parseableFiles(files, entryPoint),
-        entryPoint,
-      ),
+    async () => ledgerFromFiles(await loadRustledger(), files, entryPoint),
     (ledger) => {
       let found = bookedFillSources.get(ledger);
       if (found === undefined) {

@@ -87,6 +87,31 @@ describe("locateParseErrors", () => {
       }),
     ).toEqual(summaries);
   });
+
+  // w31/255: a load that handed the engine each refused directive blank
+  // located the errors first; the load left may hold no summary at all.
+  it("reports the errors a load already located, in place of any summary", () => {
+    const known = [
+      { ...located("main.bean", 9), message: "parse error: unexpected input" },
+    ];
+    const never = {
+      parseMultiFile: () => {
+        throw new Error("located again");
+      },
+    };
+    expect(locateParseErrors([warning], {}, "main.bean", never, known)).toEqual(
+      [...known, warning],
+    );
+    expect(
+      locateParseErrors(
+        [summary("main.bean"), warning],
+        {},
+        "main.bean",
+        never,
+        known,
+      ),
+    ).toEqual([...known, warning]);
+  });
 });
 
 // w21/899: one bad line came back twice with the same message.

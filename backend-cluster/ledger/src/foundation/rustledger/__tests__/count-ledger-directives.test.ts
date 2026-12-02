@@ -16,6 +16,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
         }
         parses.push(files);
         return {
+          isValid: () => true,
           directiveCount: () =>
             Object.values(files)
               .join("\n")

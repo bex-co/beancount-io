@@ -1,5 +1,8 @@
 import { parseableFiles } from "../parseable-files";
-import { stockSyntaxErrors } from "../stock-syntax-errors";
+import {
+  restatesEngineParseError,
+  stockSyntaxErrors,
+} from "../stock-syntax-errors";
 
 /**
  * w23/240: three things stock beancount 3.2.3 refuses and rustledger 0.24.0
@@ -2458,14 +2461,18 @@ describe("a token where stock's grammar needs another", () => {
       strayError(2, "COMMA", null, BALANCE),
     ]);
     // An error the engine raises on the line below an end of line is no
-    // refusal of it.
+    // refusal of it. On that refused line, stock's lexer reads `k:` as no
+    // key, as stock 3.2.3 says too (w31/255).
     expect(
       stockSyntaxErrors(
         { "main.bean": "2026-09-01 open Assets:X USD,\n  k: 1\n" },
         "main.bean",
         [engineError(2)],
-      ).map((e) => e.line),
-    ).toEqual([2]);
+      ).map((e) => [e.line, e.message.split(":")[0]]),
+    ).toEqual([
+      [2, "syntax error, unexpected EOL, expecting CAPITAL or CURRENCY"],
+      [2, "Invalid token"],
+    ]);
   });
 
   it("drops a flagless header straight below the refused directive unheard", () => {
@@ -3162,5 +3169,202 @@ describe("a bool spelled true, True, false or False", () => {
         "2026-01-03 commodity QAB",
       ),
     ).toEqual([bool(6, "true"), bool(12, "false")]);
+  });
+});
+
+describe("a line the engine refuses itself", () => {
+  // w31/255. Each expectation is stock 3.2.3's for the same text; the line
+  // under test is the one the engine raises its own parse error on.
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food",
+    "",
+  ];
+  const engineError = (line: number, file = "main.bean") => ({
+    message: "parse error: unexpected input",
+    code: "P0012",
+    phase: "parse" as const,
+    hint: null,
+    file,
+    line,
+    column: 1,
+    end_line: null,
+    end_column: null,
+    severity: "error" as const,
+  });
+  /** The scan of `lines` after the opens, the engine refusing each of `refused` (counted from the first of `lines`). */
+  const refusing = (lines: string[], ...refused: number[]) =>
+    stockSyntaxErrors(
+      { "main.bean": [...OPENS, ...lines, ""].join("\n") },
+      "main.bean",
+      refused.map((at) => engineError(at + OPENS.length)),
+    ).map((e) => `${e.line}:${e.column} ${e.message}`);
+  /** A transaction from line 4 with `meta` under its header, refused there. */
+  const meta = (line: string) =>
+    refusing(
+      [
+        '2026-02-01 * "probe"',
+        line,
+        "  Expenses:Food  10.00 USD",
+        "  Assets:Cash  -10.00 USD",
+      ],
+      2,
+    );
+  /** A transaction from line 4 whose first posting is `line`, refused there. */
+  const posting = (line: string) =>
+    refusing(['2026-02-01 * "probe"', line, "  Assets:Cash  -10.00 USD"], 2);
+  const invalid = (column: number, token: string) =>
+    `5:${column} Invalid token: '${token}'`;
+  const OPENING = (column: number, token: string) =>
+    `5:${column} syntax error, unexpected ${token}, expecting end of file or EOL or TAG or LINK: a line in an entry starts with a flag, an account, a key and its colon, or a tag or a link`;
+
+  it.each<[string, string[]]>([
+    ["  source: bank", [invalid(11, "bank")]],
+    ["  note: two words", [invalid(9, "two"), invalid(13, "words")]],
+    ["  inv: 123abc", [invalid(11, "abc")]],
+    ["  kk: null", [invalid(7, "null")]],
+    ["  kk: None", [invalid(7, "None")]],
+    ['  k: "x"', [invalid(3, "k:")]],
+    ['  Source: "x"', [invalid(3, "Source:")]],
+    ["  hello world", [invalid(3, "hello"), invalid(9, "world")]],
+    ['  source: "bank" extra', [invalid(18, "extra")]],
+    ["  ref = 5", [invalid(3, "ref"), invalid(7, "=")]],
+    ["  ref: café", [invalid(8, "café")]],
+    ["  - note", [OPENING(3, "MINUS")]],
+    ["  5 USD", [OPENING(3, "NUMBER")]],
+    ["  + x", [OPENING(3, "PLUS"), invalid(5, "x")]],
+    ["  txn", [OPENING(3, "TXN")]],
+    ["  NULL", [OPENING(3, "NONE")]],
+  ])("reads stock's words on a refused metadata line: %s", (line, expected) => {
+    expect(meta(line)).toEqual(expected);
+  });
+
+  it.each<[string, string[]]>([
+    ["  Expenses:Food  10.00 USD extra", [invalid(28, "extra")]],
+    ["  Expenses:Food  10.00 usd", [invalid(24, "usd")]],
+    ["  Expenses:Food  $10.00", [invalid(18, "$10.00")]],
+    ["  Expenses:Food  €10.00", [invalid(18, "€10.00")]],
+    [
+      "  Expenses:Food  10,00 USD",
+      ["5:18 ValueError: Invalid number format: '10,00'"],
+    ],
+    ["  expenses:food  10.00 USD", [invalid(12, "food")]],
+  ])("reads stock's words on a refused posting: %s", (line, expected) => {
+    expect(posting(line)).toEqual(expected);
+  });
+
+  it("reads them on a refused header, and on a posting's metadata", () => {
+    expect(
+      refusing(
+        [
+          '2026-02-01 * "probe" extra',
+          "  Expenses:Food  10.00 USD",
+          "    ref: abc",
+          "  Assets:Cash  -10.00 USD",
+        ],
+        1,
+        3,
+      ),
+    ).toEqual(["4:22 Invalid token: 'extra'", "6:10 Invalid token: 'abc'"]);
+  });
+
+  it("reports each refused line's invalid tokens, and the first syntax error only", () => {
+    expect(
+      refusing(
+        [
+          '2026-02-01 * "probe"',
+          "  source: bank",
+          "  - note",
+          "  Expenses:Food  10.00 USD",
+          "  hello world",
+          "  Assets:Cash  -10.00 USD",
+        ],
+        2,
+        3,
+        5,
+      ),
+    ).toEqual([
+      invalid(11, "bank"),
+      "8:3 Invalid token: 'hello'",
+      "8:9 Invalid token: 'world'",
+    ]);
+    expect(
+      refusing(
+        [
+          '2026-02-01 * "probe"',
+          "  - note",
+          "  Expenses:Food  10.00 USD",
+          "  5 USD",
+          "  Assets:Cash  -10.00 USD",
+        ],
+        2,
+        4,
+      ),
+    ).toEqual([OPENING(3, "MINUS")]);
+  });
+
+  it("reads a refused line of any dated directive, the opening rule a transaction's only", () => {
+    expect(
+      refusing(["2026-02-01 open Assets:Bank usd", "  - note"], 1, 2),
+    ).toEqual(["4:29 Invalid token: 'usd'"]);
+  });
+
+  it("adds nothing where the engine refused no line, or where stock's lexer reads every token", () => {
+    expect(
+      refusing([
+        '2026-02-01 * "probe"',
+        "  source: bank",
+        "  Expenses:Food  10.00 USD",
+        "  Assets:Cash  -10.00 USD",
+      ]),
+    ).toEqual([]);
+    expect(meta('  source: "bank"')).toEqual([]);
+    expect(posting("  ! Expenses:Food  10.00 USD")).toEqual([]);
+    expect(posting("  !Expenses:Food  10.00 USD")).toEqual([]);
+    expect(meta("  #tag ^link")).toEqual([]);
+    expect(meta("  ; a comment: bank")).toEqual([]);
+    expect(posting("  Expenses:Food  10.00 USD ; usd")).toEqual([]);
+  });
+
+  it("does not read a refused line inside a multi-line string", () => {
+    expect(
+      refusing(
+        [
+          '2026-02-01 * "probe" "two',
+          'lines of bank" ',
+          "  Expenses:Food  10.00 USD",
+          "  Assets:Cash  -10.00 USD",
+        ],
+        2,
+      ),
+    ).toEqual([]);
+  });
+
+  it("reports an invalid token the scan already reads once", () => {
+    expect(meta("  qa-reviewed: true")).toEqual(["5:16 Invalid token: 'true'"]);
+  });
+
+  it("marks what stands in for the engine's own error on the line, and nothing else", () => {
+    const errors = stockSyntaxErrors(
+      {
+        "main.bean": [
+          ...OPENS,
+          '2026-02-01 * "probe"',
+          "  source: bank",
+          "  qa-reviewed: true",
+          "  Expenses:Food  10.00 USD",
+          "  Assets:Cash  -10.00 USD",
+          "",
+        ].join("\n"),
+      },
+      "main.bean",
+      [engineError(5)],
+    );
+    expect(
+      errors.map((e) => [e.line, restatesEngineParseError(e), e.hint !== null]),
+    ).toEqual([
+      [5, true, true],
+      [6, false, true],
+    ]);
   });
 });

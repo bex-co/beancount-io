@@ -209,7 +209,8 @@ export async function verifyPercentFlags(): Promise<void> {
   );
 
   // An indented % line that is no posting is stock's syntax error; the
-  // engine read it as a comment.
+  // engine read it as a comment. Stock drops its transaction, so the balance
+  // after it fails, as bean-check 3.2.3 says (w31/255).
   const stray = await parseLedgerFiles(
     {
       "main.bean": LEDGER.replace(
@@ -220,9 +221,16 @@ export async function verifyPercentFlags(): Promise<void> {
     "main.bean",
   );
   deepStrictEqual(
-    stray.errors.map((error) => [error.line, error.severity]),
-    [[19, "error"]],
-    "an indented % line that is no posting is an error at its line, as in bean-check (w31/192)",
+    stray.errors
+      .map((error) => [error.line, error.message])
+      .sort((a, b) => Number(a[0]) - Number(b[0])),
+    [
+      [19, "Invalid token: 'not'"],
+      [19, "Invalid token: 'a'"],
+      [19, "Invalid token: 'posting'"],
+      [22, "Balance failed for Assets:Cash: expected 37.75 USD, got 38.75 USD"],
+    ],
+    "an indented % line that is no posting is stock's invalid tokens at its line, and its transaction leaves the balance, as in bean-check (w31/192, w31/255)",
   );
   console.log(
     "✓ a % flag on a posting or a transaction reads as stock reads it, in checks, BQL, the journal and write previews (w31/192)",

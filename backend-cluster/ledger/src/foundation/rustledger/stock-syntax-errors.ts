@@ -138,7 +138,15 @@ import {
  *    `lowercase-bools.ts`): stock's bools are `TRUE` and `FALSE`, so its
  *    lexer reads `Invalid token: 'true'` (to the next whitespace: `true,`,
  *    `trueX`) and drops the directive or statement. The engine read a bool,
- *    so it is handed no dated directive or stack statement that holds one.
+ *    so it is handed no dated directive or stack statement that holds one;
+ *  - a line of a dated directive the engine refuses with its own parse error
+ *    (w31/255, see {@link refusedLineErrors}): stock's lexer's `Invalid
+ *    token` at each token it cannot read there (`source: bank`, `10.00 usd`,
+ *    `$10.00`, `10,00 USD`), and its parser's error on a transaction's body
+ *    line no posting, key or tags line starts with (`- note`). These stand in
+ *    for the engine's `parse error: unexpected input` on the line
+ *    ({@link restatesEngineParseError}); the engine is handed the directive
+ *    blank (`parse-refused-directives.ts`), as stock drops it.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
@@ -1446,6 +1454,69 @@ const unskippedLineErrors = (line: string, endsFile: boolean, heard: boolean) =>
   );
 
 /**
+ * The errors this scan gives in place of the engine's own parse error on the
+ * same line (w31/255): see {@link refusedLineErrors}.
+ */
+const restating = new WeakSet<BeancountError>();
+
+/** Whether `error` is stock's word for a line the engine refused itself, which the engine's own parse error there gives way to. */
+export const restatesEngineParseError = (error: BeancountError): boolean =>
+  restating.has(error);
+
+/** What to do about a token stock's lexer cannot read (w31/255). */
+const UNREADABLE_TOKEN_HINT =
+  'Beancount cannot read this token, so it drops the whole entry and none of its postings count; quote a text value ("bank"), write a currency in capitals (USD) and a decimal with a dot (10.00)';
+/** The tokens a transaction's body line may start with: a flag, an account, a key, a tag or a link. */
+const BODY_LINE_STARTS: ReadonlySet<string> = new Set([
+  "FLAG",
+  "ASTERISK",
+  "HASH",
+  "CAPITAL",
+  "ACCOUNT",
+  "KEY",
+  "TAG",
+  "LINK",
+]);
+
+/**
+ * Stock's words for a line of a dated directive that the engine refused with
+ * its own parse error (w31/255), where the engine says only `parse error:
+ * unexpected input`: its lexer's error at each token it cannot read
+ * (`source: bank` is `Invalid token: 'bank'`; `10.00 usd`, `$10.00`, `k:
+ * "x"`, `Source: "x"`, `10,00 USD`, which is `Invalid number format`), and,
+ * on a transaction's body line whose first token starts no posting, key or
+ * tags line (`- note`, `5 USD`), its grammar's `syntax error, unexpected
+ * <TOKEN>` (`opening`). Stock drops the directive at either, as the engine is
+ * now handed it blank (`parse-refused-directives.ts`). A string that goes on
+ * past the line ends the reading. Columns are from 0.
+ */
+function refusedLineErrors(
+  line: string,
+  endsFile: boolean,
+  body: boolean,
+): { lexed: LineError[]; opening?: LineError } {
+  const lexed = strayTokenErrors(line, 0, endsFile, undefined, true);
+  if (!body) return { lexed };
+  SPACE.lastIndex = 0;
+  const at = SPACE.exec(line)![0].length;
+  const first = line[at] === ";" ? undefined : stockTokenAt(line, at, endsFile);
+  if (first === undefined || BODY_LINE_STARTS.has(first.name)) {
+    return { lexed };
+  }
+  return {
+    lexed,
+    opening: {
+      column: at,
+      message: strayMessage(
+        first.name,
+        END_OF_LINE_OR_TAG_LINK,
+        "a line in an entry starts with a flag, an account, a key and its colon, or a tag or a link",
+      ),
+    },
+  };
+}
+
+/**
  * Stock's parser over the lines no dated directive's block holds (w31/240):
  * the gaps between blocks, and a non-dated directive's indented lines. Its
  * grammar takes an indented line only inside a dated directive's block,
@@ -1633,6 +1704,7 @@ export function stockSyntaxErrors(
       },
     });
     const refusedLines = engineRefusals.get(file) ?? [];
+    const refusedSet = new Set(refusedLines);
     let refusedAt = 0;
     /** Whether the engine raised a parse error on a line from `start` up to `end`, exclusive; asked in order. */
     const engineRefused = (start: number, end: number) => {
@@ -1640,7 +1712,7 @@ export function stockSyntaxErrors(
       return refusedLines[refusedAt]! < end;
     };
     /** Whether the engine raised a parse error on 0-based `line` (w31/243). */
-    const engineRefusedLine = (line: number) => refusedLines.includes(line);
+    const engineRefusedLine = (line: number) => refusedSet.has(line);
     // Stock reads options per file, as it meets them.
     let allowPipe = false;
     for (const block of index.blocks(file)) {
@@ -1722,7 +1794,38 @@ export function stockSyntaxErrors(
       const unread = transaction
         ? (read?.unread ?? unreadTagsLine(lines, firstBodyLine))
         : undefined;
-      const failed = earlier(earlier(syntax, lexed), unread);
+      // A line the engine refused itself, which it is handed blank (w31/255):
+      // stock's lexer reports each token it cannot read there, and its parser
+      // a body line no posting, key or tags line starts with.
+      const restated: Array<LineError & { index: number }> = [];
+      let opening: StockSyntaxError | undefined;
+      let inString = false;
+      for (let at = 0; refusedSet.size > 0 && at < lines.length; at += 1) {
+        const text = lines[at]!;
+        const startsInString = inString;
+        inString = endsInsideString(text, inString);
+        const fileLine = block.startLine + at;
+        if (startsInString || !refusedSet.has(fileLine)) continue;
+        const found = refusedLineErrors(
+          text,
+          fileLine === sourceLines.length - 1,
+          transaction && at >= firstBodyLine,
+        );
+        for (const lexedError of found.lexed) {
+          if (lexedAt.has(`${fileLine}:${lexedError.column}`)) continue;
+          restated.push({ index: at, ...lexedError });
+        }
+        if (found.opening !== undefined && opening === undefined) {
+          opening = {
+            index: at,
+            ...found.opening,
+            code: "P0012",
+            flagless: false,
+          };
+        }
+      }
+      lexed = earlier(lexed, restated[0]);
+      const failed = earlier(earlier(earlier(syntax, lexed), unread), opening);
       // The date shifts one token; the string is the next.
       const quiet = syntax?.flagless === true && outer.quiet >= 2;
       // Whether an error of the directive's is reported here: an invalid
@@ -1770,6 +1873,32 @@ export function stockSyntaxErrors(
             syntax.column + 1,
           ),
         );
+      }
+      for (const found of restated) {
+        const lexerError = error(
+          found.message,
+          "P0012",
+          "parse",
+          file,
+          block.startLine + found.index + 1,
+          found.column + 1,
+          UNREADABLE_TOKEN_HINT,
+        );
+        restating.add(lexerError);
+        fileErrors.push(lexerError);
+      }
+      if (opening !== undefined && failed === opening) {
+        reported = true;
+        const openingError = error(
+          opening.message,
+          opening.code,
+          "parse",
+          file,
+          block.startLine + opening.index + 1,
+          opening.column + 1,
+        );
+        restating.add(openingError);
+        fileErrors.push(openingError);
       }
       // A directive with a cost the engine reads short is blanked from what
       // the engine reads (w31/242), and its own errors with it: where the

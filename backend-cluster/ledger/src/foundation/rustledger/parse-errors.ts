@@ -5,12 +5,52 @@ import { SOURCE_DATE, sourceDateOf } from "./source-date";
 /** The engine's one-per-file summary of a syntax error: no file, no line. */
 const LOAD_PARSE_SUMMARY = /^parse errors in /;
 
+/** Whether `error` is the engine's located-nowhere summary of a file's syntax errors. */
+export const isParseSummary = (error: BeancountError): boolean =>
+  error.code === "LOAD" && LOAD_PARSE_SUMMARY.test(error.message);
+
 type LocatingModule = {
   parseMultiFile?: (
     files: FileMap,
     entryPoint: string,
   ) => { errors?: BeancountError[] } | BeancountError[];
 };
+
+/**
+ * The engine's parse errors in `files`, each with its file and line, as
+ * {@link locateParseErrors} reports them; `undefined` when the module cannot
+ * locate them or finds none.
+ */
+export function locatedParseErrors(
+  files: FileMap,
+  entryPoint: string,
+  engine: LocatingModule,
+): BeancountError[] | undefined {
+  if (typeof engine.parseMultiFile !== "function") return undefined;
+  let located: BeancountError[];
+  try {
+    const result = engine.parseMultiFile(files, entryPoint);
+    located = (Array.isArray(result) ? result : (result.errors ?? [])).filter(
+      (error) => error.severity === "error" && error.file !== null,
+    );
+  } catch {
+    return undefined;
+  }
+  if (located.length === 0) return undefined;
+  const unprefixed = located.map((error) => ({
+    ...readLine(error, files),
+    message: error.file
+      ? error.message.replace(`${error.file}: `, "")
+      : error.message,
+  }));
+  const seen = new Set<string>();
+  return unprefixed.filter((error) => {
+    const key = JSON.stringify([error.file, error.line, error.message]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
 /**
  * Replace the engine's located-nowhere "parse errors in main.bean" summaries
@@ -34,44 +74,24 @@ type LocatingModule = {
  *
  * Errors stay as they were when there is no summary, when the module cannot
  * locate, or when it finds nothing to replace them with.
+ *
+ * `known` is the located list a load already found for the same text, before
+ * it handed the engine each directive with a parse error blank (w31/255):
+ * those errors stand, with or without a summary left to replace.
  */
 export function locateParseErrors(
   errors: readonly BeancountError[],
   files: FileMap,
   entryPoint: string,
   engine: LocatingModule,
+  known?: readonly BeancountError[],
 ): BeancountError[] {
-  const summaries = errors.filter(
-    (error) => error.code === "LOAD" && LOAD_PARSE_SUMMARY.test(error.message),
-  );
-  if (summaries.length === 0 || typeof engine.parseMultiFile !== "function") {
-    return [...errors];
-  }
-  let located: BeancountError[];
-  try {
-    const result = engine.parseMultiFile(files, entryPoint);
-    located = (Array.isArray(result) ? result : (result.errors ?? [])).filter(
-      (error) => error.severity === "error" && error.file !== null,
-    );
-  } catch {
-    return [...errors];
-  }
-  if (located.length === 0) return [...errors];
+  const summaries = errors.filter(isParseSummary);
+  if (summaries.length === 0 && known === undefined) return [...errors];
+  const located = known ?? locatedParseErrors(files, entryPoint, engine);
+  if (located === undefined) return [...errors];
   const rest = errors.filter((error) => !summaries.includes(error));
-  const unprefixed = located.map((error) => ({
-    ...readLine(error, files),
-    message: error.file
-      ? error.message.replace(`${error.file}: `, "")
-      : error.message,
-  }));
-  const seen = new Set<string>();
-  const distinct = unprefixed.filter((error) => {
-    const key = JSON.stringify([error.file, error.line, error.message]);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  return [...distinct, ...rest];
+  return [...located, ...rest];
 }
 
 /**
