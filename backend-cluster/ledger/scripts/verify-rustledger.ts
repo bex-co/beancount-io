@@ -9954,9 +9954,15 @@ async function main(): Promise<void> {
   // every rejected category (Ll, Sc, So, Pd, Ps, Cf at start, Lm, Nl, No, Mn,
   // non-ASCII Nd) fails to parse intact in rustledger.
   // w31/251: stock refuses a root that starts with a caseless or titlecase
-  // letter (`option "name_assets" "资产"` keeps `Assets`), so the parse reports
-  // those two though the engine and the validator read them.
-  const stockRefusesRoot = new Set(["资产:现金", "ǅ:Bank"]);
+  // letter (`option "name_assets" "资产"` keeps `Assets`), and a first part
+  // after the root that starts with one, so the parse reports those though
+  // the engine reads them. The validator refuses them too (w31/252).
+  const stockRefuses = new Set([
+    "资产:现金",
+    "ǅ:Bank",
+    "Assets:日本",
+    "Assets:ǅ",
+  ]);
   const accountEngine = await loadRustledger();
   for (const [account, expected] of [
     ["Assets:Bank:Épargne", true],
@@ -9971,6 +9977,8 @@ async function main(): Promise<void> {
     ["Épargne:Bank", true],
     ["资产:现金", true],
     ["ǅ:Bank", true],
+    ["Assets:日本", true],
+    ["Assets:ǅ", true],
     ["Assets:Bank:épargne", false],
     ["Assets:épargne", false],
     ["épargne:Bank", false],
@@ -10006,12 +10014,12 @@ async function main(): Promise<void> {
     const opened = await parseLedgerFiles(files, "main.bean");
     const hostedIntact = intact(opened.errors, opened.directives);
     const validatorAccepts = accepts({ postings: [{ account }] });
-    const stockLoads = expected && !stockRefusesRoot.has(account);
+    const stockLoads = expected && !stockRefuses.has(account);
     assert(
-      validatorAccepts === expected &&
-        engineIntact === expected &&
+      engineIntact === expected &&
+        validatorAccepts === stockLoads &&
         hostedIntact === stockLoads,
-      `the validator and engine both ${expected ? "accept" : "refuse"} account ${JSON.stringify(account)}, and the check ${stockLoads ? "accepts" : "refuses"} it as stock does (validator=${validatorAccepts}, engine=${engineIntact}, check=${hostedIntact})`,
+      `the engine ${expected ? "reads" : "refuses"} account ${JSON.stringify(account)}, and the validator and the check both ${stockLoads ? "accept" : "refuse"} it as stock does (validator=${validatorAccepts}, engine=${engineIntact}, check=${hostedIntact})`,
     );
   }
 

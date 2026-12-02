@@ -917,11 +917,14 @@ apply to its own lines alone. The entries stay, as in stock, and a write that
 adds such a line is refused unless `allowInvalid`. Accounts are read as
 stock's lexer reads them, outside strings and comments; one whose part starts
 where the engine cannot start one is the error above, and one whose root the
-engine cannot start is its own parse error. The structured writes
-(`addLedgerEntries`' `entry-tokens.ts`, backend-v2's, the dashboard's and the
-app's Open Account) still take a caseless or titlecase first part, so their
-preview of one is invalid. backend-v2's `renameAccount` takes such a name as
-`from`, which is how a ledger gets rid of it. `yarn verify:rustledger`
+engine cannot start is its own parse error. Every structured write refuses
+such a name up front, with the rule in the message, instead of previewing an
+invalid line (w31/252): `addLedgerEntries` (`entry-tokens.ts` asks
+`stockAccountProblem`: a root `is_valid_root` takes, and a first part that
+starts with an uppercase letter or a digit), backend-v2's setup, receipt and
+bank tools, and the dashboard's and app's Open Account. backend-v2's
+`renameAccount` takes such a name as `from`, which is how a ledger gets rid of
+it. `yarn verify:rustledger`
 (`scripts/stock-account-names.ts`) pins the raw engine's reading; once it
 reports these itself, drop the matching half of the file.
 

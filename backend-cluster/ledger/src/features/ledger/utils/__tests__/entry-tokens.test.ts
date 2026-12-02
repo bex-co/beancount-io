@@ -21,9 +21,14 @@ describe("assertEntryTokens", () => {
     "Assets:Bank:Café",
     "Assets:Bank:日本",
     "Assets:Bank:ǅ",
-    "资产:现金",
     "Épargne:Bank",
-    "ǅ:Bank",
+    // w31/252: a non-Latin name loads one part below the first, or after a
+    // capital or a digit in the first, as stock Beancount reads it.
+    "Expenses:Food:食物",
+    "Expenses:Ölkosten",
+    "Expenses:Еда",
+    "Expenses:1食物",
+    "Expenses:F食物",
     "Liabilities:CreditCard:2026",
     "Assets:Bank:1",
     "Assets:Bank:A١",
@@ -81,6 +86,59 @@ describe("assertEntryTokens", () => {
     expect(call).toThrow(
       `entry 0: account ${JSON.stringify(account)} is not a valid account`,
     );
+  });
+
+  // w31/252: the engine reads these, and stock Beancount, and so the hosted
+  // check since w31/251, reports each line that writes one. The structured
+  // write refuses them up front, on every field an account stands in, saying
+  // why, instead of previewing an invalid line.
+  it.each([
+    ["Expenses:食物", "first part"],
+    ["Expenses:식비", "first part"],
+    ["Expenses:אוכל", "first part"],
+    ["Expenses:ǅx", "first part"],
+    ["Assets:日本:Bank", "first part"],
+    ["资产:现金", "root"],
+    ["ǅ:Bank", "root"],
+    ["Assets\u200cX:Bank", "root"],
+  ])("refuses %p, which stock Beancount reports (%s)", (account, part) => {
+    const why =
+      part === "root"
+        ? "since a root is an uppercase letter followed by letters, digits or hyphens"
+        : "since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物";
+    for (const [row, field] of [
+      [{ type: "open", item: { date: "2026-11-24", account } }, "account"],
+      [
+        txn({
+          postings: [{ account: "Assets:Cash" }, { account }],
+        }),
+        "postings[1].account",
+      ],
+      [
+        {
+          type: "pad",
+          item: { account: "Assets:Cash", sourceAccount: account },
+        },
+        "sourceAccount",
+      ],
+      [
+        {
+          type: "custom",
+          item: {
+            type: "budget",
+            values: [{ kind: "account", value: account }],
+          },
+        },
+        "account",
+      ],
+    ] as const) {
+      expect(() => assertEntryTokens([row])).toThrow(
+        new BadUserInputError(
+          `entry 0: ${field} ${JSON.stringify(account)} is not a valid account: stock Beancount reports it as an invalid account name, ${why}`,
+          field,
+        ),
+      );
+    }
   });
 
   // w21/652: any capital letter, not only P, S, T, C, U, R and M.

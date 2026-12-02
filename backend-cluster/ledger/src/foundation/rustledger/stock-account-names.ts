@@ -92,6 +92,24 @@ export function isValidLeafAccount(value: string): boolean {
   return value.split(":").every((part) => LEAF_PART_RE.test(part));
 }
 
+/**
+ * Why stock's `valid_account_regexp` cannot match `account` under any roots
+ * a file could name, or `null` when it can: its root is no value
+ * `is_valid_root` takes, so no option names it, or its first part after the
+ * root starts with neither an uppercase letter nor a digit (`Expenses:食物`).
+ * The structured writes ask this before they render a line, since they do
+ * not know the ledger's roots (w31/252); the check asks the roots in force.
+ */
+export function stockAccountProblem(
+  account: string,
+): "root" | "first part" | null {
+  const colon = account.indexOf(":");
+  if (colon < 0 || !isValidRootAccount(account.slice(0, colon))) return "root";
+  return FIRST_PART_START_RE.test(account.slice(colon + 1))
+    ? null
+    : "first part";
+}
+
 /** The `option` lines a file may name a root or a leaf in. */
 const MAY_HOLD_ACCOUNT_OPTION_RE = /option[ \t]*"(?:name|account)_/u;
 /**

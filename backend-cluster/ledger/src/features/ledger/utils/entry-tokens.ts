@@ -1,4 +1,5 @@
 import { SOURCE_DATE, sourceDateOf } from "@/foundation/rustledger/source-date";
+import { stockAccountProblem } from "@/foundation/rustledger/stock-account-names";
 import { BadUserInputError } from "@/shared/errors";
 
 /**
@@ -13,7 +14,11 @@ import { BadUserInputError } from "@/shared/errors";
  * of those or an ASCII digit (`0-9` — non-ASCII `\p{Nd}` digits like `١` are
  * not accepted by rustledger as component starts and silently truncate `open`/
  * `close` to the parent account), and continuation characters allow any
- * non-ASCII code point other than whitespace or controls (w31/082).
+ * non-ASCII code point other than whitespace or controls (w31/082). An account
+ * must also be one stock Beancount loads, as the check reports the rest
+ * (w31/251): a root `is_valid_root` takes, and a first part after it that
+ * starts with an uppercase letter or a digit, so `Expenses:食物` is refused and
+ * `Expenses:Food:食物` taken (w31/252).
  * Tags and links are ASCII in both engines' lexers (`#café` read as `#caf`,
  * `#旅行` not at all), and a quoted flag (`'X`) is not Beancount syntax, so
  * neither is accepted (w21/653).
@@ -61,8 +66,40 @@ function isToken(kind: TokenKind, value: unknown): boolean {
   return (
     typeof value === "string" &&
     !NOT_IN_A_TOKEN.test(value) &&
-    TOKEN_RULES[kind].test(value)
+    TOKEN_RULES[kind].test(value) &&
+    (kind !== "account" || stockAccountProblem(value) === null)
   );
+}
+
+/**
+ * Why stock Beancount refuses an account the lexer reads, which the hosted
+ * check would then report on every line that writes it (w31/251).
+ */
+const STOCK_ACCOUNT_WHY = {
+  root: ": stock Beancount reports it as an invalid account name, since a root is an uppercase letter followed by letters, digits or hyphens",
+  "first part":
+    ": stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物",
+} as const;
+
+/** What a refusal of `value` as a `kind` adds to say why, if anything. */
+function refusalReason(kind: TokenKind, value: unknown): string {
+  if (typeof value !== "string") return "";
+  if (kind === "metadata key") {
+    if (value === "filename" || value === "lineno")
+      return ": it is reserved by the parser, which sets it to where the entry is written; use another key";
+    if (/^[a-z]$/.test(value))
+      return ": a metadata key needs at least two characters";
+    return "";
+  }
+  if (
+    kind === "account" &&
+    !NOT_IN_A_TOKEN.test(value) &&
+    TOKEN_RULES.account.test(value)
+  ) {
+    const problem = stockAccountProblem(value);
+    if (problem !== null) return STOCK_ACCOUNT_WHY[problem];
+  }
+  return "";
 }
 
 type Item = Record<string, unknown>;
@@ -169,17 +206,8 @@ export function assertEntryTokens(
   rows.forEach((row, idx) => {
     for (const [field, value, kind] of rowTokens(row)) {
       if (!isToken(kind, value)) {
-        const why =
-          kind === "metadata key" &&
-          (value === "filename" || value === "lineno")
-            ? ": it is reserved by the parser, which sets it to where the entry is written; use another key"
-            : kind === "metadata key" &&
-                typeof value === "string" &&
-                /^[a-z]$/.test(value)
-              ? ": a metadata key needs at least two characters"
-              : "";
         throw new BadUserInputError(
-          `entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${kind}${why}`,
+          `entry ${idx}: ${field} ${JSON.stringify(value)} is not a valid ${kind}${refusalReason(kind, value)}`,
           field,
         );
       }

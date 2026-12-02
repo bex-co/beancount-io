@@ -672,6 +672,9 @@ describe("bulk entries refuse tokens that would not lex as written", () => {
     // w1/217: written as nothing, with a success.
     ["meta.filename", { meta: { filename: "receipt.pdf" } }],
     ["postings[0].meta.lineno", posting({ meta: { lineno: "7" } })],
+    // w31/252: the engine reads it, and stock (so the check, w31/251)
+    // reports every line that writes it, so it is refused before a preview.
+    ["postings[0].account", posting({ account: "Assets:现金" })],
   ])("refuses %s before reading anything", async (field, overrides) => {
     const response = await post([transaction(overrides)]);
     const body = (await response.json()) as Record<string, any>;
@@ -729,7 +732,10 @@ describe("bulk entries refuse tokens that would not lex as written", () => {
             account: "Assets:Café",
             units: { number: "-0.01", currency: "USD" },
           },
-          { account: "资产:现金", units: { number: "0.01", currency: "USD" } },
+          {
+            account: "Assets:Cash:现金",
+            units: { number: "0.01", currency: "USD" },
+          },
         ],
       }),
     ]);
@@ -739,7 +745,7 @@ describe("bulk entries refuse tokens that would not lex as written", () => {
     expect(written).toContain(
       '2026-03-20 * "qa-tag" "qa" #trip-2026 ^inv/2026.03',
     );
-    expect(written).toContain("资产:现金");
+    expect(written).toContain("Assets:Cash:现金");
   });
 
   // w21/649: a ZWNJ is part of the Persian word; both engines read it.
