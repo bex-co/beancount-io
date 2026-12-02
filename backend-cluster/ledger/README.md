@@ -446,7 +446,7 @@ read. Two scans in `src/foundation/rustledger/` read the source text for them:
 cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts`
 (w23/197). Seven rules read the booked stream instead: `zero-units-at-cost.ts`
 (w31/140), `price-at-cost.ts` (w31/219), which reads the source only when it
-writes a price with no number after a cost spec, `total-rounding.ts` (w31/174), `duplicate-balances.ts`
+writes a price with no number after a cost spec, `total-rounding.ts` (w31/174, w31/229), `duplicate-balances.ts`
 (w31/193), which reads the source only for a day whose figures differ,
 `pad-at-cost.ts` (w31/194), which reads it only to place an error it found,
 `cost-currency.ts` (w31/198), which reads the account's lots before a
@@ -484,7 +484,7 @@ after a cost spec (w31/220). Each row names the file whose rule finds it:
 | `ZERO_UNITS_AT_COST` | a posting of zero units at a cost with a number (`0 VTI {5 USD}`, `0.00 VTI {0 USD}`), on the posting's line; `0 VTI {}`, a date or a label alone, and `0 EUR @ 1.1 USD` stay clean, as in stock | `Amount is zero: "0 VTI"` | `zero-units-at-cost.ts` |
 | `BOOK` | units left out at a cost with no per-unit number (`QAR {{55 USD}}`, `QAR {0 # 500 USD}`, `QAR {0 USD}`), on the posting's line, in place of the engine's refusal on the transaction's; the transaction stays not booked (w31/218) | `Cannot infer per-unit cost only from total` | `zero-units-at-cost.ts` |
 | `PRICE_AT_COST` | an `@` or `@@` price that leaves its number out on a posting with a cost spec (`-5 QAR {10.00 USD} @ USD`, `5 QAR {10.00 USD} @ USD`, `{{50.00 USD}} @@ USD`, `{} @ USD`, a bare `@`), on the posting's line, which the engine books with no price; the posting stays booked, as in stock. `100.00 EUR @ USD` stays clean, filled to `1.20 USD` as in stock, a `@@` price beside units left out stays clean but for stock's parser error, which drops the price, and a transaction the engine did not book keeps its own error alone (w31/219). Where the group leaves a second number out too (a blank leg, units left out, a second such price), stock's `Too many missing numbers` stands in its place (w31/220, the `BOOK` row below) | `Cannot infer price for postings with units held at cost` | `price-at-cost.ts` |
-| `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; and under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, and a ledger with `inferred_tolerance_default "*:0.001"` stay clean, as in stock | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
+| `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`); and a residual past the tolerance the transaction implies that only a `*` `inferred_tolerance_default` covers, which stock reads as the fallback for a currency the transaction implies nothing for (`25.30 USD` against `-25.31 USD` under `*:0.01`, `3 × 33.333 USD` against `-100 USD` under `*:0.001`, w31/229, below). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, the same totals under `*:0.001`, and the typo under `USD:0.01` stay clean, as in stock | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
 | `BOOK` | a posting at cost into an account not opened `"NONE"` that holds the currency without a cost, of the other sign, and no lot of that sign (after `6 QAV {30 USD}` and a sale written without its cost, `-2 QAV @ 25 USD`, a buy `1 QAV {10 USD}`; the cover `3 QAV {20 USD}` of a short sale written that way), when no lot matches the spec, on the transaction's line. A match is refused too under FIFO, LIFO and HIFO, under STRICT when two lots match or the one lot holds fewer units, and under AVERAGE. The transaction is left out of every balance, BQL, the pads and `implicit_prices`, as stock leaves it out (below) | `No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}`, `Ambiguous matches for "1 QAV {}": …`, `AVERAGE method is not supported` | `uncosted-reductions.ts` |
@@ -1240,6 +1240,46 @@ number now, none that matched differs, and the 13 still off are 28-digit dust
 number and every error line matches stock. `yarn verify:rustledger` (`scripts/interpolation-rounding.ts`)
 pins stock's answers on the parse and BQL, and fails its raw-engine check once
 the engine stops booking the night `-87.496 USD`, the cue to drop the rewrite.
+
+## Balance check: a `*` tolerance default
+
+Stock reads `option "inferred_tolerance_default"` two ways. A currency's own
+default (`"USD:0.01"`) is a floor: the transaction's implied tolerance is
+raised to it. The `*` default is only the fallback for a currency the
+transaction implies no tolerance for and that has no default of its own
+(`infer_tolerances` pops it last); it never widens one the transaction implies.
+The pinned engine takes the largest of the implied tolerance, the currency's
+own default and `*`. So under `*:0.01` a one-cent typo, `25.30 USD` against
+`-25.31 USD`, read clean on every surface, and under the `*:0.001` every hosted
+ledger is created with, so did a dinner split `3 × 33.333 USD` against
+`-100 USD`, where the typo implies ±0.005 and the split ±0.0005, and stock
+and `bea check` refuse both. `addLedgerEntries`' precheck already refused the split `UNBALANCED`, while
+`appendLedgerText`, the file writes and `checkLedger` accepted it (w31/229).
+
+`total-rounding.ts` weighs such a transaction again as stock does: when the
+entry point sets a `*` default above zero, a transaction the engine's numbers
+leave off, in a currency whose stock tolerance is below that default, is
+rechecked from its text and reported `Transaction does not balance: residual
+-0.01 USD` (`E3001`) on its line, so a write is refused `UNBALANCED` as
+`addLedgerEntries` refuses it. A transaction that balances on the engine's
+numbers is never read again, so the cost stays with the few that do not. The
+rule keeps its exclusions: an elided leg (stock interpolates it), an unbooked
+transaction, and one the engine already reports. A currency the transaction
+writes only in whole numbers or as a price keeps the `*` fallback (`12 QAS @ 33.3333 USD`
+against `-400 USD` stays clean), and a smaller default of the currency's own
+stays its tolerance (`USD:0.001` beside `*:0.01` refuses `10 EUR @ 1.0005 USD`
+against `-10 USD`), both as in stock.
+
+On 1,200 random ledgers of `*`, own-currency and zero defaults, multipliers and
+`infer_tolerance_from_cost`, with plain, split, priced (`@` and `@@`), costed
+(`{…}` and `{{…}}`), multi-currency, elided and sale transactions, stock
+refuses 2,849 transactions. 460 of them read clean here before and 4 do now,
+none because of a `*` default: each is a cost under `infer_tolerance_from_cost`
+whose tolerance share stock caps at 0.5 and the engine does not. None that
+stock accepts is refused. `yarn verify:rustledger`
+(`scripts/wildcard-tolerance.ts`) pins stock's answers on the parse and a
+write preview, and fails its raw-engine check once the engine refuses the
+typo itself, the cue to drop the rule.
 
 ## Booking: units left out at a compound cost
 

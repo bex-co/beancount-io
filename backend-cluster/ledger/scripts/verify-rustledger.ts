@@ -126,6 +126,7 @@ import { verifyPluginsOverRefused } from "./plugins-over-refused";
 import { verifyPluginOrder } from "./plugin-order";
 import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
+import { verifyWildcardTolerance } from "./wildcard-tolerance";
 import { verifyUnbookedAttributes } from "./unbooked-attributes";
 import {
   verifyAutoPostings,
@@ -9407,6 +9408,7 @@ poptag #qa-pushed
   await verifyInterpolationRounding();
   await verifySplitTotalPrices();
   await verifySellGainsTolerance();
+  await verifyWildcardTolerance();
   await verifyUnbookedAttributes();
   await verifyAutoPostings();
   await verifyUnfilledGroups();

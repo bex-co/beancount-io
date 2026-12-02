@@ -31,6 +31,8 @@ type StockCost = { perUnit: BigNumber; currency: string; differs: boolean };
 const IMBALANCE = "Transaction does not balance";
 /** Python `Decimal`'s default precision, in significant digits. */
 const PRECISION = 28;
+/** Past the last digit either engine keeps. */
+const DUST = new BigNumber("1e-20");
 
 /**
  * Whether the engine's number used all of its precision, 28 significant
@@ -98,6 +100,70 @@ function stockCost(
   }
   // A total or compound cost the engine did not book.
   return null;
+}
+
+/**
+ * Whether a `*` default may be all that lets the engine pass the transaction:
+ * stock takes `*` only for a currency the transaction implies no tolerance
+ * for and that has no default of its own (`infer_tolerances` pops it as the
+ * fallback), where rustledger 0.24.0 widens every currency to it (w31/229).
+ * So a weight currency whose stock tolerance is below `star` and whose
+ * residual, summed from the engine's numbers, exceeds that tolerance is
+ * weighed again as stock weighs it. A transaction that balances on the
+ * engine's numbers, an elided one among them, is not. `DUST` covers the 28th
+ * digit, where the two may differ.
+ */
+function wildcardImbalance(
+  directive: Transaction,
+  costs: readonly (StockCost | null | undefined)[],
+  multiplier: BigNumber,
+  defaults: ToleranceDefaults,
+  star: BigNumber,
+  fromCost: boolean,
+): boolean {
+  const sums = new Map<string, BigNumber>();
+  for (const [index, posting] of directive.postings.entries()) {
+    const units = posting.units && bookedNumber(posting.units.number);
+    const cost = costs[index];
+    const price = posting.price && bookedNumber(posting.price.number);
+    if (units === undefined || (posting.price && price === undefined)) {
+      return false;
+    }
+    const [currency, weight] = cost
+      ? [cost.currency, units.times(cost.perUnit)]
+      : price
+        ? [posting.price!.currency, units.times(price)]
+        : [posting.units!.currency, units];
+    sums.set(currency, (sums.get(currency) ?? new BigNumber(0)).plus(weight));
+  }
+  const off = [...sums].filter(([, sum]) => !sum.isZero());
+  if (off.length === 0) return false;
+  const implied = inferPostingTolerances(
+    directive.postings.map((posting, index) => {
+      const cost = costs[index];
+      return {
+        units: posting.units,
+        cost: cost && {
+          numbers: [cost.perUnit.toFixed()],
+          currency: cost.currency,
+        },
+        prices: posting.price ? [posting.price] : [],
+      };
+    }),
+    multiplier,
+    fromCost,
+  );
+  return off.some(([currency, sum]) => {
+    const tolerance = resolvedTolerance(
+      currency,
+      implied.get(currency),
+      defaults,
+    );
+    return (
+      tolerance.isLessThan(star) &&
+      sum.abs().plus(DUST).isGreaterThan(tolerance)
+    );
+  });
 }
 
 /** A price as stock's parser leaves it: a total divided into a per-unit one. */
@@ -223,9 +289,21 @@ function blockFinder(files: FileMap, entryPoint: string) {
  * engine's words and code, so a write is refused `UNBALANCED` as for any
  * other imbalance.
  *
+ * The same recheck covers a `*` in `inferred_tolerance_default`: stock reads
+ * it only as the fallback for a currency the transaction implies no
+ * tolerance for and that has no default of its own, and never widens one it
+ * does; the engine widens every currency to it. So under `*:0.01` a one-cent
+ * typo (`25.30 USD` against `-25.31 USD`) and under the hosted `*:0.001` a
+ * split `3 × 33.333 USD` against `-100 USD` read clean here, where stock
+ * refuses both (w31/229). A transaction the engine's numbers leave off by
+ * more than stock's tolerance, where that tolerance is below the `*`
+ * default, is rechecked.
+ *
  * `directives` is the stream after plugins, as stock validates it; `errors`
  * are the ones found so far. Remove the rule when the engine weighs a total
- * as stock does; the live check in `scripts/verify-rustledger.ts` shows when.
+ * as stock does and stops letting `*` widen an implied tolerance; the live
+ * checks in `scripts/verify-rustledger.ts` and
+ * `scripts/wildcard-tolerance.ts` show when.
  */
 export function totalRoundingErrors(
   directives: readonly DirectiveJson[],
@@ -235,15 +313,17 @@ export function totalRoundingErrors(
 ): BeancountError[] {
   const options = [files[entryPoint] ?? ""];
   const fromCost = scanInferToleranceFromCost(options);
+  const defaults = scanInferredToleranceDefaults(options);
+  const star = defaults.get("*");
   const lots = new Map<string, BigNumber>();
   let unbooked: Set<DirectiveJson> | undefined;
   let find: ReturnType<typeof blockFinder> | undefined;
-  let tolerance:
-    { multiplier: BigNumber; defaults: ToleranceDefaults } | undefined;
+  let multiplier: BigNumber | undefined;
   const found: BeancountError[] = [];
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     const costs = directive.postings.map((posting) => stockCost(posting, lots));
+    if (costs.includes(null)) continue;
     const suspect =
       costs.some((cost) => cost?.differs === true) ||
       directive.postings.some(
@@ -252,8 +332,18 @@ export function totalRoundingErrors(
           units !== undefined &&
           (filled(price.number) ||
             (fromCost && impliedDecimals(units.number) > 0)),
-      );
-    if (!suspect || costs.includes(null)) continue;
+      ) ||
+      (star !== undefined &&
+        star.isGreaterThan(0) &&
+        wildcardImbalance(
+          directive,
+          costs,
+          (multiplier ??= scanToleranceMultiplier(options)),
+          defaults,
+          star,
+          fromCost,
+        ));
+    if (!suspect) continue;
     unbooked ??= new Set(unbookedTransactions(errors, directives));
     if (unbooked.has(directive)) continue;
     find ??= blockFinder(files, entryPoint);
@@ -302,16 +392,11 @@ export function totalRoundingErrors(
             : [{ number: price.toFixed(), currency: posting.price!.currency }],
       });
     });
-    tolerance ??= {
-      multiplier: scanToleranceMultiplier(options),
-      defaults: scanInferredToleranceDefaults(options),
-    };
     const implied = inferPostingTolerances(
       rows,
-      tolerance.multiplier,
+      (multiplier ??= scanToleranceMultiplier(options)),
       fromCost,
     );
-    const { defaults } = tolerance;
     const off = [...sums].filter(([currency, sum]) =>
       sum
         .abs()

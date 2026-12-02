@@ -338,3 +338,166 @@ describe("totalRoundingErrors", () => {
     expect(ledger("-20.95")).toEqual([]);
   });
 });
+
+/**
+ * w31/229: stock reads a `*` in `inferred_tolerance_default` only as the
+ * fallback for a currency the transaction implies no tolerance for and that
+ * has no default of its own; rustledger 0.24.0 widens every currency to it.
+ * Each expectation is stock `bean-check` 3.2.3's verdict on the same text.
+ */
+describe("totalRoundingErrors under a `*` tolerance default", () => {
+  const spend = (number: string): Posting => ({
+    account: "Expenses:Food",
+    units: units(number, "USD"),
+  });
+  /** The rule over one transaction dated 2026-09-01, under `options`. */
+  const under = (options: string[], postings: Posting[], lines: string[]) =>
+    totalRoundingErrors(
+      [txn(postings)],
+      [],
+      {
+        "main.bean": [
+          ...options.map(
+            (value) => `option "inferred_tolerance_default" "${value}"`,
+          ),
+          ...HEADER,
+          '2026-09-01 * "qa" "t"',
+          ...lines,
+          "",
+        ].join("\n"),
+      },
+      "main.bean",
+    ).map((error) => [error.line, error.code, error.message]);
+  const at = (line: number, residual: string) => [
+    line,
+    "E3001",
+    `Transaction does not balance: residual ${residual} USD`,
+  ];
+  const typo = [spend("25.30"), cash("-25.31")];
+  const typoLines = ["  Expenses:Food  25.30 USD", "  Assets:Cash  -25.31 USD"];
+  const split = [
+    spend("33.333"),
+    spend("33.333"),
+    spend("33.333"),
+    cash("-100"),
+  ];
+  const splitLines = [
+    "  Expenses:Food  33.333 USD",
+    "  Expenses:Food  33.333 USD",
+    "  Expenses:Food  33.333 USD",
+    "  Assets:Cash  -100 USD",
+  ];
+
+  it("refuses a one-cent typo `*:0.01` would widen past what 25.30 implies", () => {
+    expect(under(["*:0.01"], typo, typoLines)).toEqual([at(6, "-0.01")]);
+  });
+
+  it("refuses a split the hosted `*:0.001` would widen past what 33.333 implies", () => {
+    expect(under(["*:0.001"], split, splitLines)).toEqual([at(6, "-0.001")]);
+  });
+
+  it("refuses a whole-number leg against one that implies less than `*`", () => {
+    expect(
+      under(
+        ["*:0.001"],
+        [spend("42"), cash("-42.0008")],
+        ["  Expenses:Food  42 USD", "  Assets:Cash  -42.0008 USD"],
+      ),
+    ).toEqual([at(6, "-0.0008")]);
+  });
+
+  it("leaves both clean under a default of the currency's own, a floor", () => {
+    expect(under(["USD:0.01"], typo, typoLines)).toEqual([]);
+    expect(under(["USD:0.001"], split, splitLines)).toEqual([]);
+  });
+
+  it("keeps `*` for a currency the transaction implies nothing for", () => {
+    // 12 × 33.3333 = 399.9996: USD is written only in whole numbers (w31/175).
+    expect(
+      under(
+        ["*:0.001"],
+        [
+          {
+            account: "Assets:Broker",
+            units: units("12", "QAS"),
+            price: units("33.3333", "USD"),
+          },
+          cash("-400"),
+        ],
+        ["  Assets:Broker  12 QAS @ 33.3333 USD", "  Assets:Cash  -400 USD"],
+      ),
+    ).toEqual([]);
+    // 10 × 1.0005 = 10.005: off by less than `*`, which the engine applies
+    // too, so a residual past it is the engine's own error.
+    expect(
+      under(
+        ["*:0.01"],
+        [euro("10", "1.0005"), cash("-10")],
+        ["  Assets:Euro  10 EUR @ 1.0005 USD", "  Assets:Cash  -10 USD"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("does not let `*` widen past a smaller default of the currency's own", () => {
+    expect(
+      under(
+        ["USD:0.001", "*:0.01"],
+        [euro("10", "1.0005"), cash("-10")],
+        ["  Assets:Euro  10 EUR @ 1.0005 USD", "  Assets:Cash  -10 USD"],
+      ),
+    ).toEqual([at(7, "0.005")]);
+  });
+
+  it("accepts a residual within what the transaction implies", () => {
+    expect(
+      under(
+        ["*:0.01"],
+        [spend("25.30"), cash("-25.305")],
+        ["  Expenses:Food  25.30 USD", "  Assets:Cash  -25.305 USD"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("leaves an elided leg alone, which stock interpolates to balance", () => {
+    expect(
+      under(["*:0.01"], typo, ["  Expenses:Food  25.30 USD", "  Assets:Cash"]),
+    ).toEqual([]);
+  });
+
+  it("leaves a ledger with no `*` default, or a zero one, to the engine", () => {
+    expect(under([], typo, typoLines)).toEqual([]);
+    expect(under(["*:0"], typo, typoLines)).toEqual([]);
+  });
+
+  it("adds nothing where the engine already reports the imbalance", () => {
+    const engine: BeancountError = {
+      message: "Transaction does not balance: residual -0.02 USD",
+      code: "E3001",
+      phase: "validate",
+      hint: null,
+      file: "main.bean",
+      line: 6,
+      column: 1,
+      end_line: null,
+      end_column: null,
+      severity: "error",
+    };
+    expect(
+      totalRoundingErrors(
+        [txn([spend("25.30"), cash("-25.32")])],
+        [engine],
+        {
+          "main.bean": [
+            'option "inferred_tolerance_default" "*:0.01"',
+            ...HEADER,
+            '2026-09-01 * "qa" "t"',
+            "  Expenses:Food  25.30 USD",
+            "  Assets:Cash  -25.32 USD",
+            "",
+          ].join("\n"),
+        },
+        "main.bean",
+      ),
+    ).toEqual([]);
+  });
+});
