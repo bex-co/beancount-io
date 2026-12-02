@@ -564,9 +564,16 @@ function makeToken(type: TokenType, raw: string, start: number): FilterToken {
  *   simple_expr : TAG | LINK | STRING
  *               | KEY EQ_OP STRING | KEY CMP_OP NUMBER
  *               | CMP_OP NUMBER
+ *
+ * Inside `ALL`/`ANY` the test runs against each posting, so — as Fava 1.31's
+ * `_FilterParser._atom(in_postings=True)` does — a TAG, LINK, STRING or a
+ * nested ALL/ANY is refused there (w31/261): a posting has no tags, links,
+ * payee or narration, and the older grammar read them as a silent match-none.
  */
 class FilterParser {
   private pos = 0;
+  /** The `any(`/`all(` being parsed, while its posting test is read. */
+  private quantifier: "any" | "all" | undefined;
 
   public constructor(
     private readonly tokens: FilterToken[],
@@ -662,8 +669,11 @@ class FilterParser {
       return inner;
     }
     if (token.type === "ALL" || token.type === "ANY") {
+      this.refuseInPostings(token);
       this.next();
+      this.quantifier = token.type === "ALL" ? "all" : "any";
       const inner = this.parseOr();
+      this.quantifier = undefined;
       this.expect(")");
       return token.type === "ALL"
         ? matchAllPostings(inner)
@@ -672,14 +682,47 @@ class FilterParser {
     return this.parseSimple();
   }
 
+  /**
+   * Refuse an entry test inside `any(...)`/`all(...)`, naming the fix: move
+   * a tag, link or word outside the parentheses, or keep to one quantifier.
+   * The `Unexpected token` prefix is what the dashboard classifies.
+   */
+  private refuseInPostings(token: FilterToken): void {
+    if (this.quantifier === undefined) return;
+    const scope = `${this.quantifier}(...)`;
+    if (token.type === "ALL" || token.type === "ANY") {
+      throw new AdvancedFilterParseError(
+        `Unexpected token ${token.type.toLowerCase()}( inside ${scope} in filter — ` +
+          `any(...) and all(...) cannot nest: put every posting test in one ` +
+          `of them, e.g. any(account:Cash)`,
+      );
+    }
+    // The term as written: the sigil and any quotes the token dropped.
+    const quote = this.source[token.start];
+    const term =
+      token.type === "STRING"
+        ? quote === '"' || quote === "'"
+          ? `${quote}${token.value}${quote}`
+          : token.value
+        : `${token.type === "LINK" ? "^" : "#"}${token.value}`;
+    throw new AdvancedFilterParseError(
+      `Unexpected token ${term} inside ${scope} in filter — tags, links and ` +
+        `words test the entry, not a posting, so write ${term} outside the ` +
+        `parentheses, e.g. ${term} ${this.quantifier}(account:Food)`,
+    );
+  }
+
   private parseSimple(): EntryPredicate {
     const token = this.next();
     switch (token.type) {
       case "TAG" as TokenType:
+        this.refuseInPostings(token);
         return tagPredicate(token.value);
       case "LINK":
+        this.refuseInPostings(token);
         return linkPredicate(token.value);
       case "STRING":
+        this.refuseInPostings(token);
         return stringPredicate(token.value);
       case "KEY": {
         const opToken = this.next();

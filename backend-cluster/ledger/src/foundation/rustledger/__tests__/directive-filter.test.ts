@@ -344,6 +344,160 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     });
   });
 
+  // w31/261: inside `any(...)`/`all(...)` the test runs against each
+  // posting, which has no tags, links, payee or narration. A `#tag`, `^link`
+  // or word there matched nothing, so `any(#travel)` answered "no entries",
+  // `all(#travel)` every open and balance, and `-any(#travel)` everything —
+  // a wrong answer, not a refusal. Fava 1.31 refuses them, and nested
+  // quantifiers, with `Unexpected '#travel'` (`_FilterParser._atom`).
+  describe("any(...) and all(...) take posting tests only", () => {
+    const posting = (account: string, number: string): PostingJson =>
+      ({
+        account,
+        units: { number, currency: "USD" },
+        cost: null,
+        price: null,
+        flag: null,
+        meta: {},
+      }) as unknown as PostingJson;
+    const txn = (
+      narration: string,
+      tags: string[],
+      links: string[],
+      postings: PostingJson[],
+    ): DirectiveJson =>
+      ({
+        type: "transaction",
+        date: "2026-01-02",
+        flag: "*",
+        payee: "Coffee Shop",
+        narration,
+        tags,
+        links,
+        postings,
+      }) as unknown as DirectiveJson;
+    const tripFood = txn(
+      "trip lunch",
+      ["travel"],
+      ["inv-1"],
+      [posting("Expenses:Food", "12"), posting("Assets:Cash", "-12")],
+    );
+    const homeFood = txn(
+      "groceries",
+      [],
+      [],
+      [posting("Expenses:Food", "40"), posting("Assets:Cash", "-40")],
+    );
+    const tripHotel = txn(
+      "hotel",
+      ["travel"],
+      [],
+      [posting("Expenses:Hotel", "90"), posting("Assets:Bank", "-90")],
+    );
+    const open = {
+      type: "open",
+      date: "2026-01-01",
+      account: "Assets:Cash",
+      currencies: [],
+      booking: null,
+      meta: {},
+    } as unknown as DirectiveJson;
+    const entries = [open, tripFood, homeFood, tripHotel];
+    const refusal = (filter: string): string => {
+      try {
+        filterDirectives(entries, { filter });
+      } catch (error) {
+        expect(error).toBeInstanceOf(AdvancedFilterParseError);
+        return (error as Error).message;
+      }
+      throw new Error(`${filter} was accepted`);
+    };
+    const entryTerm = (term: string, quantifier: string, example: string) =>
+      `Unexpected token ${term} inside ${quantifier}(...) in filter — ` +
+      `tags, links and words test the entry, not a posting, so write ` +
+      `${term} outside the parentheses, e.g. ${example}`;
+
+    it.each([
+      ["any(#travel)", "#travel", "any", "#travel any(account:Food)"],
+      ["any(coffee)", "coffee", "any", "coffee any(account:Food)"],
+      ["any(^inv-1)", "^inv-1", "any", "^inv-1 any(account:Food)"],
+      [
+        "any(account:Food #travel)",
+        "#travel",
+        "any",
+        "#travel any(account:Food)",
+      ],
+      ["all(#travel)", "#travel", "all", "#travel all(account:Food)"],
+      ['all("x")', '"x"', "all", '"x" all(account:Food)'],
+      ["-any(#travel)", "#travel", "any", "#travel any(account:Food)"],
+      [
+        "any('coffee shop')",
+        "'coffee shop'",
+        "any",
+        "'coffee shop' any(account:Food)",
+      ],
+      [
+        "any(account:Food, #travel)",
+        "#travel",
+        "any",
+        "#travel any(account:Food)",
+      ],
+      ["any(-#travel)", "#travel", "any", "#travel any(account:Food)"],
+      ["any((^inv-1))", "^inv-1", "any", "^inv-1 any(account:Food)"],
+    ])(
+      "refuses %p with a fix that runs",
+      (filter, term, quantifier, example) => {
+        expect(refusal(filter)).toBe(entryTerm(term, quantifier, example));
+        // The dashboard classifies the refusal by its prefix
+        // (`dashboard/src/common/lib/errors/error-message.ts`).
+        expect(refusal(filter)).toMatch(/^Unexpected token /);
+        expect(() =>
+          filterDirectives(entries, { filter: example }),
+        ).not.toThrow();
+      },
+    );
+
+    it("refuses a nested any(...) or all(...)", () => {
+      expect(refusal("any(any(account:Cash))")).toBe(
+        "Unexpected token any( inside any(...) in filter — any(...) and " +
+          "all(...) cannot nest: put every posting test in one of them, " +
+          "e.g. any(account:Cash)",
+      );
+      expect(refusal("all(account:Assets any(account:Cash))")).toMatch(
+        /^Unexpected token any\( inside all\(\.\.\.\) in filter — /,
+      );
+      expect(refusal("any(-all(account:Cash))")).toMatch(
+        /^Unexpected token all\( inside any\(\.\.\.\) in filter — /,
+      );
+    });
+
+    it("the example's shape answers the question the filter meant", () => {
+      expect(
+        filterDirectives(entries, { filter: "#travel any(account:Food)" }),
+      ).toEqual([tripFood]);
+      expect(filterDirectives(entries, { filter: "-#travel" })).toEqual([
+        open,
+        homeFood,
+      ]);
+    });
+
+    it.each([
+      ["any(account:Food)", [tripFood, homeFood]],
+      ["any(account:Food >20)", [homeFood]],
+      ["any(-account:Cash)", [tripFood, homeFood, tripHotel]],
+      ["any((account:Hotel, account:Bank))", [tripHotel]],
+      [
+        "all(account:Expenses, account:Assets)",
+        [open, tripFood, homeFood, tripHotel],
+      ],
+      ["#travel any(account:Food), any(account:Hotel)", [tripFood, tripHotel]],
+      ["any(account:Food) any(account:Cash)", [tripFood, homeFood]],
+      ["(#travel) any(account:Food) ^inv-1 lunch", [tripFood]],
+    ])("still reads the posting test %p", (filter, expected) => {
+      expect(filterDirectives(entries, { filter })).toEqual(expected);
+    });
+  });
+
   // w31/180: a word or `key:value` value is Fava's `Match`, a case-insensitive
   // regular expression searched anywhere, so a card processor's payee as a
   // bank import spells it (`SQ *COFFEE`) needs its `*` escaped. The served

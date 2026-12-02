@@ -143,11 +143,11 @@ def sync_detailed(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
@@ -213,11 +213,11 @@ def sync(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
@@ -278,11 +278,11 @@ async def asyncio_detailed(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
@@ -346,11 +346,11 @@ async def asyncio(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,

@@ -1427,15 +1427,17 @@ is found by `payee:"SQ \*COFFEE"`; quoted as written, its `*` repeats the space
 before it, and the payee is missed. Anchored, `payee:"^SQ \*COFFEE$"` takes that
 payee alone, not `SQ *COFFEE ROASTERS`.
 `field>100` compares amounts and bare `>100` posting units, both by absolute
-value (`<0` matches nothing); `any(...)`/`all(...)` scope a test to postings;
-`-` negates, `,` is OR, juxtaposition is AND, parentheses group. Quote a value
-that starts with a digit or holds anything but letters, digits, `_` and `-` (a
-colon, a space, `.`, `&`, `!`): `account:"Assets:Bank:Checking"`, `"AT&T"`,
-`date:"2026"`. Single quotes work too; a quoted value cannot contain its own
-quote mark, so `'say "hi"'` carries a double quote. An unparseable filter
-is refused with `BAD_USER_INPUT` naming the fix (quote the whole value, with a
-`key:` outside the quotes, or drop a stray `#`/`^` after a colon), never
-silently treated as match-all or match-none.
+value (`<0` matches nothing); `any(...)`/`all(...)` test postings, so a tag,
+link or word, which tests the entry, goes outside them
+(`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+parentheses group. Quote a value that starts with a digit or holds anything
+but letters, digits, `_` and `-` (a colon, a space, `.`, `&`, `!`):
+`account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single quotes work
+too; a quoted value cannot contain its own quote mark, so `'say "hi"'` carries
+a double quote. An unparseable filter is refused with `BAD_USER_INPUT` naming
+the fix (quote the whole value, with a `key:` outside the quotes, drop a stray
+`#`/`^` after a colon, or move a tag, link or word out of `any(...)`/`all(...)`,
+which do not nest), never silently treated as match-all or match-none.
 Plaintext journal's text holds the ledger's transactions, balance assertions and
 pads only, the same text the dashboard's Export journal downloads: no `close`,
 `commodity`, `price`, `event`, `note`, `document` or `custom` directives, and

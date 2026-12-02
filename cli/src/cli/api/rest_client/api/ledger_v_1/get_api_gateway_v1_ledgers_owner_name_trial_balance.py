@@ -144,11 +144,11 @@ def sync_detailed(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
@@ -214,11 +214,11 @@ def sync(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
@@ -279,11 +279,11 @@ async def asyncio_detailed(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
@@ -347,11 +347,11 @@ async def asyncio(
             expressions that match a substring: a backslash makes `. * + ? ( ) [ ] { } | ^ $ \\`
             literal (`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. `field>100` compares
             amounts and bare `>100` posting units, both by absolute value (`<0` matches nothing);
-            `any(...)`/`all(...)` scope a test to postings; `-` negates, `,` is OR, juxtaposition is
-            AND, parentheses group. Quote a value that starts with a digit or holds anything but
-            letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`.
-            Single quotes work too; a quoted value cannot contain its own quote mark. Example:
-            #travel.
+            `any(...)`/`all(...)` test postings, so a tag, link or word, which tests the entry, goes
+            outside them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition is AND,
+            parentheses group. Quote a value that starts with a digit or holds anything but letters,
+            digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
+            quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
         time (str | Unset): Fava time expression Example: 2026.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`

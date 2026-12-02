@@ -8,6 +8,8 @@
  * every surface passes the string through untouched (journal-parity.test.ts).
  * Words and values are Fava's case-insensitive regular expressions, so the
  * escape a card processor's `SQ *COFFEE` needs is spelled out (w31/180).
+ * Only posting tests go inside `any(...)`/`all(...)`; the evaluator refuses
+ * a tag, link or word there, as Fava 1.31 does (w31/261).
  */
 export const JOURNAL_FILTER_DESCRIPTION =
   "Fava advanced-filter expression. `#tag` and `^link` match exactly; bare or " +
@@ -18,9 +20,10 @@ export const JOURNAL_FILTER_DESCRIPTION =
   "makes `. * + ? ( ) [ ] { } | ^ $ \\` literal " +
   '(`payee:"SQ \\*COFFEE"`), and `^…$` matches the whole text. ' +
   "`field>100` compares amounts and bare `>100` posting units, both by " +
-  "absolute value (`<0` matches nothing); `any(...)`/`all(...)` scope a test " +
-  "to postings; `-` negates, `,` is OR, juxtaposition is AND, parentheses " +
-  "group. Quote a value that starts with a digit or holds anything but " +
+  "absolute value (`<0` matches nothing); `any(...)`/`all(...)` test " +
+  "postings, so a tag, link or word, which tests the entry, goes outside " +
+  "them (`#trip any(account:Food)`); `-` negates, `,` is OR, juxtaposition " +
+  "is AND, parentheses group. Quote a value that starts with a digit or holds anything but " +
   'letters, digits, `_` and `-`: `account:"Assets:Bank:Checking"`, ' +
   '`"AT&T"`, `date:"2026"`. Single quotes work too; a quoted value cannot ' +
   "contain its own quote mark.";
