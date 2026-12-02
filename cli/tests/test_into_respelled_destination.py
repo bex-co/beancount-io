@@ -86,6 +86,24 @@ def test_a_new_glob_file_in_another_case_names_the_directory_the_glob_lists(book
 
 
 def test_a_unicode_form_difference_is_named(books: Path) -> None:
+    nfc, nfd = unicodedata.normalize("NFC", "Dépenses"), unicodedata.normalize("NFD", "Dépenses")
+    (books / nfd).mkdir()
+    (books / nfd / "jan.bean").write_text("")
+    if not (books / nfc).exists():
+        pytest.skip("needs a normalization-insensitive volume")
+    main = books / "main.bean"
+    main.write_text(main.read_text() + f'include "{nfd}/*.bean"\n')
+
+    refused = _bea(books, "--date", "2026-01-05", *POSTING, "--into", f"{nfc}/feb.bean")
+
+    assert refused.returncode == 2, refused.stderr
+    assert f"Pass --into {shlex.quote(f'{nfd}/feb.bean')} as the include line spells it." in refused.stderr
+    assert "The two differ only in Unicode form; the include line is NFD." in refused.stderr
+    assert not (books / nfd / "feb.bean").exists()
+
+
+def test_a_literal_includes_other_unicode_form_writes_its_file(books: Path) -> None:
+    """A literal include's file takes `--into` in either Unicode form (w1/426)."""
     nfc, nfd = unicodedata.normalize("NFC", "réel.bean"), unicodedata.normalize("NFD", "réel.bean")
     (books / "sub" / nfd).write_text("")
     if not (books / "sub" / nfc).exists():
@@ -93,8 +111,8 @@ def test_a_unicode_form_difference_is_named(books: Path) -> None:
     main = books / "main.bean"
     main.write_text(main.read_text() + f'include "sub/{nfc}"\n')
 
-    refused = _bea(books, "--date", "2026-01-05", *POSTING, "--into", f"sub/{nfd}")
+    written = _bea(books, "--date", "2026-01-05", *POSTING, "--into", f"sub/{nfd}")
 
-    assert refused.returncode == 2, refused.stderr
-    assert f"Pass --into {shlex.quote(f'sub/{nfc}')} as the include line spells it." in refused.stderr
-    assert "The two differ only in Unicode form; the include line is NFC." in refused.stderr
+    assert written.returncode == 0, written.stderr
+    assert '2026-01-05 * "T"' in (books / "sub" / nfd).read_text()
+    assert sorted(os.listdir(books / "sub")) == sorted(["x.bean", nfd])

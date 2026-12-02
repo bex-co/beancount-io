@@ -71,8 +71,10 @@ def destination(root: Path, into: Path | None = None) -> Path:
     keeps writing to it: when the typed leaf is not NFC, its NFC form is the
     name on disk, and both spellings reach the same file, the NFC name is
     used (w5/721). A spelling already exact on disk keeps its meaning: a
-    case-only respelling, and the include line's other form, are still
-    refused.
+    case-only respelling, and a globbed file's other form, are still refused.
+
+    A literal include line decides the spelling of the file it names, as the
+    load names it: see `_include_spelling` (w1/426).
     """
     if into is None:
         return root.resolve()
@@ -91,7 +93,44 @@ def destination(root: Path, into: Path | None = None) -> Path:
         names = _directory_names(target.parent)
         if nfc.name in names and target.name not in names and same_file(nfc, target):
             target = nfc
-    return target.resolve()
+    return _include_spelling(root, target.resolve())
+
+
+def _include_spelling(root: Path, target: Path) -> Path:
+    """The path a literal include line spells `target` by, when the two differ only in Unicode form.
+
+    The load names a literally included file as its include line spells it.
+    An include pasted from Finder spells it NFD, while `--into` took the NFC
+    name, so a new file read as not included and was advised the include the
+    root already had; once it existed, every spelling of `--into` was refused
+    as a respelling of the include's (w1/426). Taking the include's spelling
+    creates the file as the include finds it on any volume, and writes an
+    existing one under the name the load knows. A file `--into` names that
+    exists apart from the included one (a volume that tells the forms apart)
+    keeps its own name, and a case-only difference keeps its refusal.
+    """
+    text = str(target)
+    folded = unicodedata.normalize("NFC", text)
+    if folded == unicodedata.normalize("NFD", text):
+        # No character with another Unicode form: there is nothing to respell.
+        return target
+    try:
+        patterns = LedgerSnapshot.capture(root).patterns
+        spelled = [Path(os.path.normpath(pattern)).resolve() for pattern in patterns if not glob.has_magic(pattern)]
+    except (OSError, RuntimeError, UsageError):
+        # The write's own read reports why the ledger cannot be read.
+        return target
+    if target in spelled:
+        return target
+    exists = target.exists() or target.is_symlink()
+    return next(
+        (
+            path
+            for path in spelled
+            if unicodedata.normalize("NFC", str(path)) == folded and (not exists or same_file(path, target))
+        ),
+        target,
+    )
 
 
 def _directory_names(directory: Path) -> list[str]:
