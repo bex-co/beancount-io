@@ -780,6 +780,15 @@ a `[...]` while a file by its literal name exists is told the escaped spelling
 that names it (`include "2024 [[]old].bean"`). `bea format` lists either as an
 `unmatchable include:` (under `--json`, a `missing` entry with a `cause`), and
 `init --existing` and `doctor` name it the same way.
+When the including file's folder is reached through a symlink, Beancount's glob
+follows a `..` in the include through that link, to the folder above the one it
+points at, and only a match there is read back by the name the include spells.
+So `include "../x.bean"` in `link/main.bean` misses an `x.bean` that sits only
+beside `link`, in bea and stock bean-check alike. Such an include is reported as
+`FILE:LINE: include "PATTERN" cannot match: Beancount follows ".." through the
+link LINK, so it looks in FOLDER, not in PARENT where PATH is`, with an absolute
+include that loads the file. Moving the file to where the glob looks does not
+help: the match is read back beside the link and found missing.
 The same glob can reach another folder's files: `Books*` matches itself and
 also `Books-old` beside it (`Books?` matches `Books1`, `Books [2026]` matches
 `Books 2`), so `include "accounts.bean"` in `Books*/main.bean` also matches

@@ -224,15 +224,74 @@ def stray_include_message(includer: str, target: str, stray: str) -> str:
     )
 
 
+def _as_reached(real: str, folder: str) -> str:
+    """`real`, a resolved path, named from the nearest folder on the way up from `folder` whose target holds it."""
+    current = folder
+    while not Path(real).is_relative_to(os.path.realpath(current)):
+        if os.path.dirname(current) == current:
+            return real
+        current = os.path.dirname(current)
+    return os.path.normpath(os.path.join(current, os.path.relpath(real, os.path.realpath(current))))
+
+
+def _climbed_link_cause(folder: str, target: str, show: Callable[[str], str]) -> str | None:
+    """Why a relative include whose `..` leaves a linked folder misses what it names, with the fix; None otherwise.
+
+    The loader globs the include joined to its file's folder, and the system
+    takes `..` out of a link to the parent of the folder it points at, so
+    the glob looks there; a match is then read by its `normpath`ed name, as
+    the include line reads `..` (w5/451, w1/428). A file only where the line
+    reads `..` therefore never matches (w1/429). Moving it to where the glob
+    looks does not help either, since the match is read back by the other
+    name and found missing; an absolute include loads it.
+    """
+    parts = Path(target).parts
+    if ".." not in parts:
+        return None
+    last = len(parts) - 1 - parts[::-1].index("..")
+    climb, rest = parts[: last + 1], parts[last + 1 :]
+    if not rest or any(glob.has_magic(part) for part in climb):
+        return None
+    reached = os.path.realpath(os.path.join(folder, *climb))
+    written = os.path.normpath(os.path.join(folder, *climb))
+    if os.path.realpath(written) == reached:
+        return None
+    pattern = os.path.join(glob.escape(written), *rest)
+    found = [path for path in sorted(glob.glob(pattern, recursive=True)) if os.path.isfile(path)]
+    if not found:
+        return None
+    # The first `..` whose parent differs from its folder's lexical parent
+    # leaves a link: everything before it resolves alike either way.
+    link = folder
+    for part in climb:
+        if part == ".." and os.path.dirname(os.path.realpath(link)) != os.path.realpath(os.path.dirname(link)):
+            break
+        link = os.path.dirname(link) if part == ".." else os.path.join(link, part)
+    if glob.has_magic(os.path.join(*rest)):
+        more = f" and {len(found) - 1} more" if len(found) > 1 else ""
+        there, which = f"where it matches {show(found[0])}{more}", "those files" if more else "that file"
+    else:
+        there, which = f"where {show(found[0])} is", "that file"
+    quoted = pattern.replace("\\", "\\\\").replace('"', '\\"')
+    return (
+        f'Beancount follows ".." through the link {show(link)}, so it looks in '
+        f"{show(_as_reached(reached, folder))}, not in {show(written)} {there}. Write the include as "
+        f'include "{quoted}" to load {which}.'
+    )
+
+
 def unmatchable_include_cause(includer: str, target: str, show: Callable[[str], str] = str) -> str | None:
     """Why an include that matched no file could never match the file it names, with the fix; None otherwise.
 
-    Two causes. A relative include in a file under a folder whose name a glob
-    cannot match (`unmatchable_folder`): only renaming the folder helps,
-    since Beancount never escapes it. Or a target holding a `[...]` while a
-    file by its literal name exists: the escaped target names that file.
-    Either way the error used to name a file that was plainly there as
-    missing. `show` renders the path the second cause names.
+    Three causes. A relative include in a file under a folder whose name a
+    glob cannot match (`unmatchable_folder`): only renaming the folder helps,
+    since Beancount never escapes it. A relative include whose `..` leaves a
+    linked folder, while what it names sits where the line reads `..`
+    (`_climbed_link_cause`): an absolute include loads it. Or a target
+    holding a `[...]` while a file by its literal name exists: the escaped
+    target names that file. Each used to name a file that was plainly there
+    as missing, or advise the very line that missed. `show` renders the
+    paths the last two causes name.
     """
     relative = not os.path.isabs(target)
     folder = os.path.dirname(os.path.abspath(includer))
@@ -240,6 +299,9 @@ def unmatchable_include_cause(includer: str, target: str, show: Callable[[str], 
         cause = unmatchable_folder_cause(folder)
         if cause is not None:
             return f"{cause} Rename that folder without [ and ]."
+        cause = _climbed_link_cause(folder, target, show)
+        if cause is not None:
+            return cause
     literal = os.path.normpath(os.path.join(folder, target) if relative else target)
     if not os.path.lexists(literal):
         return None
