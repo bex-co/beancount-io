@@ -55,7 +55,7 @@ An older amount digest is additionally **content-checked** before it counts as a
 
 A canonical generated hash identifies the original source row. Keep it when reviewing or correcting the ledger entry: later changes to the ledger's date, amount, payee, or narration do not turn that hash hit into a conflict. The canonical match takes precedence over an older file ID retained on the entry. These rules concern re-importing the original source row; a changed source row without a native ID has a different hash and needs its own duplicate review.
 
-**Same-day identical rows** (two identical coffees on one card, same date/amount/description): they produce the same hash. Disambiguate by suffixing an occurrence counter to the hash input for the second and later duplicates within one file: `…|Assets:Bank:Checking|2`. This keeps N identical rows ↔ N entries while re-imports still match 1:1 (occurrence order is stable within a file).
+**Same-day identical rows** (two identical coffees on one card, same date/amount/description): they produce the same hash. Disambiguate by suffixing an occurrence counter to the hash input for the second and later duplicates within one file: `…|Assets:Bank:Checking|2`. This keeps N identical rows ↔ N entries while re-imports still match 1:1 (occurrence order is stable within a file). When the source row states a time of day, keep the hash input unchanged but write the time on the entry as `time: "HH:MM:SS"` (24-hour; `bea import` adds the fraction and UTC offset a cell gives), and treat a candidate whose id the ledger holds only on entries stating a different `time` as a suspected duplicate to present, not an exact match — an entry with no `time` still matches exactly — because a later export can carry a second same-day purchase under the first one's id.
 
 ## PDF statement rows (the `pdf:sha256` form)
 
@@ -69,7 +69,7 @@ Sharing the hash input is deliberate: when a later CSV export's raw description 
 
 ## The dedup layers
 
-**Layer 1 — exact (import-id match).** Collect every `import-id` value already in the ledger (scan entry metadata; also collect `import-id-2` — beancount-migrate's merged transfer pairs record the counterparty row's id there). A candidate whose ID is present under either key is *already imported*: drop it, count it in the review summary. This layer is mechanical — no user decision needed.
+**Layer 1 — exact (import-id match).** Collect every `import-id` value already in the ledger (scan entry metadata; also collect `import-id-2` — beancount-migrate's merged transfer pairs record the counterparty row's id there). A candidate whose ID is present under either key is *already imported* (unless the times of day differ; see Same-day identical rows above): drop it, count it in the review summary. This layer is mechanical — no user decision needed.
 
 **Layer 2 — fuzzy (legacy entries without metadata).** Manual entries predate the convention. For each surviving candidate, look for existing entries **lacking** import-id metadata that post the **same amount** to the **source account** within **±3 days**, with similar descriptions (case-insensitive token overlap; a matching leading word like a shared merchant name counts). Each hit is a **suspected duplicate**: present the candidate and the existing entry side by side and ask *skip* (already recorded manually) or *import* (genuinely distinct). Never decide silently in either direction — a wrong skip loses a real transaction, a wrong import double-books one.
 

@@ -1408,6 +1408,11 @@ def _has_year_directive(date_format: str) -> bool:
     return any(directive in date_format.replace("%%", "") for directive in ("%Y", "%y", "%G"))
 
 
+def _has_hour_directive(date_format: str) -> bool:
+    """Whether a strptime format reads a time of day from the cell, not just a date (w1/416)."""
+    return any(directive in date_format.replace("%%", "") for directive in ("%H", "%I", "%X"))
+
+
 def _locale_shorthand(date_format: str) -> str | None:
     """The first unescaped locale-dependent directive, `%x` or `%c`, in a strptime format."""
     unescaped = date_format.replace("%%", "")
@@ -1524,6 +1529,7 @@ class CsvImporter:
         self._encoding = encoding
         self._skip = skip
         self._date_format = date_format
+        self._clocked = _has_hour_directive(date_format)
         self._rules = rules or []
         self._default_account = default_account
         self._currency = currency
@@ -1863,7 +1869,7 @@ class CsvImporter:
                 where = _at(row_number, line)
                 date_column = columns["date"]
                 try:
-                    day = _strptime(self._cell(row, where, "date"), self._date_format).date()
+                    stamp = _strptime(self._cell(row, where, "date"), self._date_format)
                 except ValueError:
                     # A pending charge often has no posted date: say so when an
                     # unmapped column marks this row pending (w5/831).
@@ -1878,6 +1884,7 @@ class CsvImporter:
                         f"{where}: cannot parse date {self._cell(row, where, 'date')!r} "
                         f"in column {date_column!r} with format {self._date_format!r}.{hint}"
                     ) from None
+                day = stamp.date()
                 if "amount" in columns:
                     amount_column = columns["amount"]
                     number = self._parse_decimal(where, amount_column, self._cell(row, where, "amount"))
@@ -1940,6 +1947,11 @@ class CsvImporter:
                     # with `currency=CODE` (w1/280).
                     meta["_csv_currency_column"] = columns["currency"]
                 meta.update(attribution)
+                if self._clocked:
+                    # The id hashes the date alone, so two same-day purchases
+                    # of one amount at one merchant share it across exports;
+                    # the time the cell states is what tells them apart (w1/416).
+                    meta["time"] = stamp.timetz().isoformat()
                 # A bank's reference is matched exactly, so ` payment-2026`
                 # stays distinct from `payment-2026`; trimmed, the second
                 # payment was skipped as the first one's duplicate (w5/1045).

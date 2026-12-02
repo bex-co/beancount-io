@@ -658,6 +658,24 @@ def answer(
                     status, reason = "duplicate", f"import-id {stored} is already in the ledger."
                 else:
                     status, reason = "duplicate", f"import-id {matched_value} is already in the ledger."
+                if status == "duplicate" and _is_generated_identity(hits[0][0]) and _clock(entry) is not None:
+                    # The digest hashes the date alone: a 15:30 purchase in a
+                    # later export matched the 09:15 one imported before and
+                    # was skipped with exit 0 (w1/416). A row stating its time
+                    # repeats an entry at that time, or one stating none.
+                    match, stored_id, same = _timed_duplicate(
+                        entry, match, hits[0][0], dated, account, hashed.get(index), owners, index
+                    )
+                    if not same:
+                        status = "possible_duplicate"
+                        reason = (
+                            f"import-id {stored_id} is already on the entry at {_quote_origin(match, batch_rows)}, "
+                            f"timed {str(match.meta['time']).strip()}, but this row is timed "
+                            f"{str(entry.meta['time']).strip()}: the same date, description and amount at another "
+                            "time of day may be a separate transaction."
+                        )
+                    elif id(match) not in batch_rows:
+                        reason = f"import-id {stored_id} is already in the ledger."
                 if status == "duplicate" and id(match) in batch_rows:
                     # The match is an earlier row of this export, so nothing is
                     # "already in the ledger". Two bank lines sharing a native
@@ -2123,6 +2141,86 @@ def _is_generated_identity(key: tuple[str, str, str]) -> bool:
     return key[1] == "digest" or (key[1] == "import-id" and _GENERATED_ID.fullmatch(key[2]) is not None)
 
 
+def _clock(entry: Any) -> datetime.time | str | None:
+    """The time of day an entry's `time` metadata states, or None when it states none (w1/416)."""
+    value = (entry.meta or {}).get("time")
+    text = str(value).strip() if value is not None else ""
+    if not text:
+        return None
+    try:
+        return datetime.time.fromisoformat(text)
+    except ValueError:
+        return text
+
+
+def _same_clock(ours: datetime.time | str | None, theirs: datetime.time | str | None) -> bool:
+    """Whether two stated times of day are one: `09:15` is `09:15:00`, and an offset counts only when both state one."""
+    if isinstance(ours, datetime.time) and isinstance(theirs, datetime.time):
+        offsets = (ours.utcoffset(), theirs.utcoffset())
+        return ours.replace(tzinfo=None) == theirs.replace(tzinfo=None) and (
+            None in offsets or offsets[0] == offsets[1]
+        )
+    return ours is not None and ours == theirs
+
+
+def _timed_duplicate(
+    entry: Any,
+    match: Any,
+    key: tuple[str, str, str],
+    dated: dict[tuple[str, str, str], list[Any]],
+    account: str,
+    row: _HashedRow | None,
+    owners: dict[int, int],
+    index: int,
+) -> tuple[Any, str, bool]:
+    """The entry a timed row repeats under a generated id, its stored id, and whether it is that row (w1/416).
+
+    The id binds date, amount, description and account, and only an
+    occurrence suffix within one file tells identical rows apart, so a later
+    export's 15:30 coffee has the id of an earlier export's 09:15 one. The
+    row repeats an entry at its own time: under its id, or under another
+    occurrence of its digest input, where a file listing both coffees put
+    the second one. An entry under its id that states no time was written
+    from a date-only export, or before times were kept, and still matches.
+    When every candidate states another time, the row is a possible
+    duplicate of `match`, which is returned with False.
+    """
+    clock = _clock(entry)
+    own = key[2].rsplit(":", 1)[-1]
+    digests = {own}
+    under_id = [*dated.get(key, []), *dated.get((account, "digest", own), [])]
+    # The hit itself already passed the caller's ownership check.
+    mine = {id(match): match} | {id(found): found for found in under_id if owners.get(id(found), index) == index}
+    others: list[Any] = []
+    # Occurrences are numbered without gaps within a file, so the first one
+    # nothing holds ends the search.
+    occurrence = 1
+    while row is not None:
+        digest = _digest_import_id(row.base, occurrence).rsplit(":", 1)[-1]
+        found_here = dated.get((account, "digest", digest), [])
+        if not found_here:
+            break
+        digests.add(digest)
+        others.extend(found for found in found_here if owners.get(id(found), index) == index)
+        occurrence += 1
+
+    def stored(found: Any) -> str:
+        return next(
+            (
+                str(value)
+                for value in (found.meta.get(name) for name in IMPORT_ID_KEYS)
+                if (spelled := _GENERATED_ID.fullmatch(str(value or ""))) is not None and spelled.group(1) in digests
+            ),
+            str(found.meta.get("import-id")),
+        )
+
+    candidates = [*mine.values(), *others]
+    same = next((found for found in candidates if _same_clock(clock, _clock(found))), None)
+    if same is None:
+        same = next((found for found in mine.values() if _clock(found) is None), None)
+    return (same, stored(same), True) if same is not None else (match, stored(match), False)
+
+
 def _twin_reason(entry: Any, twin: Any, earlier: int | None, *, keys: list[str]) -> str:
     """Why a row may repeat `twin`, naming only the bank IDs that exist.
 
@@ -3192,6 +3290,9 @@ class _HashedRow:
     """
 
     canonical: str
+    # The digest input before its occurrence suffix: every identical row of
+    # any export shares it, numbered 1, 2, … within its own file.
+    base: str
     group: str
     narration_only: tuple[str, ...]
     payee: str
@@ -3610,6 +3711,7 @@ def _hash_import_ids(
     canonical = _digest_import_id(base, seen[counter], prefix=prefix)
     return _HashedRow(
         canonical=canonical,
+        base=base,
         group=single_base,
         narration_only=tuple(dict.fromkeys([*([canonical] if base == single_base else []), single, *older])),
         payee=_match_text(entry.payee),

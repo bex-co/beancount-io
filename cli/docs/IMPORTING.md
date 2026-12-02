@@ -262,7 +262,9 @@ day (`2026-03-01 09:15:00`, `2026-03-01T09:15:00Z`, `03/01/2026 09:15`) is
 read the same way: `T` or a space after the date, `HH:MM` with optional
 seconds and fraction, an optional AM/PM, and an optional `Z` or `±HH:MM`
 offset (`--date-format '%Y-%m-%d %H:%M:%S'`). The row books on the date
-written in the cell, with no time-zone conversion. When an earlier export of
+written in the cell, with no time-zone conversion, and the entry keeps the
+time as `time` metadata (`time: "09:15:00"`; see
+[Duplicate decisions](#duplicate-decisions)). When an earlier export of
 the same header and account proved its convention, bea reads a column whose
 days never pass the twelfth that way and names
 that file (`Read aug.csv day-first as jul.csv was (--date-format %d/%m/%Y)`),
@@ -730,6 +732,27 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   narration were edited later. Preserve the ID while reviewing an entry; it
   records where that entry came from, not its current presentation. A canonical
   hit also takes precedence over older file IDs retained on the same entry.
+- The time of day is the exception. A date cell that states one (any
+  `--date-format`, typed or read from the file, with `%H`, `%I` or `%X`) is
+  written on the entry as `time` metadata: 24-hour `HH:MM:SS`, plus the
+  fraction and UTC offset when the cell gives them (`3/1/2026 9:15 PM` is
+  `time: "21:15:00"`, `2026-03-01T09:15:00Z` is `time: "09:15:00+00:00"`). The
+  id still hashes the date alone, so two purchases at one merchant for one
+  amount on one day share it across exports: a statement cut at noon puts the
+  15:30 coffee in the next export under the id of the 09:15 one. Such a row is
+  an exact duplicate only of an entry that states the same time (`09:15` is
+  `09:15:00`; an offset counts only when both state one), under its id or
+  under another occurrence of its digest input, where a file that listed both
+  coffees put the second; or of an entry under its id that states no time,
+  booked from a date-only export or before times were kept, so existing
+  ledgers do not reopen. When every such entry states another time, the row is
+  a possible duplicate naming that entry and both times, and `--apply` exits
+  **4** until `--duplicates include` books it or `skip` leaves it out. An
+  included row keeps its generated id, which the earlier entry also holds, so
+  `bea update transaction` names either one by `file:line`. Re-importing
+  either export then skips every row. Rows without a time match exactly as
+  before, and keep their ids. Keep the `time` metadata when editing entries:
+  `bea update transaction` and `bea update transactions` leave it in place.
 - Ids written before the amount was exact (it was rounded to two decimals with
   no commodity, or later to 28 significant digits), before the description
   was NFC-normalized, or since 0.3.1 with the description hashed after
