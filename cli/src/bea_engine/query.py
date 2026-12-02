@@ -3909,7 +3909,7 @@ def include_error(
         pattern = match["pattern"]
         walk = _include_walk(Path(ledger_file))
         lines = [
-            (path, line, f'include "{pattern}" matches no file', f"(looked for {show(searched)})")
+            _miss_line(path, line, pattern, searched, show)
             for path, line, target, searched in walk.misses
             if target == pattern
         ]
@@ -3932,6 +3932,23 @@ def include_error(
     for other, other_line, _, other_why in others:
         text += f"; also {show(other)}:{other_line} {other_why}"
     return path, line, text
+
+
+def _miss_line(
+    path: str, line: int, pattern: str, searched: str, show: Callable[[str], str]
+) -> tuple[str, int, str, str]:
+    """One include that matched no file, as `(file, line, what, why)`.
+
+    "(looked for PATH)" named a file that was plainly there when the
+    including file's folder, or the pattern itself, holds a `[...]` the
+    loader reads as a character class (w1/421); such a miss says so instead.
+    """
+    from bea_engine.include_glob import unmatchable_include_cause
+
+    cause = unmatchable_include_cause(path, pattern, show)
+    if cause is not None:
+        return path, line, f'include "{pattern}" cannot match:', cause
+    return path, line, f'include "{pattern}" matches no file', f"(looked for {show(searched)})"
 
 
 _UNCLOSED_TAG = re.compile(r"Unbalanced pushed tag: '(?P<name>.*)'\Z", re.DOTALL)

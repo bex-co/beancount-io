@@ -1,19 +1,26 @@
 """Expose traversal failures that stdlib glob deliberately treats as no matches.
 
 This is only a preflight: callers still use ``glob.glob`` for their matches.
-Keep the engine twin identical; the two execution environments cannot import
-one another.
+It also names the include a glob can never match because of a folder name
+(``unmatchable_include_cause``). Keep the engine twin identical; the two
+execution environments cannot import one another.
 """
 
 from __future__ import annotations
 
 import errno
 import fnmatch
+import glob
 import os
+import re
 import stat
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 _ABSENT = frozenset({errno.ENOENT, errno.ENOTDIR, errno.ELOOP})
+#: A character class as fnmatch reads one: `[`, an optional `!`, a `]` that is
+#: literal because it comes first, then everything up to the closing `]`.
+_CLASS = re.compile(r"\[!?\]?[^\]]*\]")
 
 
 def check_glob(
@@ -132,3 +139,61 @@ def check_glob(
 
     for _ in expand(pattern):
         pass
+
+
+def unmatchable_folder(directory: str) -> tuple[str, str] | None:
+    """The outermost folder on `directory` a glob cannot match by its own name, with the pattern in that name.
+
+    Beancount matches a relative include by globbing it joined to the
+    including file's folder, which it does not escape (w1/421). In a folder
+    named `Books [2026]` the `[2026]` reads as a character class that matches
+    `Books 2` and never the folder itself, so no relative include in a file
+    under it can match. `*` and `?` also match their own characters, so a
+    folder that holds only those still matches itself.
+    """
+    folder = ""
+    for part in Path(os.path.abspath(directory)).parts:
+        folder = os.path.join(folder, part)
+        if any(character in part for character in "*?[") and not fnmatch.fnmatchcase(part, part):
+            pattern = _CLASS.search(part)
+            return folder, pattern.group() if pattern else part
+    return None
+
+
+def unmatchable_folder_cause(directory: str) -> str | None:
+    """Why no relative include in a file in `directory` can match, as one sentence; None when one can."""
+    found = unmatchable_folder(directory)
+    if found is None:
+        return None
+    folder, pattern = found
+    return (
+        f'Beancount reads "{pattern}" in the folder {folder} as a glob pattern, so no relative include in a file '
+        "under it can match (stock bean-check fails the same way)."
+    )
+
+
+def unmatchable_include_cause(includer: str, target: str, show: Callable[[str], str] = str) -> str | None:
+    """Why an include that matched no file could never match the file it names, with the fix; None otherwise.
+
+    Two causes. A relative include in a file under a folder whose name a glob
+    cannot match (`unmatchable_folder`): only renaming the folder helps,
+    since Beancount never escapes it. Or a target holding a `[...]` while a
+    file by its literal name exists: the escaped target names that file.
+    Either way the error used to name a file that was plainly there as
+    missing. `show` renders the path the second cause names.
+    """
+    relative = not os.path.isabs(target)
+    folder = os.path.dirname(os.path.abspath(includer))
+    if relative:
+        cause = unmatchable_folder_cause(folder)
+        if cause is not None:
+            return f"{cause} Rename that folder without [ and ]."
+    literal = os.path.normpath(os.path.join(folder, target) if relative else target)
+    if not os.path.lexists(literal):
+        return None
+    pattern = _CLASS.search(target)
+    quoted = glob.escape(target).replace("\\", "\\\\").replace('"', '\\"')
+    return (
+        f'Beancount reads "{pattern.group() if pattern else target}" in it as a glob pattern, so it does not name '
+        f'{show(literal)}. Write the include as include "{quoted}" to name that file.'
+    )

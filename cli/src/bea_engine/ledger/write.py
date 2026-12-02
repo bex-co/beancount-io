@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from bea_engine import stopping
-from bea_engine.include_glob import check_glob
+from bea_engine.include_glob import check_glob, unmatchable_folder_cause
 from bea_engine.ledger.text import (
     bea_command,
     escape_format_characters,
@@ -265,6 +265,16 @@ class LedgerSnapshot:
         if correction is not None:
             raise UsageError(
                 f"Write destination {target} is not included by {self.root}. {base} {correction} Nothing was written."
+            )
+        # No relative include in the root can match anything in a folder whose
+        # name the loader reads as a glob: advising one sent the user to add
+        # it, then repeated the advice over the line, and every load failed
+        # on it (w1/421).
+        cause = unmatchable_folder_cause(str(self.root.parent))
+        if cause is not None:
+            raise UsageError(
+                f"Write destination {target} is not included by {self.root}. {cause} Rename that folder without "
+                "[ and ]; an include can then take the file in. Nothing was written."
             )
         include = self._include_advice(resolved)
         # Nothing includes the file, so a missing directory is never the

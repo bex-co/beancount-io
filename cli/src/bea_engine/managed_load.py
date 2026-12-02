@@ -1905,7 +1905,11 @@ def export_portable(
             "older snapshot's module could stand in for it. Restore the module or remove its plugin line. "
             "Nothing was written."
         )
-    target = expand_path(output or entry.parent / f"{entry.stem}-export", "--output")
+    # Beancount globs each relative include joined to its file's folder, which
+    # it does not escape, so a copy in `ledger [2026]-export/` loaded none of
+    # its includes (w1/421). The default name leaves the glob characters out.
+    stem = re.sub(r"[][*?]", "", entry.stem).strip() or "ledger"
+    target = expand_path(output or entry.parent / f"{stem}-export", "--output")
     snapshot = LedgerSnapshot.capture(entry)
     # A refused URL include is no source, so the check above never saw it, and
     # the "self-contained" snapshot kept the URL for stock tools to fail on
@@ -2083,11 +2087,36 @@ def export_portable(
     # to whatever an earlier snapshot left there: the deleted source's
     # transactions came back and the copy passed `check` (w5/929).
     missing = _unresolved_includes(snapshot)
+    # One whose file is there but whose folder name or pattern the loader
+    # reads as a glob is no missing file to restore (w1/421).
+    explained = [f"{where} cannot match: {cause}" for where, cause in missing if cause is not None]
+    if explained:
+        raise UsageError(f"Cannot export: {'; '.join(explained)} Nothing was written.")
     if missing:
         raise UsageError(
-            f"Cannot export: {'; '.join(missing)} — no such file, so the snapshot would load whatever an earlier "
-            "export left at that path instead. Restore the file or remove the include. Nothing was written."
+            f"Cannot export: {'; '.join(where for where, _ in missing)} — no such file, so the snapshot would load "
+            "whatever an earlier export left at that path instead. Restore the file or remove the include. "
+            "Nothing was written."
         )
+    # Nor may the copy land where its own includes cannot match: in a folder
+    # whose name the loader reads as a glob, every relative include the copy
+    # carries matches nothing, and the "self-contained" snapshot loaded in
+    # neither bea nor bean-check while the export reported success (w1/421).
+    from bea_engine.include_glob import unmatchable_folder_cause
+    from bea_engine.ledger.text import iter_includes
+
+    for path, original in snapshot.contents.items():
+        cause = None if path in duplicates else unmatchable_folder_cause(os.path.abspath(destinations[path].parent))
+        if cause is None:
+            continue
+        content = _rewrite_export_includes(
+            original, path, snapshot.patterns, destinations, by_target, repeats, duplicates, refused
+        )
+        if any(not os.path.isabs(span.target) for span in iter_includes(content)):
+            raise UsageError(
+                f"Cannot export into {target}: {cause} Pass --output a folder whose path has no [ or ]. "
+                "Nothing was written."
+            )
     # And an export writes inside the directory it was given, or nowhere.
     for dest in [*planned, *folders]:
         if not dest.resolve().is_relative_to(resolved_target):
@@ -2384,8 +2413,13 @@ def _export_attachments(
     return attachments, list(dict.fromkeys(roots))
 
 
-def _unresolved_includes(snapshot: LedgerSnapshot) -> list[str]:
-    """Each local include in the captured graph that matches no file, as `file:line include "target"`."""
+def _unresolved_includes(snapshot: LedgerSnapshot) -> list[tuple[str, str | None]]:
+    """Each local include in the captured graph that matches no file, as `file:line include "target"`.
+
+    Paired with why it can never match a file that is there, when it cannot
+    (`unmatchable_include_cause`), else None.
+    """
+    from bea_engine.include_glob import unmatchable_include_cause
     from bea_engine.ledger.text import iter_includes
 
     empty = {pattern for pattern, matches in snapshot.patterns.items() if not matches}
@@ -2395,7 +2429,8 @@ def _unresolved_includes(snapshot: LedgerSnapshot) -> list[str]:
     for path, content in snapshot.contents.items():
         for span in iter_includes(content):
             if "://" not in span.target and str(path.parent / span.target) in empty:
-                found.append(f'{path}:{span.line} include "{span.target}"')
+                cause = unmatchable_include_cause(str(path), span.target)
+                found.append((f'{path}:{span.line} include "{span.target}"', cause))
     return found
 
 

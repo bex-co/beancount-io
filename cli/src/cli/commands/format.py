@@ -318,6 +318,8 @@ def _problem_lines(failed: dict[str, list[str]], missing: list[output.MissingInc
     for item in missing:
         if item.reason:
             lines.append(f'unreadable include: "{item.include}" (included by {item.source}): {item.reason}')
+        elif item.cause:
+            lines.append(f'unmatchable include: "{item.include}" (included by {item.source}): {item.cause}')
         else:
             lines.append(f'missing include: "{item.include}" (included by {item.source})')
     return lines
@@ -328,11 +330,14 @@ def _problem_parts(failed: dict[str, list[str]], missing: list[output.MissingInc
     parts = []
     if failed:
         parts.append(f"{len(failed)} file(s) cannot be parsed")
-    absent = sum(1 for item in missing if item.reason is None)
+    absent = sum(1 for item in missing if item.reason is None and item.cause is None)
+    unmatchable = sum(1 for item in missing if item.reason is None and item.cause is not None)
     if absent:
         parts.append(f"{absent} include(s) are missing")
-    if len(missing) > absent:
-        parts.append(f"{len(missing) - absent} include(s) name no readable file")
+    if unmatchable:
+        parts.append(f"{unmatchable} include(s) cannot match")
+    if len(missing) > absent + unmatchable:
+        parts.append(f"{len(missing) - absent - unmatchable} include(s) name no readable file")
     return parts
 
 
@@ -756,7 +761,12 @@ def _result(
         "formatted": changed,
         "failed": [{"file": name, "errors": errors} for name, errors in sorted(failed.items())],
         "missing": [
-            {"include": item.include, "from": str(item.source), **({"reason": item.reason} if item.reason else {})}
+            {
+                "include": item.include,
+                "from": str(item.source),
+                **({"reason": item.reason} if item.reason else {}),
+                **({"cause": item.cause} if item.cause else {}),
+            }
             for item in missing
         ],
         "skipped": skipped,

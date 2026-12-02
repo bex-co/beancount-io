@@ -28,7 +28,7 @@ import typer
 from cli import context
 from cli.config import package_version
 from cli.errors import AuthError, BeaError, LedgerError, UsageError, to_bea_error
-from cli.include_glob import check_glob
+from cli.include_glob import check_glob, unmatchable_folder, unmatchable_include_cause
 from cli.paths import expand_path, refuse_too_long_name
 from cli.utils import atomic_write, inert_text, single_line
 
@@ -436,12 +436,14 @@ class MissingInclude:
 
     `reason` says what it matched instead, if anything: an include naming a
     directory is there, and calling it missing sent users looking for a file
-    (w5/442).
+    (w5/442). `cause` says why it can never match a file that is there: a
+    folder name, or the pattern, Beancount reads as a glob (w1/421).
     """
 
     include: str
     source: Path
     reason: str | None = None
+    cause: str | None = None
 
 
 def not_a_file(path: Path) -> str:
@@ -468,7 +470,13 @@ def _include_matches(source: Path, raw: str) -> tuple[list[Path], list[Path]]:
     source is walked here; falling back to it adopted an unrelated same-named
     file as a member of the ledger (w5/071). Only files count: a match that is
     not a regular file resolves nothing, and the loader cannot read it.
+    The loader globs the absolute path, so a relative include under a folder
+    whose name it reads as a glob matches nothing, even where the relative
+    spelling walked here would (`main.bean` named from inside `Books [2026]/`,
+    w1/421).
     """
+    if not Path(raw).is_absolute() and unmatchable_folder(str(source.parent)) is not None:
+        return [], []
     pattern = raw if Path(raw).is_absolute() else str(source.parent / raw)
     check_glob(pattern)
     # Named as the loader names them: it `normpath`s each match, so
@@ -608,7 +616,8 @@ def _walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude], list[
                 stack.extend(matches)
             else:
                 reason = not_a_file(others[0]) if others else None
-                missing.append(MissingInclude(include=raw, source=current, reason=reason))
+                cause = None if reason else unmatchable_include_cause(str(current), _unescape(raw))
+                missing.append(MissingInclude(include=raw, source=current, reason=reason, cause=cause))
             unreadable.extend(others)
     # Later roots can name a member after its failed read. Wait until every
     # edge is known, then attach that failure to each includer without reading

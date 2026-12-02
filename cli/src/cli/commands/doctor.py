@@ -760,9 +760,12 @@ def _refuse_partial_load(op: str, ledger: str) -> None:
     root = Path(ledger)
     missing = output.missing_includes(root) if root.is_file() else []
     if missing:
+        # A cause is whole sentences; its last full stop gives way to "; what it holds".
         problems = [
             f'unreadable include "{item.include}" (included by {item.source}): {item.reason}'
             if item.reason
+            else f'unmatchable include "{item.include}" (included by {item.source}): {item.cause.rstrip(".")}'
+            if item.cause
             else f'missing include "{item.include}" (included by {item.source})'
             for item in missing
         ]

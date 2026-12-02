@@ -765,6 +765,18 @@ directory, not the root ledger's or the working directory. Every read and
 ledger's other load errors. With bean-check's own options (`-v`, `--auto`, its
 `--json`), the output stays bean-check's: `<load>:0: File glob "PATTERN" does
 not match any files`.
+Beancount matches a relative include by globbing it joined to the including
+file's folder, which it does not escape. In a folder named `Books [2026]`
+(or any folder below one), `[2026]` reads as a character class that matches
+`Books 2` and never the folder itself, so no relative include in a file there
+can match, in bea or stock bean-check alike. Such an include is reported as
+`FILE:LINE: include "PATTERN" cannot match: Beancount reads "[2026]" in the
+folder PATH as a glob pattern, …`, naming the folder rather than a file that
+is plainly there: rename the folder without `[` and `]`. A pattern that holds
+a `[...]` while a file by its literal name exists is told the escaped spelling
+that names it (`include "2024 [[]old].bean"`). `bea format` lists either as an
+`unmatchable include:` (under `--json`, a `missing` entry with a `cause`), and
+`init --existing` and `doctor` name it the same way.
 A file loaded a second time is reported the same way, at the include that
 loaded it again, naming where it was first included: `FILE:LINE: include
 "PATTERN" loads PATH, already included at FIRST:LINE`. An include that leads
@@ -1512,7 +1524,10 @@ cannot be caught, so after one, check the ledger before retrying.
 
 For split ledgers, keep `--file` pointed at the root and choose the included
 destination with `--into`. Its path is relative to the root ledger's directory
-and must match a literal include or include glob; a URL is refused with exit 2. An absent destination is
+and must match a literal include or include glob; a URL is refused with exit 2. When the root ledger
+sits in a folder whose name Beancount reads as a glob (`Books [2026]`, see
+[Checking, formatting, querying](#checking-formatting-querying)), the refusal names that folder
+instead of advising an include no load could match. An absent destination is
 created only when a validated write succeeds; its parent directory must already
 exist. Previews, rejected writes, and duplicate-only imports leave it absent.
 New destinations are private (`0600` on POSIX). When `--file` names an included file anyway, a
@@ -2981,6 +2996,13 @@ earlier copy left inside a copied plugin package that the source package no
 longer holds — a retired resource the plugin would still read — refuses the
 refresh naming it (exit 2, nothing written): remove it or export to a fresh
 directory.
+
+The default destination leaves `[`, `]`, `*` and `?` out of the root's name
+(`ledger [2026].bean` exports to `ledger 2026-export/`): Beancount would read
+them in the copy's folder as a glob pattern. A destination in a folder whose
+name it reads that way, where none of the copy's relative includes could
+match (`-o "snap [dec]"`), refuses the export with exit 2, naming the folder
+and writing nothing.
 
 ```bash
 bea price export                    # <ledger>-export/ beside the ledger
