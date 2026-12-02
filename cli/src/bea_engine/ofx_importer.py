@@ -102,8 +102,16 @@ _OFX_ROW_TAGS = ("name", "memo", "trntype", "dtposted", "trnamt")
 
 # An amount whose radix point is a comma, as OFX allows (2.1.1 §3.2.9.1)
 # and French or Brazilian exports write it: `-42,50`. OFX forbids digit
-# grouping, so a lone comma between digits can only be the radix point.
+# grouping, so a lone comma between digits is the radix point...
 _COMMA_RADIX = re.compile(r"[+-]?[0-9]+,[0-9]+")
+# ...unless it could also be one thousands group: one to three digits, not
+# zero-led, then exactly three. Non-conforming US exports write `1,234` for
+# 1234, so it reads only as the file's other amounts settle it (w1/434);
+# `0,125` and `1613,030` group nothing and stay decimals.
+_COMMA_OR_GROUP = re.compile(r"[+-]?[1-9][0-9]{0,2},[0-9]{3}")
+# A period radix point, and its own lookalike `1.234`, a dot-grouped 1234.
+_PERIOD_RADIX = re.compile(r"[+-]?[0-9]*\.[0-9]+")
+_PERIOD_OR_GROUP = re.compile(r"[+-]?[1-9][0-9]{0,2}\.[0-9]{3}")
 # Digits split by several separators, `1.234,56` or `1,234.56`: grouping.
 _GROUPED = re.compile(r"[+-]?[0-9]+(?:[.,][0-9]+)+")
 
@@ -196,6 +204,26 @@ def _drop_empty_tags(stmttrn: Any) -> None:
             node.decompose()
 
 
+def _settled_radix(soup: Any) -> str | None:
+    """The radix point the file's unambiguous TRNAMTs agree on, or None (w1/434).
+
+    `-42,50` proves a comma and `-42.50` a period; `1,234` and `1.234` prove
+    nothing, since each also reads as a grouped whole number. A file proving
+    both, or neither, settles nothing.
+    """
+    seen: set[str] = set()
+    for node in soup.find_all("trnamt"):
+        text = node.contents[0] if node.contents else None
+        if not isinstance(text, str):
+            continue
+        amount = text.strip()
+        if _COMMA_RADIX.fullmatch(amount) and not _COMMA_OR_GROUP.fullmatch(amount):
+            seen.add(",")
+        elif _PERIOD_RADIX.fullmatch(amount) and not _PERIOD_OR_GROUP.fullmatch(amount):
+            seen.add(".")
+    return seen.pop() if len(seen) == 1 else None
+
+
 class OfxImporter:
     """A beangulp-shaped importer over upstream's OFX example (w22/m2).
 
@@ -261,6 +289,7 @@ class OfxImporter:
         for ledgerbal in soup.find_all("ledgerbal"):
             ledgerbal.decompose()
         self._refuse_currencyless_statements(source, soup)
+        radix = _settled_radix(soup)
 
         rows: list[Any] = []
         lineno = 0
@@ -303,7 +332,7 @@ class OfxImporter:
                         )
                 if not fitid:
                     self.missing_fitids.append(row)
-                base = self._build_row(source, row, upstream, stmttrn, currency)
+                base = self._build_row(source, row, upstream, stmttrn, currency, radix)
                 source_posting = base.postings[0]
                 matched = match_rule(self._rules, base.narration)
                 if matched is not None:
@@ -348,8 +377,11 @@ class OfxImporter:
             if not _tag_text(stmtrs, "curdef"):
                 raise UsageError(f"{source}: a bank statement names no CURDEF currency; cannot price its rows.")
 
-    def _build_row(self, source: Path, row: int, upstream: Any, stmttrn: Any, currency: str) -> Any:
-        """One single-legged transaction from upstream, with row-located errors."""
+    def _build_row(self, source: Path, row: int, upstream: Any, stmttrn: Any, currency: str, radix: str | None) -> Any:
+        """One single-legged transaction from upstream, with row-located errors.
+
+        `radix` is the radix point the file's other amounts settle on, if any.
+        """
         from decimal import Decimal, InvalidOperation
 
         where = f"{source} OFX row {row}"
@@ -358,7 +390,18 @@ class OfxImporter:
         raw_amount = _tag_text(stmttrn, "trnamt")
         if raw_amount is None:
             raise UsageError(f"{where} has no TRNAMT amount; cannot post it.")
-        if _COMMA_RADIX.fullmatch(raw_amount):
+        if _COMMA_OR_GROUP.fullmatch(raw_amount) and radix != ",":
+            if radix is None:
+                # Read as a radix point it booked 1234 as 1.234 (w1/434).
+                comma, grouped = raw_amount.replace(",", "."), raw_amount.replace(",", "")
+                raise UsageError(
+                    f"{where} has an ambiguous TRNAMT ({raw_amount!r}): {comma} if the comma is a radix point, "
+                    f"or {grouped} if it groups thousands, and the file's other amounts do not settle which; "
+                    f"write it as {comma} or {grouped} in the file and import again."
+                )
+            # A period-radix file: the comma groups thousands, which the
+            # grouping refusal below names.
+        elif _COMMA_RADIX.fullmatch(raw_amount):
             # Upstream re-reads the tag and converts with Beancount's D,
             # which drops commas as grouping: `-42,50` would book -4250
             # (w1/433). Rewrite the node so upstream reads the period form.

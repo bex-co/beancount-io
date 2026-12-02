@@ -13,6 +13,7 @@ from __future__ import annotations
 import codecs
 import json
 import os
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -553,6 +554,85 @@ def test_ofx_grouped_trnamt_is_refused_naming_the_row(
     )
     assert error["message"].endswith(
         f"OFX row 2 has a TRNAMT with digit grouping ('{amount}'), which OFX does not allow; "
+        "remove the thousands separators in the file and import again."
+    )
+    assert ledger.read_text() == LEDGER
+
+
+def _checking_with_amounts(tmp_path: Path, debit: str, credit: str) -> Path:
+    """The two-row checking file with its TRNAMTs replaced."""
+    (first, second) = OFX_CHECKING_ROWS
+    return _ofx(tmp_path, [(*first[:2], debit, *first[3:]), (*second[:2], credit, *second[3:])])
+
+
+@pytest.mark.parametrize(
+    ("debit", "credit", "row", "ambiguous", "comma", "grouped"),
+    [
+        ("-42", "1,234", 2, "1,234", "1.234", "1234"),
+        ("-1,234", "2,000", 1, "-1,234", "-1.234", "-1234"),
+    ],
+)
+def test_ofx_lone_comma_thousands_shape_is_refused_naming_both_readings(
+    tmp_path: Path,
+    ofx_engine: Callable[..., subprocess.CompletedProcess[str]],
+    debit: str,
+    credit: str,
+    row: int,
+    ambiguous: str,
+    comma: str,
+    grouped: str,
+) -> None:
+    """`1,234` with no other radix evidence is 1.234 or a grouped 1234; w1/433 booked 1.234 (w1/434)."""
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, debit, credit)
+    error = _refusal(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert error["message"].endswith(
+        f"OFX row {row} has an ambiguous TRNAMT ('{ambiguous}'): {comma} if the comma is a radix point, "
+        f"or {grouped} if it groups thousands, and the file's other amounts do not settle which; "
+        f"write it as {comma} or {grouped} in the file and import again."
+    )
+    assert ledger.read_text() == LEDGER
+
+
+@pytest.mark.parametrize(
+    ("debit", "credit", "booked"),
+    [
+        # Another `,dd` amount settles the file's radix point as a comma.
+        ("-42,50", "1,234", ("-42.50", "1.234")),
+        # A zero-led or four-digit whole part groups nothing: a radix even alone.
+        ("-0,125", "1613,030", ("-0.125", "1613.030")),
+    ],
+)
+def test_ofx_comma_thousands_shape_reads_as_radix_in_a_comma_radix_file(
+    tmp_path: Path,
+    ofx_engine: Callable[..., subprocess.CompletedProcess[str]],
+    debit: str,
+    credit: str,
+    booked: tuple[str, str],
+) -> None:
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, debit, credit)
+    preview = _answer(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert [row["status"] for row in preview["rows"]] == ["new", "new"]
+    for row, number in zip(preview["rows"], booked, strict=True):
+        assert re.search(rf"Assets:Checking +{re.escape(number)} USD\n", row["entry"]), row["entry"]
+
+
+def test_ofx_comma_thousands_shape_in_a_period_radix_file_is_refused_as_grouping(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
+) -> None:
+    """Beside `-42.50` the comma in `1,234` groups thousands, which OFX forbids (w1/434)."""
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, "-42.50", "1,234")
+    error = _refusal(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert error["message"].endswith(
+        "OFX row 2 has a TRNAMT with digit grouping ('1,234'), which OFX does not allow; "
         "remove the thousands separators in the file and import again."
     )
     assert ledger.read_text() == LEDGER

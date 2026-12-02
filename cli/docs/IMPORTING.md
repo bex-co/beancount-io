@@ -517,7 +517,11 @@ allow, is refused rather than guessed.
 Each statement row posts its amount with the sign the file states, dated per
 `DTPOSTED`. A comma radix point, which OFX allows and many European banks
 write (`-42,50`), reads as a decimal point; an amount with digit grouping
-(`1.234,56`), which OFX forbids, is refused naming the row. A `--config`
+(`1.234,56`), which OFX forbids, is refused naming the row. `1,234` (a comma
+before exactly three digits) could be either: it reads as 1.234 when another
+amount in the file has a comma radix point, is refused as grouping when the
+others use a period (`-42.50`), and otherwise is refused naming the row and
+both readings. A `--config`
 importer built on Beangulp's OFX example does not do this: it reads amounts
 with Beancount's `D`, which drops commas and books `-42,50` as `-4250`, so
 such an importer must rewrite the comma itself. A row's `FITID` becomes `import-id: "ofx:<FITID>"`; a row without
