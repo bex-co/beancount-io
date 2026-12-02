@@ -63,6 +63,11 @@ def cache_dir() -> Path:
 def destination(root: Path, into: Path | None = None) -> Path:
     """Destinations are relative to the root ledger, independently of cwd.
 
+    `..` is read from the root's folder as the user reached it, as an include
+    line's is: under a symlinked folder, resolving it through the link named
+    the file beside the link's target, so `--into ../shared/x.bean` copied
+    from `include "../shared/x.bean"` was refused as not included (w1/428).
+
     A file `--into` creates takes the NFC spelling of its name, as new
     directives do: one typed NFD (pasted from Finder) was created NFD, and the
     next keyboard-typed `--into` was refused as a respelling (w5/536).
@@ -78,7 +83,7 @@ def destination(root: Path, into: Path | None = None) -> Path:
     """
     if into is None:
         return root.resolve()
-    target = root.parent / expand_path(into, "--into")
+    target = Path(os.path.normpath(root.parent / expand_path(into, "--into")))
     try:
         os.lstat(target)
     except OSError as exc:
@@ -455,22 +460,26 @@ class LedgerSnapshot:
 
         A resolved path names a symlinked folder by its target (on macOS `/tmp`
         is `/private/tmp`). Taken relative to the folder as the user reached
-        it, the advice climbed out through `../../private/tmp/…`, and `--into`
-        follows `..` through the link, so the command it suggested named
-        another directory (w1/427). A path inside the folder's target is named
-        from there; any other keeps its lexical path, which is how an include
-        line reads `..`.
+        it, the advice climbed out through `../../private/tmp/…` (w1/427).
+        Both an include line and `--into` read `..` from the folder as
+        reached, so a path is named from the nearest folder on the way up
+        that holds it, as reached or through its links: `../shared/x.bean`,
+        not a climb to the volume root and back (w1/428).
         """
         directory = self.root.parent
         relative = os.path.relpath(path, directory)
         if Path(relative).parts[:1] != (os.pardir,):
             return relative
-        try:
-            inside = os.path.relpath(path, os.path.realpath(directory))
-        except ValueError:
-            # Another drive on Windows.
-            return relative
-        return relative if Path(inside).parts[:1] == (os.pardir,) else inside
+        for climbed, folder in enumerate((directory, *directory.parents)):
+            for base in (folder, os.path.realpath(folder)):
+                try:
+                    inside = os.path.relpath(path, base)
+                except ValueError:
+                    # Another drive on Windows.
+                    return relative
+                if Path(inside).parts[:1] != (os.pardir,):
+                    return os.path.normpath(os.path.join(*[os.pardir] * climbed, inside))
+        return relative
 
     def _respelling(self, accepted: Path, given: Path) -> str:
         """Which spelling `--into` takes: the include's, relative to the root, which is what bea matches.
