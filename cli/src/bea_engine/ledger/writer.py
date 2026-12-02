@@ -620,9 +620,8 @@ def write_transactions(
     return _append(file_path, *(format_transaction(d) for d in directives), allow_errors=allow_errors, into=into)
 
 
-def write_open(
-    file_path: Path, directive: OpenDirective, *, allow_errors: bool = False, into: Path | None = None
-) -> list[str]:
+def _open_entry(directive: OpenDirective) -> Open:
+    """An open model as the entry `write_open` appends, its booking method refused if Beancount cannot use it."""
     booking = None
     if directive.booking is not None:
         # Beancount declares AVERAGE but rejects every reduction booked with
@@ -639,14 +638,24 @@ def write_open(
             raise protocol.UsageError(
                 f"Unknown booking method {directive.booking!r}. Choose one of: {choices}."
             ) from exc
-    entry = Open(
+    return Open(
         meta=ledger_write.metadata_for_write(directive.meta),
         date=directive.date,
         account=directive.account,
         currencies=directive.currencies if directive.currencies else [],
         booking=booking,
     )
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into)
+
+
+def write_open(
+    file_path: Path,
+    directive: OpenDirective,
+    *,
+    allow_errors: bool = False,
+    into: Path | None = None,
+    snapshot: ledger_write.LedgerSnapshot | None = None,
+) -> list[str]:
+    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
 
 
 def write_close(
@@ -658,9 +667,13 @@ def write_close(
     snapshot: ledger_write.LedgerSnapshot | None = None,
     validated: list[str] | None = None,
 ) -> list[str]:
-    entry = Close(meta={}, date=directive.date, account=directive.account)
     return _append(
-        file_path, format_entry(entry), allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated
+        file_path,
+        retry_safe_text(directive),
+        allow_errors=allow_errors,
+        into=into,
+        snapshot=snapshot,
+        validated=validated,
     )
 
 
@@ -684,22 +697,48 @@ def write_balance(
 
 
 def write_pad(
-    file_path: Path, directive: PadDirective, *, allow_errors: bool = False, into: Path | None = None
+    file_path: Path,
+    directive: PadDirective,
+    *,
+    allow_errors: bool = False,
+    into: Path | None = None,
+    snapshot: ledger_write.LedgerSnapshot | None = None,
 ) -> list[str]:
-    entry = Pad(meta={}, date=directive.date, account=directive.account, source_account=directive.source_account)
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into, stages_pad=True)
+    return _append(
+        file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot, stages_pad=True
+    )
 
 
-def retry_safe_text(directive: NoteDirective | EventDirective | DocumentDirective | CustomDirective) -> str:
-    """The line a note, event, document or custom model appends.
+def retry_safe_text(
+    directive: OpenDirective
+    | CommodityDirective
+    | CloseDirective
+    | PadDirective
+    | NoteDirective
+    | EventDirective
+    | DocumentDirective
+    | CustomDirective,
+) -> str:
+    """The text a single-directive add other than a price, balance or transaction appends.
 
     `bea add` renders it once to compare with what the ledger already declares
-    (a retried write reports the existing copy, w1/419) and again to write it.
+    (a retried write reports the existing copy, w1/419, w1/430) and again to
+    write it.
     """
     if isinstance(directive, CustomDirective):
         return custom_text(custom_entry(directive))
-    entry: Note | Event | Document
-    if isinstance(directive, NoteDirective):
+    entry: Open | Commodity | Close | Pad | Note | Event | Document
+    if isinstance(directive, OpenDirective):
+        entry = _open_entry(directive)
+    elif isinstance(directive, CommodityDirective):
+        entry = Commodity(
+            meta=ledger_write.metadata_for_write(directive.meta), date=directive.date, currency=directive.currency
+        )
+    elif isinstance(directive, CloseDirective):
+        entry = Close(meta={}, date=directive.date, account=directive.account)
+    elif isinstance(directive, PadDirective):
+        entry = Pad(meta={}, date=directive.date, account=directive.account, source_account=directive.source_account)
+    elif isinstance(directive, NoteDirective):
         entry = Note(
             meta={}, date=directive.date, account=directive.account, comment=directive.comment, tags=None, links=None
         )
@@ -752,12 +791,14 @@ def write_price(
 
 
 def write_commodity(
-    file_path: Path, directive: CommodityDirective, *, allow_errors: bool = False, into: Path | None = None
+    file_path: Path,
+    directive: CommodityDirective,
+    *,
+    allow_errors: bool = False,
+    into: Path | None = None,
+    snapshot: ledger_write.LedgerSnapshot | None = None,
 ) -> list[str]:
-    entry = Commodity(
-        meta=ledger_write.metadata_for_write(directive.meta), date=directive.date, currency=directive.currency
-    )
-    return _append(file_path, format_entry(entry), allow_errors=allow_errors, into=into)
+    return _append(file_path, retry_safe_text(directive), allow_errors=allow_errors, into=into, snapshot=snapshot)
 
 
 def write_document(

@@ -114,9 +114,9 @@ def _already_recorded(name: str, source: dict[str, Any]) -> None:
 def _appended(name: str, file: Path, data: dict[str, Any]) -> None:
     """Report one appended directive — the same way for every type.
 
-    A note, event, document or custom the ledger already declares exactly
-    comes back with its `source` and nothing written, as a repeated price or
-    balance does (w1/419).
+    An open, commodity, close, pad, note, event, document or custom the
+    ledger already declares exactly comes back with its `source` and nothing
+    written, as a repeated price or balance does (w1/419, w1/430).
     """
     target = data.pop("target")
     warnings = data.pop("warnings", [])
@@ -254,6 +254,9 @@ def add_open(
 
     `--meta` declares what the account is, such as 'cash-flow-role:cash' for a
     bank the cash-flow report would not recognize by name.
+
+    An exact ledger-authored match (date, account, the same currencies and booking, every --meta key already there)
+    is reported as already recorded instead of refused.
     """
     request: dict[str, Any] = {
         "date": parse_date(date).isoformat(),
@@ -278,7 +281,10 @@ def add_close(
         typer.Option("--force", help="Close the account even though it still holds a balance on the close date"),
     ] = False,
 ) -> None:
-    """Append a close directive."""
+    """Append a close directive.
+
+    An exact ledger-authored date/account match is reported as already recorded instead of refused.
+    """
     request = {"date": parse_date(date).isoformat(), "account": account, "force": force}
     file, data = _write("close", request, allow_errors=allow_errors, into=into)
     _appended("close", file, data)
@@ -397,7 +403,10 @@ def add_pad(
     allow_errors: AllowErrorsOpt = False,
     into: IntoOpt = None,
 ) -> None:
-    """Append a pad directive."""
+    """Append a pad directive.
+
+    An exact ledger-authored date/account/source match is reported as already recorded instead of refused.
+    """
     request = {"date": parse_date(date).isoformat(), "account": account, "source_account": source}
     file, data = _write("pad", request, allow_errors=allow_errors, into=into)
     _appended("pad", file, data)
@@ -501,6 +510,9 @@ def add_commodity(
 
     `--meta` registers what a symbol is — 'name:Vanguard 500 Index',
     'asset-class:equity' — beside the bare date and symbol.
+
+    An exact ledger-authored date/symbol match that already carries every --meta key is reported as already recorded
+    instead of refused.
     """
     request = {"date": parse_date(date).isoformat(), "currency": currency, "meta": list(meta or [])}
     file, data = _write("commodity", request, allow_errors=allow_errors, into=into)

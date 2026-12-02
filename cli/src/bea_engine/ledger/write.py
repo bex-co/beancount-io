@@ -3830,6 +3830,7 @@ def validate_candidate(
                     staged=not appended or (allow_errors and not is_new),
                     command=bea_command(ledger),
                     into=None if same_file(file, ledger) else os.path.relpath(file, ledger.parent),
+                    proposed=lambda entry: _proposed_entry(entry, filenames, original_lines),
                 )
             )
         elif isinstance(error.entry, Balance) and "Balance failed" in error.message:
@@ -4103,6 +4104,7 @@ def _unused_pad_hint(
     staged: bool = False,
     command: str = "bea",
     into: str | None = None,
+    proposed: Callable[[Any], bool],
 ) -> str:
     """Why Beancount found nothing for this pad to fill, as a next step.
 
@@ -4123,7 +4125,8 @@ def _unused_pad_hint(
     atomic remedy is printed to be pasted, so it names that ledger and the
     pad's own account, source and date. With placeholders and no `--file`,
     the paste wrote the pair into whatever ledger cwd discovery found, and the
-    default `--pad-date` moved the pad (w1/371).
+    default `--pad-date` moved the pad (w1/371). `proposed` tells an entry of
+    this write's unwritten append.
     """
     from beancount.core.data import Balance, Open, Pad
 
@@ -4159,10 +4162,15 @@ def _unused_pad_hint(
             reached.append(entry)
     if not reached:
         if superseded_by is not None:
-            return (
-                f" The later pad at {_location(superseded_by, filenames)} takes over the assertions after it, "
-                "leaving this pad nothing to fill; keep one of the two pads."
+            # The proposed pad is not in the file: its line number lies past
+            # the end, so it is named as the refusals name a proposed append
+            # (w1/430).
+            later = (
+                "The proposed pad (not written) would take over"
+                if proposed(superseded_by)
+                else f"The later pad at {_location(superseded_by, filenames)} takes over"
             )
+            return f" {later} the assertions after it, leaving this pad nothing to fill; keep one of the two pads."
         if staged:
             return " Staged: add its balance with bea add balance (without --pad-from), or remove the pad."
         return atomic
@@ -4638,11 +4646,18 @@ def _duplicate_open_hint(existing: Any, duplicate: Any, filenames: dict[Path, Pa
 
 
 def _duplicate_close_hint(existing: Any, duplicate: Any, filenames: dict[Path, Path]) -> str:
-    """One remedy for a second `close`: the account closes once, so edit the first (w5/773)."""
+    """One remedy for a second `close`: the account closes once, so keep one of the two dates (w5/773).
+
+    "Edit that close's date" never said which date to end with; a close on the
+    same date is no second close but a repeat, which `bea add close` answers as
+    already recorded (w1/430).
+    """
     where = _location(existing, filenames)
     return (
         f"The proposed close would close {existing.account} on {duplicate.date}, but it is already closed "
-        f"{existing.date} at {where}; an account closes once \u2014 edit that close's date."
+        f"{existing.date} at {where}; an account closes once, so keep one of the two dates: leave that close "
+        f"to keep {existing.date}, or change its date to {duplicate.date} (bea add close cannot change an "
+        "existing close)."
     )
 
 

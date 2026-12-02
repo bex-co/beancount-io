@@ -1,15 +1,18 @@
-"""A retried note, event, document or custom is reported, not appended again (w1/419).
+"""A retried single-directive add is reported, not appended again or refused (w1/419, w1/430).
 
-`add price` and `add balance` answered a repeat with the existing line. The other
-single-directive adds appended one more exact copy per retry, exit 0, and `bea
-check` accepted every copy, so an agent retrying after a timeout or an exit 4
-filled the ledger with duplicates nothing flagged.
+`add price` and `add balance` answered a repeat with the existing line. A note,
+event, document or custom appended one more exact copy per retry, exit 0, and
+`bea check` accepted every copy, so an agent retrying after a timeout or an
+exit 4 filled the ledger with duplicates nothing flagged. A retried open,
+commodity, close or pad was refused as an invalid write, exit 1, though the
+books already held exactly what was asked.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -191,3 +194,172 @@ def test_an_escaped_comment_repeats_as_written(ledger: Path) -> None:
 def test_a_tagged_note_is_not_repeated_by_an_untagged_one(ledger: Path) -> None:
     ledger.write_text(LEDGER + '2026-03-20 note Assets:Checking "Called bank about fee" #call\n')
     assert _added(ledger, *ADDS["note"])["written"] == 1
+
+
+# --------------------------------------------------------------------------- #
+# open, commodity, close, pad: a repeat was refused as an invalid write (w1/430)
+# --------------------------------------------------------------------------- #
+
+BOOKS = """option "operating_currency" "USD"
+2026-01-01 open Assets:Checking USD
+2026-01-01 open Assets:Savings USD
+2026-01-01 open Equity:Opening USD
+2026-01-01 open Equity:Other USD
+"""
+LIFECYCLE = {
+    "open": (
+        ["open", "--date", "2026-01-01", "-a", "Assets:Cash", "-c", "USD", "-c", "EUR", "--booking", "FIFO"]
+        + ["--meta", "cash-flow-role:cash", "--meta", "limit:500 USD"],
+        "open Assets:Cash",
+    ),
+    "commodity": (["commodity", "--date", "2026-01-01", "-c", "HOOL", "--meta", "name:Hooli"], "commodity HOOL"),
+    "close": (["close", "--date", "2026-06-30", "-a", "Assets:Savings"], "close Assets:Savings"),
+    # A lone pad is staged with --allow-errors until its balance follows.
+    "pad": (
+        ["pad", "--date", "2026-01-31", "-a", "Assets:Checking", "-s", "Equity:Opening", "--allow-errors"],
+        "pad Assets:Checking",
+    ),
+}
+
+
+@pytest.fixture
+def books(tmp_path: Path) -> Path:
+    (tmp_path / "books").mkdir()
+    file = tmp_path / "books" / "main.bean"
+    file.write_text(BOOKS)
+    return file
+
+
+def _refused(ledger: Path, *args: str) -> str:
+    """The refusal of a write that must leave the ledger as it was, its text flattened."""
+    before = ledger.read_bytes()
+    result = _bea(ledger, "add", *args)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert ledger.read_bytes() == before
+    return " ".join((result.stdout + result.stderr).split())
+
+
+@pytest.mark.parametrize("kind", LIFECYCLE)
+def test_a_repeated_open_commodity_close_or_pad_names_the_first_copy(books: Path, kind: str) -> None:
+    args, text = LIFECYCLE[kind]
+    first = _added(books, *args)
+    assert (first["written"], first["duplicate"], first["source"]) == (1, False, None)
+    written = books.read_bytes()
+    lineno = _line_of(books, text)
+
+    again = _bea(books, "add", *args)
+    assert again.returncode == 0, again.stderr
+    assert again.stdout.strip() == f"{kind.capitalize()} already recorded at {books}:{lineno}; nothing was written."
+    assert "invalid" not in again.stderr
+    retried = _added(books, *args)
+    assert (retried["written"], retried["duplicate"]) == (0, True)
+    assert retried["source"] == {"filename": str(books), "lineno": lineno}
+    assert retried["directive"] == first["directive"]
+    assert books.read_bytes() == written
+
+
+def test_the_pad_a_pad_from_balance_wrote_is_already_recorded(books: Path) -> None:
+    balance = ["balance", "--date", "2026-02-01", "-a", "Assets:Checking", "--amount", "100.00 USD"]
+    assert _added(books, *balance, "--pad-from", "Equity:Opening")["written"] == 2
+    written = books.read_bytes()
+
+    retried = _added(books, "pad", "--date", "2026-01-31", "-a", "Assets:Checking", "-s", "Equity:Opening")
+    assert (retried["written"], retried["duplicate"]) == (0, True)
+    assert retried["source"] == {"filename": str(books), "lineno": _line_of(books, "pad Assets:Checking")}
+    assert books.read_bytes() == written
+
+
+def test_an_open_repeats_whatever_the_currency_order_and_the_metadata_already_there(books: Path) -> None:
+    books.write_text(BOOKS + '2026-01-01 open Assets:Cash EUR,USD "FIFO"\n  cash-flow-role: "cash"\n  bank: "x"\n')
+    same = ["open", "--date", "2026-01-01", "-a", "Assets:Cash", "-c", "USD", "-c", "EUR", "--booking", "fifo"]
+
+    for meta in ([], ["--meta", "cash-flow-role:cash"]):
+        retried = _added(books, *same, *meta)
+        assert (retried["written"], retried["source"]) == (0, {"filename": str(books), "lineno": 6}), meta
+
+
+@pytest.mark.parametrize(
+    ("value", "other"),
+    [
+        ("2026-01-01", "2026-01-02"),
+        ("EUR", "GBP"),
+        ("FIFO", "LIFO"),
+        ("limit:500 USD", "limit:600 USD"),
+        ("cash-flow-role:cash", "bank:Revolut"),
+    ],
+)
+def test_an_open_that_differs_is_still_refused(books: Path, value: str, other: str) -> None:
+    args, _ = LIFECYCLE["open"]
+    assert _added(books, *args)["written"] == 1
+    changed = [other if item == value else item for item in args]
+
+    refusal = _refused(books, *changed)
+    assert "Duplicate open directive for Assets:Cash" in refusal
+    assert f"Assets:Cash is already opened at {books}:{_line_of(books, 'open Assets:Cash')}" in refusal
+    if ":" in value:
+        assert "edit that open's metadata" in refusal
+
+
+def test_a_metadata_value_of_another_type_is_no_repeat(books: Path) -> None:
+    books.write_text(BOOKS + "2026-01-01 commodity HOOL\n  listed: 1\n")
+    refusal = _refused(books, "commodity", "--date", "2026-01-01", "-c", "HOOL", "--meta", "listed:TRUE")
+    assert "HOOL is already declared at" in refusal
+
+
+@pytest.mark.parametrize("change", [["--date", "2026-01-02"], ["--meta", "name:Hooli Inc"]])
+def test_a_commodity_that_differs_is_still_refused(books: Path, change: list[str]) -> None:
+    args, _ = LIFECYCLE["commodity"]
+    assert _added(books, *args)["written"] == 1
+    changed = list(args)
+    changed[changed.index(change[0]) + 1] = change[1]
+
+    lineno = _line_of(books, "commodity HOOL")
+    assert f"HOOL is already declared at {books}:{lineno}; a commodity is declared once." in _refused(books, *changed)
+
+
+def test_a_forced_close_repeats_too(books: Path) -> None:
+    close = ["close", "--date", "2026-06-30", "-a", "Assets:Savings", "--force"]
+    assert _added(books, *close)["written"] == 1
+    assert _added(books, *close)["source"] == {"filename": str(books), "lineno": _line_of(books, "close Assets")}
+
+
+def test_a_close_on_another_date_names_both_and_says_to_keep_one(books: Path) -> None:
+    args, _ = LIFECYCLE["close"]
+    assert _added(books, *args)["written"] == 1
+    lineno = _line_of(books, "close Assets:Savings")
+
+    refusal = _refused(books, "close", "--date", "2026-07-31", "-a", "Assets:Savings")
+    assert (
+        f"The proposed close would close Assets:Savings on 2026-07-31, but it is already closed 2026-06-30 at "
+        f"{books}:{lineno}; an account closes once, so keep one of the two dates: leave that close to keep "
+        "2026-06-30, or change its date to 2026-07-31 (bea add close cannot change an existing close)."
+    ) in refusal
+    assert "edit that close's date" not in refusal
+
+
+def test_a_close_tree_close_is_not_a_repeat(books: Path) -> None:
+    # The plugin closes the child with its parent; an explicit close of the
+    # child on that day replaces the generated one and is written.
+    books.write_text(
+        'plugin "beancount.plugins.close_tree"\n'
+        + BOOKS
+        + "2026-01-01 open Assets:Savings:Jar USD\n2026-06-30 close Assets:Savings\n"
+    )
+    added = _added(books, "close", "--date", "2026-06-30", "-a", "Assets:Savings:Jar")
+    assert (added["written"], added["duplicate"]) == (1, False)
+
+
+def test_a_pad_from_another_source_names_the_proposed_pad_not_a_line_past_the_file(books: Path) -> None:
+    balance = ["balance", "--date", "2026-02-01", "-a", "Assets:Checking", "--amount", "100.00 USD"]
+    assert _added(books, *balance, "--pad-from", "Equity:Opening")["written"] == 2
+    pad = _line_of(books, "pad Assets:Checking")
+    lines = len(books.read_text().splitlines())
+
+    refusal = _refused(books, "pad", "--date", "2026-01-31", "-a", "Assets:Checking", "-s", "Equity:Other")
+    assert (
+        f"{books}:{pad}: Unused Pad entry. The proposed pad (not written) would take over the assertions after it, "
+        "leaving this pad nothing to fill; keep one of the two pads."
+    ) in refusal
+    cited = [int(number) for number in re.findall(rf"{re.escape(str(books))}:(\d+)", refusal)]
+    assert cited
+    assert max(cited) <= lines

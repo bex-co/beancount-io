@@ -139,8 +139,8 @@ def test_duplicate_close_names_the_existing_close(tmp_path: Path) -> None:
     for result, date in ((later, "2026-03-01"), (earlier, "2026-01-25")):
         flat = _flat(result)
         assert f"The proposed close would close Assets:Old on {date}, but it is already closed" in flat
-        assert f"2026-02-01 at {ledger}:13; an account closes once" in flat
-        assert "edit that close's date" in flat
+        assert f"2026-02-01 at {ledger}:13; an account closes once, so keep one of the two dates" in flat
+        assert f"leave that close to keep 2026-02-01, or change its date to {date}" in flat
 
 
 FUNDED_OPEN = """option "operating_currency" "USD"
@@ -185,7 +185,7 @@ def test_closing_a_funded_account_again_names_the_close_not_the_balance(tmp_path
     assert "Duplicate close directive for Assets:Wallet" in flat
     assert f"The proposed close would close Assets:Wallet on {date}, but it is already closed" in flat
     assert f"2024-02-01 at {ledger}:9; an account closes once" in flat
-    assert "edit that close's date" in flat
+    assert f"leave that close to keep 2024-02-01, or change its date to {date}" in flat
     _no_funded_advice(flat)
     assert ledger.read_text() == FUNDED_CLOSED
 
@@ -201,7 +201,7 @@ def test_closing_a_funded_account_again_answers_json_with_the_close(tmp_path: Pa
     assert error["category"] == "validation"
     details = " ".join(error["details"])
     assert f"The proposed close would close Assets:Wallet on {date}, but it is already closed 2024-02-01" in details
-    assert "edit that close's date" in details
+    assert f"leave that close to keep 2024-02-01, or change its date to {date}" in details
     _no_funded_advice(error["message"] + " " + details)
     assert ledger.read_text() == FUNDED_CLOSED
 

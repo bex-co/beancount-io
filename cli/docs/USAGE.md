@@ -1771,12 +1771,12 @@ and `books` on a case-insensitive volume, a symlinked directory — takes the
 same lock. No lock files are created in ledger directories. Locks remain in
 the cache after release so waiting writers always coordinate through the same
 file. Writers queue rather than refuse one another: a command that reads the
-ledger to decide what to write — `add price`, `add balance`, `add note`,
-`add event`, `add document`, `add custom`, `add transaction` with an inferred
-currency, `add transactions`, `import --apply` — takes the lock before that
-read, so unrelated `bea` writes started together all land, and a repeated
-price, balance, note, event, document or custom is reported as already
-recorded. One of these
+ledger to decide what to write — `add price`, `add balance`, `add open`,
+`add commodity`, `add close`, `add pad`, `add note`, `add event`,
+`add document`, `add custom`, `add transaction` with an inferred currency,
+`add transactions`, `import --apply` — takes the lock before that read, so
+unrelated `bea` writes started together all land, and a repeat of any of these
+single directives is reported as already recorded. One of these
 that ends up writing nothing removes a lock file it created itself. Each
 writer also holds an advisory lock on the directory of every file it writes,
 so writers whose `XDG_CACHE_HOME` differs — two OS users, containers or
@@ -1938,10 +1938,12 @@ put the note in `--meta` instead.
 a date and a ticker — `--meta 'name:Vanguard 500 Index' --meta
 'asset-class:equity'`. The keys are written indented under the directive and come
 back in the add envelope in the same tagged form as transaction metadata, so a
-response can be sent again unchanged. A symbol the ledger already declares is
-refused with exit **1**, nothing written: the error names that declaration's
-`file:line` and, with `--meta`, the keys to write under it, since
-`add commodity` cannot change an existing declaration.
+response can be sent again unchanged. A symbol is declared once: the same
+date and symbol again, with no `--meta` the declaration lacks, is a repeat
+reported as already recorded (see below). Any other declaration of a symbol the
+ledger already declares is refused with exit **1**, nothing written: the error
+names that declaration's `file:line` and, with `--meta`, the keys to write
+under it, since `add commodity` cannot change an existing declaration.
 
 `add open` takes the same `--meta` for what an account is. The common one is
 `--meta 'cash-flow-role:cash'`, which makes a bank named after its institution
@@ -1952,10 +1954,11 @@ form. `cash-flow-role` must be one of the four values the report reads, `cash`,
 `bank`, `""`, `TRUE`, `1`) is refused with exit **2**, nothing written, and
 the error names the four. A value that differs only in case or surrounding
 spaces names the one it meant, such as `cash` for `Cash`. Other keys take any
-value. An account opens once, so `--meta` for an account that is already open
-is refused with exit **1**, nothing written. The error names that `open`'s
-`file:line` and the metadata lines to add under it, since `add open` cannot
-change an existing `open`. A `cash-flow-role` the report would ignore is never
+value. An account opens once, so `--meta` the existing `open` does not already
+carry is refused with exit **1**, nothing written (an exact repeat is reported
+as already recorded, see below). The error names that `open`'s `file:line` and
+the metadata lines to add under it, since `add open` cannot change an existing
+`open`. A `cash-flow-role` the report would ignore is never
 offered as a line to add; the error says it is not a role the report reads.
 
 `add price` refuses a negative quote (`--amount '-250 USD'`) and a commodity
@@ -1985,23 +1988,36 @@ records the same number at another precision or tolerance. Beancount allows one
 balance number per account, currency, and day, so a different number is refused
 with or without `--force` (and `--pad-from`): correct or delete the existing
 assertion instead.
-`add note`, `add event`, `add document` and `add custom` are idempotent the
-same way, so a retried write (after a timeout, an exit **4** whose outcome was
-unknown, a lost turn) never leaves a second copy. An exact match anywhere in
-the root ledger's includes is reported as `Note already recorded at FILE:LINE;
-nothing was written.` (likewise `Event`, `Document` and `Custom`), exit **0**,
-with `written: 0`, `duplicate: true` and the existing line's `source` in JSON;
-a fresh write answers `duplicate: false` and `source: null`. Exact compares the
-line the write would append, as Beancount reads it back after the write's
-single-line flattening and escaping, with what the files declare: the same
-date, and a note's account, comment, tags and links; an event's type and
-description; a document's account, tags, links and file, each path resolved
-against the folder of the file that holds its directive (`inc/r.pdf` in the
-root and `r.pdf` in `inc/sub.bean` are one file); a custom's type and values,
-compared by kind and value (`300 USD` repeats `300.00 USD`). Anything that
-differs still writes: another day, another comment, another file, another
-value. Only written directives count, as for prices: a document the
-`documents` option finds, or a directive a plugin generates, is not a match.
+`add open`, `add commodity`, `add close`, `add pad`, `add note`, `add event`,
+`add document` and `add custom` are idempotent the same way, so a retried write
+(after a timeout, an exit **4** whose outcome was unknown, a lost turn) never
+leaves a second copy and never reads as a failure. An exact match anywhere in
+the root ledger's includes is reported as `Open already recorded at FILE:LINE;
+nothing was written.` (likewise `Commodity`, `Close`, `Pad`, `Note`, `Event`,
+`Document` and `Custom`), exit **0**, with `written: 0`, `duplicate: true` and
+the existing line's `source` in JSON; a fresh write answers `duplicate: false`
+and `source: null`. Exact compares the text the write would append, as
+Beancount reads it back after the write's single-line flattening and escaping,
+with what the files declare: the same date, and an open's account, allowed
+currencies (as a set: `-c EUR -c USD` repeats `USD,EUR`) and booking method; a
+commodity's symbol; a close's account; a pad's account and source account; a
+note's account, comment, tags and links; an event's type and description; a
+document's account, tags, links and file, each path resolved against the
+folder of the file that holds its directive (`inc/r.pdf` in the root and
+`r.pdf` in `inc/sub.bean` are one file); a custom's type and values, compared
+by kind and value (`300 USD` repeats `300.00 USD`). An open's or commodity's
+`--meta` counts as well: the existing directive must already carry every key
+the write would add, at the same typed value (`1` is not `TRUE`); keys only the
+file has do not matter. Anything that differs is no repeat: another note,
+event, document or custom still writes (another day, comment, file or value),
+and another open, commodity, close or pad is refused as before, exit **1** —
+another date, currency set or booking method, a key the existing directive
+lacks or holds at another value, a pad from another source. A second close on
+another date names both dates and says to keep one, and a pad the proposed one
+would supersede names it as the proposed pad (not written). Only written
+directives count, as for prices: a document the `documents` option finds, or a
+directive a plugin generates (a `close_tree` close, an `auto_accounts` open), is
+not a match.
 Repeated `--amount` is refused on both commands — a price and an assertion
 each hold one amount.
 

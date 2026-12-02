@@ -54,21 +54,18 @@ def test_a_leaf_note_routes_through_a_root_with_native_dates(tmp_path: Path, ope
         "Reviewed",
         ledger="entries.bean",
     )
-    reopened = _bea(
-        tmp_path,
-        "add",
-        "open",
-        "--date",
-        "2024-01-01",
-        "--account",
-        "Assets:Cash",
-        "--currency",
-        "USD",
-        ledger="entries.bean",
-    )
+    reopen = ["add", "open", "--date", "2024-01-01", "--account", "Assets:Cash"]
+    # The root's own open, however its date is spelled, is the one a repeat
+    # names (w1/430); another currency is a second open, refused.
+    repeated = _bea(tmp_path, *reopen, "--currency", "USD", ledger="entries.bean")
+    reopened = _bea(tmp_path, *reopen, "--currency", "EUR", ledger="entries.bean")
 
     assert noted.returncode == 0, noted.stderr
     assert "Reviewed" in (tmp_path / "entries.bean").read_text()
+    assert repeated.returncode == 0, repeated.stderr
+    data = json.loads(repeated.stdout)["data"]
+    assert (data["written"], data["duplicate"]) == (0, True)
+    assert data["source"] == {"filename": str(tmp_path / "main.bean"), "lineno": 2}
     assert reopened.returncode != 0, reopened.stdout
     assert (tmp_path / "entries.bean").read_text().count("open Assets:Cash") == 0
     assert (tmp_path / "main.bean").read_text() == root

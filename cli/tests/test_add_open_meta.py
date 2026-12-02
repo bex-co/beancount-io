@@ -130,8 +130,15 @@ def test_widening_and_meta_are_one_edit_to_the_existing_open(tmp_path: Path) -> 
 
 def test_meta_the_existing_open_already_has_adds_nothing_to_the_hint(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path, LEDGER + '2026-01-01 open Assets:Revolut\n  cash-flow-role: "cash"\n')
+    # On the open's own date the same request is a repeat, not a refusal (w1/430).
     code, out, err = _bea(
         "--file", str(ledger), "add", "open", "--date", "2026-01-01", "-a", "Assets:Revolut",
+        "--meta", "cash-flow-role:cash",
+    )  # fmt: skip
+    assert code == 0, out + err
+    assert f"Open already recorded at {ledger}:4; nothing was written." in " ".join(out.split())
+    code, out, err = _bea(
+        "--file", str(ledger), "add", "open", "--date", "2026-01-02", "-a", "Assets:Revolut",
         "--meta", "cash-flow-role:cash",
     )  # fmt: skip
     assert code == 1, out + err

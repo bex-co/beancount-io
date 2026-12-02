@@ -301,15 +301,17 @@ def _simple(directive_type: str, request: dict[str, Any], roots: tuple[str, ...]
 
 
 # --------------------------------------------------------------------------- #
-# note, event, document, custom: a retried write reports the copy already there
+# open, commodity, close, pad, note, event, document, custom: a retried write
+# reports the copy already there
 # --------------------------------------------------------------------------- #
 
-_RETRY_SAFE = ("note", "event", "document", "custom")
+# Close decides in `_close`, which reads the ledger for a balance anyway.
+_RETRY_SAFE = ("open", "commodity", "pad", "note", "event", "document", "custom")
 _FRESH = {"duplicate": False, "source": None}
 
 
 def _unrepeated(file: Path, directive: Any, *, into: Path | None, allow_errors: bool) -> dict[str, Any]:
-    """Append a note, event, document or custom, or report the identical one the ledger declares (w1/419)."""
+    """Append one directive, or report the identical one the ledger declares (w1/419, w1/430)."""
     with write.locked_graph(file, write.destination(file, into), deciding=True):
         snapshot = write.LedgerSnapshot.capture(file)
         repeat = _recorded(file, directive, into=into, snapshot=snapshot)
@@ -326,15 +328,17 @@ def _recorded(
     """The answer for a directive the ledger already declares exactly, or None to write it.
 
     A retried write (after a timeout, an exit 4 outcome-unknown, a lost turn)
-    appended another exact copy each time, exit 0, and `bea check` accepts
-    duplicates, so nothing flagged them; `add price` and `add balance` already
-    answered a repeat with the existing line (w1/419). Exact is what Beancount
-    reads back from the line this write would append, its escaping and
-    single-line flattening applied, against what the files spell parsed
-    without plugins: a directive a plugin or the `documents` option generates
-    is on no line to cite. A document's file is resolved against its own
-    directive's folder, so `r.pdf` written beside an include and `inc/r.pdf`
-    in the root name one file. Metadata is not compared: these adds write none.
+    appended another exact copy of a note, event, document or custom each
+    time, exit 0, and `bea check` accepts duplicates, so nothing flagged them
+    (w1/419); a retried open, commodity, close or pad was refused as an invalid
+    write, exit 1, though the books already held it (w1/430). `add price` and
+    `add balance` already answered a repeat with the existing line. Exact is
+    what Beancount reads back from the text this write would append, its
+    escaping and single-line flattening applied, against what the files spell
+    parsed without plugins: a directive a plugin or the `documents` option
+    generates is on no line to cite. A document's file is resolved against its
+    own directive's folder, so `r.pdf` written beside an include and
+    `inc/r.pdf` in the root name one file.
     """
     from decimal import MAX_PREC, localcontext
 
@@ -374,9 +378,13 @@ def _recorded(
 def _same_entry(found: Any, wanted: Any) -> bool:
     """Whether a declared directive says what `wanted` says: every field but its location.
 
-    Tags and links compare as sets, absent or empty alike. Custom values
-    compare by type and value, so `300 USD` repeats `300.00 USD` as an
-    identical price quote does.
+    Tags, links and an open's currencies compare as sets, absent or empty
+    alike. Custom values compare by type and value, so `300 USD` repeats
+    `300.00 USD` as an identical price quote does. Metadata counts as far as
+    the write would add it: `found` holds every key `wanted` carries, at a
+    value of the same type that compares equal (`1` is not `TRUE`), and keys
+    only `found` has do not matter, since a note, event, document, custom,
+    close or pad writes none.
     """
     from beancount.core.data import Document
 
@@ -385,7 +393,7 @@ def _same_entry(found: Any, wanted: Any) -> bool:
     def fields(entry: Any) -> dict[str, Any]:
         values: dict[str, Any] = entry._asdict()
         del values["meta"]
-        for key in ("tags", "links"):
+        for key in ("tags", "links", "currencies"):
             if key in values:
                 values[key] = frozenset(values[key] or ())
         if isinstance(entry, Document):
@@ -394,6 +402,11 @@ def _same_entry(found: Any, wanted: Any) -> bool:
 
     if fields(found) != fields(wanted):
         return False
+    for key, value in wanted.meta.items():
+        if key in ("filename", "lineno") or key.startswith("__"):
+            continue
+        if key not in found.meta or type(found.meta[key]) is not type(value) or found.meta[key] != value:
+            return False
     return (
         not isinstance(wanted, Document)
         or found.filename == wanted.filename
@@ -808,11 +821,15 @@ def _close(
     roots = root_names_of(file) if into is None else None
     directive = CloseDirective(date=_date(request), account=parse_account(_text(request, "account"), roots))
     snapshot = write.LedgerSnapshot.capture(file)
-    snapshot.require_target(write.destination(file, into), into=into)
+    # Before the balance is judged, forced or not: a repeat writes nothing,
+    # and an account closes once (w1/430).
+    repeat = _recorded(file, directive, into=into, snapshot=snapshot)
+    if repeat is not None:
+        return repeat
     entries, _errors, _options = managed_load.load_file(file, snapshot=snapshot, check_types=True)
     if request.get("force"):
         # Write against the ledger this decision read (w5/115).
-        return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot)
+        return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
 
     # A close over a balance strands it: later postings to the account are
     # refused and reports keep counting it (w2/092). What a failing
@@ -855,12 +872,13 @@ def _close(
         isinstance(entry, Close) and entry.account == directive.account and not entry_generated(entry, "close")
         for entry in entries
     )
-    text = writer.format_entry(Close(meta={}, date=directive.date, account=directive.account))
+    text = writer.retry_safe_text(directive)
     validated = write.validate_append(
         file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=None if declared else judge
     )
     # Write against the ledger this decision read (w5/115), without loading it again.
-    return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated)
+    answered = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated)
+    return answered | _FRESH
 
 
 # --------------------------------------------------------------------------- #
