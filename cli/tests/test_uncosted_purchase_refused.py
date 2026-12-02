@@ -131,8 +131,14 @@ def _add(ledger: Path, *postings: str, narration: str = "Buy more", date: str = 
             "Assets:Broker 3 HOOL @@ 100 USD",
             "For a purchase, record the total cost: 'Assets:Broker 3 HOOL {{100 USD}}'.",
         ),
+        # A repeating quotient that multiplies back to the total within 28 digits still does not divide (w1/441).
+        (
+            ["Assets:Broker 12 HOOL @@ 1561 USD", "Assets:Cash"],
+            "Assets:Broker 12 HOOL @@ 1561 USD",
+            "For a purchase, record the total cost: 'Assets:Broker 12 HOOL {{1561 USD}}'.",
+        ),
     ],
-    ids=["explicit-cash", "inferred-cash", "total-price", "total-price-repeating"],
+    ids=["explicit-cash", "inferred-cash", "total-price", "total-price-repeating", "total-price-rounds-back"],
 )
 def test_a_priced_purchase_without_its_cost_is_refused_with_the_purchase_form(
     tmp_path: Path, postings: list[str], leg: str, hint: str

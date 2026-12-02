@@ -2210,14 +2210,19 @@ new short beside the lot: the lot stays whole and no gain is booked. A
 `--posting` like that is refused (exit **2**, nothing written) with the sale
 form at the price given, `'Assets:Broker -5 HOOL {} @ 120 USD'` and an income
 account with no amount to take the gain; under `STRICT` booking with several
-lots it names the oldest lot that covers the sale. Bulk input rejects the row
-as `Row N, postings.<i>`, `bea import` marks it `invalid`, and `bea ask` text
-is refused the same way. A price-only leg in a commodity the account holds no
-lots of (a currency exchange, an uncosted holding, a deliberate short) and an
-account under `NONE` booking are written as before. In a ledger that already
-holds such a short, the next purchase at cost is refused for want of a
-position to match, and that refusal names the line of the sale that opened the
-short and the form to rewrite it in.
+lots it names the oldest lot that covers the sale, and where no single lot
+does, one leg per lot, oldest first, until the sale is covered (a `@@` total
+becomes each leg's unit price when it divides exactly, and a placeholder
+otherwise). Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
+marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
+the write adds that `STRICT` booking finds ambiguous among several lots
+(`Ambiguous matches`) is refused with the same lots named; a sale larger than
+the whole holding is refused as before. A price-only leg in a commodity the
+account holds no lots of (a currency exchange, an uncosted holding, a
+deliberate short) and an account under `NONE` booking are written as before.
+In a ledger that already holds such a short, the next purchase at cost is
+refused for want of a position to match, and that refusal names the line of
+the sale that opened the short and the form to rewrite it in.
 
 A purchase of more of a holding kept at cost records its cost. A leg that adds
 units to an asset account already holding lots of them at cost, with a price
