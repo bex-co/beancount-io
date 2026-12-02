@@ -2981,8 +2981,10 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     display context (MAXIMUM) also learns from price directives and `@`/`{}`
     numbers, so one long quote such as `price AAPL 191.559998 USD` made every
     USD total in a cents ledger print six decimals. A quote is a rate, not an
-    amount anyone holds. The report tables and `bea query`'s text table
-    (w1/325) both size a currency from this.
+    amount anyone holds. A transaction's own costs and `@` prices set only
+    the floor below an inferred leg in a currency no amount is written in
+    (w1/445). The report tables and `bea query`'s text table (w1/325) both
+    size a currency from this.
 
     `option "display_precision"` still wins for the currencies it names.
     """
@@ -3000,8 +3002,24 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     # that currency only in whole numbers, or not at all, the inferred amount
     # is the one evidence of its subunits: rounding a 31.5 cash leg to 32
     # would misstate the balance, so it still counts.
+    #
+    # Such a leg widens a currency and never narrows it (w1/445). For one no
+    # posting amount or balance assertion writes, the floor is the digits of
+    # the costs and `@` prices its transactions write in it, the numbers such
+    # a leg is computed from, up to the reports' two decimals for a currency
+    # the ledger never writes: a euro account whose only amount is the cash
+    # leg of `10 VT {90.05 EUR}`, an inferred `-900.50`, read `-900.5 EUR`,
+    # and every conversion into euros lost its cents. A whole `{10000 JPY}`
+    # keeps a yen-only ledger in whole yen. A `price` directive is a quote,
+    # often a feed's, and sets no floor.
     inferred: dict[str, int] = {}
+    rates: dict[str, int] = {}
     pending: list[tuple[Any, Any]] = []
+
+    def rate(amount: Any) -> None:
+        number, currency = getattr(amount, "number", None), getattr(amount, "currency", None)
+        if isinstance(number, Decimal) and number.is_finite() and isinstance(currency, str):
+            rates[currency] = max(rates.get(currency, 0), min(_cost_digits(number), _UNWRITTEN_DIGITS))
 
     def learn(number: Any, currency: Any, into: dict[str, int], limit: int | None = None) -> None:
         if not isinstance(number, Decimal) or not number.is_finite() or not isinstance(currency, str):
@@ -3016,6 +3034,8 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
     for entry in entries:
         if isinstance(entry, Transaction):
             for posting in entry.postings:
+                rate(posting.cost)
+                rate(posting.price)
                 if posting.units is not None:
                     if (posting.meta or {}).get("__automatic__"):
                         pending.append((entry, posting))
@@ -3062,7 +3082,7 @@ def written_precision(entries: Sequence[Any], options: Mapping[str, Any]) -> dic
         learn(number, posting.units.currency, inferred, limit)
     for currency, digits in inferred.items():
         if not precision.get(currency):
-            precision[currency] = digits
+            precision[currency] = max(digits, precision.get(currency, rates.get(currency, 0)))
     for currency, example in (options.get("display_precision") or {}).items():
         exponent = example.as_tuple().exponent
         precision[str(currency)] = max(0, -exponent) if isinstance(exponent, int) else 0

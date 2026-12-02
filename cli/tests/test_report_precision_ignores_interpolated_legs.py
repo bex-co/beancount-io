@@ -161,3 +161,108 @@ def test_a_real_half_yen_inferred_amount_keeps_its_decimal(tmp_path: Path, bea_c
     text = _whole_yen(tmp_path, "balance", lot="2.5 FUND {10001 JPY}")
 
     assert "973,797.5 JPY" in text
+
+
+# No posting writes a euro amount: the one in the ledger is the cash leg of a
+# euro purchase, which Beancount infers (w1/445).
+INFERRED_ONLY = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:Wise
+2026-01-01 open Assets:Broker
+2026-01-01 open Equity:Opening
+2026-01-01 open Expenses:Rent USD
+2026-01-01 price EUR 1.10 USD
+2026-01-02 * "Open"
+  Assets:Bank  5000.00 USD
+  Equity:Opening
+2026-01-03 * "Rent"
+  Expenses:Rent  1800.00 USD
+  Assets:Bank
+2026-01-04 * "Buy ETF"
+  Assets:Broker  10 VT {cost}
+  Assets:Wise
+"""
+# The inferred leg Beancount books for each cost, and how every report prints it.
+INFERRED_ONLY_COSTS = {
+    "cents": ("{90.05 EUR}", "-900.50 EUR", "900.50 EUR"),
+    "whole-cents": ("{90.00 EUR}", "-900.00 EUR", "900.00 EUR"),
+}
+
+
+def _inferred_only(tmp_path: Path, *command: str, cost: str) -> str:
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(INFERRED_ONLY.replace("{cost}", cost))
+    result = runner.invoke(app, ["--file", str(ledger), *command])
+    assert result.exit_code == 0, result.output
+    return " ".join(result.output.split())
+
+
+@pytest.mark.parametrize("cost", sorted(INFERRED_ONLY_COSTS))
+def test_an_inferred_leg_never_narrows_a_currency_below_the_costs_it_is_written_in(
+    tmp_path: Path, bea_config_dir: Path, cost: str
+) -> None:
+    """`-900.5 EUR` and `1,636.4 EUR`: the one euro amount set the euro's digits (w1/445)."""
+    lot, leg, basis = INFERRED_ONLY_COSTS[cost]
+
+    assert f"Wise {leg}" in _inferred_only(tmp_path, "balance", "Wise", "-x", "units", cost=lot)
+    assert f"Wise {leg}" in _inferred_only(tmp_path, "report", "balance-sheet", "-x", "units", cost=lot)
+    assert f"Wise {leg}" in _inferred_only(tmp_path, "report", "trial-balance", "-x", "units", cost=lot)
+    assert "Rent 1,636.36 EUR" in _inferred_only(tmp_path, "report", "income-statement", "-x", "EUR", cost=lot)
+    holdings = _inferred_only(tmp_path, "report", "holdings", "-x", "EUR", "--allow-errors", cost=lot)
+    assert f"10 VT {lot[1:-1]} {basis} {basis}" in holdings
+
+
+def test_an_at_price_sets_the_floor_too(tmp_path: Path, bea_config_dir: Path) -> None:
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(INFERRED_ONLY.replace("10 VT {cost}", "10 VT @ 90.00 EUR"))
+
+    result = runner.invoke(app, ["--file", str(ledger), "balance", "Wise", "-x", "units"])
+
+    assert result.exit_code == 0, result.output
+    assert "Wise -900.00 EUR" in " ".join(result.output.split())
+
+
+def test_a_price_directive_sets_no_floor(tmp_path: Path, bea_config_dir: Path) -> None:
+    """A quote is a rate, often a feed's: a whole `{90 EUR}` cost keeps the euro whole beside `91.37 EUR`."""
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(INFERRED_ONLY.replace("{cost}", "{90 EUR}") + "2026-01-05 price VT 91.37 EUR\n")
+
+    result = runner.invoke(app, ["--file", str(ledger), "balance", "Wise", "-x", "units"])
+
+    assert result.exit_code == 0, result.output
+    assert "Wise -900 EUR" in " ".join(result.output.split())
+
+
+def test_an_inferred_leg_still_widens_past_the_costs_digits(tmp_path: Path, bea_config_dir: Path) -> None:
+    """A floor, not a cap: `-901.234 EUR` keeps its mil, and gains no trailing zero from `{90.1234 EUR}`."""
+    text = _inferred_only(tmp_path, "balance", "Wise", "-x", "units", cost="{90.1234 EUR}")
+
+    assert "Wise -901.234 EUR" in text
+
+
+def test_json_keeps_every_digit_of_a_conversion_into_an_inferred_only_currency(
+    tmp_path: Path, bea_config_dir: Path
+) -> None:
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(INFERRED_ONLY.replace("{cost}", "{90.05 EUR}"))
+
+    result = runner.invoke(app, ["--json", "--file", str(ledger), "report", "income-statement", "-x", "EUR"])
+
+    assert result.exit_code == 0, result.output
+    assert "1636.363636363636363636363636" in result.output
+
+
+def test_a_ledger_that_never_writes_yen_still_prints_an_inferred_whole_yen_leg_whole(
+    tmp_path: Path, bea_config_dir: Path
+) -> None:
+    """`{10000 JPY}` is the floor: `-25,000 JPY`, as native bean-query prints `-25000 JPY`."""
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(
+        INFERRED_ONLY.replace("10 VT {cost}", "2.5 FUND {10000 JPY}").replace("Assets:Wise", "Assets:Yen")
+    )
+
+    result = runner.invoke(app, ["--file", str(ledger), "balance", "Yen", "-x", "units"])
+
+    assert result.exit_code == 0, result.output
+    assert "Yen -25,000 JPY" in " ".join(result.output.split())

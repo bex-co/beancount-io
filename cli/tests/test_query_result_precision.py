@@ -768,3 +768,49 @@ def test_a_values_significant_places(number: str, places: int, summed: bool, sho
     from bea_engine.query import _significant_places
 
     assert _significant_places(Decimal(number), places, summed) == shown
+
+
+# No posting writes a euro amount: the one in the ledger is the cash leg of a
+# euro purchase, which Beancount infers (w1/445).
+INFERRED_ONLY = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:Wise
+2026-01-01 open Assets:Broker
+2026-01-01 open Equity:Opening
+2026-01-01 open Expenses:Rent USD
+2026-01-01 price EUR 1.10 USD
+2026-01-02 * "Open"
+  Assets:Bank  5000.00 USD
+  Equity:Opening
+2026-01-03 * "Rent"
+  Expenses:Rent  1800.00 USD
+  Assets:Bank
+2026-01-04 * "Buy ETF"
+  Assets:Broker  {lot}
+  Assets:Wise
+"""
+IN_EUR = (
+    "SELECT account, sum(position) AS units, convert(sum(position), 'EUR') AS eur "
+    "WHERE account ~ 'Wise|Yen|Rent' GROUP BY account ORDER BY account"
+)
+
+
+@pytest.mark.parametrize(("cost", "leg"), [("90.05", "-900.50"), ("90.00", "-900.00")])
+def test_an_inferred_leg_never_narrows_a_currency_below_the_costs_it_is_written_in(
+    tmp_path: Path, cost: str, leg: str
+) -> None:
+    """`-900.5 EUR` and `1636.4 EUR`: the one euro amount set the euro's digits (w1/445)."""
+    text = INFERRED_ONLY.replace("{lot}", f"10 VT {{{cost} EUR}}")
+
+    assert _rows(tmp_path, text, IN_EUR) == {
+        "Assets:Wise": [leg, "EUR", leg, "EUR"],
+        "Expenses:Rent": ["1800.00", "USD", "1636.36", "EUR"],
+    }
+
+
+def test_a_ledger_that_never_writes_yen_still_prints_an_inferred_whole_yen_leg_whole(tmp_path: Path) -> None:
+    text = INFERRED_ONLY.replace("{lot}", "2.5 FUND {10000 JPY}").replace("Assets:Wise", "Assets:Yen")
+    query = "SELECT account, sum(position) AS units WHERE account ~ 'Yen' GROUP BY account"
+
+    assert _rows(tmp_path, text, query) == {"Assets:Yen": ["-25000", "JPY"]}

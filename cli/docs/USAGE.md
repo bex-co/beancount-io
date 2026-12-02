@@ -2405,6 +2405,14 @@ cents, while an inferred `31.5 USD` in a whole-dollar ledger is not rounded away
 Only its value's digits count: `2.5 FUND {10000 JPY}` infers `-25000.0 JPY`, a
 whole number, so a whole-yen ledger still prints whole yen. Its precision is bounded by the transaction's written numbers: division noise
 from a total price such as `3 HOOL @@ 1000 JPY` does not add decimal places.
+An inferred amount can widen a currency but never narrow it. In a currency
+no posting amount or balance assertion writes, the floor is the digits of the
+costs and `@` prices its transactions write in it (not `price` quotes), up to
+two decimals: after `10 VT
+{90.05 EUR}` (or `{90.00 EUR}`) with the cash leg omitted, the euro account
+reads `-900.50 EUR` (`-900.00 EUR`) and a conversion into euros keeps its
+cents (`1,636.36 EUR`), as native `bean-query` prints them, while `2.5 FUND
+{10000 JPY}` in a ledger that never writes yen still prints `-25,000 JPY`.
 A currency no posting names — usually a `--conversion` target — has no
 precision to infer and renders with two decimals, widened until every nonzero
 figure the report prints in it keeps two significant digits, the rule `bea
