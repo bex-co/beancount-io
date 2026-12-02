@@ -5,28 +5,41 @@ import type {
   MetaValueJson,
 } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
+import { looksLikeMetaLiteral } from "./journal-serialize";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
-import { isDict, readPythonLiteral } from "./python-literal";
+import {
+  PythonSet,
+  pythonStr,
+  readPythonLiteral,
+  type PythonValue,
+} from "./python-literal";
 import { SOURCE_DATE } from "./source-date";
+import {
+  quotedMetaInSource,
+  type QuotedMetaLookup,
+} from "./source-meta-quoting";
 import { includeTraversalOrder } from "./source-slice";
 
-/** The engine's two findings, each without a location. */
-const MISSING = /^Commodity '([^']+)' missing required attribute '([^']+)'$/u;
-const INVALID =
-  /^Commodity '([^']+)' attribute '([^']+)' has invalid value '.*' \(allowed: (.*)\)$/su;
+/** The engine's two findings, each without a location; this check replaces them. */
+const ENGINE_FINDING =
+  /^Commodity '[^']+' (?:missing required attribute '[^']+'|attribute '[^']+' has invalid value '.*' \(allowed: .*\))$/su;
 const COMMODITY = new RegExp(
   String.raw`^${SOURCE_DATE}\s+commodity\s+(\S+)`,
   "u",
 );
+const DATE = /^\d{4}-\d{2}-\d{2}$/u;
 
-const configError = (): BeancountError => ({
-  message: "Invalid configuration for commodity_attr plugin; skipping.",
+const pluginError = (
+  message: string,
+  at?: { file: string; line: number },
+): BeancountError => ({
+  message,
   code: "PLUGIN",
   phase: "plugin",
   hint: null,
-  file: null,
-  line: null,
-  column: null,
+  file: at?.file ?? null,
+  line: at?.line ?? null,
+  column: at ? 1 : null,
   end_line: null,
   end_column: null,
   severity: "error",
@@ -39,28 +52,77 @@ function pythonText(value: Exclude<MetaValueJson, null>): string {
   return value;
 }
 
-/** The config's allowed values, as the engine lists them. */
-function allowedValues(list: string): string[] {
-  try {
-    const values: unknown = JSON.parse(list);
-    if (Array.isArray(values)) return values.map(String);
-  } catch {
-    // Not JSON; the list as written.
+/**
+ * A metadata value as Python holds it, or `undefined` for a date or an
+ * amount, which equal nothing a literal reads as. The engine writes numbers
+ * and dates as text; written bare (`quoted` is false), one is a `Decimal` or
+ * a date.
+ */
+function asPython(
+  value: Exclude<MetaValueJson, null>,
+  quoted: (text: string) => boolean,
+): PythonValue | undefined {
+  if (typeof value === "boolean") return { type: "bool", value };
+  if (typeof value === "object") return undefined;
+  if (!looksLikeMetaLiteral(value) || quoted(value)) {
+    return { type: "str", value };
   }
-  return [list.replace(/^\[|\]$/gu, "")];
+  return DATE.test(value) ? undefined : { type: "Decimal", value };
+}
+
+/** An attribute the config requires, and the values it allows (none: any). */
+type Rule = { attribute: PythonValue; allowed: PythonSet };
+
+/** What `frozenset(values)` holds: a string's characters, a dict's keys. */
+function iterated(values: PythonValue): readonly PythonValue[] | undefined {
+  switch (values.type) {
+    case "str":
+      return [...values.value].map((value) => ({ type: "str", value }));
+    case "dict":
+      return values.entries.map(([key]) => key);
+    case "list":
+    case "tuple":
+    case "set":
+      return values.items;
+    default:
+      return undefined;
+  }
 }
 
 /**
- * Beancount's `commodity_attr` refuses a `commodity` directive missing an
- * attribute its config names, or giving one a value its list does not hold,
- * on the directive's line: "Missing attribute 'name' for Commodity directive
- * QAX", "Invalid value 'Energy' for attribute sector, Commodity directive
- * QAX; valid options: Tech". A config that is not a dict is reported, with no
- * location (`<commodity_attr>:0`). The engine reported both findings
- * unlocated in other words, an empty value as invalid, a list with nothing in
- * it as refusing every value, and a config it could not read not at all
- * (w31/156). Declared, the engine's findings take Beancount's words and the
- * commodity's line, the value read from the booked stream (`directives`).
+ * Stock's rules for a dict config: `frozenset(values)` for each attribute
+ * whose values are not `None`. `undefined` where stock raises building them,
+ * on values it cannot iterate or an item it cannot hash, and checks nothing.
+ */
+function rulesOf(
+  config: Extract<PythonValue, { type: "dict" }>,
+): Rule[] | undefined {
+  const rules: Rule[] = [];
+  for (const [attribute, values] of config.entries) {
+    const items = values.type === "None" ? [] : iterated(values);
+    const allowed = items && PythonSet.of(items);
+    if (allowed === undefined) return undefined;
+    rules.push({ attribute, allowed });
+  }
+  return rules;
+}
+
+/**
+ * Beancount's `commodity_attr`, which `eval`s its config: a `commodity`
+ * directive missing an attribute the config names, or written with no value
+ * (`name:`, which is `None`), is refused, as is a value outside a non-empty
+ * collection of allowed values, compared with Python's `==`. Each sits on the
+ * directive's line: "Missing attribute 'name' for Commodity directive QAX",
+ * "Invalid value 'Energy' for attribute sector, Commodity directive QAX;
+ * valid options: Tech". A config that is not a dict is reported, with no
+ * location (`<commodity_attr>:0`).
+ *
+ * The engine reported its findings unlocated and in other words (w31/156),
+ * and reads the config itself: it dropped a tuple or a set of values, read an
+ * empty value as set, split a value at its commas and compared a number by
+ * its debug text (w31/238). So its findings give way to stock's check, run
+ * over the booked stream (`directives`) with the config read as Python reads
+ * it. A run with no config, or one stock raises on, checks nothing here.
  */
 export function reconcileCommodityAttrErrors(
   errors: readonly BeancountError[],
@@ -70,14 +132,8 @@ export function reconcileCommodityAttrErrors(
 ): BeancountError[] {
   const runs = beancountPluginRuns(files[entryPoint], "commodity_attr");
   if (runs.length === 0) return [...errors];
-  const commodities = new Map<string, DirectiveJson[]>();
-  for (const directive of directives) {
-    if (directive.type !== "commodity") continue;
-    const list = commodities.get(directive.currency) ?? [];
-    list.push(directive);
-    commodities.set(directive.currency, list);
-  }
-  let places: Map<string, { file: string; line: number }[]> | undefined;
+  let places:
+    Map<string, { file: string; line: number; text: string }[]> | undefined;
   const lines = () => {
     if (places !== undefined) return places;
     places = new Map();
@@ -87,51 +143,79 @@ export function reconcileCommodityAttrErrors(
         const currency = COMMODITY.exec(block.text)?.[1];
         if (currency === undefined) continue;
         const list = places.get(currency) ?? [];
-        list.push({ file, line: block.startLine + 1 });
+        list.push({ file, line: block.startLine + 1, text: block.text });
         places.set(currency, list);
       }
     }
     return places;
   };
-  // A currency written twice is checked twice: the nth finding for a
-  // commodity and attribute is about its nth directive.
-  const seen = new Map<string, number>();
-  const reconciled = errors.flatMap((error): BeancountError[] => {
-    if (error.code !== "PLUGIN" || error.file) return [error];
-    const missing = MISSING.exec(error.message);
-    const invalid = missing === null ? INVALID.exec(error.message) : null;
-    const [, currency = "", attribute = "", list] = missing ?? invalid ?? [];
-    if (currency === "") return [error];
-    const key = `${currency}\u0000${attribute}`;
-    const nth = seen.get(key) ?? 0;
-    seen.set(key, nth + 1);
-    const value = commodities.get(currency)?.[nth]?.meta?.[attribute] ?? null;
-    let message = `Missing attribute '${attribute}' for Commodity directive ${currency}`;
-    if (invalid !== null && value !== null) {
-      const allowed = allowedValues(list ?? "");
-      // Beancount checks the value only against a list with something in it.
-      if (allowed.length === 0) return [];
-      message = `Invalid value '${pythonText(value)}' for attribute ${attribute}, Commodity directive ${currency}; valid options: ${allowed.join(", ")}`;
-    }
-    const at = lines().get(currency)?.[nth];
-    return [
-      {
-        ...error,
-        message,
-        file: at?.file ?? null,
-        line: at?.line ?? null,
-        column: at ? 1 : null,
-        end_line: null,
-        end_column: null,
-      },
-    ];
-  });
+  let lookup: QuotedMetaLookup | undefined | null = null;
+  /**
+   * Whether a value is written in quotes: on its key's line in the
+   * directive, else where the source writes it (`pushmeta`).
+   */
+  const quoted = (
+    written: string | undefined,
+    date: string,
+    key: string,
+    value: string,
+  ) => {
+    const escaped = key.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&");
+    const line = new RegExp(String.raw`^[ \t]+${escaped}:[ \t]*(.)?`, "mu");
+    const first = written === undefined ? null : line.exec(written);
+    if (first !== null) return first[1] === '"';
+    if (lookup === null) lookup = quotedMetaInSource(files, entryPoint);
+    return lookup?.(date, key, value) === true;
+  };
+
+  const check = (rules: readonly Rule[]) => {
+    // A currency written twice is checked twice: its nth directive in the
+    // stream is its nth in the source.
+    const seen = new Map<string, number>();
+    return directives.flatMap((directive) => {
+      if (directive.type !== "commodity") return [];
+      const { currency, date, meta = {} } = directive;
+      const nth = seen.get(currency) ?? 0;
+      seen.set(currency, nth + 1);
+      const at = () => lines().get(currency)?.[nth];
+      return rules.flatMap(({ attribute, allowed }) => {
+        const name = pythonStr(attribute);
+        // Metadata keys are strings; any other attribute is missing.
+        const key = attribute.type === "str" ? attribute.value : "";
+        const value = Object.hasOwn(meta, key) ? (meta[key] ?? null) : null;
+        let message = `Missing attribute '${name}' for Commodity directive ${currency}`;
+        if (value !== null) {
+          if (allowed.items.length === 0) return [];
+          const held = asPython(value, (text) =>
+            quoted(at()?.text, date, key, text),
+          );
+          if (held !== undefined && allowed.indexOf(held) !== -1) return [];
+          message = `Invalid value '${pythonText(value)}' for attribute ${name}, Commodity directive ${currency}; valid options: ${allowed.items.map(pythonStr).join(", ")}`;
+        }
+        return [pluginError(message, at())];
+      });
+    });
+  };
+
   return [
-    ...reconciled,
-    ...runs.flatMap((config) =>
-      config !== null && !isDict(readPythonLiteral(config))
-        ? [configError()]
-        : [],
+    ...errors.filter(
+      (error) =>
+        error.code !== "PLUGIN" ||
+        Boolean(error.file) ||
+        !ENGINE_FINDING.test(error.message),
     ),
+    ...runs.flatMap((config) => {
+      // Stock's plugin needs a config, and raises without one.
+      if (config === null) return [];
+      const read = readPythonLiteral(config);
+      if (read?.type !== "dict") {
+        return [
+          pluginError(
+            "Invalid configuration for commodity_attr plugin; skipping.",
+          ),
+        ];
+      }
+      return check(rulesOf(read) ?? []);
+    }),
   ];
 }

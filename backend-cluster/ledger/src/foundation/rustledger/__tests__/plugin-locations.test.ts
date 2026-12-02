@@ -464,37 +464,44 @@ describe("reconcileCommodityAttrErrors", () => {
     pluginError(
       `Commodity '${currency}' attribute '${attribute}' has invalid value '${value}' (allowed: ${allowed})`,
     );
-  const reconcile = (errors: BeancountError[], text = source) =>
+  const reconcile = (
+    errors: BeancountError[],
+    text = source,
+    directives = stream,
+  ) =>
     placed(
       reconcileCommodityAttrErrors(
         errors,
-        stream,
+        directives,
         { "main.bean": text },
         "main.bean",
       ),
     );
+  const engine = [
+    missing("QAX", "name"),
+    invalid("QAX", "sector", "Other", '["Tech", "Energy"]'),
+    invalid("QAY", "sector", 'Number("5.10")', '["Tech", "Energy"]'),
+    invalid("QAY", "tier", "Bool(true)", "[]"),
+    invalid("QAZ", "sector", "", '["Tech", "Energy"]'),
+  ];
 
   it("puts each finding on its commodity line, in bean-check's words", () => {
-    expect(
-      reconcile([
-        missing("QAX", "name"),
-        invalid("QAX", "sector", "Other", '["Tech", "Energy"]'),
-        invalid("QAY", "sector", 'Number("5.10")', '["Tech", "Energy"]'),
-        invalid("QAY", "tier", "Bool(true)", "[]"),
-        invalid("QAZ", "sector", "", '["Tech", "Energy"]'),
-      ]),
-    ).toEqual([
+    expect(reconcile(engine)).toEqual([
       [2, "Missing attribute 'name' for Commodity directive QAX"],
       [
         2,
         "Invalid value 'Other' for attribute sector, Commodity directive QAX; valid options: Tech, Energy",
       ],
+      [2, "Missing attribute 'tier' for Commodity directive QAX"],
+      [4, "Missing attribute 'name' for Commodity directive QAY"],
       [
         4,
         "Invalid value '5.10' for attribute sector, Commodity directive QAY; valid options: Tech, Energy",
       ],
       // An empty list checks nothing, and an empty value is missing.
+      [7, "Missing attribute 'name' for Commodity directive QAZ"],
       [7, "Missing attribute 'sector' for Commodity directive QAZ"],
+      [7, "Missing attribute 'tier' for Commodity directive QAZ"],
     ]);
   });
 
@@ -504,21 +511,181 @@ describe("reconcileCommodityAttrErrors", () => {
       `"${config}"`,
       "\"{\n  'name': None,\n  'sector': ['Tech', 'Energy'],\n}\"",
     );
-    expect(
-      reconcile(
-        [
-          missing("QAX", "name"),
-          invalid("QAX", "sector", "Other", '["Tech", "Energy"]'),
-        ],
-        text,
-      ),
-    ).toEqual([
+    expect(reconcile(engine.slice(0, 2), text)).toEqual([
       [5, "Missing attribute 'name' for Commodity directive QAX"],
       [
         5,
         "Invalid value 'Other' for attribute sector, Commodity directive QAX; valid options: Tech, Energy",
       ],
+      [7, "Missing attribute 'name' for Commodity directive QAY"],
+      [
+        7,
+        "Invalid value '5.10' for attribute sector, Commodity directive QAY; valid options: Tech, Energy",
+      ],
+      [10, "Missing attribute 'name' for Commodity directive QAZ"],
+      [10, "Missing attribute 'sector' for Commodity directive QAZ"],
     ]);
+  });
+
+  /**
+   * w31/238: the engine read the config itself. It dropped a tuple or a set
+   * of values, took an empty value as set, split a value at its commas and
+   * compared a number by its debug text. Each row is bean-check 3.2.3's on
+   * the same text: the config, then each commodity's metadata as written.
+   */
+  describe("reads the config as Python does (w31/238)", () => {
+    const written = (value: string) => {
+      if (value === "") return null;
+      if (value === "TRUE" || value === "FALSE") return value === "TRUE";
+      return value.replace(/^"(.*)"$/u, "$1");
+    };
+    const check = (
+      settings: string,
+      commodities: [string, Record<string, string>][],
+      errors: BeancountError[] = [],
+    ) => {
+      const text = [
+        `plugin "beancount.plugins.commodity_attr" "${settings}"`,
+        ...commodities.flatMap(([currency, meta]) => [
+          `2024-01-01 commodity ${currency}`,
+          ...Object.entries(meta).map(([key, value]) =>
+            `  ${key}: ${value}`.trimEnd(),
+          ),
+        ]),
+      ].join("\n");
+      const directives = commodities.map(([currency, meta]) =>
+        commodity(
+          currency,
+          Object.fromEntries(
+            Object.entries(meta).map(([key, value]) => [key, written(value)]),
+          ),
+        ),
+      );
+      return reconcile(errors, text, directives);
+    };
+    const utilities: [string, Record<string, string>][] = [
+      ["QAATTR", { sector: '"Utilities"' }],
+      ["QANONE", {}],
+    ];
+    const refused = [
+      [
+        2,
+        "Invalid value 'Utilities' for attribute sector, Commodity directive QAATTR; valid options: Technology, Energy",
+      ],
+      [4, "Missing attribute 'sector' for Commodity directive QANONE"],
+    ];
+
+    it("checks a tuple or a set of values as it does a list", () => {
+      for (const values of [
+        "('Technology', 'Energy')",
+        "{'Technology', 'Energy'}",
+        "['Technology', 'Energy']",
+      ]) {
+        expect([values, check(`{'sector': ${values}}`, utilities)]).toEqual([
+          values,
+          refused,
+        ]);
+      }
+    });
+
+    it("takes a value written empty as missing", () => {
+      expect(check("{'name': None}", [["QAATTR", { name: "" }]])).toEqual([
+        [2, "Missing attribute 'name' for Commodity directive QAATTR"],
+      ]);
+    });
+
+    it("reads a value with a comma in it as one value", () => {
+      const settings =
+        "{'industry': ['Oil, Gas & Consumable Fuels', 'Software']}";
+      const engineFinding = invalid(
+        "QAATTR",
+        "industry",
+        "Oil, Gas & Consumable Fuels",
+        '["Oil", "Gas & Consumable Fuels", "Software"]',
+      );
+      expect(
+        check(
+          settings,
+          [["QAATTR", { industry: '"Oil, Gas & Consumable Fuels"' }]],
+          [engineFinding],
+        ),
+      ).toEqual([]);
+    });
+
+    it("compares a number by its value, and quoted text as text", () => {
+      expect(
+        check(
+          "{'tier': [1, 2], 'rate': [0.5], 'listed': (True,)}",
+          [
+            ["QAA", { tier: "1", rate: "0.50", listed: "TRUE" }],
+            ["QAB", { tier: "2.0", rate: "0.5", listed: "1" }],
+            ["QAC", { tier: "TRUE", rate: "0.5", listed: "1.000" }],
+          ],
+          [invalid("QAA", "tier", 'Number("1")', '["1", "2"]')],
+        ),
+      ).toEqual([]);
+      expect(
+        check("{'tier': ['1', '2']}", [
+          ["QAQ", { tier: '"1"' }],
+          ["QAN", { tier: "1" }],
+          ["QAD", { tier: "2024-01-01" }],
+        ]),
+      ).toEqual([
+        [
+          4,
+          "Invalid value '1' for attribute tier, Commodity directive QAN; valid options: 1, 2",
+        ],
+        [
+          6,
+          "Invalid value '2024-01-01' for attribute tier, Commodity directive QAD; valid options: 1, 2",
+        ],
+      ]);
+    });
+
+    it("allows a string's characters, a dict's keys, and anything for None or nothing", () => {
+      expect(
+        check(
+          "{'code': 'TE', 'kind': {'stock': 1}, 'note': [], 'name': None}",
+          [
+            [
+              "QAS",
+              { code: '"T"', kind: '"stock"', note: '"any"', name: '"S"' },
+            ],
+            ["QAU", { code: '"TE"', kind: '"fund"' }],
+          ],
+        ),
+      ).toEqual([
+        [
+          7,
+          "Invalid value 'TE' for attribute code, Commodity directive QAU; valid options: T, E",
+        ],
+        [
+          7,
+          "Invalid value 'fund' for attribute kind, Commodity directive QAU; valid options: stock",
+        ],
+        [7, "Missing attribute 'note' for Commodity directive QAU"],
+        [7, "Missing attribute 'name' for Commodity directive QAU"],
+      ]);
+    });
+
+    it("checks nothing where stock's plugin raises", () => {
+      // No config; values it cannot iterate; one it cannot hash.
+      for (const settings of [
+        null,
+        "{'sector': True}",
+        "{'sector': 5}",
+        "{'sector': [['Tech']]}",
+      ]) {
+        const text =
+          settings === null
+            ? 'plugin "beancount.plugins.commodity_attr"\n2024-01-01 commodity QAX'
+            : `plugin "beancount.plugins.commodity_attr" "${settings}"\n2024-01-01 commodity QAX`;
+        expect([
+          settings,
+          reconcile([missing("QAX", "sector")], text, [commodity("QAX", {})]),
+        ]).toEqual([settings, []]);
+      }
+    });
   });
 
   it("reports a config that is not a dict, unlocated", () => {
@@ -533,9 +700,10 @@ describe("reconcileCommodityAttrErrors", () => {
       // A None inside a string is text; a trailing comma reads.
       ["{'note': 'None (True)', 'name': None,}", false],
       ["{'sector': ('Tech', 'Energy'), 'listed': True}", false],
+      ["{'sector': {'Tech', 'Energy'}}", false],
     ] as const) {
       const text = source.replace(config, written);
-      expect([written, reconcile([], text)]).toEqual([
+      expect([written, reconcile([], text, [])]).toEqual([
         written,
         refused ? [[null, CONFIG]] : [],
       ]);
@@ -544,9 +712,9 @@ describe("reconcileCommodityAttrErrors", () => {
 
   it("leaves other errors, and an undeclared plugin's, alone", () => {
     const other = pluginError("Some other plugin error");
-    expect(reconcile([other])).toEqual([[null, other.message]]);
+    expect(reconcile([other], source, [])).toEqual([[null, other.message]]);
     const undeclared = source.split("\n").slice(1).join("\n");
-    const engine = missing("QAX", "name");
-    expect(reconcile([engine], undeclared)).toEqual([[null, engine.message]]);
+    const finding = missing("QAX", "name");
+    expect(reconcile([finding], undeclared)).toEqual([[null, finding.message]]);
   });
 });

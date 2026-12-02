@@ -2,7 +2,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { patternRefusal } from "./pattern-complexity";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
-import { isDict, readPythonLiteral } from "./python-literal";
+import { pythonStr, readPythonLiteral } from "./python-literal";
 
 /** rustledger's own finding, a warning, which the server does not show. */
 const RUSTLEDGER = /^commodity '.*' used but not declared$/u;
@@ -32,16 +32,18 @@ function checkCommodities(
     // A Python dict of context pattern to currency pattern
     // (`{"Assets:.*": "VT.*"}`): the uses that need no `commodity`.
     const patterns = readPythonLiteral(config);
-    if (!isDict(patterns)) {
+    if (patterns?.type !== "dict") {
       return [
         unlocated(
           "Invalid configuration for check_commodity plugin; skipping.",
         ),
       ];
     }
-    for (const [key, value] of Object.entries(patterns)) {
+    for (const [context, currency] of patterns.entries) {
+      const key = pythonStr(context);
+      const value = pythonStr(currency);
       const compiled: RegExp[] = [];
-      for (const pattern of [key, String(value)]) {
+      for (const pattern of [key, value]) {
         let regex: RegExp;
         try {
           // Sticky, so it matches from the start, as `re.match`.

@@ -5,6 +5,9 @@
  * that is not a dict. Each now sits on the `close` or `commodity` line in
  * stock's words, and a write elsewhere in a ledger that already has one, or
  * one that only changes the closed account's figure, is not refused for it.
+ * The engine also read `commodity_attr`'s config itself: a tuple or set of
+ * values checked nothing, an empty value counted as set, and a value with a
+ * comma or a number was refused (w31/238).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -172,6 +175,60 @@ async function verifyStockPlacement(): Promise<void> {
       [attr("[1, 2]"), "2026-08-30 commodity QAX"],
       ["null Invalid configuration for commodity_attr plugin; skipping."],
     ],
+    // w31/238: the engine read the config itself, unlike Python's eval.
+    [
+      "a tuple of values",
+      [
+        attr("{'sector': ('Technology', 'Energy')}"),
+        "2026-09-01 commodity QAATTR",
+        '  sector: "Utilities"',
+        "2026-09-01 commodity QANONE",
+      ],
+      [
+        "2 Invalid value 'Utilities' for attribute sector, Commodity directive QAATTR; valid options: Technology, Energy",
+        "4 Missing attribute 'sector' for Commodity directive QANONE",
+      ],
+    ],
+    [
+      "a set of values",
+      [
+        attr("{'sector': {'Technology', 'Energy'}}"),
+        "2026-09-01 commodity QAATTR",
+        '  sector: "Utilities"',
+      ],
+      [
+        "2 Invalid value 'Utilities' for attribute sector, Commodity directive QAATTR; valid options: Technology, Energy",
+      ],
+    ],
+    [
+      "a required value written empty",
+      [attr("{'name': None}"), "2026-09-01 commodity QAATTR", "  name:"],
+      ["2 Missing attribute 'name' for Commodity directive QAATTR"],
+    ],
+    [
+      "an allowed value with a comma in it",
+      [
+        attr("{'industry': ['Oil, Gas & Consumable Fuels', 'Software']}"),
+        "2026-09-01 commodity QAATTR",
+        '  industry: "Oil, Gas & Consumable Fuels"',
+      ],
+      [],
+    ],
+    [
+      "numbers compared by value, and quoted text as text",
+      [
+        attr("{'tier': [1, 2], 'code': ['1']}"),
+        "2026-09-01 commodity QAA",
+        "  tier: 1",
+        '  code: "1"',
+        "2026-09-01 commodity QAB",
+        "  tier: 2.0",
+        "  code: 1",
+      ],
+      [
+        "5 Invalid value '1' for attribute code, Commodity directive QAB; valid options: 1",
+      ],
+    ],
     [
       "an attribute present and allowed, and an empty list",
       [
@@ -191,7 +248,7 @@ async function verifyStockPlacement(): Promise<void> {
     }
   }
   console.log(
-    "✓ check_drained and commodity_attr errors sit on the close or commodity line in bean-check's words, and a config that is not a dict is reported (w31/156); a balance on the close date skips the zero balance in its currency (w31/158)",
+    "✓ check_drained and commodity_attr errors sit on the close or commodity line in bean-check's words, and a config that is not a dict is reported (w31/156); a balance on the close date skips the zero balance in its currency (w31/158); commodity_attr reads its config as Python does: tuples, sets, empty values, commas and numbers (w31/238)",
   );
 }
 
