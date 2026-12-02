@@ -33,6 +33,14 @@ const generatedDirectives = new WeakSet<DirectiveJson>();
  * groups, and so does the snapshot (w31/201).
  */
 const unbookedDirectives = new WeakSet<DirectiveJson>();
+/**
+ * The unbooked transactions Beancount refuses before it books them: its
+ * `categorize_by_currency` cannot put a posting in a currency group, or finds
+ * a second posting with no amount. Stock keeps a transaction whose sale fails,
+ * with no postings, but leaves these out of its entries, so they give no
+ * payee, narration, tag, link or year either (w31/215).
+ */
+const uncategorizedDirectives = new WeakSet<DirectiveJson>();
 
 /** Seed source IDs and optional locations on the raw pre-plugin stream. */
 export function seedDirectiveSourceIds(
@@ -80,6 +88,33 @@ export function markUnbookedDirective(directive: DirectiveJson): void {
 /** Whether a transaction failed booking and is not part of any balance. */
 export function isUnbookedDirective(directive: DirectiveJson): boolean {
   return unbookedDirectives.has(directive);
+}
+
+/** Record that stock refuses this unbooked transaction before booking it. */
+export function markUncategorizedDirective(directive: DirectiveJson): void {
+  uncategorizedDirectives.add(directive);
+}
+
+/** Whether stock leaves this transaction out of its entries altogether. */
+export function isUncategorizedDirective(directive: DirectiveJson): boolean {
+  return uncategorizedDirectives.has(directive);
+}
+
+/** Serialize which transactions stock cannot categorize, parallel to the input. */
+export function captureUncategorizedDirectives(
+  directives: readonly DirectiveJson[],
+): boolean[] {
+  return directives.map((directive) => uncategorizedDirectives.has(directive));
+}
+
+/** Restore the uncategorized marks on the fresh objects from postMessage. */
+export function restoreUncategorizedDirectives(
+  directives: readonly DirectiveJson[],
+  captured: readonly boolean[],
+): void {
+  directives.forEach((directive, index) => {
+    if (captured[index] === true) uncategorizedDirectives.add(directive);
+  });
 }
 
 /** Serialize which directives failed booking, parallel to the input. */

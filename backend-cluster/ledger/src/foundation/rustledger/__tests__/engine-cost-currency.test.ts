@@ -121,7 +121,10 @@ import {
   parseLedgerFilesInProcess,
   queryLedgerFilesResultInProcess,
 } from "@/foundation/rustledger/engine";
-import { isUnbookedDirective } from "@/foundation/rustledger/plugins/provenance";
+import {
+  isUncategorizedDirective,
+  isUnbookedDirective,
+} from "@/foundation/rustledger/plugins/provenance";
 
 beforeEach(() => {
   queried.length = 0;
@@ -146,6 +149,13 @@ describe("a cost whose currency stock cannot tell", () => {
       .filter(isUnbookedDirective)
       .map((directive) => (directive as { narration?: string }).narration);
     expect(unbooked).toEqual(["buy"]);
+    // Not entered at all, unlike a failed sale stock keeps with no postings:
+    // Fava's payee, narration, tag and year lists leave it out (w31/215).
+    expect(
+      snapshot.directives
+        .filter(isUncategorizedDirective)
+        .map((directive) => (directive as { narration?: string }).narration),
+    ).toEqual(["buy"]);
   });
 
   it("is not in the source a BQL query runs over, which keeps its lines", async () => {

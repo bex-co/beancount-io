@@ -40,6 +40,7 @@ import {
   filterDirectivesAsync,
   formatFiscalYearEnd,
   intervalTotals,
+  isUnbookedDirective,
   linechartSeries,
   parseDateRange,
   parseFavaOptions,
@@ -407,14 +408,24 @@ export class LedgerDataService implements ILedgerDataService {
     );
   }
 
-  /** Fava `payee_transaction`/`narration_transaction`: the LAST matching txn. */
+  /**
+   * Fava `payee_transaction`/`narration_transaction`: the LAST matching txn,
+   * as a template for the next entry. A transaction the ledger did not book is
+   * passed over (w31/215): stock leaves one it cannot categorize out of its
+   * entries, and keeps one whose booking fails with no postings, which
+   * templates nothing, so the last booked one is returned instead.
+   */
   private lastTransaction(
     directives: DirectiveJson[],
     match: (txn: Extract<DirectiveJson, { type: "transaction" }>) => boolean,
   ): TransactionPublic | null {
     for (let i = directives.length - 1; i >= 0; i -= 1) {
       const directive = directives[i];
-      if (directive.type === "transaction" && match(directive)) {
+      if (
+        directive.type === "transaction" &&
+        !isUnbookedDirective(directive) &&
+        match(directive)
+      ) {
         return {
           date: directive.date,
           payee: directive.payee ?? null,

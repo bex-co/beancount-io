@@ -24,6 +24,7 @@ import {
   captureDirectiveSourceIds,
   captureDirectiveSourceLocations,
   captureGeneratedDirectives,
+  captureUncategorizedDirectives,
   captureUnbookedDirectives,
   collectLedgerPlugins,
   getDirectiveSourceId,
@@ -32,11 +33,13 @@ import {
   inheritDirectiveSourceId,
   markGeneratedDirective,
   isUnbookedDirective,
+  markUncategorizedDirective,
   markUnbookedDirective,
   seedDirectiveSourceIds,
   restoreDirectiveSourceIds,
   restoreDirectiveSourceLocations,
   restoreGeneratedDirectives,
+  restoreUncategorizedDirectives,
   restoreUnbookedDirectives,
   localTodayStr,
   neutralizeIncludedOptionsAndPlugins,
@@ -119,6 +122,7 @@ import { reconcileUniquePriceErrors } from "./unique-prices";
 import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
 import { maySplitTotalPrice, withSplitTotalPrices } from "./split-total-prices";
 import {
+  autoPostingCount,
   locateBookErrors,
   loneElidedTransactions,
   unbookedTransactions,
@@ -248,6 +252,11 @@ export interface LedgerSnapshot {
    * when one did. Balance reads skip them (w21/678).
    */
   unbooked?: boolean[];
+  /**
+   * Which of those stock refuses before booking, parallel to `directives`;
+   * present only when one is. The attribute lists skip them (w31/215).
+   */
+  uncategorized?: boolean[];
   /** Complete source index, built only for callers that explicitly request it. */
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
@@ -871,6 +880,12 @@ export async function parseLedgerFiles(
     if (snapshot.unbooked !== undefined) {
       restoreUnbookedDirectives(snapshot.directives, snapshot.unbooked);
     }
+    if (snapshot.uncategorized !== undefined) {
+      restoreUncategorizedDirectives(
+        snapshot.directives,
+        snapshot.uncategorized,
+      );
+    }
     return Object.freeze({
       ...snapshot,
       errors: Object.freeze(snapshot.errors) as BeancountError[],
@@ -887,6 +902,11 @@ export async function parseLedgerFiles(
         : {}),
       ...(snapshot.unbooked
         ? { unbooked: Object.freeze(snapshot.unbooked) as boolean[] }
+        : {}),
+      ...(snapshot.uncategorized
+        ? {
+            uncategorized: Object.freeze(snapshot.uncategorized) as boolean[],
+          }
         : {}),
       ...(snapshot.sourceLocations
         ? {
@@ -1181,7 +1201,10 @@ async function parseLedgerFilesUncached(
     entryPoint,
     new Set([...unbookedTransactions(errors, directives), ...average.refused]),
   );
-  uncategorized.refused.forEach(markUnbookedDirective);
+  uncategorized.refused.forEach((directive) => {
+    markUnbookedDirective(directive);
+    markUncategorizedDirective(directive);
+  });
   errors = [
     ...errors.filter((error) => !uncategorized.replaced.has(error)),
     ...uncategorized.errors,
@@ -1403,7 +1426,16 @@ async function parseLedgerFilesUncached(
   // The transactions the engine could not book stay in the stream (the journal
   // and Entry Context open them) but are marked, so no balance counts them.
   unbookedTransactions(errors, directives).forEach(markUnbookedDirective);
+  // Stock refuses a second posting with no amount before it books anything,
+  // and keeps no entry for it (w31/215).
+  directives
+    .filter(
+      (directive) =>
+        isUnbookedDirective(directive) && autoPostingCount(directive) > 1,
+    )
+    .forEach(markUncategorizedDirective);
   const unbookedMarks = captureUnbookedDirectives(directives);
+  const uncategorizedMarks = captureUncategorizedDirectives(directives);
   // A sale refused in one currency group, its other groups booked: its error
   // comes after the marks, as the transaction is booked (w31/201).
   errors = [...errors, ...booked.refused];
@@ -1446,6 +1478,9 @@ async function parseLedgerFilesUncached(
       : {}),
     ...(unbookedMarks.includes(true)
       ? { unbooked: Object.freeze(unbookedMarks) as boolean[] }
+      : {}),
+    ...(uncategorizedMarks.includes(true)
+      ? { uncategorized: Object.freeze(uncategorizedMarks) as boolean[] }
       : {}),
     ...(capturedLocations !== undefined
       ? {

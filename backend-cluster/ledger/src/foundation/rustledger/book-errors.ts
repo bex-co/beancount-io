@@ -197,6 +197,17 @@ export function bookErrorsNaming(
   });
 }
 
+/**
+ * How many of a transaction's postings stock reads as auto postings, with no
+ * amount and no price; its `categorize_by_currency` refuses a second one.
+ */
+export function autoPostingCount(directive: DirectiveJson): number {
+  if (directive.type !== "transaction") return 0;
+  return directive.postings.filter(
+    (posting) => posting.units == null && posting.price == null,
+  ).length;
+}
+
 /** The engine's message for an elided posting it found no currency for. */
 const NO_CURRENCY =
   /^interpolation failed: cannot infer currency for posting to account (\S+) \((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;

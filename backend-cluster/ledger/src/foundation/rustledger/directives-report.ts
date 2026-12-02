@@ -4,6 +4,10 @@ import { collectLedgerAccounts } from "./account-list";
 import { writtenScale } from "./decimal-context";
 import { documentFilePath } from "./document-validation";
 import { END_OF_YEAR, fiscalYearOf, parseFyeString } from "./fiscal-year";
+import {
+  isUncategorizedDirective,
+  isUnbookedDirective,
+} from "./plugins/provenance";
 import { settlePriceDays, type PriceQuote } from "./price-map";
 import { directiveStringList } from "./source-slice";
 
@@ -92,21 +96,29 @@ function activeYears(
  * `getLedgerAttributes` and the singular list endpoints (`getLedgerPayees`,
  * `getLedgerAccounts`, `getLedgerTags`, `getLedgerLinks`, `getLedgerYears`,
  * `getLedgerCurrencies`, `getLedgerNarrations`).
+ *
+ * Fava reads the entries stock keeps (w31/215). A transaction it refuses
+ * before booking is not one of them, so it gives nothing; one whose booking
+ * fails stays with no postings, so it gives its payee, narration, tags, links
+ * and year, but no account or currency.
  */
 export function collectAttributes(
   directives: DirectiveJson[],
   fiscalYearEnd = "12-31",
 ): LedgerAttributes {
+  const entries = directives.filter(
+    (directive) => !isUncategorizedDirective(directive),
+  );
   const tags = new Set<string>();
   const links = new Set<string>();
   const accountRanker = new ExponentialDecayRanker(
-    Object.keys(collectLedgerAccounts(directives)).sort(),
+    Object.keys(collectLedgerAccounts(entries)).sort(),
   );
   const currencyRanker = new ExponentialDecayRanker();
   const payeeRanker = new ExponentialDecayRanker();
   const narrationRanker = new ExponentialDecayRanker();
 
-  directives.forEach((directive) => {
+  entries.forEach((directive) => {
     // The filters' carrier rule, so a note's restored tags and links are
     // listed as well as matched (w31/144).
     directiveStringList(directive, "tags").forEach((tag) => tags.add(tag));
@@ -116,6 +128,7 @@ export function collectAttributes(
     if (directive.narration) {
       narrationRanker.update(directive.narration, directive.date);
     }
+    if (isUnbookedDirective(directive)) return;
     directive.postings.forEach((posting) => {
       accountRanker.update(posting.account, directive.date);
       if (posting.units) {
@@ -137,14 +150,15 @@ export function collectAttributes(
     narrations: narrationRanker.sort(),
     tags: sortedStrings(tags),
     links: sortedStrings(links),
-    years: activeYears(directives, fiscalYearEnd),
+    years: activeYears(entries, fiscalYearEnd),
     currencies: currencyRanker.sort(),
   };
 }
 
 /**
  * Accounts appearing in transactions with the given payee (sorted, unique) —
- * parity for `getLedgerPayeeAccounts`.
+ * parity for `getLedgerPayeeAccounts`. A transaction stock does not book adds
+ * none of its accounts (w31/215).
  */
 export function accountsForPayee(
   directives: DirectiveJson[],
@@ -154,7 +168,11 @@ export function accountsForPayee(
     collectAttributes(directives).accounts,
   );
   directives.forEach((directive) => {
-    if (directive.type === "transaction" && directive.payee === payee) {
+    if (
+      directive.type === "transaction" &&
+      directive.payee === payee &&
+      !isUnbookedDirective(directive)
+    ) {
       directive.postings.forEach((posting) =>
         ranker.update(posting.account, directive.date),
       );
