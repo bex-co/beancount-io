@@ -188,6 +188,102 @@ describe("locateParseErrors after a line Beancount skips", () => {
   });
 });
 
+// w31/241: the tag and metadata stack errors span the same way as the recovery
+// error, from the first line after the previous directive, so after a blank or
+// comment line they named a line with nothing on it. Stock names the `poptag`
+// or `popmeta` line; it has no line for an unclosed push, and its own line is
+// the useful one (w1/345). Spans are rustledger 0.24's.
+describe("locateParseErrors on a tag or metadata stack error", () => {
+  const HEAD = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Equity:Opening",
+    "",
+    '2026-01-02 * "x"',
+    "  Assets:Cash  1 USD",
+    "  Equity:Opening",
+  ];
+  const STACK: [string, string, string][] = [
+    [
+      "P0020",
+      "poptag attempted on tag 'nope' which was never pushed",
+      "poptag #nope",
+    ],
+    ["P0021", "pushtag 'a' was never popped", "pushtag #a"],
+    [
+      "P0022",
+      "popmeta attempted on key 'foo' which was never pushed",
+      "popmeta foo:",
+    ],
+    ["P0023", "pushmeta 'foo' was never popped", 'pushmeta foo: "v"'],
+  ];
+  // The engine's error for `directive` after `between`, and where it lands.
+  const row = (
+    code: string,
+    message: string,
+    directive: string,
+    between: string[],
+  ) => {
+    const at = HEAD.length + between.length + 1;
+    const files = {
+      "main.bean": [...HEAD, ...between, directive, ""].join("\n"),
+    };
+    const result = locateParseErrors(
+      [summary("main.bean")],
+      files,
+      "main.bean",
+      {
+        parseMultiFile: () => [
+          error({
+            message: `main.bean: ${message}`,
+            code,
+            phase: "parse",
+            file: "main.bean",
+            line: HEAD.length + 1,
+            column: 1,
+            end_line: at + 1,
+            end_column: 1,
+          }),
+        ],
+      },
+    );
+    return {
+      at,
+      found: result.map((e) => [e.code, e.line, e.column, e.message]),
+    };
+  };
+
+  const BETWEEN: [string, string[]][] = [
+    ["a blank line", [""]],
+    ["a blank and a comment line", ["", "; a comment"]],
+    ["a comment line", ["; a comment"]],
+    ["whitespace-only and org-mode lines", ["  ", "* Heading"]],
+  ];
+
+  it.each(
+    STACK.flatMap(([code, message, directive]) =>
+      BETWEEN.map(
+        ([label, between]) =>
+          [code, label, message, directive, between] as const,
+      ),
+    ),
+  )(
+    "names %s's own line after %s",
+    (code, _label, message, directive, between) => {
+      const { at, found } = row(code, message, directive, between);
+      expect(found).toEqual([[code, at, 1, message]]);
+    },
+  );
+
+  it.each(STACK)(
+    "keeps %s on its line straight after the previous directive",
+    (code, message, directive) => {
+      expect(row(code, message, directive, []).found).toEqual([
+        [code, HEAD.length + 1, 1, message],
+      ]);
+    },
+  );
+});
+
 // w21/900: the engine kept the header it could read of a transaction that failed
 // to parse, and listed it with no postings.
 describe("dropUnparsedTransactions", () => {

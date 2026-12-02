@@ -26,7 +26,9 @@ type LocatingModule = {
  * the first line after the previous directive, so after a blank or comment
  * line it started there, on a line with nothing to fix, and survived the
  * dedupe. It moves to the first line of its span Beancount reads, the bad
- * directive's line, where stock reports it (w31/239).
+ * directive's line, where stock reports it (w31/239). The tag and metadata
+ * stack errors span the same way, so a `poptag` or `popmeta` of nothing pushed
+ * and an unclosed `pushtag` or `pushmeta` move to their own line too (w31/241).
  *
  * Errors stay as they were when there is no summary, when the module cannot
  * locate, or when it finds nothing to replace them with.
@@ -70,6 +72,19 @@ export function locateParseErrors(
   return [...distinct, ...rest];
 }
 
+/**
+ * The engine's errors that span from the first line after the previous
+ * directive: its recovery error for a bad dated line, and a `poptag` or
+ * `popmeta` of nothing pushed and a `pushtag` or `pushmeta` never popped.
+ */
+const DIRECTIVE_SPAN_CODES = new Set([
+  "P0012",
+  "P0020",
+  "P0021",
+  "P0022",
+  "P0023",
+]);
+
 /** A blank line, a `;` comment, or another line Beancount skips whole. */
 function isUnreadLine(line: string): boolean {
   return /^\s*(?:;|$)/u.test(line) || isSkippedLine(line);
@@ -82,7 +97,14 @@ function isUnreadLine(line: string): boolean {
  */
 function readLine(error: BeancountError, files: FileMap): BeancountError {
   const { file, line, end_line: endLine } = error;
-  if (error.code !== "P0012" || !file || !line || !endLine) return error;
+  if (
+    !DIRECTIVE_SPAN_CODES.has(error.code ?? "") ||
+    !file ||
+    !line ||
+    !endLine
+  ) {
+    return error;
+  }
   const lines = files[file]?.split(/\r\n|\r|\n/);
   const text = lines?.[line - 1];
   if (!lines || text === undefined || !isUnreadLine(text)) return error;

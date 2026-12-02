@@ -5301,6 +5301,29 @@ async function main(): Promise<void> {
       `a bad balance after ${JSON.stringify(between)} is one error at line ${bad}`,
     );
   }
+  // w31/241: the engine's tag and metadata stack errors start there too. Each
+  // names its own `poptag`, `pushtag`, `popmeta` or `pushmeta` line.
+  for (const [directive, code] of [
+    ["poptag #nope", "P0020"],
+    ["pushtag #a", "P0021"],
+    ["popmeta foo:", "P0022"],
+    ['pushmeta foo: "v"', "P0023"],
+  ]) {
+    for (const between of [[], ["; a comment"]]) {
+      const stackAfter = await parseLedgerFiles(
+        parserLedger(...between, directive!),
+        "main.beancount",
+      );
+      const at = 5 + between.length;
+      deepStrictEqual(
+        stackAfter.errors
+          .filter((e) => e.severity === "error")
+          .map((e) => `${e.line} ${e.code}`),
+        [`${at} ${code}`],
+        `\`${directive}\` after a blank line and ${JSON.stringify(between)} is reported at its line ${at}`,
+      );
+    }
+  }
   // w31/240: stock's grammar takes an indented line only inside a dated
   // directive's block, so an indented `;` comment or `*` org-mode line after a
   // blank line or a column-0 comment is `syntax error, unexpected INDENT`. The
