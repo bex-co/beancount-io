@@ -34,7 +34,7 @@ from cli.errors import (
 from cli.native_command import ForwardingCommand
 from cli.native_help import native_help, native_options
 from cli.paths import expand_path, held_descriptor, is_descriptor_path
-from cli.utils import decode_error_message, has_bom
+from cli.utils import decode_error_message, has_bom, wide_encoding
 
 
 class _DoctorGroup(TyperGroup):
@@ -255,7 +255,9 @@ def _refuse_undecodable(ledger: str) -> None:
     `missing-open` and `context` exited 0 with nothing to say and
     `print-options` relayed the class name (w5/440). Only a file that fails
     to decode is checked further, and only an error the parser reports is
-    refused: a byte outside UTF-8 in a comment loads as it always did.
+    refused: a byte outside UTF-8 in a comment loads as it always did. A
+    file whose bytes prove UTF-16 or UTF-32 is refused outright: its
+    byte-order mark and NUL bytes lex as nothing but errors (w1/420).
     """
     root = Path(ledger)
     if not root.is_file():
@@ -264,9 +266,13 @@ def _refuse_undecodable(ledger: str) -> None:
         if output.is_encrypted(member):
             continue
         try:
-            member.read_bytes().decode("utf-8")
+            data = member.read_bytes()
         except OSError:
             continue
+        if wide_encoding(data) is not None:
+            raise LedgerError(decode_error_message(member, None, data))
+        try:
+            data.decode("utf-8")
         except UnicodeDecodeError as exc:
             if any("UnicodeDecodeError:" in error for error in _syntax_errors_of(str(member))):
                 raise LedgerError(decode_error_message(member, exc)) from exc

@@ -383,7 +383,8 @@ def test_single_character_filters_still_work(book: Path) -> None:
 
 def test_non_utf8_json_input_reports_path_offset_and_encoding(book: Path, tmp_path: Path) -> None:
     bad = tmp_path / "rows.json"
-    bad.write_bytes(b"\xff\xfe[]")
+    # Not `ff fe`: a UTF-16 byte-order mark is named instead of an offset (w1/420).
+    bad.write_bytes(b"\xff[]")
 
     result = invoke(book, "add", "transactions", "--from", str(bad))
 

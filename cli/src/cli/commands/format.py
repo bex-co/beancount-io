@@ -34,7 +34,7 @@ from cli.amounts import crashing_divisor_line
 from cli.engine import launch
 from cli.errors import BeaError, LedgerError, SignalError, UsageError
 from cli.paths import expand_path, is_descriptor_path
-from cli.utils import RawPath, atomic_write, decode_error_message, single_line
+from cli.utils import RawPath, atomic_write, decode_error_message, single_line, wide_encoding
 
 SUFFIXES = {".bean", ".beancount"}
 STDIN = "-"
@@ -395,11 +395,16 @@ def _text(file: Path) -> str:
     alignment is being compared.
     """
     try:
-        return file.read_text(encoding="utf-8")
-    except UnicodeDecodeError as exc:
-        raise LedgerError(decode_error_message(file, exc)) from exc
+        raw = file.read_bytes()
     except OSError as exc:
         raise LedgerError(f"Could not read {file}: {exc.strerror or exc}.") from exc
+    if wide_encoding(raw) is not None:
+        # BOM-less UTF-16 of ASCII text decodes, then fails to parse (w1/420).
+        raise LedgerError(decode_error_message(file, None, raw))
+    try:
+        return raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    except UnicodeDecodeError as exc:
+        raise LedgerError(decode_error_message(file, exc)) from exc
 
 
 def _named(paths: list[str] | None, default: Path | None) -> list[Path]:

@@ -5127,10 +5127,14 @@ def decoded_append(target: Path, original: bytes, texts: list[str]) -> str:
     A ledger that is not UTF-8 cannot take an append, and the raw codec error
     names none of what the caller needs to fix it: the import preview died
     with a bare `UnicodeDecodeError` (w5/441). The ledger itself is left
-    untouched either way: this runs before any candidate is written.
+    untouched either way: this runs before any candidate is written. UTF-16
+    without a byte-order mark decodes when its text is ASCII, and its lexer
+    errors were reported as the ledger's own syntax errors (w1/420).
     """
-    from bea_engine.ledger.text import decode_error_message
+    from bea_engine.ledger.text import decode_error_message, wide_encoding
 
+    if wide_encoding(original) is not None:
+        raise LedgerError(decode_error_message(target, None, original))
     try:
         return appended_content(original, texts)
     except UnicodeDecodeError as exc:

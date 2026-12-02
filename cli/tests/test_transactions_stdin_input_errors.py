@@ -52,7 +52,7 @@ CASES = {
     "latin-1": (f'[{ROW[:-1]},"payee":"caf\xe9"}}]'.encode("latin-1"), "Cannot decode 'stdin' as UTF-8"),
     "deep": (b"[" * 100000 + b"]" * 100000, "nests JSON too deeply"),
     "huge-integer": (b"[" + b"9" * 5000 + b"]", "too many digits"),
-    "utf-16": (f"[{ROW}]".encode("utf-16"), "looks like UTF-16"),
+    "utf-16": (f"[{ROW}]".encode("utf-16"), "as UTF-8: it is UTF-16 (byte-order mark ff fe)."),
     "utf-16-le": (f"[{ROW}]".encode("utf-16-le"), "looks like UTF-16"),
     "duplicate-key": (
         f"[{ROW.replace('"amount":"10 USD"', '"amount":"10 USD","amount":"99 USD"')}]".encode(),
@@ -86,7 +86,7 @@ def test_a_file_gets_the_same_checks(tmp_path: Path) -> None:
     result = _bea(tmp_path, b"", "--json", "--file", str(ledger), "add", "transactions", "--from", str(rows))
 
     assert result.returncode == 2, result.stderr
-    assert "looks like UTF-16" in json.loads(result.stderr)["error"]["message"]
+    assert "as UTF-8: it is UTF-16 (byte-order mark ff fe)." in json.loads(result.stderr)["error"]["message"]
 
 
 @pytest.mark.parametrize("bom", [b"", b"\xef\xbb\xbf"], ids=["plain", "bom"])

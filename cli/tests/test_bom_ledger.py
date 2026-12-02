@@ -187,7 +187,7 @@ def test_an_unreadable_file_is_a_usage_failure_naming_it(tmp_path: Path) -> None
 
 def test_decode_failures_report_path_offset_and_remedy(tmp_path: Path) -> None:
     with pytest.raises(UnicodeDecodeError) as error:
-        b"\xff\xfe bad".decode("utf-8")
+        b"\xff bad".decode("utf-8")
     exc = error.value
 
     engine = engine_decode_error_message(tmp_path / "main.bean", exc)

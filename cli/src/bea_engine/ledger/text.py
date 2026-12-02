@@ -353,8 +353,38 @@ def regex_reads_otherwise(pattern: str, flags: int = 0) -> str | None:
     )
 
 
-def decode_error_message(path: object, exc: UnicodeDecodeError, data: bytes | None = None) -> str:
-    """A decode failure as path, byte offset, attempted encoding, and remedy.
+#: Byte-order marks that prove a wider encoding, longest first: UTF-32LE's
+#: mark begins with UTF-16LE's.
+_WIDE_BOMS = (
+    (b"\xff\xfe\x00\x00", "UTF-32"),
+    (b"\x00\x00\xfe\xff", "UTF-32"),
+    (b"\xff\xfe", "UTF-16"),
+    (b"\xfe\xff", "UTF-16"),
+)
+
+
+def wide_encoding(data: bytes) -> str | None:
+    """The UTF-16 or UTF-32 encoding the bytes prove, with its proof, or None.
+
+    Notepad's "Unicode" and a Windows PowerShell 5.1 redirect write UTF-16
+    with a byte-order mark. Without one, UTF-16 still writes a NUL beside
+    every ASCII character, all on one byte parity, which no UTF-8 text does;
+    a lone stray NUL does not alternate (w1/420). The frontend keeps the same
+    helper in `cli.utils`.
+    """
+    for mark, name in _WIDE_BOMS:
+        if data.startswith(mark):
+            return f"{name} (byte-order mark {mark.hex(' ')})"
+    if b"\x00" not in data:
+        return None
+    even, odd = data[0::2].count(0), data[1::2].count(0)
+    if min(even, odd) == 0 and max(even, odd) >= 2 and 4 * max(even, odd) >= len(data) // 2:
+        return "UTF-16 (NUL bytes in alternate positions)"
+    return None
+
+
+def decode_error_message(path: object, exc: UnicodeDecodeError | None, data: bytes | None = None) -> str:
+    """A decode failure as path, byte offset or proven encoding, and remedy.
 
     The frontend keeps its own copy (`cli.utils.decode_error_message`):
     neither side may import the other, and both have to report the same
@@ -365,12 +395,24 @@ def decode_error_message(path: object, exc: UnicodeDecodeError, data: bytes | No
     strips a leading BOM, so the offset is quoted against the raw bytes
     (w5/738). Callers decoding plain `utf-8` pass nothing — a BOM decodes
     there as an ordinary character, so their offsets are already raw.
+
+    Bytes that prove UTF-16 or UTF-32 name it instead of an offset: byte 0 of
+    a UTF-16 file says nothing a user can act on (w1/420). `exc` is None only
+    for such bytes that still decode, BOM-less UTF-16 of ASCII text; pass
+    them as `data`.
     """
     from bea_engine.compat import UTF8_BOM
 
-    base = len(UTF8_BOM) if data is not None and data.startswith(UTF8_BOM) else 0
-    offset = exc.start + base
-    return f"Cannot decode '{path}' as UTF-8: {exc.reason} at byte {offset}. Re-save the file as UTF-8 and retry."
+    raw = data if data is not None else exc.object if exc is not None else b""
+    wide = wide_encoding(raw)
+    if wide is not None:
+        cause = f"it is {wide}"
+    elif exc is not None:
+        base = len(UTF8_BOM) if data is not None and data.startswith(UTF8_BOM) else 0
+        cause = f"{exc.reason} at byte {exc.start + base}"
+    else:
+        cause = "it is not UTF-8 text"
+    return f"Cannot decode '{path}' as UTF-8: {cause}. Re-save the file as UTF-8 and retry."
 
 
 def syntax_errors(path: Path) -> list[str]:

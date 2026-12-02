@@ -61,18 +61,15 @@ def _stdin_query() -> str:
     if stream is None:
         return sys.stdin.read()
     data = bytes(stream.read())
-    utf16 = "'stdin' looks like UTF-16 text; re-save the query as UTF-8 and retry."
     try:
         text = data.decode("utf-8-sig")
     except UnicodeDecodeError as exc:
-        message = decode_error_message("stdin", exc, data)
-        if data.startswith((b"\xff\xfe", b"\xfe\xff")):
-            message = f"{message} {utf16}"
-        raise UsageError(message) from exc
+        # A UTF-16 or UTF-32 byte-order mark is named there (w1/420).
+        raise UsageError(decode_error_message("stdin", exc, data)) from exc
     if "\x00" in text:
         # BOM-less UTF-16 decodes as UTF-8 with a NUL beside every ASCII byte;
         # a query can never hold one (it travels to the engine as an argument).
-        raise UsageError(utf16)
+        raise UsageError("'stdin' looks like UTF-16 text; re-save the query as UTF-8 and retry.")
     return text
 
 

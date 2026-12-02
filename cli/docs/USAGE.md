@@ -451,9 +451,10 @@ unchanged. A nonzero upstream status is never rewritten.
 
 Every operation that loads the ledger (all but `lex`, `parse` and
 `list-options`) first exits 1, without running upstream, on a ledger `bea check`
-rejects for a string that is not UTF-8, for a plugin that cannot be imported
-or fails while running, for a `custom` with no values, or for a transaction
-booking cannot do the arithmetic for, with check's own one-line message.
+rejects for a string that is not UTF-8 or a file saved as UTF-16 or UTF-32,
+for a plugin that cannot be imported or fails while running, for a `custom`
+with no values, or for a transaction booking cannot do the arithmetic for,
+with check's own one-line message.
 Upstream logs the first three and carries on, so its answer would describe a
 ledger other than yours, and dies on the last with a bare `DivisionByZero` or
 `InvalidOperation` traceback. A ledger
@@ -935,9 +936,15 @@ the options, or re-save the file as NFC — `format -i` does not renormalize.
 Non-NFC text in comments and strings does not count. A file that
 is not UTF-8 at all fails with its path, the offending byte offset, and a hint
 to re-save as UTF-8; piped input to `bea format -` fails the same way, naming
-`stdin`, before anything is written. Reads and `bea check` give that same
-message for a string the parser cannot decode, in the root ledger or an
-include, and `--allow-errors` does not report past it.
+`stdin`, before anything is written. A file saved as UTF-16 or UTF-32 —
+Notepad's "Unicode", or a Windows PowerShell 5.1 `>` redirect — is named as
+such instead of a byte offset, from its byte-order mark or, without one, from
+the NUL byte beside every character: `Cannot decode 'main.bean' as UTF-8: it
+is UTF-16 (byte-order mark ff fe). Re-save the file as UTF-8 and retry.`
+Reads, `bea check` (plain and `--json`), `init --existing`, `doctor` and every
+write give that same message for a string the parser cannot decode or a UTF-16
+or UTF-32 file, in the root ledger or an include, and `--allow-errors` does not
+report past it.
 
 A directory is walked for `.bean` and `.beancount` files, and a walked entry it
 cannot read stops the run (exit **2**) naming the path and where it points — a

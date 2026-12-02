@@ -707,20 +707,37 @@ def _refuse_undecodable(errors: list[Any], snapshot: LedgerSnapshot) -> None:
     suggested `--allow-errors`, while `format` and `add` named the file, the
     byte and the fix (w5/278). Only a load that already holds that error is
     refused: bytes outside UTF-8 in a comment parse as they always did.
+
+    A file saved as UTF-16 holds no string the parser fails to decode: its
+    byte-order mark and the NUL beside every ASCII character lex as an
+    `Invalid token` per token, and `--allow-errors` answered past them with
+    the file's entries gone (w1/420). So a file with any error is refused
+    too when it is not UTF-8 and carries NUL bytes or a wide byte-order mark,
+    or when its bytes prove UTF-16 even though they decode.
     """
-    from bea_engine.ledger.text import decode_error_message
+    from bea_engine.ledger.text import decode_error_message, wide_encoding
     from bea_engine.protocol import LedgerError
 
     contents = {os.path.normpath(path): content for path, content in snapshot.contents.items()}
+    # Each file with an error, and whether the parser failed to decode a string in it.
+    erring: dict[str, bool] = {}
     for error in errors:
         source = getattr(error, "source", None)
-        if not isinstance(source, dict) or not str(getattr(error, "message", "")).startswith("UnicodeDecodeError:"):
+        if isinstance(source, dict):
+            name = os.path.normpath(str(source.get("filename")))
+            codec = str(getattr(error, "message", "")).startswith("UnicodeDecodeError:")
+            erring[name] = erring.get(name, False) or codec
+    for name, codec in erring.items():
+        content = contents.get(name, b"")
+        wide = wide_encoding(content)
+        if not codec and wide is None and b"\x00" not in content:
             continue
-        name = os.path.normpath(str(source.get("filename")))
         try:
-            contents.get(name, b"").decode("utf-8")
+            content.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise LedgerError(decode_error_message(name, exc)) from exc
+        if wide is not None:
+            raise LedgerError(decode_error_message(name, None, content))
 
 
 #: Source-meta key naming the config of the `plugin` directive whose run or

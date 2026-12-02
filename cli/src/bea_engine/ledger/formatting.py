@@ -225,12 +225,15 @@ def _read(file: Path) -> tuple[bytes, str]:
     normalizations are byte differences, which is why the raw bytes come back
     too: they are what says whether the file needs rewriting.
     """
-    from bea_engine.ledger.text import decode_error_message
+    from bea_engine.ledger.text import decode_error_message, wide_encoding
 
     try:
         raw = file.read_bytes()
     except OSError as exc:
         raise UsageError(f"Could not read {file}: {exc.strerror or exc}.") from exc
+    if wide_encoding(raw) is not None:
+        # BOM-less UTF-16 of ASCII text decodes, then fails to parse (w1/420).
+        raise LedgerError(decode_error_message(file, None, raw))
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as exc:
