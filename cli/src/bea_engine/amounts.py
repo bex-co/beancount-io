@@ -20,15 +20,21 @@ _QUOTED_OR_COMMENT = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*')
 #: grammar reads (w1/397).
 TYPOGRAPHIC_MINUS = "\u2212"
 
-_RESPELLED_OR_TEXT = re.compile(r'"(?:[^"\\]|\\.)*"|;[^\r\n]*|(?<![\w.:#^\'])\.(?=\d)|(?<![\w.:#^\'\-])\u2212')
-"""Quoted strings, comments, the dot that starts a number written without its
-zero, and a U+2212 that starts a number token.
+_RESPELLED_OR_TEXT = re.compile(
+    r'"(?:[^"\\]|\\.)*"|;[^\r\n]*|(?<![^\s";])[^\s";]*:[^\s";]*'
+    r"|(?<![\w.:#^'])\.(?=\d)|(?<![^\W\d])(?<![#^'\-])\u2212"
+)
+"""Quoted strings, comments, account names, the dot that starts a number
+written without its zero, and a U+2212 that is a sign or a subtraction.
 
 A U+2212 inside a name stays as typed: Beancount reads non-ASCII characters
 in account components, so `Assets:Bank:A−B` is a valid account, and so are
-`Q1−5`, `O'Brien−X` and `X-−Y`. The guard is the number-token-start rule the
-exponent token below uses: after a letter, digit, `_`, `.`, `:`, `#`, `^`,
-`'` or `-` the sign belongs to the name it stands in.
+`Q1−5`, `O'Brien−X` and `X-−Y`. An account name always holds a `:` and a
+number or its arithmetic never does, so a word holding one is matched whole
+and kept. Elsewhere the sign stays as typed after a letter, `_`, `#`, `^`,
+`'` or `-`, where it stands in a currency, tag or link, and reads as `-`
+after a digit, `.` or `)`: `10.50−0.50` and `3*4−1` subtract, as they did
+before #290 judged the digit in `Q1−5` and in `10.50−0.50` alike (w1/452).
 """
 
 _LEADING_TYPOGRAPHIC_MINUS = re.compile(r"^(\s*)\u2212")
@@ -435,12 +441,11 @@ def grammar_spelling(text: str) -> str:
 
     The grammar has no U+2212 MINUS SIGN either, and refused a pasted `−10.00`
     as an `Invalid token` that looked like a plain `-10.00`, while `bea
-    import` reads it as `-` (w1/397). The sign is respelled only where a
-    number token can start: account names can hold U+2212 (Beancount reads
-    non-ASCII characters in their components), so a U+2212 after a letter,
-    digit, `_`, `.`, `:`, `#`, `^`, `'` or `-` stays as typed and the name
-    reaches the grammar unchanged. Quoted strings and `;` comments stay as
-    typed.
+    import` reads it as `-` (w1/397), as a sign or a subtraction
+    (`10.50−0.50`, w1/452). Account names can hold U+2212 (Beancount reads
+    non-ASCII characters in their components), so a word holding a `:`
+    reaches the grammar unchanged, and so does a U+2212 after a letter, `_`,
+    `#`, `^`, `'` or `-`. Quoted strings and `;` comments stay as typed.
 
     A no-break or thin space or an apostrophe that groups a number's digits
     in threes (`1<U+202F>250.00`, `1'250.00`) is dropped, as `bea import`

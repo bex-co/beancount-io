@@ -88,6 +88,14 @@ def _added(ledger: Path) -> str:
         (f"{M}2 HOOL {{100 USD}} @ 110 USD", "-2 HOOL {100 USD} @ 110 USD"),
         (f"{M}25.00 ~ 0.01 USD", "-25.00 ~ 0.01 USD"),
         (f"10 {M} 2 USD", "10 - 2 USD"),
+        # Written without spaces, as statements and chat answers do, it still
+        # subtracts: a digit before it is a number's, not a name's (w1/452).
+        (f"10.50{M}0.50 USD", "10.50-0.50 USD"),
+        (f"10{M}2 USD", "10-2 USD"),
+        (f"3*4{M}1 USD", "3*4-1 USD"),
+        (f"(10.50){M}0.50 USD", "(10.50)-0.50 USD"),
+        (f"Expenses:Food 10.50{M}0.50 USD", "Expenses:Food 10.50-0.50 USD"),
+        (f"3 HOOL {{100{M}5 USD}} @ 110{M}10 USD", "3 HOOL {100-5 USD} @ 110-10 USD"),
         # Text stays as typed: a label, a quoted string and a comment.
         (f'1 HOOL {{2 USD, "lot {M}1"}}', f'1 HOOL {{2 USD, "lot {M}1"}}'),
         (f"1 USD ; {M}1 later", f"1 USD ; {M}1 later"),
@@ -259,6 +267,58 @@ def test_a_refusal_quotes_the_posting_as_typed(ledger: Path) -> None:
     assert ledger.read_text() == BASE
 
 
+def test_a_posting_subtracts_with_a_typographic_minus_between_numbers(ledger: Path) -> None:
+    # `3bb4d6668` kept every U+2212 after a digit as typed, so this was refused
+    # as `Invalid token: '−0.50'`, which reads on screen as a valid -0.50 (w1/452).
+    result = _bea(
+        ledger.parent,
+        *("-f", str(ledger), "add", "transaction", "Lunch", "--date", "2026-01-06"),
+        *("-p", f"Expenses:Food 10.50{M}0.50 USD", "-p", "Assets:Cash"),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "  Expenses:Food  10.00 USD\n" in _added(ledger)
+    assert M not in _added(ledger)
+    entry = next(entry for entry in _loaded(ledger) if isinstance(entry, Transaction))
+    assert [posting.units.number for posting in entry.postings] == [Decimal("10.00"), Decimal("-10.00")]
+
+
+def test_a_bulk_amount_subtracts_with_a_typographic_minus_between_numbers(ledger: Path) -> None:
+    rows = [
+        {
+            "date": "2026-01-06",
+            "narration": "Lunch",
+            "postings": [{"account": "Expenses:Food", "amount": f"10.50{M}0.50 USD"}, {"account": "Assets:Cash"}],
+        }
+    ]
+    path = ledger.parent / "rows.json"
+    path.write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
+
+    result = _bea(ledger.parent, "-f", str(ledger), "add", "transactions", "--from", str(path))
+
+    assert result.returncode == 0, result.stderr
+    assert '"Lunch" Expenses:Food 10.00 USD' in " ".join(_added(ledger).split())
+    assert M not in _added(ledger)
+    entry = next(entry for entry in _loaded(ledger) if isinstance(entry, Transaction))
+    assert [posting.units.number for posting in entry.postings] == [Decimal("10.00"), Decimal("-10.00")]
+
+
+def test_a_balance_amount_subtracts_with_a_typographic_minus_between_numbers(ledger: Path) -> None:
+    ledger.write_text(BASE + '\n2026-01-10 * "Sale"\n  Assets:Cash  1000.00 USD\n  Income:Gains\n')
+
+    result = _bea(
+        ledger.parent,
+        *("-f", str(ledger), "add", "balance", "--date", "2026-02-01", "-a", "Assets:Cash"),
+        *("--amount", f"1010.00{M}10.00 USD"),
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "2026-02-01 balance Assets:Cash 1000.00 USD" in " ".join(ledger.read_text().split())
+    assert M not in ledger.read_text()
+    balance = next(entry for entry in _loaded(ledger) if isinstance(entry, Balance))
+    assert balance.amount.number == Decimal("1000.00")
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
@@ -269,6 +329,8 @@ def test_a_refusal_quotes_the_posting_as_typed(ledger: Path) -> None:
         (f"Assets:O'Brien{M}X 10 USD", f"Assets:O'Brien{M}X 10 USD"),
         (f"Assets:X-{M}Y 10 USD", f"Assets:X-{M}Y 10 USD"),
         (f"Assets:Épargne{M}X 10 USD", f"Assets:Épargne{M}X 10 USD"),
+        # The account's word keeps its sign while the amount's subtracts (w1/452).
+        (f"Assets:Q1{M}5 10.50{M}0.50 USD", f"Assets:Q1{M}5 10.50-0.50 USD"),
     ],
 )
 def test_a_typographic_minus_inside_an_account_name_stays_as_typed(text: str, expected: str) -> None:

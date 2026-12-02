@@ -1482,8 +1482,9 @@ read as `0.5`, and a typographic minus (U+2212 `−`, which bank statements,
 PDFs, spreadsheets and chat answers write and which looks the same as `-`) is
 read as `-`, as `bea import` reads it: `--posting 'Expenses:Food −10.00 USD'`,
 `add balance --amount '−25.00 USD'`, a bulk `amount`, `units.number` or tagged
-metadata number, and an opening balance are written with the ASCII sign.
-Quoted text and comments keep it as typed.
+metadata number, and an opening balance are written with the ASCII sign,
+and between two numbers it subtracts (`10.50−0.50 USD` is `10.00 USD`).
+Quoted text, comments and account names (`Assets:Bank:A−B`) keep it as typed.
 A no-break space (U+00A0),
 narrow no-break space (U+202F) or thin space (U+2009) between a number's
 digits is a thousands separator, as `bea import` reads it: grouping in threes
