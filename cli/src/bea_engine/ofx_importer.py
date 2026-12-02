@@ -224,6 +224,14 @@ def _settled_radix(soup: Any) -> str | None:
     return seen.pop() if len(seen) == 1 else None
 
 
+def _grouping_refusal(where: str, raw_amount: str) -> UsageError:
+    """The refusal for a TRNAMT with digit grouping, which OFX forbids."""
+    return UsageError(
+        f"{where} has a TRNAMT with digit grouping ({raw_amount!r}), which OFX does not allow; "
+        "remove the thousands separators in the file and import again."
+    )
+
+
 class OfxImporter:
     """A beangulp-shaped importer over upstream's OFX example (w22/m2).
 
@@ -390,35 +398,40 @@ class OfxImporter:
         raw_amount = _tag_text(stmttrn, "trnamt")
         if raw_amount is None:
             raise UsageError(f"{where} has no TRNAMT amount; cannot post it.")
-        if _COMMA_OR_GROUP.fullmatch(raw_amount) and radix != ",":
-            if radix is None:
-                # Read as a radix point it booked 1234 as 1.234 (w1/434).
-                comma, grouped = raw_amount.replace(",", "."), raw_amount.replace(",", "")
-                raise UsageError(
-                    f"{where} has an ambiguous TRNAMT ({raw_amount!r}): {comma} if the comma is a radix point, "
-                    f"or {grouped} if it groups thousands, and the file's other amounts do not settle which; "
-                    f"write it as {comma} or {grouped} in the file and import again."
-                )
-            # A period-radix file: the comma groups thousands, which the
-            # grouping refusal below names.
-        elif _COMMA_RADIX.fullmatch(raw_amount):
+        if (radix == "." and _COMMA_OR_GROUP.fullmatch(raw_amount)) or (
+            radix == "," and _PERIOD_OR_GROUP.fullmatch(raw_amount)
+        ):
+            # Once the other amounts settle the radix point, the other
+            # separator in `1,234` or `2.000` groups thousands. Read as a
+            # radix point it booked 1000 times too small (w1/434, w1/435).
+            raise _grouping_refusal(where, raw_amount)
+        if radix is None and _COMMA_OR_GROUP.fullmatch(raw_amount):
+            # Read as a radix point it booked 1234 as 1.234 (w1/434).
+            comma, grouped = raw_amount.replace(",", "."), raw_amount.replace(",", "")
+            raise UsageError(
+                f"{where} has an ambiguous TRNAMT ({raw_amount!r}): {comma} if the comma is a radix point, "
+                f"or {grouped} if it groups thousands, and the file's other amounts do not settle which; "
+                f"write it as {comma} or {grouped} in the file and import again."
+            )
+        if _COMMA_RADIX.fullmatch(raw_amount):
             # Upstream re-reads the tag and converts with Beancount's D,
             # which drops commas as grouping: `-42,50` would book -4250
             # (w1/433). Rewrite the node so upstream reads the period form.
             raw_amount = raw_amount.replace(",", ".")
             stmttrn.find("trnamt").contents[0].replace_with(raw_amount)
         try:
-            Decimal(raw_amount)
+            number = Decimal(raw_amount)
         except InvalidOperation:
             # Beancount's D, which upstream converts with, reports garbage
             # as ValueError — the same type a bad DTPOSTED raises — so the
             # amount is judged here, where the row names the right tag.
             if _GROUPED.fullmatch(raw_amount):
-                raise UsageError(
-                    f"{where} has a TRNAMT with digit grouping ({raw_amount!r}), which OFX does not allow; "
-                    "remove the thousands separators in the file and import again."
-                ) from None
-            raise UsageError(f"{where} has a TRNAMT that is not a number ({raw_amount!r}).") from None
+                raise _grouping_refusal(where, raw_amount) from None
+            number = None
+        if number is None or not number.is_finite():
+            # `NaN` and `Infinity` parse as Decimals, and Beancount then
+            # failed on them without naming the TRNAMT (w1/435).
+            raise UsageError(f"{where} has a TRNAMT that is not a number ({raw_amount!r}).")
         try:
             return upstream.build_transaction(stmttrn, "*", self._account, currency)
         except ValueError as exc:

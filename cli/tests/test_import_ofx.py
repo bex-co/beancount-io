@@ -638,6 +638,74 @@ def test_ofx_comma_thousands_shape_in_a_period_radix_file_is_refused_as_grouping
     assert ledger.read_text() == LEDGER
 
 
+@pytest.mark.parametrize(
+    ("debit", "credit", "row", "grouped"),
+    [
+        ("-42,50", "2.000", 2, "2.000"),
+        ("-200.000", "1200,00", 1, "-200.000"),
+    ],
+)
+def test_ofx_period_thousands_shape_in_a_comma_radix_file_is_refused_as_grouping(
+    tmp_path: Path,
+    ofx_engine: Callable[..., subprocess.CompletedProcess[str]],
+    debit: str,
+    credit: str,
+    row: int,
+    grouped: str,
+) -> None:
+    """Beside `-42,50` the period in `2.000` groups thousands; it booked 2.000 (w1/435)."""
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, debit, credit)
+    run = ("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    error = _refusal(ofx_engine(*run, "--apply"))
+    assert error["message"].endswith(
+        f"OFX row {row} has a TRNAMT with digit grouping ('{grouped}'), which OFX does not allow; "
+        "remove the thousands separators in the file and import again."
+    )
+    assert ledger.read_text() == LEDGER
+
+
+@pytest.mark.parametrize(
+    ("debit", "credit"),
+    [
+        # A period is OFX's own radix point: `2.000` alone or beside `-42.50`
+        # is 2.000, as before w1/435.
+        ("-42.50", "2.000"),
+        ("-42", "2.000"),
+        # Neither amount is a thousands shape, so a comma beside them changes nothing.
+        ("-42,50", "-0.125"),
+        ("-42,50", "1613.030"),
+    ],
+)
+def test_ofx_period_thousands_shape_reads_as_radix_outside_a_comma_radix_file(
+    tmp_path: Path,
+    ofx_engine: Callable[..., subprocess.CompletedProcess[str]],
+    debit: str,
+    credit: str,
+) -> None:
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, debit, credit)
+    preview = _answer(
+        ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    )
+    assert [row["status"] for row in preview["rows"]] == ["new", "new"]
+    for row, number in zip(preview["rows"], (debit.replace(",", "."), credit), strict=True):
+        assert re.search(rf"Assets:Checking +{re.escape(number)} USD\n", row["entry"]), row["entry"]
+
+
+@pytest.mark.parametrize("amount", ["NaN", "sNaN", "Infinity", "-Infinity"])
+def test_ofx_non_finite_trnamt_is_refused_naming_the_value(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]], amount: str
+) -> None:
+    """`Decimal` parses these, and Beancount then failed without naming the TRNAMT (w1/435)."""
+    ledger = _ledger(tmp_path)
+    source = _checking_with_amounts(tmp_path, "-42.50", amount)
+    run = ("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
+    error = _refusal(ofx_engine(*run, "--apply"))
+    assert error["message"].endswith(f"OFX row 2 has a TRNAMT that is not a number ('{amount}').")
+    assert ledger.read_text() == LEDGER
+
+
 def test_ofx_unknown_charset_is_refused_not_guessed(
     tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]]
 ) -> None:

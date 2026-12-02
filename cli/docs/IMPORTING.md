@@ -521,7 +521,10 @@ write (`-42,50`), reads as a decimal point; an amount with digit grouping
 before exactly three digits) could be either: it reads as 1.234 when another
 amount in the file has a comma radix point, is refused as grouping when the
 others use a period (`-42.50`), and otherwise is refused naming the row and
-both readings. A `--config`
+both readings. Its mirror `2.000` reads as 2.000, since a period is OFX's own
+radix point, unless another amount in the file has a comma radix point
+(`-42,50`): then the period groups thousands and the amount is refused. A
+`NaN` or `Infinity` amount is refused as not a number. A `--config`
 importer built on Beangulp's OFX example does not do this: it reads amounts
 with Beancount's `D`, which drops commas and books `-42,50` as `-4250`, so
 such an importer must rewrite the comma itself. A row's `FITID` becomes `import-id: "ofx:<FITID>"`; a row without
