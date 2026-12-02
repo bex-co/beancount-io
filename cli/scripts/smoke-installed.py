@@ -279,11 +279,23 @@ def smoke(binary: Path, directory: Path, *, frontend_python: Path | None = None,
 
     version = subprocess.run([str(binary), "--version"], env=env, capture_output=True, text=True, check=True)
     assert version.stdout.startswith("bea ")
-    run("init", "books", "--currency", "USD", "--date", "2026-08-01", "--opening-balance", "Assets:Checking 1000")
+    # First engine-touching command: `bea init` builds the starter ledger in
+    # `bea-engine init`, so on a clean PyPI install it downloads and hash-pins
+    # the engine first and needs the first-use budget, not `check` after it.
+    run(
+        "init",
+        "books",
+        "--currency",
+        "USD",
+        "--date",
+        "2026-08-01",
+        "--opening-balance",
+        "Assets:Checking 1000",
+        timeout=300,
+    )
     file = directory / "books/main.bean"
     target = ("--file", str(file))
-    # First engine-touching command: may download+hash-pin on a clean PyPI install.
-    run(*target, "check", timeout=300)
+    run(*target, "check")
     for account, number in (("Income:Salary", "-100"), ("Expenses:Dining", "25")):
         run(
             *target,
