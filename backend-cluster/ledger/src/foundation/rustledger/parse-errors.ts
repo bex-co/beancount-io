@@ -1,4 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { isSkippedLine } from "./parseable-files";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 
 /** The engine's one-per-file summary of a syntax error: no file, no line. */
@@ -21,7 +22,11 @@ type LocatingModule = {
  *
  * The engine can report one bad line twice with the same message, which read
  * as several problems and counted several times on the bell: an error repeating
- * a file, line and message goes once (w21/899).
+ * a file, line and message goes once (w21/899). Its recovery error spans from
+ * the first line after the previous directive, so after a blank or comment
+ * line it started there, on a line with nothing to fix, and survived the
+ * dedupe. It moves to the first line of its span Beancount reads, the bad
+ * directive's line, where stock reports it (w31/239).
  *
  * Errors stay as they were when there is no summary, when the module cannot
  * locate, or when it finds nothing to replace them with.
@@ -50,7 +55,7 @@ export function locateParseErrors(
   if (located.length === 0) return [...errors];
   const rest = errors.filter((error) => !summaries.includes(error));
   const unprefixed = located.map((error) => ({
-    ...error,
+    ...readLine(error, files),
     message: error.file
       ? error.message.replace(`${error.file}: `, "")
       : error.message,
@@ -63,6 +68,29 @@ export function locateParseErrors(
     return true;
   });
   return [...distinct, ...rest];
+}
+
+/** A blank line, a `;` comment, or another line Beancount skips whole. */
+function isUnreadLine(line: string): boolean {
+  return /^\s*(?:;|$)/u.test(line) || isSkippedLine(line);
+}
+
+/**
+ * `error` on the first line of its span Beancount reads, column 1, when it
+ * starts on a line Beancount skips. A span ending at column 1 ends before
+ * its last line. An error with no such line in its span stays where it is.
+ */
+function readLine(error: BeancountError, files: FileMap): BeancountError {
+  const { file, line, end_line: endLine } = error;
+  if (error.code !== "P0012" || !file || !line || !endLine) return error;
+  const lines = files[file]?.split(/\r\n|\r|\n/);
+  const text = lines?.[line - 1];
+  if (!lines || text === undefined || !isUnreadLine(text)) return error;
+  const last = error.end_column === 1 && endLine > line ? endLine - 1 : endLine;
+  for (let at = line + 1; at <= last && at <= lines.length; at++) {
+    if (!isUnreadLine(lines[at - 1]!)) return { ...error, line: at, column: 1 };
+  }
+  return error;
 }
 
 const TRANSACTION_HEADER = new RegExp(String.raw`^${SOURCE_DATE}\s+[*!]`, "u");

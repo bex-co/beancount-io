@@ -5283,6 +5283,24 @@ async function main(): Promise<void> {
     ["5 P0024 Pipe symbol is deprecated."],
     "a load that fails to parse reports each pipe stock does, once",
   );
+  // w31/239: the engine's recovery error for a bad dated line starts on the
+  // first line after the previous directive, here the ledger's blank line 4
+  // and the lines after it, and its token error on the bad line. One row at
+  // the bad line, as stock.
+  for (const between of [[], ["; a comment"], ["* Heading", "", "; note"]]) {
+    const badAfter = await parseLedgerFiles(
+      parserLedger(...between, "2026-09-02 balance Assets:cash  0 USD"),
+      "main.beancount",
+    );
+    const bad = 5 + between.length;
+    deepStrictEqual(
+      badAfter.errors
+        .filter((e) => e.severity === "error")
+        .map((e) => `${e.line} ${e.code}`),
+      [`${bad} P0012`],
+      `a bad balance after ${JSON.stringify(between)} is one error at line ${bad}`,
+    );
+  }
   // w31/121: stock refuses an account with a colon after it, a string where a
   // dated line's flag goes, and a number with no leading digit. The engine
   // (0.24.0) books `Assets:Cash:` to `Assets:Cash`, reads the flagless header

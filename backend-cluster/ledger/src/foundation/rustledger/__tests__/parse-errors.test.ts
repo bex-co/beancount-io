@@ -106,6 +106,88 @@ describe("locateParseErrors with a repeated error", () => {
   });
 });
 
+// w31/239: the engine's recovery error for a bad dated line spans from the
+// first line after the previous directive, so after a blank or comment line it
+// started there and survived w21/899's dedupe as a second row, on a line with
+// nothing to fix. Stock names the bad line once. Spans are rustledger 0.24's.
+describe("locateParseErrors after a line Beancount skips", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Equity:Opening",
+  ];
+  const spanned = (line: number, endLine: number, column = 1, endColumn = 1) =>
+    error({
+      message: "main.bean: parse error: unexpected input",
+      code: "P0012",
+      phase: "parse",
+      file: "main.bean",
+      line,
+      column,
+      end_line: endLine,
+      end_column: endColumn,
+    });
+  // The recovery error from `from`, the token's own error on `bad`.
+  const rows = (between: string[], from = 3) => {
+    const bad = OPENS.length + between.length + 1;
+    const files = {
+      "main.bean": [
+        ...OPENS,
+        ...between,
+        "2026-01-02 balance Assets:cash  0 USD",
+        "",
+      ].join("\n"),
+    };
+    return locateParseErrors([summary("main.bean")], files, "main.bean", {
+      parseMultiFile: () => [spanned(from, bad + 1), spanned(bad, bad, 27, 31)],
+    }).map((e) => [e.line, e.column]);
+  };
+
+  it.each([
+    ["a blank line", [""]],
+    ["a comment line", ["; moved here"]],
+    ["a whitespace-only line", ["   "]],
+    ["blank, org-mode and comment lines", ["", "* Heading", "", "; note"]],
+  ])("names the bad line once after %s", (_label, between) => {
+    expect(rows(between)).toEqual([[OPENS.length + between.length + 1, 1]]);
+  });
+
+  it("still names the bad line once with no line before it", () => {
+    expect(rows([])).toEqual([[3, 1]]);
+  });
+
+  it("keeps an error that starts on a line with text where it is", () => {
+    const files = {
+      "main.bean": ["", "2026-01-02 balance Assets:cash"].join("\n"),
+    };
+    const result = locateParseErrors(
+      [summary("main.bean")],
+      files,
+      "main.bean",
+      { parseMultiFile: () => [spanned(2, 3, 20, 1)] },
+    );
+    expect(result.map((e) => [e.line, e.column])).toEqual([[2, 20]]);
+  });
+
+  it("keeps an error whose span holds nothing Beancount reads where it is", () => {
+    const files = {
+      "main.bean": ["x", "", "", "2026-01-02 open A"].join("\n"),
+    };
+    const result = locateParseErrors(
+      [summary("main.bean")],
+      files,
+      "main.bean",
+      // Ends at line 4, column 1: before that line's text.
+      {
+        parseMultiFile: () => [
+          spanned(2, 4),
+          { ...spanned(3, 3), end_line: null },
+        ],
+      },
+    );
+    expect(result.map((e) => e.line)).toEqual([2, 3]);
+  });
+});
+
 // w21/900: the engine kept the header it could read of a transaction that failed
 // to parse, and listed it with no postings.
 describe("dropUnparsedTransactions", () => {
