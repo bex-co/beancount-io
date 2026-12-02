@@ -125,7 +125,7 @@ import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
 import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
 import { maySplitTotalPrice, withSplitTotalPrices } from "./split-total-prices";
-import { autoPostingRefusals, reportsMissingAmounts } from "./auto-postings";
+import { autoPostingRefusals, mayLeaveGroupUnfilled } from "./auto-postings";
 import {
   autoPostingCount,
   locateBookErrors,
@@ -1128,8 +1128,14 @@ async function parseLedgerFilesUncached(
   const zeroUnitsAtCost = zeroUnitsAtCostErrors(directives, files, entryPoint);
   const totalOnly = totalOnlyCostErrors(directives, files, entryPoint);
   // It refuses a price left out on a posting at cost (`{10 USD} @ USD`); the
-  // engine books the posting with no price (w31/219).
-  const priceAtCost = priceAtCostErrors(directives, errors, files, entryPoint);
+  // engine books the posting with no price (w31/219). Read in the source
+  // booked, where a group that failed is commented out (w31/220).
+  const priceAtCost = priceAtCostErrors(
+    directives,
+    errors,
+    engineFiles,
+    entryPoint,
+  );
 
   // Whether the balances were checked on the plugins' transformed stream.
   let validatedTransformed = false;
@@ -1208,8 +1214,10 @@ async function parseLedgerFilesUncached(
   // for one in one (w31/216). It books none of a transaction whose every
   // currency group has two numbers left out, a posting with a currency and no
   // number beside an auto posting or another such, and keeps its entry; the
-  // engine books it (w31/217). Found by the engine's own errors, which the
-  // plugins' revalidation may have replaced.
+  // engine books it (w31/217). A price with no number at a cost is one of
+  // those numbers (w31/220).
+  // Found by the engine's own errors, which the plugins' revalidation may
+  // have replaced, and the text.
   const autoPostings = autoPostingRefusals(directives, located, engineFiles);
   autoPostings.refused.forEach(markUnbookedDirective);
   autoPostings.uncategorized.forEach(markUncategorizedDirective);
@@ -1272,11 +1280,13 @@ async function parseLedgerFilesUncached(
     engineFiles,
     entryPoint,
   );
+  // Where the posting's group leaves another number out, stock reports that
+  // alone (w31/220).
   errors = [
     ...errors.filter((error) => !totalOnly.replaces(error)),
     ...zeroUnitsAtCost,
-    ...totalOnly.errors,
-    ...priceAtCost,
+    ...totalOnly.errors.filter((error) => !autoPostings.covers(error)),
+    ...priceAtCost.filter((error) => !autoPostings.covers(error)),
   ];
   // Stock weighs a total price or total cost at its 28-digit per-unit figure;
   // the engine weighs the total at face value (w31/174).
@@ -1857,9 +1867,10 @@ async function probeBookErrors(
     (ledger) => {
       const errors = ledger.getErrors();
       const engine = errors.filter((error) => error.code === "BOOK");
-      // A transaction with a second auto posting, which the engine may book
-      // and a later sale take its lots (w31/216).
-      const autos = reportsMissingAmounts(errors);
+      // A transaction with a second auto posting, or a currency group with
+      // two numbers left out, which the engine may book and a later sale take
+      // its lots (w31/216, w31/217, w31/220).
+      const autos = mayLeaveGroupUnfilled(errors, files);
       const refuses = autos || mayRefuseBookedLots(files, entryPoint);
       const regroups = byGroup && mayFailOneGroup(errors, files, entryPoint);
       if (!refuses && !regroups) {

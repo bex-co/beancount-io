@@ -19,18 +19,31 @@ const PRICE_AT_COST = "Cannot infer price for postings with units held at cost";
 const PRICE_LEFT_OUT = /\}[ \t]*@@?[ \t]*(?:[A-Z/;\r]|$)/mu;
 
 /**
- * Whether `line` writes a posting to `posting`'s account with a cost spec
- * and an `@` or `@@` price whose number is left out (`{10.00 USD} @ USD`).
+ * Whether `text` may write a price with no number after a cost spec
+ * (`{10.00 USD} @ USD`): text with none holds no such posting.
+ */
+export const mayLeavePriceOut = (text: string): boolean =>
+  PRICE_LEFT_OUT.test(text);
+
+/**
+ * Whether `line` writes a posting to `posting`'s account, a buy or a sale as
+ * it is where the line writes its units (the engine may split a sale across
+ * lots), with a cost spec and an `@` or `@@` price whose number is left out
+ * (`{10.00 USD} @ USD`). Stock's parser drops a `@@` price on a posting that
+ * leaves its units out, with an error of its own (w31/220).
  */
 function leavesPriceOut(line: string, posting: Posting): boolean {
-  if (!PRICE_LEFT_OUT.test(line)) return false;
+  if (!mayLeavePriceOut(line)) return false;
   const read = postingAmounts(line);
   return (
     read !== undefined &&
     read.account === posting.account &&
+    (read.units === undefined ||
+      read.units.isNegative() === posting.units?.number.startsWith("-")) &&
     read.cost &&
     read.price !== undefined &&
-    read.price.number === undefined
+    read.price.number === undefined &&
+    !(read.price.total && read.units === undefined)
   );
 }
 
@@ -54,9 +67,11 @@ function leavesPriceOut(line: string, posting: Posting): boolean {
  *
  * Where the group leaves a second number out too (a blank leg, units left
  * out, another such price), stock reports `Too many missing numbers for
- * currency group` and books none of the group; this still reports its own
- * error on each such posting, so the ledger is refused there as well.
- * Remove the rule when the engine raises it; the live check in
+ * currency group` instead and books none of the group (w31/220):
+ * `auto-postings.ts` finds that group by the same text, and the parse drops
+ * this rule's errors on its postings. `files` is the source booked, where a
+ * failed group that leaves another group booked is commented out. Remove
+ * the rule when the engine raises it; the live check in
  * `scripts/price-at-cost.ts` shows when.
  */
 export function priceAtCostErrors(
@@ -65,7 +80,7 @@ export function priceAtCostErrors(
   files: FileMap,
   entryPoint: string,
 ): BeancountError[] {
-  if (!Object.values(files).some((text) => PRICE_LEFT_OUT.test(text))) {
+  if (!Object.values(files).some(mayLeavePriceOut)) {
     return [];
   }
   const index = indexBlocks(files);

@@ -1,12 +1,18 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { autoPostingRefusals, partlyUnfilled } from "../auto-postings";
+import {
+  autoPostingRefusals,
+  mayLeaveGroupUnfilled,
+  partlyUnfilled,
+} from "../auto-postings";
 
 /**
  * w31/216: which transactions stock refuses for a second auto posting, read
  * off the text where the engine reports `E3002`, and which of the engine's
  * errors give way to stock's one. w31/217: which currency groups stock cannot
  * fill where a posting gives a currency and no number beside an auto posting,
- * and whether the transaction keeps another group.
+ * and whether the transaction keeps another group. w31/220: a price with no
+ * number on a posting at cost is a number its group leaves out, found by the
+ * text where the engine reports nothing.
  */
 type Posting = Extract<
   DirectiveJson,
@@ -402,5 +408,292 @@ describe("autoPostingRefusals", () => {
     const found = autoPostingRefusals([trip()], [], TRIP);
     expect(found.refused).toEqual([]);
     expect(found.replaces(missingAmounts(1))).toBe(false);
+  });
+});
+
+/**
+ * w31/220: stock 3.2.3's answers for each text below (`bean-check`); the
+ * engine books each one without an error, the price left out with no price.
+ */
+describe("a price with no number at a cost beside a second number left out", () => {
+  const atCost = (
+    account: string,
+    number: string,
+    currency: string,
+    price?: string,
+  ): Posting =>
+    ({
+      account,
+      units: { number, currency },
+      cost: {
+        number: { kind: "per_unit", value: "5.00" },
+        currency: "USD",
+        date: "2026-01-05",
+      },
+      ...(price === undefined
+        ? {}
+        : { price: { number: price, currency: "USD" } }),
+    }) as Posting;
+  const buy = (...postings: Posting[]) => transaction("buy", postings);
+  const header = '2026-01-05 * "buy"';
+  /** The rules over `lines`, booked as `directives`, with the engine's `errors`. */
+  const check = (
+    lines: string[],
+    directives: DirectiveJson[],
+    errors: BeancountError[] = [],
+  ) => {
+    const source = files(...lines);
+    const found = autoPostingRefusals(directives, errors, source);
+    return {
+      refused: found.refused,
+      errors: found.errors.map(({ line, code, message }) => [
+        line,
+        code,
+        message,
+      ]),
+      covers: found.covers,
+      partly: partlyUnfilled(errors, source),
+    };
+  };
+  const BOUGHT = buy(
+    atCost("Assets:Inv", "10", "QAV"),
+    amount("Assets:Bank", "-50.00", "USD"),
+  );
+
+  it.each([
+    ["a blank leg", "  Assets:Inv  10 QAV {5.00 USD} @ USD", "  Assets:Bank"],
+    [
+      "a leg with a currency and no number",
+      "  Assets:Inv  10 QAV {5.00 USD} @ USD",
+      "  Assets:Bank  USD",
+    ],
+    [
+      "its units left out",
+      "  Assets:Inv  QAV {5.00 USD} @ USD",
+      "  Assets:Bank  -50.00 USD",
+    ],
+    [
+      "a date in the cost and a blank leg",
+      "  Assets:Inv  10 QAV {5.00 USD, 2026-01-01} @ USD",
+      "  Assets:Bank",
+    ],
+    [
+      "a compound cost and a blank leg",
+      "  Assets:Inv  10 QAV {5.00 # 1.00 USD} @ USD",
+      "  Assets:Bank",
+    ],
+    [
+      "a cost and a price in two currencies and a blank leg",
+      "  Assets:Inv  10 QAV {5.00 USD} @ EUR",
+      "  Assets:Bank",
+    ],
+  ])(
+    "books none of a buy with %s, stock's one error on the posting",
+    (_name, posting, leg) => {
+      const found = check([header, posting, leg], [BOUGHT]);
+      expect(found.refused).toEqual([BOUGHT]);
+      expect(found.errors).toEqual([[2, "BOOK", TOO_MANY("USD")]]);
+      expect(found.partly).toBe(undefined);
+    },
+  );
+
+  it("reports a second such price once, on the first", () => {
+    const two = buy(
+      atCost("Assets:Inv", "1", "QAV"),
+      atCost("Assets:Inv", "1", "QAV"),
+      amount("Assets:Bank", "-10.00", "USD"),
+    );
+    const found = check(
+      [
+        header,
+        "  Assets:Inv  1 QAV {5.00 USD} @ USD",
+        "  Assets:Inv  1 QAV {5.00 USD} @@ USD",
+        "  Assets:Bank  -10.00 USD",
+      ],
+      [two],
+    );
+    expect(found.refused).toEqual([two]);
+    expect(found.errors).toEqual([[2, "BOOK", TOO_MANY("USD")]]);
+  });
+
+  it("puts stock's error on the blank leg where it comes first", () => {
+    const found = check(
+      [header, "  Assets:Bank", "  Assets:Inv  10 QAV {5.00 USD} @ USD"],
+      [BOUGHT],
+    );
+    expect(found.errors).toEqual([[2, "BOOK", TOO_MANY("USD")]]);
+  });
+
+  it("covers the ledger's errors on the refused postings, and no other line", () => {
+    const found = check(
+      [
+        header,
+        "  Assets:Inv  10 QAV {5.00 USD} @ USD",
+        "  Assets:Bank",
+        "",
+        '2026-01-06 * "sell"',
+        "  Assets:Inv  -10 QAV {5.00 USD} @ USD",
+        "  Assets:Bank  50.00 USD",
+      ],
+      [
+        BOUGHT,
+        transaction(
+          "sell",
+          [
+            atCost("Assets:Inv", "-10", "QAV"),
+            amount("Assets:Bank", "50.00", "USD"),
+          ],
+          "2026-01-06",
+        ),
+      ],
+    );
+    expect(found.refused).toEqual([BOUGHT]);
+    const priceAtCost = (line: number) =>
+      error(
+        "PRICE_AT_COST",
+        "Cannot infer price for postings with units held at cost",
+        line,
+      );
+    expect([1, 2, 3, 6].map((line) => found.covers(priceAtCost(line)))).toEqual(
+      [false, true, true, false],
+    );
+  });
+
+  it("keeps another group booked: a EUR fee the blank leg fills", () => {
+    const fee = buy(
+      atCost("Assets:Inv", "10", "QAV"),
+      amount("Assets:Bank", "-50.00", "USD"),
+      amount("Assets:Eur", "-3.00", "EUR"),
+      amount("Expenses:Fee", "3.00", "EUR"),
+    );
+    const found = check(
+      [
+        header,
+        "  Assets:Inv  10 QAV {5.00 USD} @ USD",
+        "  Assets:Bank",
+        "  Assets:Eur  -3.00 EUR",
+        "  Expenses:Fee  3.00 EUR",
+      ],
+      [fee],
+    );
+    expect(found.refused).toEqual([]);
+    expect(
+      found.partly?.transactions.map(({ postings, failed }) =>
+        postings
+          .filter((posting) => failed.has(posting))
+          .map(({ line }) => line),
+      ),
+    ).toEqual([[2]]);
+    expect(
+      found.partly?.errors.map(({ line, message }) => [line, message]),
+    ).toEqual([[2, TOO_MANY("USD")]]);
+  });
+
+  it("fails a sale of `{}` with a blank leg: the sale leaves no cost number out either way", () => {
+    const sale = transaction("sell", [
+      atCost("Assets:Inv", "-5", "QAR"),
+      amount("Assets:Bank", "50.00", "USD"),
+    ]);
+    const found = check(
+      ['2026-01-05 * "sell"', "  Assets:Inv  -5 QAR {} @ USD", "  Assets:Bank"],
+      [sale],
+    );
+    expect(found.errors).toEqual([[2, "BOOK", TOO_MANY("USD")]]);
+  });
+
+  it.each([
+    [
+      "a price left out alone, which stock says it cannot infer",
+      "  Assets:Inv  10 QAV {5.00 USD} @ USD",
+      "  Assets:Bank  -50.00 USD",
+    ],
+    [
+      "a cost that leaves its number out, which a buy leaves out and a sale does not: the text does not tell them apart",
+      "  Assets:Inv  10 QAV {USD} @ USD",
+      "  Assets:Bank  -50.00 USD",
+    ],
+    [
+      "a `@@` price beside units left out, which stock's parser drops",
+      "  Assets:Inv  QAV {5.00 USD} @@ USD",
+      "  Assets:Bank  -50.00 USD",
+    ],
+    [
+      "a price left out without a cost beside a blank leg",
+      "  Assets:Eur  100.00 EUR @ USD",
+      "  Assets:Bank",
+    ],
+  ])("leaves %s to the other rules", (_name, posting, leg) => {
+    const found = check([header, posting, leg], [BOUGHT]);
+    expect(found.refused).toEqual([]);
+    expect(found.partly).toBe(undefined);
+  });
+
+  it("leaves a group whose sale the engine could not match to its refusal", () => {
+    // Stock refuses the sale before it fills a number.
+    const sale = transaction("sell", [
+      atCost("Assets:Inv", "-5", "QAR"),
+      amount("Assets:Bank", "50.00", "USD"),
+    ]);
+    const found = check(
+      [
+        '2026-01-05 * "sell"',
+        "  Assets:Inv  -5 QAR {12.00 USD} @ USD",
+        "  Assets:Bank",
+      ],
+      [sale],
+      [
+        error(
+          "BOOK",
+          'No matching lot for QAR in Assets:Inv (2026-01-05, "sell")',
+          null,
+        ),
+      ],
+    );
+    expect(found.refused).toEqual([]);
+    expect(found.partly).toBe(undefined);
+  });
+
+  it("tells a twin that leaves its price out from one that writes it", () => {
+    const priced = transaction("sell", [
+      atCost("Assets:Inv", "-1", "QAR", "12"),
+      amount("Assets:Bank", "12.00", "USD"),
+    ]);
+    // The engine fills the blank leg as the priced twin's.
+    const unpriced = transaction("sell", [
+      atCost("Assets:Inv", "-1", "QAR"),
+      amount("Assets:Bank", "12.00", "USD"),
+    ]);
+    const found = check(
+      [
+        '2026-01-05 * "sell"',
+        "  Assets:Inv  -1 QAR {10.00 USD} @ 12 USD",
+        "  Assets:Bank  12.00 USD",
+        "",
+        '2026-01-05 * "sell"',
+        "  Assets:Inv  -1 QAR {10.00 USD} @ USD",
+        "  Assets:Bank",
+      ],
+      [priced, unpriced],
+    );
+    expect(found.refused).toEqual([unpriced]);
+    expect(found.errors).toEqual([[6, "BOOK", TOO_MANY("USD")]]);
+  });
+
+  it("reads the text only where a file may leave a price out", () => {
+    expect(
+      mayLeaveGroupUnfilled(
+        [],
+        files(header, "  Assets:Inv  10 QAV {5 USD} @ USD"),
+      ),
+    ).toBe(true);
+    expect(
+      mayLeaveGroupUnfilled(
+        [],
+        files(header, "  Assets:Inv  10 QAV {5 USD} @ 6 USD", "  Assets:Bank"),
+      ),
+    ).toBe(false);
+    expect(mayLeaveGroupUnfilled([missingAmounts(1)], files(...LUNCH))).toBe(
+      true,
+    );
   });
 });

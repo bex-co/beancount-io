@@ -215,6 +215,41 @@ describe("priceAtCostErrors", () => {
     ]);
   });
 
+  it("leaves a `@@` price beside units left out alone: stock's parser drops it (w31/220)", () => {
+    expect(
+      check([SALE], saleText("Assets:Inv  QAR {10.00 USD} @@ USD")),
+    ).toEqual([]);
+  });
+
+  it("does not take a sale's line for a buy into the account that day (w31/220)", () => {
+    // The engine did not book the sale; the buy writes no price.
+    const refused: BeancountError = {
+      message:
+        'Ambiguous lot match for QAR: 2 lots match in Assets:Inv (2026-08-31, "sell")',
+      code: "BOOK",
+      phase: "validate",
+      hint: null,
+      file: null,
+      line: null,
+      column: null,
+      end_line: null,
+      end_column: null,
+      severity: "error",
+    };
+    expect(
+      check(
+        [txn("buy", [lot("5"), usd("-50.00")]), SALE],
+        [
+          '2026-08-31 * "Broker" "buy"',
+          "  Assets:Inv  5 QAR {10.00 USD}",
+          "  Assets:Bank  -50.00 USD",
+          ...saleText("Assets:Inv  -5 QAR {10.00 USD} @ USD"),
+        ],
+        [refused],
+      ),
+    ).toEqual([]);
+  });
+
   it("places the error in the included file that writes the posting", () => {
     const files: FileMap = {
       "main.bean": [...HEADER, 'include "trades.bean"', ""].join("\n"),

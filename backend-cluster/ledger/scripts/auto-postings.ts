@@ -20,9 +20,15 @@ import { deepStrictEqual } from "node:assert";
 import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-service";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
+import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
+import {
+  projectNewLedgerErrors,
+  refuseProjectedErrors,
+} from "@/features/ledger/utils/new-ledger-errors";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
 import { loadRustledger } from "@/foundation/rustledger/loader";
 import { units } from "./bare-total-cost-sale";
+import { committingRepo } from "./entry-move";
 import { fileMapRepoFactory } from "./single-file-repo";
 
 const STOCK = "You may not have more than one auto-posting per currency";
@@ -333,5 +339,201 @@ export async function verifyUnfilledGroups(): Promise<void> {
   );
   console.log(
     "✓ a posting with a currency and no number beside a blank one fails its currency group, as stock (w31/217)",
+  );
+}
+
+/**
+ * w31/220: a price with no number on a posting at cost is a number its group
+ * leaves out. Beside a blank leg, units left out or a second such price,
+ * stock 3.2.3 says `Too many missing numbers for currency group 'USD'` on the
+ * group's first such posting and books none of the group, where alone it
+ * says it cannot infer the price (w31/219). The engine books the buy with no
+ * price and reports nothing; the answers are stock's on the same text.
+ */
+const PRICED_OPENING = [
+  "2026-01-01 open Assets:Inv",
+  "2026-01-01 open Assets:Bank",
+  "2026-01-01 open Equity:Opening",
+  "",
+  '2026-01-02 * "opening"',
+  "  Assets:Bank  100 USD",
+  "  Equity:Opening",
+  "",
+];
+const PRICED_BUY = [
+  ...PRICED_OPENING,
+  '2026-01-05 * "buy"',
+  "  Assets:Inv  5 QAX {10 USD} @ USD",
+  "  Assets:Bank",
+  "",
+  "2026-01-31 balance Assets:Bank  100 USD",
+  "",
+].join("\n");
+
+/** Stock keeps the EUR fee, which the blank leg fills with nothing. */
+const PRICED_FEE = [
+  "2026-01-01 open Assets:Inv",
+  "2026-01-01 open Assets:Bank",
+  "2026-01-01 open Assets:Eur",
+  "2026-01-01 open Expenses:Fee",
+  "",
+  '2026-01-05 * "buy"',
+  "  Assets:Inv  5 QAX {10 USD} @ USD",
+  "  Assets:Bank",
+  "  Assets:Eur  -3.00 EUR",
+  "  Expenses:Fee  3.00 EUR",
+  "",
+  "2026-01-31 balance Assets:Eur  -3.00 EUR",
+  "",
+].join("\n");
+
+/** A later sale finds no lot of the buy: stock books it short. */
+const PRICED_LOTS = [
+  "2026-01-01 open Assets:Inv",
+  "2026-01-01 open Assets:Bank",
+  "2026-01-01 open Income:Gains",
+  "",
+  '2026-01-05 * "buy"',
+  "  Assets:Inv  5 QAX {10 USD} @ USD",
+  "  Assets:Bank",
+  "",
+  '2026-01-06 * "sell"',
+  "  Assets:Inv  -5 QAX {10 USD} @ 12 USD",
+  "  Assets:Bank  60 USD",
+  "  Income:Gains",
+  "",
+].join("\n");
+
+/** Units and price both left out, and two prices left out. */
+const PRICED_UNITS = [
+  "2026-01-01 open Assets:Inv",
+  "2026-01-01 open Assets:Bank",
+  "",
+  '2026-01-05 * "units"',
+  "  Assets:Inv  QAX {10 USD} @ USD",
+  "  Assets:Bank  -50 USD",
+  "",
+  '2026-01-06 * "two"',
+  "  Assets:Inv  2 QAX {10 USD} @ USD",
+  "  Assets:Inv  3 QAX {10 USD} @@ USD",
+  "  Assets:Bank  -50 USD",
+  "",
+].join("\n");
+
+export async function verifyPricedUnfilledGroups(): Promise<void> {
+  // The raw engine books the buy with no price, the bank leg taking the
+  // residual, and reports only the assertion. Once it reports a price left
+  // out at cost, check it says what stock says, then drop the text scan of
+  // auto-postings.ts for one.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles({ "main.bean": PRICED_BUY }, "main.bean");
+  const rawErrors = raw.getErrors().map((error) => [error.line, error.code]);
+  raw.free();
+  deepStrictEqual(
+    rawErrors,
+    [[13, "E2001"]],
+    `the raw engine no longer books a price left out at cost beside a blank leg; check it matches stock, then drop the price scan of auto-postings.ts (w31/220; got ${JSON.stringify(rawErrors)})`,
+  );
+
+  deepStrictEqual(
+    await surfaces("priced-buy", PRICED_BUY),
+    {
+      errors: [[10, TOO_MANY]],
+      notBooked: ["buy"],
+      trial: {
+        "Assets:Bank": { USD: "100" },
+        "Equity:Opening": { USD: "-100" },
+      },
+      balances: [
+        ["Assets:Bank", units("100", "USD")],
+        ["Equity:Opening", units("-100", "USD")],
+      ],
+    },
+    "a buy whose price leaves its number out beside a blank leg is booked none of, with stock's one error in place of the ledger's, and the assertion passes (w31/220)",
+  );
+  deepStrictEqual(
+    await surfaces("priced-fee", PRICED_FEE),
+    {
+      errors: [[7, TOO_MANY]],
+      notBooked: [],
+      trial: {
+        "Assets:Eur": { EUR: "-3.00" },
+        "Expenses:Fee": { EUR: "3.00" },
+      },
+      balances: [
+        ["Assets:Eur", units("-3.00", "EUR")],
+        ["Expenses:Fee", units("3.00", "EUR")],
+      ],
+    },
+    "the buy keeps its EUR fee where its USD group fails (w31/220)",
+  );
+  deepStrictEqual(
+    await surfaces("priced-lots", PRICED_LOTS),
+    {
+      errors: [[6, TOO_MANY]],
+      notBooked: ["buy"],
+      trial: {
+        "Assets:Bank": { USD: "60" },
+        "Assets:Inv": { QAX: "-5" },
+        "Income:Gains": { USD: "-10" },
+      },
+      balances: [
+        ["Assets:Bank", units("60", "USD")],
+        ["Assets:Inv", units("-5", "QAX")],
+        ["Income:Gains", units("-10", "USD")],
+      ],
+    },
+    "a later sale finds no lot of the buy booked none of, and is booked short as stock books it (w31/220)",
+  );
+  deepStrictEqual(
+    await surfaces("priced-units", PRICED_UNITS),
+    {
+      errors: [
+        [5, TOO_MANY],
+        [9, TOO_MANY],
+      ],
+      notBooked: ["two", "units"],
+      trial: {},
+      balances: [],
+    },
+    "units left out beside the price, and two prices left out, fail the group once each (w31/220)",
+  );
+
+  // Every write preview and gate diffs this error list.
+  const { factory } = committingRepo({
+    "main.bean": PRICED_OPENING.join("\n"),
+  });
+  const service = new LedgerDataService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/priced-groups", userId: undefined };
+  const projected = await projectNewLedgerErrors(
+    await service.checkProjectedErrors({
+      ...params,
+      overlays: [
+        {
+          path: "main.bean",
+          content: Buffer.from(PRICED_BUY).toString("base64"),
+        },
+      ],
+    }),
+    () => service.getErrors(params),
+  );
+  deepStrictEqual(
+    projected.newErrors.map((error) => [error.message, error.source?.lineno]),
+    [[TOO_MANY, 10]],
+    "appending the buy previews stock's one error, not the ledger's own (w31/220)",
+  );
+  let refusal: unknown;
+  try {
+    refuseProjectedErrors(projected, "add");
+  } catch (error) {
+    refusal = error;
+  }
+  deepStrictEqual(
+    refusal instanceof Error && refusal.message.includes(TOO_MANY),
+    true,
+    `the write is refused without allowInvalid (got ${String(refusal)})`,
+  );
+  console.log(
+    "✓ a price left out at cost beside a second number left out fails its currency group, as stock (w31/220)",
   );
 }

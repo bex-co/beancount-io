@@ -11,9 +11,12 @@ import type {
  * `Too many missing numbers for currency group 'USD'` on the first and books
  * none of that group's postings; the transaction keeps its other groups. The
  * engine reports `E3002` instead and books the bank leg against the
- * residual, so every balance counted it. The engine is stubbed with what it
- * returns for each text (WASM-free); the live check is
- * `scripts/auto-postings.ts` in `verify:rustledger`.
+ * residual, so every balance counted it. w31/220: a price with no number on
+ * a posting at cost is a number left out too; the engine books it with no
+ * price and reports nothing, and the ledger's own error for it gives way to
+ * stock's. The engine is stubbed with what it returns for each text
+ * (WASM-free); the live check is `scripts/auto-postings.ts` in
+ * `verify:rustledger`.
  */
 const queried: string[] = [];
 
@@ -39,6 +42,30 @@ const TRIP = [
   "  Expenses:Taxi  20.00 USD",
   "  Assets:Bank  USD",
   "  Liabilities:Card",
+].join("\n");
+
+/** A buy whose price leaves its number out, beside a blank leg (w31/220). */
+const PRICED_BUY = [
+  "2026-01-01 open Assets:Inv",
+  "2026-01-01 open Assets:Bank",
+  "",
+  '2026-01-05 * "buy"',
+  "  Assets:Inv  10 QAV {5.00 USD} @ USD",
+  "  Assets:Bank",
+].join("\n");
+
+/** The same buy with a EUR fee, which the blank leg fills in stock. */
+const PRICED_FEE = [
+  "2026-01-01 open Assets:Inv",
+  "2026-01-01 open Assets:Bank",
+  "2026-01-01 open Assets:Eur",
+  "2026-01-01 open Expenses:Fee",
+  "",
+  '2026-01-05 * "fee"',
+  "  Assets:Inv  10 QAV {5.00 USD} @ USD",
+  "  Assets:Bank",
+  "  Assets:Eur  -3.00 EUR",
+  "  Expenses:Fee  3.00 EUR",
 ].join("\n");
 
 type Posting = Extract<
@@ -86,6 +113,50 @@ function booked(text: string): {
   directives: DirectiveJson[];
   errors: BeancountError[];
 } {
+  // The engine books a price left out at cost with none, and no error.
+  const bought = {
+    ...amount("Assets:Inv", "10", "QAV"),
+    cost: {
+      number: { kind: "per_unit", value: "5.00" },
+      currency: "USD",
+      date: "2026-01-05",
+    },
+  } as Posting;
+  if (text.includes('"buy"')) {
+    return {
+      directives: [
+        open("2026-01-01", "Assets:Inv"),
+        open("2026-01-01", "Assets:Bank"),
+        transaction("2026-01-05", "buy", [
+          bought,
+          amount("Assets:Bank", "-50.00", "USD"),
+        ]),
+      ],
+      errors: [],
+    };
+  }
+  if (text.includes('"fee"')) {
+    const fee = [
+      amount("Assets:Eur", "-3.00", "EUR"),
+      amount("Expenses:Fee", "3.00", "EUR"),
+    ];
+    return {
+      directives: [
+        ...["Assets:Inv", "Assets:Bank", "Assets:Eur", "Expenses:Fee"].map(
+          (account) => open("2026-01-01", account),
+        ),
+        // The USD group commented out, the blank leg fills nothing.
+        transaction(
+          "2026-01-05",
+          "fee",
+          text.includes("Assets:Inv  10 QAV")
+            ? [bought, amount("Assets:Bank", "-50.00", "USD"), ...fee]
+            : fee,
+        ),
+      ],
+      errors: [],
+    };
+  }
   if (text.includes('"lunch"')) {
     return {
       directives: [
@@ -243,5 +314,50 @@ describe("a posting with a currency and no number beside a blank one", () => {
       "  ;",
       "  Liabilities:Card",
     ]);
+  });
+});
+
+describe("a price with no number at a cost beside a blank leg (w31/220)", () => {
+  it("books none of the buy, with stock's one error in place of the ledger's", async () => {
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": PRICED_BUY },
+      "main.bean",
+    );
+    expect(errorsOf(snapshot.errors)).toEqual([
+      [5, "BOOK", "Too many missing numbers for currency group 'USD'"],
+    ]);
+    const buy = snapshot.directives.filter(
+      (directive) => directive.type === "transaction",
+    );
+    expect(buy.map(isUnbookedDirective)).toEqual([true]);
+    expect(buy.map(isUncategorizedDirective)).toEqual([false]);
+  });
+
+  it("leaves the buy out of the source a BQL query runs over", async () => {
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": PRICED_BUY },
+      "main.bean",
+      "SELECT account",
+    );
+    expect(queried).toHaveLength(1);
+    expect(queried[0]).not.toContain('"buy"');
+  });
+
+  it("keeps a EUR fee booked, the failed group's posting commented out", async () => {
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": PRICED_FEE },
+      "main.bean",
+    );
+    expect(errorsOf(snapshot.errors)).toEqual([
+      [7, "BOOK", "Too many missing numbers for currency group 'USD'"],
+    ]);
+    const [fee] = snapshot.directives.filter(
+      (directive) => directive.type === "transaction",
+    );
+    expect(isUnbookedDirective(fee!)).toBe(false);
+    expect(
+      fee!.type === "transaction" &&
+        fee!.postings.map((posting) => posting.account),
+    ).toEqual(["Assets:Eur", "Expenses:Fee"]);
   });
 });

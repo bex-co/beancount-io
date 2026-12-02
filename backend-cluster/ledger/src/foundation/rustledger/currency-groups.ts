@@ -1,5 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { partlyUnfilled, reportsMissingAmounts } from "./auto-postings";
+import { mayLeaveGroupUnfilled, partlyUnfilled } from "./auto-postings";
 import {
   averageAccounts,
   averageBookingErrors,
@@ -86,8 +86,10 @@ const placed = (
  * Whether a booking with `errors` may hold a transaction refused in one
  * currency group: the engine refused a sale, a file names the AVERAGE method,
  * an account may hold a currency both at cost and without one (w31/203), or
- * the engine reported more than one posting with no amount (w31/217). Most
- * never do, and skip reading the booked stream.
+ * a currency group may leave two numbers out: the engine reported more than
+ * one posting with no amount (w31/217), or a file writes a price with no
+ * number at a cost (w31/220). Most never do, and skip reading the booked
+ * stream.
  */
 export function mayFailOneGroup(
   errors: readonly BeancountError[],
@@ -96,7 +98,7 @@ export function mayFailOneGroup(
 ): boolean {
   return (
     errors.some((error) => reducedAccount(error) !== undefined) ||
-    reportsMissingAmounts(errors) ||
+    mayLeaveGroupUnfilled(errors, files) ||
     mayBookAverage(files) ||
     mayHoldUncostedBesideLots(files, entryPoint)
   );

@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { autoPostingRefusals, reportsMissingAmounts } from "./auto-postings";
+import { autoPostingRefusals, mayLeaveGroupUnfilled } from "./auto-postings";
 import {
   averageAccounts,
   averageBookingErrors,
@@ -358,7 +358,7 @@ export async function bookedWithoutRefusedLots<T extends Booked>(
 ): Promise<T | undefined> {
   if (
     !mayMoveRefusedLots(raw.directives, files, entryPoint) &&
-    !reportsMissingAmounts(raw.errors)
+    !mayLeaveGroupUnfilled(raw.errors, files)
   ) {
     return undefined;
   }

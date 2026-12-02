@@ -125,7 +125,11 @@ import { verifyPluginOrder } from "./plugin-order";
 import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { verifyUnbookedAttributes } from "./unbooked-attributes";
-import { verifyAutoPostings, verifyUnfilledGroups } from "./auto-postings";
+import {
+  verifyAutoPostings,
+  verifyPricedUnfilledGroups,
+  verifyUnfilledGroups,
+} from "./auto-postings";
 import { verifyPriceAtCost } from "./price-at-cost";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
@@ -9302,6 +9306,7 @@ poptag #qa-pushed
   await verifyAutoPostings();
   await verifyUnfilledGroups();
   await verifyPriceAtCost();
+  await verifyPricedUnfilledGroups();
 
   console.log("\nAll rustledger engine checks passed.");
 }
