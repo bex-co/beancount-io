@@ -2964,11 +2964,16 @@ Text totals are footed from the printed figures, per currency, so a statement
 adds up digit for digit even where rounding each figure on its own would miss
 by a cent. `Net Profit` is `-(income + expenses)` as printed, in the headline
 and every interval row; `Net Worth` is assets plus liabilities as printed; the
-`Valuation/translation adjustment` is what nets the printed lines of the trial
-balance (and `bea balance`) and of the balance sheet, beside any `Rounding
-residual`; `Total equity` is the sum of the printed equity lines; and the
+`Valuation/translation adjustment` and `Rounding residual` together net the
+printed lines of the trial balance (and `bea balance`) and of the balance
+sheet; `Total equity` is the sum of the printed equity lines; and the
 balance sheet's earnings line is income plus expenses as the income statement
-prints them. Cash flow's section totals sum their rows, `Net change in cash`
+prints them. The cent that rounding each figure leaves goes on the valuation
+line in a currency whose exact adjustment is not zero, and on the rounding line
+where it is zero: on a USD ledger with no prices, `89.995 USD` and `10.005 USD`
+print `90.00 USD` and `10.01 USD`, so the trial balance reads `Rounding
+residual: -0.01 USD` with no valuation line, and the balance sheet's
+valuation line reads `0.00 USD`. Cash flow's section totals sum their rows, `Net change in cash`
 sums the section totals, and its `Rounding residual` is what takes the printed
 opening cash and net change to the printed closing cash. Holdings' `Cost
 basis` and `Market value` sum the printed figures in their columns, and

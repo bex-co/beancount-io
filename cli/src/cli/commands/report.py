@@ -284,30 +284,59 @@ def _nonzero(balance: Mapping[str, Any]) -> bool:
     return any(_as_decimal(number) != 0 for number in balance.values())
 
 
+def _residual_lines(
+    adjustment: Mapping[str, Any], plug: Mapping[str, Any], rounding: Mapping[str, Any], precision: Mapping[str, int]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The valuation and rounding lines as text prints them, from the footed plug (w1/447).
+
+    `plug` is the valuation line that nets the printed lines (w1/358). In a
+    currency whose exact adjustment is zero nothing was valued or translated,
+    so the cent that display rounding leaves there joins the rounding line,
+    printed figure plus cent, as cash flow's rounding line takes it; the
+    valuation line keeps its zero. Where the exact adjustment is not zero the
+    plug stays on the valuation line. The two lines net the same either way.
+    """
+    valuation, residual = dict(plug), dict(rounding)
+    for currency, number in plug.items():
+        cent, exact = _as_decimal(number), _as_decimal(adjustment.get(currency, 0))
+        shown = _figure(rounding.get(currency, 0), currency, precision)
+        if not cent or exact is None or exact != 0 or shown is None:
+            continue
+        residual[currency] = shown + cent
+        if currency in adjustment:
+            valuation[currency] = Decimal(0)
+        else:
+            del valuation[currency]
+    return valuation, residual
+
+
 def _print_trial_balance(data: dict[str, Any]) -> None:
     """The five trees, with the valuation adjustment and rounding lines that net them after Equity (w1/287).
 
     Each line shows only when it holds something: a ledger with no holdings or
     priced exchanges nets without the first, one whose transactions balance
     exactly without the second (w1/304), and JSON and CSV still carry the zero.
-    The adjustment printed is what nets the printed lines, so a text trial
-    balance foots to zero digit for digit (w1/358).
+    The two lines printed are what nets the printed lines, so a text trial
+    balance foots to zero digit for digit (w1/358); a cent display rounding
+    leaves goes on the rounding line where nothing was valued (w1/447).
     """
     conversion = str(data["conversion"])
     _heading("Trial Balance", data)
     precision = _precision(data)
     names = ("assets", "liabilities", "equity", "income", "expenses")
     adjustment = data.get("valuation_adjustment")
-    rounding = data.get("rounding_residual") or {}
+    exact = data.get("rounding_residual") or {}
     plug: dict[str, Any] = {}
+    rounding: dict[str, Any] = dict(exact)
     if adjustment is not None:
         # Withheld (None), the adjustment nets nothing, so nothing is plugged.
         roots = [_negated(data[name]["balance_children"]) for name in names if data[name] is not None]
-        plug = _footed(adjustment, [*roots, _negated(rounding)], precision)
+        footed = _footed(adjustment, [*roots, _negated(exact)], precision)
+        plug, rounding = _residual_lines(adjustment, footed, exact, precision)
     lines = [
-        # A plug that is not zero shows even where the exact figure is zero.
+        # A footed line that is not zero shows even where its exact figure is zero.
         ("Valuation/translation adjustment:", plug, _nonzero(adjustment or {}) or _nonzero(plug)),
-        ("Rounding residual:", rounding, _nonzero(rounding)),
+        ("Rounding residual:", rounding, _nonzero(exact) or _nonzero(rounding)),
     ]
     for name in names:
         tree = data[name]
@@ -676,14 +705,17 @@ def balance_sheet(
     earnings = _footed(data["current_earnings"], data.get("earnings_parts") or [], precision)
     typer.echo(f"  {'Current-period earnings (credit):':<46}  {_amounts(earnings, conversion, precision)}")
     if data.get("equity_reconciled"):
-        rounding = data["rounding_residual"] or {}
-        # The adjustment is what nets the printed lines; total equity sums them.
-        others = map(_negated, [*sections.values(), earnings, rounding])
-        adjustment = _footed(data["valuation_adjustment"], others, precision)
+        exact = data["rounding_residual"] or {}
+        # The two lines are what nets the printed lines, the rounding line
+        # taking the display cent where nothing was valued (w1/447); total
+        # equity sums them.
+        others = map(_negated, [*sections.values(), earnings, exact])
+        valuation = data["valuation_adjustment"] or {}
+        adjustment, rounding = _residual_lines(valuation, _footed(valuation, others, precision), exact, precision)
         label = "Valuation/translation adjustment (credit):"
         typer.echo(f"  {label:<46}  {_amounts(adjustment, conversion, precision)}")
         # What the ledger's tolerance accepted, shown when there was some (w1/304).
-        if _nonzero(rounding):
+        if _nonzero(exact) or _nonzero(rounding):
             typer.echo(f"  {'Rounding residual (credit):':<46}  {_amounts(rounding, conversion, precision)}")
         equity_parts = [sections.get("equity"), earnings, adjustment, rounding]
         equity_total = _footed(data["equity_total"], equity_parts, precision)
