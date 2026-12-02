@@ -501,3 +501,168 @@ describe("totalRoundingErrors under a `*` tolerance default", () => {
     ).toEqual([]);
   });
 });
+
+/**
+ * w31/230: under `infer_tolerance_from_cost` stock widens a cost's currency by
+ * units' half-unit × the per-unit cost, capped at 0.5 per posting
+ * (`MAXIMUM_TOLERANCE`), and sums the legs; rustledger 0.24.0 does not cap a
+ * cost, so `0.05 × 101 = 5.05` covered a residual of -0.6. Each expectation
+ * is stock `bean-check` 3.2.3's verdict on the same text.
+ */
+describe("totalRoundingErrors caps a cost's share under infer_tolerance_from_cost", () => {
+  const OPTION = 'option "infer_tolerance_from_cost" "TRUE"';
+  const OPENS = [
+    "2026-01-01 open Assets:Cash",
+    "2026-01-01 open Assets:Broker",
+    "",
+  ];
+  /** `10.7 QAX` as the engine books it, at `cost`, with an optional price. */
+  const qax = (
+    cost: NonNullable<Posting["cost"]>["number"],
+    price?: string,
+    number = "10.7",
+  ): Posting => ({
+    account: "Assets:Broker",
+    units: units(number, "QAX"),
+    cost: { number: cost, currency: "USD", date: "2026-02-02" },
+    ...(price === undefined ? {} : { price: units(price, "USD") }),
+  });
+  const at101 = { kind: "per_unit", value: "101" } as const;
+  /** The rule over the ledger's one transaction, under `options`. */
+  const ledger = (
+    postings: Posting[],
+    lines: string[],
+    options: string[] = [OPTION],
+  ) =>
+    totalRoundingErrors(
+      [txn(postings, "2026-02-02")],
+      [],
+      {
+        "main.bean": [
+          ...options,
+          ...OPENS,
+          '2026-02-02 * "t0" "cost"',
+          ...lines,
+          "",
+        ].join("\n"),
+      },
+      "main.bean",
+    ).map((error) => [error.line, error.code, error.message]);
+  const refusedAt = (line: number, residual: string) => [
+    line,
+    "E3001",
+    `Transaction does not balance: residual ${residual} USD`,
+  ];
+  const CASH = "  Assets:Cash  -1081.3 USD";
+
+  it("refuses a per-unit cost whose 5.05 share stock caps at 0.5", () => {
+    expect(
+      ledger(
+        [qax(at101), cash("-1081.3")],
+        ["  Assets:Broker  10.7 QAX {101 USD}", CASH],
+      ),
+    ).toEqual([refusedAt(5, "-0.6")]);
+  });
+
+  it("refuses a total cost the same way", () => {
+    expect(
+      ledger(
+        [
+          qax({
+            kind: "per_unit_from_total",
+            per_unit: "101",
+            total: "1080.7",
+          }),
+          cash("-1081.3"),
+        ],
+        ["  Assets:Broker  10.7 QAX {{1080.7 USD}}", CASH],
+      ),
+    ).toEqual([refusedAt(5, "-0.6")]);
+  });
+
+  it("still refuses the priced form", () => {
+    expect(
+      ledger(
+        [euro("10.7", "101"), cash("-1081.3")],
+        ["  Assets:Euro  10.7 EUR @ 101 USD", CASH],
+      ),
+    ).toEqual([refusedAt(5, "-0.6")]);
+  });
+
+  it("sums a capped cost and a capped price: 0.5 + 0.5 covers -0.6", () => {
+    expect(
+      ledger(
+        [qax(at101, "110"), cash("-1081.3")],
+        ["  Assets:Broker  10.7 QAX {101 USD} @ 110 USD", CASH],
+      ),
+    ).toEqual([]);
+  });
+
+  it("sums two capped legs, and refuses past their 1.0", () => {
+    const two = (cashLeg: string) =>
+      ledger(
+        [qax(at101), qax(at101), cash(cashLeg)],
+        [
+          "  Assets:Broker  10.7 QAX {101 USD}",
+          "  Assets:Broker  10.7 QAX {101 USD}",
+          `  Assets:Cash  ${cashLeg} USD`,
+        ],
+      );
+    expect(two("-2162.0")).toEqual([]);
+    expect(two("-2162.5")).toEqual([refusedAt(5, "-1.1")]);
+  });
+
+  it("refuses a sale at cost the cap leaves unbalanced", () => {
+    expect(
+      totalRoundingErrors(
+        [
+          txn([qax(at101), cash("-1080.7")], "2026-02-02"),
+          txn([qax(at101, undefined, "-2.5"), cash("253.1")], "2026-02-03"),
+        ],
+        [],
+        {
+          "main.bean": [
+            OPTION,
+            ...OPENS,
+            '2026-02-02 * "t0" "cost"',
+            "  Assets:Broker  10.7 QAX {101 USD}",
+            "  Assets:Cash  -1080.7 USD",
+            "",
+            '2026-02-03 * "t1" "sell"',
+            "  Assets:Broker  -2.5 QAX {}",
+            "  Assets:Cash  253.1 USD",
+            "",
+          ].join("\n"),
+        },
+        "main.bean",
+      ).map((error) => [error.line, error.code, error.message]),
+    ).toEqual([refusedAt(9, "0.6")]);
+  });
+
+  it("accepts a residual within the cap", () => {
+    expect(
+      ledger(
+        [qax(at101), cash("-1081.1")],
+        ["  Assets:Broker  10.7 QAX {101 USD}", "  Assets:Cash  -1081.1 USD"],
+      ),
+    ).toEqual([]);
+  });
+
+  it("leaves an elided leg, and a ledger without the option, alone", () => {
+    expect(
+      ledger(
+        [qax(at101), cash("-1080.7")],
+        ["  Assets:Broker  10.7 QAX {101 USD}", "  Assets:Cash"],
+      ),
+    ).toEqual([]);
+    // Without the option the engine implies no cost share and reports the
+    // -0.6 itself.
+    expect(
+      ledger(
+        [qax(at101), cash("-1081.3")],
+        ["  Assets:Broker  10.7 QAX {101 USD}", CASH],
+        [],
+      ),
+    ).toEqual([]);
+  });
+});

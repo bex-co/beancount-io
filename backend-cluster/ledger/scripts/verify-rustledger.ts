@@ -3290,6 +3290,39 @@ async function verifyTotalRounding(): Promise<void> {
     ["5 Transaction does not balance: residual 0.3 USD"],
     "under infer_tolerance_from_cost a total price widens by its per-unit price, as stock's does",
   );
+  // w31/230: stock caps each cost's share at 0.5, which the engine does not,
+  // so `0.05 × 101 = 5.05` covered the -0.6 here. Stock's verdict per row.
+  const capped = (posting: string) =>
+    `option "infer_tolerance_from_cost" "TRUE"\n${MAIN}${entry(posting, "  -1081.3 USD")}`;
+  const COST = capped("Assets:Broker  10.7 QAX {101 USD}");
+  const rawCost = await rawValidate({ "main.bean": COST }, "main.bean");
+  assert(
+    rawCost.valid,
+    `the raw engine still lets a cost widen past stock's 0.5 cap, so the recheck is load-bearing (got ${JSON.stringify(rawCost.errors.map((e) => e.message))})`,
+  );
+  const capRows: Array<[string, string, string[]]> = [
+    ["a per-unit cost", COST, [off("-0.6", 5)]],
+    [
+      "a total cost",
+      capped("Assets:Broker  10.7 QAX {{1080.7 USD}}"),
+      [off("-0.6", 5)],
+    ],
+    ["a price", capped("Assets:Euro  10.7 EUR @ 101 USD"), [off("-0.6", 5)]],
+    ["a cost and a price", capped("Assets:Broker  10.7 QAX {101 USD} @ 110 USD"), []],
+  ];
+  for (const [label, text, expected] of capRows) {
+    const snapshot = await parseLedgerFiles({ "main.bean": text }, "main.bean");
+    deepStrictEqual(
+      snapshot.errors
+        .filter((e) => e.severity === "error")
+        .map((e) => `${e.line} ${e.code} ${e.message}`),
+      expected,
+      `under infer_tolerance_from_cost, ${label} widens by stock's capped share (w31/230)`,
+    );
+  }
+  console.log(
+    "✓ under infer_tolerance_from_cost a cost's share is capped at 0.5, as stock caps it (w31/230)",
+  );
 
   // Every write preview and gate diffs this error list, and refuses a lone
   // imbalance as UNBALANCED.

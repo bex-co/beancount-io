@@ -103,23 +103,26 @@ function stockCost(
 }
 
 /**
- * Whether a `*` default may be all that lets the engine pass the transaction:
- * stock takes `*` only for a currency the transaction implies no tolerance
- * for and that has no default of its own (`infer_tolerances` pops it as the
- * fallback), where rustledger 0.24.0 widens every currency to it (w31/229).
- * So a weight currency whose stock tolerance is below `star` and whose
- * residual, summed from the engine's numbers, exceeds that tolerance is
- * weighed again as stock weighs it. A transaction that balances on the
+ * Whether the engine's numbers leave the transaction off, in a weight
+ * currency, by more than stock's tolerance for it, where that tolerance is
+ * below `ceiling` when one is given. Two engine tolerances pass what stock's
+ * refuses. A `*` default: stock takes `*` only for a currency the transaction
+ * implies no tolerance for and that has no default of its own
+ * (`infer_tolerances` pops it as the fallback), where rustledger 0.24.0
+ * widens every currency to it (w31/229), so `ceiling` is the `*` default.
+ * And a cost under `infer_tolerance_from_cost`, whose share stock caps at 0.5
+ * per posting and the engine does not (w31/230), with no ceiling. Such a
+ * transaction is weighed again as stock weighs it. One that balances on the
  * engine's numbers, an elided one among them, is not. `DUST` covers the 28th
  * digit, where the two may differ.
  */
-function wildcardImbalance(
+function stockImbalance(
   directive: Transaction,
   costs: readonly (StockCost | null | undefined)[],
   multiplier: BigNumber,
   defaults: ToleranceDefaults,
-  star: BigNumber,
   fromCost: boolean,
+  ceiling: BigNumber | undefined,
 ): boolean {
   const sums = new Map<string, BigNumber>();
   for (const [index, posting] of directive.postings.entries()) {
@@ -160,7 +163,7 @@ function wildcardImbalance(
       defaults,
     );
     return (
-      tolerance.isLessThan(star) &&
+      (ceiling === undefined || tolerance.isLessThan(ceiling)) &&
       sum.abs().plus(DUST).isGreaterThan(tolerance)
     );
   });
@@ -274,14 +277,19 @@ function blockFinder(files: FileMap, entryPoint: string) {
  * Stock's tolerance follows the same figures: with `infer_tolerance_from_cost`
  * a total price widens its currency by units' half-unit × the per-unit price,
  * where the engine takes the total, so `10.5 EUR @@ 21 USD` against
- * `-20.7 USD` read clean here and stock refuses it.
+ * `-20.7 USD` read clean here and stock refuses it. Stock also caps each
+ * cost's share at 0.5 (`MAXIMUM_TOLERANCE`), which the engine does not, so
+ * `10.7 QAX {101 USD}` against `-1081.3 USD` widened USD by 5.05 here, where
+ * stock's 0.5 refuses the -0.6 left over (w31/230).
  *
  * The rule recomputes stock's residual and tolerance for each transaction
  * where the figures can differ: a total cost that does not divide into 28
  * digits, a sale from such a lot, and a price that used all of the engine's
  * precision, or any price with fractional units under
- * `infer_tolerance_from_cost`. A price's kind is read from its source line,
- * since the engine's stream carries a `@@` as the per-unit price. A
+ * `infer_tolerance_from_cost`; and, under that option, a cost with fractional
+ * units in a transaction the engine's numbers leave off by more than stock's
+ * capped tolerance. A price's kind is read from its source line, since the
+ * engine's stream carries a `@@` as the per-unit price. A
  * transaction is left alone when its block is not found, when it elides an
  * amount (stock interpolates it to balance), when it is not booked, and when
  * the engine already reports its imbalance. Otherwise each currency off by
@@ -301,8 +309,8 @@ function blockFinder(files: FileMap, entryPoint: string) {
  *
  * `directives` is the stream after plugins, as stock validates it; `errors`
  * are the ones found so far. Remove the rule when the engine weighs a total
- * as stock does and stops letting `*` widen an implied tolerance; the live
- * checks in `scripts/verify-rustledger.ts` and
+ * as stock does, caps a cost's share and stops letting `*` widen an implied
+ * tolerance; the live checks in `scripts/verify-rustledger.ts` and
  * `scripts/wildcard-tolerance.ts` show when.
  */
 export function totalRoundingErrors(
@@ -315,6 +323,7 @@ export function totalRoundingErrors(
   const fromCost = scanInferToleranceFromCost(options);
   const defaults = scanInferredToleranceDefaults(options);
   const star = defaults.get("*");
+  const wildcard = star !== undefined && star.isGreaterThan(0);
   const lots = new Map<string, BigNumber>();
   let unbooked: Set<DirectiveJson> | undefined;
   let find: ReturnType<typeof blockFinder> | undefined;
@@ -324,6 +333,14 @@ export function totalRoundingErrors(
     if (directive.type !== "transaction") continue;
     const costs = directive.postings.map((posting) => stockCost(posting, lots));
     if (costs.includes(null)) continue;
+    const capped =
+      fromCost &&
+      directive.postings.some(
+        ({ cost, units }) =>
+          cost !== undefined &&
+          units !== undefined &&
+          impliedDecimals(units.number) > 0,
+      );
     const suspect =
       costs.some((cost) => cost?.differs === true) ||
       directive.postings.some(
@@ -333,15 +350,14 @@ export function totalRoundingErrors(
           (filled(price.number) ||
             (fromCost && impliedDecimals(units.number) > 0)),
       ) ||
-      (star !== undefined &&
-        star.isGreaterThan(0) &&
-        wildcardImbalance(
+      ((capped || wildcard) &&
+        stockImbalance(
           directive,
           costs,
           (multiplier ??= scanToleranceMultiplier(options)),
           defaults,
-          star,
           fromCost,
+          capped ? undefined : star,
         ));
     if (!suspect) continue;
     unbooked ??= new Set(unbookedTransactions(errors, directives));
