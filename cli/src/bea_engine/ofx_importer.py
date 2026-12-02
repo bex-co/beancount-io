@@ -8,10 +8,12 @@ CSV path does) and a stable import-id. Parsing stays upstream on purpose
 — OFX dialects are its problem — while legs and identity stay bea
 semantics.
 
-Only bank and credit-card statements import this way: the upstream
-example reads `STMTRS` blocks, so a file holding nothing else is refused
-with a pointer at `--config`, as is a file mixing several source accounts
-(upstream matches one account per importer). A source account is its
+Only bank and credit-card statements import this way. A file holding an
+investment statement (`INVSTMTRS`) is refused with a pointer at
+`--config`, even when its cash transfers carry the bank-style `STMTTRN`
+rows upstream would read while skipping the trades beside them (w1/438).
+So is a file with no statement rows at all, and a file mixing several
+source accounts (upstream matches one account per importer). A source account is its
 `ACCTID` together with the `BANKID` of its account aggregate: two banks
 can issue the same account number (w5/1031). Ledger balances are
 ignored entirely in v1 — no `Balance` directive is emitted, and
@@ -235,6 +237,34 @@ def _grouping_refusal(where: str, raw_amount: str) -> UsageError:
     )
 
 
+def _refuse_investment_statements(source: Path, soup: Any) -> None:
+    """Refuse a file holding an investment statement, cash rows or not (w1/438).
+
+    Upstream's statement walk matches `INVSTMTRS` too and yields the
+    `STMTTRN` inside each `INVBANKTRAN` cash transfer, skipping every trade,
+    income, and fee row beside it: the deposit booked, the buy and the
+    dividend vanished, and the cash account no longer matched the broker's.
+    """
+    statements = soup.find_all("invstmtrs")
+    if not statements:
+        return
+    acctids = list(
+        dict.fromkeys(
+            acctid
+            for statement in statements
+            if (account := statement.find("invacctfrom")) is not None and (acctid := _tag_text(account, "acctid"))
+        )
+    )
+    held = "an investment statement" if len(statements) == 1 else f"{len(statements)} investment statements"
+    if acctids:
+        held += f" ({'account' if len(acctids) == 1 else 'accounts'} {', '.join(acctids)})"
+    raise UsageError(
+        f"{source} holds {held}; bea import reads only bank and credit-card statements, and booking an "
+        "investment statement's cash transfers alone would leave out its trades and income. Brokerage and "
+        "investment statements need a Python importer (--config). Nothing was written."
+    )
+
+
 class OfxImporter:
     """A beangulp-shaped importer over upstream's OFX example (w22/m2).
 
@@ -267,6 +297,20 @@ class OfxImporter:
             from examples.importers import ofx as upstream
         except ImportError:
             raise UsageError(BEANGULP_HINT) from None
+        try:
+            from bs4 import BeautifulSoup, FeatureNotFound, XMLParsedAsHTMLWarning
+        except ImportError:
+            raise UsageError(BEANGULP_HINT) from None
+        try:
+            with warnings.catch_warnings():
+                # OFX 1.x is SGML, not XML; parsed as HTML by design, as upstream does.
+                warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
+                soup = BeautifulSoup(text, "lxml")
+        except FeatureNotFound:
+            raise UsageError(BEANGULP_HINT) from None
+        # Before the account count: an investment statement is refused for
+        # what it is, alone or beside a bank statement.
+        _refuse_investment_statements(source, soup)
         # Upstream's `find_acctids` matches `<ACCTID>` case-sensitively, but
         # the soup parser lowercases tags, so a mixed-case second account
         # would parse yet escape the refusal. Scan case-insensitively so the
@@ -284,17 +328,6 @@ class OfxImporter:
                 f"{source} holds transactions for {len(accounts)} accounts ({joined}); import one "
                 "account per run with --config and one importer per account."
             )
-        try:
-            from bs4 import BeautifulSoup, FeatureNotFound, XMLParsedAsHTMLWarning
-        except ImportError:
-            raise UsageError(BEANGULP_HINT) from None
-        try:
-            with warnings.catch_warnings():
-                # OFX 1.x is SGML, not XML; parsed as HTML by design, as upstream does.
-                warnings.simplefilter("ignore", XMLParsedAsHTMLWarning)
-                soup = BeautifulSoup(text, "lxml")
-        except FeatureNotFound:
-            raise UsageError(BEANGULP_HINT) from None
         # Balances are ignored in v1, not even parsed: a malformed LEDGERBAL
         # must not fail a run that would never emit its Balance directive.
         for ledgerbal in soup.find_all("ledgerbal"):

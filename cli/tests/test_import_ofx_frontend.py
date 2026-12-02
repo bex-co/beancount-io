@@ -21,7 +21,7 @@ from typer.testing import CliRunner
 
 from cli.commands.import_ import _ofx_identities
 from cli.main import app
-from tests.conftest import render_ofx, write_ofx
+from tests.conftest import BROKERAGE_WITH_CASH_OFX, render_ofx, write_ofx
 
 runner = CliRunner()
 CLI_ROOT = Path(__file__).resolve().parents[1]
@@ -249,6 +249,26 @@ def test_ofx_preview_rules_and_apply_through_the_wrapper(
     assert "Wrote 2 entries" in applied.stdout
     text = books.read_text()
     assert 'import-id: "ofx:TXN-001"' in text and "Expenses:Food" in text
+
+
+def test_brokerage_ofx_with_cash_rows_is_refused_before_any_write(
+    books: Path, tmp_path: Path, bea_config_dir: Path, beangulp_engine: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A brokerage export's deposit is not booked without its buy and dividend (w1/438)."""
+    monkeypatch.setenv("BEA_ENGINE_PYTHON", beangulp_engine)
+    monkeypatch.delenv("BEA_ENGINE_DIR", raising=False)
+    before = books.read_bytes()
+    source = tmp_path / "brokerage.ofx"
+    source.write_text(BROKERAGE_WITH_CASH_OFX)
+    for flags in ([], ["--apply"]):
+        result = _import(books, str(source), "--account", "Assets:Checking", *flags)
+        assert result.exit_code == 2, result.output
+        message = " ".join(result.stderr.split())
+        assert "brokerage.ofx holds an investment statement (account BRK-1)" in message
+        assert "need a Python importer (--config). Nothing was written." in message
+        assert "Wrote" not in result.stdout
+    assert books.read_bytes() == before
+    assert list(bea_config_dir.glob("importers/ofx-*.json")) == []
 
 
 def test_ofx_account_is_remembered_per_acctid(

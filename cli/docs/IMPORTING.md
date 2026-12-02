@@ -532,7 +532,11 @@ such an importer must rewrite the comma itself. A row's `FITID` becomes `import-
 one gets an `ofx:sha256:` content-hash import-id and a preview note saying so.
 A file mixing several account ids is refused — import one account per run, or
 use `--config` with one importer per account — as is a file holding no bank
-or credit-card transactions: investment statements need a Python importer.
+or credit-card transactions. A file holding an investment statement
+(`INVSTMTRS`) is refused before anything is written, even when its cash
+deposits and withdrawals carry bank-style rows: imported alone they would
+leave out its trades and income, so investment statements need a Python
+importer.
 Ledger balances are ignored: no `Balance` directive is emitted. A bank
 correction record — a row carrying `CORRECTACTION` (`REPLACE` or `DELETE`) and
 the `CORRECTFITID` it corrects — is refused before anything is written, naming

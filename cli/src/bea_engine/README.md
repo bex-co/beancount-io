@@ -286,7 +286,9 @@ sign the file states, dated per DTPOSTED. A row's FITID becomes
 content-hash import-id and a preview note saying so. A file mixing
 several ACCTID values is refused — import one account per run, or use
 `--config` with one importer per account — as is a file holding no bank
-or credit-card transactions: investment statements need a Python
+or credit-card transactions. A file holding an investment statement
+(`INVSTMTRS`) is refused too, even when its cash transfers carry
+bank-style `STMTTRN` rows: investment statements need a Python
 importer. Ledger balances are ignored: no `Balance` directive is
 emitted.
 

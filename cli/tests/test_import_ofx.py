@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import OFX_CHECKING_ROWS, OfxRow, render_ofx, write_ofx
+from tests.conftest import BROKERAGE_WITH_CASH_OFX, OFX_CHECKING_ROWS, OfxRow, render_ofx, write_ofx
 
 CLI_ROOT = Path(__file__).resolve().parents[1]
 OVERLAY = [
@@ -388,10 +388,54 @@ def test_ofx_investment_only_file_points_at_config(
     error = _refusal(
         ofx_engine("import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking")
     )
-    assert error["message"].endswith(
-        "holds no bank or credit-card transactions to import."
-        " Brokerage and investment statements need a Python importer (--config)."
-    )
+    assert error["message"] == f"{source} holds an investment statement (account BRK-1){INVESTMENT_REFUSAL}"
+
+
+# What every investment statement is refused with (w1/438), after the account.
+INVESTMENT_REFUSAL = (
+    "; bea import reads only bank and credit-card statements, and booking an investment statement's cash "
+    "transfers alone would leave out its trades and income. Brokerage and investment statements need a Python "
+    "importer (--config). Nothing was written."
+)
+
+# The same brokerage activity as an OFX 2.x export: a wire out, then a sale.
+BROKERAGE_WITH_CASH_XML = """<?xml version="1.0" encoding="UTF-8"?><OFX><INVSTMTMSGSRSV1><INVSTMTTRNRS>\
+<TRNUID>1</TRNUID><STATUS><CODE>0</CODE><SEVERITY>INFO</SEVERITY></STATUS><INVSTMTRS><DTASOF>20260810</DTASOF>\
+<CURDEF>USD</CURDEF><INVACCTFROM><BROKERID>broker.example</BROKERID><ACCTID>BRK-1</ACCTID></INVACCTFROM>\
+<INVTRANLIST><DTSTART>20260801</DTSTART><DTEND>20260810</DTEND><INVBANKTRAN><STMTTRN><TRNTYPE>DEBIT</TRNTYPE>\
+<DTPOSTED>20260802</DTPOSTED><TRNAMT>-100.00</TRNAMT><FITID>CASH-2</FITID><NAME>WIRE OUT</NAME></STMTTRN>\
+<SUBACCTFUND>CASH</SUBACCTFUND></INVBANKTRAN><SELLSTOCK><INVSELL><INVTRAN><FITID>INV-2</FITID>\
+<DTTRADE>20260806</DTTRADE></INVTRAN><SECID><UNIQUEID>037833100</UNIQUEID><UNIQUEIDTYPE>CUSIP</UNIQUEIDTYPE>\
+</SECID><UNITS>-5</UNITS><UNITPRICE>210.00</UNITPRICE><TOTAL>1050.00</TOTAL><SUBACCTSEC>CASH</SUBACCTSEC>\
+<SUBACCTFUND>CASH</SUBACCTFUND></INVSELL><SELLTYPE>SELL</SELLTYPE></SELLSTOCK></INVTRANLIST></INVSTMTRS>\
+</INVSTMTTRNRS></INVSTMTMSGSRSV1></OFX>"""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        BROKERAGE_WITH_CASH_OFX,
+        BROKERAGE_WITH_CASH_XML,
+        # Beside a bank statement for another account: refused for the
+        # investment statement, not as a two-account file.
+        render_ofx().replace("</OFX>", BROKERAGE_WITH_CASH_OFX.split("<OFX>\n")[1]),
+    ],
+    ids=["sgml", "xml", "beside-a-bank-statement"],
+)
+def test_ofx_investment_statement_with_cash_rows_is_refused_before_any_write(
+    tmp_path: Path, ofx_engine: Callable[..., subprocess.CompletedProcess[str]], text: str
+) -> None:
+    """Its cash transfers are not imported alone, dropping the trades beside them (w1/438)."""
+    ledger = _ledger(tmp_path)
+    before = ledger.read_bytes()
+    source = tmp_path / "brokerage.ofx"
+    source.write_text(text)
+    run = ["import", "--file", str(ledger), "--source", str(source), "--ofx", "--account", "Assets:Checking"]
+
+    for flags in ([], ["--apply"]):
+        error = _refusal(ofx_engine(*run, *flags))
+        assert error["message"] == f"{source} holds an investment statement (account BRK-1){INVESTMENT_REFUSAL}"
+    assert ledger.read_bytes() == before
 
 
 def test_ofx_garbage_is_not_an_ofx_file(
