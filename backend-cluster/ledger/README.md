@@ -452,8 +452,8 @@ cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts
 transaction whose text leaves a cost currency unsettled, and
 `uncosted-reductions.ts` (w31/203), which reads the account's positions before
 a posting at cost into an account that also writes the currency without one.
-`auto-postings.ts` (w31/216) reads the text of each transaction the engine
-reports `E3002` on. Each row names the file whose rule finds it:
+`auto-postings.ts` (w31/216, w31/217) reads the text of each transaction the
+engine reports `E3002` on. Each row names the file whose rule finds it:
 
 | Code | Construct | Stock's message | Source |
 | --- | --- | --- | --- |
@@ -484,7 +484,8 @@ reports `E3002` on. Each row names the file whose rule finds it:
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
 | `BOOK` | a posting at cost into an account not opened `"NONE"` that holds the currency without a cost, of the other sign, and no lot of that sign (after `6 QAV {30 USD}` and a sale written without its cost, `-2 QAV @ 25 USD`, a buy `1 QAV {10 USD}`; the cover `3 QAV {20 USD}` of a short sale written that way), when no lot matches the spec, on the transaction's line. A match is refused too under FIFO, LIFO and HIFO, under STRICT when two lots match or the one lot holds fewer units, and under AVERAGE. The transaction is left out of every balance, BQL, the pads and `implicit_prices`, as stock leaves it out (below) | `No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}`, `Ambiguous matches for "1 QAV {}": …`, `AVERAGE method is not supported` | `uncosted-reductions.ts` |
-| `BOOK` | a second posting with no amount, currency or price (an auto posting) in one transaction, whatever its currencies (`100.00 EUR` and `20.00 USD` against two blank card legs, which the engine booked against one currency's residual each; `10 USD` against two blank legs), once, on the last auto posting's line, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. The transaction is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out (below). A lone blank posting stays clean (below); a posting with a currency and no number beside a blank one, which stock refuses `Too many missing numbers`, and a transaction its date, narration and accounts cannot tell from a twin, keep the engine's errors | `You may not have more than one auto-posting per currency` | `auto-postings.ts` |
+| `BOOK` | a second posting with no amount, currency or price (an auto posting) in one transaction, whatever its currencies (`100.00 EUR` and `20.00 USD` against two blank card legs, which the engine booked against one currency's residual each; `10 USD` against two blank legs), once, on the last auto posting's line, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. The transaction is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out (below). A lone blank posting stays clean (below), a posting with a currency and no number beside a blank one is the next row's, and a transaction its date, narration, accounts and written units cannot tell from a twin keeps the engine's errors | `You may not have more than one auto-posting per currency` | `auto-postings.ts` |
+| `BOOK` | a currency group with two numbers left out: a posting with a currency and no number (`Assets:Bank  USD`, `USD @ 1.10 EUR` in the EUR group) beside the one blank posting, which joins every group, or beside another such posting in its group (`12 USD` against `Assets:Bank  USD` and a blank cash leg; a bank and a card leg both `USD`), once per such group, in the order their first postings come, on the group's first posting that leaves its number out, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. With no other group, the transaction is booked none of: it is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out, but keeps its entry, as stock does. Otherwise it keeps its other groups (below). One posting with a currency and no number and no blank one is filled, as in stock; a price and no units, a cost or price that leaves its number out, a currency stock infers, and a twin its text cannot tell apart keep the engine's errors | `Too many missing numbers for currency group 'USD'` | `auto-postings.ts` |
 | `PAD_AT_COST` | a `pad` that fills a balance in a currency the account or a child account holds at cost (5 QAV bought at `{10 USD}`, then `pad` and `balance … 7 QAV`), once per lot in that currency, on the balance. The padding stays, without a cost, as in stock; the inventory is the account's and its children's just before the balance, in stock's order, earlier padding included. A balance in a currency held without cost stays clean, and raw mode pads nothing | `Attempt to pad an entry with cost for balance: (5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})` | `pad-at-cost.ts` |
 
 The table lists these rules only. Other files that `engine.ts` calls
@@ -767,20 +768,58 @@ trial balance, the pads and balance checks, the checking plugins,
 `implicit_prices` and a later sale's lots leave it out (`refused-lots.ts`).
 Stock's words and place were chosen over `E3002`'s so that the hosted error
 list reads as `bea check`'s does, line for line. A posting with a currency and
-no number (`Assets:Bank  USD`) or a price and no units beside an elided one is
-no auto posting in stock, which refuses it otherwise, and keeps the engine's
-errors, as does a transaction that shares its date and narration with another
-that writes the same accounts. Checked against stock 3.2.3 on 500 random
-ledgers of one to three amounts in USD, EUR and GBP (some priced, some with
-only a currency, a buy at cost and a later sale) beside up to three elided
-postings, with flags, metadata, comments, twins, pads and balances: BQL
-matches stock on 490 (266 before) and the error lines on 394 (77 before), and
-none that matched differs. Of the 106 that still differ, 100 hold a posting
-with only a currency, or a transaction that does not balance, which the engine
-lists once per currency; the rest share a date and narration with another
-transaction. `yarn verify:rustledger` (`scripts/auto-postings.ts`) pins
+no number (`Assets:Bank  USD`) beside an elided one is no auto posting in
+stock, which refuses it otherwise (below, w31/217); a price and no units keeps
+the engine's errors, as does a transaction that shares its date and narration
+with another that writes the same accounts and units. Checked against stock
+3.2.3 on 500 random ledgers of one to three amounts in USD, EUR and GBP (some
+priced, some with only a currency, a buy at cost and a later sale) beside up
+to three elided postings, with flags, metadata, comments, twins, pads and
+balances: BQL matches stock on 490 (266 before) and the error lines on 394 (77
+before), and none that matched differs. Of the 106 that still differ, 100 hold
+a posting with only a currency, or a transaction that does not balance, which
+the engine lists once per currency; the rest share a date and narration with
+another transaction. `yarn verify:rustledger` (`scripts/auto-postings.ts`) pins
 stock's answers through the services, and fails its raw-engine check once the
 engine no longer books the two-currency trip, the cue to delete the rule.
+
+A posting with a currency and no number beside an elided one fails its
+currency group in stock's words too (w31/217). Stock puts `Assets:Bank  USD`
+in the USD group, where the one auto posting joins every group, and
+`interpolate_group` fills one number per group: with two left out it reports
+`Too many missing numbers for currency group 'USD'` on the group's first
+posting that leaves one out, and books none of that group's postings
+(`booking_full.py:226-233`, `865-874`). The transaction keeps its other
+groups; with none, it keeps its entry and no posting. Two such postings in one
+group fail it the same way. The engine reported `E3002` on the transaction's
+line instead, and booked the bank leg against the residual: a lunch of
+`12 USD` against a bank leg written `USD` and a blank cash leg moved the bank,
+and a later `balance … 100 USD` on it failed where `bea check` passes it.
+Given two such legs in one currency it refused the whole transaction, other
+groups too. `autoPostingRefusals` (`auto-postings.ts`) reads the transaction's
+text where the engine reports `E3002`. When no group is left, it reports
+stock's errors, drops the engine's, and marks the transaction not booked but
+not uncategorized: Fava's lists still read its narration, payee and tags, as
+stock keeps the entry. The balances, BQL, the trial balance, the pads and
+balance checks, `implicit_prices` and a later sale's lots leave it out, as
+above. When another group is left, `failedCurrencyGroups` comments out the
+failed groups' postings and books the source again, as for a sale that fails
+in one group (below). A twin is told by the units its text writes, as the
+engine drops a posting it fills nothing into. A sale of `{}` from no lot
+beside a blank leg keeps the engine's words on its first line, where stock
+reports `Too many missing numbers` on the sale. Checked against stock 3.2.3 on
+800 random ledgers of one to three amounts in USD, EUR and GBP (some priced, a
+buy at cost) beside up to two postings with only a currency (some priced) and
+up to two blank ones, with flags, metadata, comments, twins, a later sale, pads
+and balances: BQL and the trial balance match stock on 782 (366 before) and the
+error lines on 480 (125 before), and none that matched differs. The 18 that
+still differ hold a priced residual the engine keeps to 29 digits where stock
+rounds to 28; most error lines that differ are a sale of `{}` from no lot, or
+a transaction that does not balance, which the engine lists once per currency.
+`yarn verify:rustledger` (`verifyUnfilledGroups`) pins stock's answers for a
+lunch, a two-currency trip and a refused buy through the services, and fails
+its raw-engine check once the engine no longer books the lunch, the cue to
+delete the rule.
 
 ## Booking: a cost currency left out
 
@@ -873,9 +912,9 @@ over the snapshot's materialized stream for such a ledger. An `AVERAGE`
 account's own lots do not count, as every sale from it is refused anyway. Only
 a ledger with a transaction that posts at cost both to an `AVERAGE` account and
 to another one, with a cost that leaves its currency to the account's lots, or
-with a transaction refused for a second auto posting (above, w31/216), runs the
-check. If the two runs cannot be matched transaction for transaction,
-the engine's booking stays.
+with a transaction refused for a second auto posting or a currency group it
+cannot fill (above, w31/216, w31/217), runs the check. If the two runs cannot
+be matched transaction for transaction, the engine's booking stays.
 
 Checked against stock 3.2.3 on 800 random ledgers mixing `AVERAGE` swaps into
 and out of `FIFO`, `LIFO`, `HIFO` and `STRICT` accounts, buys refused for their
@@ -992,9 +1031,11 @@ refused with it, as in stock. A transaction stays refused whole where its text
 does not settle stock's groups (two auto postings, a cost currency the
 account's lots do not tell), where its failed sales are in two groups, or where
 it shares its date and narration with a transaction refused whole, whose error
-could then no longer be placed. A group that fails to interpolate instead
-(`Too many missing numbers for currency group`) still refuses the whole
-transaction, where stock keeps the other groups.
+could then no longer be placed. A group that fails to interpolate for a
+posting with a currency and no number (`Too many missing numbers for currency
+group`, above, w31/217) is commented out the same way; one that fails for a
+cost or price that leaves its number out still refuses the whole transaction,
+where stock keeps the other groups.
 
 Checked against stock 3.2.3 on 800 random ledgers of `FIFO`, `LIFO`, `HIFO`,
 `STRICT` and `AVERAGE` sales in every cost spelling (too large, of no lot,

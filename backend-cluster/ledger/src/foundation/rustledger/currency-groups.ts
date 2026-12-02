@@ -1,4 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { partlyUnfilled, reportsMissingAmounts } from "./auto-postings";
 import {
   averageAccounts,
   averageBookingErrors,
@@ -43,6 +44,12 @@ import {
  * second currency left those legs out of every balance, and each later
  * balance assertion on them failed.
  *
+ * A group with two numbers left out (a posting with a currency and no number
+ * beside an auto posting or another such) fails to interpolate the same way,
+ * the transaction's other groups booked (w31/217, `auto-postings.ts`); the
+ * engine books the posting against the residual, or refuses the whole
+ * transaction.
+ *
  * {@link failedCurrencyGroups} finds those transactions in a first booking
  * and comments out the failed group's postings, line for line, so that the
  * source booked again books the other groups as stock does.
@@ -76,9 +83,10 @@ const placed = (
   typeof error.file === "string" && typeof error.line === "number";
 
 /**
- * Whether a booking with `errors` may hold a sale refused in one currency
- * group: the engine refused a sale, a file names the AVERAGE method, or an
- * account may hold a currency both at cost and without one (w31/203). Most
+ * Whether a booking with `errors` may hold a transaction refused in one
+ * currency group: the engine refused a sale, a file names the AVERAGE method,
+ * an account may hold a currency both at cost and without one (w31/203), or
+ * the engine reported more than one posting with no amount (w31/217). Most
  * never do, and skip reading the booked stream.
  */
 export function mayFailOneGroup(
@@ -88,6 +96,7 @@ export function mayFailOneGroup(
 ): boolean {
   return (
     errors.some((error) => reducedAccount(error) !== undefined) ||
+    reportsMissingAmounts(errors) ||
     mayBookAverage(files) ||
     mayHoldUncostedBesideLots(files, entryPoint)
   );
@@ -230,6 +239,22 @@ function groupsOf(
 const span = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, index) => from + index);
 
+/**
+ * The lines of each of `postings` (the postings of `block`) that `pick`
+ * takes, up to the next posting: the metadata and comments are the posting's.
+ */
+function postingLines<T extends { line: number }>(
+  block: { endLine: number },
+  postings: readonly T[],
+  pick: (posting: T) => boolean,
+): number[] {
+  return postings.flatMap((posting, at) =>
+    pick(posting)
+      ? span(posting.line, (postings[at + 1]?.line ?? block.endLine + 1) - 1)
+      : [],
+  );
+}
+
 /** `text` with each of `lines` (1-based) commented out, its line breaks kept. */
 function commentedOut(text: string, lines: ReadonlySet<number>): string {
   // `split` keeps the separators at odd indexes: lines are the even ones.
@@ -238,6 +263,43 @@ function commentedOut(text: string, lines: ReadonlySet<number>): string {
     if (lines.has(line)) parts[i] = COMMENTED_OUT;
   }
   return parts.join("");
+}
+
+/**
+ * The transactions that fail in one currency group where stock books their
+ * other groups, in `directives` (one booking of `files`) and its `errors`: a
+ * sale that fails (below), and a group with two numbers left out (w31/217).
+ * Returns `files` with each failed group's
+ * postings commented out, a posting's metadata and comments with it, every
+ * line kept, and stock's errors for those transactions. `undefined` when
+ * there is none.
+ */
+export function failedCurrencyGroups(
+  directives: readonly DirectiveJson[],
+  errors: readonly BeancountError[],
+  files: FileMap,
+  entryPoint: string,
+): { files: FileMap; errors: BeancountError[] } | undefined {
+  const sales = failedSaleGroups(directives, errors, files, entryPoint);
+  const unfilled = partlyUnfilled(errors, files);
+  if (unfilled === undefined) return sales;
+  const blanked = new Map<string, Set<number>>();
+  for (const { file, block, postings, failed } of unfilled.transactions) {
+    const lines = blanked.get(file) ?? new Set<number>();
+    blanked.set(file, lines);
+    postingLines(block, postings, (posting) => failed.has(posting)).forEach(
+      (line) => lines.add(line),
+    );
+  }
+  const source = sales?.files ?? files;
+  const result: FileMap = { ...source };
+  for (const [file, lines] of blanked) {
+    result[file] = commentedOut(source[file]!, lines);
+  }
+  return {
+    files: result,
+    errors: [...(sales?.errors ?? []), ...unfilled.errors],
+  };
 }
 
 /**
@@ -256,7 +318,7 @@ function commentedOut(text: string, lines: ReadonlySet<number>): string {
  * transaction whose text does not settle that, or whose failed sales are not
  * all in one group, stays refused whole.
  */
-export function failedCurrencyGroups(
+function failedSaleGroups(
   directives: readonly DirectiveJson[],
   errors: readonly BeancountError[],
   files: FileMap,
@@ -407,12 +469,11 @@ export function failedCurrencyGroups(
     const lines = blanked.get(refusal.file) ?? new Set<number>();
     blanked.set(refusal.file, lines);
     const block = index.at(refusal.file, refusal.line)!;
-    postings.forEach((posting, at) => {
-      if (groups.get(posting) !== group) return;
-      // Up to the next posting: the metadata and comments are the posting's.
-      const end = (postings[at + 1]?.line ?? block.endLine + 1) - 1;
-      span(posting.line, end).forEach((line) => lines.add(line));
-    });
+    postingLines(
+      block,
+      postings,
+      (posting) => groups.get(posting) === group,
+    ).forEach((line) => lines.add(line));
     kept.push(...refusal.errors);
   }
   if (kept.length === 0) return undefined;

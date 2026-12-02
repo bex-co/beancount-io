@@ -410,10 +410,11 @@ async function snapshotBookedInHeldCurrencies(
 
 /**
  * {@link snapshotBookedInHeldCurrencies}, and when a transaction's sale fails
- * in one currency group, booked again with that group's postings commented
- * out, so the transaction keeps its other groups, as stock books it
- * (w31/201); then, when the engine split a `@@` sale across lots, booked
- * again with stock's per-unit price written over the total (w31/206).
+ * in one currency group, or a group has two numbers left out (w31/217),
+ * booked again with that group's postings commented out, so the transaction
+ * keeps its other groups, as stock books it (w31/201); then, when the engine
+ * split a `@@` sale across lots, booked again with stock's per-unit price
+ * written over the total (w31/206).
  * `files` is the source booked, which every later booking of the parse
  * reads, and `refused` the errors those transactions keep, for the caller to
  * report without marking them not booked.
@@ -1194,13 +1195,14 @@ async function parseLedgerFilesUncached(
   ];
   // Beancount refuses a transaction with a second auto posting whole, with
   // one error; the engine books one in two currencies and reports two errors
-  // for one in one (w31/216). Found by the engine's own errors, which the
+  // for one in one (w31/216). It books none of a transaction whose every
+  // currency group has two numbers left out, a posting with a currency and no
+  // number beside an auto posting or another such, and keeps its entry; the
+  // engine books it (w31/217). Found by the engine's own errors, which the
   // plugins' revalidation may have replaced.
   const autoPostings = autoPostingRefusals(directives, located, engineFiles);
-  autoPostings.refused.forEach((directive) => {
-    markUnbookedDirective(directive);
-    markUncategorizedDirective(directive);
-  });
+  autoPostings.refused.forEach(markUnbookedDirective);
+  autoPostings.uncategorized.forEach(markUncategorizedDirective);
   errors = errors.filter((error) => !autoPostings.replaces(error));
   // Beancount refuses a cost whose currency neither the transaction nor the
   // account's holdings give; the engine matches lots in every currency

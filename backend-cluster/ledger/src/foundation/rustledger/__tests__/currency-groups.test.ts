@@ -424,3 +424,64 @@ describe("a cover refused for reducing a position held without a cost", () => {
     ]);
   });
 });
+
+describe("a currency group a posting with a currency and no number fails beside a blank one", () => {
+  // w31/217: stock books the EUR group, the blank leg taking its residual,
+  // and none of the USD group's postings.
+  const text = [
+    "2026-01-01 open Expenses:Food",
+    "2026-01-01 open Expenses:Hotel",
+    "2026-01-01 open Assets:Bank",
+    "2026-01-01 open Assets:Cash",
+    "",
+    '2026-01-05 * "lunch"',
+    "  Expenses:Food  12 USD",
+    "    receipt: 1",
+    "  Expenses:Hotel  50 EUR",
+    "  Assets:Bank  USD ; the card",
+    "  Assets:Cash",
+    "",
+  ].join("\n");
+  const missingAmounts: BeancountError = {
+    ...bookError(
+      "Transaction has 2 postings with missing amounts; at most one is allowed when any of them has no currency to interpolate in",
+    ),
+    code: "E3002",
+    file: "main.bean",
+    line: 6,
+  };
+
+  it("comments out that group's postings and reports stock's error", () => {
+    const files = { "main.bean": text };
+    expect(mayFailOneGroup([missingAmounts], files, "main.bean")).toBe(true);
+    const found = failedCurrencyGroups(
+      [],
+      [missingAmounts],
+      files,
+      "main.bean",
+    );
+    expect(found!.files["main.bean"]!.split("\n").slice(5)).toEqual([
+      '2026-01-05 * "lunch"',
+      "  ;",
+      "  ;",
+      "  Expenses:Hotel  50 EUR",
+      "  ;",
+      "  Assets:Cash",
+      "",
+    ]);
+    expect(
+      found!.errors.map((error) => [error.line, error.code, error.message]),
+    ).toEqual([
+      [10, "BOOK", "Too many missing numbers for currency group 'USD'"],
+    ]);
+  });
+
+  it("leaves a transaction with no other group to its refusal", () => {
+    const files = {
+      "main.bean": text.replace("  Expenses:Hotel  50 EUR\n", ""),
+    };
+    expect(
+      failedCurrencyGroups([], [missingAmounts], files, "main.bean"),
+    ).toBeUndefined();
+  });
+});

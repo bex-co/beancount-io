@@ -1,10 +1,12 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { autoPostingRefusals } from "../auto-postings";
+import { autoPostingRefusals, partlyUnfilled } from "../auto-postings";
 
 /**
  * w31/216: which transactions stock refuses for a second auto posting, read
  * off the text where the engine reports `E3002`, and which of the engine's
- * errors give way to stock's one.
+ * errors give way to stock's one. w31/217: which currency groups stock cannot
+ * fill where a posting gives a currency and no number beside an auto posting,
+ * and whether the transaction keeps another group.
  */
 type Posting = Extract<
   DirectiveJson,
@@ -50,8 +52,15 @@ const missingAmounts = (line: number, count = 2) =>
     line,
   );
 const STOCK = "You may not have more than one auto-posting per currency";
+const TOO_MANY = (currency: string) =>
+  `Too many missing numbers for currency group '${currency}'`;
 
 const files = (...lines: string[]) => ({ "main.bean": lines.join("\n") });
+const LUNCH = [
+  '2026-01-05 * "lunch"',
+  "  Expenses:Food  10 USD",
+  "  Assets:Cash",
+];
 
 /** Two blank legs against a EUR and a USD expense, as the engine books them. */
 const TRIP = files(
@@ -120,16 +129,17 @@ describe("autoPostingRefusals", () => {
     expect(found.errors.filter(found.replaces)).toEqual([]);
   });
 
-  it("leaves a blank posting beside one with a currency and no number to the engine", () => {
-    // Stock reads `Assets:Bank USD` as a posting of unknown number, not an
-    // auto posting: it refuses this "Too many missing numbers", not here.
+  it("refuses a posting with a currency and no number beside a blank one, on the first that leaves a number out", () => {
+    // Stock reads `Assets:Bank  USD` as a posting of unknown number in the
+    // USD group, not an auto posting; the auto posting joins the group, and
+    // two numbers left out are one too many. It keeps the entry, booked
+    // empty: not booked, and not uncategorized.
+    const lunch = transaction("lunch", [
+      amount("Expenses:Food", "10", "USD"),
+      amount("Assets:Bank", "-10", "USD"),
+    ]);
     const found = autoPostingRefusals(
-      [
-        transaction("lunch", [
-          amount("Expenses:Food", "10", "USD"),
-          amount("Assets:Bank", "-10", "USD"),
-        ]),
-      ],
+      [lunch],
       [missingAmounts(1)],
       files(
         '2026-01-05 * "lunch"',
@@ -138,12 +148,185 @@ describe("autoPostingRefusals", () => {
         "  Assets:Cash",
       ),
     );
-    expect(found.refused).toEqual([]);
-    expect(found.errors).toEqual([]);
-    expect(found.replaces(missingAmounts(1))).toBe(false);
+    expect(found.refused).toEqual([lunch]);
+    expect(found.uncategorized).toEqual([]);
+    expect(found.errors).toEqual([
+      expect.objectContaining({
+        code: "BOOK",
+        message: TOO_MANY("USD"),
+        file: "main.bean",
+        line: 3,
+      }),
+    ]);
+    expect(found.replaces(missingAmounts(1))).toBe(true);
+
+    // The blank posting first: stock reports it.
+    const blankFirst = autoPostingRefusals(
+      [lunch],
+      [missingAmounts(1)],
+      files(
+        '2026-01-05 * "lunch"',
+        "  Expenses:Food  10 USD",
+        "  Assets:Cash",
+        "  Assets:Bank  USD",
+      ),
+    );
+    expect(blankFirst.errors.map(({ line }) => line)).toEqual([3]);
   });
 
-  it("tells twins of one date and narration apart by their accounts", () => {
+  it("refuses two postings with a currency and no number in one group, with the engine's other E3002", () => {
+    const lunch = transaction("lunch", [amount("Expenses:Food", "10", "USD")]);
+    const engine = [
+      error(
+        "E3002",
+        "Transaction has multiple postings with missing amounts in the same currency (2 in USD); at most one per currency is allowed",
+        1,
+      ),
+      error(
+        "BOOK",
+        'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2026-01-05, "lunch")',
+        null,
+      ),
+    ];
+    const found = autoPostingRefusals(
+      [lunch],
+      engine,
+      files(
+        '2026-01-05 * "lunch"',
+        "  Expenses:Food  10 USD",
+        "  Assets:Bank  USD",
+        "  Assets:Card  USD",
+      ),
+    );
+    expect(found.refused).toEqual([lunch]);
+    expect(found.errors.map(({ line, message }) => [line, message])).toEqual([
+      [3, TOO_MANY("USD")],
+    ]);
+    expect(engine.filter(found.replaces)).toEqual(engine);
+  });
+
+  it("refuses a transaction whose every group fails, once per group in the order of their first postings", () => {
+    // Stock's answer for this text: USD on the card, then EUR on the bank.
+    const found = autoPostingRefusals(
+      [
+        transaction("lunch", [
+          amount("Expenses:Food", "12", "USD"),
+          amount("Expenses:Hotel", "50", "EUR"),
+          amount("Assets:Bank", "-50", "EUR"),
+          amount("Assets:Card", "-12", "USD"),
+        ]),
+      ],
+      [missingAmounts(1, 3)],
+      files(
+        '2026-01-05 * "lunch"',
+        "  Expenses:Food  12 USD",
+        "  Expenses:Hotel  50 EUR",
+        "  Assets:Bank  EUR",
+        "  Assets:Card  USD",
+        "  Assets:Cash",
+      ),
+    );
+    expect(found.errors.map(({ line, message }) => [line, message])).toEqual([
+      [5, TOO_MANY("USD")],
+      [4, TOO_MANY("EUR")],
+    ]);
+  });
+
+  it("leaves a transaction with another group to book to the rebooking", () => {
+    // Stock books the EUR group, the blank leg taking its residual.
+    const source = files(
+      '2026-01-05 * "lunch"',
+      "  Expenses:Food  12 USD",
+      "    receipt: 1",
+      "  Expenses:Hotel  50 EUR",
+      "  Assets:Bank  USD",
+      "  Assets:Cash",
+    );
+    const lunch = transaction("lunch", [
+      amount("Expenses:Food", "12", "USD"),
+      amount("Expenses:Hotel", "50", "EUR"),
+      amount("Assets:Bank", "-12", "USD"),
+      amount("Assets:Cash", "-50", "EUR"),
+    ]);
+    const refused = autoPostingRefusals([lunch], [missingAmounts(1)], source);
+    expect(refused.refused).toEqual([]);
+    expect(refused.replaces(missingAmounts(1))).toBe(false);
+
+    const partly = partlyUnfilled([missingAmounts(1)], source);
+    expect(
+      partly?.transactions.map(({ postings, failed }) =>
+        postings
+          .filter((posting) => failed.has(posting))
+          .map(({ line }) => line),
+      ),
+    ).toEqual([[2, 5]]);
+    expect(
+      partly?.errors.map(({ line, message, code }) => [line, code, message]),
+    ).toEqual([[5, "BOOK", TOO_MANY("USD")]]);
+    expect(partlyUnfilled([missingAmounts(1)], files(...LUNCH))).toBe(
+      undefined,
+    );
+  });
+
+  it.each([
+    ["a price and no units", "  Assets:Bank  @ 1.1 EUR"],
+    ["a cost that leaves its number out", "  Assets:Inv  5 QAX {USD}"],
+    ["a cost that leaves its currency out", "  Assets:Bank  USD {10}"],
+    ["a price that leaves its number out", "  Assets:Bank  USD @ EUR"],
+    ["a currency stock infers", "  Assets:Inv  -5 QAX {}"],
+  ])("leaves %s beside a blank posting to the engine", (_name, line) => {
+    const source = files(...LUNCH.slice(0, 2), line, ...LUNCH.slice(2));
+    const found = autoPostingRefusals(
+      [transaction("lunch", [amount("Expenses:Food", "10", "USD")])],
+      [missingAmounts(1)],
+      source,
+    );
+    expect(found.refused).toEqual([]);
+    expect(partlyUnfilled([missingAmounts(1)], source)).toBe(undefined);
+  });
+
+  it("tells twins apart by the units they write, where the engine drops a posting it fills nothing into", () => {
+    // The engine books the bank against the first lunch's residual and drops
+    // the cash leg: both lunches book Food and Bank.
+    const source = files(
+      '2026-01-05 * "lunch"',
+      "  Expenses:Food  12 USD",
+      "  Assets:Bank  USD",
+      "  Assets:Cash",
+      "",
+      '2026-01-05 * "lunch"',
+      "  Expenses:Food  7 USD",
+      "  Assets:Bank",
+    );
+    const twins = [
+      transaction("lunch", [
+        amount("Expenses:Food", "12.00", "USD"),
+        amount("Assets:Bank", "-12", "USD"),
+      ]),
+      transaction("lunch", [
+        amount("Expenses:Food", "7", "USD"),
+        amount("Assets:Bank", "-7", "USD"),
+      ]),
+    ];
+    const found = autoPostingRefusals(twins, [missingAmounts(1)], source);
+    expect(found.refused).toEqual([twins[0]]);
+    expect(found.errors.map(({ line }) => line)).toEqual([3]);
+
+    // Twins that write the same units cannot be told apart.
+    const same = autoPostingRefusals(
+      [twins[0]!, { ...twins[0]! }],
+      [missingAmounts(1)],
+      files(
+        ...source["main.bean"].split("\n").slice(0, 5),
+        '2026-01-05 * "lunch"',
+        "  Expenses:Food  12 USD",
+        "  Assets:Bank",
+      ),
+    );
+    expect(same.refused).toEqual([]);
+  });
+
+  it("tells twins of one date and narration apart by their accounts and units", () => {
     const source = files(
       '2026-01-05 * "lunch"',
       "  Expenses:Food  10 USD",
@@ -156,14 +339,20 @@ describe("autoPostingRefusals", () => {
       "  Assets:Bank",
       "  Assets:Cash",
     );
-    const lunch = (...accounts: string[]) =>
-      transaction(
-        "lunch",
-        accounts.map((account) => amount(account, "1", "USD")),
-      );
+    // As the engine books them: each blank leg of the first against one
+    // currency's residual, neither of the second's.
     const both = [
-      lunch("Expenses:Food", "Expenses:Food", "Assets:Bank", "Assets:Cash"),
-      lunch("Expenses:Food", "Assets:Bank", "Assets:Cash"),
+      transaction("lunch", [
+        amount("Expenses:Food", "10", "USD"),
+        amount("Expenses:Food", "5", "EUR"),
+        amount("Assets:Bank", "-10", "USD"),
+        amount("Assets:Cash", "-5", "EUR"),
+      ]),
+      transaction("lunch", [
+        amount("Expenses:Food", "7", "USD"),
+        { account: "Assets:Bank" } as Posting,
+        { account: "Assets:Cash" } as Posting,
+      ]),
     ];
     const refused = autoPostingRefusals(
       both,
@@ -191,19 +380,17 @@ describe("autoPostingRefusals", () => {
     // It may name the other lunch: it stays.
     expect(first.replaces(bookError)).toBe(false);
 
-    // Twins whose text writes the same accounts cannot be told apart.
+    // Twins whose text writes the same accounts and units cannot be told
+    // apart.
     const same = autoPostingRefusals(
-      [
-        both[0]!,
-        lunch("Expenses:Food", "Expenses:Food", "Assets:Bank", "Assets:Cash"),
-      ],
+      [both[0]!, { ...both[0]! }],
       [missingAmounts(1)],
       files(
         ...source["main.bean"].split("\n").slice(0, 6),
         '2026-01-05 * "lunch"',
-        "  Expenses:Food  7 USD",
-        "  Expenses:Food  2 EUR",
-        "  Assets:Bank  -7 USD",
+        "  Expenses:Food  10 USD",
+        "  Expenses:Food  5 EUR",
+        "  Assets:Bank  -10 USD",
         "  Assets:Cash",
       ),
     );
