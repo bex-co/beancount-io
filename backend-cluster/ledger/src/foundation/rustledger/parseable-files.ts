@@ -24,6 +24,11 @@ import { withoutUnreadableAccounts } from "./unreadable-accounts";
  * (w21/654). As `;` comments they read the same to both engines. Strings and
  * `;` comments are matched first so a line inside a multi-line string is left
  * as it is, and a `"` in a comment opens nothing.
+ *
+ * Stock's lexer skips such a line only when another character follows, and
+ * reads `#` and a tag character as a tag, so `#TODO` and a line holding only
+ * `#` or `*` are its syntax errors. They are commented here all the same, and
+ * `stockSyntaxErrors` reports them (w31/244).
  */
 export const SKIPPED_LINE_OR_TOKEN_RE =
   /^[*#:!&?%][^\n]*|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu;

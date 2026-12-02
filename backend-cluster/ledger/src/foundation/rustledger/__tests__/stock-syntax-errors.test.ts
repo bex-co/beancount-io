@@ -2664,3 +2664,306 @@ describe("a statement stock's grammar refuses", () => {
     ).toEqual([]);
   });
 });
+
+// w31/244: stock's lexer skips a column-0 line that starts with `*`, `#`, `:`,
+// `!`, `&`, `?` or `%` only when another character follows, and reads `#` and
+// a tag character as a tag. The engine reads every such line as a comment.
+// Each expectation is stock 3.2.3's loader on the same text.
+describe("a column-0 line stock's lexer does not skip", () => {
+  const TAG_LINE =
+    "a line that starts with # and a letter, a digit or one of -_/. starts with a tag, not a comment, and no entry starts with a tag; begin a comment with ; (or with # and a space)";
+  const lone = (mark: string) =>
+    `Beancount skips a line that starts with *, #, :, !, &, ? or % only when more follows on it, so a ${mark} alone is a token, not a comment; write ; for an empty comment line`;
+  const TOKEN: Record<string, string> = {
+    "#": "HASH",
+    "*": "ASTERISK",
+    ":": "COLON",
+    "!": "FLAG",
+    "&": "FLAG",
+    "?": "FLAG",
+    "%": "FLAG",
+  };
+  const tagAt = (line: number) => strayError(line, "TAG", null, TAG_LINE);
+  const loneAt = (line: number, mark: string) =>
+    strayError(line, TOKEN[mark]!, null, lone(mark));
+  const invalidAt = (line: number, token: string) =>
+    `main.bean:${line} P0012 Invalid token: '${token}'`;
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food",
+    "",
+  ];
+  const TRANSACTION = [
+    '2026-01-02 * "x"',
+    "  Expenses:Food  1 USD",
+    "  Assets:Cash",
+  ];
+  /** `line` on line 4, between the opens and a transaction. */
+  const between = (line: string) =>
+    [...OPENS, line, ...TRANSACTION, ""].join("\n");
+
+  it.each<[string, string[]]>([
+    // The note's rows.
+    ["#TODO reconcile", [tagAt(4), invalidAt(4, "reconcile")]],
+    ["#2026", [tagAt(4)]],
+    ["#comment", [tagAt(4)]],
+    ["#a", [tagAt(4)]],
+    ["#-x", [tagAt(4)]],
+    ["#/path", [tagAt(4)]],
+    ["#.", [tagAt(4)]],
+    ["#TODO-2026/12.x_y", [tagAt(4)]],
+    ["#ABC", [tagAt(4)]],
+    ...Object.keys(TOKEN).map((mark): [string, string[]] => [
+      mark,
+      [loneAt(4, mark)],
+    ]),
+  ])("is refused at its line: %j", (line, expected) => {
+    expect(check(between(line))).toEqual(expected);
+  });
+
+  it.each(["#TODO reconcile", "#2026", "#", "*", ":", "!", "%"])(
+    "is refused after a transaction and as a file's last line: %j",
+    (line) => {
+      const after = [...OPENS, ...TRANSACTION, line, ""].join("\n");
+      const last = [...OPENS, ...TRANSACTION, "", line].join("\n");
+      const [one] = check(after);
+      const [other] = check(last);
+      expect(one).toMatch(/^main\.bean:7 P0012 syntax error, unexpected /u);
+      expect(other).toMatch(/^main\.bean:8 P0012 syntax error, unexpected /u);
+    },
+  );
+
+  it("is refused on a file's first line", () => {
+    expect(check(["#TODO", ...OPENS, ""].join("\n"))).toEqual([tagAt(1)]);
+    expect(check(["*", ...OPENS, ""].join("\n"))).toEqual([loneAt(1, "*")]);
+  });
+
+  it("reports each invalid token after the tag, at its column", () => {
+    const found = stockSyntaxErrors(
+      { "main.bean": between("#TODO: reconcile with the bank statement") },
+      "main.bean",
+    );
+    expect(found.map((e) => [e.line, e.column, e.message])).toEqual([
+      [4, 1, `syntax error, unexpected TAG: ${TAG_LINE}`],
+      [4, 8, "Invalid token: 'reconcile'"],
+      [4, 18, "Invalid token: 'with'"],
+      [4, 23, "Invalid token: 'the'"],
+      [4, 27, "Invalid token: 'bank'"],
+      [4, 32, "Invalid token: 'statement'"],
+    ]);
+  });
+
+  it.each<[string, string[]]>([
+    ['#a #b ^link 12 USD Assets:Cash key: 2 "s" TRUE ; c', []],
+    ["#a,b", [invalidAt(4, "b")]],
+    ["#a k: 1", [invalidAt(4, "k:")]],
+    ["#a\tb", [invalidAt(4, "b")]],
+    ['#TODO "string" x', [invalidAt(4, "x")]],
+    ["#a .5", [invalidAt(4, ".5")]],
+    ["#a X.", [invalidAt(4, "X.")]],
+    ["#a USD.", [invalidAt(4, ".")]],
+    [
+      "#a 1,00",
+      ["main.bean:4 P0012 ValueError: Invalid number format: '1,00'"],
+    ],
+  ])("reads the rest of the line as stock's lexer does: %j", (line, rest) => {
+    expect(check(between(line))).toEqual([tagAt(4), ...rest]);
+  });
+
+  it("stops at a string that goes on past the line, whose run the engine does not share", () => {
+    expect(check(between('#TODO "open string'))).toEqual([tagAt(4)]);
+    expect(check(between('#TODO bad "open string'))).toEqual([
+      tagAt(4),
+      invalidAt(4, "bad"),
+    ]);
+  });
+
+  // After a syntax error stock's parser reports nothing more until it has
+  // shifted three tokens: the line's end, then one per blank or comment line.
+  it.each<[string, string[], string[]]>([
+    ["two in a row", ["#a", "#b"], [tagAt(4)]],
+    ["two with one blank line between", ["#a", "", "#b"], [tagAt(4)]],
+    ["two with a comment between", ["#a", "; c", "#b"], [tagAt(4)]],
+    [
+      "two with two blank lines between",
+      ["#a", "", "", "#b"],
+      [tagAt(4), tagAt(7)],
+    ],
+    [
+      "two with two comments between",
+      ["#a", "; c", "; d", "#b"],
+      [tagAt(4), tagAt(7)],
+    ],
+    [
+      "two with two skipped lines between",
+      ["#a", "* h", "# x", "#b"],
+      [tagAt(4), tagAt(7)],
+    ],
+    ["a lone mark, then a tag", ["*", "#a"], [loneAt(4, "*")]],
+    [
+      "a lone mark, two blank lines, then a tag",
+      ["*", "", "", "#a"],
+      [loneAt(4, "*"), tagAt(7)],
+    ],
+    [
+      "an invalid token on a line stock's parser is quiet on",
+      ["#a", "#b reconcile"],
+      [tagAt(4), invalidAt(5, "reconcile")],
+    ],
+    ["an indented comment straight below", ["#a", "  ; c"], [tagAt(4)]],
+    [
+      "an indented comment one blank line below",
+      ["#a", "", "  ; c"],
+      [tagAt(4)],
+    ],
+    [
+      "an indented comment two blank lines below",
+      ["#a", "", "", "  ; c"],
+      [
+        tagAt(4),
+        "main.bean:7 P0012 syntax error, unexpected INDENT: an indented line continues the dated directive straight above it, and none is open here (a blank line, a column-0 comment or a non-dated line closes it); start this line at column 1",
+      ],
+    ],
+    [
+      "a bare plugin one blank line below",
+      ["#a", "", "plugin"],
+      [
+        tagAt(4),
+        strayError(
+          7,
+          "EOL",
+          "STRING",
+          "a plugin is its module's name and an optional configuration, each a string",
+        ),
+      ],
+    ],
+  ])("reports %s as stock does", (_label, lines, expected) => {
+    expect(check(between(lines.join("\n")))).toEqual(expected);
+  });
+
+  it("is reported again after a directive stock read clean", () => {
+    expect(
+      check(
+        [
+          ...OPENS,
+          "#a",
+          ...TRANSACTION,
+          "#b",
+          "2026-01-03 price USD 1 EUR",
+          "#c",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([tagAt(4), tagAt(8), tagAt(10)]);
+  });
+
+  it("drops a flagless header straight below it unheard, as stock's parser does", () => {
+    const flagless = [
+      '2026-01-03 "x"',
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+    ];
+    expect(check([...OPENS, "#a", ...flagless, ""].join("\n"))).toEqual([
+      tagAt(4),
+    ]);
+    expect(check([...OPENS, "#a", "", ...flagless, ""].join("\n"))).toEqual([
+      tagAt(4),
+      strayError(
+        6,
+        "STRING",
+        null,
+        "a transaction has a flag (* or !) or txn after its date",
+      ),
+    ]);
+  });
+
+  it("is refused between two postings, where it ends the transaction", () => {
+    expect(
+      check(
+        [
+          ...OPENS,
+          '2026-01-02 * "x"',
+          "  Expenses:Food  1 USD",
+          "#note",
+          "  Assets:Cash",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([tagAt(6)]);
+  });
+
+  it("reads a CRLF file's lines: a mark before the `\\r` is skipped", () => {
+    expect(check(between("#\r").replace(/\n/gu, "\r\n"))).toEqual([]);
+    expect(check(between("*").replace(/\n/gu, "\r\n"))).toEqual([]);
+    expect(check(between("#TODO later").replace(/\n/gu, "\r\n"))).toEqual([
+      tagAt(4),
+      invalidAt(4, "later"),
+    ]);
+  });
+
+  it("is checked in an included file", () => {
+    const found = stockSyntaxErrors(
+      {
+        "main.bean": `include "b.bean"\n${OPENS.join("\n")}\n`,
+        "b.bean": "2026-01-03 price USD 1 EUR\n#TODO\n",
+        "loose.bean": "#never-loaded\n",
+      },
+      "main.bean",
+    );
+    expect(found.map((e) => [e.file, e.line, e.column])).toEqual([
+      ["b.bean", 2, 1],
+    ]);
+  });
+
+  it("leaves alone a line inside a multi-line string", () => {
+    expect(
+      check(
+        [
+          ...OPENS,
+          '2026-01-02 note Assets:Cash "first',
+          "#TODO",
+          "*",
+          '"',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each([
+    "# comment",
+    "#!shebang",
+    "#+TITLE: x",
+    "##x",
+    "##",
+    "#\tx",
+    "#été",
+    "# ",
+    "* heading",
+    "* ",
+    "*bold*",
+    "**",
+    ":tag:",
+    ":PROPERTIES:",
+    "!bang",
+    "&amp",
+    "?q",
+    "%pct",
+    "; comment",
+    ";",
+  ])("leaves alone a line stock skips: %j", (line) => {
+    expect(check(between(line))).toEqual([]);
+  });
+
+  it("is still read by the engine as a comment", () => {
+    const { "main.bean": text } = parseableFiles(
+      { "main.bean": between("#TODO reconcile\n*\n#") },
+      "main.bean",
+    );
+    expect(text!.split("\n").slice(3, 6)).toEqual([
+      ";TODO reconcile",
+      ";",
+      ";",
+    ]);
+  });
+});

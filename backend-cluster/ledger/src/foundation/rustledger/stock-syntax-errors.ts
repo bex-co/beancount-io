@@ -125,7 +125,14 @@ import {
  *    `popmeta` line short of its fields or with one too many (w31/243,
  *    `stock-statements.ts`): `option "title"`, a bare `plugin`, `pushmeta k:
  *    "a" "b"`. Stock drops the statement, so a stack statement it refused is
- *    handed to the engine blank and pushes or pops nothing.
+ *    handed to the engine blank and pushes or pops nothing;
+ *  - a column-0 line stock's lexer does not skip (w31/244). It skips a line
+ *    that starts with `*`, `#`, `:`, `!`, `&`, `?` or `%` only when another
+ *    character follows, and a `#` followed by a tag character is a tag:
+ *    `#TODO` is `syntax error, unexpected TAG`, a line holding only `#` is
+ *    `unexpected HASH` (`ASTERISK`, `COLON`, `FLAG`), and each invalid token
+ *    after the tag is reported too. The engine reads both as comments
+ *    (`commentSkippedLines`), and goes on doing so.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
@@ -1283,20 +1290,23 @@ const OPTION_TRAILER_ENDS =
 type LineError = { column: number; message: string };
 
 /**
- * Stock's errors for the text after an `option` line's value, which starts
- * at `start` (w31/184): its grammar wants the line to end there, so the first
- * token is `syntax error, unexpected <TOKEN>, expecting end of file or EOL`,
- * and its lexer reports each invalid token on the line as well (`extra`,
- * `1,00`). After an invalid token the grammar says nothing more. Columns are
- * from 0.
+ * Stock's errors for the tokens of `line` from `start`, where its grammar
+ * takes none: the first is the syntax error `unexpected` words for it, unless
+ * that is `undefined` (stock's parser is quiet), and its lexer reports each
+ * invalid token on the line as well (`extra`, `1,00`). After the first token
+ * the grammar says nothing more. With `openStringEnds`, a string that goes on
+ * past the line ends the reading; otherwise its quote starts an invalid token.
+ * Columns are from 0.
  */
-function optionTrailerErrors(
+function strayTokenErrors(
   line: string,
   start: number,
   endsFile: boolean,
+  unexpected: ((token: string) => string) | undefined,
+  openStringEnds = false,
 ): LineError[] {
   const found: LineError[] = [];
-  let failed = false;
+  let failed = unexpected === undefined;
   for (let at = start; ;) {
     SPACE.lastIndex = at;
     at += SPACE.exec(line)![0].length;
@@ -1304,15 +1314,13 @@ function optionTrailerErrors(
     const token = stockTokenAt(line, at, endsFile);
     if (token !== undefined) {
       if (!failed) {
-        found.push({
-          column: at,
-          message: strayMessage(token.name, END_OF_LINE, OPTION_TRAILER_ENDS),
-        });
+        found.push({ column: at, message: unexpected!(token.name) });
       }
       failed = true;
       at = token.end;
       continue;
     }
+    if (openStringEnds && line[at] === '"') return found;
     LEXED_NUMBER.lastIndex = at;
     const number = LEXED_NUMBER.exec(line)?.[0];
     INVALID_TOKEN.lastIndex = at;
@@ -1331,7 +1339,9 @@ function optionTrailerErrors(
 
 /**
  * Each `option` line in `source` with text after its value, outside a
- * string, with stock's errors for it: see {@link optionTrailerErrors}. The
+ * string, with stock's errors for it (w31/184): its grammar wants the line to
+ * end after the value, so the first token is `syntax error, unexpected
+ * <TOKEN>, expecting end of file or EOL` (see {@link strayTokenErrors}). The
  * engine never reads these lines (`withoutOptionsWithTrailers`). Lines are
  * counted from 0.
  */
@@ -1352,10 +1362,11 @@ function optionsWithTrailers(
     if (head === undefined) return;
     found.push({
       line: index,
-      errors: optionTrailerErrors(
+      errors: strayTokenErrors(
         line,
         head.length,
         index === lines.length - 1,
+        (token) => strayMessage(token, END_OF_LINE, OPTION_TRAILER_ENDS),
       ),
     });
   });
@@ -1370,13 +1381,54 @@ const UNEXPECTED_INDENT =
   "syntax error, unexpected INDENT: an indented line continues the dated directive straight above it, and none is open here (a blank line, a column-0 comment or a non-dated line closes it); start this line at column 1";
 
 /**
+ * A line `isSkippedLine` names that stock's lexer reads tokens from
+ * (w31/244). Its skip rule matches the line's first character and the one
+ * after it (a CRLF's `\r` counts), so a line holding the character alone is a
+ * token of its own; and flex takes a tag, which is as long and listed first,
+ * over the skip, so `#` and a tag character starts with a tag.
+ */
+const UNSKIPPED_LINE = /^(?:#[A-Za-z0-9_/.-]|[*#:!&?%]$)/u;
+const TAG_LINE =
+  "a line that starts with # and a letter, a digit or one of -_/. starts with a tag, not a comment, and no entry starts with a tag; begin a comment with ; (or with # and a space)";
+const loneMark = (mark: string) =>
+  `Beancount skips a line that starts with *, #, :, !, &, ? or % only when more follows on it, so a ${mark} alone is a token, not a comment; write ; for an empty comment line`;
+
+/**
+ * Stock's errors for a column-0 line its lexer does not skip (w31/244, see
+ * {@link UNSKIPPED_LINE}): its first token, a TAG or a lone HASH, ASTERISK,
+ * COLON or FLAG, starts no entry, so it is `syntax error, unexpected <TOKEN>`
+ * where stock's parser is `heard`, and each invalid token after it is
+ * reported all the same. A string that goes on past the line ends the
+ * reading: stock's runs on into the lines below, but the engine reads the
+ * line as a comment, and the error already marks the file. Columns are from 0.
+ */
+const unskippedLineErrors = (line: string, endsFile: boolean, heard: boolean) =>
+  strayTokenErrors(
+    line,
+    0,
+    endsFile,
+    heard
+      ? (token) =>
+          strayMessage(
+            token,
+            null,
+            token === "TAG" ? TAG_LINE : loneMark(line[0]!),
+          )
+      : undefined,
+    true,
+  );
+
+/**
  * Stock's parser over the lines no dated directive's block holds (w31/240):
  * the gaps between blocks, and a non-dated directive's indented lines. Its
  * grammar takes an indented line only inside a dated directive's block,
  * straight under its header, a posting or a metadata line, so out here every
  * indented line is `syntax error, unexpected INDENT`. The engine refuses each
  * of them itself but an indented `;` comment or `*` org-mode line, which it
- * skips: `onIndent` hears of those, by their 0-based line.
+ * skips: `on.indent` hears of those, by their 0-based line. It skips a
+ * column-0 line stock's lexer reads tokens from too ({@link UNSKIPPED_LINE},
+ * w31/244): `on.unskipped` hears of each, and whether stock's parser reports
+ * its syntax error.
  *
  * After a syntax error stock's parser reports nothing more until it has
  * shifted three tokens (bison's `yyerrstatus`); `quiet` is how many it has
@@ -1390,7 +1442,10 @@ const UNEXPECTED_INDENT =
  */
 function outerLines(
   lines: readonly string[],
-  onIndent: (line: number) => void,
+  on: {
+    indent: (line: number) => void;
+    unskipped: (line: number, heard: boolean) => void;
+  },
 ) {
   let quiet = 0;
   let next = 0;
@@ -1407,17 +1462,23 @@ function outerLines(
           inString = endsInsideString(line, true);
           continue;
         }
-        // A lone `*` is no line the lexer skips: it is an invalid token.
+        const unskipped = UNSKIPPED_LINE.test(line);
         if (
           BLANK.test(line) ||
           line.startsWith(";") ||
-          (isSkippedLine(line) && line.length > 1)
+          (isSkippedLine(line) && !unskipped)
         ) {
           quiet = Math.max(0, quiet - 1);
           continue;
         }
+        // The engine reads it as a comment, so a quote on it opens nothing.
+        if (unskipped) {
+          on.unskipped(next, quiet === 0);
+          quiet = 2;
+          continue;
+        }
         // An indented line, or text at column 0 that starts no directive.
-        if (quiet === 0 && INDENTED_SKIPPED.test(line)) onIndent(next);
+        if (quiet === 0 && INDENTED_SKIPPED.test(line)) on.indent(next);
         quiet = 2;
         inString = endsInsideString(line, false);
       }
@@ -1523,13 +1584,26 @@ export function stockSyntaxErrors(
         );
       }
     }
-    // A stray indented line, and how long stock's parser stays quiet after an
-    // error (w31/240).
-    const outer = outerLines(sourceLines, (line) =>
-      fileErrors.push(
-        error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
-      ),
-    );
+    // A stray indented line (w31/240), a column-0 line stock's lexer does not
+    // skip (w31/244), and how long stock's parser stays quiet after an error.
+    const outer = outerLines(sourceLines, {
+      indent: (line) =>
+        fileErrors.push(
+          error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
+        ),
+      unskipped: (line, heard) => {
+        const errors = unskippedLineErrors(
+          sourceLines[line]!,
+          line === sourceLines.length - 1,
+          heard,
+        );
+        for (const { column, message } of errors) {
+          fileErrors.push(
+            error(message, "P0012", "parse", file, line + 1, column + 1),
+          );
+        }
+      },
+    });
     const refusedLines = engineRefusals.get(file) ?? [];
     let refusedAt = 0;
     /** Whether the engine raised a parse error on a line from `start` up to `end`, exclusive; asked in order. */

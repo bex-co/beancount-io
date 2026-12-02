@@ -408,6 +408,27 @@ describe("parseDirectiveText", () => {
     );
   });
 
+  // w31/244: stock's lexer skips a column-0 line that starts with `*`, `#`,
+  // `:`, `!`, `&`, `?` or `%` only when another character follows, and reads
+  // `#` and a tag character as a tag, so each of these lines is its syntax
+  // error. The append writer never writes one: it refuses the text, whether
+  // the line stands above, below or inside an entry.
+  it.each(["#TODO reconcile", "#2026", "#", "*", ":", "!", "&", "?", "%"])(
+    "refuses a column-0 %j line stock's lexer does not skip",
+    (line) => {
+      const header = '2026-01-02 * "x"\n  Expenses:Food  1 USD';
+      for (const [text, at] of [
+        [`${line}\n${header}\n  Assets:Cash`, 1],
+        [`${header}\n${line}\n  Assets:Cash`, 3],
+        [`${header}\n  Assets:Cash\n${line}`, 4],
+      ] as const) {
+        expect(() => parseDirectiveText(text)).toThrow(
+          `line ${at}: not a Beancount directive: ${line}`,
+        );
+      }
+    },
+  );
+
   // w23/240: stock Beancount reads both of these and `updateLedgerFiles` takes
   // them; this tool's classifier does not, so the refusal names the way out.
   it.each([
