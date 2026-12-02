@@ -1911,6 +1911,63 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertIn('2026-05-08 note Assets:Checking "Account number changed"', self.target.read_text())
         self.recipe("check")
 
+    def documents_option(self) -> Path:
+        """Declare `option "documents"` on the root; return the checking account's folder."""
+        self.ledger.write_text('option "documents" "documents"\n' + self.ledger.read_text())
+        folder = self.books / "documents" / "Assets" / "Checking"
+        folder.mkdir(parents=True)
+        return folder
+
+    def documents_listed(self) -> list[tuple[Path, int]]:
+        return sorted((Path(name).resolve(), listed) for name, listed in self.recipe("documents-listed")["rows"])
+
+    def test_a_statement_filed_in_the_documents_layout_is_listed_once_with_no_directive(self):
+        # w1/431: the option lists a dated file in its account folder by itself, so
+        # the statement is attached before any write and a directive repeats it.
+        statement = self.documents_option() / "2026-05-31.statement.pdf"
+        statement.write_bytes(b"%PDF-1.4\n")
+        self.assertEqual(self.documents_listed(), [(statement.resolve(), 1)])
+        self.recipe("check")
+        # The repeat Attach a document forbids: bea check stays green, and only
+        # documents-listed shows the statement twice.
+        self.recipe("document", document_date="2026-05-31",
+                    document_path="../documents/Assets/Checking/2026-05-31.statement.pdf")
+        self.recipe("check")
+        self.assertEqual(self.documents_listed(), [(statement.resolve(), 2)])
+
+    def test_a_statement_outside_the_documents_layout_takes_one_directive(self):
+        folder = self.documents_option()
+        kept = self.books / "statements" / "May statement.pdf"  # kept where it is, under the ledger
+        undated = folder / "statement-2026-05.pdf"  # in the account folder, but no leading date
+        kept.parent.mkdir()
+        for path in (kept, undated):
+            path.write_bytes(b"%PDF-1.4\n")
+        self.assertEqual(self.documents_listed(), [])
+        for path in (kept, undated):
+            written = self.recipe("document", document_date="2026-05-31",
+                                  document_path=os.path.relpath(path, self.target.parent))
+            self.assertEqual(written["written"], 1)
+        self.recipe("check")
+        self.assertEqual(self.documents_listed(), sorted((path.resolve(), 1) for path in (kept, undated)))
+        kept.unlink()
+        self.recipe("check", succeeds=False)
+
+    def test_a_document_outside_the_ledger_directory_is_not_attached_in_place(self):
+        outside = self.root / "Downloads" / "2026-05-31.statement.pdf"
+        outside.parent.mkdir()
+        outside.write_bytes(b"%PDF-1.4\n")
+        before = self.target.read_bytes()
+        values = {"document_date": "2026-05-31", "document_path": os.path.relpath(outside, self.target.parent)}
+        if self.published:
+            # Version notes: 0.3.1 writes the path, and the next check fails on it.
+            self.recipe("document", **values)
+            failed = self.recipe("check", succeeds=False)
+            self.assertIn("outside the ledger directory", failed.stdout + failed.stderr)
+        else:
+            refused = self.recipe("document", succeeds=False, **values)
+            self.assertIn("outside the ledger directory", refused.stdout + refused.stderr)
+            self.assertEqual(self.target.read_bytes(), before)
+
     def test_failed_assertion_leaves_prior_batch_and_resume_does_not_replay_it(self):
         self.batch()
         self.recipe("batch")

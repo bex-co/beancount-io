@@ -420,6 +420,40 @@ place the opening assertion before the period's movements. Reuse the ledger's
 existing opening-equity account (`bea init` creates `Equity:OpeningBalances`).
 Never use padding to conceal an unresolved transaction mismatch.
 
+## Attach a document
+
+When the root declares `option "documents" "<folder>"`, Beancount lists every
+file named `YYYY-MM-DD.<name>` in an account-named folder under that folder
+(relative to the root's directory) as a document of that account and date:
+`documents/Assets/Checking/2026-01-31.statement.pdf`. A file there is attached
+already. Write no `document` directive for it: the directive would list it a
+second time, and `bea check` does not flag the repeat. A directive is for a
+file outside that layout: the ledger has no such option, or the user keeps the
+file where it already is under the root's directory. An entry that needs a
+link or tag, which a file found through the option cannot carry, also takes a
+directive, with its file outside that layout: in a folder outside the
+option's tree, or under a name that does not start with the date. A file
+outside the root's directory is copied in first, on the user's yes, because a
+path that leaves it fails (Version notes). Set `document_path` relative to the
+destination file's directory, then run the root `check`, which fails when the
+file is missing.
+
+<!-- recipe: document -->
+```sh
+bea --file "$ledger" --json --no-input add document --date "$document_date" --account "$account" --filename "$document_path" --into "$target"
+```
+
+Read the account's documents before attaching and again after. Each row is a
+file's resolved path and how many times the ledger lists it. A file already
+listed is attached, so write nothing. Afterwards it must show `listed` 1; a 2
+means the option finds the file and a directive names it too, so tell the user
+which directive repeats it (these skills only append).
+
+<!-- recipe: documents-listed -->
+```sh
+bea --file "$ledger" --json --no-input query "SELECT filename, count(date) AS listed FROM #documents WHERE account = '$account' GROUP BY filename ORDER BY filename"
+```
+
 ## Version notes
 
 Each note gives the `bea` versions it describes. Delete a note once the
@@ -461,6 +495,10 @@ suite's minimum version no longer needs it.
   keys arrive in the release after 0.3.1; 0.3.1 refuses them as unknown keys,
   so attributed CSV rows go through the `batch` recipe there, with the key in
   each transaction's `meta`.
+- **Document paths outside the ledger (0.3.1).** `add document` writes a
+  path that resolves outside the root's directory, and the next `check`
+  fails on it as not portable. Later releases refuse the write (exit 2,
+  nothing written). On both, copy the file under the root first.
 - **`add close` (0.3.1).** It writes a close even when the account still
   holds a balance, without a warning. Later releases refuse that close
   (naming the balance) unless `--force` is passed.

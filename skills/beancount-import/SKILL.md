@@ -78,7 +78,7 @@ text itself.
 
 ## Scope — what this skill does and does not touch
 
-**Does:** parse one export file per run; stage, dedup, and categorize its rows; **append** confirmed transactions (with `import-id` metadata) and any needed `open` directives to one existing file. For a PDF statement it also appends the closing `balance` assertion and, on a separate yes, a `document` directive attaching the statement file. A broker activity CSV imports as lots per `references/broker-activity.md`, and a payment processor's balance or payout export imports as gross sales, fees, tax, and payouts per `references/payouts.md`.
+**Does:** parse one export file per run; stage, dedup, and categorize its rows; **append** confirmed transactions (with `import-id` metadata) and any needed `open` directives to one existing file. For a PDF statement it also appends the closing `balance` assertion and, on a separate yes, attaches the statement file: filed in the ledger's `option "documents"` folder, or named by a `document` directive, never both. A broker activity CSV imports as lots per `references/broker-activity.md`, and a payment processor's balance or payout export imports as gross sales, fees, tax, and payouts per `references/payouts.md`.
 
 **Does not:** edit or delete existing entries; create the target file (it must already exist and be included by the root, and `bea` refuses any other destination); fetch data from banks (see `references/getting-data.md` for how users export, incl. SimpleFIN); reconcile balances (`beancount-reconcile` — suggest it after a large import); migrate full finance-app history (`beancount-migrate`); build reusable importers (`beancount-importer-author`); record single manual entries (`beancount-add`); touch `option`, `plugin`, or `include` directives.
 
@@ -229,13 +229,21 @@ approved batch (`add transactions`), then the closing assertion —
 account at the statement's closing balance — then the root `bea check`. The
 import succeeds only when that check passes with the assertion in place; a
 failing assertion is reported as a failed import with the exact error, never
-as success. Then offer to attach the statement: propose where the file goes —
-under the ledger's `option "documents"` root in the account-named folder when
-that option is declared, otherwise referenced in place — and never move or
-copy the user's file without a separate explicit yes. On that yes, append
-`add document --date <period end> --account <source account> --filename <path
-relative to the destination file's directory>` and re-run the root check,
-which fails when the named file is missing.
+as success. Then offer to attach the statement (beancount-init's
+`references/bea-cli.md`, Attach a document), and never move or copy the
+user's file without a separate explicit yes. Run its `documents-listed` read
+for the source account first: a statement already listed (a file sitting in
+the `option "documents"` layout, or a directive from an earlier run) is
+attached, so write nothing. Otherwise propose where the file goes. When the
+option is declared, that is the dated place in its layout,
+`<folder>/<source account, one folder per component>/<period end>.<name>`
+(`documents/Assets/Checking/2026-01-31.statement.pdf`); once the file is
+there the option lists it, so write no `document` directive for it. Without
+the option, or when the user keeps the file elsewhere under the ledger's
+directory, attach it on that yes with the `document` recipe dated the period
+end, and re-run the root check, which fails when the named file is missing.
+A file outside the ledger's directory is copied in first. Either way, finish
+with `documents-listed`: the statement must show `listed` 1.
 
 On success report imported/skipped counts, duplicate decisions, and flagged
 uncategorized rows. Suggest beancount-reconcile after a large import.
