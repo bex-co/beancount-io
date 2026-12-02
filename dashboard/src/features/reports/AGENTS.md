@@ -229,6 +229,13 @@ the page itself at the layout boundary. The default (Monthly) stays out of the
 URL and an unknown value falls back to it; `reportIntervalLoaderDeps`
 (`common/lib/navigation/report-interval.ts`) passes the same interval to the
 statement loaders so the server read matches the page query.
+`fiscal_year` and `fiscal_quarter` exist only where the ledger's
+`fiscal-year-end` makes them (`availableChartIntervals` in
+`common/lib/fava-options/fiscal-year.ts`, Fava 1.31's rule; the API refuses
+them elsewhere). The selector, `useReportInterval` and `loaderReportInterval`
+all read that one list, so a stale `?interval=fiscal_year` reads Monthly, and
+the charts label fiscal buckets `FY2026` / `FY2026-Q1` from the same option
+(`useFiscalYearEnd`, w31/223).
 The units a reader turns on in a chart legend are the same kind of view state:
 `useLegendSelection` (`lib/legend-selection.ts`) keeps them across the chart's
 own data updates (`LineChart` and the Cash Flow and Income Statement bar

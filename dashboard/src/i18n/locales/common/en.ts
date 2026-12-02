@@ -724,6 +724,16 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Yearly",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "Per fiscal year",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "Per fiscal quarter",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.intervalSelect.quarterly": {
     message: "Quarterly",
     description: "Quarterly interval option",

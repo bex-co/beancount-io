@@ -847,6 +847,16 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "سالانه",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "بر اساس سال مالی",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "بر اساس فصل مالی",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "حساب",
     description: "Placeholder for account filter",

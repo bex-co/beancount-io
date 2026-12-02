@@ -3,9 +3,9 @@ import type { LedgerSearchParams } from "@/common/providers/ledger-search-params
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import type { CashFlowStatement } from "../cash-flow/lib/model";
 import { localCalendarDate } from "./date";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import {
   resolveReportingPeriod,
-  type FiscalYearEnd,
   type StatementReportingPeriod,
 } from "./reporting-period";
 

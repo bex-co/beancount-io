@@ -21,7 +21,7 @@ const schemas = {
 };
 
 describe("parseIntervalSearch", () => {
-  it("accepts each of the five intervals", () => {
+  it("accepts every interval, the fiscal ones included", () => {
     for (const interval of CHART_INTERVALS) {
       expect(parseIntervalSearch(interval)).toBe(interval);
     }

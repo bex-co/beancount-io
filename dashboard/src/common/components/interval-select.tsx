@@ -5,13 +5,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/common/components/ui/select.tsx";
-import { CHART_INTERVALS, type ChartInterval } from "@/common/types/chart";
+import type { ChartInterval } from "@/common/types/chart";
 import type { ComponentProps } from "react";
 import { useTranslations } from "@/common/hooks/use-translations.ts";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
+import { availableChartIntervals } from "@/common/lib/fava-options/fiscal-year";
 
 const INTERVAL_LABEL_KEYS = {
   yearly: "component.intervalSelect.yearly",
+  fiscal_year: "component.intervalSelect.fiscalYear",
   quarterly: "component.intervalSelect.quarterly",
+  fiscal_quarter: "component.intervalSelect.fiscalQuarter",
   monthly: "userSettings.monthly",
   weekly: "userSettings.weekly",
   daily: "component.intervalSelect.daily",
@@ -26,8 +30,9 @@ interface IntervalSelectProps {
 }
 
 /**
- * Reusable interval select component for chart time periods
- * Provides a dropdown to select between yearly, quarterly, monthly, weekly, and daily intervals
+ * Reusable interval select component for chart time periods. Offers yearly,
+ * quarterly, monthly, weekly and daily, plus the fiscal year and fiscal
+ * quarter on a ledger whose `fiscal-year-end` makes them exist (w31/223).
  */
 export function IntervalSelect({
   value,
@@ -37,6 +42,7 @@ export function IntervalSelect({
   size = "sm",
 }: IntervalSelectProps) {
   const { t } = useTranslations();
+  const intervals = availableChartIntervals(useFiscalYearEnd());
   const defaultPlaceholder =
     placeholder || t("component.intervalSelect.placeholder");
 
@@ -53,7 +59,7 @@ export function IntervalSelect({
         <SelectValue placeholder={defaultPlaceholder} />
       </SelectTrigger>
       <SelectContent>
-        {CHART_INTERVALS.map((interval) => (
+        {intervals.map((interval) => (
           <SelectItem key={interval} value={interval}>
             {t(INTERVAL_LABEL_KEYS[interval])}
           </SelectItem>

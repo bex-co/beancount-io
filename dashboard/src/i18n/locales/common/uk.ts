@@ -857,6 +857,16 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Щороку",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "За фінансовими роками",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "За фінансовими кварталами",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "Рахунок",
     description: "Placeholder for account filter",

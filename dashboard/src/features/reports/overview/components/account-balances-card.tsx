@@ -19,10 +19,8 @@ import {
   buildDistributionData,
   sumSideBalance,
 } from "../lib/overview-utils";
-import {
-  parseConcreteTimeFilter,
-  type FiscalYearEnd,
-} from "../../export/reporting-period";
+import { parseConcreteTimeFilter } from "../../export/reporting-period";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { formatStatementDate } from "../../export/date";
 import { toLedgerFilterSearchParam } from "@/common/lib/ledger-search-params";
 import { AccountName } from "@/common/components/account-name";

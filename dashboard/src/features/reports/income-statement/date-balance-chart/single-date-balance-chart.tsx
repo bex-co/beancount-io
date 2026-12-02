@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import { fractionDigitsOf } from "@/common/lib/format/format-number";
 import type {
   EChartsOption,
@@ -31,6 +32,7 @@ export function SingleDateBalanceChart({
   onLegendSelectionChange,
 }: BaseChartProps) {
   const formatNum = useFormatNumber();
+  const fiscalYearEnd = useFiscalYearEnd();
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -99,7 +101,7 @@ export function SingleDateBalanceChart({
       },
       formatter: ((params: TooltipComponentFormatterCallbackParams) => {
         if (Array.isArray(params)) {
-          let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly")}</strong></div>`;
+          let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
           params.forEach((param) => {
             const value = param.value;
             const digits =
@@ -133,12 +135,13 @@ export function SingleDateBalanceChart({
       chartOption: createStatementChartOption({
         dates,
         interval,
+        fiscalYearEnd,
         tooltip,
         legendData: commodityList,
         series: seriesData,
       }),
     };
-  }, [data, interval, primarySeries, inverted, formatNum]);
+  }, [data, interval, fiscalYearEnd, primarySeries, inverted, formatNum]);
 
   return (
     <ReportChartFrame

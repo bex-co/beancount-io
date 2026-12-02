@@ -1,7 +1,5 @@
-import {
-  parseConcreteTimeFilter,
-  type FiscalYearEnd,
-} from "@/features/reports/export/reporting-period";
+import { parseConcreteTimeFilter } from "@/features/reports/export/reporting-period";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import {
   type IntervalDataSeries,
   getIntervalDates,

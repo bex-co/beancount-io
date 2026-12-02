@@ -29,7 +29,7 @@ import {
   buildBalanceSheetDocument,
   type ReportingEntitySource,
 } from "../export/model";
-import type { FiscalYearEnd } from "../export/reporting-period";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 
 interface BalanceSheetContentProps {
   balanceSheetData: GetLedgerBalanceSheetQuery["getLedgerBalanceSheet"];

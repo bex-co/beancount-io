@@ -855,6 +855,16 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Anual",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "Per exercici fiscal",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "Per trimestre fiscal",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "Compte",
     description: "Placeholder for account filter",

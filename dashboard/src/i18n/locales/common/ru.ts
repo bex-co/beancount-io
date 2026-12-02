@@ -856,6 +856,16 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Ежегодно",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "По финансовым годам",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "По финансовым кварталам",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "Счёт",
     description: "Placeholder for account filter",

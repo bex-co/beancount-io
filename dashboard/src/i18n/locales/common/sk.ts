@@ -855,6 +855,16 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Ročne",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "Podľa fiškálneho roka",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "Podľa fiškálneho štvrťroka",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "Účet",
     description: "Placeholder for account filter",

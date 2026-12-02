@@ -1,10 +1,11 @@
 import type { StatementKind } from "./model";
 import type { ChartInterval } from "@/common/types/chart";
-
-export interface FiscalYearEnd {
-  month: number;
-  day: number;
-}
+import {
+  END_OF_YEAR,
+  fiscalPeriodStart,
+  isFiscalInterval,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
 
 export interface StatementReportingPeriod {
   startDate: string | null;
@@ -21,7 +22,6 @@ interface DateRange {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_RETURNED_INTERVALS = 100;
-const DEFAULT_FISCAL_YEAR_END: FiscalYearEnd = { month: 12, day: 31 };
 
 /**
  * `Date.UTC` without its remap of years 0–99 to 1900–1999, which made a real
@@ -167,7 +167,7 @@ function parseDateToken(
 /** Parse the same concrete date forms accepted by Fava's time filter. */
 export function parseConcreteTimeFilter(
   timeFilter: string,
-  fiscalYearEnd: FiscalYearEnd = DEFAULT_FISCAL_YEAR_END,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): { startDate: string; endDate: string } | null {
   const selection = timeFilter.trim();
   if (!selection) return null;
@@ -217,11 +217,21 @@ function validReportDates(reportDates: readonly string[]): string[] {
 function intervalStart(
   reportDate: string,
   interval: ChartInterval | undefined,
+  fiscalYearEnd: FiscalYearEnd,
 ): string | null {
   const [year, month, day] = reportDate.split("-").map(Number);
   const value = utcDate(year, month, day);
   if (!value || !interval) return null;
 
+  if (isFiscalInterval(interval)) {
+    const start = fiscalPeriodStart(
+      { year, month, day },
+      interval,
+      fiscalYearEnd,
+    );
+    const first = utcDate(start.year, start.month, start.day);
+    return first ? toISODate(first) : null;
+  }
   if (interval === "yearly") return toISODate(utcDate(year, 1, 1)!);
   if (interval === "quarterly") {
     return toISODate(utcDate(year, Math.floor((month - 1) / 3) * 3 + 1, 1)!);
@@ -248,9 +258,11 @@ function implicitThroughDate(
   latestDate: string | null,
   generatedOn: string | null,
   interval: ChartInterval | undefined,
+  fiscalYearEnd: FiscalYearEnd,
 ): string | null {
   if (latestDate === null || generatedOn === null) return latestDate;
-  const latestBucketStart = intervalStart(latestDate, interval) ?? latestDate;
+  const latestBucketStart =
+    intervalStart(latestDate, interval, fiscalYearEnd) ?? latestDate;
   return latestBucketStart > generatedOn ? latestDate : generatedOn;
 }
 
@@ -271,16 +283,15 @@ export function resolveReportingPeriod({
   interval?: ChartInterval;
 }): StatementReportingPeriod {
   const selection = timeFilter.trim();
-  const explicit = parseConcreteTimeFilter(
-    selection,
-    fiscalYearEnd ?? DEFAULT_FISCAL_YEAR_END,
-  );
+  const fye = fiscalYearEnd ?? END_OF_YEAR;
+  const explicit = parseConcreteTimeFilter(selection, fye);
   const validDates = validReportDates(reportDates);
   const earliestDate = validDates.at(0) ?? null;
   const throughDate = implicitThroughDate(
     validDates.at(-1) ?? null,
     generatedOn,
     interval,
+    fye,
   );
 
   /**
@@ -316,7 +327,7 @@ export function resolveReportingPeriod({
     explicit === null &&
     earliestDate !== null &&
     validDates.length < MAX_RETURNED_INTERVALS
-      ? intervalStart(earliestDate, interval)
+      ? intervalStart(earliestDate, interval, fye)
       : null;
 
   return {

@@ -4,6 +4,7 @@ import type {
   TooltipComponentOption,
 } from "echarts";
 import type { ChartInterval } from "@/common/types/chart";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { getChartColors } from "@/common/lib/chart/color";
 import {
   createCommonAxisConfig,
@@ -40,17 +41,23 @@ export function createEmptyStatementChart(): BuiltStatementChart {
 export function createStatementChartOption({
   dates,
   interval,
+  fiscalYearEnd,
   tooltip,
   legendData,
   series,
 }: {
   dates: string[];
   interval?: ChartInterval;
+  fiscalYearEnd?: FiscalYearEnd;
   tooltip: TooltipComponentOption;
   legendData: string[];
   series: BarSeriesOption[];
 }): EChartsOption {
-  const { xAxis, yAxis } = createCommonAxisConfig(dates, interval);
+  const { xAxis, yAxis } = createCommonAxisConfig(
+    dates,
+    interval,
+    fiscalYearEnd,
+  );
 
   return {
     tooltip,

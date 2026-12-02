@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import type {
   EChartsOption,
   BarSeriesOption,
@@ -53,6 +54,7 @@ export function NetCashFlowChart({
   onLegendSelectionChange,
 }: CashFlowChartProps) {
   const formatNum = useFormatNumber();
+  const fiscalYearEnd = useFiscalYearEnd();
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -86,7 +88,7 @@ export function NetCashFlowChart({
       },
       formatter: ((params: TooltipComponentFormatterCallbackParams) => {
         if (Array.isArray(params)) {
-          let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly")}</strong></div>`;
+          let result = `<div><strong>${formatDateAxis(params[0].name, interval ?? "monthly", fiscalYearEnd)}</strong></div>`;
           params.forEach((param) => {
             const value = param.value;
             const formattedValue =
@@ -116,12 +118,13 @@ export function NetCashFlowChart({
       chartOption: createStatementChartOption({
         dates,
         interval,
+        fiscalYearEnd,
         tooltip,
         legendData: currencyList,
         series: seriesData,
       }),
     };
-  }, [data, interval, primarySeries, formatNum]);
+  }, [data, interval, fiscalYearEnd, primarySeries, formatNum]);
 
   return (
     <ReportChartFrame
@@ -151,6 +154,7 @@ export function ActivityBreakdownChart({
   onLegendSelectionChange,
 }: CashFlowChartProps) {
   const formatNum = useFormatNumber();
+  const fiscalYearEnd = useFiscalYearEnd();
   const { t } = useTranslations();
   // The labels, not `t`, feed the option: `t` is new on every render, and an
   // option rebuilt on every render never settles its legend choice (w4/1024).
@@ -242,7 +246,7 @@ export function ActivityBreakdownChart({
             : "";
 
         return `<div>
-          <div><strong>${formatDateAxis(param.name, interval ?? "monthly")}</strong></div>
+          <div><strong>${formatDateAxis(param.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
           <div>${activity}</div>
           <div>${formattedValue} ${param.seriesName}</div>
         </div>`;
@@ -265,6 +269,7 @@ export function ActivityBreakdownChart({
       chartOption: createStatementChartOption({
         dates,
         interval,
+        fiscalYearEnd,
         tooltip,
         legendData: currencyList,
         series: seriesData,
@@ -273,6 +278,7 @@ export function ActivityBreakdownChart({
   }, [
     data,
     interval,
+    fiscalYearEnd,
     primarySeries,
     formatNum,
     operating,

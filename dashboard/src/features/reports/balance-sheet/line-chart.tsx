@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { ReactECharts } from "@/common/components/react-echarts";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import {
   negateDecimalNumber,
   parseDecimalNumber,
@@ -53,6 +54,7 @@ export function LineChart({
   onLegendSelectionChange,
 }: LineChartProps) {
   const formatNum = useFormatNumber();
+  const fiscalYearEnd = useFiscalYearEnd();
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -131,6 +133,7 @@ export function LineChart({
               const date = formatDateAxis(
                 params[0].name,
                 interval ?? "monthly",
+                fiscalYearEnd,
               );
               let tooltip = `<div style="font-weight: bold; margin-bottom: 8px;">${date}</div>`;
               params.forEach((param) => {
@@ -173,7 +176,11 @@ export function LineChart({
           axisLabel: {
             hideOverlap: true,
             formatter: (value: string) => {
-              return formatDateAxis(value, interval ?? "monthly");
+              return formatDateAxis(
+                value,
+                interval ?? "monthly",
+                fiscalYearEnd,
+              );
             },
           },
           axisPointer: {
@@ -200,7 +207,7 @@ export function LineChart({
         animationEasing: "cubicOut",
       },
     };
-  }, [data, interval, primarySeries, inverted, formatNum]);
+  }, [data, interval, fiscalYearEnd, primarySeries, inverted, formatNum]);
 
   const { chartOption, onLegendSelectChanged } = useLegendSelection(
     built.chartOption,

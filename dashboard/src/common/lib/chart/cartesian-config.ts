@@ -1,5 +1,6 @@
 import type { EChartsOption } from "echarts";
 import type { ChartInterval } from "@/common/types/chart";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import { formatDateAxis, formatYAxisNumber } from "@/common/lib/chart/chart";
 import { defaultSplitLine } from "@/common/components/react-echarts/utils";
 
@@ -11,6 +12,7 @@ import { defaultSplitLine } from "@/common/components/react-echarts/utils";
 export function createCommonAxisConfig(
   dates: string[],
   interval?: ChartInterval,
+  fiscalYearEnd?: FiscalYearEnd,
 ): {
   xAxis: EChartsOption["xAxis"];
   yAxis: EChartsOption["yAxis"];
@@ -21,7 +23,7 @@ export function createCommonAxisConfig(
       data: dates,
       axisLabel: {
         formatter: (value: string) => {
-          return formatDateAxis(value, interval ?? "monthly");
+          return formatDateAxis(value, interval ?? "monthly", fiscalYearEnd);
         },
       },
       axisLine: {

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
+import { useFiscalYearEnd } from "@/common/hooks/use-fiscal-year-end";
 import type {
   EChartsOption,
   BarSeriesOption,
@@ -33,6 +34,7 @@ export function StackDateBalanceChart({
   onLegendSelectionChange,
 }: BaseChartProps) {
   const formatNum = useFormatNumber();
+  const fiscalYearEnd = useFiscalYearEnd();
   const built = useMemo((): {
     chartOption: EChartsOption;
     periodSeries: ChartPeriodSeries[];
@@ -161,7 +163,7 @@ export function StackDateBalanceChart({
             : "";
 
         return `<div>
-          <div><strong>${formatDateAxis(param.name, interval ?? "monthly")}</strong></div>
+          <div><strong>${formatDateAxis(param.name, interval ?? "monthly", fiscalYearEnd)}</strong></div>
           <div>${account}</div>
           <div>${formattedValue} ${param.seriesName}</div>
         </div>`;
@@ -174,12 +176,13 @@ export function StackDateBalanceChart({
       chartOption: createStatementChartOption({
         dates,
         interval,
+        fiscalYearEnd,
         tooltip,
         legendData: currencyList,
         series: seriesData,
       }),
     };
-  }, [data, interval, primarySeries, inverted, formatNum]);
+  }, [data, interval, fiscalYearEnd, primarySeries, inverted, formatNum]);
 
   return (
     <ReportChartFrame

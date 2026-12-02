@@ -1,7 +1,13 @@
-/** Every interval a report can group by, in selector order. */
+/**
+ * Every interval a report can group by, in selector order (Fava 1.31's). The
+ * two fiscal ones exist only on a ledger whose `fiscal-year-end` is not 12-31:
+ * `availableChartIntervals` says which a ledger offers.
+ */
 export const CHART_INTERVALS = [
   "yearly",
+  "fiscal_year",
   "quarterly",
+  "fiscal_quarter",
   "monthly",
   "weekly",
   "daily",

@@ -850,6 +850,16 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Jaarlijks",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "Per boekjaar",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "Per boekjaarkwartaal",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "Rekening",
     description: "Placeholder for account filter",

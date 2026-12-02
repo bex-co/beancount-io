@@ -827,6 +827,16 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "每年",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "按财年",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "按财季",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "账户",
     description: "Placeholder for account filter",

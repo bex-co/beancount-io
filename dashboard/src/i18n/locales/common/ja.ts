@@ -842,6 +842,16 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "年次",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "会計年度ごと",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "会計四半期ごと",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "口座",
     description: "Placeholder for account filter",

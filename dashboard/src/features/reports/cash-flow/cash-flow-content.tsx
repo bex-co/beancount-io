@@ -25,7 +25,7 @@ import {
   buildCashFlowDocument,
   type ReportingEntitySource,
 } from "../export/model";
-import type { FiscalYearEnd } from "../export/reporting-period";
+import type { FiscalYearEnd } from "@/common/lib/fava-options/fiscal-year";
 import type { LegendSelection } from "../lib/legend-selection";
 import { ActivityBreakdownChart, NetCashFlowChart } from "./cash-flow-charts";
 import { CashAccountStatusPanel } from "./cash-account-status-panel";

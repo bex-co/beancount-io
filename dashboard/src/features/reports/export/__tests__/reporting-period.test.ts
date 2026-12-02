@@ -106,6 +106,45 @@ describe("statement reporting period", () => {
     },
   );
 
+  // A fiscal bucket starts where the ledger's fiscal year (or quarter)
+  // does, not on January 1 (w31/223).
+  it.each<[ChartInterval, { month: number; day: number }, string]>([
+    ["fiscal_year", { month: 3, day: 31 }, "2024-04-01"],
+    ["fiscal_quarter", { month: 3, day: 31 }, "2025-01-01"],
+    ["fiscal_year", { month: 4, day: 5 }, "2024-04-06"],
+    ["fiscal_year", { month: 15, day: 31 }, "2024-04-01"],
+  ])(
+    "starts an unfiltered %s statement on its first bucket's first day under %o",
+    (interval, fiscalYearEnd, startDate) => {
+      expect(
+        resolveReportingPeriod({
+          kind: "profit_and_loss",
+          timeFilter: "",
+          reportDates: ["2025-03-31", "2026-03-31"],
+          generatedOn: "2026-09-13",
+          fiscalYearEnd,
+          interval,
+        }),
+      ).toMatchObject({ startDate, endDate: "2026-09-13" });
+    },
+  );
+
+  it("covers a future fiscal bucket only when it starts after the generation day", () => {
+    const asOf = (reportDates: string[]) =>
+      resolveReportingPeriod({
+        kind: "balance_sheet",
+        timeFilter: "",
+        reportDates,
+        generatedOn: "2026-09-13",
+        fiscalYearEnd: { month: 3, day: 31 },
+        interval: "fiscal_year",
+      }).asOfDate;
+    // FY2027 began on 2026-04-01, before the generation day.
+    expect(asOf(["2027-03-31"])).toBe("2026-09-13");
+    // FY2028 begins on 2027-04-01: a future-dated entry is there.
+    expect(asOf(["2027-03-31", "2028-03-31"])).toBe("2028-03-31");
+  });
+
   it("still covers future-dated entries the report data proves exist", () => {
     expect(
       resolveReportingPeriod({

@@ -50,19 +50,30 @@ import {
 } from "date-fns";
 import type { ChartInterval } from "@/common/types/chart";
 import { isoDateToCalendar } from "@/common/components/ui/date-picker-utils";
+import {
+  END_OF_YEAR,
+  formatFiscalPeriod,
+  isFiscalInterval,
+  type FiscalYearEnd,
+} from "@/common/lib/fava-options/fiscal-year";
 
 /**
  * Format a date string for chart axis display based on interval
  * @param date - Date string to format
- * @param interval - The chart interval (yearly, quarterly, monthly, weekly, or daily)
+ * @param interval - The chart interval (yearly, fiscal_year, quarterly,
+ *   fiscal_quarter, monthly, weekly, or daily)
+ * @param fiscalYearEnd - The ledger's `fiscal-year-end`, which numbers the
+ *   fiscal periods as Fava does
  * @returns Formatted date string appropriate for the interval
  * @example
  * formatDateAxis("2024-03-15", "monthly") // => "2024-03"
  * formatDateAxis("2024-03-15", "yearly") // => "2024"
+ * formatDateAxis("2024-03-31", "fiscal_year", { month: 3, day: 31 }) // => "FY2024"
  */
 export const formatDateAxis = (
   date: string,
   interval: ChartInterval,
+  fiscalYearEnd: FiscalYearEnd = END_OF_YEAR,
 ): string => {
   // Strip time portion so ISO timestamps are treated as the plain calendar date
   const datePart = date.includes("T") ? date.split("T")[0] : date;
@@ -72,6 +83,17 @@ export const formatDateAxis = (
   const civil = isoDateToCalendar(datePart);
   const dateObj = isValid(civil) ? civil : parseISO(datePart);
 
+  if (isFiscalInterval(interval) && isValid(dateObj)) {
+    return formatFiscalPeriod(
+      {
+        year: dateObj.getFullYear(),
+        month: dateObj.getMonth() + 1,
+        day: dateObj.getDate(),
+      },
+      interval,
+      fiscalYearEnd,
+    );
+  }
   if (interval === "yearly") {
     return format(dateObj, "yyyy");
   }

@@ -1,5 +1,8 @@
 import type { RouteLoader } from "@/common/types/route-loader";
-import type { ReportLoaderDeps } from "@/common/lib/navigation/report-interval";
+import {
+  loaderReportInterval,
+  type ReportLoaderDeps,
+} from "@/common/lib/navigation/report-interval";
 import {
   GetLedgerCashFlowAccountsDocument,
   GetLedgerCashFlowDocument,
@@ -24,7 +27,7 @@ export const cashFlowLoader: RouteLoader<
   // loaders (trial-balance, balance-sheet, income-statement).
   // The interval reads take the ledger's own root names, as the page does;
   // the ledger read is the layout's, normally already cached.
-  const [ledger, accounts] = await Promise.all([
+  const [ledger, accounts, interval] = await Promise.all([
     context.client
       .query({ query: GetLedgerDocument, variables: { ledgerId } })
       .catch(() => null),
@@ -36,6 +39,7 @@ export const cashFlowLoader: RouteLoader<
         variables: { ledgerId },
       })
       .catch(() => null),
+    loaderReportInterval(context.client, ledgerId, deps.interval),
   ]);
   const directives = accounts?.data?.getLedgerAccountDirectives;
   if (!directives) return;
@@ -55,7 +59,7 @@ export const cashFlowLoader: RouteLoader<
           ),
         ),
         time: deps.time,
-        interval: deps.interval,
+        interval,
         conversion: storedReportConversion(ledgerId),
         ...cashFlowRootVariables(options),
       },

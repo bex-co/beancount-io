@@ -841,6 +841,16 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "연간",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "회계연도별",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "회계분기별",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "계정",
     description: "Placeholder for account filter",

@@ -851,6 +851,16 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Jährlich",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "Pro Geschäftsjahr",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "Pro Geschäftsquartal",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "Konto",
     description: "Placeholder for account filter",

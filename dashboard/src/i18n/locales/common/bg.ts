@@ -849,6 +849,16 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Годишно",
     description: "Yearly interval option",
   },
+  "component.intervalSelect.fiscalYear": {
+    message: "По финансови години",
+    description:
+      "Fiscal year interval option, shown when the ledger's fiscal year is not the calendar year",
+  },
+  "component.intervalSelect.fiscalQuarter": {
+    message: "По финансови тримесечия",
+    description:
+      "Fiscal quarter interval option, shown when the ledger's fiscal year starts on the first of a month",
+  },
   "component.searchControls.account": {
     message: "Сметка",
     description: "Placeholder for account filter",
