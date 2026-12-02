@@ -121,6 +121,7 @@ import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
 import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
 import { maySplitTotalPrice, withSplitTotalPrices } from "./split-total-prices";
+import { autoPostingRefusals, reportsMissingAmounts } from "./auto-postings";
 import {
   autoPostingCount,
   locateBookErrors,
@@ -1191,6 +1192,16 @@ async function parseLedgerFilesUncached(
     ...errors.filter((error) => !average.superseded.has(error)),
     ...average.errors,
   ];
+  // Beancount refuses a transaction with a second auto posting whole, with
+  // one error; the engine books one in two currencies and reports two errors
+  // for one in one (w31/216). Found by the engine's own errors, which the
+  // plugins' revalidation may have replaced.
+  const autoPostings = autoPostingRefusals(directives, located, engineFiles);
+  autoPostings.refused.forEach((directive) => {
+    markUnbookedDirective(directive);
+    markUncategorizedDirective(directive);
+  });
+  errors = errors.filter((error) => !autoPostings.replaces(error));
   // Beancount refuses a cost whose currency neither the transaction nor the
   // account's holdings give; the engine matches lots in every currency
   // (w31/198).
@@ -1199,15 +1210,22 @@ async function parseLedgerFilesUncached(
     errors,
     files,
     entryPoint,
-    new Set([...unbookedTransactions(errors, directives), ...average.refused]),
+    new Set([
+      ...unbookedTransactions(errors, directives),
+      ...average.refused,
+      ...autoPostings.refused,
+    ]),
   );
   uncategorized.refused.forEach((directive) => {
     markUnbookedDirective(directive);
     markUncategorizedDirective(directive);
   });
+  // Stock reports a posting it cannot categorize before the second auto
+  // posting of the same transaction.
   errors = [
     ...errors.filter((error) => !uncategorized.replaced.has(error)),
     ...uncategorized.errors,
+    ...autoPostings.errors,
   ];
   // Beancount reads a posting at cost into an account that holds the
   // commodity without a cost, of the other sign, as a reduction, and refuses
@@ -1220,6 +1238,7 @@ async function parseLedgerFilesUncached(
     new Set([
       ...unbookedTransactions(errors, directives),
       ...average.refused,
+      ...autoPostings.refused,
       ...uncategorized.refused,
     ]),
   );
@@ -1228,11 +1247,16 @@ async function parseLedgerFilesUncached(
     ...errors.filter((error) => !reduced.replaced.has(error)),
     ...reduced.errors,
   ];
-  // Stock refuses those three before `implicit_prices` runs; the engine drew
-  // a price from each (w31/203).
+  // Stock refuses those before `implicit_prices` runs; the engine drew a
+  // price from each (w31/203).
   directives = withoutRefusedImplicitPrices(
     directives,
-    new Set([...average.refused, ...uncategorized.refused, ...reduced.refused]),
+    new Set([
+      ...average.refused,
+      ...autoPostings.refused,
+      ...uncategorized.refused,
+      ...reduced.refused,
+    ]),
     engineFiles,
     entryPoint,
   );
@@ -1319,6 +1343,7 @@ async function parseLedgerFilesUncached(
     const refused = new Set<DirectiveJson>([
       ...unbookedTransactions(errors, directives),
       ...average.refused,
+      ...autoPostings.refused,
       ...uncategorized.refused,
       ...reduced.refused,
     ]);
@@ -1327,6 +1352,7 @@ async function parseLedgerFilesUncached(
       refused,
       new Set([
         ...average.refused,
+        ...autoPostings.refused,
         ...uncategorized.refused,
         ...reduced.refused,
       ]),
@@ -1814,7 +1840,10 @@ async function probeBookErrors(
     (ledger) => {
       const errors = ledger.getErrors();
       const engine = errors.filter((error) => error.code === "BOOK");
-      const refuses = mayRefuseBookedLots(files, entryPoint);
+      // A transaction with a second auto posting, which the engine may book
+      // and a later sale take its lots (w31/216).
+      const autos = reportsMissingAmounts(errors);
+      const refuses = autos || mayRefuseBookedLots(files, entryPoint);
       const regroups = byGroup && mayFailOneGroup(errors, files, entryPoint);
       if (!refuses && !regroups) {
         return {
@@ -1843,7 +1872,7 @@ async function probeBookErrors(
       return {
         bookErrors: [...engine, ...found.errors],
         movesLots:
-          (mayMoveRefusedLots(directives, files, entryPoint) &&
+          ((autos || mayMoveRefusedLots(directives, files, entryPoint)) &&
             refusedLotsMove(
               ordered,
               errors,

@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { autoPostingRefusals, reportsMissingAmounts } from "./auto-postings";
 import {
   averageAccounts,
   averageBookingErrors,
@@ -106,10 +107,11 @@ export function mayMoveRefusedLots(
 
 /**
  * The transactions the ledger refuses although the engine may book them, with
- * the errors that say so: AVERAGE sales (w31/183), costs of a currency stock
- * cannot categorize (w31/198), and postings at cost that stock reads as a
- * reduction of a position held without a cost (w31/203). `directives` is the
- * booked stream in stock's order.
+ * the errors that say so: AVERAGE sales (w31/183), transactions with a second
+ * auto posting (w31/216), costs of a currency stock cannot categorize
+ * (w31/198), and postings at cost that stock reads as a reduction of a
+ * position held without a cost (w31/203). `directives` is the booked stream
+ * in stock's order.
  */
 export function ledgerRefusals(
   directives: readonly DirectiveJson[],
@@ -120,6 +122,7 @@ export function ledgerRefusals(
   const average = mayBookAverage(files)
     ? averageBookingErrors(directives, files, entryPoint)
     : { errors: [], refused: [] };
+  const autos = autoPostingRefusals(directives, errors, files);
   const uncategorized = mayLeaveCostCurrencyUnsettled(files, entryPoint)
     ? costCurrencyRefusals(
         directives,
@@ -129,6 +132,7 @@ export function ledgerRefusals(
         new Set([
           ...unbookedTransactions(errors, directives),
           ...average.refused,
+          ...autos.refused,
         ]),
       )
     : { errors: [], refused: [] };
@@ -141,13 +145,24 @@ export function ledgerRefusals(
         new Set([
           ...unbookedTransactions(errors, directives),
           ...average.refused,
+          ...autos.refused,
           ...uncategorized.refused,
         ]),
       )
     : { errors: [], refused: [] };
   return {
-    refused: [...average.refused, ...uncategorized.refused, ...reduced.refused],
-    errors: [...average.errors, ...uncategorized.errors, ...reduced.errors],
+    refused: [
+      ...average.refused,
+      ...autos.refused,
+      ...uncategorized.refused,
+      ...reduced.refused,
+    ],
+    errors: [
+      ...average.errors,
+      ...autos.errors,
+      ...uncategorized.errors,
+      ...reduced.errors,
+    ],
   };
 }
 
@@ -341,7 +356,12 @@ export async function bookedWithoutRefusedLots<T extends Booked>(
   entryPoint: string,
   book: (files: FileMap) => Promise<Booked>,
 ): Promise<T | undefined> {
-  if (!mayMoveRefusedLots(raw.directives, files, entryPoint)) return undefined;
+  if (
+    !mayMoveRefusedLots(raw.directives, files, entryPoint) &&
+    !reportsMissingAmounts(raw.errors)
+  ) {
+    return undefined;
+  }
   let current = raw;
   let rerun: Booked | undefined;
   let blanked: ReadonlySet<number> = new Set();

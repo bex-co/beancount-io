@@ -177,7 +177,10 @@ describe("a transaction whose only posting has no amount", () => {
       "main.bean",
     );
     expect(snapshot.valid).toBe(false);
-    expect(snapshot.errors.map((e) => e.code)).toEqual(["E3002", "BOOK"]);
+    // Stock's one error, on the second, not the engine's two (w31/216).
+    expect(snapshot.errors.map((e) => [e.line, e.code, e.message])).toEqual([
+      [4, "BOOK", "You may not have more than one auto-posting per currency"],
+    ]);
     const unbooked = snapshot.directives.find(
       (directive) => directive.type === "transaction",
     )!;

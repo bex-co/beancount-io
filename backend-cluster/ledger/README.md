@@ -452,7 +452,8 @@ cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts
 transaction whose text leaves a cost currency unsettled, and
 `uncosted-reductions.ts` (w31/203), which reads the account's positions before
 a posting at cost into an account that also writes the currency without one.
-Each row names the file whose rule finds it:
+`auto-postings.ts` (w31/216) reads the text of each transaction the engine
+reports `E3002` on. Each row names the file whose rule finds it:
 
 | Code | Construct | Stock's message | Source |
 | --- | --- | --- | --- |
@@ -483,6 +484,7 @@ Each row names the file whose rule finds it:
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
 | `BOOK` | a posting at cost into an account not opened `"NONE"` that holds the currency without a cost, of the other sign, and no lot of that sign (after `6 QAV {30 USD}` and a sale written without its cost, `-2 QAV @ 25 USD`, a buy `1 QAV {10 USD}`; the cover `3 QAV {20 USD}` of a short sale written that way), when no lot matches the spec, on the transaction's line. A match is refused too under FIFO, LIFO and HIFO, under STRICT when two lots match or the one lot holds fewer units, and under AVERAGE. The transaction is left out of every balance, BQL, the pads and `implicit_prices`, as stock leaves it out (below) | `No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}`, `Ambiguous matches for "1 QAV {}": …`, `AVERAGE method is not supported` | `uncosted-reductions.ts` |
+| `BOOK` | a second posting with no amount, currency or price (an auto posting) in one transaction, whatever its currencies (`100.00 EUR` and `20.00 USD` against two blank card legs, which the engine booked against one currency's residual each; `10 USD` against two blank legs), once, on the last auto posting's line, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. The transaction is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out (below). A lone blank posting stays clean (below); a posting with a currency and no number beside a blank one, which stock refuses `Too many missing numbers`, and a transaction its date, narration and accounts cannot tell from a twin, keep the engine's errors | `You may not have more than one auto-posting per currency` | `auto-postings.ts` |
 | `PAD_AT_COST` | a `pad` that fills a balance in a currency the account or a child account holds at cost (5 QAV bought at `{10 USD}`, then `pad` and `balance … 7 QAV`), once per lot in that currency, on the balance. The padding stays, without a cost, as in stock; the inventory is the account's and its children's just before the balance, in stock's order, earlier padding included. A balance in a currency held without cost stays clean, and raw mode pads nothing | `Attempt to pad an entry with cost for balance: (5 QAV {10 USD, 2026-02-01}, 5 QAV {20 USD, 2026-02-02})` | `pad-at-cost.ts` |
 
 The table lists these rules only. Other files that `engine.ts` calls
@@ -747,6 +749,39 @@ cost or a price, or two elided postings, is still an error, as it is in stock.
 posting" check once the engine stops reporting it, which is the cue to delete
 the rule.
 
+Two or more elided postings in one transaction are refused in stock's words,
+not the engine's (w31/216). Stock's `categorize_by_currency` allows one auto
+posting per transaction, whatever its currencies, reports `You may not have
+more than one auto-posting per currency` on the last one, and books nothing of
+the transaction. The engine reports `E3002` "Transaction has 2 postings with
+missing amounts" on the transaction's line instead. In one currency it fails
+the booking too and adds a `BOOK` error for the same mistake; in two it books
+each elided posting against one currency's residual, so a hotel in EUR and a
+taxi in USD with both card legs blank moved both cards, and a later
+`balance … -100.00 EUR` on the EUR card passed where `bea check` fails it.
+`autoPostingRefusals` (`auto-postings.ts`) reads the transaction's text where
+the engine reports `E3002`, and when two of its postings are the account alone,
+reports stock's error on the last one, drops the engine's errors on that
+transaction, and marks it not booked and uncategorized: the balances, BQL, the
+trial balance, the pads and balance checks, the checking plugins,
+`implicit_prices` and a later sale's lots leave it out (`refused-lots.ts`).
+Stock's words and place were chosen over `E3002`'s so that the hosted error
+list reads as `bea check`'s does, line for line. A posting with a currency and
+no number (`Assets:Bank  USD`) or a price and no units beside an elided one is
+no auto posting in stock, which refuses it otherwise, and keeps the engine's
+errors, as does a transaction that shares its date and narration with another
+that writes the same accounts. Checked against stock 3.2.3 on 500 random
+ledgers of one to three amounts in USD, EUR and GBP (some priced, some with
+only a currency, a buy at cost and a later sale) beside up to three elided
+postings, with flags, metadata, comments, twins, pads and balances: BQL
+matches stock on 490 (266 before) and the error lines on 394 (77 before), and
+none that matched differs. Of the 106 that still differ, 100 hold a posting
+with only a currency, or a transaction that does not balance, which the engine
+lists once per currency; the rest share a date and narration with another
+transaction. `yarn verify:rustledger` (`scripts/auto-postings.ts`) pins
+stock's answers through the services, and fails its raw-engine check once the
+engine no longer books the two-currency trip, the cue to delete the rule.
+
 ## Booking: a cost currency left out
 
 Stock decides the cost currency of a posting whose cost spec leaves it out
@@ -837,8 +872,9 @@ same way, so a sale's Entry Context opens with the lot it took, and BQL runs
 over the snapshot's materialized stream for such a ledger. An `AVERAGE`
 account's own lots do not count, as every sale from it is refused anyway. Only
 a ledger with a transaction that posts at cost both to an `AVERAGE` account and
-to another one, or with a cost that leaves its currency to the account's lots,
-runs the check. If the two runs cannot be matched transaction for transaction,
+to another one, with a cost that leaves its currency to the account's lots, or
+with a transaction refused for a second auto posting (above, w31/216), runs the
+check. If the two runs cannot be matched transaction for transaction,
 the engine's booking stays.
 
 Checked against stock 3.2.3 on 800 random ledgers mixing `AVERAGE` swaps into

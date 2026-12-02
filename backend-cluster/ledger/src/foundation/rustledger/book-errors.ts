@@ -29,7 +29,7 @@ type Block = { file: string; line: number };
 const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
 
 /** What pairs a `BOOK` error with its transaction: the date and the narration. */
-const entryKey = (date: string, narration: string): string =>
+export const entryKey = (date: string, narration: string): string =>
   `${date}\u0000${narration}`;
 
 /**
