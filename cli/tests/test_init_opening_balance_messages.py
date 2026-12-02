@@ -8,11 +8,17 @@ listed the accounts the new ledger accepts.
 A currency after the amount is read as `--currency` reads it (w1/367): `eur`
 was compared as typed against the upper-cased `--currency eur`, refused, and
 told to pass the `--currency eur` that had just been refused.
+
+`blank@1` opens no account, so its refusal listed none: "Opening balances
+accept: ." with no way forward (w1/448).
 """
 
 from __future__ import annotations
 
+import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -27,7 +33,23 @@ FIXED = "Opening balances accept: Assets:Checking, Assets:Savings, Assets:Cash, 
 PERSONAL = "Opening balances accept: Assets:Cash, Assets:Bank, Liabilities:CreditCard, Liabilities:Loan."
 
 
-def _init(tmp_path: Path, *args: str, currency: str | None = "USD") -> subprocess.CompletedProcess[str]:
+def _init(
+    tmp_path: Path, *args: str, currency: str | None = "USD", flags: tuple[str, ...] = ()
+) -> subprocess.CompletedProcess[str]:
+    return _bea(
+        tmp_path,
+        "--no-input",
+        *flags,
+        "init",
+        "books",
+        "--date",
+        "2026-01-01",
+        *([] if currency is None else ["--currency", currency]),
+        *args,
+    )
+
+
+def _bea(tmp_path: Path, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("BEA_")}
     env.update(
         BEA_CONFIG_DIR=str(tmp_path / "config"),
@@ -38,10 +60,8 @@ def _init(tmp_path: Path, *args: str, currency: str | None = "USD") -> subproces
         NO_COLOR="1",
     )
     return subprocess.run(
-        [sys.executable, "-m", "cli.main", "--no-input", "init", "books", "--date", "2026-01-01"]
-        + ([] if currency is None else ["--currency", currency])
-        + list(args),
-        cwd=tmp_path,
+        [sys.executable, "-m", "cli.main", *args],
+        cwd=cwd or tmp_path,
         env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -84,6 +104,75 @@ def test_each_refusal_names_its_own_problem(tmp_path: Path, args: list[str], mes
     assert result.returncode == 2, result.stdout + result.stderr
     assert message in " ".join(result.stderr.split())
     assert not (tmp_path / "books").exists()
+
+
+BLANK = (
+    "--opening-balance 'Assets:Checking 1000': blank@1 opens no accounts, so it takes no --opening-balance. "
+    "Create the ledger without --opening-balance, then open Assets:Checking (bea add open --account "
+    "Assets:Checking --currency USD --date 2026-01-01) and record its opening balance; or leave out --preset "
+    "blank@1: the fixed chart opens Assets:Checking."
+)
+
+
+@pytest.mark.parametrize("flags", [(), ("--json",)], ids=["text", "json"])
+def test_a_preset_that_opens_no_account_says_so_and_names_the_next_step(tmp_path: Path, flags: tuple[str, ...]) -> None:
+    result = _init(tmp_path, "--preset", "blank@1", "--opening-balance", "Assets:Checking 1000", flags=flags)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert not (tmp_path / "books").exists()
+    if flags:
+        error = json.loads(result.stderr)["error"]
+        assert error["exit_code"] == 2
+        message = error["message"]
+    else:
+        message = " ".join(result.stderr.split()).removeprefix("Error: ")
+    assert message == BLANK
+    assert "accept:" not in message
+
+
+@pytest.mark.parametrize(
+    ("value", "instead"),
+    [
+        (
+            "Assets:Bank 5",
+            "or choose a preset that opens Assets:Bank: personal@1, freelance@1, business@1, rental@1 or community@1.",
+        ),
+        ("Assets:BrokerCash 5", "or choose a preset that opens Assets:BrokerCash: portfolio@1."),
+        (
+            "Assets:Nope 5",
+            "or choose a preset whose accounts take opening balances, such as personal@1 (Assets:Cash, Assets:Bank, "
+            "Liabilities:CreditCard, Liabilities:Loan).",
+        ),
+    ],
+    ids=["several-presets", "one-preset", "no-chart"],
+)
+def test_the_blank_refusal_names_a_chart_that_takes_the_account(tmp_path: Path, value: str, instead: str) -> None:
+    result = _init(tmp_path, "--preset", "blank@1", "--opening-balance", value, currency=None)
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    message = " ".join(result.stderr.split())
+    assert "blank@1 opens no accounts, so it takes no --opening-balance." in message
+    # No `--currency` was given, so the suggested open names none.
+    assert f"(bea add open --account {value.split()[0]} --date " in message
+    assert message.endswith(instead)
+    assert not (tmp_path / "books").exists()
+
+
+def test_both_ways_forward_from_the_blank_refusal_work(tmp_path: Path) -> None:
+    """The open the refusal suggests runs on the ledger made without the flag, and so does the fixed chart."""
+    step = re.search(r"\((bea add open [^)]*)\)", BLANK)
+    assert step is not None
+    created = _init(tmp_path, "--preset", "blank@1")
+    assert created.returncode == 0, created.stdout + created.stderr
+
+    opened = _bea(tmp_path, "--no-input", *shlex.split(step.group(1))[1:], cwd=tmp_path / "books")
+
+    assert opened.returncode == 0, opened.stdout + opened.stderr
+    assert "2026-01-01 open Assets:Checking USD" in (tmp_path / "books" / "main.bean").read_text(encoding="utf-8")
+    fixed = tmp_path / "fixed"
+    fixed.mkdir()
+    chart = _init(fixed, "--opening-balance", "Assets:Checking 1000")
+    assert chart.returncode == 0, chart.stdout + chart.stderr
 
 
 @pytest.mark.parametrize("value", ["Assets:Checking 1000", "Assets:Checking 1000 USD"])

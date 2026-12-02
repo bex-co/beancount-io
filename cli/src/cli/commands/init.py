@@ -272,14 +272,57 @@ def _in_credit_warning(account: str, amount: Decimal, currency: str) -> str:
     )
 
 
+def _balance_accounts(accounts: tuple[str, ...]) -> list[str]:
+    """The accounts among these that can take an opening balance: assets and liabilities."""
+    return [name for name in accounts if name.startswith(("Assets:", "Liabilities:"))]
+
+
+def _no_opening_accounts(preset: str, account: str, opens_any: bool, currency: str | None, day: datetime.date) -> str:
+    """Why `preset` takes no `--opening-balance`, and what to run instead (w1/448).
+
+    `blank@1` opens no account, so the list of accepted accounts was empty
+    (`Opening balances accept: .`). Opening the account after creation always
+    works; the alternative is a chart that opens it, or failing that one whose
+    accounts take opening balances.
+    """
+    presets = _setup_catalog()["presets"]
+    charts = [
+        entry["id"]
+        for entry in presets
+        if account in _balance_accounts(tuple(item["name"] for item in entry["accounts"]))
+    ]
+    if charts:
+        listed = charts[0] if len(charts) == 1 else f"{', '.join(charts[:-1])} or {charts[-1]}"
+        instead = f"choose a preset that opens {account}: {listed}"
+    elif account in _balance_accounts(_ACCOUNTS):
+        instead = f"leave out --preset {preset}: the fixed chart opens {account}"
+    else:
+        personal = _balance_accounts(_preset_accounts("personal@1"))
+        instead = f"choose a preset whose accounts take opening balances, such as personal@1 ({', '.join(personal)})"
+    step = f"bea add open --account {account}" + (f" --currency {currency}" if currency else "")
+    what = "asset or liability accounts" if opens_any else "accounts"
+    return (
+        f"{preset} opens no {what}, so it takes no --opening-balance. Create the ledger without --opening-balance, "
+        f"then open {account} ({step} --date {day.isoformat()}) and record its opening balance; or {instead}."
+    )
+
+
 def _opening_balance_parts(
-    balance: str, currency: str | None, allowed: tuple[str, ...], check_currency: Callable[[str], str]
+    balance: str,
+    currency: str | None,
+    allowed: tuple[str, ...],
+    check_currency: Callable[[str], str],
+    *,
+    preset: str | None,
+    day: datetime.date,
 ) -> tuple[str, str]:
     """Split one `--opening-balance` value into its account and number.
 
     Each way the value can be wrong gets its own message (w1/262): the shape,
     a currency other than the operating one, and an account the new ledger
-    does not open as an asset or liability, which lists the ones it does.
+    does not open as an asset or liability, which lists the ones it does. A
+    preset that opens none of them says so and names the next step instead
+    (w1/448).
     """
     prefix = f"--opening-balance {balance!r}:"
     # `ACCOUNT 1<U+202F>250.00` is an account and one number grouped in
@@ -313,7 +356,9 @@ def _opening_balance_parts(
             "e.g. 'Assets:Checking 1000'."
         )
     account, number = parts
-    accepted = [name for name in allowed if name.startswith(("Assets:", "Liabilities:"))]
+    accepted = _balance_accounts(allowed)
+    if not accepted and preset is not None:
+        raise UsageError(f"{prefix} {_no_opening_accounts(preset, account, bool(allowed), currency, day)}")
     if account not in accepted:
         problem = (
             "is not an asset or liability account" if account in allowed else "is not an account the new ledger opens"
@@ -618,7 +663,14 @@ def init(
     # credit is gone once the number is parsed.
     in_credit: list[str] = []
     for balance in opening_balance or []:
-        account, number = _opening_balance_parts(balance, currency, allowed_opening, check_currency)
+        account, number = _opening_balance_parts(
+            balance,
+            currency,
+            allowed_opening,
+            check_currency,
+            preset=preset,
+            day=given_day or datetime.date.today(),
+        )
         if account in balances:
             raise UsageError(f"--opening-balance {balance!r}: Opening balance specified twice for {account}.")
         try:
