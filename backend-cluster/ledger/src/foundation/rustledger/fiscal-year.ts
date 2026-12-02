@@ -44,6 +44,19 @@ export function parseFyeString(value: string): FiscalYearEnd | undefined {
 }
 
 /**
+ * The month and day a fiscal year starts on (`start_month_of_year`,
+ * `start_day`): the day after the end, read in the (non-leap) year 2001, so
+ * `02-28` starts on March 1 in every year.
+ */
+export function fiscalYearStart(fye: FiscalYearEnd): {
+  month: number;
+  day: number;
+} {
+  const start = utcDate(2001, monthOfYear(fye) - 1, fye.day + 1);
+  return { month: start.getUTCMonth() + 1, day: start.getUTCDate() };
+}
+
+/**
  * Port of `FiscalYearEnd.fiscal_year`: the fiscal year a `YYYY-MM-DD` date is
  * in. The year starts on the day after the end, in month-of-year terms, so
  * `15-31` puts 2026-01-15 in FY2025 and `02-28` keeps leap day 2028-02-29 in
@@ -53,12 +66,11 @@ export function fiscalYearOf(fye: FiscalYearEnd, date: string): number {
   const [year, month, day] = date
     .split("-", 3)
     .map((part) => Number.parseInt(part, 10));
-  const start = utcDate(2001, monthOfYear(fye) - 1, fye.day + 1);
-  const startMonth = start.getUTCMonth() + 1;
+  const start = fiscalYearStart(fye);
   const afterStart =
-    month > startMonth || (month === startMonth && day >= start.getUTCDate());
+    month > start.month || (month === start.month && day >= start.day);
   // Only a December 31 end starts the next year on January 1, where every
   // date is on or after the start and none moves forward.
-  const wraps = startMonth < monthOfYear(fye);
+  const wraps = start.month < monthOfYear(fye);
   return year + (afterStart && !wraps ? 1 : 0) - yearOffset(fye);
 }

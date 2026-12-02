@@ -7,6 +7,7 @@ import {
 } from "../directive-filter";
 import directivesFixture from "./directive-filter.directives.json";
 import golden from "./directive-filter.golden.json";
+import favaDateGolden from "./fava-date-expressions.golden.json";
 
 /**
  * Golden-parity tests for {@link filterDirectives} — a port of Fava's
@@ -1147,63 +1148,44 @@ describe("parseDateRange — fiscal_quarter substitution (util/date parity)", ()
     );
   });
 
-  it("throws when the fiscal year end does not fall on a month boundary", () => {
+  it("refuses when the fiscal year end does not fall on a month boundary", () => {
     // Fava raises FyeHasNoQuartersError for e.g. FYE 02-15; we surface it as a
     // TimeFilterParseError.
-    expect(() =>
+    expect(
       parseDateRange("fiscal_quarter", "02-15", "2024-06-15"),
+    ).toBeUndefined();
+    expect(parseDateRange("FY2024-Q1", "02-15")).toBeUndefined();
+    expect(() =>
+      filterDirectives(DIRECTIVES, {
+        time: "fiscal_quarter",
+        fiscalYearEnd: "02-15",
+      }),
     ).toThrow(TimeFilterParseError);
   });
 });
 
-describe("parseDateRange — early-year parity with fava/util/date (w5/936)", () => {
-  // The donor zero-pads every substituted year to four digits (`:04`), so a
-  // relative term before year 1000 parses exactly like its absolute
-  // spelling. Mirror of `cli/tests/test_report_early_year_periods.py`, with
-  // today fixed to the same 2026-06-15.
-  const TODAY = "2026-06-15";
-  const PAIRS: Array<[relative: string, absolute: string]> = [
-    ["year-1027", "0999"],
-    ["year-2025", "0001"],
-    ["year-1026", "1000"],
-    ["fiscal_year-1027", "FY0999"],
-    ["quarter-4108", "0999-Q2"],
-    ["month-12324", "0999-06"],
-    ["fiscal_quarter-4108", "FY0999-Q2"],
-  ];
-
-  for (const [relative, absolute] of PAIRS) {
-    it(`'${relative}' parses as its absolute spelling '${absolute}'`, () => {
-      const expected = parseDateRange(absolute, undefined, TODAY);
-      expect(expected).toBeDefined();
-      expect(parseDateRange(relative, undefined, TODAY)).toEqual(expected);
+describe("parseDateRange — early years (w5/936)", () => {
+  // Fava 1.31 reads four digits after a variable as a year, never as an
+  // offset (w31/221), so years before 1000 are named directly. Mirror of
+  // `cli/tests/test_report_early_year_periods.py`.
+  it.each([
+    ["0999", "0999-01-01", "1000-01-01"],
+    ["0001", "0001-01-01", "0002-01-01"],
+    ["FY0999", "0999-01-01", "1000-01-01"],
+    ["0999-Q2", "0999-04-01", "0999-07-01"],
+    ["0999-06", "0999-06-01", "0999-07-01"],
+    ["FY0999-Q2", "0999-04-01", "0999-07-01"],
+    ["0999-W24", "0999-06-10", "0999-06-17"],
+  ])("'%s' is %s to %s", (value, begin, end) => {
+    expect(parseDateRange(value, undefined, "2026-06-15")).toEqual({
+      begin,
+      end,
     });
-  }
-
-  it("resolves a relative ISO week before year 1000 with a padded year", () => {
-    // Same date arithmetic as the donor test: back to mid-June 0999.
-    const weeksBack = Math.floor(
-      (Date.UTC(2026, 5, 15) - Date.UTC(999, 5, 15)) / 86400000 / 7,
-    );
-    const result = parseDateRange(`week-${weeksBack}`, undefined, TODAY);
-    expect(result).toBeDefined();
-    expect(result?.begin.startsWith("0999-")).toBe(true);
   });
 
-  it("leaves a fiscal quarter computed past year 1 unparseable", () => {
-    // The donor's `month_offset` raises `ValueError` for a target before
-    // year 1; every sibling branch (`year`, `quarter`, `month`, `week`,
-    // `day`, `fiscal_year`) already 400s through its four-digit check, and
-    // the request path surfaces this `undefined` as `TimeFilterParseError`.
-    // Offset -8162 lands the intermediate in year -15 (which a zero-padded
-    // `ymd` mis-split into the valid-looking FY0001-Q1) and -8102 in year 0
-    // (whose fiscal-year start underflows to year -1 the same way).
-    expect(
-      parseDateRange("fiscal_quarter-8102", undefined, TODAY),
-    ).toBeUndefined();
-    expect(
-      parseDateRange("fiscal_quarter-8162", undefined, TODAY),
-    ).toBeUndefined();
+  it("refuses year zero", () => {
+    expect(parseDateRange("0000", undefined, "2026-06-15")).toBeUndefined();
+    expect(parseDateRange("FY0000", undefined, "2026-06-15")).toBeUndefined();
   });
 });
 
@@ -1243,6 +1225,144 @@ describe("parseDateRange — leap-day parity with fava/util/date (w5/966)", () =
     expect(parseDateRange("FY2023", "14-28")).toEqual({
       begin: "2023-03-01",
       end: "2024-03-01",
+    });
+  });
+});
+
+// w31/221: the hosted parser was a port of the regex grammar Fava replaced in
+// 1.31. It took any number of digits as an offset, so `month-2027-03` (this
+// month through March 2027) read as the single day 1858-01-03, and it
+// refused `2026-3`, `month - 1` and `(year)-3`, which Fava 1.31 reads.
+describe("parseDateRange — Fava 1.31 date expressions (w31/221)", () => {
+  const TODAY = "2026-12-01";
+
+  it.each([
+    // Once read as a period thousands of months or days back.
+    ["month-2027-03", "2026-12-01", "2027-04-01"],
+    ["month-2027", "2026-12-01", "2028-01-01"],
+    ["day-2027", "2026-12-01", "2028-01-01"],
+    // Once refused.
+    ["year-2027", "2026-01-01", "2028-01-01"],
+    ["quarter-2027-q2", "2026-10-01", "2027-07-01"],
+    ["week-2027-w05", "2026-11-30", "2027-02-08"],
+    ["day-2026-12-31", "2026-12-01", "2027-01-01"],
+    ["month-2027-03-15", "2026-12-01", "2027-03-16"],
+    ["2026-3", "2026-03-01", "2026-04-01"],
+    ["2026-3-5", "2026-03-05", "2026-03-06"],
+    ["2026-03-5", "2026-03-05", "2026-03-06"],
+    ["month - 1", "2026-11-01", "2026-12-01"],
+    ["month -1", "2026-11-01", "2026-12-01"],
+    ["year +1", "2027-01-01", "2028-01-01"],
+    ["( month )", "2026-12-01", "2027-01-01"],
+    ["(year)-3", "2026-03-01", "2026-04-01"],
+    ["(year+3)-3-3", "2029-03-03", "2029-03-04"],
+    ["(month)-013", "2026-12-13", "2026-12-14"],
+    // An end past 9999 stops at 9999-12-31, as Fava's `get_next` does.
+    ["9999", "9999-01-01", "9999-12-31"],
+    ["9999-12", "9999-12-01", "9999-12-31"],
+    // Unchanged.
+    ["2026-12 - 2027-03", "2026-12-01", "2027-04-01"],
+    ["month-1", "2026-11-01", "2026-12-01"],
+    ["(month)-10", "2026-12-10", "2026-12-11"],
+    ["FY2026", "2026-01-01", "2027-01-01"],
+  ])("'%s' is %s to %s", (value, begin, end) => {
+    expect(parseDateRange(value, "12-31", TODAY)).toEqual({ begin, end });
+  });
+
+  it("reads a range from this month through March without an error", () => {
+    const march = filterDirectives(
+      [
+        { ...DIRECTIVES[0], date: "2026-12-15" },
+        { ...DIRECTIVES[0], date: "2027-03-31" },
+        { ...DIRECTIVES[0], date: "2027-04-01" },
+      ] as DirectiveJson[],
+      { time: "month-2027-03", today: TODAY },
+    );
+    expect(march.map((directive) => directive.date)).toEqual([
+      "2026-12-15",
+      "2027-03-31",
+    ]);
+  });
+
+  it.each([
+    ["fiscal_quarter-2027", "03-31", "2026-10-01", "2028-01-01"],
+    ["fiscal_year-2028", "06-30", "2026-07-01", "2029-01-01"],
+    ["(fiscal_year)-q2", "06-30", "2026-10-01", "2027-01-01"],
+    ["FY2027-Q4", "03-31", "2027-01-01", "2027-04-01"],
+  ])("'%s' under %s is %s to %s", (value, fye, begin, end) => {
+    expect(parseDateRange(value, fye, TODAY)).toEqual({ begin, end });
+  });
+
+  it.each([
+    "2026-02-30",
+    "2026-W99",
+    "FY2026-Q5",
+    "2027 - 2026",
+    // Four digits after a variable start a range: here a reversed one.
+    "year-1027",
+    "week+1000",
+    "2026-1-1 - 2025",
+    "month-1-32",
+    "2026-q1-3",
+    "2026 - 2027 - 2028",
+    "monthly",
+  ])("refuses '%s' as Fava does", (value) => {
+    expect(parseDateRange(value, "12-31", TODAY)).toBeUndefined();
+    expect(() =>
+      filterDirectives(DIRECTIVES, { time: value, today: TODAY }),
+    ).toThrow(TimeFilterParseError);
+  });
+
+  it("keeps `to` as a range separator, which Fava 1.31 dropped", () => {
+    expect(parseDateRange("2026 to 2027", "12-31", TODAY)).toEqual({
+      begin: "2026-01-01",
+      end: "2028-01-01",
+    });
+    expect(parseDateRange("month TO 2027-3", "12-31", TODAY)).toEqual({
+      begin: "2026-12-01",
+      end: "2027-04-01",
+    });
+    expect(parseDateRange("2026 to 3", "12-31", TODAY)).toBeUndefined();
+  });
+
+  it("names the relative forms in its refusal", () => {
+    expect(() =>
+      filterDirectives(DIRECTIVES, { time: "last month", today: TODAY }),
+    ).toThrow(/^Failed to parse date: last month — .* month-1 .*\(month\)-10/);
+  });
+
+  // 2,100 expressions across fiscal year ends 12-31, 03-31 and 06-30, with
+  // Fava 1.31's answer to each (`fava-date-expressions.golden.json`).
+  const corpus = favaDateGolden as unknown as {
+    cases: Array<[string, string, string, string | null, string | null]>;
+  };
+
+  it("answers every expression of the corpus as Fava 1.31 does", () => {
+    expect(corpus.cases.length).toBeGreaterThanOrEqual(2000);
+    const differences = corpus.cases.filter(
+      ([value, fye, today, begin, end]) => {
+        const range = parseDateRange(value, fye, today);
+        if (begin === null && range && /fy0001\s*-\s*q/i.test(value)) {
+          // The quarter of a fiscal year that starts in year 0 (w5/932).
+          return !range.begin.startsWith("0001-");
+        }
+        const expected = begin === null ? undefined : { begin, end };
+        return JSON.stringify(range) !== JSON.stringify(expected);
+      },
+    );
+    expect(differences).toEqual([]);
+  });
+
+  it("answers a quarter of a fiscal year that starts in year 0 (w5/932)", () => {
+    expect(parseDateRange("FY0001-Q3", "06-30", TODAY)).toEqual({
+      begin: "0001-01-01",
+      end: "0001-04-01",
+    });
+    expect(parseDateRange("FY0001-Q1", "06-30", TODAY)).toBeUndefined();
+    expect(parseDateRange("FY0001", "06-30", TODAY)).toBeUndefined();
+    expect(parseDateRange("FY0001", "12-31", TODAY)).toEqual({
+      begin: "0001-01-01",
+      end: "0002-01-01",
     });
   });
 });

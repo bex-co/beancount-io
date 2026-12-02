@@ -4,7 +4,7 @@ import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
 import {
   END_OF_YEAR,
-  fiscalYearOf,
+  fiscalYearStart,
   monthOfYear,
   parseFyeString,
   yearOffset,
@@ -18,7 +18,8 @@ import { bookedCostPerUnit } from "./lot-inventory";
  * Fava `FavaLedger.get_filtered(account, filter, time)` reimplemented as a pure
  * walk over a parsed `DirectiveJson[]` — the three entry filters from
  * `fava/core/filters.py` (`AccountFilter`, `AdvancedFilter`, `TimeFilter`) plus
- * the date-range parsing from `fava/util/date.py` (`parse_date`/`substitute`).
+ * the date-range parsing from Fava 1.31's `fava/util/date_parser.py`
+ * (`parse_date`).
  *
  * Fava composes the three filters in order (account, then advanced, then time);
  * we do the same. Each filter is a faithful port of its Python counterpart:
@@ -87,9 +88,10 @@ export interface FilterOptions {
 export class TimeFilterParseError extends Error {
   public constructor(value: string) {
     // The prefix is what the dashboard maps to its own words; the rest names
-    // the argument and a form it takes, which the bare value did not (w1/216).
+    // the argument and a form it takes, which the bare value did not (w1/216),
+    // and the relative forms Fava 1.31 reads (w31/221).
     super(
-      `Failed to parse date: ${value} — time takes a year, quarter, month or day such as 2016, 2016-Q1, 2016-01 or 2016-01-15, or a range such as 2016-01 - 2016-03`,
+      `Failed to parse date: ${value} — time takes a year, quarter, month or day such as 2016, 2016-Q1, 2016-01 or 2016-01-15, one relative to today such as month, month-1 or (month)-10, or a range such as 2016-01 - 2016-03`,
     );
     this.name = "TimeFilterParseError";
   }
@@ -1122,44 +1124,11 @@ function applyAdvancedFilter(
   );
 }
 
-// ── Time filter / date parsing (util/date.py) ────────────────────────────────
+// ── Time filter / date parsing (Fava 1.31 util/date_parser.py) ───────────────
 
 interface DateRange {
   begin: string; // inclusive, YYYY-MM-DD
   end: string; // exclusive, YYYY-MM-DD
-}
-
-const IS_RANGE_RE = /^(.*?)(?:-|to)(?=\s*(?:fy)*\d{4})(.*)$/;
-const YEAR_RE = /^\d{4}$/;
-const MONTH_RE = /^(\d{4})-(\d{2})$/;
-const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const WEEK_RE = /^(\d{4})-w(\d{2})$/;
-const QUARTER_RE = /^(\d{4})-q([1234])$/;
-const FY_RE = /^fy(\d{4})$/;
-const FY_QUARTER_RE = /^fy(\d{4})-q([1234])$/;
-const VARIABLE_RE =
-  /\(?(fiscal_year|year|fiscal_quarter|quarter|month|week|day)(?:([-+])(\d+))?\)?/g;
-
-// ── minimal UTC date arithmetic (avoids TZ drift; matches datetime.date) ──────
-
-/**
- * A year with Fava's `:04` digits (`util/date.py`, w5/936): `parse_date`
- * requires four digits, so a replacement before year 1000 is rejected as
- * unparseable without the padding. Pads the magnitude to four digits and
- * keeps the sign (`-5` → `"-0005"`, never `"00-5"`).
- */
-function padYear(year: number): string {
-  return `${year < 0 ? "-" : ""}${String(Math.abs(year)).padStart(4, "0")}`;
-}
-
-function ymd(year: number, month: number, day: number): string {
-  const pad = (n: number, width: number): string =>
-    String(n).padStart(width, "0");
-  // The year keeps its sign (`padYear`): several helpers re-split the
-  // emitted string on `-`, and a zero-padded negative (`"00-5"`) would
-  // mis-split into a wrong-but-valid year 0/month 5 instead of failing
-  // the four-digit checks like every other sub-year-1 intermediate.
-  return `${padYear(year)}-${pad(month, 2)}-${pad(day, 2)}`;
 }
 
 function isLeapYear(year: number): boolean {
@@ -1196,184 +1165,475 @@ export function isIsoDate(date: string): boolean {
   );
 }
 
-function validDateRange(begin: string, end: string): DateRange | undefined {
-  if (!isIsoDate(begin) || !isIsoDate(end) || begin >= end) return undefined;
-  return { begin, end };
+/**
+ * A date expression that names no range: bad syntax, a day or week that does
+ * not exist, a date outside 0001-9999, or a range that ends before it begins.
+ * Fava raises `ParseError`/`InvalidDateRangeError`; {@link parseDateRange}
+ * returns `undefined`, which every caller turns into a
+ * {@link TimeFilterParseError}.
+ */
+class DateExpressionError extends Error {}
+
+/** A day of Python's `datetime.date` range, 0001-01-01 to 9999-12-31. */
+interface CalendarDay {
+  readonly year: number;
+  readonly month: number;
+  readonly day: number;
 }
 
-function nextYearStart(year: number): string {
-  return ymd(year + 1, 1, 1);
+/** `datetime.date.max`, where Fava's `get_next` saturates. */
+const DATE_MAX: CalendarDay = { year: 9999, month: 12, day: 31 };
+
+/** `datetime.date(year, month, day)`, which refuses a day that does not exist. */
+function calendarDay(year: number, month: number, day: number): CalendarDay {
+  if (!isCalendarDate(year, month, day)) throw new DateExpressionError();
+  return { year, month, day };
 }
 
-function nextMonthStart(year: number, month: number): string {
-  const nextMonth = (month % 12) + 1;
-  const nextYear = month === 12 ? year + 1 : year;
-  return ymd(nextYear, nextMonth, 1);
+function compareDays(a: CalendarDay, b: CalendarDay): number {
+  return a.year - b.year || a.month - b.month || a.day - b.day;
 }
 
-function nextDay(dateStr: string): string {
-  return addDays(dateStr, 1);
+function isoText(date: CalendarDay): string {
+  const pad = (n: number, width: number): string =>
+    String(n).padStart(width, "0");
+  return `${pad(date.year, 4)}-${pad(date.month, 2)}-${pad(date.day, 2)}`;
 }
 
-function nextQuarterStart(year: number, month: number): string {
-  for (const boundary of [4, 7, 10]) {
-    if (month < boundary) return ymd(year, boundary, 1);
-  }
-  return ymd(year + 1, 1, 1);
-}
-
-/** Offset a `YYYY-MM-DD` by whole months, keeping the day (may clamp). */
-function monthOffset(dateStr: string, months: number): string {
-  const [y, m, d] = dateStr.split("-").map((part) => Number.parseInt(part, 10));
-  const total = m - 1 + months;
-  const yearDelta = Math.floor(total / 12);
-  const newMonth = ((total % 12) + 12) % 12;
-  const newYear = y + yearDelta;
-  const clampedDay = Math.min(d, daysInMonth(newYear, newMonth + 1));
-  return ymd(newYear, newMonth + 1, clampedDay);
-}
-
-function hasQuarters(fye: FiscalYearEnd): boolean {
-  // Fava: (date(2001, month_of_year, day) + ONE_DAY).day == 1 — i.e. the fiscal
-  // year ends on the last day of a month.
-  const moy = monthOfYear(fye);
-  return fye.day === daysInMonth(2001, moy);
-}
-
-function getFiscalPeriod(
-  year: number,
-  fye: FiscalYearEnd,
-  quarter?: number,
-): DateRange | undefined {
-  const startBase = monthOffset(
-    ymd(year - 1 + yearOffset(fye), monthOfYear(fye), fye.day),
-    0,
-  );
-  let start = nextDay(startBase);
-  // Special-case 02-28 for leap years (Fava replaces to 03-01).
-  if (monthOfYear(fye) === 2 && fye.day === 28) {
-    const [sy] = start.split("-").map((part) => Number.parseInt(part, 10));
-    start = ymd(sy, 3, 1);
-  }
-
-  if (quarter === undefined) {
-    const [sy, sm, sd] = start
-      .split("-")
-      .map((part) => Number.parseInt(part, 10));
-    return { begin: start, end: ymd(sy + 1, sm, sd) };
-  }
-  if (!hasQuarters(fye)) return undefined;
-  if (quarter < 1 || quarter > 4) return undefined;
-
-  const qStart = monthOffset(start, (quarter - 1) * 3);
-  return { begin: qStart, end: monthOffset(qStart, 3) };
-}
-
-/** ISO week (`%G-W%V`) Monday for a given year/week. */
-function isoWeekStart(year: number, week: number): string {
-  // ISO 8601: week 1 is the week containing the year's first Thursday. The
-  // Monday of week `w` is: (Monday of week 1) + (w-1)*7 days.
-  const jan4 = utcDate(year, 0, 4);
-  const jan4Dow = (jan4.getUTCDay() + 6) % 7; // Monday=0
-  const week1Monday = utcDate(year, 0, 4 - jan4Dow);
-  const target = new Date(week1Monday.getTime() + (week - 1) * 7 * 86_400_000);
-  return ymd(
-    target.getUTCFullYear(),
-    target.getUTCMonth() + 1,
-    target.getUTCDate(),
+/** `date + timedelta(days)`. */
+function shiftDays(date: CalendarDay, days: number): CalendarDay {
+  const shifted = utcDate(date.year, date.month - 1, date.day + days);
+  return calendarDay(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth() + 1,
+    shifted.getUTCDate(),
   );
 }
 
-function isoWeeksInYear(year: number): number {
-  const finalWeek = isoFormatWeek(utcDate(year, 11, 28));
-  return Number.parseInt(finalWeek.slice(-2), 10);
+/** `date.weekday()`: Monday is 0. */
+function weekday(date: CalendarDay): number {
+  return (utcDate(date.year, date.month - 1, date.day).getUTCDay() + 6) % 7;
 }
 
-/** Port of `util/date.substitute` for the relative time variables. */
-function substitute(input: string, fye: FiscalYearEnd, today: string): string {
-  const [ty, tm, td] = today
-    .split("-")
-    .map((part) => Number.parseInt(part, 10));
-  let result = input;
-  // JavaScript `replace` changes one occurrence while `matchAll` enumerates the
-  // original input. This deliberately avoids Fava's overlapping-token quirk:
-  // Python's all-occurrence `str.replace("year", ...)` rewrites the `year`
-  // prefix inside `year+1` before that second token is handled, producing an
-  // unparseable expression. The TypeScript port resolves each token once.
-  for (const match of input.matchAll(VARIABLE_RE)) {
-    const complete = match[0];
-    const interval = match[1];
-    const sign = match[2];
-    const modRaw = match[3];
-    const mod = modRaw ? Number.parseInt(modRaw, 10) : 0;
-    const offset = sign === "+" ? mod : -mod;
+/** Fava's `month_offset`: the same day `months` later, refused if missing. */
+function monthOffset(date: CalendarDay, months: number): CalendarDay {
+  const index = date.month - 1 + months;
+  const yearDelta = Math.floor(index / 12);
+  return calendarDay(
+    date.year + yearDelta,
+    index - yearDelta * 12 + 1,
+    date.day,
+  );
+}
 
-    if (interval === "fiscal_year") {
-      // The year `years` lists today under (w31/211); under `02-28` leap
-      // day stays in the year that ends on it (w5/966).
-      const year = fiscalYearOf(fye, today);
-      result = result.replace(complete, `FY${padYear(year + offset)}`);
-    } else if (interval === "year") {
-      result = result.replace(complete, padYear(ty + offset));
-    } else if (interval === "fiscal_quarter") {
-      if (!hasQuarters(fye)) {
-        throw new TimeFilterParseError(input);
-      }
-      const target = monthOffset(ymd(ty, tm, 1), offset * 3);
-      const tgm = Number.parseInt(target.split("-")[1], 10);
-      const year = fiscalYearOf(fye, target);
-      // Fava: `(target.month - fye.month_of_year - 1) // 3 % 4 + 1` — the
-      // months-since-fiscal-year-start, floor-divided by 3 (a quarter is three
-      // months), then Python-mod 4. `Math.floor` matches Python `//` for the
-      // negative operands that arise when tgm precedes the FY start month.
-      const quarter =
-        (((Math.floor((tgm - monthOfYear(fye) - 1) / 3) % 4) + 4) % 4) + 1;
-      result = result.replace(complete, `FY${padYear(year)}-Q${quarter}`);
-    } else if (interval === "quarter") {
-      const quarterToday = Math.floor((tm - 1) / 3) + 1;
-      const year = ty + Math.floor((quarterToday + offset - 1) / 4);
-      const quarter = ((((quarterToday + offset - 1) % 4) + 4) % 4) + 1;
-      result = result.replace(complete, `${padYear(year)}-Q${quarter}`);
-    } else if (interval === "month") {
-      const year = ty + Math.floor((tm + offset - 1) / 12);
-      const month = ((((tm + offset - 1) % 12) + 12) % 12) + 1;
-      result = result.replace(
-        complete,
-        `${padYear(year)}-${String(month).padStart(2, "0")}`,
-      );
-    } else if (interval === "week") {
-      const base = utcDate(ty, tm - 1, td + offset * 7);
-      result = result.replace(complete, isoFormatWeek(base));
-    } else if (interval === "day") {
-      const base = utcDate(ty, tm - 1, td + offset);
-      result = result.replace(
-        complete,
-        ymd(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate()),
-      );
-    }
+/** `datetime.date.fromisocalendar(year, week, 1)`: the Monday of an ISO week. */
+function isoWeekMonday(year: number, week: number): CalendarDay {
+  const january4 = calendarDay(year, 1, 4);
+  const january1 = weekday(calendarDay(year, 1, 1));
+  // A year has a 53rd week when it starts on a Thursday, or on a Wednesday
+  // in a leap year.
+  const weeks =
+    january1 === 3 || (january1 === 2 && isLeapYear(year)) ? 53 : 52;
+  if (week < 1 || week > weeks) throw new DateExpressionError();
+  return shiftDays(january4, (week - 1) * 7 - weekday(january4));
+}
+
+/** What Fava's `get_next` does with a date past 9999: `date.max`. */
+function saturated(next: () => CalendarDay): CalendarDay {
+  try {
+    return next();
+  } catch (error) {
+    if (error instanceof DateExpressionError) return DATE_MAX;
+    throw error;
   }
-  return result;
 }
 
-function isoFormatWeek(date: Date): string {
-  // %G-W%V — ISO year and week.
-  const target = new Date(date.getTime());
-  const dayNr = (target.getUTCDay() + 6) % 7;
-  target.setUTCDate(target.getUTCDate() - dayNr + 3); // Thursday of this week
-  const isoYear = target.getUTCFullYear();
-  const firstThursday = utcDate(isoYear, 0, 4);
-  const firstDayNr = (firstThursday.getUTCDay() + 6) % 7;
-  firstThursday.setUTCDate(firstThursday.getUTCDate() - firstDayNr + 3);
-  const week =
-    1 +
-    Math.round((target.getTime() - firstThursday.getTime()) / (7 * 86_400_000));
-  return `${padYear(isoYear)}-W${String(week).padStart(2, "0")}`;
+/** The part of Fava's `Interval` the parser needs: the next period's start. */
+interface Interval {
+  next(date: CalendarDay): CalendarDay;
+}
+
+const YEAR: Interval = {
+  next: (date) => saturated(() => calendarDay(date.year + 1, 1, 1)),
+};
+
+const QUARTER: Interval = {
+  next: (date) => {
+    const index = Math.floor((date.month - 1) / 3) * 3 + 3;
+    return saturated(() =>
+      calendarDay(date.year + Math.floor(index / 12), (index % 12) + 1, 1),
+    );
+  },
+};
+
+const MONTH: Interval = {
+  next: (date) =>
+    saturated(() =>
+      calendarDay(
+        date.year + Math.floor(date.month / 12),
+        (date.month % 12) + 1,
+        1,
+      ),
+    ),
+};
+
+const WEEK: Interval = {
+  next: (date) => saturated(() => shiftDays(date, 7 - weekday(date))),
+};
+
+const DAY: Interval = {
+  next: (date) => saturated(() => shiftDays(date, 1)),
+};
+
+function fiscalYearInterval(fye: FiscalYearEnd): Interval {
+  const start = fiscalYearStart(fye);
+  return {
+    next: (date) => {
+      const thisYear = calendarDay(date.year, start.month, start.day);
+      if (compareDays(date, thisYear) < 0) return thisYear;
+      return saturated(() =>
+        calendarDay(date.year + 1, start.month, start.day),
+      );
+    },
+  };
 }
 
 /**
- * Port of `util/date.parse_date`. Returns `[begin, end)` as `YYYY-MM-DD`
- * strings, or `undefined` when the string is empty/unparseable (Fava returns
- * `(None, None)`).
+ * Fava's `FiscalQuarter`, which exists only for a fiscal year that starts on
+ * the first of a month (`FyeHasNoQuartersError` otherwise).
+ */
+function fiscalQuarterInterval(fye: FiscalYearEnd): Interval & {
+  prev(date: CalendarDay): CalendarDay;
+} {
+  const start = fiscalYearStart(fye);
+  if (start.day !== 1) throw new DateExpressionError();
+  const prev = (date: CalendarDay): CalendarDay => {
+    const monthInQuarter = (((date.month - start.month) % 3) + 3) % 3;
+    return monthOffset(calendarDay(date.year, date.month, 1), -monthInQuarter);
+  };
+  return { prev, next: (date) => saturated(() => monthOffset(prev(date), 3)) };
+}
+
+// The tokens of Fava's `_LEXER`, matched in this order and ignoring case.
+// `to` is ours: the pre-1.31 grammar read `2016 to 2017` as a range, Fava
+// 1.31 refuses it, and keeping it gives no wrong answer.
+type DateTokenKind =
+  | "FY"
+  | "YEAR"
+  | "VARIABLE"
+  | "QUARTER"
+  | "WEEK"
+  | "NUMBER"
+  | "PLUS"
+  | "DASH"
+  | "OPEN"
+  | "CLOSE"
+  | "TO";
+
+interface DateToken {
+  kind: DateTokenKind;
+  text: string;
+}
+
+// Python's `\d` and `\s` are Unicode-aware and differ from JavaScript's, and
+// its IGNORECASE also matches `İ` and `ı` to `i`; spell those out.
+const PY_DIGIT = String.raw`\p{Nd}`;
+const PY_SPACE = String.raw`[\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]`;
+const DATE_TOKEN_RE = new RegExp(
+  [
+    `(?<FY>fy${PY_DIGIT}{4})`,
+    `(?<YEAR>${PY_DIGIT}{4})`,
+    String.raw`(?<VARIABLE>f[i\u0130\u0131]scal_quarter|f[i\u0130\u0131]scal_year|quarter|month|week|year|day)`,
+    "(?<QUARTER>q[1-4])",
+    `(?<WEEK>w${PY_DIGIT}{2})`,
+    `(?<NUMBER>${PY_DIGIT}{1,3})`,
+    String.raw`(?<PLUS>\+)`,
+    "(?<DASH>-)",
+    String.raw`(?<OPEN>\()`,
+    String.raw`(?<CLOSE>\))`,
+    "(?<TO>to)",
+    `(?<SKIP>${PY_SPACE}+)`,
+    "(?<ERROR>[^])",
+  ].join("|"),
+  "giu",
+);
+
+function tokenizeDateExpression(input: string): DateToken[] {
+  const tokens: DateToken[] = [];
+  for (const match of input.matchAll(DATE_TOKEN_RE)) {
+    const [kind] = Object.entries(match.groups ?? {}).find(
+      ([, text]) => text !== undefined,
+    ) ?? ["ERROR"];
+    if (kind === "SKIP") continue;
+    if (kind === "ERROR") throw new DateExpressionError();
+    tokens.push({ kind: kind as DateTokenKind, text: match[0] });
+  }
+  return tokens;
+}
+
+const DECIMAL_DIGIT = /^\p{Nd}$/u;
+
+/**
+ * Python's `int()` of the digits a token matched, in any script: Unicode
+ * encodes each script's 0-9 as one run, so a digit's value is its distance
+ * from the run's start.
+ */
+function decimalValue(text: string): number {
+  let value = 0;
+  for (const char of text) {
+    const code = char.codePointAt(0) ?? 0;
+    let zero = code;
+    while (DECIMAL_DIGIT.test(String.fromCodePoint(zero - 1))) zero -= 1;
+    value = value * 10 + ((code - zero) % 10);
+  }
+  return value;
+}
+
+/** A period: its first day, its length, and how `-` narrows it down. */
+interface Period {
+  begin: CalendarDay;
+  interval: Interval;
+  /** `Period.refine`; a period without one takes no refinement. */
+  refine?: (token: DateToken) => Period;
+}
+
+function periodRange(period: Period): [CalendarDay, CalendarDay] {
+  const begin = period.begin;
+  const end = period.interval.next(begin);
+  if (compareDays(begin, end) >= 0) throw new DateExpressionError();
+  return [begin, end];
+}
+
+/** `MonthPeriod`: a month, refined to one of its days (`2016-03-15`). */
+function monthPeriod(year: number, month: number): Period {
+  return {
+    begin: calendarDay(year, month, 1),
+    interval: MONTH,
+    refine: (token) => {
+      if (token.kind !== "NUMBER") throw new DateExpressionError();
+      return {
+        begin: calendarDay(year, month, decimalValue(token.text)),
+        interval: DAY,
+      };
+    },
+  };
+}
+
+/** `YearPeriod`: a year, refined to a month, quarter or ISO week. */
+function yearPeriod(year: number): Period {
+  return {
+    begin: calendarDay(year, 1, 1),
+    interval: YEAR,
+    refine: (token) => {
+      if (token.kind === "NUMBER") {
+        return monthPeriod(year, decimalValue(token.text));
+      }
+      if (token.kind === "QUARTER") {
+        const month = (decimalValue(token.text.slice(1)) - 1) * 3 + 1;
+        return { begin: calendarDay(year, month, 1), interval: QUARTER };
+      }
+      if (token.kind === "WEEK") {
+        const week = decimalValue(token.text.slice(1));
+        return { begin: isoWeekMonday(year, week), interval: WEEK };
+      }
+      throw new DateExpressionError();
+    },
+  };
+}
+
+/**
+ * `FiscalYearPeriod`: a fiscal year, refined to one of its quarters. Its first
+ * day is checked only when the whole year is read, so a quarter of a fiscal
+ * year that starts in year 0 still answers where Fava refuses it: FY0001-Q3
+ * under `06-30` is 0001-01-01 to 0001-04-01, as `bea` reads it (w5/932).
+ */
+function fiscalYearPeriod(begin: CalendarDay, fye: FiscalYearEnd): Period {
+  return {
+    get begin() {
+      return calendarDay(begin.year, begin.month, begin.day);
+    },
+    interval: fiscalYearInterval(fye),
+    refine: (token) => {
+      if (token.kind !== "QUARTER") throw new DateExpressionError();
+      const interval = fiscalQuarterInterval(fye);
+      const quarter = decimalValue(token.text.slice(1));
+      return { begin: monthOffset(begin, (quarter - 1) * 3), interval };
+    },
+  };
+}
+
+/** `_period_for_variable`: the period that `month+2` and the like name. */
+function periodForVariable(
+  name: string,
+  offset: number,
+  fye: FiscalYearEnd,
+  today: CalendarDay,
+): Period {
+  switch (name) {
+    case "fiscal_year": {
+      const start = fiscalYearStart(fye);
+      const thisYear = calendarDay(today.year, start.month, start.day);
+      const year = today.year - (compareDays(today, thisYear) < 0 ? 1 : 0);
+      return fiscalYearPeriod(
+        calendarDay(year + offset, start.month, start.day),
+        fye,
+      );
+    }
+    case "fiscal_quarter": {
+      const interval = fiscalQuarterInterval(fye);
+      return {
+        begin: monthOffset(interval.prev(today), offset * 3),
+        interval,
+      };
+    }
+    case "year":
+      return yearPeriod(today.year + offset);
+    case "quarter": {
+      const first = Math.floor((today.month - 1) / 3) * 3 + 1;
+      const begin = monthOffset(calendarDay(today.year, first, 1), offset * 3);
+      return { begin, interval: QUARTER };
+    }
+    case "month": {
+      const begin = monthOffset(
+        calendarDay(today.year, today.month, 1),
+        offset,
+      );
+      return monthPeriod(begin.year, begin.month);
+    }
+    case "week":
+      return {
+        begin: shiftDays(today, offset * 7 - weekday(today)),
+        interval: WEEK,
+      };
+    default:
+      // Fava's last branch, which a keyword spelled with `ſ` or `ı` also
+      // reaches: its lowercase is no variable name.
+      return { begin: shiftDays(today, offset), interval: DAY };
+  }
+}
+
+/**
+ * Port of Fava 1.31's `_DateExpressionParser`. The grammar, where a `-` (or
+ * `to`) separates the two ends of a range only when the start of another
+ * period follows it:
+ *
+ *     expression := period [('-' | 'to') period]
+ *     period     := atom {'-' refinement}
+ *     atom       := YEAR | FY | variable | '(' variable ')'
+ *     variable   := VARIABLE [('+' | '-') NUMBER]
+ *     refinement := NUMBER | QUARTER | WEEK
+ *
+ * NUMBER has one to three digits, so `month-2` is two months ago while
+ * `month-2027` is the range from this month through 2027, and `(month)-10`
+ * is the tenth of this month.
+ */
+class DateExpressionParser {
+  private pos = 0;
+
+  public constructor(
+    private readonly tokens: DateToken[],
+    private readonly fye: FiscalYearEnd,
+    private readonly today: CalendarDay,
+  ) {}
+
+  public parse(): [CalendarDay, CalendarDay] {
+    let range = periodRange(this.period());
+    if (this.atSeparator()) {
+      this.advance();
+      const [, end] = periodRange(this.period());
+      if (compareDays(range[0], end) >= 0) throw new DateExpressionError();
+      range = [range[0], end];
+    }
+    if (this.pos < this.tokens.length) throw new DateExpressionError();
+    return range;
+  }
+
+  private peekKind(offset = 0): DateTokenKind | undefined {
+    return this.tokens[this.pos + offset]?.kind;
+  }
+
+  private advance(): DateToken {
+    const token = this.tokens[this.pos];
+    if (token === undefined) throw new DateExpressionError();
+    this.pos += 1;
+    return token;
+  }
+
+  private expect(kind: DateTokenKind): DateToken {
+    const token = this.advance();
+    if (token.kind !== kind) throw new DateExpressionError();
+    return token;
+  }
+
+  private atSeparator(): boolean {
+    const kind = this.peekKind();
+    const next = this.peekKind(1);
+    return (
+      (kind === "DASH" || kind === "TO") &&
+      (next === "FY" ||
+        next === "OPEN" ||
+        next === "VARIABLE" ||
+        next === "YEAR")
+    );
+  }
+
+  private period(): Period {
+    const token = this.advance();
+    let period: Period;
+    if (token.kind === "YEAR") {
+      period = yearPeriod(decimalValue(token.text));
+    } else if (token.kind === "FY") {
+      // `FiscalYearEnd.begin_date_for_year`.
+      const year = decimalValue(token.text.slice(2));
+      const start = fiscalYearStart(this.fye);
+      const wraps = start.month < monthOfYear(this.fye) ? 1 : 0;
+      const beginYear = year - 1 + wraps + yearOffset(this.fye);
+      period = fiscalYearPeriod(
+        { year: beginYear, month: start.month, day: start.day },
+        this.fye,
+      );
+    } else if (token.kind === "VARIABLE") {
+      period = this.variable(token.text);
+    } else if (token.kind === "OPEN") {
+      period = this.variable(this.expect("VARIABLE").text);
+      this.expect("CLOSE");
+    } else {
+      throw new DateExpressionError();
+    }
+    while (this.peekKind() === "DASH" && !this.atSeparator()) {
+      this.advance();
+      const refinement = this.advance();
+      if (!period.refine) throw new DateExpressionError();
+      period = period.refine(refinement);
+    }
+    return period;
+  }
+
+  private variable(text: string): Period {
+    let offset = 0;
+    const sign = this.peekKind();
+    if ((sign === "DASH" || sign === "PLUS") && this.peekKind(1) === "NUMBER") {
+      this.advance();
+      const number = decimalValue(this.expect("NUMBER").text);
+      offset = sign === "PLUS" ? number : -number;
+    }
+    return periodForVariable(text.toLowerCase(), offset, this.fye, this.today);
+  }
+}
+
+/**
+ * Port of Fava 1.31's `parse_date` (`fava/util/date_parser.py`). Returns
+ * `[begin, end)` as `YYYY-MM-DD` strings, or `undefined` where Fava raises:
+ * an empty or unparseable expression, a period that does not exist, or a
+ * reversed range. It answers two expressions Fava refuses, both of which the
+ * older grammar read and `bea` still reads: `to` as a range separator
+ * (`2016 to 2017`), and a quarter of a fiscal year that starts in year 0
+ * (w5/932).
+ *
+ * Examples: `2016`, `2016-03`, `2016-3-15`, `2016-Q1`, `2016-W05`, `FY2016`,
+ * `FY2016-Q2`, `month`, `month-1`, `year + 1`, `(month)-10`, and ranges of
+ * two of these such as `2016-01 - 2016-03` or `month-2027-03`. An end past
+ * 9999 stops at 9999-12-31 as Fava's does.
  */
 export function parseDateRange(
   input: string,
@@ -1381,89 +1641,30 @@ export function parseDateRange(
   today?: string,
 ): DateRange | undefined {
   const fye = (fiscalYearEnd && parseFyeString(fiscalYearEnd)) || END_OF_YEAR;
-  const nowStr = today ?? localTodayStr();
-
-  let string = input.trim().toLowerCase();
-  if (!string) return undefined;
-  string = substitute(string, fye, nowStr).toLowerCase();
-
-  const rangeMatch = IS_RANGE_RE.exec(string);
-  if (rangeMatch) {
-    const left = parseDateRange(rangeMatch[1], fiscalYearEnd, nowStr);
-    const right = parseDateRange(rangeMatch[2], fiscalYearEnd, nowStr);
-    const begin = left?.begin;
-    const end = right?.end;
-    if (begin === undefined || end === undefined) return undefined;
-    return validDateRange(begin, end);
-  }
-
-  if (YEAR_RE.test(string)) {
-    const year = Number.parseInt(string, 10);
-    return validDateRange(ymd(year, 1, 1), nextYearStart(year));
-  }
-  const monthMatch = MONTH_RE.exec(string);
-  if (monthMatch) {
-    const year = Number.parseInt(monthMatch[1], 10);
-    const month = Number.parseInt(monthMatch[2], 10);
-    return validDateRange(ymd(year, month, 1), nextMonthStart(year, month));
-  }
-  const dayMatch = DAY_RE.exec(string);
-  if (dayMatch) {
-    const begin = ymd(
-      Number.parseInt(dayMatch[1], 10),
-      Number.parseInt(dayMatch[2], 10),
-      Number.parseInt(dayMatch[3], 10),
-    );
-    return validDateRange(begin, nextDay(begin));
-  }
-  const weekMatch = WEEK_RE.exec(string);
-  if (weekMatch) {
-    const year = Number.parseInt(weekMatch[1], 10);
-    const week = Number.parseInt(weekMatch[2], 10);
-    if (year < 1 || year > 9999 || week < 1 || week > isoWeeksInYear(year)) {
-      return undefined;
-    }
-    const begin = isoWeekStart(year, week);
-    return validDateRange(begin, nextDay(addDays(begin, 6)));
-  }
-  const quarterMatch = QUARTER_RE.exec(string);
-  if (quarterMatch) {
-    const year = Number.parseInt(quarterMatch[1], 10);
-    const quarter = Number.parseInt(quarterMatch[2], 10);
-    const begin = ymd(year, (quarter - 1) * 3 + 1, 1);
-    const [by, bm] = begin.split("-").map((part) => Number.parseInt(part, 10));
-    return validDateRange(begin, nextQuarterStart(by, bm));
-  }
-  const fyMatch = FY_RE.exec(string);
-  if (fyMatch) {
-    const range = getFiscalPeriod(Number.parseInt(fyMatch[1], 10), fye);
-    return range ? validDateRange(range.begin, range.end) : undefined;
-  }
-  const fyQuarterMatch = FY_QUARTER_RE.exec(string);
-  if (fyQuarterMatch) {
-    const range = getFiscalPeriod(
-      Number.parseInt(fyQuarterMatch[1], 10),
+  const [year, month, day] = (today ?? localTodayStr())
+    .split("-")
+    .map((part) => Number.parseInt(part, 10));
+  try {
+    const parser = new DateExpressionParser(
+      tokenizeDateExpression(input),
       fye,
-      Number.parseInt(fyQuarterMatch[2], 10),
+      calendarDay(year, month, day),
     );
-    return range ? validDateRange(range.begin, range.end) : undefined;
+    const [begin, end] = parser.parse();
+    return { begin: isoText(begin), end: isoText(end) };
+  } catch (error) {
+    if (error instanceof DateExpressionError) return undefined;
+    throw error;
   }
-  return undefined;
-}
-
-function addDays(dateStr: string, days: number): string {
-  const [y, m, d] = dateStr.split("-").map((part) => Number.parseInt(part, 10));
-  const jsDate = utcDate(y, m - 1, d + days);
-  return ymd(
-    jsDate.getUTCFullYear(),
-    jsDate.getUTCMonth() + 1,
-    jsDate.getUTCDate(),
-  );
 }
 
 function localTodayStr(): string {
   const now = new Date();
-  return ymd(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  return isoText({
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    day: now.getDate(),
+  });
 }
 
 function applyTimeFilter(
