@@ -51,7 +51,9 @@ const STACK_STATEMENT_RE =
  * (`stockSyntaxErrors` reports it), so `pushmeta trip: "a" "b"` pushes
  * nothing and a `popmeta trip:` below pops a key never pushed; the engine
  * pushed `"a"` onto every entry under it. `pushtag #a #b`, `poptag #a #b` and
- * `popmeta trip: "x"` likewise push or pop nothing.
+ * `popmeta trip: "x"` likewise push or pop nothing, and so does a statement
+ * with a bool spelled `true`, `True`, `false` or `False`, which stock's lexer
+ * refuses (`pushmeta reviewed: true`, w31/248).
  */
 export function withoutRefusedStackStatements(source: string): string {
   if (!STACK_STATEMENT_RE.test(source)) return source;

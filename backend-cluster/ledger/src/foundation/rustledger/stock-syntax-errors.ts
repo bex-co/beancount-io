@@ -1,6 +1,7 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
 import { costReadShortLine, mayReadCostShort } from "./cost-read-short";
+import { lowercaseBoolOffsets } from "./lowercase-bools";
 import {
   commentSkippedLines,
   isSkippedLine,
@@ -132,7 +133,12 @@ import {
  *    `#TODO` is `syntax error, unexpected TAG`, a line holding only `#` is
  *    `unexpected HASH` (`ASTERISK`, `COLON`, `FLAG`), and each invalid token
  *    after the tag is reported too. The engine reads both as comments
- *    (`commentSkippedLines`), and goes on doing so.
+ *    (`commentSkippedLines`), and goes on doing so;
+ *  - a bool spelled `true`, `True`, `false` or `False` (w31/248, see
+ *    `lowercase-bools.ts`): stock's bools are `TRUE` and `FALSE`, so its
+ *    lexer reads `Invalid token: 'true'` (to the next whitespace: `true,`,
+ *    `trueX`) and drops the directive or statement. The engine read a bool,
+ *    so it is handed no dated directive or stack statement that holds one.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
@@ -407,11 +413,12 @@ const error = (
   file: string,
   line: number,
   column = 1,
+  hint: string | null = null,
 ): BeancountError => ({
   message,
   code,
   phase,
-  hint: null,
+  hint,
   file,
   line,
   column,
@@ -1244,23 +1251,38 @@ function currencyTailOffsets(text: string): number[] {
   return offsets;
 }
 
+/** An invalid token, where it stands, and whether it is a bool stock refuses. */
+interface InvalidToken {
+  line: number;
+  column: number;
+  token: string;
+  bool: boolean;
+}
+
+/** What to write instead of a bool stock's lexer refuses (w31/248). */
+const LOWERCASE_BOOL_HINT =
+  'a bool is TRUE or FALSE, in capitals; write one of those, or quote the word ("true") for a string. Beancount drops the entry or statement that holds this one';
+
 /**
  * Each invalid token stock's lexer reads in `source`: a number with no leading
  * digit (`.50`, `-.5`), at the dots `withLeadingZeros` gives a zero so none is
- * read clean, a currency that ends in `.`, `_` or `'` (`QAB.`), and a lone
- * capital before anything but whitespace (`X.`, `X}`). The token runs to the next whitespace
- * (`(.5+1)` is `.5+1)`, `{1 QAB.}` is `.}`), and the lexer skips all of it, so
+ * read clean, a currency that ends in `.`, `_` or `'` (`QAB.`), a lone
+ * capital before anything but whitespace (`X.`, `X}`), and a bool spelled
+ * `true`, `True`, `false` or `False` (`bool`). The token runs to the next whitespace
+ * (`(.5+1)` is `.5+1)`, `{1 QAB.}` is `.}`, `true,` is `true,`), and the lexer skips all of it, so
  * a dot or a currency inside one starts no other. Lines are counted from 0.
  */
-function invalidTokens(
-  source: string,
-): Array<{ line: number; column: number; token: string }> {
+function invalidTokens(source: string): InvalidToken[] {
   const text = commentSkippedLines(source);
-  const found: Array<{ line: number; column: number; token: string }> = [];
+  const found: InvalidToken[] = [];
   const tails = currencyTailOffsets(text);
   const dots = leadingDotOffsets(text);
+  const bools = lowercaseBoolOffsets(text);
   const offsets =
-    tails.length === 0 ? dots : [...dots, ...tails].sort((a, b) => a - b);
+    tails.length === 0 && bools.length === 0
+      ? dots
+      : [...dots, ...tails, ...bools].sort((a, b) => a - b);
+  const boolAt = new Set(bools);
   let line = 0;
   let lineStart = 0;
   let tokenEnd = 0;
@@ -1277,7 +1299,12 @@ function invalidTokens(
     INVALID_TOKEN.lastIndex = offset;
     const token = INVALID_TOKEN.exec(text)![0];
     tokenEnd = offset + token.length;
-    found.push({ line, column: offset - lineStart, token });
+    found.push({
+      line,
+      column: offset - lineStart,
+      token,
+      bool: boolAt.has(offset),
+    });
   }
   return found;
 }
@@ -1555,7 +1582,7 @@ export function stockSyntaxErrors(
     const source = files[file]!;
     const sourceLines = source.split("\n");
     const invalid = invalidTokens(source);
-    const fileErrors = invalid.map(({ line, column, token }) =>
+    const fileErrors = invalid.map(({ line, column, token, bool }) =>
       error(
         `Invalid token: '${token}'`,
         "P0012",
@@ -1563,6 +1590,7 @@ export function stockSyntaxErrors(
         file,
         line + 1,
         column + 1,
+        bool ? LOWERCASE_BOOL_HINT : null,
       ),
     );
     const invalidColumn = new Map<number, number>();

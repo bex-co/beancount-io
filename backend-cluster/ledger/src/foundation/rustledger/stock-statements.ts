@@ -1,3 +1,4 @@
+import { holdsLowercaseBool } from "./lowercase-bools";
 import {
   END_OF_LINE,
   stockTokens,
@@ -127,7 +128,13 @@ export function statementSyntaxError(
   };
 }
 
-/** Whether stock's grammar refuses the statement on `line`, so it sets, pushes and pops nothing. */
+/**
+ * Whether stock refuses the statement on `line`, so it sets, pushes and pops
+ * nothing: its grammar, or its lexer at a bool spelled `true`, `True`,
+ * `false` or `False` (`pushmeta reviewed: true`, w31/248).
+ */
 export function stockRefusesStatement(line: string): boolean {
-  return statementSyntaxError(line, false) !== undefined;
+  return (
+    statementSyntaxError(line, false) !== undefined || holdsLowercaseBool(line)
+  );
 }

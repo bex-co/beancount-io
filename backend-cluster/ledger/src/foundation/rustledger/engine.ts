@@ -1351,12 +1351,13 @@ async function parseLedgerFilesUncached(
   // currencies, a tags line after a posting, a header's `|`, an indented
   // comment no directive holds, a cost the engine reads short, whose
   // transaction it is not handed (w31/242), a token where its grammar needs
-  // another and a statement short of its fields (w31/243), and a column-0
+  // another and a statement short of its fields (w31/243), a column-0
   // `#TODO` or lone `*` line its lexer does not skip, which the engine is
-  // handed as a comment (w31/244); rustledger loads them. The scan's pipe
-  // errors replace the engine's (w31/148). The engine's parse errors show
-  // where stock's parser stays quiet after one (w31/240), and which lines it
-  // refuses itself (w31/243).
+  // handed as a comment (w31/244), and a bool spelled `true` or `False`,
+  // whose directive or stack statement the engine is not handed (w31/248);
+  // rustledger loads them. The scan's pipe errors replace the engine's
+  // (w31/148). The engine's parse errors show where stock's parser stays
+  // quiet after one (w31/240), and which lines it refuses itself (w31/243).
   errors = [
     ...errors.filter((error) => !ENGINE_PIPE_ERROR.test(error.message)),
     ...stockSyntaxErrors(files, entryPoint, located),

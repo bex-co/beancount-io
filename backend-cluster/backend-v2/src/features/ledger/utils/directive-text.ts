@@ -91,6 +91,8 @@ type StackStatement =
 const VALUE_TOKEN =
   /\s*(?:("(?:[^"\\]|\\.)*(?:"|$))|(\d{4,}[-/]\d+[-/]\d+)|(\d[\d,]*(?:\.\d*)?)|(\/[A-Z][^\s"()]*)|([-+*/()])|([^\s"()+*/-][^\s"()]*))/y;
 const VALUE_CURRENCY = /^\/?[A-Z][A-Z0-9'._-]*$/;
+/** A bool spelled otherwise than `TRUE` or `FALSE`; not a key's or an account's colon. */
+const LOWERCASE_BOOL = /^(?:[tT]rue|[fF]alse)(?![A-Za-z0-9_-]*:)/;
 type ValueToken = { kind: "value" | "number" | "op" | "word"; text: string };
 
 /**
@@ -200,6 +202,13 @@ function readStackStatement(line: string): StackStatement | string | null {
   }
   if (keyword === "popmeta" && value) {
     return "`popmeta` takes a metadata key and nothing after it";
+  }
+  // Beancount's bools are TRUE and FALSE: its lexer refuses `true`, `True`,
+  // `false` and `False`, and a word that starts with one, and drops the
+  // statement, so it pushes nothing (w31/248). Copied onto the entries, or
+  // around one inserted inside it, the word would be refused there too.
+  if (keyword === "pushmeta" && LOWERCASE_BOOL.test(value)) {
+    return "`pushmeta` writes a bool as TRUE or FALSE, in capitals; Beancount refuses `true`, `True`, `false` and `False`";
   }
   return { keyword, key, value };
 }

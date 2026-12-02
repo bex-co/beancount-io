@@ -2967,3 +2967,200 @@ describe("a column-0 line stock's lexer does not skip", () => {
     ]);
   });
 });
+
+// w31/248: Beancount's lexer has two bool words, TRUE and FALSE. Any other
+// spelling is its invalid token, running to the next whitespace, and its
+// parser drops what holds it; the engine read a bool. Each expectation is
+// stock 3.2.3's loader on the same text.
+describe("a bool spelled true, True, false or False", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food",
+    "",
+  ];
+  /** A transaction from line 4 with `meta` under its header. */
+  const tagged = (meta: string) => [
+    '2026-01-02 * "x"',
+    `  ${meta}`,
+    "  Assets:Cash  -1.00 USD",
+    "  Expenses:Food  1.00 USD",
+  ];
+  const at = (...lines: string[]) => check([...OPENS, ...lines, ""].join("\n"));
+  const bool = (line: number, token: string) =>
+    `main.bean:${line} P0012 Invalid token: '${token}'`;
+
+  it.each(["true", "True", "false", "False"])(
+    "is refused as a transaction's metadata value: %s",
+    (word) => {
+      expect(at(...tagged(`qa-reviewed: ${word}`))).toEqual([bool(5, word)]);
+    },
+  );
+
+  it.each<[string, string[], string[]]>([
+    [
+      "on a posting",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  -1.00 USD",
+        "    qa-ok: False",
+        "  Expenses:Food  1.00 USD",
+      ],
+      [bool(6, "False")],
+    ],
+    ["as a custom value", ['2026-01-02 custom "x" true'], [bool(4, "true")]],
+    [
+      "among custom values",
+      ['2026-01-02 custom "x" true "y" False 1 USD false'],
+      [bool(4, "true"), bool(4, "False"), bool(4, "false")],
+    ],
+    [
+      // Stock drops the open too; the posting to it is the engine's error.
+      "on an open",
+      [
+        "2026-01-02 open Expenses:Tips USD",
+        "  qa-tracked: true",
+        '2026-01-03 * "x"',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Tips  1.00 USD",
+      ],
+      [bool(5, "true")],
+    ],
+    [
+      // The popmeta below is the engine's error, as it is stock's.
+      "on a pushmeta",
+      [
+        "pushmeta qa-reviewed: False",
+        ...tagged("qa-other: TRUE"),
+        "popmeta qa-reviewed:",
+      ],
+      [bool(4, "False")],
+    ],
+    [
+      "as a check_closing marker",
+      [
+        'plugin "beancount.plugins.check_closing"',
+        '2026-01-02 * "x"',
+        "  Assets:Cash  -1.00 USD",
+        "    closing: true",
+        "  Expenses:Food  1.00 USD",
+      ],
+      [bool(7, "true")],
+    ],
+    // Wherever stock's lexer meets one.
+    [
+      "after a header's strings",
+      ['2026-01-02 * "x" true', "  Assets:Cash  -1.00 USD", "  Expenses:Food"],
+      [bool(4, "true")],
+    ],
+    [
+      "after a posting's amount",
+      ['2026-01-02 * "x"', "  Assets:Cash  -1.00 USD true", "  Expenses:Food"],
+      [bool(5, "true")],
+    ],
+    [
+      "after an open's account",
+      ["2026-01-02 open Assets:B true"],
+      [bool(4, "true")],
+    ],
+    [
+      "after a balance's amount",
+      ["2026-01-02 balance Assets:Cash  0 USD true"],
+      [bool(4, "true")],
+    ],
+    ["as an option's value", ['option "title" true'], [bool(4, "true")]],
+    ["after a value", [...tagged('qa-reviewed: "x" true')], [bool(5, "true")]],
+    [
+      "twice",
+      [...tagged("qa-reviewed: true true")],
+      [bool(5, "true"), bool(5, "true")],
+    ],
+  ])("is refused %s", (_where, lines, expected) => {
+    expect(at(...lines)).toEqual(expected);
+  });
+
+  it.each([
+    ["true,", "true,"],
+    ["trueX", "trueX"],
+    ["trueUSD", "trueUSD"],
+    ["true1", "true1"],
+    ["true-1", "true-1"],
+    ['true"x"', 'true"x"'],
+    ["true;c", "true;c"],
+    ["True.", "True."],
+    ["true_x", "true_x"],
+    ["truex", "truex"],
+    ["true ; c", "true"],
+    ["False\t", "False"],
+  ])("runs the token to the next whitespace: %j", (value, token) => {
+    expect(at(...tagged(`qa-reviewed: ${value}`))).toEqual([bool(5, token)]);
+  });
+
+  it("reports the word's column, and what to write instead", () => {
+    const [found] = stockSyntaxErrors(
+      { "main.bean": [...OPENS, ...tagged("qa-reviewed: true")].join("\n") },
+      "main.bean",
+    );
+    expect(found?.column).toBe("  qa-reviewed: ".length + 1);
+    expect(found?.hint).toMatch(/^a bool is TRUE or FALSE, in capitals/u);
+  });
+
+  it.each([
+    "TRUE",
+    "FALSE",
+    "NULLX",
+    "TRUEX",
+    '"true"',
+    '"x" ; true',
+    "#true",
+    "^true",
+    "True:Cash",
+    // Stock's invalid tokens the engine refuses itself.
+    "yes",
+    "null",
+    "None",
+    "foo",
+    "tRUE",
+    "untrue",
+  ])("leaves alone what is no such word, or the engine's: %j", (value) => {
+    expect(at(...tagged(`qa-reviewed: ${value}`))).toEqual([]);
+  });
+
+  it("leaves alone a key, a comment, a string and a line stock skips", () => {
+    expect(
+      at(
+        '2026-01-02 * "x true"',
+        "  ; qa-reviewed: true",
+        '  qa-note: "first',
+        " true",
+        '  last"',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Food  1.00 USD",
+        "* true heading",
+      ),
+    ).toEqual([]);
+    // A word at column 0 starts no value: stock's invalid token there is
+    // left to the engine, which refuses the line itself.
+    expect(at("true")).toEqual([]);
+    // `true:` is a key to stock's lexer: its syntax error, not this one.
+    expect(at(...tagged("qa-reviewed: true:"))).toEqual([
+      strayError(5, "KEY", AT_EOL, ENDS.value),
+    ]);
+  });
+
+  it("reports nothing more from the directive stock drops", () => {
+    expect(
+      at(
+        '2026-01-02 * "x"',
+        '  qa-a: "1"',
+        "  qa-reviewed: true",
+        '  qa-a: "2"',
+        "  Assets:Cash  -1.00 USD",
+        "  Expenses:Food  1.00 USD",
+        "",
+        "2026-01-02 commodity QAB",
+        "  qa-listed: false",
+        "2026-01-03 commodity QAB",
+      ),
+    ).toEqual([bool(6, "true"), bool(12, "false")]);
+  });
+});

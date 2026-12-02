@@ -210,6 +210,9 @@ describe("parseDirectiveText", () => {
     "/ESZ24",
     "#trip",
     "TRUE",
+    "FALSE",
+    '"true"',
+    "True:Cash",
     "NULL",
     "-2",
     "1 - 2 USD",
@@ -373,6 +376,16 @@ describe("parseDirectiveText", () => {
       'pushmeta trip: "x"\n2026-01-02 open Assets:Cash\npopmeta trip: "x"',
       'line 3: `popmeta` takes a metadata key and nothing after it: popmeta trip: "x"',
     ],
+    // w31/248: Beancount's bools are TRUE and FALSE. Its lexer refuses any
+    // other spelling, and a word that starts with one, and drops the
+    // statement, so it pushes nothing; copied onto the entry, the word was
+    // refused there.
+    ...["true", "True", "false", "False", "true,", "trueX", "False ; why"].map(
+      (value): [string, string] => [
+        `pushmeta reviewed: ${value}\n2026-01-02 open Assets:Cash\npopmeta reviewed:`,
+        `line 1: \`pushmeta\` writes a bool as TRUE or FALSE, in capitals; Beancount refuses \`true\`, \`True\`, \`false\` and \`False\`: pushmeta reviewed: ${value}`,
+      ],
+    ),
   ])("refuses an unbalanced or malformed stack: %p", (text, message) => {
     expect(() => parseDirectiveText(text)).toThrow(message);
   });
@@ -783,9 +796,12 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
   // w31/243: Beancount drops a stack statement at its syntax error, so it
   // opens or closes no scope. Closing one around the new entry wrote a
   // `popmeta` of a key never pushed and a second copy of the refused line.
+  // w31/248: its lexer drops one with a bool spelled `true` all the same, and
+  // the second copy wrote the word again.
   it("opens and closes no scope with a statement Beancount refuses", () => {
     const refused = [
       'pushmeta trip: "Lisbon" "Porto"',
+      "pushmeta reviewed: true",
       "pushtag #trip #more",
       txn("2026-09-02", "First"),
       "",
@@ -795,10 +811,10 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
     ];
     expect(insert(refused, txn("2026-09-03", "New")).content).toBe(
       file(
-        ...refused.slice(0, 3),
+        ...refused.slice(0, 4),
         "",
         txn("2026-09-03", "New"),
-        ...refused.slice(3),
+        ...refused.slice(4),
       ),
     );
     // A `popmeta` with a value closes nothing: the scope stays open there.

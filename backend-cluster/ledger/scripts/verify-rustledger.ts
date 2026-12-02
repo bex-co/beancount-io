@@ -109,6 +109,7 @@ import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
 import { verifyCostReadShort } from "./cost-read-short";
 import { verifyStockStatements } from "./stock-statements";
+import { verifyLowercaseBools } from "./lowercase-bools";
 import { verifyUnskippedLines } from "./unskipped-lines";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
@@ -10107,6 +10108,7 @@ poptag #qa-pushed
   await verifyCompoundCostUnits();
   await verifyCostReadShort();
   await verifyStockStatements();
+  await verifyLowercaseBools();
   await verifyUnskippedLines();
   await verifyBookingMethods();
   await verifyGlobIncludes();

@@ -182,8 +182,9 @@ export class PushScopes {
   private readonly meta = new Map<string, string[]>();
 
   /**
-   * Apply one block; false when it is not a stack statement. One stock's
-   * grammar refuses (`pushmeta k: "a" "b"`) pushes and pops nothing (w31/243).
+   * Apply one block; false when it is not a stack statement. One stock
+   * refuses (`pushmeta k: "a" "b"`, w31/243; `pushmeta k: true`, w31/248)
+   * pushes and pops nothing.
    */
   apply(blockText: string): boolean {
     const statement = STACK_KEYWORD_RE.exec(blockText);

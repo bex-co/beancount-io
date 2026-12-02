@@ -3,7 +3,9 @@ import { UNDECODABLE_SOURCE } from "./file-map-loader";
 import { withCostCurrencies } from "./cost-currency";
 import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
+import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { withoutRefusedStackStatements } from "./pushed-meta";
+import { splitIntoBlocks } from "./source-slice";
 import {
   interpolationOptions,
   withStockCompoundUnits,
@@ -210,6 +212,46 @@ export function leadingDotOffsets(source: string): number[] {
     if (match[0] === ".") offsets.push(match.index);
   }
   return offsets;
+}
+
+/**
+ * `source` with each dated directive that holds a bool spelled `true`,
+ * `True`, `false` or `False` blanked, its line breaks kept, so no line moves
+ * (w31/248, see `lowercase-bools.ts`). Stock's lexer refuses the word and its
+ * parser drops the directive, so its postings, its `open` and its
+ * check_closing marker count nowhere; the engine read it as a bool.
+ * `stockSyntaxErrors` reports `Invalid token` at the same offsets, so the
+ * directive never leaves without a word; the engine's own errors in it leave
+ * with it.
+ */
+export function withoutLowercaseBoolDirectives(source: string): string {
+  const offsets = lowercaseBoolOffsets(source);
+  if (offsets.length === 0) return source;
+  const boolLines = new Set<number>();
+  let line = 0;
+  let lineStart = 0;
+  for (const offset of offsets) {
+    for (
+      let newline = source.indexOf("\n", lineStart);
+      newline !== -1 && newline < offset;
+      newline = source.indexOf("\n", lineStart)
+    ) {
+      line += 1;
+      lineStart = newline + 1;
+    }
+    boolLines.add(line);
+  }
+  let lines: string[] | undefined;
+  for (const block of splitIntoBlocks(source)) {
+    if (!block.isDated) continue;
+    for (let at = block.startLine; at < block.endLine; at += 1) {
+      if (!boolLines.has(at)) continue;
+      lines ??= source.split("\n");
+      lines.fill("", block.startLine, block.endLine);
+      break;
+    }
+  }
+  return lines === undefined ? source : lines.join("\n");
 }
 
 /** Two signs, or one and a blank, before a number or a `(`. */
@@ -600,9 +642,11 @@ export function withTotalCostsRead(
  * The files the engine parses: undecodable sources read as empty files, a
  * directive that writes an account part the engine cannot start (`:١٢`, see
  * `unreadable-accounts.ts`) or a cost it reads short (`{1 500.00 USD}`, see
- * `cost-read-short.ts`) read as blank lines, a stack statement stock refuses
- * (`pushmeta k: "a" "b"`, {@link withoutRefusedStackStatements}) read as a
- * blank line, lines Beancount skips read as
+ * `cost-read-short.ts`) or a bool spelled `true`, `True`, `false` or `False`
+ * ({@link withoutLowercaseBoolDirectives}) read as blank lines, a stack
+ * statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
+ * {@link withoutRefusedStackStatements}) read as a blank line, lines
+ * Beancount skips read as
  * comments, an option with text after its value read as a blank line, a number without its leading zero given one,
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * a number expression that divides written as the number stock gives it
@@ -636,7 +680,9 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
         ? ""
         : commentSkippedLines(
             withoutUnreadableAccounts(
-              withoutRefusedStackStatements(withoutCostsReadShort(content)),
+              withoutRefusedStackStatements(
+                withoutCostsReadShort(withoutLowercaseBoolDirectives(content)),
+              ),
             ),
           );
     const text =

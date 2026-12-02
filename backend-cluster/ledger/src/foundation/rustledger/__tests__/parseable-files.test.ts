@@ -8,6 +8,7 @@ import {
   withCollapsedSigns,
   withCurrencyOnlyCompoundCosts,
   withLeadingZeros,
+  withoutLowercaseBoolDirectives,
   withoutOptionsWithTrailers,
   withPercentFlagCells,
   withPercentFlags,
@@ -315,6 +316,88 @@ describe("withStockToleranceFromCost", () => {
 
 // w31/184: Beancount's grammar ends an option at its value, so text after it
 // is a syntax error and the option is not applied; rustledger applied it.
+/**
+ * w31/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
+ * `False` and drops the directive that holds it, so the engine, which read a
+ * bool, is handed none of it. The live engine and the services' balances are
+ * pinned in `scripts/lowercase-bools.ts`.
+ */
+describe("withoutLowercaseBoolDirectives", () => {
+  const OPENS = ["2026-01-01 open Assets:Cash USD", "2026-01-01 open Equity:O"];
+  const kept = [
+    '2026-01-03 * "kept" "x true"',
+    "  qa-a: TRUE",
+    '  qa-b: "false"',
+    "  Assets:Cash  1 USD ; true",
+    "  Equity:O",
+  ];
+
+  it.each<[string, string[]]>([
+    [
+      "metadata",
+      ['2026-01-02 * "x"', "  qa: true", "  Assets:Cash  1 USD", "  Equity:O"],
+    ],
+    [
+      "a posting's metadata",
+      [
+        '2026-01-02 * "x"',
+        "  Assets:Cash  1 USD",
+        "    qa: False",
+        "  Equity:O",
+      ],
+    ],
+    ["a custom value", ['2026-01-02 custom "x" 1 USD false']],
+    ["an open's metadata", ["2026-01-02 open Assets:B", "  qa: True"]],
+    [
+      "a header",
+      ['2026-01-02 * "x" trueX', "  Assets:Cash  1 USD", "  Equity:O"],
+    ],
+  ])(
+    "blanks a dated directive with one in %s, keeping every line",
+    (_where, refused) => {
+      const source = [...OPENS, ...refused, ...kept, ""].join("\r\n");
+      const crlf = (line: string) => `${line}\r`;
+      expect(withoutLowercaseBoolDirectives(source).split("\n")).toEqual([
+        ...OPENS.map(crlf),
+        ...refused.map(() => ""),
+        ...kept.map(crlf),
+        "",
+      ]);
+    },
+  );
+
+  it("leaves TRUE, FALSE, strings, comments and lines Beancount skips", () => {
+    const source = [
+      ...OPENS,
+      ...kept,
+      "* true heading",
+      '2026-01-04 note Assets:Cash "first',
+      "  qa: true",
+      'last"',
+      "",
+    ].join("\n");
+    expect(withoutLowercaseBoolDirectives(source)).toBe(source);
+  });
+
+  it("is what the engine parses, with the stack statement stock refuses", () => {
+    const source = [
+      ...OPENS,
+      "pushmeta qa-pushed: true",
+      ...kept,
+      "popmeta qa-pushed:",
+      '2026-01-04 custom "x" true',
+      "",
+    ];
+    expect(
+      parseableFiles({ "main.bean": source.join("\n") }, "main.bean"),
+    ).toEqual({
+      "main.bean": [...OPENS, "", ...kept, "popmeta qa-pushed:", "", ""].join(
+        "\n",
+      ),
+    });
+  });
+});
+
 describe("withoutOptionsWithTrailers", () => {
   it("blanks an option line with text after its value, keeping the line", () => {
     const source = [

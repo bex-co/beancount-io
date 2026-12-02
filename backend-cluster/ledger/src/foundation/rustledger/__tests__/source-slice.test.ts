@@ -1252,6 +1252,27 @@ describe("slicesWithPushScopes", () => {
     ]);
   });
 
+  it("writes no scope a pushmeta with a lowercase bool opened (w31/248)", () => {
+    const files: FileMap = {
+      "main.bean": [
+        "pushmeta qa-r10: true",
+        "pushmeta qa-r11: TRUE",
+        '2026-09-02 * "PAYEE-A"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+        "",
+      ].join("\n"),
+    };
+    expect(moved(files, "main.bean", "2026-09-02")).toEqual([
+      [
+        '2026-09-02 * "PAYEE-A"',
+        "  qa-r11: TRUE",
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+      ].join("\n"),
+    ]);
+  });
+
   it("writes a pushtag scope's tag and a pushmeta scope's metadata onto the entries inside them", () => {
     const files: FileMap = {
       "main.bean": [

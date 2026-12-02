@@ -156,6 +156,37 @@ describe("withoutRefusedStackStatements", () => {
     expect(withoutRefusedStackStatements(source)).toBe(source);
   });
 
+  // w31/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
+  // `False`, and its parser drops the statement that holds one.
+  it("blanks each stack statement with a lowercase bool, and keeps TRUE", () => {
+    const source = [
+      "pushmeta qa-r10: true",
+      "pushmeta qa-r11: False ; why",
+      "pushmeta qa-r12: trueX",
+      "pushmeta qa-r13: TRUE",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "popmeta qa-r13: True",
+      "popmeta qa-r13:",
+      "pushtag #a false",
+      "",
+    ].join("\n");
+    expect(withoutRefusedStackStatements(source).split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "pushmeta qa-r13: TRUE",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "",
+      "popmeta qa-r13:",
+      "",
+      "",
+    ]);
+  });
+
   it("is what the engine parses", () => {
     const source = 'pushmeta qa-r6: "a" "b"\n2026-09-02 open Assets:Cash\n';
     expect(parseableFiles({ "main.bean": source }, "main.bean")).toEqual({
