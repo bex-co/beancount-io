@@ -1,6 +1,7 @@
 import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { averageBookingErrors, mayBookAverage } from "./average-booking";
+import { bookedNumber } from "./decimal-context";
 import {
   headerNarration,
   indexBlocks,
@@ -34,6 +35,16 @@ import { loadedFiles, splitIntoBlocks, type SourceBlock } from "./source-slice";
  * the third is the engine's own answer, since every lot it can match is then
  * in that currency. {@link costCurrencyRefusals} reports the transactions
  * none of them settles, which stock leaves out of its entries.
+ *
+ * A posting that leaves its units currency out at a cost or a price
+ * (`Assets:Euro  @ 1.10 USD`, `Assets:Broker  {110.00 USD}`) takes it from the
+ * account's holdings in the same step, when they are in exactly one currency,
+ * and stock refuses the transaction `Could not resolve units currency`
+ * otherwise (`booking_full.py:435-447`, w31/245). The engine gives such a
+ * posting its price's currency, or refuses the cost. The walk over the booked
+ * stream that settles a cost currency from the account's lots settles these
+ * too: {@link withHeldCostCurrencies} writes the currency in front of the cost
+ * or price, and {@link costCurrencyRefusals} refuses the rest.
  */
 
 /** Stock's `MISSING`: a currency the text leaves out, apart from none at all. */
@@ -48,9 +59,22 @@ const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
 
 const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
 
-/** Whether `text` may hold a cost spec with no currency in it, labels aside. */
-function mayLeaveCostCurrencyOut(text: string): boolean {
-  if (!text.includes("{")) return false;
+/**
+ * A posting line that may leave its units currency out at a cost or a price:
+ * an account, then nothing but a number expression before the `{` or `@`. Read
+ * only to skip a text that holds none. No two runs can share a space, so a
+ * long line fails in one pass.
+ */
+const MAY_LEAVE_UNITS_OUT =
+  /^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?[^\s;:]+:[^\s;]*[ \t]+(?:[-+*/().,\d][-+*/().,\d \t]*)?[@{]/mu;
+
+/**
+ * Whether `text` may hold a cost spec with no currency in it, labels aside,
+ * or a posting with no units currency at a cost or a price.
+ */
+function mayLeaveCurrencyOut(text: string): boolean {
+  if (!text.includes("{") && !text.includes("@")) return false;
+  if (MAY_LEAVE_UNITS_OUT.test(text)) return true;
   for (const match of text.matchAll(BRACED)) {
     if (!/[A-Z]/u.test(match[1]!.replace(STRING, ""))) return true;
   }
@@ -138,11 +162,18 @@ interface Written {
 /** Where a cost spec's currency goes on its line ({@link PostingCurrencies}). */
 type Insert = NonNullable<NonNullable<PostingCurrencies["cost"]>["insert"]>;
 
-/** A transaction whose text leaves a cost currency no rule of its own settles. */
+/** Where a units currency goes on its line ({@link PostingCurrencies}). */
+type UnitsInsert = NonNullable<PostingCurrencies["unitsInsert"]>;
+
+/**
+ * A transaction whose text leaves a cost currency no rule of its own settles,
+ * or a units currency at a cost or a price, which only the account's
+ * holdings settle.
+ */
 interface Unsettled extends Written {
   /**
-   * Those postings: index in the transaction, line, account, and where the
-   * currency goes, but for a merge cost.
+   * Those cost postings: index in the transaction, line, account, and where
+   * the currency goes, but for a merge cost.
    */
   postings: Array<{
     index: number;
@@ -150,14 +181,25 @@ interface Unsettled extends Written {
     account: string;
     insert?: Insert;
   }>;
+  /** Those units postings, and where the currency goes. */
+  units: Array<{
+    index: number;
+    line: number;
+    account: string;
+    insert: UnitsInsert;
+  }>;
 }
 
 /** `line` with `currency` written into its cost spec at `insert`. */
-const withCurrency = (line: string, insert: Insert, currency: string) =>
+const withCurrency = (
+  line: string,
+  insert: Insert | UnitsInsert,
+  currency: string,
+) =>
   line.slice(0, insert.at) +
   insert.before +
   currency +
-  insert.after +
+  ("after" in insert ? insert.after : "") +
   line.slice(insert.at);
 
 /** `block` as {@link Written} reads it, or `undefined` when it cannot. */
@@ -201,13 +243,13 @@ const SCANS_KEPT = 8;
 function scan(source: string): Scan {
   const cached = scans.get(source);
   if (cached !== undefined) return cached;
-  if (!mayLeaveCostCurrencyOut(source)) {
+  if (!mayLeaveCurrencyOut(source)) {
     return { rewritten: source, unsettled: [] };
   }
   const unsettled: Unsettled[] = [];
   let lines: string[] | undefined;
   for (const block of splitIntoBlocks(source)) {
-    if (!block.isDated || !mayLeaveCostCurrencyOut(block.text)) continue;
+    if (!block.isDated || !mayLeaveCurrencyOut(block.text)) continue;
     const postings = transactionPostings(block, postingCurrencies);
     if (postings === null) continue;
     const left: Unsettled["postings"] = [];
@@ -223,8 +265,14 @@ function scan(source: string): Scan {
       lines ??= source.split("\n");
       lines[line - 1] = withCurrency(lines[line - 1]!, insert, currency);
     }
-    const transaction = left.length > 0 && written("", block, postings);
-    if (transaction) unsettled.push({ ...transaction, postings: left });
+    const units = postings.flatMap(({ line, read }, index) =>
+      read.unitsInsert === undefined
+        ? []
+        : [{ index, line, account: read.account, insert: read.unitsInsert }],
+    );
+    const transaction =
+      (left.length > 0 || units.length > 0) && written("", block, postings);
+    if (transaction) unsettled.push({ ...transaction, postings: left, units });
   }
   const found = {
     rewritten: lines === undefined ? source : lines.join("\n"),
@@ -302,8 +350,9 @@ function cachedUnsettled(files: FileMap, entryPoint: string) {
 
 /**
  * Whether any loaded transaction leaves a cost currency that its own text
- * does not settle, which {@link costCurrencyRefusals} needs the booked stream
- * to judge. Most ledgers write every cost currency, and skip reading it.
+ * does not settle, or a units currency at a cost or a price, which
+ * {@link costCurrencyRefusals} needs the booked stream to judge. Most ledgers
+ * write every currency, and skip reading it.
  */
 export function mayLeaveCostCurrencyUnsettled(
   files: FileMap,
@@ -370,18 +419,26 @@ function pairedTransactions(
   return { paired, candidates };
 }
 
-/** A transaction stock's last rule refuses, and the postings it fails on. */
+/**
+ * A transaction stock's last rule refuses, and the postings it fails on: the
+ * costs it cannot categorize, and the units currencies it cannot resolve.
+ */
 interface HoldingsRefused {
   directive: DirectiveJson;
   transaction: Unsettled;
   failed: Unsettled["postings"];
+  unresolved: Unsettled["units"];
 }
 
-/** A transaction stock's last rule settles, with each posting's currency. */
+/**
+ * A transaction stock's last rule settles, with each cost posting's currency
+ * and each units posting's.
+ */
 interface HoldingsSettled {
   directive: DirectiveJson;
   transaction: Unsettled;
   currencies: string[];
+  units: string[];
 }
 
 /**
@@ -389,8 +446,11 @@ interface HoldingsSettled {
  * unsettled, over `directives`, the booked stream in stock's order: the
  * account's lots before the transaction. A transaction with such a posting
  * whose account holds lots in no cost currency or in more than one is
- * `refused`, and adds nothing to the lots. One whose postings it all settles
- * is `settled` with the currency of each, and adds its lots in those
+ * `refused`, and adds nothing to the lots. So is one with a posting that
+ * leaves its units currency out and whose account holds no currency or more
+ * than one, at cost or not, unless that posting's cost failed already: stock
+ * puts such a posting in no group. One whose postings it all settles is
+ * `settled` with the currency of each, and adds its positions in those
  * currencies, whichever the engine took.
  */
 function walkHoldings(
@@ -416,30 +476,56 @@ function walkHoldings(
     const failed = transaction.postings.filter(
       (_, at) => currencies[at]!.length !== 1,
     );
-    if (failed.length > 0) {
-      found.refused.push({ directive, transaction, failed });
+    const uncategorized = new Set(failed.map(({ index }) => index));
+    const unitsCurrencies = transaction.units.map(({ account }) => [
+      ...held.currencies(account),
+    ]);
+    const unresolved = transaction.units.filter(
+      ({ index }, at) =>
+        unitsCurrencies[at]!.length !== 1 && !uncategorized.has(index),
+    );
+    if (failed.length > 0 || unresolved.length > 0) {
+      found.refused.push({ directive, transaction, failed, unresolved });
       continue;
     }
     const settled = currencies.map(([currency]) => currency!);
-    found.settled.push({ directive, transaction, currencies: settled });
+    const units = unitsCurrencies.map(([currency]) => currency!);
+    found.settled.push({
+      directive,
+      transaction,
+      currencies: settled,
+      units,
+    });
     if (unbooked.has(directive)) continue;
-    // In the currency stock gives it, so a later transaction's last rule
-    // reads the lots stock holds.
+    // In the currencies stock gives it, so a later transaction's last rule
+    // reads the positions stock holds. Units the engine took in another
+    // currency keep its number: until they are written in and booked again,
+    // only whether a position is held counts.
     const booked = bookedAsWritten(directive, transaction);
     if (booked === undefined) {
       held.book(directive);
       continue;
     }
-    const currencyOf = new Map(
+    const costOf = new Map(
       transaction.postings.map(({ index }, at) => [index, settled[at]!]),
+    );
+    const unitsOf = new Map(
+      transaction.units.map(({ index }, at) => [index, units[at]!]),
     );
     held.book({
       ...directive,
       postings: booked.map((posting, index) => {
-        const currency = currencyOf.get(index);
-        return currency === undefined || posting.cost == null
-          ? posting
-          : { ...posting, cost: { ...posting.cost, currency } };
+        const cost = costOf.get(index);
+        const currency = unitsOf.get(index);
+        return {
+          ...posting,
+          ...(cost === undefined || posting.cost == null
+            ? {}
+            : { cost: { ...posting.cost, currency: cost } }),
+          ...(currency === undefined || posting.units === undefined
+            ? {}
+            : { units: { ...posting.units, currency } }),
+        };
       }),
     });
   }
@@ -456,7 +542,7 @@ function bookedAsWritten(
 ): BookedPosting[] | undefined {
   const { postings } = directive;
   if (postings.length !== transaction.count) return undefined;
-  return transaction.postings.every(
+  return [...transaction.postings, ...transaction.units].every(
     ({ index, account }) => postings[index]?.account === account,
   )
     ? postings
@@ -469,6 +555,9 @@ function bookedAsWritten(
  * currency that neither its price nor the transaction's other currency
  * settles (those {@link withCostCurrencies} wrote in), in an account whose
  * holdings before the transaction are in no cost currency or in more than one.
+ * Then those it refuses `Could not resolve units currency`: a posting with no
+ * units currency at a cost or a price, in an account whose holdings before the
+ * transaction are in no currency or in more than one (w31/245).
  * Stock leaves the transaction out of its entries before it books it, so the
  * engine's own errors on it (`replaced`: those on its first line, and a `BOOK`
  * error that names its date and narration alone) give way, and the
@@ -477,7 +566,8 @@ function bookedAsWritten(
  * `directives` is the booked stream in stock's order; `unbooked` the
  * transactions it already leaves out, which hold nothing. A transaction is
  * found by its date, narration and accounts; one its text cannot be told from
- * another by is left as the engine booked it.
+ * another by is left as the engine booked it. `unresolved` holds the units
+ * errors among `errors`, which stock reports after a second auto posting's.
  */
 export function costCurrencyRefusals(
   directives: readonly DirectiveJson[],
@@ -487,11 +577,13 @@ export function costCurrencyRefusals(
   unbooked: ReadonlySet<DirectiveJson>,
 ): {
   errors: BeancountError[];
+  unresolved: Set<BeancountError>;
   refused: DirectiveJson[];
   replaced: Set<BeancountError>;
 } {
   const found = {
     errors: [] as BeancountError[],
+    unresolved: new Set<BeancountError>(),
     refused: [] as DirectiveJson[],
     replaced: new Set<BeancountError>(),
   };
@@ -500,26 +592,37 @@ export function costCurrencyRefusals(
   const { paired, candidates } = pairedTransactions(directives, byKey);
   if (paired.size === 0) return found;
 
-  for (const { directive, transaction, failed } of walkHoldings(
+  for (const { directive, transaction, failed, unresolved } of walkHoldings(
     directives,
     paired,
     unbooked,
   ).refused) {
     if (directive.type !== "transaction") continue;
     found.refused.push(directive);
+    const refusal = (line: number, message: string): BeancountError => ({
+      message,
+      code: "BOOK",
+      phase: "validate",
+      hint: null,
+      file: transaction.file,
+      line,
+      column: 1,
+      end_line: null,
+      end_column: null,
+      severity: "error",
+    });
     for (const posting of failed) {
-      found.errors.push({
-        message: `Failed to categorize posting ${posting.index + 1}`,
-        code: "BOOK",
-        phase: "validate",
-        hint: null,
-        file: transaction.file,
-        line: posting.line,
-        column: 1,
-        end_line: null,
-        end_column: null,
-        severity: "error",
-      });
+      found.errors.push(
+        refusal(
+          posting.line,
+          `Failed to categorize posting ${posting.index + 1}`,
+        ),
+      );
+    }
+    for (const posting of unresolved) {
+      const error = refusal(posting.line, "Could not resolve units currency");
+      found.errors.push(error);
+      found.unresolved.add(error);
     }
     const named = candidates.get(
       entryKey(directive.date, directive.narration ?? ""),
@@ -555,6 +658,12 @@ export function costCurrencyRefusals(
  * transaction is written, so none is left for the rule of one unknown
  * posting, and no line moves.
  *
+ * A units currency stock takes from the account's holdings is written in
+ * front of the cost or price (`Assets:Euro  EUR  @ 1.10 USD`), when the engine
+ * booked the posting's units in another currency or none (w31/245). One stock
+ * refuses stays as written, to be read again once those before it are booked
+ * as stock books them; {@link costCurrencyRefusals} refuses what is left.
+ *
  * `booked` is the engine's booking of `files`: the transactions it failed and
  * the AVERAGE sales the ledger refuses add no lots.
  */
@@ -582,7 +691,7 @@ export function withHeldCostCurrencies(
       : []),
   ]);
   const lines = new Map<string, string[]>();
-  for (const { directive, transaction, currencies } of walkHoldings(
+  for (const { directive, transaction, currencies, units } of walkHoldings(
     directives,
     paired,
     unbooked,
@@ -597,20 +706,39 @@ export function withHeldCostCurrencies(
         const cost = postings[index]!.cost;
         return cost != null && cost.currency !== currencies[at];
       });
+    const otherUnits =
+      postings === undefined ||
+      transaction.units.some(
+        ({ index }, at) => postings[index]!.units?.currency !== units[at],
+      );
     // A merge cost (`{*}`) has nowhere to write it.
-    if (!other || transaction.postings.every(({ insert }) => !insert)) {
-      continue;
-    }
+    const inserts = [
+      ...(other
+        ? transaction.postings.flatMap(({ line, insert }, at) =>
+            insert === undefined
+              ? []
+              : [{ line, insert, currency: currencies[at]! }],
+          )
+        : []),
+      ...(otherUnits
+        ? transaction.units.map(({ line, insert }, at) => ({
+            line,
+            insert,
+            currency: units[at]!,
+          }))
+        : []),
+    ];
+    if (inserts.length === 0) continue;
     let text = lines.get(transaction.file);
     if (text === undefined) {
       text = files[transaction.file]!.split("\n");
       lines.set(transaction.file, text);
     }
-    transaction.postings.forEach(({ line, insert }, at) => {
-      if (insert !== undefined) {
-        text[line - 1] = withCurrency(text[line - 1]!, insert, currencies[at]!);
-      }
-    });
+    // From the end of each line, so no insert moves another.
+    inserts.sort((a, b) => a.line - b.line || b.insert.at - a.insert.at);
+    for (const { line, insert, currency } of inserts) {
+      text[line - 1] = withCurrency(text[line - 1]!, insert, currency);
+    }
   }
   if (lines.size === 0) return undefined;
   const result: FileMap = { ...files };
@@ -619,46 +747,62 @@ export function withHeldCostCurrencies(
 }
 
 /**
- * Each account's lots at cost as a stream books them, one transaction after
- * another, for stock's last rule for a cost currency a posting leaves out:
- * the account's holdings, when they are all in one cost currency.
+ * Each account's positions as a stream books them, one transaction after
+ * another, for stock's last rules for a currency a posting leaves out: the
+ * account's holdings, when they are all in one cost currency, or, for a units
+ * currency, all in one currency.
  */
 export function lotsHeld() {
-  // Units by lot, per account.
+  // Units by position, per account: a lot at cost, or units held without one.
   const held = new Map<
     string,
-    Map<string, { currency: string; units: BigNumber }>
+    Map<string, { currency: string; cost?: string; units: BigNumber }>
   >();
+  const positions = (account: string) => [
+    ...(held.get(account)?.values() ?? []),
+  ];
   return {
     /** The cost currencies of `account`'s lots so far. */
     costCurrencies: (account: string): Set<string> =>
-      new Set(
-        [...(held.get(account)?.values() ?? [])].map(
-          ({ currency }) => currency,
-        ),
-      ),
-    /** Add a booked transaction's postings at cost to the lots. */
+      new Set(positions(account).flatMap(({ cost }) => cost ?? [])),
+    /** The currencies of `account`'s positions so far, at cost or not. */
+    currencies: (account: string): Set<string> =>
+      new Set(positions(account).map(({ currency }) => currency)),
+    /** Add a booked transaction's postings to the positions. */
     book: (directive: DirectiveJson): void => {
       if (directive.type !== "transaction") return;
       for (const posting of directive.postings) {
         const cost = posting.cost;
-        if (cost?.currency === undefined || posting.units === undefined) {
-          continue;
-        }
+        const currency = posting.units?.currency;
+        const number =
+          posting.units === undefined
+            ? undefined
+            : bookedNumber(posting.units.number);
+        // A position the engine could not fill, in no currency or none at
+        // cost, is no holding stock's rules read.
+        if (!currency || number === undefined) continue;
+        if (cost != null && !cost.currency) continue;
         const lots = held.get(posting.account) ?? new Map();
         held.set(posting.account, lots);
-        const key = [
-          posting.units.currency,
-          cost.currency,
-          perUnit(cost),
-          cost.date ?? "",
-          cost.label ?? "",
-        ].join("\u0000");
-        const units = (lots.get(key)?.units ?? new BigNumber(0)).plus(
-          posting.units.number,
-        );
+        const key = (
+          cost == null
+            ? [currency]
+            : [
+                currency,
+                cost.currency,
+                perUnit(cost),
+                cost.date ?? "",
+                cost.label ?? "",
+              ]
+        ).join("\u0000");
+        const units = (lots.get(key)?.units ?? new BigNumber(0)).plus(number);
         if (units.isZero()) lots.delete(key);
-        else lots.set(key, { currency: cost.currency, units });
+        else
+          lots.set(key, {
+            currency,
+            ...(cost == null ? {} : { cost: cost.currency }),
+            units,
+          });
       }
     },
   };

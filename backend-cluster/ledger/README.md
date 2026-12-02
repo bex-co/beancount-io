@@ -493,8 +493,9 @@ cost and price with `posting-syntax-errors.ts`, and `balance-tolerance-syntax.ts
 writes a price with no number after a cost spec, `total-rounding.ts` (w31/174, w31/229, w31/230, w31/231, w31/232, w31/234, with `booked-units.ts`), `duplicate-balances.ts`
 (w31/193), which reads the source only for a day whose figures differ,
 `pad-at-cost.ts` (w31/194), which reads it only to place an error it found,
-`cost-currency.ts` (w31/198), which reads the account's lots before a
-transaction whose text leaves a cost currency unsettled, and
+`cost-currency.ts` (w31/198, w31/245), which reads the account's holdings
+before a transaction whose text leaves a cost currency unsettled, or a units
+currency at a cost or a price, and
 `uncosted-reductions.ts` (w31/203), which reads the account's positions before
 a posting at cost into an account that also writes the currency without one.
 `auto-postings.ts` (w31/216, w31/217) reads the text of each transaction the
@@ -536,6 +537,7 @@ after a cost spec (w31/220). Each row names the file whose rule finds it:
 | `E3001` | a total price or total cost whose per-unit figure does not end within 28 digits, weighed as stock weighs it (`3 EUR @@ 100 USD` or `3 QAV {{100 USD}}` against `-100 USD`, and a sale at cost from such a lot), on the transaction's line; under `infer_tolerance_from_cost`, a total price that widens its currency by its per-unit price (`10.5 EUR @@ 21 USD` against `-20.7 USD`), and a cost whose share of its currency's tolerance stock caps at 0.5 where the engine does not (`10.7 QAX {101 USD}` or `{{1080.7 USD}}` against `-1081.3 USD`, a sale at cost the cap leaves off, w31/230), and a sale that takes a whole lot, which stock books at the lot's units where the engine keeps the written ones (`-6.0 QAY {}` from a `6 QAY {465 USD}` lot against `2789.6 USD`; w31/231, below); and a residual past the tolerance the transaction implies that only a `*` `inferred_tolerance_default` covers, which stock reads as the fallback for a currency the transaction implies nothing for (`25.30 USD` against `-25.31 USD` under `*:0.01`, `3 × 33.333 USD` against `-100 USD` under `*:0.001`, w31/229, below). `3 EUR @@ 100.00 USD` against `-100.00 USD`, `7 EUR @@ 1000 USD` against `-1000 USD`, an elided leg, the same totals under `*:0.001`, the typo under `USD:0.01`, and `10.7 QAX {101 USD} @ 110 USD` against `-1081.3 USD` (a capped cost and a capped price, 0.5 + 0.5) stay clean, as in stock, and the engine's own imbalance on `-6 QAY {}` from a `6.0` lot against `2789.6 USD` is withdrawn, as stock books it `-6.0`; beside such a sale, an elided leg is weighed at the number stock fills it with (`-2.00 QAY {} @ 240.31 USD` from a `2` lot against `480.62 USD` and an elided gains leg is refused `-0.38`, w31/232), and beside a filled leg, a sale from a lot whose cost runs to 28 digits is weighed as stock rounds each product, so the engine's imbalance its 28th digit tips past the tolerance is withdrawn (`-10.70 QAY {} @ 683.37 USD` over a `4.2 QAY {{911 USD}}` lot, the fees leg filled `-1444.4`, w31/234) | `Transaction does not balance: (-0.00000000000000000000000001 USD)`, given in the engine's words (`… residual -0.00000000000000000000000001 USD`) so a write is refused `UNBALANCED` | `total-rounding.ts` |
 | `DUPLICATE_BALANCE` | a second `balance` for one account, currency and day whose amount differs from the first one's, though each passes on its own tolerance (`balance Assets:Cash 100.0 USD` and `balance Assets:Cash 100.04 USD`), on each later one: the day's balances sort by line alone, then by stock's load order, and `check_drained`'s zero balance after a close (on the close's line) and `check_closing`'s (first) count, raw mode too. `100` and `100.00` stay clean; the tolerances are not compared | `Duplicate balance assertion with different amounts` | `duplicate-balances.ts` |
 | `BOOK` | a cost spec with no currency (`-3 QAS {}`, `{10}`, `{2026-02-01}`) that neither its price nor the transaction's one other currency settles, in an account whose lots before the transaction are in no cost currency or in more than one (a sale against a USD and a EUR leg from lots in both; two `{10}` and `{12}` buys against one USD leg), once per such posting, on its line. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. `{} @ 25 USD`, a sale against legs in one currency, and one from lots in one cost currency stay clean | `Failed to categorize posting 1` | `cost-currency.ts` |
+| `BOOK` | a posting with a cost or a price and no units currency (`Assets:Euro  @ 1.10 USD`, `Assets:Broker  {110.00 USD}`, a number alone, `100 @ 1.10 USD`) whose account holds no currency or more than one before the transaction, at cost or not (nothing yet, nothing but a pad's, which stock adds after it books, a position sold out, EUR beside GBP), once per such posting, on its line, after a second auto posting's error; a posting whose cost stock could not categorize gets that error alone. The transaction is left out of every balance, BQL and the pads, as stock leaves it out. Where the account holds one currency, the posting books in it (w31/245, below). A `@@` price with no units (stock's parser drops it) and a currency written in stay as they were | `Could not resolve units currency` | `cost-currency.ts` |
 | `BOOK` | a posting at cost into an account not opened `"NONE"` that holds the currency without a cost, of the other sign, and no lot of that sign (after `6 QAV {30 USD}` and a sale written without its cost, `-2 QAV @ 25 USD`, a buy `1 QAV {10 USD}`; the cover `3 QAV {20 USD}` of a short sale written that way), when no lot matches the spec, on the transaction's line. A match is refused too under FIFO, LIFO and HIFO, under STRICT when two lots match or the one lot holds fewer units, and under AVERAGE. The transaction is left out of every balance, BQL, the pads and `implicit_prices`, as stock leaves it out (below) | `No position matches "1 QAV {10 USD}" against balance (-2 QAV, 6 QAV {30 USD, 2026-11-02})`, `Not enough lots to reduce "1 QAV {30 USD}": 6 QAV {30 USD, 2026-11-02}`, `Ambiguous matches for "1 QAV {}": …`, `AVERAGE method is not supported` | `uncosted-reductions.ts` |
 | `BOOK` | a second posting with no amount, currency or price (an auto posting) in one transaction, whatever its currencies (`100.00 EUR` and `20.00 USD` against two blank card legs, which the engine booked against one currency's residual each; `10 USD` against two blank legs), once, on the last auto posting's line, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. The transaction is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out (below). A lone blank posting stays clean (below), a posting with a currency and no number beside a blank one is the next row's, and a transaction its date, narration, accounts and written units cannot tell from a twin keeps the engine's errors | `You may not have more than one auto-posting per currency` | `auto-postings.ts` |
 | `BOOK` | a currency group with two numbers left out: a posting with a currency and no number (`Assets:Bank  USD`, `USD @ 1.10 EUR` in the EUR group) beside the one blank posting, which joins every group, or beside another such posting in its group (`12 USD` against `Assets:Bank  USD` and a blank cash leg; a bank and a card leg both `USD`), and a price with no number at a cost (`5 QAX {10 USD} @ USD`) beside either, units left out at a cost or a second such price (w31/220), once per such group, in the order their first postings come, on the group's first posting that leaves its number out, in place of the engine's `E3002` on the transaction's line and its `BOOK` error for the same entry. With no other group, the transaction is booked none of: it is left out of every balance, BQL, the pads, `implicit_prices` and the lots a later sale takes, as stock leaves it out, but keeps its entry, as stock does. Otherwise it keeps its other groups (below). One posting with a currency and no number and no blank one is filled, as in stock; a price and no units, a price that leaves its number out without a cost, a cost that leaves its number out where the group leaves one other number out (a buy leaves it out, a sale does not, and the text does not tell them apart), a sale the engine could not match in the group, a currency stock infers, and a twin its text cannot tell apart keep the engine's errors | `Too many missing numbers for currency group 'USD'` | `auto-postings.ts` |
@@ -1040,6 +1042,37 @@ unchanged.
 answers, and fails its raw-engine checks once the engine takes the USD lot for
 `{} @ 25 USD` itself, the cue to drop the rewrite, or the EUR lots' currency
 for the two buys, the cue to drop `withHeldCostCurrencies`.
+
+A posting may leave its units out altogether at a cost or a price
+(`Assets:Euro  @ 1.10 USD` against `-110.00 USD`, `Assets:Broker  {110.00 USD}`
+against `-550.00 USD`): stock interpolates the number, and takes the currency from the
+account's holdings before the transaction, at cost or not, when they are in
+exactly one currency (`booking_full.py:435-447`). An account holding 50 EUR
+books `100 EUR @ 1.10 USD`; one holding 5 QAVTI books `5 QAVTI {110.00 USD}`.
+The engine gave the posting its price's currency (`110.00 USD @ 1.10 USD`, a
+residual of 11 USD) and refused the cost (`interpolation failed: … a cost spec
+names the cost currency`), and booked `100.00 USD @ 1.00 USD` clean into an
+account holding nothing, where stock refuses it (w31/245). The same walk now
+reads each account's positions too: `withHeldCostCurrencies` writes the one
+currency in front of the cost or price (`Assets:Euro  EUR  @ 1.10 USD`; after
+a number written without one, `100 EUR @`) and the source is booked again, and
+`costCurrencyRefusals` reports `Could not resolve units currency` (table above)
+where the holdings are in no currency or two. A transaction it refuses adds
+nothing to the holdings a later one reads, and one whose units the engine took
+in another currency counts in the walk's currency until it is booked again, so
+a later posting after a sale that empties the account is judged again on the
+last booking. Of 700
+random ledgers of such postings beside buys, sales, pads and lots, 529 that
+differed from stock 3.2.3 match its error lines and BQL balances now, and none
+that matched differs; the rest differ where the group leaves two numbers out
+(stock's `Too many missing numbers`, which the engine words and places
+otherwise with the currency written in too) or in the 28th digit of an
+interpolated number. Such a ledger is booked twice: 3,000 such buys parse in
+0.13 s, where the same buys written out take 0.07 s (warm, in process, Node
+22).
+`scripts/units-currency-inference.ts` pins stock's answers through the
+services, and fails its raw-engine check once the engine takes the account's
+currency itself, the cue to drop the units rewrite.
 
 ## Booking: a sale after a refused transaction
 

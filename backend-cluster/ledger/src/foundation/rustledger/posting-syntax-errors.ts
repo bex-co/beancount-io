@@ -603,6 +603,8 @@ interface ReadPosting {
   /** Where the text after the account starts: tokens' offsets count from it. */
   offset: number;
   units: { number?: Decimal; currency?: string };
+  /** Where the units end, counted from `offset`: 0 when the line has none. */
+  unitsEnd: number;
   /**
    * The tokens inside `{…}` (`total`: `{{…}}`), where the inside starts and
    * ends, and where the braces do (`from` the first, up to `to`).
@@ -637,6 +639,7 @@ function readPosting(line: string): ReadPosting | null {
     account: account[1]!,
     offset: account[0].length,
     units,
+    unitsEnd: at > 0 ? tokens[at - 1]!.end : 0,
   };
   if (isOp(tokens[at], "{", "{{")) {
     const total = isOp(tokens[at], "{{");
@@ -776,6 +779,14 @@ export interface PostingCurrencies {
   };
   /** The price's currency, when the line has a price. */
   price?: { currency: string | undefined };
+  /**
+   * Where the units currency goes on a line that leaves it out at a cost or a
+   * price, which stock takes from the account's holdings (w31/245): `before`
+   * it, at offset `at`, after the units number or the account. Left out for
+   * a line that writes the currency, and for a `@@` with no units, a price
+   * stock's parser drops.
+   */
+  unitsInsert?: { at: number; before: string };
 }
 
 /**
@@ -836,6 +847,14 @@ export function postingCurrencies(line: string): PostingCurrencies | undefined {
     };
   }
   if (price !== undefined) read.price = { currency: price.currency };
+  const priced =
+    price !== undefined && !(price.total && units.number === undefined);
+  if (units.currency === undefined && (read.cost !== undefined || priced)) {
+    read.unitsInsert =
+      units.number === undefined
+        ? { at: posting.offset, before: "  " }
+        : { at: posting.offset + posting.unitsEnd, before: " " };
+  }
   return read;
 }
 

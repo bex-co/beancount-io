@@ -1243,7 +1243,9 @@ async function parseLedgerFilesUncached(
   errors = errors.filter((error) => !autoPostings.replaces(error));
   // Beancount refuses a cost whose currency neither the transaction nor the
   // account's holdings give; the engine matches lots in every currency
-  // (w31/198).
+  // (w31/198). It refuses a posting with no units currency at a cost or a
+  // price whose account's holdings do not give one; the engine gives it the
+  // price's currency, or refuses the cost (w31/245).
   const uncategorized = costCurrencyRefusals(
     directives,
     errors,
@@ -1260,11 +1262,15 @@ async function parseLedgerFilesUncached(
     markUncategorizedDirective(directive);
   });
   // Stock reports a posting it cannot categorize before the second auto
-  // posting of the same transaction.
+  // posting of the same transaction, and a units currency it cannot resolve
+  // after.
   errors = [
     ...errors.filter((error) => !uncategorized.replaced.has(error)),
-    ...uncategorized.errors,
+    ...uncategorized.errors.filter(
+      (error) => !uncategorized.unresolved.has(error),
+    ),
     ...autoPostings.errors,
+    ...uncategorized.unresolved,
   ];
   // Beancount reads a posting at cost into an account that holds the
   // commodity without a cost, of the other sign, as a reduction, and refuses

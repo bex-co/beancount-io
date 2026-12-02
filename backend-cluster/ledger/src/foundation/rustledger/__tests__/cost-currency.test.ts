@@ -322,6 +322,7 @@ describe("costCurrencyRefusals", () => {
     const sales = [SPLIT_SALE, { ...SPLIT_SALE }];
     expect(refusals(twin, [...BUYS, ...sales])).toEqual({
       errors: [],
+      unresolved: new Set(),
       refused: [],
       replaced: new Set(),
     });
