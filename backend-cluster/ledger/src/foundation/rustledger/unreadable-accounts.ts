@@ -44,7 +44,7 @@ import { loadedFiles, splitIntoBlocks } from "./source-slice";
  * `A-Z0-9` starts a part the engine reads, and nothing else starts a part
  * stock's lexer reads.
  */
-const UNREADABLE_PART = /:((?![\p{Lu}\p{Lt}\p{Lo}])[^\x00-\x7f])/u;
+const UNREADABLE_PART = /:((?![\p{Lu}\p{Lt}\p{Lo}])\P{ASCII})/u;
 /** A string or a comment, matched whole and skipped, or an account token. */
 const TOKEN_RE = new RegExp(
   String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(${STOCK_ACCOUNT})`,

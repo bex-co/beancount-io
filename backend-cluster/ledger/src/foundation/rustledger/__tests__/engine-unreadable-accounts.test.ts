@@ -18,7 +18,7 @@ const opensIn = (source: string): DirectiveJson[] =>
       type: "open",
       date: date!,
       account: account!.replace(
-        /:(?![\p{Lu}\p{Lt}\p{Lo}0-9])[^\x00-\x7f].*$/u,
+        /:(?![\p{Lu}\p{Lt}\p{Lo}0-9])\P{ASCII}.*$/u,
         "",
       ),
       currencies: [],
