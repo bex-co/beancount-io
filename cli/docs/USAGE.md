@@ -2060,9 +2060,10 @@ values, so what `bea list custom` reports is what was asked for.
 
 The type `budget` (exactly, in lowercase) is Fava's budget, and `bea add custom`
 writes one only in the shape `bea report budget` reads, on an account the ledger
-opens; see [Budgets](#budgets). A `fava-option` naming `fiscal-year-end` (or
-`fiscal_year_end`) is checked the same way, since it defines the fiscal periods
-`--time FY2026` and `--interval fiscal_year` report by: it is written only with
+opens, in a currency that account may hold; see [Budgets](#budgets). A
+`fava-option` naming `fiscal-year-end` (or `fiscal_year_end`) is checked the
+same way, since it defines the fiscal periods `--time FY2026` and
+`--interval fiscal_year` report by: it is written only with
 an `MM-DD` year end those periods can use, as in
 `-t fava-option -v text:fiscal-year-end -v text:06-30`. A value such as `06/30`,
 `6-30`, `June 30` or `00-31`, a `date:` value, no value, or a misspelled name
@@ -2661,12 +2662,18 @@ account, an interval other than daily, weekly, monthly, quarterly or yearly, or
 a third value that is not an `amount:NUMBER CURRENCY`. It also refuses a budget
 on an account the ledger does not open, directly or as the parent of an opened
 account (`Expenses:Home` while only `Expenses:Home:Rent` is open is accepted),
-naming the nearest opened accounts, because no spending would ever match it;
-`--allow-errors` records that one anyway, with a warning, as hosted
-`allowInvalid: true` does. A ledger without budgets says so above the table,
-with a `bea add custom` command for an account it opens, in its operating
-currency when it has exactly one (`budget_example` in `--json`, null once any
-budget exists).
+naming the nearest opened accounts, because no spending would ever match it.
+For the same reason it refuses a budget in a currency no account at or under
+the budgeted one may hold: when every such account's `open` names its
+currencies and none is the budget's (`300.00 USDD`, or USD on an account opened
+for EUR only), the report, which never converts, could only ever read 0 actual
+against it. The refusal names each limiting `open`, where it is, and the
+currencies it allows. A subtree with any account opened without a currency list
+takes a budget in any currency. `--allow-errors` records either one anyway,
+with a warning, as hosted `allowInvalid: true` does for an unopened account. A
+ledger without budgets says so above the table, with a `bea add custom` command
+for an account it opens, in its operating currency when it has exactly one that
+account may hold (`budget_example` in `--json`, null once any budget exists).
 
 - A budget applies from its date until a later line for the same account and
   currency replaces it. It is spread by day, so a period shorter than its

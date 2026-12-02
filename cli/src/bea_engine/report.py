@@ -497,7 +497,8 @@ def _budget_example(ledger: Any, periods: list[dict[str, Any]]) -> dict[str, Any
     refuses on a ledger that does not open it, and a currency the ledger may
     not use. The account is the first unbudgeted expense the report lists,
     else the first expense account the ledger opens; the currency is the
-    ledger's single operating currency, else what that account spent in. The
+    ledger's single operating currency when that account may hold it, else
+    what it spent in, else the first currency its opens allow (w1/443). The
     date is the first of the report's first month.
     """
     expenses = ledger.options["name_expenses"]
@@ -505,14 +506,33 @@ def _budget_example(ledger: Any, periods: list[dict[str, Any]]) -> dict[str, Any
         (row for period in periods for row in period["rows"] if row["account_type"] == "expenses"),
         None,
     )
-    opened = sorted(
-        {entry.account for entry in ledger.all_entries_by_type.Open if entry.account.startswith(expenses + ":")}
-    )
+    opens = ledger.all_entries_by_type.Open
+    opened = sorted({entry.account for entry in opens if entry.account.startswith(expenses + ":")})
     account = spent["account"] if spent else opened[0] if opened else f"{expenses}:Food"
+    allowed = [currency for entry in budget_currency_bounds(account, opens) for currency in entry.currencies]
     operating = [str(currency) for currency in ledger.options.get("operating_currency") or ()]
-    currency = operating[0] if len(operating) == 1 else spent["currency"] if spent else "USD"
+    if len(operating) == 1 and (not allowed or operating[0] in allowed):
+        currency = operating[0]
+    elif spent:
+        currency = spent["currency"]
+    else:
+        currency = allowed[0] if allowed else "USD"
     start = periods[0]["begin"] if periods else date.today()
     return {"date": start.replace(day=1), "account": account, "currency": currency}
+
+
+def budget_currency_bounds(account: str, opens: Iterable[Any]) -> list[Any]:
+    """The opens that limit which currencies a budget on `account` can match; [] when none limits them (w1/443).
+
+    The report reads an account's whole subtree in the currencies it posted,
+    never converted, and Beancount posts to an account only the currencies its
+    open names. So when every open at or under `account` names currencies,
+    those are all a budget there can ever be matched in. An open that names
+    none takes any currency, and an account not opened at all is refused for
+    that instead.
+    """
+    under = [entry for entry in opens if entry.account == account or entry.account.startswith(account + ":")]
+    return under if under and all(entry.currencies for entry in under) else []
 
 
 def _budget_error(error: Any) -> str:

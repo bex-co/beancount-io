@@ -439,7 +439,9 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     report's words. A budget on an account the ledger does not open, directly
     or as the parent of an opened one, never matches any spending: refused as
     the hosted writes refuse it, unless `--allow-errors` records it anyway,
-    with a warning. Only the exact type `budget` is one: Fava reads no other.
+    with a warning. Neither does one in a currency no open under its account
+    allows (w1/443), refused and recorded the same way. Only the exact type
+    `budget` is one: Fava reads no other.
     """
     from beancount.core.data import Open
 
@@ -455,19 +457,23 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
             f"{subject} would be ignored by bea report budget: {why}. Write a budget as {_BUDGET_FORM}. "
             "Nothing was written."
         )
-    (account,) = budgets
-    unopened: list[str] = []
+    ((account, (budget,)),) = budgets.items()
+    unmatched: list[str] = []
 
-    def judge(candidate: list[Any], _staged: dict[Path, Path]) -> None:
-        reason = _unopened_budget_account(account, [e.account for e in candidate if isinstance(e, Open)])
-        if reason is None:
+    def judge(candidate: list[Any], staged: dict[Path, Path]) -> None:
+        opens = [entry for entry in candidate if isinstance(entry, Open)]
+        reason = _unopened_budget_account(account, [entry.account for entry in opens])
+        if reason is not None:
+            remedy = "Budget an account the ledger opens, or a parent of one; open the account first (bea add open)"
+        elif (refused := _unmatched_budget_currency(account, budget.currency, opens, staged)) is not None:
+            reason, remedy = refused
+        else:
             return
         if not allow_errors:
             raise protocol.UsageError(
-                f"{reason} Budget an account the ledger opens, or a parent of one; open the account first "
-                "(bea add open); or pass --allow-errors to record the budget anyway. Nothing was written."
+                f"{reason} {remedy}; or pass --allow-errors to record the budget anyway. Nothing was written."
             )
-        unopened.append(reason)
+        unmatched.append(f"{reason} {remedy}.")
 
     text = writer.custom_text(entry)
     with write.locked_graph(file, write.destination(file, into), deciding=True):
@@ -483,7 +489,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         answered = _appended(
             file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated
         )
-    answered["warnings"] = [*answered["warnings"], *unopened]
+    answered["warnings"] = [*answered["warnings"], *unmatched]
     return answered | _FRESH
 
 
@@ -509,6 +515,42 @@ def _unopened_budget_account(account: str, opened: list[str]) -> str | None:
     return (
         f"Budget account {account} is not opened in this ledger, nor is any account under it, so bea report "
         f"budget would match no spending to it{suggestion}."
+    )
+
+
+def _unmatched_budget_currency(
+    account: str, currency: str, opens: list[Any], staged: dict[Path, Path]
+) -> tuple[str, str] | None:
+    """Why a `currency` budget on `account` matches no spending, and the remedy; None when it can (w1/443).
+
+    Beancount refuses every posting in a currency an account's open does not
+    name, and the report never converts, so when every open at or under the
+    account names currencies and none is this one, the budget reads 0 actual
+    forever while the real spending sits on a `no budget` row. Names each
+    limiting open where it is, as the posting-currency refusal does.
+    """
+    from bea_engine.report import budget_currency_bounds
+
+    bounds = sorted(budget_currency_bounds(account, opens), key=lambda entry: entry.account)
+    allowed = list(dict.fromkeys(name for entry in bounds for name in entry.currencies))
+    if not bounds or currency in allowed:
+        return None
+    instead = allowed[0] if len(allowed) == 1 else f"{', '.join(allowed[:-1])} or {allowed[-1]}"
+    if len(bounds) == 1 and bounds[0].account == account:
+        (opened,) = bounds
+        where = f"{account} is opened at {write._location(opened, staged)} for {', '.join(opened.currencies)} only"
+        return (
+            f"{where}, so a {currency} budget on {account} would match no spending: bea report budget never converts.",
+            f"Budget in {instead}, or widen that open",
+        )
+    named = [
+        f"{entry.account} at {write._location(entry, staged)} for {', '.join(entry.currencies)}" for entry in bounds
+    ]
+    more = f"; and {len(named) - 3} more" if len(named) > 3 else ""
+    return (
+        f"Every account opened at or under {account} allows other currencies only ({'; '.join(named[:3])}{more}), "
+        f"so a {currency} budget on {account} would match no spending: bea report budget never converts.",
+        f"Budget in {instead}, or widen one of those opens",
     )
 
 
