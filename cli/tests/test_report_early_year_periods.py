@@ -1,21 +1,22 @@
-"""Relative periods and ISO weeks keep their four-digit year before year 1000 (w5/936).
+"""Periods before year 1000 keep their four-digit year (w5/936).
 
-`substitute` wrote `year-1027` as `999` and the ISO-week branch rebuilt
-`0999-W01` as `999-W1`; `parse_date` requires four digits, so it rejected its
-own replacement while the equivalent absolute spelling worked.
+The pre-1.31 grammar substituted `year-1027` as `999` and rebuilt `0999-W01`
+as `999-W1`, then rejected its own replacement. Fava 1.31 reads four digits
+after a variable as a year that starts a range, never as an offset
+(w31/221), so years before 1000 are named directly.
 """
 
 from __future__ import annotations
 
 import datetime
 import json
-import re
 from pathlib import Path
 
 import pytest
 
 from fava.util import date as fava_date
-from fava.util.date import FiscalYearEnd, parse_date, substitute
+from fava.util.date import FiscalYearEnd, InvalidDateRangeError
+from fava.util.date_parser import NoSuchPeriodError, parse_date
 from tests.test_import_source_facts import _bea
 
 TODAY = datetime.date(2026, 6, 15)
@@ -27,42 +28,35 @@ def _today(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize(
-    ("relative", "absolute"),
+    ("absolute", "begin", "end"),
     [
-        ("year-1027", "0999"),
-        ("year-2025", "0001"),
-        ("year-1026", "1000"),
-        ("fiscal_year-1027", "FY0999"),
-        ("quarter-4108", "0999-Q2"),
-        ("month-12324", "0999-06"),
-        ("fiscal_quarter-4108", "FY0999-Q2"),
+        ("0999", datetime.date(999, 1, 1), datetime.date(1000, 1, 1)),
+        ("0001", datetime.date(1, 1, 1), datetime.date(2, 1, 1)),
+        ("FY0999", datetime.date(999, 1, 1), datetime.date(1000, 1, 1)),
+        ("0999-Q2", datetime.date(999, 4, 1), datetime.date(999, 7, 1)),
+        ("0999-06", datetime.date(999, 6, 1), datetime.date(999, 7, 1)),
+        ("FY0999-Q2", datetime.date(999, 4, 1), datetime.date(999, 7, 1)),
+        ("0999-W01", datetime.date(998, 12, 31), datetime.date(999, 1, 7)),
     ],
 )
-def test_a_relative_term_before_year_1000_parses_as_its_absolute_spelling(relative: str, absolute: str) -> None:
-    fye = FiscalYearEnd(12, 31)
+def test_a_period_before_year_1000_parses(absolute: str, begin: datetime.date, end: datetime.date) -> None:
+    date_range = parse_date(absolute, FiscalYearEnd(12, 31))
 
-    replaced = substitute(relative, fye)
-
-    assert replaced.upper() == absolute.upper()
-    assert parse_date(replaced, fye) == parse_date(absolute, fye)
-    assert parse_date(replaced, fye) != (None, None)
+    assert (date_range.begin, date_range.end) == (begin, end)
 
 
-def test_a_relative_week_before_year_1000_is_padded() -> None:
-    weeks_back = (TODAY - datetime.date(999, 6, 15)).days // 7
-
-    replaced = substitute(f"week-{weeks_back}", None)
-
-    assert re.fullmatch(r"0999-W\d{2}", replaced)
-    assert parse_date(replaced)[0] is not None
-    assert parse_date("0999-W01") == (datetime.date(998, 12, 31), datetime.date(999, 1, 7))
+@pytest.mark.parametrize("relative", ["year-1027", "fiscal_year-1027", "quarter-1999"])
+def test_four_digits_after_a_variable_are_a_year(relative: str) -> None:
+    with pytest.raises(InvalidDateRangeError):
+        parse_date(relative, FiscalYearEnd(12, 31))
 
 
 def test_ordinary_years_and_invalid_weeks_are_unchanged() -> None:
-    assert substitute("year-1", None) == "2025"
-    assert substitute("week", None) == "2026-W25"
-    assert parse_date("2024-W10") == (datetime.date(2024, 3, 4), datetime.date(2024, 3, 11))
-    with pytest.raises(ValueError):
+    assert parse_date("year-1") == parse_date("2025")
+    assert parse_date("week") == parse_date("2026-W25")
+    date_range = parse_date("2024-W10")
+    assert (date_range.begin, date_range.end) == (datetime.date(2024, 3, 4), datetime.date(2024, 3, 11))
+    with pytest.raises(NoSuchPeriodError, match="Invalid week: 53"):
         parse_date("2021-W53")
 
 

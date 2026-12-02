@@ -14,7 +14,8 @@ from beancount.ops.summarize import clamp_opt
 
 from ..beans.account import get_entry_accounts
 from ..helpers import FavaAPIError
-from ..util.date import DateRange, parse_date
+from ..util.date_parser import parse_date
+from ..util.parsing import UnexpectedTokenError
 
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -391,10 +392,12 @@ class TimeFilter(EntryFilter):
         value: str,
     ) -> None:
         self._options = options
-        begin, end = parse_date(value, fava_options.fiscal_year_end)
-        if not begin or not end:
-            raise TimeFilterParseError(value)
-        self.date_range = DateRange(begin, end)
+        try:
+            self.date_range = parse_date(value, fava_options.fiscal_year_end)
+        except UnexpectedTokenError as error:
+            # A period that does not exist or a reversed range keeps its own
+            # words ("day is out of range for month"), which `bea` shows.
+            raise TimeFilterParseError(value) from error
 
     def apply(self, entries: Sequence[Directive]) -> Sequence[Directive]:
         if self.date_range.begin <= datetime.date.min:

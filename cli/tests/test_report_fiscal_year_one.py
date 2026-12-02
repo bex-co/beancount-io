@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from fava.util.date import get_fiscal_period, parse_fye_string
+from fava.util.date import parse_fye_string
+from fava.util.date_parser import parse_date
 from tests.test_import_source_facts import _bea
 
 LEDGER = """option "operating_currency" "USD"
@@ -74,17 +75,20 @@ def test_fiscal_year_zero_is_still_refused(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("year", "fye", "quarter", "expected"),
+    ("label", "fye", "expected"),
     [
-        (1, "12-31", None, (datetime.date(1, 1, 1), datetime.date(2, 1, 1))),
-        (2026, "06-30", 3, (datetime.date(2026, 1, 1), datetime.date(2026, 4, 1))),
-        (2026, "03-31", None, (datetime.date(2025, 4, 1), datetime.date(2026, 4, 1))),
-        (2025, "02-28", None, (datetime.date(2024, 3, 1), datetime.date(2025, 3, 1))),
-        (2026, "15-31", 1, (datetime.date(2026, 4, 1), datetime.date(2026, 7, 1))),
-        (2026, "01-15", None, (datetime.date(2025, 1, 16), datetime.date(2026, 1, 16))),
+        ("FY0001", "12-31", (datetime.date(1, 1, 1), datetime.date(2, 1, 1))),
+        ("FY0001-Q3", "06-30", (datetime.date(1, 1, 1), datetime.date(1, 4, 1))),
+        ("FY2026-Q3", "06-30", (datetime.date(2026, 1, 1), datetime.date(2026, 4, 1))),
+        ("FY2026", "03-31", (datetime.date(2025, 4, 1), datetime.date(2026, 4, 1))),
+        ("FY2025", "02-28", (datetime.date(2024, 3, 1), datetime.date(2025, 3, 1))),
+        ("FY2026-Q1", "15-31", (datetime.date(2026, 4, 1), datetime.date(2026, 7, 1))),
+        ("FY2026", "01-15", (datetime.date(2025, 1, 16), datetime.date(2026, 1, 16))),
     ],
 )
 def test_ordinary_fiscal_bounds_are_unchanged(
-    year: int, fye: str, quarter: int | None, expected: tuple[datetime.date, datetime.date]
+    label: str, fye: str, expected: tuple[datetime.date, datetime.date]
 ) -> None:
-    assert get_fiscal_period(year, parse_fye_string(fye), quarter) == expected
+    date_range = parse_date(label, parse_fye_string(fye))
+
+    assert (date_range.begin, date_range.end) == expected

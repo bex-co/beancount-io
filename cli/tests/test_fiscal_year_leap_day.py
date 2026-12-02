@@ -1,8 +1,8 @@
 """A February fiscal year keeps leap day in its current year (w5/966).
 
-`substitute` compared today with `02-28` literally, so on February 29 the
-relative `fiscal_year` advanced to the next year while `get_fiscal_period`
-(and so absolute FY labels) ends that year on the month's last day.
+The relative `fiscal_year` compared today with `02-28` literally, so on
+February 29 it advanced to the next year while absolute FY labels end that
+year on the month's last day.
 """
 
 from __future__ import annotations
@@ -12,7 +12,8 @@ import datetime
 import pytest
 
 from fava.util import date as fava_date
-from fava.util.date import FiscalYearEnd, get_fiscal_period, parse_date, substitute
+from fava.util.date import FiscalYearEnd
+from fava.util.date_parser import parse_date
 
 
 def _today(monkeypatch: pytest.MonkeyPatch, day: datetime.date) -> None:
@@ -41,21 +42,23 @@ def test_the_relative_year_contains_leap_day(
 ) -> None:
     _today(monkeypatch, day)
 
-    assert substitute("fiscal_year", fye) == label
-    assert parse_date(substitute("fiscal_year", fye), fye)[0] <= day < parse_date(label, fye)[1]  # type: ignore[operator]
+    relative = parse_date("fiscal_year", fye)
+
+    assert relative == parse_date(label, fye)
+    assert relative.begin <= day < relative.end
 
 
 def test_offsets_follow_the_corrected_base(monkeypatch: pytest.MonkeyPatch) -> None:
     _today(monkeypatch, datetime.date(2024, 2, 29))
 
-    assert substitute("fiscal_year-1", FEB) == "FY2023"
-    assert substitute("fiscal_year+1", FEB) == "FY2025"
+    assert parse_date("fiscal_year-1", FEB) == parse_date("FY2023", FEB)
+    assert parse_date("fiscal_year+1", FEB) == parse_date("FY2025", FEB)
 
 
 @pytest.mark.parametrize("fye", [FiscalYearEnd(3, 31), FiscalYearEnd(12, 31), FiscalYearEnd(2, 27)])
 def test_other_year_ends_are_unchanged(monkeypatch: pytest.MonkeyPatch, fye: FiscalYearEnd) -> None:
     for day in (datetime.date(2024, 2, 29), datetime.date(2024, 3, 1), datetime.date(2024, 12, 31)):
         _today(monkeypatch, day)
-        label = substitute("fiscal_year", fye)
-        start, end = get_fiscal_period(int(label[2:]), fye)
-        assert start is not None and end is not None and start <= day < end
+        relative = parse_date("fiscal_year", fye)
+        assert relative.begin <= day < relative.end
+        assert relative == parse_date(f"FY{fye.fiscal_year(day)}", fye)

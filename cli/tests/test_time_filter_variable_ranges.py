@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from cli.main import app
-from fava.util.date import parse_date
+from fava.util.date_parser import parse_date
 
 runner = CliRunner()
 SPELLINGS = ["year - year+1", "month - month+2", "day - day+7", "quarter - quarter+1", "week - week+1"]
@@ -28,10 +28,10 @@ def _parenthesized(spelling: str) -> str:
 
 @pytest.mark.parametrize("spelling", SPELLINGS)
 def test_a_bare_variable_range_parses_like_the_parenthesized_one(spelling: str) -> None:
-    begin, end = parse_date(spelling)
+    date_range = parse_date(spelling)
 
-    assert begin is not None and end is not None and begin < end
-    assert (begin, end) == parse_date(_parenthesized(spelling))
+    assert date_range.begin < date_range.end
+    assert date_range == parse_date(_parenthesized(spelling))
 
 
 def test_the_report_accepts_the_bare_spelling(tmp_path: Path) -> None:

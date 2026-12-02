@@ -2142,7 +2142,9 @@ def _load(
                 ],
                 ledger_errors=ledger_errors,
             ) from exc
-        if time is not None and _FISCAL_QUARTER_RE.search(time):
+        from fava.util.date import FyeHasNoQuartersError
+
+        if time is not None and isinstance(exc.__cause__, FyeHasNoQuartersError):
             _refuse_quarter_without_quarters(ledger, entries, time, ledger_errors)
         raise protocol.UsageError(
             f"Invalid time filter {time!r}. Use month, year, YYYY, YYYY-MM, "
@@ -2162,9 +2164,6 @@ def _load(
 _FISCAL_FILTER_RE = re.compile(r"\bfy\d{4}|fiscal_(?:year|quarter)", re.IGNORECASE)
 
 
-_FISCAL_QUARTER_RE = re.compile(r"\bfy\d{4}-q\d|fiscal_quarter", re.IGNORECASE)
-
-
 def _period_terms(terms: Iterable[str], fiscal_year_end: Any) -> list[str]:
     """The account filter terms `--time` reads as a period.
 
@@ -2173,16 +2172,15 @@ def _period_terms(terms: Iterable[str], fiscal_year_end: Any) -> list[str]:
     ledger's fiscal year end, as `--time` reads them: a fiscal quarter of a
     year without quarters was suggested, then refused (w5/808).
     """
-    from fava.util.date import parse_date
+    from fava.util.date_parser import parse_date
 
     periods = []
     for term in terms:
         try:
-            start, end = parse_date(term, fiscal_year_end)
+            parse_date(term, fiscal_year_end)
         except (ValueError, OverflowError):
             continue
-        if start is not None or end is not None:
-            periods.append(term)
+        periods.append(term)
     return periods
 
 

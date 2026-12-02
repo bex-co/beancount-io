@@ -10,7 +10,6 @@ This is not intended to work well enough for full roundtrips yet.
 
 from __future__ import annotations
 
-import datetime
 import functools
 import re
 from typing import TYPE_CHECKING
@@ -22,7 +21,7 @@ from beancount.core.position import to_string as position_to_string
 from beancount.parser.parser import parse_string
 
 from fava.helpers import FavaAPIException
-from fava.util.date import parse_date
+from fava.util.date_parser import parse_date
 
 
 if TYPE_CHECKING:
@@ -115,9 +114,10 @@ def deserialise(json_entry: JsonEntry) -> Directive:
         KeyError: if one of the required entry fields is missing.
         FavaAPIException: if the type of the given entry is not supported.
     """
-    date = parse_date(json_entry.get("date", ""))[0]
-    if not isinstance(date, datetime.date):
-        raise FavaAPIException("Invalid entry date.")
+    try:
+        date = parse_date(json_entry.get("date", "")).begin
+    except ValueError as error:
+        raise FavaAPIException("Invalid entry date.") from error
     if json_entry["type"] == "Transaction":
         narration, tags, links = extract_tags_links(json_entry["narration"])
         postings = [deserialise_posting(pos) for pos in json_entry["postings"]]

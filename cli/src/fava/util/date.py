@@ -7,7 +7,6 @@ Note:
 
 from __future__ import annotations
 
-import calendar
 import datetime
 import re
 from abc import ABC, abstractmethod
@@ -21,32 +20,6 @@ from fava.util import listify
 
 if TYPE_CHECKING:  # pragma: no cover
     from collections.abc import Iterable, Iterator
-
-
-IS_RANGE_RE = re.compile(r"(.*?)(?:-|to)(?=\s*(?:fy)*\d{4})(.*)")
-
-# these match dates of the form 'year-month-day'
-# day or month and day may be omitted
-YEAR_RE = re.compile(r"^\d{4}$")
-MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
-DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
-
-# this matches a week like 2016-W02 for the second week of 2016
-WEEK_RE = re.compile(r"^(\d{4})-w(\d{2})$")
-
-# this matches a quarter like 2016-Q1 for the first quarter of 2016
-QUARTER_RE = re.compile(r"^(\d{4})-q([1234])$")
-
-# this matches a financial year like FY2018 for the financial year ending 2018
-FY_RE = re.compile(r"^fy(\d{4})$")
-
-# this matches a quarter in a financial year like FY2018-Q2
-FY_QUARTER_RE = re.compile(r"^fy(\d{4})-q([1234])$")
-
-VARIABLE_RE = re.compile(
-    r"\(?(fiscal_year|year|fiscal_quarter|quarter"
-    r"|month|week|day)(?:([-+])(\d+))?\)?",
-)
 
 
 @dataclass(frozen=True)
@@ -66,9 +39,35 @@ class FiscalYearEnd:
         """Number of years that this is offset into the future."""
         return (self.month - 1) // 12
 
+    @property
+    def _start(self) -> datetime.date:
+        """The day after the end, in 2001: no fiscal year starts on February 29."""
+        return datetime.date(2001, self.month_of_year, self.day) + ONE_DAY
+
+    @property
+    def start_month_of_year(self) -> int:
+        """Month of the year that the fiscal year starts in."""
+        return self._start.month
+
+    @property
+    def start_day(self) -> int:
+        """Day of the month that the fiscal year starts on."""
+        return self._start.day
+
     def has_quarters(self) -> bool:
         """Whether this fiscal year end supports fiscal quarters."""
-        return (datetime.date(2001, self.month_of_year, self.day) + ONE_DAY).day == 1
+        return self.start_day == 1
+
+    def fiscal_year(self, date: datetime.date) -> int:
+        """The fiscal year that a date is in."""
+        after_start = (date.month, date.day) >= (self.start_month_of_year, self.start_day)
+        wraps = self.start_month_of_year < self.month_of_year
+        return date.year + (after_start and not wraps) - self.year_offset
+
+    def begin_year_for_year(self, year: int) -> int:
+        """The calendar year in which fiscal year `year` begins."""
+        wraps = self.start_month_of_year < self.month_of_year
+        return year - 1 + wraps + self.year_offset
 
 
 class FyeHasNoQuartersError(ValueError):
@@ -229,6 +228,60 @@ class _IntervalDay(Interval):
         return 1
 
 
+@dataclass(frozen=True)
+class FiscalYear(Interval):
+    """A fiscal year interval, for a specific fiscal year end."""
+
+    fye: FiscalYearEnd
+
+    @property
+    def label(self) -> str:
+        return "Per Fiscal Year"
+
+    def format_date(self, date: datetime.date) -> str:
+        return f"FY{self.fye.fiscal_year(date):04d}"
+
+    def get_prev(self, date: datetime.date) -> datetime.date:
+        start = date.replace(month=self.fye.start_month_of_year, day=self.fye.start_day)
+        return start.replace(year=date.year - 1) if date < start else start
+
+    def get_next(self, date: datetime.date) -> datetime.date:
+        start = date.replace(month=self.fye.start_month_of_year, day=self.fye.start_day)
+        try:
+            return start if date < start else start.replace(year=date.year + 1)
+        except ValueError:
+            return datetime.date.max
+
+
+@dataclass(frozen=True)
+class FiscalQuarter(Interval):
+    """A fiscal quarter interval, for a specific fiscal year end."""
+
+    fye: FiscalYearEnd
+
+    def __post_init__(self) -> None:
+        if not self.fye.has_quarters():
+            raise FyeHasNoQuartersError
+
+    @property
+    def label(self) -> str:
+        return "Per Fiscal Quarter"
+
+    def format_date(self, date: datetime.date) -> str:
+        quarter = ((date.month - self.fye.start_month_of_year) % 12) // 3
+        return f"FY{self.fye.fiscal_year(date):04d}-Q{quarter + 1}"
+
+    def get_prev(self, date: datetime.date) -> datetime.date:
+        month_in_quarter = (date.month - self.fye.start_month_of_year) % 3
+        return month_offset(date.replace(day=1), -month_in_quarter)
+
+    def get_next(self, date: datetime.date) -> datetime.date:
+        try:
+            return month_offset(self.get_prev(date), 3)
+        except ValueError:
+            return datetime.date.max
+
+
 Year = _IntervalYear()
 Quarter = _IntervalQuarter()
 Month = _IntervalMonth()
@@ -332,154 +385,6 @@ def local_today() -> datetime.date:
     return datetime.date.today()
 
 
-def substitute(
-    string: str,
-    fye: FiscalYearEnd | None = None,
-) -> str:
-    """Replace variables referring to the current day.
-
-    Args:
-        string: A string, possibly containing variables for today.
-        fye: Use a specific fiscal-year-end
-
-    Returns:
-        A string, where variables referring to the current day, like 'year' or
-        'week' have been replaced by the corresponding string understood by
-        :func:`parse_date`.  Can compute addition and subtraction.
-    """
-    today = local_today()
-    fye = fye or END_OF_YEAR
-
-    # Years keep their four digits (`:04`): `parse_date` requires them, so a
-    # replacement before year 1000 was rejected as unparseable (w5/936).
-    # Beancount.io change: each match is replaced where it stands. Upstream
-    # replaced every occurrence of the matched text, so the bare `year` in
-    # `year - year+1` also rewrote the start of `year+1` into `2026+1`, and
-    # the range no longer parsed (w5/618).
-    def replace(match: re.Match[str]) -> str:
-        interval, plusminus_, mod_ = match.group(1, 2, 3)
-        mod = int(mod_) if mod_ else 0
-        offset = mod if plusminus_ == "+" else -mod
-        if interval == "fiscal_year":
-            # `02-28` is February's last day (`get_fiscal_period` starts the next
-            # year on March 1 in leap years too), so leap day is still in the
-            # year that ends on it (w5/966).
-            end_day = calendar.monthrange(today.year, 2)[1] if (fye.month_of_year, fye.day) == (2, 28) else fye.day
-            after_fye = (today.month, today.day) > (fye.month_of_year, end_day)
-            year = today.year + (1 if after_fye else 0) - fye.year_offset
-            return f"FY{year + offset:04}"
-        if interval == "year":
-            return f"{today.year + offset:04}"
-        if interval == "fiscal_quarter":
-            if not fye.has_quarters():
-                raise FyeHasNoQuartersError
-            target = month_offset(today.replace(day=1), offset * 3)
-            after_fye = (target.month) > (fye.month_of_year)
-            year = target.year + (1 if after_fye else 0) - fye.year_offset
-            quarter = ((target.month - fye.month_of_year - 1) // 3) % 4 + 1
-            return f"FY{year:04}-Q{quarter}"
-        if interval == "quarter":
-            quarter_today = (today.month - 1) // 3 + 1
-            year = today.year + (quarter_today + offset - 1) // 4
-            quarter = (quarter_today + offset - 1) % 4 + 1
-            return f"{year:04}-Q{quarter}"
-        if interval == "month":
-            year = today.year + (today.month + offset - 1) // 12
-            month = (today.month + offset - 1) % 12 + 1
-            return f"{year:04}-{month:02}"
-        if interval == "week":
-            iso = (today + timedelta(offset * 7)).isocalendar()
-            return f"{iso.year:04}-W{iso.week:02}"
-        return (today + timedelta(offset)).isoformat()
-
-    return VARIABLE_RE.sub(replace, string)
-
-
-def parse_date(
-    string: str,
-    fye: FiscalYearEnd | None = None,
-) -> tuple[datetime.date | None, datetime.date | None]:
-    """Parse a date.
-
-    Example of supported formats:
-
-    - 2010-03-15, 2010-03, 2010
-    - 2010-W01, 2010-Q3
-    - FY2012, FY2012-Q2
-
-    Ranges of dates can be expressed in the following forms:
-
-    - start - end
-    - start to end
-
-    where start and end look like one of the above examples
-
-    Args:
-        string: A date(range) in our custom format.
-        fye: The fiscal year end to consider.
-
-    Returns:
-        A tuple (start, end) of dates.
-    """
-    string = string.strip().lower()
-    if not string:
-        return None, None
-
-    string = substitute(string, fye).lower()
-
-    match = IS_RANGE_RE.match(string)
-    if match:
-        return (
-            parse_date(match.group(1), fye)[0],
-            parse_date(match.group(2), fye)[1],
-        )
-
-    match = YEAR_RE.match(string)
-    if match:
-        year = int(match.group(0))
-        start = datetime.date(year, 1, 1)
-        return start, Year.get_next(start)
-
-    match = MONTH_RE.match(string)
-    if match:
-        year, month = map(int, match.group(1, 2))
-        start = datetime.date(year, month, 1)
-        return start, Month.get_next(start)
-
-    match = DAY_RE.match(string)
-    if match:
-        year, month, day = map(int, match.group(1, 2, 3))
-        start = datetime.date(year, month, day)
-        return start, Day.get_next(start)
-
-    match = WEEK_RE.match(string)
-    if match:
-        year, week = map(int, match.group(1, 2))
-        start = datetime.date.fromisocalendar(year, week, 1)
-        return start, Week.get_next(start)
-
-    match = QUARTER_RE.match(string)
-    if match:
-        year, quarter = map(int, match.group(1, 2))
-        quarter_first_day = datetime.date(year, (quarter - 1) * 3 + 1, 1)
-        return (
-            quarter_first_day,
-            Quarter.get_next(quarter_first_day),
-        )
-
-    match = FY_RE.match(string)
-    if match:
-        year = int(match.group(1))
-        return get_fiscal_period(year, fye)
-
-    match = FY_QUARTER_RE.match(string)
-    if match:
-        year, quarter = map(int, match.group(1, 2))
-        return get_fiscal_period(year, fye, quarter)
-
-    return None, None
-
-
 def month_offset(date: datetime.date, months: int) -> datetime.date:
     """Offsets a date by a given number of months.
 
@@ -508,59 +413,6 @@ def parse_fye_string(fye: str) -> FiscalYearEnd | None:
         return FiscalYearEnd(month, day)
     except ValueError:
         return None
-
-
-def get_fiscal_period(
-    year: int,
-    fye: FiscalYearEnd | None,
-    quarter: int | None = None,
-) -> tuple[datetime.date | None, datetime.date | None]:
-    """Calculate fiscal periods.
-
-    Uses the fava option "fiscal-year-end" which should be in "%m-%d" format.
-    Defaults to calendar year [12-31]
-
-    Args:
-        year: An integer year
-        fye: End date for period in "%m-%d" format
-        quarter: one of [None, 1, 2, 3 or 4]
-
-    Returns:
-        A tuple (start, end) of dates.
-
-    """
-    fye = fye or END_OF_YEAR
-    # The fiscal year starts the day after the previous one ended. Work in
-    # (year, month, day) triples and build only the bounds asked for: the
-    # previous year's end, or a whole year's start, can lie in year zero when
-    # the requested period itself is representable (w5/932).
-    previous_end_year = year - 1 + fye.year_offset
-    month, day = fye.month_of_year, fye.day
-    if month == 2 and day == 28:
-        # Special case 02-28 because of leap years
-        start_year, start_month, start_day = previous_end_year, 3, 1
-    elif day == calendar.monthrange(2001, month)[1]:
-        start_year, start_month, start_day = previous_end_year + (month == 12), month % 12 + 1, 1
-    else:
-        start_year, start_month, start_day = previous_end_year, month, day + 1
-
-    if quarter is None:
-        return (
-            datetime.date(start_year, start_month, start_day),
-            datetime.date(start_year + 1, start_month, start_day),
-        )
-
-    if not fye.has_quarters():
-        return None, None
-
-    if quarter < 1 or quarter > 4:
-        return None, None
-
-    def at(months: int) -> datetime.date:
-        year_delta, month_index = divmod(start_month - 1 + months, 12)
-        return datetime.date(start_year + year_delta, month_index + 1, start_day)
-
-    return at((quarter - 1) * 3), at(quarter * 3)
 
 
 def days_in_daterange(
