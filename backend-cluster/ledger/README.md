@@ -700,6 +700,36 @@ classifier and refuses a `YYYY/MM/DD` date and a quoted string that spans lines,
 which stock and `updateLedgerFiles` accept. It says so in the refusal's hint
 (`backend-v2/docs/mcp.md`).
 
+## Validation: an account part that starts with another script's digit
+
+Stock Beancount starts an account part with any decimal digit, so a Persian
+account number `Assets:Bank:Melli:۱۲۳۴`, an Arabic-Indic `Assets:Bank:١٢`, a
+Devanagari `Assets:Bank:२०२६` or a full-width `Assets:Bank:１２` loads clean in
+`bean-check`, `bea check` and Fava. The pinned engine starts a part only at a
+letter or `0-9`; at any other decimal digit (all 750 of them were checked) it
+ends the account. An
+`open`, `close`, `note`, `pad`, `balance`, `document`, `custom` value or
+metadata value then acts on the parent with no error (closing the sub-account
+closed its parent), a posting is refused with `invalid number in amount
+(likely exceeds 28-digit Decimal precision)` and its amount booked to the
+parent, and a first part (`Assets:١٢`) is a bare `parse error: unexpected
+input` (w31/212).
+
+So the engine is never handed such a directive: `parseableFiles` blanks its
+lines (`unreadable-accounts.ts`), and the check reports `P0012` `Account
+"Assets:Bank:۱۲۳۴": a part starting with "۱" cannot be read here; start it with
+a letter or a digit 0–9` at each line that writes one, at the account's column.
+Nothing is filed under the parent, no amount error stands in for the cause, and
+a write that adds such a line is refused unless `allowInvalid`. The directive
+reads nowhere (journal, balances, BQL) until the account is renamed:
+backend-v2's `renameAccount` takes such a name as `from`. A digit after a part's
+first character reads as written (`Assets:Bank:X١`). Account tokens are read as
+stock's lexer reads them, outside strings and comments, in dated directives
+only. Every structured write already refuses the name: `addLedgerEntries`
+(`entry-tokens.ts`), backend-v2's setup, rename, receipt and bank tools, and
+the dashboard's and app's Open Account. `yarn verify:rustledger` fails once the
+raw engine reads such a part as written, which is the cue to delete the file.
+
 ## Validation: a lone elided posting is not an error
 
 Stock interpolation fills an elided posting from the transaction's residual.

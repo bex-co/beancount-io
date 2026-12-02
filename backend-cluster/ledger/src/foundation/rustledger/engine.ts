@@ -104,6 +104,7 @@ import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
 import { ENGINE_PIPE_ERROR, stockSyntaxErrors } from "./stock-syntax-errors";
+import { unreadableAccountErrors } from "./unreadable-accounts";
 import { SOURCE_DATE } from "./source-date";
 import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
 import {
@@ -1245,6 +1246,10 @@ async function parseLedgerFilesUncached(
   errors = [
     ...errors.filter((error) => !ENGINE_PIPE_ERROR.test(error.message)),
     ...stockSyntaxErrors(files, entryPoint),
+    // Stock reads an account part that starts with another script's digit
+    // (`Assets:Bank:۱۲۳۴`); the engine read the parent. The parse never sees
+    // such a directive, and this names the account at each line (w31/212).
+    ...unreadableAccountErrors(files, entryPoint),
   ];
   // Beancount's coherent_cost refuses any uncosted use of a currency held at
   // cost, on its line; the engine's only a priced one, unlocated (w31/129).

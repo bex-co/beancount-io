@@ -1,0 +1,129 @@
+import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { STOCK_ACCOUNT } from "./posting-syntax-errors";
+import { loadedFiles, splitIntoBlocks } from "./source-slice";
+
+/**
+ * An account part that starts with another script's digit (w31/212).
+ *
+ * Beancount starts a part after the root with any decimal digit
+ * (`account.ACC_COMP_NAME_RE` is `[\p{Lu}\p{Nd}]…`, and its lexer takes any
+ * non-ASCII character there), so a Persian account number
+ * `Assets:Bank:Melli:۱۲۳۴`, an Arabic-Indic `Assets:Bank:١٢`, a Devanagari
+ * `Assets:Bank:२०२६` or a full-width `Assets:Bank:１２` loads clean in stock
+ * `bean-check`, `bea check` and Fava. rustledger 0.24.0 starts a part only at
+ * a letter or `0-9`, reads such a digit as the start of a number, and ends the
+ * account before it: `open`, `close`, `note`, `pad`, `balance`, `document`, a
+ * `custom` value and a metadata value act on the parent with no error, and a
+ * posting is refused with amount errors that never name the account. At the
+ * first part (`Assets:١٢`) the line is a bare `parse error: unexpected input`.
+ *
+ * So the engine never reads such a directive: {@link withoutUnreadableAccounts}
+ * blanks its lines, and {@link unreadableAccountErrors} reports one error per
+ * line that writes such an account, naming it. Nothing is filed under the
+ * parent, and no amount error stands in for the cause. Each part's digits may
+ * be any script's after the first character (`Assets:Bank:X١` reads as
+ * written), and an ASCII digit starts a part as before.
+ *
+ * Syntactic, like the stock-syntax scan: an account token is read as stock's
+ * lexer reads one, outside strings and `;` comments, in a dated directive's
+ * own lines, and only when its root starts with a letter the engine starts an
+ * account with. `yarn verify:rustledger` fails once the raw engine reads such
+ * a part as written, which is the cue to delete this file.
+ */
+
+/** A part that starts with a decimal digit other than `0-9`. */
+const UNREADABLE_PART = /:((?![0-9])\p{Nd})/u;
+/** A string or a comment, matched whole and skipped, or an account token. */
+const TOKEN_RE = new RegExp(
+  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(${STOCK_ACCOUNT})`,
+  "gu",
+);
+/** A root the engine reads as one: an uppercase, titlecase or caseless letter. */
+const ENGINE_ROOT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
+
+interface UnreadableAccount {
+  /** 0-based line of the file. */
+  line: number;
+  /** 0-based column of the account on its line. */
+  column: number;
+  account: string;
+  /** The digit that starts the part the engine cannot read. */
+  digit: string;
+}
+
+/** A dated block's 0-based lines, its end exclusive, and what it writes. */
+interface UnreadableBlock {
+  startLine: number;
+  endLine: number;
+  accounts: UnreadableAccount[];
+}
+
+/**
+ * Each dated block of `source` that writes an account the engine cannot read,
+ * with the first such account on each of its lines.
+ */
+function unreadableBlocks(source: string): UnreadableBlock[] {
+  // Most ledgers write no such part: one scan of the text says so.
+  if (!UNREADABLE_PART.test(source)) return [];
+  const found: UnreadableBlock[] = [];
+  for (const block of splitIntoBlocks(source)) {
+    if (!block.isDated || !UNREADABLE_PART.test(block.text)) continue;
+    const accounts: UnreadableAccount[] = [];
+    for (const match of block.text.matchAll(TOKEN_RE)) {
+      const account = match[1];
+      if (account === undefined || !ENGINE_ROOT_START.test(account)) continue;
+      const digit = UNREADABLE_PART.exec(account)?.[1];
+      if (digit === undefined) continue;
+      const before = block.text.slice(0, match.index);
+      const line = block.startLine + before.split("\n").length - 1;
+      if (accounts.at(-1)?.line === line) continue;
+      const column = match.index - (before.lastIndexOf("\n") + 1);
+      accounts.push({ line, column, account, digit });
+    }
+    if (accounts.length > 0) {
+      found.push({
+        startLine: block.startLine,
+        endLine: block.endLine,
+        accounts,
+      });
+    }
+  }
+  return found;
+}
+
+/**
+ * `source` with each dated directive that writes an account the engine
+ * cannot read blanked, its line breaks kept, so no line moves.
+ */
+export function withoutUnreadableAccounts(source: string): string {
+  const blocks = unreadableBlocks(source);
+  if (blocks.length === 0) return source;
+  const lines = source.split("\n");
+  for (const { startLine, endLine } of blocks) {
+    lines.fill("", startLine, endLine);
+  }
+  return lines.join("\n");
+}
+
+/** One error per line of a loaded file that writes an account the engine cannot read. */
+export function unreadableAccountErrors(
+  files: FileMap,
+  entryPoint: string,
+): BeancountError[] {
+  return loadedFiles(files, entryPoint).flatMap((file) =>
+    unreadableBlocks(files[file]!).flatMap(({ accounts }) =>
+      accounts.map(({ line, column, account, digit }) => ({
+        message: `Account "${account}": a part starting with "${digit}" cannot be read here; start it with a letter or a digit 0–9`,
+        code: "P0012",
+        phase: "parse" as const,
+        hint: null,
+        file,
+        line: line + 1,
+        column: column + 1,
+        end_line: null,
+        end_column: null,
+        severity: "error" as const,
+      })),
+    ),
+  );
+}

@@ -3388,6 +3388,96 @@ async function verifyMultilineSources(): Promise<void> {
 }
 
 /**
+ * w31/212: Beancount starts an account part with any decimal digit, and
+ * rustledger 0.24.0 only with a letter or 0-9. It reads
+ * `Assets:Qa:Bank:۱۲۳۴` as `Assets:Qa:Bank`: the `open`, `note` and `close`
+ * act on the parent with no error, and the posting is refused with amount
+ * errors. The parse never hands the engine such a directive and names the
+ * account at each line (`unreadable-accounts.ts`). The raw-engine assertion
+ * says when the engine reads the part as written: delete that file then.
+ */
+async function verifyUnreadableAccountParts(): Promise<void> {
+  const account = "Assets:Qa:Bank:۱۲۳۴";
+  const files: FileMap = {
+    "main.bean": [
+      "2026-01-01 open Assets:Qa:Cash USD",
+      `2026-08-30 open ${account} USD`,
+      '  qa: "qa-1"',
+      `2026-08-30 note ${account} "statement received"`,
+      '2026-08-30 * "deposit"',
+      `  ${account}  5.00 USD`,
+      "  Assets:Qa:Cash  -5.00 USD",
+      `2026-08-31 close ${account}`,
+      "2026-08-31 open Assets:Qa:Bank:X١ USD",
+      "2026-08-31 open Assets:Qa:Bank:12 USD",
+      "2026-08-31 open Assets:१२ USD",
+      "",
+    ].join("\n"),
+  };
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles(files, "main.bean");
+  const rawOpens = raw
+    .getDirectives()
+    .flatMap((directive) =>
+      directive.type === "open" ? [directive.account] : [],
+    );
+  raw.free();
+  assert(
+    rawOpens.includes("Assets:Qa:Bank") && !rawOpens.includes(account),
+    `the raw engine still reads ${account} as Assets:Qa:Bank, so unreadable-accounts.ts is load-bearing (got ${JSON.stringify(rawOpens)})`,
+  );
+  const snapshot = await parseLedgerFiles(files, "main.bean");
+  const unreadable = (
+    line: number,
+    column: number,
+    name: string,
+    digit: string,
+  ) =>
+    `${line}:${column} P0012 Account "${name}": a part starting with "${digit}" cannot be read here; start it with a letter or a digit 0–9`;
+  deepStrictEqual(
+    snapshot.errors
+      .filter((error) => error.severity === "error")
+      .map(
+        (error) =>
+          `${error.line}:${error.column} ${error.code} ${error.message}`,
+      ),
+    [
+      unreadable(2, 17, account, "۱"),
+      unreadable(4, 17, account, "۱"),
+      unreadable(6, 3, account, "۱"),
+      unreadable(8, 18, account, "۱"),
+      unreadable(11, 17, "Assets:१२", "१"),
+    ],
+    "each line that writes an account part the engine cannot start is reported, naming the account, and nothing else",
+  );
+  const named = snapshot.directives.flatMap((directive) =>
+    directive.type === "transaction"
+      ? directive.postings.map((posting) => posting.account)
+      : "account" in directive
+        ? [directive.account]
+        : [],
+  );
+  deepStrictEqual(
+    named,
+    ["Assets:Qa:Cash", "Assets:Qa:Bank:X١", "Assets:Qa:Bank:12"],
+    "nothing is filed under the parent, and the parts the engine reads stay as written",
+  );
+  const accounts = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT account FROM #accounts ORDER BY account",
+  );
+  deepStrictEqual(
+    accounts.rows,
+    [["Assets:Qa:Bank:12"], ["Assets:Qa:Bank:X١"], ["Assets:Qa:Cash"]],
+    "BQL lists no parent the account was cut to",
+  );
+  console.log(
+    "✓ an account part that starts with another script's digit is reported, not read as its parent (w31/212)",
+  );
+}
+
+/**
  * A worker whose engine instance traps must not poison the requests after it.
  *
  * The engine parses an expression chain by recursive descent, so a long enough
@@ -8311,6 +8401,7 @@ async function main(): Promise<void> {
   await verifyOptionTrailersAndIncludedValueTargets();
   await verifyZeroUnitsAtCost();
   await verifyTotalRounding();
+  await verifyUnreadableAccountParts();
 
   // w23/011: an undecodable source the entry point does not reach changes
   // nothing; one it includes is reported by path, and the rest still parses.

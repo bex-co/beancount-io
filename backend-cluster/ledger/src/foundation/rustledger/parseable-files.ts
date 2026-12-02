@@ -10,6 +10,7 @@ import {
   withStockInterpolation,
 } from "./interpolation-rounding";
 import { SOURCE_DATE } from "./source-date";
+import { withoutUnreadableAccounts } from "./unreadable-accounts";
 
 /**
  * Beancount skips a whole line that starts with `*`, `#`, `:`, `!`, `&`, `?`
@@ -511,9 +512,10 @@ export function withTotalCostsRead(
 }
 
 /**
- * The files the engine parses: undecodable sources read as empty files, lines
- * Beancount skips read as comments, an option with text after its value read
- * as a blank line, a number without its leading zero given one,
+ * The files the engine parses: undecodable sources read as empty files, a
+ * directive that writes an account part the engine cannot start (`:١٢`, see
+ * `unreadable-accounts.ts`) read as blank lines, lines Beancount skips read as
+ * comments, an option with text after its value read as a blank line, a number without its leading zero given one,
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a cost currency
  * left out written in where the transaction's text gives it
  * ({@link withCostCurrencies}), an elided posting given the number stock
@@ -540,6 +542,10 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
       changed = true;
       continue;
     }
+    const commented =
+      content === UNDECODABLE_SOURCE
+        ? ""
+        : commentSkippedLines(withoutUnreadableAccounts(content));
     const text =
       content === UNDECODABLE_SOURCE
         ? ""
@@ -551,11 +557,8 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                     withLeadingZeros(
                       withoutOptionsWithTrailers(
                         standIn === undefined
-                          ? commentSkippedLines(content)
-                          : withPercentFlags(
-                              commentSkippedLines(content),
-                              standIn,
-                            ),
+                          ? commented
+                          : withPercentFlags(commented, standIn),
                       ),
                     ),
                   ),
