@@ -1230,6 +1230,8 @@ describe("PlaidSyncService", () => {
         "Expenses:Bad Account",
         "expenses:food",
         "Expenses",
+        // Stock and the hosted check report a caseless first part (w31/252).
+        "Expenses:食物",
       ])(
         "refuses invalid targetAccount %j before auth, Fava, or Postgres",
         async (targetAccount) => {
@@ -1260,7 +1262,14 @@ describe("PlaidSyncService", () => {
         },
       );
 
-      it.each(["", "   ", "bad account", "assets:checking", "Assets"])(
+      it.each([
+        "",
+        "   ",
+        "bad account",
+        "assets:checking",
+        "Assets",
+        "Assets:银行",
+      ])(
         "refuses invalid sourceAccount %j before auth, Fava, or Postgres",
         async (sourceAccount) => {
           await expect(

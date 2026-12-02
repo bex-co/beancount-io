@@ -847,6 +847,11 @@ describe("names and titles written into main.bean", () => {
     "Assets:Bank:२०२६",
     "Assets:١٢",
     "Assets:۱Bank",
+    // Stock reports a first part that starts with a caseless or titlecase
+    // letter, and so does the hosted check (w31/251, w31/252).
+    "Assets:现金",
+    "Expenses:食物",
+    "Assets:ǅ",
   ])("refuses the account name %j", (name) => {
     expect(() =>
       previewLedgerSetup({ preset: "blank@1", accounts: [{ name }] }),
@@ -857,7 +862,8 @@ describe("names and titles written into main.bean", () => {
     "Assets:Bank-2",
     "Liabilities:Card:2026",
     "Assets:Café",
-    "Assets:现金",
+    "Assets:Cash:现金",
+    "Expenses:1食物",
     "Assets:Bank:Épargne",
     "Assets:Bank:Café",
     "Assets:Bank:日本",

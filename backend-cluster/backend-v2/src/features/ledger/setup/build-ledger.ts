@@ -1,5 +1,5 @@
 import { ValidationError } from "@/shared/errors";
-import { lexesAsAccount } from "../utils/account-matcher";
+import { loadsAsAccount } from "../utils/account-matcher";
 import {
   fitsEngineDecimal,
   formatEngineDecimalPreview,
@@ -59,8 +59,8 @@ const AMOUNT_PATTERN = /^[+-]?\d+(\.\d+)?$/;
 const OPENING_EQUITY = "Equity:OpeningBalances";
 /**
  * An account a new ledger can open must start with one of Beancount's five
- * default roots; the rest of the name follows `lexesAsAccount` (w23/049,
- * w31/081).
+ * default roots; the rest of the name follows `loadsAsAccount`, so the new
+ * ledger's check reports none of its accounts (w23/049, w31/081, w31/252).
  */
 const DEFAULT_ROOT_PREFIX = /^(?:Assets|Liabilities|Equity|Income|Expenses):/;
 
@@ -281,10 +281,10 @@ export function previewLedgerSetup(
     if (
       typeof selection.name !== "string" ||
       !DEFAULT_ROOT_PREFIX.test(selection.name) ||
-      !lexesAsAccount(selection.name)
+      !loadsAsAccount(selection.name)
     ) {
       fail(
-        `Account ${JSON.stringify(selection.name)} is not a Beancount account name: it starts with Assets, Liabilities, Equity, Income or Expenses, each further part starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9, and it holds no spaces or control characters`,
+        `Account ${JSON.stringify(selection.name)} is not a Beancount account name: it starts with Assets, Liabilities, Equity, Income or Expenses; the part after the root starts with a capital letter or a digit 0–9, and each later part with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9 (Expenses:Food:日本); and it holds no spaces or control characters`,
       );
     }
     if (listed.has(selection.name)) {

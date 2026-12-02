@@ -1,6 +1,6 @@
 import {
-  ACCOUNT_TOKEN_RULE,
-  lexesAsAccount,
+  ACCOUNT_NAME_RULE,
+  loadsAsAccount,
 } from "@/features/ledger/utils/account-matcher";
 import { assertSafeRepoPath } from "@/features/ledger/utils/safe-repo-path";
 import { BadUserInputError } from "@/shared/errors";
@@ -26,9 +26,9 @@ function assertBankAccountName(
   field: "ledgerAccount" | "targetAccount" | "sourceAccount",
   hint: string,
 ): void {
-  if (!lexesAsAccount(account)) {
+  if (!loadsAsAccount(account)) {
     throw new BadUserInputError(
-      `${field} ${JSON.stringify(account)} is not a valid Beancount account name. ${ACCOUNT_TOKEN_RULE}`,
+      `${field} ${JSON.stringify(account)} is not a valid Beancount account name. ${ACCOUNT_NAME_RULE}`,
       field,
       hint,
     );

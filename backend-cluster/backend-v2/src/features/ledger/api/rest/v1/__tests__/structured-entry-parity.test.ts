@@ -148,10 +148,19 @@ async function fixture(
     openCurrencies: {} as Record<string, string[]>,
     /** While set, a commit waits on it: the first attempt is still writing. */
     hold: null as Promise<void> | null,
+    /**
+     * The ledger's token refusal (`assertEntryTokens`), which it sends before
+     * reading anything, a dry run included (w23/033, w31/252).
+     */
+    tokenRefusal: null as string | null,
   };
   const errorCalls = { count: 0 };
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const write = jest.fn(async (_owner, _name, body) => {
+    if (state.tokenRefusal !== null)
+      throw new FavaApiError(state.tokenRefusal, 400, {
+        error: state.tokenRefusal,
+      });
     if (state.hold) await state.hold;
     if (state.failCommit) throw new Error("Fixture commit refused");
     // The ledger refuses an imbalance unless allowInvalid records it; a
@@ -942,6 +951,79 @@ describe.each(["rest", "gql", "mcp"])(
             },
           });
         }
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w31/252: since w31/251 the check reports an account whose first part after
+// the root starts with a caseless or titlecase letter, as stock does, so the
+// ledger service refuses one in a structured entry before it reads anything.
+// Every surface must refuse it the same way, as bad input, on a preview too:
+// not as a preview whose validation comes back invalid. The refusal's wording
+// is the ledger's (`entry-tokens.test.ts` there pins the rule itself).
+describe.each(["rest", "gql", "mcp"])(
+  "an account name stock refuses via %s",
+  (surface) => {
+    const lunch = (account: string): LedgerEntryInput[] => [
+      {
+        type: "transaction",
+        entry: {
+          date,
+          flag: "*",
+          narration: "Lunch",
+          postings: [{ account: "Assets:Cash", units: amount }, { account }],
+        },
+      },
+    ];
+    const refusal =
+      'entry 0: postings[1].account "Expenses:食物" is not a valid account: stock Beancount reports it as an invalid account name, since the part after the root must start with an uppercase letter or a digit 0–9; a later part may also start with a caseless letter, as in Expenses:Food:食物';
+
+    it.each([{}, { dryRun: true, dry_run: true }])(
+      "refuses it as bad input, writing nothing (%j)",
+      async (opts) => {
+        const f = await fixture();
+        f.state.tokenRefusal = refusal;
+        try {
+          const outcome = await f.call(surface, lunch("Expenses:食物"), opts);
+          expect(outcome.success).toBe(false);
+          expect(f.committed).toEqual([]);
+          if (surface === "gql") {
+            expect(outcome.errors?.[0]?.originalError).toMatchObject({
+              category: "BAD_USER_INPUT",
+              message: refusal,
+            });
+          } else {
+            expect(
+              surface === "rest" ? outcome.result : outcome.full,
+            ).toMatchObject({
+              ok: false,
+              error: { code: "BAD_USER_INPUT", message: refusal },
+            });
+          }
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("writes the name one part down", async () => {
+      const f = await fixture();
+      try {
+        const outcome = await f.call(surface, lunch("Expenses:Food:食物"));
+        expect(outcome.success).toBe(true);
+        expect(f.committed).toMatchObject([
+          {
+            item: {
+              postings: [
+                { account: "Assets:Cash" },
+                { account: "Expenses:Food:食物" },
+              ],
+            },
+          },
+        ]);
       } finally {
         await f.close();
       }

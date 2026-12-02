@@ -1164,6 +1164,8 @@ describe("upfront documentAccount and postings validation (w31/053)", () => {
     // Another script's digit starts no part the hosted engine reads (w31/212).
     "Expenses:Receipts:۱۲۳۴",
     "Expenses:١٢",
+    // The engine reads it; stock and the hosted check report it (w31/252).
+    "Expenses:日本",
   ])(
     "refuses invalid documentAccount %j as BAD_USER_INPUT on REST, GraphQL, and MCP before any effect",
     async (documentAccount) => {
@@ -1303,7 +1305,10 @@ describe("upfront documentAccount and postings validation (w31/053)", () => {
     async (storage) => {
       const f = await fixture();
       f.state.bcio = { receipt_storage: storage };
-      const nonLatinInput = { ...input, documentAccount: "Expenses:日本" };
+      const nonLatinInput = {
+        ...input,
+        documentAccount: "Expenses:Food:日本",
+      };
       const payload = { receiptObjectKey, input: nonLatinInput };
       try {
         const r = await f.rest(payload);
@@ -1325,7 +1330,7 @@ describe("upfront documentAccount and postings validation (w31/053)", () => {
               entry: { account: string };
             }[];
             expect(document.type).toBe("document");
-            expect(document.entry.account).toBe("Expenses:日本");
+            expect(document.entry.account).toBe("Expenses:Food:日本");
           }
         } else {
           expect(f.copy).toHaveBeenCalledTimes(3);

@@ -843,6 +843,8 @@ describe("PlaidItemService", () => {
       "Assets:Bank:😀",
       "Assets:Bank:Foo\u200bBar",
       "Assets:Bank:۱۲۳۴",
+      // Stock and the hosted check report a caseless first part (w31/252).
+      "Assets:银行",
     ])(
       "refuses invalid ledgerAccount %j before authorization or lookup",
       async (invalidLedgerAccount) => {

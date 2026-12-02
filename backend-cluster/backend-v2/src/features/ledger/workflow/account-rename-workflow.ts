@@ -20,6 +20,7 @@ import {
   documentRoots,
 } from "@/features/ledger/utils/document-folders";
 import {
+  ACCOUNT_NAME_RULE,
   isValidLeaf,
   loadsAsAccount,
   writtenAsAccount,
@@ -443,10 +444,6 @@ export function reportMappingMoves(
     updated,
   }));
 }
-
-/** The rule a refused name breaks, as stock Beancount loads an account. */
-const ACCOUNT_NAME_RULE =
-  "Join a root and its components with colons (Expenses:Food:日本). The root is a capital letter followed by letters, digits or hyphens; the first component starts with a capital letter or a digit 0–9; each later component starts with an uppercase or titlecase letter, a caseless letter (such as CJK or Arabic), or a digit 0–9. ASCII inside a component is limited to letters, digits and hyphens, and a name holds no spaces or control characters.";
 
 /**
  * Refuse a rename whose new name an option that names the account cannot

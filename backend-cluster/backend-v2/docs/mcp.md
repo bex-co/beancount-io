@@ -892,6 +892,9 @@ writes it, and a `name_*` or leaf option stock refuses
 is `Error for option …` at its line. The root stays the one stock keeps.
 `Expenses:Food:食物` and `Expenses:Еда` stay clean
 ([an account name stock refuses](../../ledger/README.md#validation-an-account-name-stock-refuses), w31/251).
+The structured writes refuse such a name before writing it: `addLedgerEntries`,
+`createLedger`'s setup accounts, `insertReceiptTransaction`'s
+`documentAccount` and the bank tools' accounts (w31/252).
 The other way round, two kinds of text stock loads are reported where the
 pinned engine would misread them: an account part that starts with another
 script's digit (`Assets:Bank:۱۲۳۴`), which the engine reads as its parent, and
@@ -2704,6 +2707,13 @@ raw text. Posting `tags` and `links` are refused (w23/171). An `open` takes
 `AVERAGE` included, because stock beancount cannot reduce a position booked
 that way (w31/146). A `balance` takes `tolerance`, a plain-decimal slack
 rendered `~`. A `pad` takes `sourceAccount`.
+Every account an entry names must be one stock Beancount loads: the root a
+capital letter followed by letters, digits or hyphens, the first part after it
+starting with a capital letter or a digit 0–9. A later part may start with a
+caseless letter, so `Expenses:Food:食物` is written and `Expenses:食物` is
+refused with `BAD_USER_INPUT` before anything is read, a `dry_run` included,
+naming the field and the rule, since the check reports such a name on every
+line that writes it (w31/251, w31/252). REST and GraphQL refuse it the same way.
 A budget's account must be one the ledger opens, a parent of one (a budget on
 `Expenses:Food` covers its children), or one the same call opens. bean-check
 never reads a `custom "budget"` account, so otherwise the budget would match no

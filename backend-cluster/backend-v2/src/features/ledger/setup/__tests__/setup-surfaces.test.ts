@@ -483,6 +483,8 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
     ["Arabic-Indic digit first component", "Assets:١٢"],
     ["full-width digit start", "Assets:Bank:１２"],
     ["Devanagari digit start", "Assets:Bank:२०२६"],
+    // The engine reads it; stock and the hosted check report it (w31/252).
+    ["caseless first component", "Assets:现金"],
   ])(
     "refuses blank@1 account with %s (%s) with VALIDATION_FAILED on setup across MCP, REST, and GraphQL (w31/081, w31/212)",
     async (_label, accountName) => {
