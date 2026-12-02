@@ -1706,6 +1706,31 @@ already queried over (w21/323). Every surface then reads 150 USD, as the stateme
 `commodities` history always did (w31/177). `verifyHoldingsPriceOrder` pins
 both layouts.
 
+## Includes: glob patterns
+
+Beancount expands an `include` with Python's
+`glob.glob(pattern, recursive=True)`: `*`, `?` and `[…]` match inside one path
+part, no wildcard matches a name's leading dot, and only a `**` that is a whole
+path part spans folders (`txns/**.bean` reads as `txns/*.bean`). The pinned
+engine expands an include itself, and its `*` and `?` match `/`:
+`include "txns/*.bean"` also loaded every `.bean` file in the folders under
+`txns/`, so an archived or draft file counted in every balance, and a
+subfolder with an include of its own read `Duplicate filename parsed`. It
+refused a `**` inside a path part (`recursive wildcards must form a single path
+component`) and loaded none of the files (w21/657, w31/247).
+
+The service reads a glob as Python does (`globToRegExp`, which also decides
+`source-files` and which non-`.bean` files are fetched), and `parseableFiles`
+hands the engine each glob include of a loaded file as an include of a list
+file that names the files the glob reaches (`glob-includes.ts`), so what loads
+is what `source-files` lists. A pattern that reaches nothing still reads
+`include pattern "…" does not match any files` (stock: `File glob "…" does
+not match any files`) at its line. A pattern from the root (`/txns/*.bean`)
+reads from the ledger's root, as a path from the root does. `yarn
+verify:rustledger` pins stock's files, balances and errors, and fails its
+raw-engine check once the engine's `*` stops matching `/`, the cue to delete
+the rewrite and this section.
+
 ## BQL `meta` dialects
 
 The `meta` column reports dtype `object` on both tables at every

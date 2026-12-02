@@ -22,10 +22,40 @@ describe("globToRegExp safety bounds", () => {
     expect(globToRegExp("*".repeat(65))).toBeNull();
   });
 
-  it("collapses a run of recursive stars without changing glob semantics", () => {
-    const pattern = globToRegExp("books/***/2024.bean");
-    expect(pattern?.test("books/archive/2024.bean")).toBe(true);
-    expect(pattern?.test("books/2024.bean")).toBe(true);
+  // w31/247: Python's glob spans folders only for a `**` that is a whole path
+  // part; any other run of stars, `***` included, is one `*`.
+  it("spans folders only for a `**` that is a whole path part", () => {
+    const recursive = globToRegExp("books/**/2024.bean");
+    expect(recursive?.test("books/2024.bean")).toBe(true);
+    expect(recursive?.test("books/archive/deep/2024.bean")).toBe(true);
+    expect(globToRegExp("books/**")?.test("books/archive/2024.bean")).toBe(
+      true,
+    );
+    const triple = globToRegExp("books/***/2024.bean");
+    expect(triple?.test("books/archive/2024.bean")).toBe(true);
+    expect(triple?.test("books/2024.bean")).toBe(false);
+    expect(triple?.test("books/archive/deep/2024.bean")).toBe(false);
+    const inPart = globToRegExp("txns/**.bean");
+    expect(inPart?.test("txns/a.bean")).toBe(true);
+    expect(inPart?.test("txns/sub/b.bean")).toBe(false);
+    const prefixed = globToRegExp("txns/2**/*.bean");
+    expect(prefixed?.test("txns/2026/a.bean")).toBe(true);
+    expect(prefixed?.test("txns/2026/q1/b.bean")).toBe(false);
+    expect(globToRegExp("txns/a**")?.test("txns/a/b.bean")).toBe(false);
+  });
+
+  // w31/247: a `**/` passes over whole folders only, and a name's leading dot
+  // is read only by a pattern part that starts with a literal `.`.
+  it("reads `**/` as whole folders and a hidden name only by a dotted part", () => {
+    const folders = globToRegExp("t/**/b.bean");
+    expect(folders?.test("t/b.bean")).toBe(true);
+    expect(folders?.test("t/q1/x/b.bean")).toBe(true);
+    expect(folders?.test("t/q1/ab.bean")).toBe(false);
+    expect(globToRegExp("t/**/?/*.bean")?.test("t/q1/x.y/a.bean")).toBe(false);
+    expect(globToRegExp("t/*.*")?.test("t/.old.bean")).toBe(false);
+    expect(globToRegExp("t/*.*")?.test("t/x.y.bean")).toBe(true);
+    expect(globToRegExp("**/.h/*.bean")?.test("txns/.h/c.bean")).toBe(true);
+    expect(globToRegExp("txns/**/.d.bean")?.test("txns/.d.bean")).toBe(true);
   });
 
   it("matches character classes without a backtracking RegExp", () => {

@@ -130,11 +130,6 @@ export function isGlob(target: string): boolean {
   return /[*?[]/u.test(target);
 }
 
-/** Whether a repo path has a hidden segment (`y/.draft.bean`, `.archive/x.bean`). */
-export function isHiddenRepoPath(path: string): boolean {
-  return path.split("/").some((segment) => segment.startsWith("."));
-}
-
 /** Run repository-content reads with a fixed number of in-flight requests. */
 async function fetchPathsWithBoundedConcurrency(
   paths: readonly string[],
@@ -211,10 +206,12 @@ function classMatches(
 /**
  * Compile a beancount-style include glob to a bounded, non-backtracking
  * matcher. It matches Python's `glob.glob(..., recursive=True)`: `*` stays
- * within one path segment, `**` crosses segments, `?` consumes one non-`/`
- * character, and `[…]` / `[!…]` are character classes. Like Python's, no
+ * within one path segment, a `**` that is a whole segment crosses segments
+ * (any other run of stars is a `*`), `?` consumes one non-`/` character, and
+ * `[…]` / `[!…]` are character classes. Like Python's, no
  * wildcard matches the leading `.` of a file or directory name; only a literal
- * `.` does (`y/*.bean` skips `y/.draft.bean`, `y/.*.bean` matches it).
+ * `.` that starts a pattern part does (`y/*.bean` and `y/*.*` skip
+ * `y/.draft.bean`, `y/.*.bean` matches it).
  *
  * This intentionally does not use RegExp. A user-controlled pattern such as
  * `a*a*a*…b` causes exponential backtracking in JavaScript's regex engine and
@@ -241,7 +238,13 @@ export function globToRegExp(glob: string): GlobMatcher | null {
     if (c === "*") {
       let end = i + 1;
       while (chars[end] === "*") end += 1;
-      if (end - i >= 2) {
+      // Only a `**` that is a whole path part spans folders, as in Python's
+      // glob; `txns/**.bean`, `txns/2**/` and `***` match as `*` (w31/247).
+      const wholePart =
+        end - i === 2 &&
+        (i === 0 || chars[i - 1] === "/") &&
+        (end === chars.length || chars[end] === "/");
+      if (wholePart) {
         if (chars[end] === "/") {
           tokens.push({ type: "globstar-directory" });
           i = end + 1;
@@ -252,7 +255,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
         continue;
       }
       tokens.push({ type: "star" });
-      i += 1;
+      i = end;
       continue;
     }
     if (c === "?") {
@@ -306,19 +309,36 @@ export function globToRegExp(glob: string): GlobMatcher | null {
     i += 1;
   }
 
-  const addEpsilonClosure = (states: Set<number>): void => {
+  // A `**/` stands for whole folders, so it is passed over only where a path
+  // part starts: `t/**/b.bean` never matches `t/q1/ab.bean` (w31/247).
+  const addEpsilonClosure = (
+    states: Set<number>,
+    segmentStart: boolean,
+  ): void => {
     for (let index = 0; index < tokens.length; index += 1) {
       if (!states.has(index)) continue;
       const type = tokens[index].type;
       if (
         type === "star" ||
         type === "globstar" ||
-        type === "globstar-directory"
+        (type === "globstar-directory" && segmentStart)
       ) {
         states.add(index + 1);
       }
     }
   };
+
+  // Python's glob reads a hidden name only for a pattern part that starts
+  // with a literal `.`: `*.*` skips `.old.bean`, where `*` matching nothing
+  // let the `.` after it take the name's leading dot (w31/247).
+  const startsPart = tokens.map((_, index) => {
+    const before = tokens[index - 1];
+    return (
+      before === undefined ||
+      before.type === "globstar-directory" ||
+      (before.type === "literal" && before.value === "/")
+    );
+  });
 
   return {
     estimatedWork(path: string): number {
@@ -326,7 +346,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
     },
     test(path: string): boolean {
       let states = new Set<number>([0]);
-      addEpsilonClosure(states);
+      addEpsilonClosure(states, true);
       let segmentStart = true;
       for (const char of path) {
         const hiddenLead = segmentStart && char === ".";
@@ -336,7 +356,7 @@ export function globToRegExp(glob: string): GlobMatcher | null {
           const token = tokens[state];
           if (token === undefined) continue;
           if (token.type === "literal" && token.value === char) {
-            next.add(state + 1);
+            if (!hiddenLead || startsPart[state]) next.add(state + 1);
           } else if (hiddenLead) {
             continue;
           } else if (token.type === "one" && char !== "/") {
@@ -357,12 +377,27 @@ export function globToRegExp(glob: string): GlobMatcher | null {
           }
         }
         states = next;
-        addEpsilonClosure(states);
+        addEpsilonClosure(states, segmentStart);
         if (states.size === 0) return false;
       }
       return states.has(tokens.length);
     },
   };
+}
+
+/**
+ * The paths of `paths` a glob include reaches, sorted: those Python's
+ * `glob.glob(resolved, recursive=True)` gives, and none for a pattern
+ * {@link globToRegExp} does not read.
+ */
+export function includeGlobMatches(
+  resolved: string,
+  paths: readonly string[],
+  budget: GlobWorkBudget,
+): string[] {
+  const pattern = globToRegExp(resolved);
+  if (!pattern) return [];
+  return paths.filter((path) => budget.test(pattern, path)).sort();
 }
 
 /** Default ledger parse root (see the Python service's `clone_and_load_beanfile`). */

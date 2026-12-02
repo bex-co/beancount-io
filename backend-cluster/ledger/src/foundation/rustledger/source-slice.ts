@@ -11,7 +11,7 @@ import {
 import {
   extractIncludeTargets,
   GlobWorkBudget,
-  globToRegExp,
+  includeGlobMatches,
   isGlob,
   isUrlIncludeTarget,
   resolveIncludeTarget,
@@ -742,12 +742,8 @@ function includedBy(
     if (isUrlIncludeTarget(target)) continue;
     const resolved = resolveIncludeTarget(file, target);
     if (isGlob(resolved)) {
-      const pattern = globToRegExp(resolved);
-      if (!pattern) continue;
       included.push(
-        ...Object.keys(files)
-          .filter((candidate) => globBudget.test(pattern, candidate))
-          .sort(),
+        ...includeGlobMatches(resolved, Object.keys(files), globBudget),
       );
     } else {
       included.push(resolved);

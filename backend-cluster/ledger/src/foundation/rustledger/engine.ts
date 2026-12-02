@@ -153,6 +153,7 @@ import {
   withPercentFlagCells,
 } from "./parseable-files";
 import { reportUndecodableSources } from "./undecodable-sources";
+import { withGlobIncludesRead } from "./glob-includes";
 import { collapsedCostOfSumError } from "./cost-of-sum-guard";
 import { unresolvedNameError } from "./unresolved-name-guard";
 import { integerOverflowError } from "./integer-overflow-guard";
@@ -319,7 +320,7 @@ function snapshotOf(
   const expandedPads = ledger.expandPads();
   return {
     valid: ledger.isValid(),
-    errors: ledger.getErrors(),
+    errors: withGlobIncludesRead(ledger.getErrors()),
     options: ledger.getOptions(),
     directives: read(expandedPads.directives),
     directiveCount: ledger.directiveCount(),
@@ -1485,7 +1486,9 @@ async function parseLedgerFilesUncached(
           return snapshotBookedInStockOrder(blanked, entryPoint).then(
             (booked) =>
               booked?.errors ??
-              withLedger(blanked, entryPoint, (ledger) => ledger.getErrors()),
+              withLedger(blanked, entryPoint, (ledger) =>
+                withGlobIncludesRead(ledger.getErrors()),
+              ),
           );
         }
         // Every used pad can be removed (w31/014): look each up once.

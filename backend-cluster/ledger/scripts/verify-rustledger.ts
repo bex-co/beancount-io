@@ -111,6 +111,7 @@ import { verifyCostReadShort } from "./cost-read-short";
 import { verifyStockStatements } from "./stock-statements";
 import { verifyUnskippedLines } from "./unskipped-lines";
 import { verifyBookingMethods } from "./booking-methods";
+import { verifyGlobIncludes } from "./glob-includes";
 import {
   verifyCompoundCostInterpolation,
   verifyCompoundCostUnits,
@@ -10108,6 +10109,7 @@ poptag #qa-pushed
   await verifyStockStatements();
   await verifyUnskippedLines();
   await verifyBookingMethods();
+  await verifyGlobIncludes();
   await verifyPercentFlags();
   await verifyStackedSigns();
   await verifyStockQuotients();

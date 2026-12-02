@@ -1,10 +1,7 @@
 import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
-import {
-  collectSourceFiles,
-  isHiddenRepoPath,
-  UNDECODABLE_SOURCE,
-} from "./file-map-loader";
+import { UNDECODABLE_SOURCE } from "./file-map-loader";
 import { withCostCurrencies } from "./cost-currency";
+import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { withoutRefusedStackStatements } from "./pushed-meta";
 import {
@@ -621,24 +618,19 @@ export function withTotalCostsRead(
  * a total cost written as the compound Beancount reads it as, a compound cost with a number
  * left out written as the currency-only cost Beancount books it as, a `%`
  * flag written as a flag the engine reads ({@link percentFlagStandIn}), and a
- * hidden file no include reaches is left out, since the engine's glob matches
- * `y/.draft.bean` for `include "y/*.bean"` where Beancount's skips it
- * (w21/657). {@link readAsWritten} reads the engine's directives back.
+ * glob `include` written as the files Beancount's glob loads for it
+ * ({@link withGlobIncludesListed}), since the engine's matches
+ * `txns/2025/b.bean` and `y/.draft.bean` for `include "txns/*.bean"` and
+ * `include "y/*.bean"` where Beancount's does not (w21/657, w31/247).
+ * {@link readAsWritten} reads the engine's directives back.
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
   const standIn = percentFlagStandIn(files);
   const interpolation = interpolationOptions(files[entryPoint]);
-  const hidden = Object.keys(files).some(isHiddenRepoPath);
-  const reached = hidden
-    ? new Set(collectSourceFiles(files, entryPoint))
-    : undefined;
-  let changed = false;
+  const listed = withGlobIncludesListed(files, entryPoint);
+  let changed = listed !== files;
   const parseable = Object.create(null) as FileMap;
-  for (const [path, content] of Object.entries(files)) {
-    if (reached && !reached.has(path) && isHiddenRepoPath(path)) {
-      changed = true;
-      continue;
-    }
+  for (const [path, content] of Object.entries(listed)) {
     const commented =
       content === UNDECODABLE_SOURCE
         ? ""
