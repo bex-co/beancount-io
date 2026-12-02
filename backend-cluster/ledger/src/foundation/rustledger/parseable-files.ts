@@ -11,7 +11,7 @@ import {
   withStockCompoundUnits,
   withStockInterpolation,
 } from "./interpolation-rounding";
-import { SOURCE_DATE } from "./source-date";
+import { engineSpelling, SOURCE_DATE } from "./source-date";
 import { withStockRootOptions } from "./stock-account-names";
 import { withStockBookingMethods } from "./stock-booking-methods";
 import { withStockQuotients } from "./stock-quotients";
@@ -87,6 +87,40 @@ export function withFlagsSpacedFromAccounts(source: string): string {
       indent === undefined
         ? token
         : `${indent.length > 1 ? indent.slice(1) : indent}${flag} `,
+  );
+}
+
+/**
+ * A date as stock's lexer reads one ({@link SOURCE_DATE}), where no account,
+ * tag, link, currency or number runs into it (`Assets:2026-01-005`,
+ * `#trip-2026-01-005`, `1,2026-01-05`). Strings and `;` comments are matched
+ * whole and left alone.
+ */
+const STOCK_DATE_OR_TOKEN_RE = new RegExp(
+  String.raw`(?<![\w:.'#^/-]|\P{ASCII}|\d,)(${SOURCE_DATE})|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+  "gu",
+);
+/** A date part longer than the engine reads: the cheap test first. */
+const LONG_DATE_PART_RE = /\d{5}[-/]\d+[-/]\d|\d{4}[-/](?:\d{3}|\d+[-/]\d{3})/u;
+
+/**
+ * `source` (after {@link commentSkippedLines}) with each date the engine's
+ * lexer cannot read written as one it reads ({@link engineSpelling}). Stock
+ * reads the year from four digits or more and the month and day from any
+ * number, each with `int()`, so `2026-01-005`, `2026-001-05` and
+ * `02026-01-05` are 2026-01-05, and `bean-check` 3.2.3 reads them clean.
+ * rustledger 0.24 reads a four-digit year and a month and day of one or two
+ * digits only: a directive so dated was `parse error: unexpected input` and
+ * lost, a cost date lost its transaction, and a metadata or `custom` value
+ * read as the number 5 (w31/258). The date is padded with spaces to its
+ * length, so no other column moves.
+ */
+export function withStockDates(source: string): string {
+  if (!LONG_DATE_PART_RE.test(source)) return source;
+  return source.replace(
+    STOCK_DATE_OR_TOKEN_RE,
+    (token, date: string | undefined) =>
+      date === undefined ? token : engineSpelling(date).padEnd(token.length),
   );
 }
 
@@ -685,7 +719,8 @@ export function withTotalCostsRead(
  * {@link withoutRefusedStackStatements}) read as a blank line, lines
  * Beancount skips read as
  * comments, a posting flag written against its account given a space after it
- * ({@link withFlagsSpacedFromAccounts}), an option with text after its value
+ * ({@link withFlagsSpacedFromAccounts}), a date the engine's lexer cannot read
+ * (`2026-01-005`) written as one it reads ({@link withStockDates}), an option with text after its value
  * read as a blank line, a `name_*` option whose value stock refuses read as a blank line, so the
  * root stays the one stock keeps ({@link withStockRootOptions}), a number without its leading zero given one,
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
@@ -718,13 +753,15 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     const commented =
       content === UNDECODABLE_SOURCE
         ? ""
-        : withFlagsSpacedFromAccounts(
-            commentSkippedLines(
-              withoutUnreadableCurrencies(
-                withoutUnreadableAccounts(
-                  withoutRefusedStackStatements(
-                    withoutCostsReadShort(
-                      withoutLowercaseBoolDirectives(content),
+        : withStockDates(
+            withFlagsSpacedFromAccounts(
+              commentSkippedLines(
+                withoutUnreadableCurrencies(
+                  withoutUnreadableAccounts(
+                    withoutRefusedStackStatements(
+                      withoutCostsReadShort(
+                        withoutLowercaseBoolDirectives(content),
+                      ),
                     ),
                   ),
                 ),

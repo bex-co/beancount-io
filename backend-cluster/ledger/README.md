@@ -1103,6 +1103,35 @@ matched, where 259 had differed before. `yarn verify:rustledger`
 (`scripts/flags-against-accounts.ts`) fails once the raw engine reads
 `!Assets:Cash` as a `!` posting, which is the cue to delete the rewrite.
 
+## Validation: a date written with an extra zero
+
+Stock Beancount's lexer reads a date as `[0-9]{4,}[\-/][0-9]+[\-/][0-9]+` and
+converts each part with `int()`, so `2026-01-005`, `2026-001-05` and
+`02026-01-05` are 2026-01-05 and load clean in `bean-check`, `bea check` and
+Fava. The pinned engine reads a four-digit year and a month and day of one or
+two digits only. It refused such a directive with `parse error: unexpected
+input`, so a transaction left every balance and an `open` left its account
+never opened; a cost date lost its transaction, and a metadata or `custom`
+value read as the number 5 (w31/258).
+
+So the engine is handed each such date at its width: `withStockDates`
+(`parseable-files.ts`) drops each part's leading zeros down to a four-digit
+year and a month and day of at most two digits, keeps the separators, and pads
+the date with spaces to its length, so no other column moves. A date stock
+refuses (a year of 0 or past 9999, a month or day past 99) is left for the
+engine to refuse, and a date inside a string, a `;` comment, an account, a tag
+or a link is left alone. `SOURCE_DATE` and `sourceDateOf` (`source-date.ts`)
+read stock's pattern, so such an entry has a source slice and is read, edited
+and deleted by its hash like a dash-dated one; an edit that keeps the spelling
+is told the `YYYY-MM-DD` rewrite (w31/110). Checked against stock 3.2.3 on 300
+random ledgers that write every directive, cost, metadata and `custom` date
+with extra zeros: the entries kept matched in 274, where 8 had before. The
+rest hold a calendar date stock refuses (`2026-13-05`, `2026-02-30`) as a
+metadata, `custom` or cost value, which the engine reads without an error
+however it is spelled. `yarn verify:rustledger` (`scripts/stock-dates.ts`)
+fails once the raw engine reads `2026-11-030`, which is the cue to delete the
+rewrite.
+
 ## Validation: a division keeps the places stock gives it
 
 Stock Beancount evaluates a number expression with Python's `Decimal`. An

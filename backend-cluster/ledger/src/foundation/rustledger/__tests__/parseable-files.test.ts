@@ -13,6 +13,7 @@ import {
   withoutOptionsWithTrailers,
   withPercentFlagCells,
   withPercentFlags,
+  withStockDates,
   withStockToleranceFromCost,
   withTotalCostsRead,
 } from "../parseable-files";
@@ -990,6 +991,88 @@ describe("flags written against their accounts", () => {
       "main.bean":
         'include "b.bean"\n2026-03-01 & "x"\n ? Assets:Cash  1 USD\n  Equity:Opening\n',
       "b.bean": '2026-03-02 * "y"\n Q Assets:Cash  1 USD\n  Equity:Opening\n',
+    });
+  });
+});
+
+/**
+ * w31/258. Stock's lexer reads a date's year from four digits or more and its
+ * month and day from any number, each with `int()`, so `2026-01-005` is
+ * 2026-01-05 and bean-check 3.2.3 reads it clean. rustledger 0.24 refused the
+ * directive (`parse error: unexpected input`), lost a cost date's
+ * transaction, and read a metadata or `custom` value as 5. The live engine
+ * run is `scripts/stock-dates.ts`.
+ */
+describe("withStockDates", () => {
+  it("writes each date part the engine cannot read at its width, the token padded to its length", () => {
+    const source = [
+      '2026-01-005 * "x"',
+      '2026-001-05 * "x"',
+      '02026-01-05 * "x"',
+      '002026-01-05 * "x"',
+      '2026/01/005 * "x"',
+      "2026-1-0005 open Assets:Cash",
+      "2026-01-006 balance Assets:Cash  -6 USD",
+      "2026-01-005 price QAX  6 USD",
+      "  Assets:Stock  1 QAX {6 USD, 2026-01-005}",
+      "  Assets:Stock  1 QAX {6 USD,2026-01-005}",
+      "  Assets:Stock  -1 QAX {2026-01-005}",
+      "  due: 2026-01-005",
+      '2026-01-02 custom "x" 2026-01-005 "after"',
+      "",
+    ].join("\n");
+    const written = withStockDates(source).split("\n");
+    expect(written).toEqual([
+      '2026-01-05  * "x"',
+      '2026-01-05  * "x"',
+      '2026-01-05  * "x"',
+      '2026-01-05   * "x"',
+      '2026/01/05  * "x"',
+      "2026-1-05   open Assets:Cash",
+      "2026-01-06  balance Assets:Cash  -6 USD",
+      "2026-01-05  price QAX  6 USD",
+      "  Assets:Stock  1 QAX {6 USD, 2026-01-05 }",
+      "  Assets:Stock  1 QAX {6 USD,2026-01-05 }",
+      "  Assets:Stock  -1 QAX {2026-01-05 }",
+      "  due: 2026-01-05 ",
+      '2026-01-02 custom "x" 2026-01-05  "after"',
+      "",
+    ]);
+    source.split("\n").forEach((was, at) => {
+      expect(written[at]).toHaveLength(was.length);
+    });
+  });
+
+  it("leaves dates the engine reads, values stock refuses, other tokens, strings and comments alone", () => {
+    const source = [
+      '2026-01-05 * "x" "2026-01-005 in a string"',
+      '2026-1-5 * "x"',
+      "2026/01/05 open Assets:Cash ; opened 2026-01-005",
+      '20260-01-05 * "year past 9999"',
+      '00000-01-05 * "year 0"',
+      '2026-01-0100 * "day 100"',
+      '2026-0100-01 * "month 100"',
+      "2026-01-01 open Assets:2026-01-005",
+      '2026-01-01 * "x" #trip-2026-01-005 ^inv-2026-001-05',
+      "  Assets:Cash  1,2026-01-005 USD",
+      "  Assets:Cash  1.2026-01-005 USD",
+      '2026-12-01 note Assets:Cash "two lines',
+      '2026-01-005 inside a string"',
+      "",
+    ].join("\n");
+    expect(withStockDates(source)).toBe(source);
+  });
+
+  it("is applied to the files the engine parses, includes too", () => {
+    const files = {
+      "main.bean":
+        'include "b.bean"\n2026-01-001 open Assets:Cash\n2026-01-01 open Equity:Opening\n',
+      "b.bean": '2026-001-05 * "y"\n  Assets:Cash  1 USD\n  Equity:Opening\n',
+    };
+    expect(parseableFiles(files, "main.bean")).toEqual({
+      "main.bean":
+        'include "b.bean"\n2026-01-01  open Assets:Cash\n2026-01-01 open Equity:Opening\n',
+      "b.bean": '2026-01-05  * "y"\n  Assets:Cash  1 USD\n  Equity:Opening\n',
     });
   });
 });

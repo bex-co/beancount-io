@@ -1479,30 +1479,39 @@ describe("every date spelling the lexer reads", () => {
       "  Expenses:Food:Coffee         1.00 USD",
     ].join("\n");
 
-  it.each(["2026/08/30", "2026-8-30", "2026/8/30", "2026-08/30", "2026-08-30"])(
-    "splits and indexes an entry dated %s like a dash-dated one",
-    (date) => {
-      const text = entry(date);
-      const source = `${BALANCE}\n\n${text}\n`;
-      const blocks = splitIntoBlocks(source);
-      expect(blocks.map((block) => [block.text, block.isDated])).toEqual([
-        [BALANCE, true],
-        [text, true],
-      ]);
-      const slice = indexDatedBlocks("main.bean", source).byStartLine.get(2);
-      expect(slice).toEqual({
-        file: "main.bean",
-        slice: text,
-        sha256: sliceSha256(text),
-        startLine: 2,
-        endLine: 5,
-        localOccurrence: 0,
-      });
-      expect(
-        findEntrySliceBySourceSha("main.bean", source, sliceSha256(text), 0),
-      ).toEqual(slice);
-    },
-  );
+  // Stock reads any number of digits in each part, so `2026-08-030` and
+  // `02026-08-30` are 2026-08-30 as well (w31/258).
+  it.each([
+    "2026/08/30",
+    "2026-8-30",
+    "2026/8/30",
+    "2026-08/30",
+    "2026-08-30",
+    "2026-08-030",
+    "2026-008-30",
+    "02026-08-30",
+    "2026/08/030",
+  ])("splits and indexes an entry dated %s like a dash-dated one", (date) => {
+    const text = entry(date);
+    const source = `${BALANCE}\n\n${text}\n`;
+    const blocks = splitIntoBlocks(source);
+    expect(blocks.map((block) => [block.text, block.isDated])).toEqual([
+      [BALANCE, true],
+      [text, true],
+    ]);
+    const slice = indexDatedBlocks("main.bean", source).byStartLine.get(2);
+    expect(slice).toEqual({
+      file: "main.bean",
+      slice: text,
+      sha256: sliceSha256(text),
+      startLine: 2,
+      endLine: 5,
+      localOccurrence: 0,
+    });
+    expect(
+      findEntrySliceBySourceSha("main.bean", source, sliceSha256(text), 0),
+    ).toEqual(slice);
+  });
 
   it("gives a slash-dated entry between two dash-dated ones its own slice", () => {
     const before = entry("2026-08-29", "before");
@@ -1527,7 +1536,7 @@ describe("every date spelling the lexer reads", () => {
       '20260830 * "qa" "no separators"',
       '2026.08.30 * "qa" "dots"',
       '26/08/30 * "qa" "two-digit year"',
-      '2026/08/300 * "qa" "three-digit day"',
+      '202608-30 * "qa" "one separator"',
       "* An org heading",
       "Assets:Cash  1.00 USD",
     ];
