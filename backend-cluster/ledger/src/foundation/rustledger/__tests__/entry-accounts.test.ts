@@ -92,6 +92,12 @@ describe("withStockEntryAccounts", () => {
       "SELECT accounts AS a, date FROM #entries ORDER BY date",
       "SELECT accounts AS a, date, id FROM #entries ORDER BY date",
     ],
+    // `ORDER BY 0` is out of range in stock and in the engine alike, so it
+    // is not an ordinal the hidden `id` rescues: the fill still applies.
+    [
+      "SELECT date, accounts FROM #entries ORDER BY 00",
+      "SELECT date, accounts, id FROM #entries ORDER BY 00",
+    ],
   ])("%s", (query, expected) => {
     expect(rewrite(query)).toBe(expected);
   });
@@ -106,6 +112,9 @@ describe("withStockEntryAccounts", () => {
     "SELECT accounts FROM #entries WHERE type = 'transaction'",
     "SELECT length(accounts) FROM #entries WHERE year = 2026 AND type IN ('price', 'custom')",
     "SELECT accounts FROM #entries WHERE 'transaction' = type AND 'Assets:Cash' IN accounts",
+    // An out-of-range ordinal with no accounts read: the plan leaves the
+    // query for the engine, which refuses it as stock does.
+    "SELECT date FROM #entries ORDER BY 2",
     // No read of the column.
     "SELECT type, count(*) FROM #entries GROUP BY type",
     "SELECT * FROM #entries",
@@ -124,6 +133,12 @@ describe("withStockEntryAccounts", () => {
     "SELECT date, accounts FROM #entries ORDER BY accounts",
     "SELECT date, accounts AS a FROM #entries ORDER BY a",
     "SELECT date, accounts FROM #entries ORDER BY 2",
+    // An ordinal past the last visible column: stock refuses it
+    // (`invalid ORDER-BY column index`), but the hidden `id` the fill
+    // appends would make it sort by entry id instead.
+    "SELECT accounts FROM #entries WHERE type = 'open' ORDER BY 2",
+    "SELECT date, accounts FROM #entries WHERE type = 'open' ORDER BY 3",
+    "SELECT accounts FROM #entries WHERE 'Assets:Cash' IN accounts ORDER BY 2",
     "SELECT *, accounts FROM #entries",
     "SELECT date FROM #entries WHERE upper('assets:cash') IN accounts",
     "SELECT date FROM #entries WHERE accounts IS NOT NULL",
