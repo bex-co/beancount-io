@@ -1,4 +1,5 @@
 import type { DirectiveJson, MetaValueJson } from "@rustledger/wasm";
+import { getEntryAccounts } from "./directive-filter";
 
 /**
  * The per-account data the `getLedgerAccounts` endpoint returns — a port of
@@ -178,40 +179,28 @@ export function collectLedgerAccounts(
 /**
  * The last directive that references each account, with whether it was a `Close`
  * — the input fava's `get_last_entry` reduces (which returns `None` when the last
- * grouped entry is a `Close`). Assumes date-sorted directives (rustledger output
- * is), so the last occurrence in the stream wins.
+ * grouped entry is a `Close`). An entry references the accounts Fava's
+ * `group_entries_by_account` files it under: a transaction's postings, and for
+ * every other directive `get_entry_accounts` (a pad's two accounts, a custom's
+ * account values). Assumes date-sorted directives (rustledger output is), so
+ * the last occurrence in the stream wins.
  */
 function accountLastReferencingDirective(
   directives: DirectiveJson[],
 ): Map<string, { date: string; isClose: boolean }> {
   const last = new Map<string, { date: string; isClose: boolean }>();
-  const touch = (account: string, date: string, isClose: boolean): void => {
-    last.set(account, { date, isClose });
-  };
   directives.forEach((directive) => {
-    switch (directive.type) {
-      case "transaction":
-        if (directive.flag === FLAG_UNREALIZED) break;
-        directive.postings.forEach((posting) =>
-          touch(posting.account, directive.date, false),
-        );
-        break;
-      case "close":
-        touch(directive.account, directive.date, true);
-        break;
-      case "open":
-      case "balance":
-      case "note":
-      case "document":
-        touch(directive.account, directive.date, false);
-        break;
-      case "pad":
-        touch(directive.account, directive.date, false);
-        touch(directive.source_account, directive.date, false);
-        break;
-      default:
-        break;
+    // `get_last_entry` passes over an unrealized transaction's postings.
+    if (
+      directive.type === "transaction" &&
+      directive.flag === FLAG_UNREALIZED
+    ) {
+      return;
     }
+    const isClose = directive.type === "close";
+    getEntryAccounts(directive).forEach((account) =>
+      last.set(account, { date: directive.date, isClose }),
+    );
   });
   return last;
 }

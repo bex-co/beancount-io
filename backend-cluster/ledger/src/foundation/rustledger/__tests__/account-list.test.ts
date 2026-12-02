@@ -195,6 +195,108 @@ describe("collectLedgerAccounts", () => {
     ).toBeNull();
   });
 
+  it("counts a custom entry's account values toward last_entry, as Fava does", () => {
+    // Fava 1.31's `AccountDict.load_file` groups entries with
+    // `get_entry_accounts`, so a custom naming an account is its last entry,
+    // even after the account's close (w31/226). Values from FavaLedger.
+    const posting = (account: string, number?: string) => ({
+      account,
+      ...(number ? { units: { number, currency: "USD" } } : {}),
+    });
+    const transaction = (
+      date: string,
+      postings: Array<{ account: string }>,
+    ): DirectiveJson => ({
+      type: "transaction",
+      date,
+      flag: "*",
+      narration: "",
+      tags: [],
+      links: [],
+      postings,
+    });
+    const custom = (
+      date: string,
+      customType: string,
+      accounts: string[],
+      text: string,
+    ): DirectiveJson => ({
+      type: "custom",
+      date,
+      custom_type: customType,
+      values: [
+        ...accounts.map((value) => ({ type: "account" as const, value })),
+        { type: "string", value: text },
+      ],
+    });
+    const directives: DirectiveJson[] = [
+      open("Assets:Bank:Checking", ["USD"]),
+      open("Assets:Bank:Old", ["USD"]),
+      open("Liabilities:Card", ["USD"]),
+      open("Expenses:Food"),
+      open("Equity:Opening-Balances"),
+      transaction("2026-01-05", [
+        posting("Assets:Bank:Checking", "1000.00"),
+        posting("Assets:Bank:Old", "50.00"),
+        posting("Equity:Opening-Balances", "-1050.00"),
+      ]),
+      transaction("2026-02-10", [
+        posting("Expenses:Food", "20.00"),
+        posting("Liabilities:Card", "-20.00"),
+      ]),
+      transaction("2026-03-01", [
+        posting("Assets:Bank:Old", "-50.00"),
+        posting("Assets:Bank:Checking", "50.00"),
+      ]),
+      close("Assets:Bank:Old", "2026-03-02"),
+      custom(
+        "2026-04-15",
+        "autopay",
+        ["Liabilities:Card", "Assets:Bank:Checking"],
+        "monthly",
+      ),
+      {
+        type: "custom",
+        date: "2026-05-01",
+        custom_type: "budget",
+        values: [
+          { type: "account", value: "Expenses:Food" },
+          { type: "string", value: "monthly" },
+          { type: "amount", value: { number: "300.00", currency: "USD" } },
+        ],
+      },
+      custom("2026-06-01", "statement-archive", ["Assets:Bank:Old"], "done"),
+    ];
+
+    const lastEntries = Object.fromEntries(
+      Object.entries(collectLedgerAccounts(directives)).map(
+        ([account, data]) => [account, data.last_entry?.date ?? null],
+      ),
+    );
+    expect(lastEntries).toEqual({
+      "Assets:Bank:Checking": "2026-04-15",
+      "Assets:Bank:Old": "2026-06-01",
+      "Liabilities:Card": "2026-04-15",
+      "Expenses:Food": "2026-05-01",
+      "Equity:Opening-Balances": "2026-01-05",
+    });
+  });
+
+  it("does not count a custom's string value that spells an account name", () => {
+    const directives: DirectiveJson[] = [
+      open("Assets:Cash"),
+      {
+        type: "custom",
+        date: "2020-06-01",
+        custom_type: "memo",
+        values: [{ type: "string", value: "Assets:Cash" }],
+      },
+    ];
+    expect(collectLedgerAccounts(directives)["Assets:Cash"].last_entry).toEqual(
+      { date: "2020-01-01", entry_hash: "" },
+    );
+  });
+
   it("skips U-flagged unrealized transactions when choosing last_entry", () => {
     const directives: DirectiveJson[] = [
       {

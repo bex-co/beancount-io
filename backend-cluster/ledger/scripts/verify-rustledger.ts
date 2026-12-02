@@ -8194,6 +8194,107 @@ async function main(): Promise<void> {
     `a found linked document stays clean and linked (got ${placed(foundDocument.errors)}; links ${JSON.stringify(foundLinks)})`,
   );
 
+  // A reference is filed under Fava's `get_entry_accounts` (a pad's source
+  // account, a custom's account values), and Fava 1.31 also reads each
+  // posting's `document*` under that posting's account. Stock bean-check with
+  // Fava 1.31 accepts the pad and the custom, and refuses the two posting
+  // references with no document under their posting's account (w31/226).
+  const linkHeader = [
+    'option "operating_currency" "USD"',
+    'option "documents" "documents"',
+    'plugin "fava.plugins.link_documents"',
+    "",
+  ];
+  const linked = async (lines: string[], document: string) => {
+    const snapshot = await parseLedgerFiles(
+      { "main.bean": [...linkHeader, ...lines].join("\n") },
+      "main.bean",
+      { repoPaths: ["main.bean", document] },
+    );
+    return {
+      errors: placed(snapshot.errors),
+      valid: snapshot.valid,
+      links: JSON.stringify(
+        snapshot.directives
+          .filter((directive) => directive.type !== "open")
+          .map((directive) => [
+            directive.type,
+            "links" in directive ? (directive.links ?? []) : [],
+          ]),
+      ),
+    };
+  };
+  const padReference = await linked(
+    [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Equity:Opening-Balances",
+      "2026-01-03 pad Assets:Cash Equity:Opening-Balances",
+      '  document: "2026-01-02.open.pdf"',
+      "2026-01-04 balance Assets:Cash 100.00 USD",
+    ],
+    "documents/Equity/Opening-Balances/2026-01-02.open.pdf",
+  );
+  assert(
+    padReference.valid &&
+      padReference.links ===
+        JSON.stringify([
+          ["document", ["dok-2026-01-03"]],
+          ["pad", []],
+          ["transaction", []],
+          ["balance", []],
+        ]),
+    `a pad's reference links a document under its source account (got ${padReference.errors}; ${padReference.links})`,
+  );
+  const customReference = await linked(
+    [
+      "2026-01-01 open Assets:Cash USD",
+      '2026-09-06 custom "qa-receipt" Assets:Cash "x"',
+      '  document: "2026-09-05.cash.pdf"',
+    ],
+    "documents/Assets/Cash/2026-09-05.cash.pdf",
+  );
+  assert(
+    customReference.valid &&
+      customReference.links ===
+        JSON.stringify([
+          ["document", ["dok-2026-09-06"]],
+          ["custom", []],
+        ]),
+    `a custom's reference links a document under its account value (got ${customReference.errors}; ${customReference.links})`,
+  );
+  const postingReference = await linked(
+    [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Food USD",
+      '2026-08-30 * "qa" "posting doc missing"',
+      "  Assets:Cash   -1.00 USD",
+      "  Expenses:Food  1.00 USD",
+      '    document: "qa-missing.pdf"',
+      '2026-08-31 * "qa" "posting doc found"',
+      "  Assets:Cash   -2.00 USD",
+      "  Expenses:Food  2.00 USD",
+      '    document: "2026-08-31.found.pdf"',
+      '2026-09-01 * "qa" "posting doc on the other account"',
+      "  Assets:Cash   -3.00 USD",
+      '    document: "2026-08-31.found.pdf"',
+      "  Expenses:Food  3.00 USD",
+    ],
+    "documents/Expenses/Food/2026-08-31.found.pdf",
+  );
+  assert(
+    !postingReference.valid &&
+      postingReference.errors ===
+        JSON.stringify(["main.bean:7 error", "main.bean:15 error"]) &&
+      postingReference.links ===
+        JSON.stringify([
+          ["transaction", []],
+          ["transaction", ["dok-2026-08-31"]],
+          ["document", ["dok-2026-08-31"]],
+          ["transaction", []],
+        ]),
+    `a posting's reference matches only under its posting's account (got ${postingReference.errors}; ${postingReference.links})`,
+  );
+
   // Invalid BQL does NOT throw — rustledger reports it in QueryResult.errors
   // (the shell service maps these to BadUserInputError instead of returning an
   // empty successful table).

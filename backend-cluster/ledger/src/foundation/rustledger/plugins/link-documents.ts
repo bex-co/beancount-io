@@ -2,7 +2,9 @@ import type {
   BeancountError,
   DirectiveJson,
   LedgerOptions,
+  MetaValueJson,
 } from "@rustledger/wasm";
+import { getEntryAccounts } from "../directive-filter";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 import {
   getDirectiveSourceLocation,
@@ -10,19 +12,23 @@ import {
 } from "./provenance";
 
 /**
- * Port of fava's `link_documents` plugin. Any entry carrying `document*` string
- * metadata (e.g. `document: "receipt.pdf"`) is linked to matching `document`
+ * Port of Fava 1.31's `link_documents` plugin. Any entry carrying `document*`
+ * string metadata (e.g. `document: "receipt.pdf"`), on the entry itself or on
+ * one of a transaction's postings, is linked to matching `document`
  * directives: each matched document gains a `dok-<entry-date>` link and a
- * `#linked` tag, and the entry (when it supports links — i.e. a transaction)
- * gains the same `dok-<entry-date>` link. A referenced document that matches
- * nothing is an error at the referencing entry, as fava's `DocumentError` is:
- * stock `bean-check` refuses the ledger.
+ * `#linked` tag, and the entry (when it supports links — a transaction or a
+ * document) gains the same `dok-<entry-date>` link. A referenced document that
+ * matches nothing is an error at the referencing entry, as fava's
+ * `DocumentError` is: stock `bean-check` refuses the ledger.
  *
  * Matching mirrors the Python plugin: a bare basename uses basename + account
  * overlap, while every metadata path is also resolved relative to the source
  * file containing the referencing entry and compared with each Document's
- * source-relative full path. Source locations are carried in the internal
- * provenance sidecar populated by the engine before plugins run.
+ * source-relative full path. An entry-level reference may be filed under any of
+ * the entry's accounts (Fava's `get_entry_accounts`: a pad's two accounts, a
+ * custom's account values); a posting-level one only under that posting's
+ * account. Source locations are carried in the internal provenance sidecar
+ * populated by the engine before plugins run.
  */
 
 type Document = Extract<DirectiveJson, { type: "document" }>;
@@ -54,27 +60,33 @@ export function linkDocuments(
   const errors: BeancountError[] = [];
 
   directives.forEach((entry, index) => {
-    if (entry.meta === undefined) return;
-    const docNames = Object.entries(entry.meta)
-      .filter(
-        ([key, value]) =>
-          key.startsWith("document") && typeof value === "string",
-      )
-      .map(([, value]) => value as string);
-    if (docNames.length === 0) return;
+    // Each reference paired with the accounts its document may be filed under:
+    // all of the entry's accounts, or just the account of the posting the
+    // metadata was found on.
+    const references = documentReferences(entry.meta).map((docName) => ({
+      docName,
+      accounts: getEntryAccounts(entry),
+    }));
+    if (entry.type === "transaction") {
+      entry.postings.forEach((posting) => {
+        documentReferences(posting.meta).forEach((docName) =>
+          references.push({ docName, accounts: [posting.account] }),
+        );
+      });
+    }
+    if (references.length === 0) return;
 
     const link = `dok-${entry.date}`;
-    const accounts = entryAccounts(entry);
     let linkedAny = false;
 
-    docNames.forEach((docName) => {
+    references.forEach(({ docName, accounts }) => {
       // Python indexes `by_basename[disk_doc]` using the metadata value as-is:
       // a value containing a directory does NOT broaden to every document with
       // that basename. It is handled by the exact source-relative lookup below.
       const matches = (
         docName === basename(docName)
           ? (byBasename.get(docName) ?? []).filter((position) =>
-              accounts.has((directives[position] as Document).account),
+              accounts.includes((directives[position] as Document).account),
             )
           : []
       ).slice();
@@ -123,15 +135,16 @@ export function linkDocuments(
   return { directives: out, errors };
 }
 
-/** Accounts referenced by an entry (posting accounts for a txn; `account` else). */
-function entryAccounts(directive: DirectiveJson): Set<string> {
-  if (directive.type === "transaction") {
-    return new Set(directive.postings.map((posting) => posting.account));
-  }
-  if ("account" in directive && typeof directive.account === "string") {
-    return new Set([directive.account]);
-  }
-  return new Set();
+/** The string values of a metadata map's `document*` keys, in written order. */
+function documentReferences(
+  meta: Record<string, MetaValueJson> | undefined,
+): string[] {
+  if (meta === undefined) return [];
+  return Object.entries(meta)
+    .filter(
+      ([key, value]) => key.startsWith("document") && typeof value === "string",
+    )
+    .map(([, value]) => value as string);
 }
 
 function basename(path: string): string {

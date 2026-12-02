@@ -192,6 +192,169 @@ describe("linkDocuments", () => {
     ).toBeUndefined();
   });
 
+  // Fava's `get_entry_accounts` decides which accounts an entry-level
+  // reference may be filed under (w31/226). Stock bean-check with Fava 1.31
+  // accepts both ledgers below and links each document.
+  it("files a pad's reference under its source account too", () => {
+    const d = {
+      ...doc(
+        "Equity:Opening-Balances",
+        "documents/Equity/Opening-Balances/2026-01-02.open.pdf",
+      ),
+      date: "2026-01-02",
+    } as DirectiveJson;
+    const pad = {
+      type: "pad",
+      date: "2026-01-03",
+      account: "Assets:Cash",
+      source_account: "Equity:Opening-Balances",
+      meta: { document: "2026-01-02.open.pdf" },
+    } as DirectiveJson;
+
+    const { directives, errors } = linkDocuments([d, pad], OPTS, CTX);
+
+    expect(errors).toEqual([]);
+    expect(directives[0]).toMatchObject({
+      links: ["dok-2026-01-03"],
+      tags: ["linked"],
+    });
+    expect(directives[1]).toEqual(pad);
+  });
+
+  it("files a custom entry's reference under its account values", () => {
+    const d = {
+      ...doc("Assets:Cash", "documents/Assets/Cash/2026-09-05.cash.pdf"),
+      date: "2026-09-05",
+    } as DirectiveJson;
+    const custom = {
+      type: "custom",
+      date: "2026-09-06",
+      custom_type: "qa-receipt",
+      values: [
+        { type: "account", value: "Assets:Cash" },
+        { type: "string", value: "x" },
+      ],
+      meta: { document: "2026-09-05.cash.pdf" },
+    } as DirectiveJson;
+    const note = {
+      type: "note",
+      date: "2026-09-07",
+      account: "Assets:Cash",
+      comment: "note with doc",
+      meta: { document: "2026-09-05.cash.pdf" },
+    } as DirectiveJson;
+
+    const { directives, errors } = linkDocuments([d, custom, note], OPTS, CTX);
+
+    expect(errors).toEqual([]);
+    expect(directives[0]).toMatchObject({
+      links: ["dok-2026-09-06", "dok-2026-09-07"],
+      tags: ["linked"],
+    });
+  });
+
+  it("still refuses a custom reference that names no account the document is under", () => {
+    const d = doc("Assets:Cash", "documents/Assets/Cash/receipt.pdf");
+    const custom = {
+      type: "custom",
+      date: "2026-09-06",
+      custom_type: "qa-receipt",
+      values: [{ type: "string", value: "Assets:Cash" }],
+      meta: { document: "receipt.pdf" },
+    } as DirectiveJson;
+
+    const { errors } = linkDocuments([d, custom], OPTS, CTX);
+
+    expect(errors.map((error) => error.message)).toEqual([
+      "Document not found: 'receipt.pdf'",
+    ]);
+  });
+
+  // Fava 1.31 also reads each posting's `document*` metadata and files it
+  // under that posting's account only (w31/226).
+  it("links a posting's reference under the posting's account", () => {
+    const d = {
+      ...doc("Expenses:Food", "documents/Expenses/Food/2026-08-31.found.pdf"),
+      date: "2026-08-31",
+    } as DirectiveJson;
+    const t = {
+      ...txn({}, ["Assets:Cash", "Expenses:Food"]),
+      date: "2026-08-31",
+    } as Extract<DirectiveJson, { type: "transaction" }>;
+    t.postings[1].meta = { document: "2026-08-31.found.pdf" };
+
+    const { directives, errors } = linkDocuments([d, t], OPTS, CTX);
+
+    expect(errors).toEqual([]);
+    expect(directives[0]).toMatchObject({
+      links: ["dok-2026-08-31"],
+      tags: ["linked"],
+    });
+    expect(
+      (directives[1] as Extract<DirectiveJson, { type: "transaction" }>).links,
+    ).toEqual(["dok-2026-08-31"]);
+  });
+
+  it("refuses a posting's reference at the entry when only another posting's account matches", () => {
+    const d = {
+      ...doc("Expenses:Food", "documents/Expenses/Food/2026-08-31.found.pdf"),
+      date: "2026-08-31",
+    } as DirectiveJson;
+    const missing = {
+      ...txn({}, ["Assets:Cash", "Expenses:Food"]),
+      date: "2026-08-30",
+    } as Extract<DirectiveJson, { type: "transaction" }>;
+    missing.postings[1].meta = { document: "qa-missing.pdf" };
+    const elsewhere = {
+      ...txn({}, ["Assets:Cash", "Expenses:Food"]),
+      date: "2026-09-01",
+    } as Extract<DirectiveJson, { type: "transaction" }>;
+    elsewhere.postings[0].meta = { document: "2026-08-31.found.pdf" };
+    const input = [d, missing, elsewhere];
+    const ids = buildEntryIdMap(input);
+    seedDirectiveSourceIds(
+      input,
+      new Map([
+        [ids.get(missing)!, { filename: "main.bean", lineno: 8 }],
+        [ids.get(elsewhere)!, { filename: "main.bean", lineno: 18 }],
+      ]),
+    );
+
+    const { directives, errors } = linkDocuments(input, OPTS, CTX);
+
+    expect(
+      errors.map((error) => `${error.file}:${error.line} ${error.message}`),
+    ).toEqual([
+      "main.bean:8 Document not found: 'qa-missing.pdf'",
+      "main.bean:18 Document not found: '2026-08-31.found.pdf'",
+    ]);
+    expect(directives[0]).toEqual(d);
+    expect(directives[2]).toEqual(elsewhere);
+  });
+
+  it("resolves a posting's path-valued reference from the entry's source file", () => {
+    const d = doc("Expenses:Food", "receipts/receipt.pdf");
+    const t = txn({}, ["Assets:Cash", "Expenses:Food"]) as Extract<
+      DirectiveJson,
+      { type: "transaction" }
+    >;
+    t.postings[0].meta = { document: "receipts/receipt.pdf" };
+    const input = [d, t];
+    const ids = buildEntryIdMap(input);
+    seedDirectiveSourceIds(
+      input,
+      new Map([
+        [ids.get(d)!, { filename: "a/documents.bean", lineno: 1 }],
+        [ids.get(t)!, { filename: "a/transactions.bean", lineno: 1 }],
+      ]),
+    );
+
+    const { directives, errors } = linkDocuments(input, OPTS, CTX);
+
+    expect(errors).toEqual([]);
+    expect(directives[0]).toMatchObject({ links: ["dok-2020-01-10"] });
+  });
+
   it("does not match a path-valued reference by basename without provenance", () => {
     const d = doc("Assets:Bank", "elsewhere/receipt.pdf");
     const t = txn({ document: "receipts/receipt.pdf" }, ["Assets:Bank"]);
