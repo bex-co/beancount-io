@@ -5301,6 +5301,35 @@ async function main(): Promise<void> {
       `a bad balance after ${JSON.stringify(between)} is one error at line ${bad}`,
     );
   }
+  // w31/240: stock's grammar takes an indented line only inside a dated
+  // directive's block, so an indented `;` comment or `*` org-mode line after a
+  // blank line or a column-0 comment is `syntax error, unexpected INDENT`. The
+  // engine (0.24.0) skips it. The raw-engine assertion says when it catches
+  // up: delete that rule from `stock-syntax-errors.ts`.
+  const strayIndent = parserLedger(
+    "2026-09-01 price USD 1 EUR",
+    "",
+    "  ; stray after a blank line",
+    "2026-09-02 price USD 1 EUR",
+    "  ; its own",
+    "; a column-0 comment",
+    "  **",
+  );
+  const rawStray = await rawValidate(strayIndent, "main.beancount");
+  assert(
+    rawStray.valid,
+    `the raw engine still skips an indented comment no directive holds, so its rule is load-bearing (got ${JSON.stringify(rawStray.errors.map((e) => `${e.line} ${e.message}`))})`,
+  );
+  deepStrictEqual(
+    (await parseLedgerFiles(strayIndent, "main.beancount")).errors
+      .filter((e) => e.severity === "error")
+      .map((e) => `${e.line} ${e.code} ${e.message.split(":")[0]}`),
+    [
+      "7 P0012 syntax error, unexpected INDENT",
+      "11 P0012 syntax error, unexpected INDENT",
+    ],
+    "an indented comment or org-mode line no directive holds is reported at its line, as stock does; one under its own directive stays clean",
+  );
   // w31/121: stock refuses an account with a colon after it, a string where a
   // dated line's flag goes, and a number with no leading digit. The engine
   // (0.24.0) books `Assets:Cash:` to `Assets:Cash`, reads the flagless header

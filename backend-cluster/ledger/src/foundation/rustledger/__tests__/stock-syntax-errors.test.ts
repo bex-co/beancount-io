@@ -1830,3 +1830,287 @@ describe("text after an option's value", () => {
     ).toEqual([]);
   });
 });
+
+// w31/240: stock's grammar takes an indented line only inside a dated
+// directive's block; the engine skips an indented `;` comment or `*` org-mode
+// line anywhere. Every row below is what stock 3.2.3 says for the same text.
+describe("an indented comment no dated directive holds", () => {
+  const INDENT = (line: number, file = "main.bean") =>
+    `${file}:${line} P0012 syntax error, unexpected INDENT: an indented line continues the dated directive straight above it, and none is open here (a blank line, a column-0 comment or a non-dated line closes it); start this line at column 1`;
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Equity:Opening",
+  ];
+  const TRANSACTION = [
+    '2026-01-02 * "x"',
+    "  Assets:Cash  1 USD",
+    "  Equity:Opening",
+  ];
+  const ledger = (...lines: string[]) =>
+    [...OPENS, ...lines, ...TRANSACTION, ""].join("\n");
+
+  it.each<[string, string, number]>([
+    ["after a blank line", ledger("", "  ; reconcile later"), 4],
+    ["after a whitespace-only line", ledger("   ", "  ; note"), 4],
+    ["after a column-0 comment", ledger("; about it", "  ; note"), 4],
+    ["after an org-mode heading", ledger("* Heading", "  ; note"), 4],
+    ["indented with a tab", ledger("", "\t; note"), 4],
+    ["indented with spaces and a tab", ledger("", " \t ; note"), 4],
+    ["a bare `;`", ledger("", "  ;"), 4],
+    ["with a quote inside", ledger("", '  ; a "quote'), 4],
+    ["an indented org-mode line", ledger("", "  * Heading"), 4],
+    ["an indented lone `*`", ledger("", "  *"), 4],
+    ["on a file's first line", ["  ; first", ...OPENS, ""].join("\n"), 1],
+    ["after a leading blank line", ["", "  ; first", ...OPENS].join("\n"), 2],
+    [
+      "at the end of a file with no line break",
+      ledger("", "  ; last").trimEnd(),
+      4,
+    ],
+  ])("is refused %s, at its line", (_label, text, line) => {
+    expect(check(text)).toEqual([INDENT(line)]);
+  });
+
+  it("is refused after a column-0 comment straight under a directive or a posting", () => {
+    expect(
+      check(
+        [
+          "2026-01-01 open Assets:Cash USD",
+          "; about the next one",
+          "  ; note",
+          "2026-01-01 open Equity:Opening",
+          ...TRANSACTION,
+          "* Section",
+          "  ; note",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([INDENT(3), INDENT(9)]);
+  });
+
+  it("is refused after a transaction's own indented comment and a blank line", () => {
+    expect(
+      check(
+        [...OPENS, ...TRANSACTION, "  ; its own", "", "  ; stray", ""].join(
+          "\n",
+        ),
+      ),
+    ).toEqual([INDENT(8)]);
+  });
+
+  it.each([
+    'option "title" "x"',
+    'plugin "beancount.plugins.auto_accounts"',
+    'include "other.bean"',
+    "pushtag #trip",
+    'pushmeta source: "bank"',
+  ])("is refused straight under a non-dated line: %s", (directive) => {
+    expect(check([directive, "  ; note", ...OPENS, ""].join("\n"))).toEqual([
+      INDENT(2),
+    ]);
+  });
+
+  it("is refused under an option whose string spans lines, after its last", () => {
+    expect(
+      check(['option "title" "a', 'b"', "  ; note", ...OPENS, ""].join("\n")),
+    ).toEqual([INDENT(3)]);
+  });
+
+  it("reads a CRLF file's lines", () => {
+    expect(
+      check(
+        [
+          ...OPENS,
+          "",
+          "  ; note",
+          ...TRANSACTION,
+          "  \r",
+          "  ; after",
+          "",
+        ].join("\r\n"),
+      ),
+    ).toEqual([INDENT(4), INDENT(9)]);
+  });
+
+  it("is checked in an included file, and columns column 1", () => {
+    const found = stockSyntaxErrors(
+      {
+        "main.bean": `include "b.bean"\n${OPENS.join("\n")}\n`,
+        "b.bean": "2026-01-03 price USD 1 EUR\n\n  ; stray\n",
+        "loose.bean": "\n  ; never loaded\n",
+      },
+      "main.bean",
+    );
+    expect(found.map((e) => [e.file, e.line, e.column])).toEqual([
+      ["b.bean", 3, 1],
+    ]);
+  });
+
+  // Stock's parser reports nothing more after an error until it has shifted
+  // three tokens: the stray line's end, then one per blank or comment line.
+  it.each<[string, string[], number[]]>([
+    ["three in a row", ["", "  ; one", "  ; two", "  ; three"], [4]],
+    ["two with one blank line between", ["", "  ; one", "", "  ; two"], [4]],
+    ["two with a comment line between", ["", "  ; one", "; c", "  ; two"], [4]],
+    [
+      "two with two blank lines between",
+      ["", "  ; one", "", "", "  ; two"],
+      [4, 7],
+    ],
+    [
+      "two with a comment and a blank line between",
+      ["", "  ; one", "; c", "", "  ; two"],
+      [4, 7],
+    ],
+    [
+      "a chain, each one blank line apart, then two",
+      ["", "  ; 1", "", "  ; 2", "", "  ; 3", "", "", "  ; 4"],
+      [4, 11],
+    ],
+    [
+      "two with a directive between",
+      ["", "  ; one", "2026-01-01 open Assets:B", "", "  ; two"],
+      [4, 7],
+    ],
+    [
+      "two with an option between",
+      ["", "  ; one", 'option "title" "x"', "  ; two"],
+      [4, 6],
+    ],
+    [
+      "an org line, then two blank lines",
+      ["", "  * one", "", "", "  ; two"],
+      [4, 7],
+    ],
+  ])("reports %s as stock does", (_label, lines, at) => {
+    expect(check(ledger(...lines))).toEqual(at.map((line) => INDENT(line)));
+  });
+
+  it("is quiet after a directive stock refused, unless two blank lines come between", () => {
+    const after = (...lines: string[]) =>
+      check(
+        [
+          ...OPENS,
+          "2026-01-01 open Assets:Stock ABC STRICT",
+          ...lines,
+          "",
+        ].join("\n"),
+      );
+    const BOOKING = `main.bean:3 ${BOOKING_ERROR}STRICT"`;
+    expect(after("", "  ; note")).toEqual([BOOKING]);
+    expect(after("", "", "  ; note")).toEqual([BOOKING, INDENT(6)]);
+    expect(
+      check(['option "title" "x" "y"', "  ; note", ""].join("\n")),
+    ).toHaveLength(1);
+  });
+
+  // The scan models none of these itself: `open` with no account, which the
+  // engine refuses (`parse error: unexpected input`), and a third string on
+  // a header, which stock refuses after its parser has read it.
+  const engineError = (line: number, message: string) => ({
+    message,
+    code: "P0012",
+    phase: "parse" as const,
+    hint: null,
+    file: "main.bean",
+    line,
+    column: 1,
+    end_line: null,
+    end_column: null,
+    severity: "error" as const,
+  });
+
+  it("is quiet after a directive the engine refused itself", () => {
+    const text = [
+      ...OPENS,
+      "2026-01-02 open",
+      "",
+      "  ; one blank line below",
+      "2026-01-02 open",
+      "",
+      "",
+      "  ; two blank lines below",
+      "",
+    ].join("\n");
+    const engine = [3, 6].map((line) =>
+      engineError(line, "parse error: unexpected input"),
+    );
+    expect(
+      stockSyntaxErrors({ "main.bean": text }, "main.bean", engine).map(
+        (e) => e.line,
+      ),
+    ).toEqual([9]);
+    // Without the engine's word, both read as stray.
+    expect(check(text)).toEqual([INDENT(5), INDENT(9)]);
+  });
+
+  it("is reported after a header with too many strings, which stock's parser reads", () => {
+    const text = ledger(
+      '2026-01-02 * "x" "y" "z"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "",
+      "  ; one blank line below",
+    );
+    const engine = [
+      engineError(
+        3,
+        "parse error: too many strings on transaction description: found 3, expected at most 2 (payee and narration)",
+      ),
+    ];
+    expect(
+      stockSyntaxErrors({ "main.bean": text }, "main.bean", engine).map(
+        (e) => e.line,
+      ),
+    ).toEqual([7]);
+  });
+
+  it("drops a flagless header straight below one unheard, as stock's parser does", () => {
+    expect(
+      check(
+        ledger("", "  ; note", '2026-01-02 "flagless"', "  Assets:Cash  1 USD"),
+      ),
+    ).toEqual([INDENT(4)]);
+  });
+
+  it.each<[string, string]>([
+    [
+      "straight under each dated directive's header, posting or metadata",
+      [
+        "2026-01-01 open Assets:Cash USD",
+        "  ; ok",
+        "2026-01-01 open Equity:Opening",
+        '  note: "x"',
+        "  ; ok",
+        "2026-01-02 price USD 1 EUR",
+        "  ; ok",
+        "2026-01-02 balance Assets:Cash 0 USD",
+        "  ; ok",
+        '2026-01-02 custom "x" "y"',
+        "  ; ok",
+        '2026-01-02 query "q" "select 1"',
+        "  ; ok",
+        ...TRANSACTION,
+        "  ; ok",
+        "  * ok",
+        "",
+      ].join("\n"),
+    ],
+    ["a whitespace-only line alone", ledger("   ")],
+    ["a column-0 comment or org-mode line", ledger("; note", "* Heading", "")],
+    [
+      "inside a multi-line string",
+      ledger('2026-01-02 note Assets:Cash "first', "", "  ; inside", '"'),
+    ],
+    [
+      "under a header whose string spans lines",
+      ledger('2026-01-02 note Assets:Cash "a', 'b"', "  ; ok"),
+    ],
+    [
+      "an indented line the engine refuses itself",
+      ledger("", "  Assets:Cash 1 USD"),
+    ],
+  ])("leaves a comment alone %s", (_label, text) => {
+    expect(check(text)).toEqual([]);
+  });
+});

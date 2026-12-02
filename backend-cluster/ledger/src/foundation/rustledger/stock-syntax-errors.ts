@@ -88,15 +88,23 @@ import { endsInsideString, loadedFiles } from "./source-slice";
  *    expecting end of file or EOL` at its first token, or `Invalid token:
  *    'extra'`, in any file the entry point loads. Stock does not apply the
  *    option; the engine did, so `parseableFiles` blanks the line and these
- *    errors are the only ones it gets.
+ *    errors are the only ones it gets;
+ *  - an indented `;` comment or `*` org-mode line that no dated directive's
+ *    block holds (w31/240): after a blank or whitespace-only line, a column-0
+ *    comment or org-mode line, a non-dated line (`option`, `plugin`,
+ *    `include`, `pushtag`, …) or on a file's first line. Stock's grammar takes
+ *    an indented line only inside a dated directive's block, so it is `syntax
+ *    error, unexpected INDENT` there; the engine skips it. Every other
+ *    indented line out there the engine refuses itself.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
  * error below the bad line, and no duplicate of a commodity it would have
  * been. An invalid token is the lexer's and is reported wherever it is. After
- * an error stock's parser stays quiet until it has read three tokens, so a
- * flagless header on the line straight after a failed directive is dropped
- * without a word; one blank or comment line between them and it is reported.
+ * an error stock's parser stays quiet until it has shifted three tokens (see
+ * {@link outerLines}), so a flagless header on the line straight after a
+ * failed directive or a stray indented line is dropped without a word; one
+ * blank or comment line between them and it is reported.
  *
  * Syntactic and abstaining on doubt, like the tolerance scan: each rule reads
  * a block's own lines (strings are tracked, so a line inside a multi-line
@@ -1395,6 +1403,102 @@ function optionsWithTrailers(
   return found;
 }
 
+/** An indented `;` comment or `*` org-mode line: the indented lines the engine skips. */
+const INDENTED_SKIPPED = /^[ \t]+[;*]/u;
+/** A line stock's lexer reads as its end alone: blank, or whitespace only. */
+const BLANK = /^[ \t\r]*$/u;
+const UNEXPECTED_INDENT =
+  "syntax error, unexpected INDENT: an indented line continues the dated directive straight above it, and none is open here (a blank line, a column-0 comment or a non-dated line closes it); start this line at column 1";
+
+/**
+ * Stock's parser over the lines no dated directive's block holds (w31/240):
+ * the gaps between blocks, and a non-dated directive's indented lines. Its
+ * grammar takes an indented line only inside a dated directive's block,
+ * straight under its header, a posting or a metadata line, so out here every
+ * indented line is `syntax error, unexpected INDENT`. The engine refuses each
+ * of them itself but an indented `;` comment or `*` org-mode line, which it
+ * skips: `onIndent` hears of those, by their 0-based line.
+ *
+ * After a syntax error stock's parser reports nothing more until it has
+ * shifted three tokens (bison's `yyerrstatus`); `quiet` is how many it has
+ * left. A line it errs on leaves two once its end of line is shifted, and so
+ * does a directive it refused, each later line of which it errs on unheard.
+ * A blank line, a column-0 comment or a line Beancount skips shifts one, its
+ * end of line, and a directive read clean shifts three at least. So an
+ * indented comment one blank line below another, or below a refused
+ * directive, is not reported; two blank lines and it is. Lines inside a
+ * string are its content and shift nothing.
+ */
+function outerLines(
+  lines: readonly string[],
+  onIndent: (line: number) => void,
+) {
+  let quiet = 0;
+  let next = 0;
+  let inString = false;
+  return {
+    get quiet() {
+      return quiet;
+    },
+    /** Reads the lines from where it stopped up to `end`, exclusive. */
+    readTo(end: number) {
+      for (; next < end && next < lines.length; next += 1) {
+        const line = lines[next]!;
+        if (inString) {
+          inString = endsInsideString(line, true);
+          continue;
+        }
+        // A lone `*` is no line the lexer skips: it is an invalid token.
+        if (
+          BLANK.test(line) ||
+          line.startsWith(";") ||
+          (isSkippedLine(line) && line.length > 1)
+        ) {
+          quiet = Math.max(0, quiet - 1);
+          continue;
+        }
+        // An indented line, or text at column 0 that starts no directive.
+        if (quiet === 0 && INDENTED_SKIPPED.test(line)) onIndent(next);
+        quiet = 2;
+        inString = endsInsideString(line, false);
+      }
+    },
+    /** A directive read up to `end`, exclusive; `refused` when stock's parser erred in it. */
+    read(end: number, refused: boolean) {
+      quiet = refused ? 2 : 0;
+      next = end;
+      inString = false;
+    },
+  };
+}
+
+/**
+ * A parse error of the engine's that stock raises after its parser has read
+ * the directive (`Too many strings on transaction description`), so its
+ * parser stays in step.
+ */
+const ENGINE_ERROR_STOCK_PARSES = /^parse error: too many strings\b/u;
+
+/**
+ * Each loaded file's lines, 0-based and in order, where the engine raised a
+ * parse error of its own: stock's parser errs on those directives too, and
+ * stays quiet after them (see {@link outerLines}).
+ */
+function engineParseErrorLines(
+  errors: readonly BeancountError[],
+): Map<string, number[]> {
+  const byFile = new Map<string, number[]>();
+  for (const { code, file, line, message } of errors) {
+    if (code !== "P0012" || !file || !line) continue;
+    if (ENGINE_ERROR_STOCK_PARSES.test(message)) continue;
+    const lines = byFile.get(file);
+    if (lines) lines.push(line - 1);
+    else byFile.set(file, [line - 1]);
+  }
+  for (const lines of byFile.values()) lines.sort((a, b) => a - b);
+  return byFile;
+}
+
 /** The earlier of two places in a block. */
 const earlier = <T extends Place, U extends Place>(
   a: T | undefined,
@@ -1406,11 +1510,19 @@ const earlier = <T extends Place, U extends Place>(
     ? b
     : a;
 
+/**
+ * Stock's errors that the engine does not raise, in each file `entryPoint`
+ * loads (see the module comment). `engineErrors`, the engine's own located
+ * errors, tell which directives stock's parser refused too, after which it
+ * stays quiet for a while.
+ */
 export function stockSyntaxErrors(
   files: FileMap,
   entryPoint: string,
+  engineErrors: readonly BeancountError[] = [],
 ): BeancountError[] {
   const index = indexBlocks(files);
+  const engineRefusals = engineParseErrorLines(engineErrors);
   const errors: BeancountError[] = [];
   const commodities: {
     file: string;
@@ -1421,9 +1533,7 @@ export function stockSyntaxErrors(
   }[] = [];
   for (const file of loadedFiles(files, entryPoint)) {
     const source = files[file]!;
-    // The 0-based index of the file's last line, counted when a rule asks.
-    let lastLine: number | undefined;
-    const lastLineIndex = () => (lastLine ??= source.split("\n").length - 1);
+    const sourceLines = source.split("\n");
     const invalid = invalidTokens(source);
     const fileErrors = invalid.map(({ line, column, token }) =>
       error(
@@ -1454,7 +1564,20 @@ export function stockSyntaxErrors(
         );
       }
     }
-    let previous: { endLine: number; failed: boolean } | undefined;
+    // A stray indented line, and how long stock's parser stays quiet after an
+    // error (w31/240).
+    const outer = outerLines(sourceLines, (line) =>
+      fileErrors.push(
+        error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
+      ),
+    );
+    const refusedLines = engineRefusals.get(file) ?? [];
+    let refusedAt = 0;
+    /** Whether the engine raised a parse error on a line from `start` up to `end`, exclusive; asked in order. */
+    const engineRefused = (start: number, end: number) => {
+      while (refusedLines[refusedAt]! < start) refusedAt += 1;
+      return refusedLines[refusedAt]! < end;
+    };
     // Stock reads options per file, as it meets them.
     let allowPipe = false;
     for (const block of index.blocks(file)) {
@@ -1467,11 +1590,16 @@ export function stockSyntaxErrors(
           break;
         }
       }
+      outer.readTo(block.startLine);
       if (!block.isDated) {
-        previous = {
-          endLine: block.endLine,
-          failed: lexed !== undefined || failedOptions.has(block.startLine),
-        };
+        // Its indented lines, below the header, are read as stray ones.
+        const headerLines = block.headerEndLine - block.startLine + 1;
+        outer.read(
+          block.headerEndLine + 1,
+          (lexed !== undefined && lexed.index < headerLines) ||
+            failedOptions.has(block.startLine) ||
+            engineRefused(block.startLine, block.headerEndLine + 1),
+        );
         const allow = ALLOW_PIPE.exec(lines[0]!)?.[1];
         if (allow !== undefined) {
           allowPipe = ["1", "true", "yes"].includes(allow.toLowerCase());
@@ -1489,7 +1617,7 @@ export function stockSyntaxErrors(
         lines,
         firstBodyLine,
         transaction,
-        (at) => block.startLine + at === lastLineIndex(),
+        (at) => block.startLine + at === sourceLines.length - 1,
       );
       const read =
         flag === null
@@ -1520,10 +1648,8 @@ export function stockSyntaxErrors(
           ),
         );
       }
-      const quiet =
-        syntax?.flagless === true &&
-        previous?.failed === true &&
-        previous.endLine === block.startLine;
+      // The date shifts one token; the string is the next.
+      const quiet = syntax?.flagless === true && outer.quiet >= 2;
       if (
         syntax !== undefined &&
         failed === syntax &&
@@ -1541,7 +1667,10 @@ export function stockSyntaxErrors(
           ),
         );
       }
-      previous = { endLine: block.endLine, failed: failed !== undefined };
+      outer.read(
+        block.endLine,
+        failed !== undefined || engineRefused(block.startLine, block.endLine),
+      );
 
       // Stock reports each pipe as it reads it, so one before the directive's
       // syntax error is reported too.
@@ -1626,6 +1755,7 @@ export function stockSyntaxErrors(
         }
       }
     }
+    outer.readTo(Number.POSITIVE_INFINITY);
     errors.push(
       ...fileErrors.sort((a, b) => a.line! - b.line! || a.column! - b.column!),
     );
