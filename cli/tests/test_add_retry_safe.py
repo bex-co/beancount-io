@@ -196,6 +196,46 @@ def test_a_tagged_note_is_not_repeated_by_an_untagged_one(ledger: Path) -> None:
     assert _added(ledger, *ADDS["note"])["written"] == 1
 
 
+# A value of each other kind, as the ledger spells it and as `-v` writes it.
+NOT_AMOUNTS = [
+    ('"x"', "text:x"),
+    ("5", "number:5"),
+    ("TRUE", "bool:TRUE"),
+    ("2026-01-01", "date:2026-01-01"),
+    ("Assets:Checking", "account:Assets:Checking"),
+]
+
+
+@pytest.mark.parametrize(("spelled", "value"), NOT_AMOUNTS)
+@pytest.mark.parametrize("amount_declared", [True, False], ids=["amount-declared", "amount-written"])
+def test_a_custom_value_of_another_type_is_no_repeat(
+    ledger: Path, spelled: str, value: str, amount_declared: bool
+) -> None:
+    # Beancount's Amount.__eq__ raised on any other type, so an amount in one
+    # custom where the other had text, a number, a bool, a date or an account
+    # crashed the write, exit 1 as a validation failure (w1/439).
+    declared, written = ("5.00 USD", value) if amount_declared else (spelled, "amount:5.00 USD")
+    ledger.write_text(LEDGER + f'2026-04-01 custom "probe" {declared}\n')
+
+    added = _added(ledger, "custom", "--date", "2026-04-01", "-t", "probe", "-v", written)
+    assert (added["written"], added["duplicate"], added["source"]) == (1, False, None)
+    assert ledger.read_text().count(' custom "probe" ') == 2
+
+
+def test_a_budget_the_report_ignored_is_corrected_on_its_own_date(ledger: Path) -> None:
+    ledger.write_text(LEDGER + '2026-01-01 custom "budget" Expenses:Food "monthly" 300\n')
+    budget = ["custom", "--date", "2026-01-01", "-t", "budget", "-v", "account:Expenses:Food", "-v", "text:monthly"]
+
+    corrected = _bea(ledger, "add", *budget, "-v", "amount:300.00 USD")
+    assert corrected.returncode == 0, corrected.stderr
+    assert corrected.stdout.strip() == f"Added 1 custom to {ledger}."
+    assert ledger.read_text().endswith('2026-01-01 custom "budget" Expenses:Food "monthly" 300.00 USD\n')
+    # An amount still repeats an equal amount however it is spelled.
+    retried = _added(ledger, *budget, "-v", "amount:300 USD")
+    assert (retried["written"], retried["duplicate"]) == (0, True)
+    assert retried["source"] == {"filename": str(ledger), "lineno": _line_of(ledger, "300.00 USD")}
+
+
 # --------------------------------------------------------------------------- #
 # open, commodity, close, pad: a repeat was refused as an invalid write (w1/430)
 # --------------------------------------------------------------------------- #

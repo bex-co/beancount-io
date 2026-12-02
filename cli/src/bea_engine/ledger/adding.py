@@ -380,14 +380,16 @@ def _same_entry(found: Any, wanted: Any) -> bool:
     """Whether a declared directive says what `wanted` says: every field but its location.
 
     Tags, links and an open's currencies compare as sets, absent or empty
-    alike. Custom values compare by type and value, so `300 USD` repeats
-    `300.00 USD` as an identical price quote does. Metadata counts as far as
-    the write would add it: `found` holds every key `wanted` carries, at a
-    value of the same type that compares equal (`1` is not `TRUE`), and keys
-    only `found` has do not matter, since a note, event, document, custom,
-    close or pad writes none.
+    alike. Custom values compare by type, then value, so `300 USD` repeats
+    `300.00 USD` as an identical price quote does, and a value of another
+    type is no repeat without its value being compared: Beancount's
+    `Amount.__eq__` raised on `300` against `300.00 USD` (w1/439). Metadata
+    counts as far as the write would add it: `found` holds every key
+    `wanted` carries, at a value of the same type that compares equal (`1`
+    is not `TRUE`), and keys only `found` has do not matter, since a note,
+    event, document, custom, close or pad writes none.
     """
-    from beancount.core.data import Document
+    from beancount.core.data import Custom, Document
 
     from bea_engine.query import same_file
 
@@ -399,6 +401,9 @@ def _same_entry(found: Any, wanted: Any) -> bool:
                 values[key] = frozenset(values[key] or ())
         if isinstance(entry, Document):
             del values["filename"]
+        if isinstance(entry, Custom):
+            # Type first: a tuple stops comparing at its first unequal item.
+            values["values"] = [(value.dtype, value.value) for value in entry.values]
         return values
 
     if fields(found) != fields(wanted):
