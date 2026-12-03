@@ -897,6 +897,56 @@ async function verifyPythonFilterPatterns(): Promise<void> {
 }
 
 /**
+ * Fava's re.IGNORECASE reads i, I, ı and İ as one letter (w31/279), in a
+ * filter and in a plain account name alike: through the journal read behind
+ * MCP, REST and GraphQL, on the engine's own directives. The totals are Fava
+ * 1.31's on the same ledger.
+ */
+async function verifyTurkishDotlessI(): Promise<void> {
+  const source = `option "operating_currency" "TRY"
+2026-01-01 open Assets:Banka:İzmir TRY
+2026-01-01 open Expenses:Akaryakıt TRY
+2026-01-01 open Equity:Acilis TRY
+
+2026-01-02 * "Yapı Kredi" "Maaş yatırma"
+  Assets:Banka:İzmir  1000.00 TRY
+  Equity:Acilis
+
+2026-01-05 * "ISPARTA GIDA" "Akaryakıt"
+  Expenses:Akaryakıt  500.00 TRY
+  Assets:Banka:İzmir
+`;
+  const journal = new LedgerJournalService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const total = async (query: { filter?: string; account?: string }) =>
+    (
+      await journal.getJournal({
+        ledgerId: "synthetic/turkish-i",
+        userId: undefined,
+        query,
+      })
+    ).total;
+  for (const filter of [
+    '"yapi kredi"',
+    '"akaryakit"',
+    '"ısparta"',
+    '"yapı kredi"',
+  ]) {
+    deepStrictEqual(await total({ filter }), 1, filter);
+  }
+  for (const [account, expected] of [
+    ["Expenses:Akaryakit", 2],
+    ["izmir", 3],
+    ["İzmir", 3],
+  ] as const) {
+    deepStrictEqual(await total({ account }), expected, `account ${account}`);
+  }
+  console.log("✓ A filter and an account read ı and İ as i (w31/279)");
+}
+
+/**
  * The engine's `cost` column (w31/163). On a reduction it reads the lot's
  * cost without its sign, so the query path refuses the bare column and names
  * `cost(position)`, which keeps the sign. The raw check turns red once the
@@ -10629,6 +10679,8 @@ poptag #qa-pushed
   await verifyPostingCostFilters();
   // w31/278: a filter pattern reads as Python's re reads it.
   await verifyPythonFilterPatterns();
+  // w31/279: a filter and an account read ı and İ as i.
+  await verifyTurkishDotlessI();
   // w31/163: the engine's cost column drops a reduction's sign.
   await verifyCostColumnSign();
   // w31/209: the engine reads cost_label NULL without a cost.

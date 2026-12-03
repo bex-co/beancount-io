@@ -534,6 +534,35 @@ describe("summarizeTransaction", () => {
       ).toMatchObject([{ currency: "USD", value: 45 }]);
     });
 
+    // Fava's re.IGNORECASE reads i, I, ı and İ as one letter, and the ledger
+    // folds them for a plain name and a pattern alike (w31/279), so
+    // `Akaryakit` returns the fuel rows there. The summary must select the
+    // same posting or those rows lose their amounts.
+    it("reads a Turkish ı or İ as its plain i, the way the ledger folds it", () => {
+      const fuel = transaction([
+        posting("Expenses:Akaryakıt", "500", "TRY"),
+        posting("Assets:Banka:İzmir", "-500", "TRY"),
+      ]);
+      const amounts = (accountFilter: string) =>
+        summarizeTransaction({
+          ...base,
+          preferredCurrency: "TRY",
+          accountFilter,
+          transaction: fuel,
+        }).amounts;
+      for (const name of ["Expenses:Akaryakit", "Akaryakit", "Akaryak[iı]t"]) {
+        expect(amounts(name)).toMatchObject([{ currency: "TRY", value: 500 }]);
+      }
+      for (const name of ["izmir", "Assets:Banka:Izmir", "ızmir"]) {
+        expect(amounts(name)).toMatchObject([{ currency: "TRY", value: -500 }]);
+      }
+      // As written, the control; and still no partial name.
+      expect(amounts("Akaryakıt")).toMatchObject([
+        { currency: "TRY", value: 500 },
+      ]);
+      expect(amounts("Akarya")).toEqual([]);
+    });
+
     // The ledger translates Fava's Python-only constructs instead of
     // degrading to literal equality, so `(?P<w>…)` and a leading `(?i)`
     // select postings there. The summary must select the same ones.

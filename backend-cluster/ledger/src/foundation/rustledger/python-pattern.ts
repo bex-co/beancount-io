@@ -18,6 +18,8 @@
  *    text, as in Python 3.12); `\A` as `^`, `\Z` as `$`; `^`, `$` and `.` as
  *    Python reads them with and without `(?m)` and `(?s)` (`$` also before a
  *    final newline, `.` across `\r`);
+ *  - `i`, `I`, `ı` and `İ` as one letter, as Python's case folding pairs
+ *    them, also escaped and inside a class or a range (w31/279);
  *  - `{,n}` as `{0,n}`; `(?#…)`, and the spaces and `#` comments of `(?x)`,
  *    dropped; `(?P<n>…)`, `(?P=n)` and `\1` as numbered groups and
  *    references; an escape Python reads as its character (`\&`, `\-`, `\é`)
@@ -174,8 +176,19 @@ const width = (pieces: readonly Piece[]) => ({
 /** `a * b` for widths, where a part that reads nothing reads nothing however often. */
 const times = (a: number, b: number) => (a === 0 || b === 0 ? 0 : a * b);
 
+/**
+ * `i`, `I`, the dotless `ı` (U+0131) and the dotted `İ` (U+0130): one letter
+ * to Python's `re.IGNORECASE`, which lowers `İ` to `i` and pairs `i` with
+ * `ı`. JavaScript's `iu` folding keeps `ı` and `İ` apart from `i` and from
+ * each other, so "yapi" missed "Yapı Kredi". Under `i`, the `i` in
+ * {@link I_LETTERS} also covers `I`.
+ */
+const I_CODES = [0x49, 0x69, 0x130, 0x131];
+const I_LETTERS = "i\u0131\u0130";
+
 /** A code point as a JavaScript pattern character outside a class. */
 function literal(code: number): string {
+  if (I_CODES.includes(code)) return `[${I_LETTERS}]`;
   const char = String.fromCodePoint(code);
   if ("^$\\.*+?()[]{}|/".includes(char)) return `\\${char}`;
   return printable(code) ? char : `\\u{${code.toString(16)}}`;
@@ -950,7 +963,8 @@ class Translator {
     const add = (item: number | string) => {
       count += 1;
       if (item === "\\W") notWord = true;
-      else items.push(typeof item === "number" ? classLiteral(item) : item);
+      else if (typeof item !== "number") items.push(item);
+      else items.push(I_CODES.includes(item) ? I_LETTERS : classLiteral(item));
     };
     const negate = this.source.match("^");
     for (;;) {
@@ -989,6 +1003,9 @@ class Translator {
       }
       count += 1;
       items.push(`${classLiteral(first)}-${classLiteral(last)}`);
+      if (I_CODES.some((code) => first <= code && code <= last)) {
+        items.push(I_LETTERS);
+      }
     }
     const others = items.join("");
     if (!notWord) return `[${negate ? "^" : ""}${others}]`;

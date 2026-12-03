@@ -78,6 +78,24 @@ const PYTHON_ANSWERS: [string, string, boolean][] = [
   ["(?=a)?b", "b", true],
   ["ſ", "S", true],
   ["k", "K", true],
+  // w31/279: i, I, ı and İ are one letter to Python's ignore-case, however
+  // the pattern writes it.
+  ["yapi", "Yapı Kredi", true],
+  ["ısparta", "ISPARTA GIDA", true],
+  ["İzmir", "IZMIR", true],
+  ["ı", "İ", true],
+  ["[ı]", "i", true],
+  ["[^i]", "ı", false],
+  ["[^ı]", "İ", false],
+  ["[h-j]", "ı", true],
+  ["[H-J]", "İ", true],
+  ["\\u0131", "I", true],
+  ["\\x49", "ı", true],
+  ["[\\u0100-\\u017f]", "i", true],
+  ["[^\\x00-\\x7f]", "ı", false],
+  ["[^\\x00-\\x7f]", "ş", true],
+  ["[\\u0131\\W]", "I", true],
+  ["[^\\u0131\\W]", "i", false],
 ];
 
 describe("translatePythonPattern", () => {

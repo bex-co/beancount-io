@@ -57,4 +57,35 @@ describe("the journal's account filter", () => {
     ]);
     expect(dates("Food|Checking")).toEqual(["2026-01-04", "2026-01-06"]);
   });
+
+  // w31/279: Fava matches an account with re.IGNORECASE, which reads i, I, ı
+  // and İ as one letter. The plain name is compared as the filter's
+  // `account:` key compares it, with the same folds.
+  it("reads a Turkish ı or İ in a plain name as its plain i", () => {
+    const turkish = [
+      txn("2026-01-02", "Assets:Banka:İzmir"),
+      txn("2026-01-05", "Expenses:Akaryakıt"),
+    ];
+    const selected = (account: string) =>
+      filterDirectives(turkish, { account }).map((entry) => entry.date);
+    for (const name of ["Expenses:Akaryakit", "Akaryakit", "AKARYAKIT"]) {
+      expect(selected(name)).toEqual(["2026-01-05"]);
+    }
+    for (const name of ["izmir", "Izmir", "Assets:Banka:Izmir", "İzmir"]) {
+      expect(selected(name)).toEqual(["2026-01-02"]);
+    }
+    // As written, the control; and still no partial name.
+    expect(selected("Akaryakıt")).toEqual(["2026-01-05"]);
+    expect(selected("Akarya")).toEqual([]);
+    // The filter's account: key gives the same answer.
+    expect(
+      filterDirectives(turkish, { filter: 'account:"izmir"' }).map(
+        (entry) => entry.date,
+      ),
+    ).toEqual(["2026-01-02"]);
+  });
+
+  it("reads a full-width plain name as its ordinary form", () => {
+    expect(dates("Ｆｏｏｄ")).toEqual(["2026-01-04"]);
+  });
 });

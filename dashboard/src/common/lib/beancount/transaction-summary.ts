@@ -48,22 +48,23 @@ const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
  *
  * This is a deliberately small local copy of those two rules. Importing the
  * ledger package into the browser bundle would cost far more than it saves.
- * The pattern branch also ports the ledger's search folds (full-width,
- * Arabic-script and dotted-I spellings) and its Python-only construct
- * translations, so a pattern the ledger honors selects the same postings
+ * Both rules also port the ledger's search folds (full-width, Arabic-script
+ * and Turkish i spellings), and the pattern branch its Python-only construct
+ * translations, so a value the ledger honors selects the same postings
  * here. It deliberately does not port the ledger's ReDoS refusal: this helper
  * has no error channel, and a refused pattern fails the journal load itself,
  * leaving no rows to summarize.
  */
 /**
- * The Turkish capital dotted İ (U+0130), and the "i" + combining dot a
- * lowercase pass leaves, as a plain "i". A case-insensitive regex never matches
- * `i` against `İ` (their case mapping is language-specific, and the `i` flag
- * uses the language-neutral one). Ported from the ledger's
- * `directive-filter.ts`; keep the two in step.
+ * The Turkish dotted capital İ (U+0130) and dotless ı (U+0131), and the "i" +
+ * combining dot a lowercase pass leaves, as a plain "i". Python's
+ * `re.IGNORECASE`, which Fava uses, reads i, I, ı and İ as one letter; the `i`
+ * flag keeps ı and İ apart (their case mapping is language-specific). Ported
+ * from the ledger's `directive-filter.ts` (w21/569, w31/279); keep the two in
+ * step.
  */
 function foldDottedI(text: string): string {
-  return text.replace(/\u0130/gu, "i").replace(/i\u0307/gu, "i");
+  return text.replace(/[\u0130\u0131]/gu, "i").replace(/i\u0307/gu, "i");
 }
 
 /** Arabic letters a Persian keyboard types another way, and alef with hamza or madda. */
@@ -166,8 +167,12 @@ export function makeAccountMatcher(
         ? pattern.test(foldForSearch(account))
         : foldForSearch(account) === search;
   }
-  const component = new RegExp(`(^|:)${escapeRegExp(filter)}(:|$)`, "i");
-  return (account: string): boolean => component.test(account);
+  // Compared as a search is, so "Akaryakit" selects `Expenses:Akaryakıt`.
+  const component = new RegExp(
+    `(^|:)${escapeRegExp(foldForSearch(filter))}(:|$)`,
+    "i",
+  );
+  return (account: string): boolean => component.test(foldForSearch(account));
 }
 
 /** A posting's units as the ledger's decimal, or null when it is not one. */

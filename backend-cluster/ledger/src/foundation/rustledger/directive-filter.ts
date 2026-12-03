@@ -200,14 +200,17 @@ function escapeRegExp(value: string): string {
 type FilterValueMatcher = (value: unknown) => boolean;
 
 /**
- * The Turkish capital dotted İ (U+0130), and the "i" + combining dot a
- * lowercase pass leaves, as a plain "i". A case-insensitive regex never matches
- * `i` against `İ` (their case mapping is language-specific, and the `i` flag
- * uses the language-neutral one), so "iş" and "izmir" missed "İşBank ATM" and
- * "İZMİR Kahve" (w21/569). Applied to the pattern and to the text it searches.
+ * The Turkish dotted capital İ (U+0130) and dotless ı (U+0131), and the "i" +
+ * combining dot a lowercase pass leaves, as a plain "i". Python's
+ * `re.IGNORECASE` reads i, I, ı and İ as one letter; the `i` flag keeps ı and
+ * İ apart (their case mapping is language-specific), so "iş" and "izmir"
+ * missed "İşBank ATM" and "İZMİR Kahve" (w21/569), and "yapi" and "akaryakit"
+ * missed "Yapı Kredi" and "Akaryakıt" (w31/279). Applied to the pattern and to
+ * the text it searches; `python-pattern.ts` reads an escaped ı or İ, and a
+ * range holding one, as all four.
  */
 function foldDottedI(text: string): string {
-  return text.replace(/\u0130/gu, "i").replace(/i\u0307/gu, "i");
+  return text.replace(/[\u0130\u0131]/gu, "i").replace(/i\u0307/gu, "i");
 }
 
 /** Arabic letters a Persian keyboard types another way, and alef with hamza or madda. */
@@ -267,8 +270,15 @@ function foldWidth(text: string): string {
     .replace(HALF_WIDTH_KATAKANA, (run) => run.normalize("NFKC"));
 }
 
-/** What a search and the text it searches are compared as. */
+const NOT_ASCII = /[^\p{ASCII}]/u;
+
+/**
+ * What a search and the text it searches are compared as. Every fold reads
+ * only characters past ASCII, so ASCII text, most account names among it, is
+ * returned as it is.
+ */
 function foldForSearch(text: string): string {
+  if (!NOT_ASCII.test(text)) return text;
   return foldArabicScript(foldDottedI(foldWidth(text)));
 }
 
@@ -356,15 +366,24 @@ export function makeAccountNameMatcher(
   return (accountName) => matches(accountName);
 }
 
-/** A whole run of `:`-delimited components, case-insensitively. */
+/**
+ * A whole run of `:`-delimited components, case-insensitively, with the run
+ * and the account compared as a search is (`foldForSearch`): "Akaryakit" and
+ * "izmir" select `Expenses:Akaryakıt` and `Assets:Banka:İzmir`, as the
+ * filter's `account:` key does (w31/279).
+ */
 function makeComponentRunMatcher(run: string): FilterValueMatcher {
   if (run.length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `Filter pattern exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
-  const regex = new RegExp(`(^|:)${escapeRegExp(run)}(:|$)`, "i");
-  return (value): boolean => regex.test(stringifyFilterValue(value));
+  const regex = new RegExp(
+    `(^|:)${escapeRegExp(foldForSearch(run))}(:|$)`,
+    "i",
+  );
+  return (value): boolean =>
+    regex.test(foldForSearch(stringifyFilterValue(value)));
 }
 
 // ── Advanced filter (core/filters.py FilterSyntaxLexer + FilterSyntaxParser) ──

@@ -1082,6 +1082,39 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives(all, { filter: "STAR" })).toEqual([other]);
   });
 
+  // w31/279: Python's re.IGNORECASE reads i, I, ı and İ as one letter, so a
+  // Turkish name typed on another keyboard finds the bank's spelling. Each
+  // answer is Fava 1.31's AdvancedFilter on the same ledger.
+  it("finds a Turkish dotless ı by its plain i, and the other way round", () => {
+    const entry = (payee: string, narration: string): DirectiveJson => ({
+      type: "transaction",
+      date: "2026-01-02",
+      flag: "*",
+      payee,
+      narration,
+      tags: [],
+      links: [],
+      postings: [],
+    });
+    const yapi = entry("Yapı Kredi", "Maaş yatırma");
+    const fuel = entry("ISPARTA GIDA", "Akaryakıt");
+    const all = [yapi, fuel];
+    const found = (filter: string) => filterDirectives(all, { filter });
+    expect(found('"yapi kredi"')).toEqual([yapi]);
+    expect(found('payee:"yapi"')).toEqual([yapi]);
+    expect(found('"yatirma"')).toEqual([yapi]);
+    expect(found('"akaryakit"')).toEqual([fuel]);
+    expect(found('"ısparta"')).toEqual([fuel]);
+    // As written, the control.
+    expect(found('"yapı kredi"')).toEqual([yapi]);
+    // Escaped, and inside a range, the letter still reads as all four.
+    expect(found('"yap\\u0131"')).toEqual([yapi]);
+    expect(found('"[\\u0100-\\u017f]"')).toEqual(all);
+    // To Python, ı is no character outside ASCII under IGNORECASE; only the
+    // ş of "Maaş" is.
+    expect(found('"[^\\x00-\\x7f]"')).toEqual([yapi]);
+  });
+
   // w21/785: the Persian keyboard types ی and ک where Arabic keyboards and bank
   // exports write ي and ك; digits, harakat and the non-joiner vary too.
   it("finds Arabic-script text however its letters, digits and marks are written", () => {
