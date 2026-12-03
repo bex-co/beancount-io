@@ -2310,7 +2310,11 @@ their rate in it. Bulk input rejects the row as `Row N, postings.<i>`, `bea impo
 marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
 the write adds that `STRICT` booking finds ambiguous among several lots
 (`Ambiguous matches`) is refused with the same lots named; a sale larger than
-the whole holding is refused as before. A price-only leg in a commodity the
+the whole holding is refused as before. `NONE` booking never fills `{}` from a
+held lot, so advice for an account under it always names lots, the same way:
+the oldest lot that covers the sale, or one leg per lot, oldest first. A `{}`
+sale the write adds there whose cost is left to fill beside a leg with no
+amount (`Too many missing numbers`) is refused with those lots named. A price-only leg in a commodity the
 account holds no lots of (a currency exchange, an uncosted holding, a
 deliberate short) and an account under `NONE` booking are written as before.
 In a ledger that already holds such a short, the next purchase at cost is

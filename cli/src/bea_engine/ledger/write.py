@@ -3809,14 +3809,17 @@ def validate_candidate(
         # oldest that covers the sale (w1/398). Where none covers it, STRICT
         # refuses one lot asked for more than it holds ("Not enough lots"), so
         # the sale takes one leg per lot, oldest first, until it is covered
-        # (w1/441). A sale larger than the holding keeps the oldest lot one
-        # leg can name: no split can cover it. Only lots costed in the sale's
-        # `currency` count; where the account holds none, no lot is named,
-        # only the currencies its lots are costed in (w1/458). A spec with no
-        # label matches every lot at its cost and date, labeled or not, so
-        # under STRICT an unlabeled lot that shares them with a labeled lot is
-        # named only with that group, whole, or after its labeled lots are
-        # sold (w1/463).
+        # (w1/441). NONE accepts that one lot and opens a short at its cost and
+        # date for the excess, so it takes the same legs (w1/472). A sale
+        # larger than the holding keeps the oldest lot one leg can name: no
+        # split can cover it. Only lots costed in the sale's `currency` count;
+        # where the account holds none, no lot is named, only the currencies
+        # its lots are costed in (w1/458). A spec with no label matches every
+        # lot at its cost and date, labeled or not, so under STRICT an
+        # unlabeled lot that shares them with a labeled lot is named only with
+        # that group, whole, or after its labeled lots are sold (w1/463). NONE
+        # matches nothing by spec: a leg's cost, date and label reduce the one
+        # lot they key, so every lot is named alone.
         from beancount.core.data import Booking
         from beancount.utils.misc_utils import escape_string
 
@@ -3837,16 +3840,19 @@ def validate_candidate(
         held = sum(lot.units.number for lot in lots)
         if not lots or ((len(lots) == 1 or held == sold) and booking is not Booking.NONE):
             return [(sold, "{}")], [], False
-        if booking is Booking.NONE:
-            return [(sold, spec(next((lot for lot in lots if lot.units.number >= sold), lots[0])))], [], False
         # The lots at each cost and date, oldest first, and the unlabeled one
-        # among them when they are several: its spec matches them all.
-        # Inventory merges unlabeled lots of one cost, so there is at most one.
+        # among them when they are several: under STRICT its spec matches them
+        # all. Inventory merges unlabeled lots of one cost, so there is at most one.
         groups: dict[Any, list[Any]] = {}
         for lot in lots:
             groups.setdefault(lot.cost._replace(label=None), []).append(lot)
         parts = [
-            (group, next((lot for lot in group if not lot.cost.label), None) if len(group) > 1 else None)
+            (
+                group,
+                next((lot for lot in group if not lot.cost.label), None)
+                if len(group) > 1 and booking is not Booking.NONE
+                else None,
+            )
             for group in groups.values()
         ]
         # What one leg can name, and whether it covers the sale: a lot its spec
@@ -4030,73 +4036,137 @@ def validate_candidate(
                 )
         return hints
 
-    def _ambiguous_sale(entry: Any, message: str) -> list[str]:
-        # A `{}` sale strict booking cannot place among several lots: the lot
-        # that covers it, or one leg per lot until it is covered, at the
-        # sale's own price (w1/441). A sale larger than the holding gets
-        # nothing, since no lot it could name would book.
-        from beancount.core.data import Booking
+    def _empty_cost(posting: Any) -> bool:
+        # Whether a posting as written sells at `{}`: typed Decimal and str,
+        # that spec's number and currency are MISSING.
         from beancount.core.number import MISSING
         from beancount.core.position import CostSpec
 
+        cost = posting.cost
+        return (
+            isinstance(cost, CostSpec)
+            and getattr(cost, "number_per", None) is MISSING
+            and getattr(cost, "number_total", None) in (None, MISSING)
+            and getattr(cost, "currency", None) is MISSING
+            and cost.date is None
+            and cost.label is None
+            and isinstance(number := getattr(posting.units, "number", None), Decimal)
+            and number < 0
+        )
+
+    def _empty_cost_sale(entry: Any, posting: Any) -> list[str]:
+        # A `{}` sale booking cannot place: the lot that covers it, or one leg
+        # per lot until it is covered, at the sale's own price (w1/441). STRICT
+        # finds it ambiguous among several lots; NONE never fills it from a
+        # lot at all (w1/472). A sale larger than the holding gets nothing,
+        # since no lot it could name would book.
+        from beancount.core.data import Booking
+
+        income = options.get("name_income", "Income")
+        unfilled = [
+            other.account for other in entry.postings if not isinstance(getattr(other.units, "number", None), Decimal)
+        ]
+        prices = []
+        currency = next(iter(options.get("operating_currency") or ()), None)
+        if posting.price is not None:
+            sign, total, currency = _written_price(posting)
+            prices = [f"{sign} {format(total, 'f')} {currency}"]
+        # Upstream matches `{}` only to lots costed in the price's
+        # currency, or with no price the proceeds' (w1/458).
+        costed_in = currency if prices else _sale_proceeds(entry, [posting], income, currency)[0]
+        booking, lots, others = _held_lots(entry, posting, costed_in)
+        if sum(lot.units.number for lot in lots) < -posting.units.number:
+            return []
+        legs = _sale_lots(entry, posting, costed_in)[0]
+        if all(lot == "{}" for _, lot in legs):
+            return []
+        gains = next((account for account in unfilled if account.split(":", 1)[0] == income), None)
+        cash = next((account for account in unfilled if account.split(":", 1)[0] != income), None)
+        sale = _sale_hint(
+            entry,
+            [posting],
+            partial(_sale_lots, entry),
+            income=income,
+            currency=currency,
+            gains=gains,
+            cash=cash,
+            prices=prices,
+        )
+        held = f"{len(lots)} {posting.units.currency} lot{'' if len(lots) == 1 else 's'}"
+        if others:
+            held += f" at a cost in {costed_in}"
+        if booking is Booking.NONE:
+            return [
+                f"NONE booking never fills {{}} from a held lot, so a sale names the lot it reduces, and "
+                f"{posting.account} holds {held}. {sale}"
+            ]
+        matched = "an account's one lot or its whole holding"
+        if booking is Booking.STRICT_WITH_SIZE:
+            matched = "an account's one lot, its whole holding, or a lot of exactly the units sold"
+        return [f"{booking.name} booking matches {{}} only to {matched}, and {posting.account} holds {held}. {sale}"]
+
+    def _ambiguous_sale(entry: Any, message: str) -> list[str]:
+        # The `{}` sale strict booking found ambiguous, which upstream names
+        # by its units (w1/441).
         found = _AMBIGUOUS_EMPTY_COST.search(message)
         if found is None or not isinstance(entry, Transaction):
             return []
         number = Decimal(found["number"].replace(",", ""))
-        income = options.get("name_income", "Income")
-        postings: list[Any] = entry.postings
-        unfilled = [
-            posting.account for posting in postings if not isinstance(getattr(posting.units, "number", None), Decimal)
-        ]
-        for posting in postings:
-            cost = posting.cost
-            # Typed Decimal and str, a `{}` spec's number and currency are MISSING.
-            if not (
-                isinstance(cost, CostSpec)
-                and getattr(cost, "number_per", None) is MISSING
-                and getattr(cost, "number_total", None) in (None, MISSING)
-                and getattr(cost, "currency", None) is MISSING
-                and cost.date is None
-                and cost.label is None
+        for posting in entry.postings:
+            if (
+                _empty_cost(posting)
                 and getattr(posting.units, "currency", None) == found["currency"]
-                and posting.units.number == number
+                and getattr(posting.units, "number", None) == number
             ):
-                continue
-            prices = []
-            currency = next(iter(options.get("operating_currency") or ()), None)
-            if posting.price is not None:
-                sign, total, currency = _written_price(posting)
-                prices = [f"{sign} {format(total, 'f')} {currency}"]
-            # Upstream matches `{}` only to lots costed in the price's
-            # currency, or with no price the proceeds' (w1/458).
-            costed_in = currency if prices else _sale_proceeds(entry, [posting], income, currency)[0]
-            booking, lots, others = _held_lots(entry, posting, costed_in)
-            if sum(lot.units.number for lot in lots) < -number:
-                return []
-            legs = _sale_lots(entry, posting, costed_in)[0]
-            if all(lot == "{}" for _, lot in legs):
-                return []
-            gains = next((account for account in unfilled if account.split(":", 1)[0] == income), None)
-            cash = next((account for account in unfilled if account.split(":", 1)[0] != income), None)
-            sale = _sale_hint(
-                entry,
-                [posting],
-                partial(_sale_lots, entry),
-                income=income,
-                currency=currency,
-                gains=gains,
-                cash=cash,
-                prices=prices,
-            )
-            matched = "an account's one lot or its whole holding"
-            if booking is Booking.STRICT_WITH_SIZE:
-                matched = "an account's one lot, its whole holding, or a lot of exactly the units sold"
-            held = f"{len(lots)} {posting.units.currency} lots"
-            if others:
-                held += f" at a cost in {costed_in}"
-            return [
-                f"{booking.name} booking matches {{}} only to {matched}, and {posting.account} holds {held}. {sale}"
-            ]
+                return _empty_cost_sale(entry, posting)
+        return []
+
+    # The write's own transactions as written, by their line in `file`,
+    # parsed on first use.
+    appended_transactions: dict[int, Any] | None = None
+
+    def _unfilled_sale(metadata: Mapping[str, Any]) -> list[str]:
+        # An appended transaction whose currency group had too many numbers
+        # to fill, where a `{}` sale on an account under NONE booking left its
+        # cost one of them: NONE books every posting at cost as a new lot, so
+        # `{}` never takes the cost of one held (w1/472). Booking drops the
+        # group, and upstream names the posting, not the entry, so the
+        # transaction is read as written.
+        nonlocal appended_transactions
+        from beancount.core.data import Booking
+        from beancount.parser import parser
+
+        name = str(metadata.get("filename", ""))
+        lineno = metadata.get("lineno")
+        target = file.resolve()
+        if not isinstance(lineno, int) or filenames.get(Path(name), Path(name)).resolve() != target:
+            return []
+        if appended_transactions is None:
+            appended_transactions = {}
+            lines = len(original_lines.get(target, []))
+            tail = b"\n".join(lexer_lines(candidate.read_bytes())[lines:]).decode("utf-8", errors="replace")
+
+            def located(meta: Any) -> dict[str, Any]:
+                return {**(meta or {}), "filename": name, "lineno": lines + int(meta["lineno"])}
+
+            for parsed in parser.parse_string(tail)[0]:
+                if isinstance(parsed, Transaction):
+                    appended_transactions[lines + int(parsed.meta["lineno"])] = parsed._replace(
+                        meta=located(parsed.meta),
+                        postings=[posting._replace(meta=located(posting.meta)) for posting in parsed.postings],
+                    )
+        start = max((at for at in appended_transactions if at <= lineno), default=None)
+        if start is None:
+            return []
+        entry = appended_transactions[start]
+        _held_at_cost(entry)  # builds bookings
+        for posting in entry.postings:
+            if (
+                _empty_cost(posting)
+                and (bookings.get(posting.account) or options.get("booking_method")) is Booking.NONE
+                and (advice := _empty_cost_sale(entry, posting))
+            ):
+                return advice
         return []
 
     # Each account's postings with no cost, in load order: where the units a
@@ -4323,6 +4393,8 @@ def validate_candidate(
             hints.extend(_uncosted_origins(getattr(error, "entry", None), message))
         if appended and "Ambiguous matches for " in message:
             hints.extend(_ambiguous_sale(getattr(error, "entry", None), message))
+        if appended and "Too many missing numbers for currency group " in message:
+            hints.extend(_unfilled_sale(metadata))
         if "inactive account '" in message:
             account = message.split("inactive account '", 1)[1].split("'", 1)[0]
             if lifecycles is None:
