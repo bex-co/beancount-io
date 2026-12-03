@@ -1934,6 +1934,134 @@ def _balance_recovery_hints(
     return [sign, *steps] if sign else steps
 
 
+def _assertion_key(balance: Any) -> tuple[Any, ...]:
+    """A balance assertion's identity across the loads before and after a write, which can move its line."""
+    return (balance.date, balance.account, balance.amount.number, balance.amount.currency)
+
+
+def _write_transactions(
+    entries: list[Any],
+    before_entries: list[Any],
+    filenames: dict[Path, Path],
+    original_lines: dict[Path, list[bytes]],
+    written: dict[Path, list[bytes]],
+) -> list[tuple[Any, bool]]:
+    """The transactions a write adds or rewrites, each with whether it is appended.
+
+    In a file the write only appends to, a transaction past the original lines
+    is the write's own, a pad's padding included: it carries the pad's line.
+    A file whose original lines do not stand unchanged at its start was
+    rewritten in place (an update), which can move the lines after the edit,
+    so there a transaction is the write's when no transaction the file held
+    before reads the same.
+    """
+    from beancount.core.data import Transaction
+    from beancount.core.flags import FLAG_PADDING
+
+    def content(entry: Any) -> tuple[Any, ...]:
+        legs = sorted((posting.account, str(posting.units)) for posting in entry.postings)
+        return (entry.date, entry.flag, entry.payee, entry.narration, tuple(legs))
+
+    def original(entry: Any) -> Path:
+        path = Path(entry.meta.get("filename", ""))
+        return filenames.get(path, path).resolve()
+
+    rewritten = set()
+    for path, lines in written.items():
+        before = original_lines.get(path, [])
+        if lines[: len(before)] != before:
+            rewritten.add(path)
+    unchanged = Counter(
+        content(entry)
+        for entry in before_entries
+        if isinstance(entry, Transaction) and entry.flag != FLAG_PADDING and original(entry) in rewritten
+    )
+    found: list[tuple[Any, bool]] = []
+    for entry in entries:
+        if not isinstance(entry, Transaction):
+            continue
+        if original(entry) not in rewritten:
+            if _proposed_entry(entry, filenames, original_lines):
+                found.append((entry, True))
+        elif entry.flag != FLAG_PADDING:
+            if unchanged[key := content(entry)]:
+                unchanged[key] -= 1
+            else:
+                found.append((entry, False))
+    return found
+
+
+def _broken_assertion_hint(
+    balance: Any, location: str, changes: list[tuple[Any, bool]], filenames: dict[Path, Path]
+) -> str | None:
+    """What moves an assertion that held before the write, from the write's own `changes`, or None.
+
+    Advice for writing an assertion ("use the following day's date", "edit
+    that assertion; adding another balance would duplicate it") sent an agent
+    to edit a reconciled statement balance to make room for an entry more
+    likely duplicated or misdated (w1/456). None where a pad of the asserted
+    account itself moves it: an `add balance --pad-from` that disagrees with
+    the assertion is answered by the advice it was written for.
+    """
+    from beancount.core.flags import FLAG_PADDING
+
+    subaccount = f"{balance.account}:"
+    currency = balance.amount.currency
+    moves: list[tuple[Any, bool, Decimal]] = []
+    for entry, appended in changes:
+        if entry.date >= balance.date:
+            continue
+        net: Decimal | None = None
+        for posting in entry.postings:
+            if (
+                (posting.account == balance.account or posting.account.startswith(subaccount))
+                and posting.units is not None
+                and posting.units.currency == currency
+                and posting.units.number is not None
+            ):
+                # The first amount as written: `0 + x` rounds a 29-digit one (w5/1075).
+                net = posting.units.number if net is None else net + posting.units.number
+        if not net:
+            continue
+        if entry.flag == FLAG_PADDING and entry.postings[0].account == balance.account:
+            return None
+        moves.append((entry, appended, net))
+    held = f"The existing assertion at {location} held at {balance.amount.number:f} {currency} before this write"
+    if not moves:
+        return (
+            f"{held}; the write changes what {balance.account} holds before {balance.date}. "
+            "Review what it changes there rather than editing that assertion."
+        )
+
+    def described(entry: Any, appended: bool) -> str:
+        if entry.flag == FLAG_PADDING:
+            pad = entry.postings
+            return f"the proposed pad of {pad[0].account} from {pad[1].account} dated {entry.date}"
+        title = "".join(f' "{text}"' for text in (entry.payee, entry.narration) if text)
+        kind = "the proposed transaction" if appended else f"the transaction rewritten at {_location(entry, filenames)}"
+        return f"{kind}{title} dated {entry.date}"
+
+    rewrites = not all(appended for _, appended, _ in moves)
+    if len(moves) == 1:
+        entry, appended, net = moves[0]
+        pronoun, verb, change = "it", "is", "the change" if rewrites else "it"
+        cause = f"{described(entry, appended)} moves {balance.account} by {net:+f} {currency} before it"
+    else:
+        shown = "; ".join(f"{described(entry, appended)} ({net:+f} {currency})" for entry, appended, net in moves[:5])
+        more = f"; and {len(moves) - 5} more" if len(moves) > 5 else ""
+        total = sum((net for _, _, net in moves), Decimal(0))
+        pronoun, verb, change = "they", "are", "the changes" if rewrites else "them"
+        cause = (
+            f"{len(moves)} entries this write adds or changes move {balance.account} by {total:+f} {currency} "
+            f"before it: {shown}{more}"
+        )
+    target = "them" if pronoun == "they" else "it"
+    return (
+        f"{held}; {cause}. If {pronoun} {verb} already recorded, leave {change} out; "
+        f"if {pronoun} happened after that statement, date {target} {balance.date} or later."
+    )
+
+
 def _balance_recovery_steps(
     balance: Any,
     source: Path,
@@ -3452,6 +3580,30 @@ def validate_candidate(
                 before_entries, before_errors, _ = managed_load.load_file(root, snapshot=snapshot, check_types=True)
         return before_errors
 
+    # The assertions that held before the write, and the transactions the
+    # write adds or rewrites: what an assertion the write itself breaks is
+    # told instead of advice for writing a new one (w1/456).
+    held_assertions: set[tuple[Any, ...]] | None = None
+    changed_transactions: list[tuple[Any, bool]] | None = None
+
+    def _breaks_held(balance: Any, location: str) -> str | None:
+        nonlocal held_assertions, changed_transactions
+        if held_assertions is None:
+            failing = {
+                _assertion_key(error.entry)
+                for error in _before_errors()
+                if isinstance(error.entry, Balance) and "Balance failed" in getattr(error, "message", "")
+            }
+            held_assertions = {_assertion_key(entry) for entry in before_entries if isinstance(entry, Balance)}
+            held_assertions -= failing
+        if _assertion_key(balance) not in held_assertions:
+            return None
+        if changed_transactions is None:
+            changed_transactions = _write_transactions(
+                entries, before_entries, filenames, original_lines, _written_lines()
+            )
+        return _broken_assertion_hint(balance, location, changed_transactions, filenames)
+
     # What the per-error hints below look up, each built on first use and then
     # shared (w5/124). One mis-dated `open` makes thousands of errors, and a
     # pass over the whole ledger for each took a refusal from seconds to
@@ -4309,6 +4461,8 @@ def validate_candidate(
                     f"{error.entry.amount.currency} disagree. Remove or correct the conflicting assertion; "
                     "an opening adjustment cannot resolve conflicting same-day assertions."
                 )
+            elif broken := _breaks_held(error.entry, f"{source}:{error.entry.meta.get('lineno')}"):
+                hints.append(broken)
             else:
                 start = len(hints)
                 hints.extend(

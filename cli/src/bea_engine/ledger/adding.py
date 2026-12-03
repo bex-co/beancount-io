@@ -2855,8 +2855,13 @@ def _booking_order(
     return ordered
 
 
-#: The advice lines a failed balance assertion adds to its error, which are no errors of their own.
-_BALANCE_ADVICE = ("Balance assertions run at the start", "Review transactions against the existing assertion")
+#: The advice lines a failed balance assertion adds to its error, which are no errors of their own,
+#: including what moves one that held before the write (w1/456).
+_BALANCE_ADVICE = (
+    "Balance assertions run at the start",
+    "Review transactions against the existing assertion",
+    "The existing assertion at ",
+)
 
 
 def _only_balance_failures(exc: protocol.LedgerError) -> bool:

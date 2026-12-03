@@ -1734,8 +1734,16 @@ reports about text it did read — an unknown option, a duplicate metadata key, 
 unbalanced `pushtag` — is tolerated like any other existing error. An append
 destination that ends inside `pushtag` or `pushmeta` is always refused, even
 with `--allow-errors` or a leading UTF-8 BOM, because the new entry would
-inherit that context. Close the push or choose another destination. For an
-opening adjustment, prefer an explicit atomic pad and balance:
+inherit that context. Close the push or choose another destination. A write
+that breaks a balance assertion that held before it (an add, a bulk add, an
+import, an update, or a pad on a subaccount) is refused with a hint that says
+so (`The existing assertion at main.bean:8 held at 1000.00 USD before this
+write`) and names each entry the write adds or rewrites that moves the account
+or one of its subaccounts before that day, with the amount: if it is already
+recorded, leave it out; if it happened after the statement, date it on the
+assertion's day or later. A pad of the asserted account itself keeps the
+advice to review or edit that assertion. For an opening adjustment, prefer an
+explicit atomic pad and balance:
 
 ```bash
 bea add balance --date 2026-01-02 --account Assets:Checking \

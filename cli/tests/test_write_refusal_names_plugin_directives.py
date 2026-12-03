@@ -133,8 +133,10 @@ def test_written_balance_is_still_the_existing_assertion(tmp_path: Path) -> None
         "2024-02-01 balance Assets:Old 0 USD\n",
         *("--date", "2024-01-25", "late", "-p", "Assets:Old 5.00 USD"),
     )
+    # It held before this write, so the backdated append is named as what
+    # moves it rather than advice for writing a new assertion (w1/456).
     assert (
-        f"Review transactions against the existing assertion at {ledger}:{LAST}. "
-        "Correct missing transactions or edit that assertion; adding another balance would duplicate it."
+        f"The existing assertion at {ledger}:{LAST} held at 0 USD before this write; the proposed transaction "
+        '"late" dated 2024-01-25 moves Assets:Old by +5.00 USD before it.'
     ) in flat
     assert "plugin" not in flat
