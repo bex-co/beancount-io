@@ -67,13 +67,28 @@ export function builtinPluralCategory(
     case "fr":
     case "pt":
       // Zero is singular: "0 erreur".
-      return i === 0 || i === 1 ? "one" : "other";
+      if (i === 0 || i === 1) return "one";
+      return isExactMillion(n) ? "many" : "other";
+    case "es":
+    case "ca":
+      if (n === 1) return "one";
+      return isExactMillion(n) ? "many" : "other";
     case "fa":
       return i === 0 || n === 1 ? "one" : "other";
     default:
-      // en, de, nl, es, ca, bg: one only for exactly 1.
+      // en, de, nl, bg: one only for exactly 1.
       return n === 1 ? "one" : "other";
   }
+}
+
+/**
+ * Whether `count` takes the `many` form in French, Spanish, Portuguese and
+ * Catalan: an exact nonzero number of millions ("2 000 000 transactions").
+ * A fractional million stays `other` (or `one` for 0.x–1.x in French and
+ * Portuguese), as `Intl.PluralRules` reads it.
+ */
+function isExactMillion(n: number): boolean {
+  return n !== 0 && Number.isInteger(n) && n % 1000000 === 0;
 }
 
 /**
@@ -136,8 +151,13 @@ function pluralCategoriesOf(locale: string): PluralCategory[] {
   if (!rules) {
     const language = locale.split(/[-_]/)[0].toLowerCase();
     if (language === "zh") return ["other"];
-    return language === "ru" || language === "uk" || language === "sk"
-      ? ["one", "few", "many", "other"]
+    if (language === "ru" || language === "uk" || language === "sk")
+      return ["one", "few", "many", "other"];
+    return language === "fr" ||
+      language === "es" ||
+      language === "pt" ||
+      language === "ca"
+      ? ["one", "many", "other"]
       : ["one", "other"];
   }
   // Canonical order: ICU versions list the categories in different orders.
