@@ -1,0 +1,43 @@
+; Offline fixture for the BQL oracle (w31/268): BALANCES lists the accounts
+; by type, Assets, Liabilities, Equity, Income, Expenses, then by name. By
+; name alone, Equity, Expenses and Income would come before Liabilities.
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank:Checking              USD
+2026-01-01 open Assets:Bank:Savings               USD
+2026-01-01 open Assets:Cash                       USD
+2026-01-01 open Liabilities:CreditCard:Visa       USD
+2026-01-01 open Equity:Opening-Balances           USD
+2026-01-01 open Income:Salary                     USD
+2026-01-01 open Expenses:Entertainment:Streaming  USD
+2026-01-01 open Expenses:Food                     USD
+2026-01-01 open Expenses:Transport                USD
+
+2026-01-01 * "Opening balances"
+  Assets:Bank:Checking     3200.00 USD
+  Assets:Bank:Savings     10000.00 USD
+  Equity:Opening-Balances
+
+2026-01-15 * "Employer" "Salary"
+  Assets:Bank:Checking     4000.00 USD
+  Income:Salary
+
+2026-01-20 * "Transfer to savings"
+  Assets:Bank:Savings       500.00 USD
+  Assets:Bank:Checking
+
+2026-01-21 * "ATM"
+  Assets:Cash                60.00 USD
+  Assets:Bank:Checking
+
+2026-01-22 * "Market" "Groceries"
+  Expenses:Food              10.25 USD
+  Assets:Cash
+
+2026-01-25 * "Streaming" "Monthly plan"
+  Expenses:Entertainment:Streaming  15.49 USD
+  Liabilities:CreditCard:Visa
+
+2026-02-03 * "Transit" "Monthly pass"
+  Expenses:Transport        120.00 USD
+  Liabilities:CreditCard:Visa

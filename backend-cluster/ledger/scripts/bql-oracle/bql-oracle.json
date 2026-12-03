@@ -54,6 +54,236 @@
       ],
       "source": "w23/169"
     },
+    "balances-at-cost-where-type-order": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM(cost(position))"
+        }
+      ],
+      "ledger": "balances-order.bean",
+      "query": "BALANCES AT cost WHERE account ~ 'Liabilities|Equity|Expenses'",
+      "rows": [
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "-135.49 USD"
+          ]
+        ],
+        [
+          "Equity:Opening-Balances",
+          [
+            "-13200.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Entertainment:Streaming",
+          [
+            "15.49 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "10.25 USD"
+          ]
+        ],
+        [
+          "Expenses:Transport",
+          [
+            "120.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/268"
+    },
+    "balances-from-type-order": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "balances-order.bean",
+      "query": "BALANCES FROM date >= 2026-01-15",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "3440.00 USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Savings",
+          [
+            "500.00 USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "49.75 USD"
+          ]
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "-135.49 USD"
+          ]
+        ],
+        [
+          "Income:Salary",
+          [
+            "-4000.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Entertainment:Streaming",
+          [
+            "15.49 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "10.25 USD"
+          ]
+        ],
+        [
+          "Expenses:Transport",
+          [
+            "120.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/268"
+    },
+    "balances-renamed-roots": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "balances-renamed-roots.bean",
+      "query": "BALANCES",
+      "rows": [
+        [
+          "Assets:Cash",
+          [
+            "150 USD"
+          ]
+        ],
+        [
+          "Liabilities:Card",
+          [
+            "-5 USD"
+          ]
+        ],
+        [
+          "Capital:Opening",
+          [
+            "-100 USD"
+          ]
+        ],
+        [
+          "Revenue:Job",
+          [
+            "-50 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "5 USD"
+          ]
+        ]
+      ],
+      "source": "w31/268"
+    },
+    "balances-type-order": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "SUM((position))"
+        }
+      ],
+      "ledger": "balances-order.bean",
+      "query": "BALANCES",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          [
+            "6640.00 USD"
+          ]
+        ],
+        [
+          "Assets:Bank:Savings",
+          [
+            "10500.00 USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "49.75 USD"
+          ]
+        ],
+        [
+          "Liabilities:CreditCard:Visa",
+          [
+            "-135.49 USD"
+          ]
+        ],
+        [
+          "Equity:Opening-Balances",
+          [
+            "-13200.00 USD"
+          ]
+        ],
+        [
+          "Income:Salary",
+          [
+            "-4000.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Entertainment:Streaming",
+          [
+            "15.49 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "10.25 USD"
+          ]
+        ],
+        [
+          "Expenses:Transport",
+          [
+            "120.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/268"
+    },
     "composite-equal-other-accounts": {
       "error": "compile",
       "ledger": "main.bean",
@@ -7474,5 +7704,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "23612ba8e770e21c5415a8ec6b92af2615930e1d8fa4536bedd57fe6ad7d2406"
+  "sourceHash": "a2e8350ef2cc8d7ecdf1428025f68a7e1181e6fcaf50cef366d0bec47f19a742"
 }

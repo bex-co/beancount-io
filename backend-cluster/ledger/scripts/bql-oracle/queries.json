@@ -1371,5 +1371,29 @@
     "ledger": "only.bean",
     "source": "w31/254",
     "query": "SELECT account FROM (SELECT account, units(sum(position)) AS inv GROUP BY account) WHERE number(only('USD', inv)) = 0 ORDER BY account"
+  },
+  {
+    "id": "balances-type-order",
+    "ledger": "balances-order.bean",
+    "source": "w31/268",
+    "query": "BALANCES"
+  },
+  {
+    "id": "balances-at-cost-where-type-order",
+    "ledger": "balances-order.bean",
+    "source": "w31/268",
+    "query": "BALANCES AT cost WHERE account ~ 'Liabilities|Equity|Expenses'"
+  },
+  {
+    "id": "balances-from-type-order",
+    "ledger": "balances-order.bean",
+    "source": "w31/268",
+    "query": "BALANCES FROM date >= 2026-01-15"
+  },
+  {
+    "id": "balances-renamed-roots",
+    "ledger": "balances-renamed-roots.bean",
+    "source": "w31/268",
+    "query": "BALANCES"
   }
 ]

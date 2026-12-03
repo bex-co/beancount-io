@@ -524,5 +524,45 @@
       ".pm/w6/blocked/034.md"
     ],
     "note": "The query path anchors a string-literal findfirst() pattern and turns case folding off ('(?-i)^(?:<pattern>)'). A pattern read from a column (findfirst(payee, other_accounts), payee 'Bank') keeps the engine's match anywhere in any case, because the engine has no string concatenation to build the anchored pattern: it reads Assets:Bank:Checking where stock reads NULL. It goes with the engine release that matches as stock (w6/034)."
+  },
+  {
+    "id": "balances-type-order",
+    "differences": [
+      "columns"
+    ],
+    "references": [
+      ".pm/w31/done/268.md"
+    ],
+    "note": "Stock names the BALANCES column after the SELECT it expands to (SUM((position))); the engine names it balance. The rows, their order and their values agree: the query path sorts the engine's rows by stock's account_sortkey and keeps the engine's column name (w31/268)."
+  },
+  {
+    "id": "balances-at-cost-where-type-order",
+    "differences": [
+      "columns"
+    ],
+    "references": [
+      ".pm/w31/done/268.md"
+    ],
+    "note": "Stock names the BALANCES column after the SELECT it expands to (SUM(cost(position))); the engine names it balance. The rows, their order and their values agree: the query path sorts the engine's rows by stock's account_sortkey and keeps the engine's column name (w31/268)."
+  },
+  {
+    "id": "balances-from-type-order",
+    "differences": [
+      "columns"
+    ],
+    "references": [
+      ".pm/w31/done/268.md"
+    ],
+    "note": "Stock names the BALANCES column after the SELECT it expands to (SUM((position))); the engine names it balance. The rows, their order and their values agree: the query path sorts the engine's rows by stock's account_sortkey and keeps the engine's column name (w31/268)."
+  },
+  {
+    "id": "balances-renamed-roots",
+    "differences": [
+      "columns"
+    ],
+    "references": [
+      ".pm/w31/done/268.md"
+    ],
+    "note": "Stock names the BALANCES column after the SELECT it expands to (SUM((position))); the engine names it balance. The rows, their order and their values agree: the query path sorts the engine's rows by stock's account_sortkey and keeps the engine's column name (w31/268)."
   }
 ]

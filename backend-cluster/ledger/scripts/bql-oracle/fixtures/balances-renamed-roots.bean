@@ -1,0 +1,25 @@
+; Offline fixture for the BQL oracle (w31/268): BALANCES orders renamed roots
+; by the type the name_* options give them. Stock lists Assets, Liabilities,
+; Capital (equity), Revenue (income), Expenses; by name, Capital and Expenses
+; would come before Liabilities.
+option "operating_currency" "USD"
+option "name_income" "Revenue"
+option "name_equity" "Capital"
+
+2026-01-01 open Assets:Cash       USD
+2026-01-01 open Liabilities:Card  USD
+2026-01-01 open Capital:Opening   USD
+2026-01-01 open Revenue:Job       USD
+2026-01-01 open Expenses:Food     USD
+
+2026-01-02 * "Opening"
+  Assets:Cash       100 USD
+  Capital:Opening
+
+2026-01-03 * "Client" "Invoice"
+  Assets:Cash        50 USD
+  Revenue:Job
+
+2026-01-04 * "Cafe" "Lunch"
+  Expenses:Food       5 USD
+  Liabilities:Card

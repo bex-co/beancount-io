@@ -200,6 +200,7 @@ import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockFindfirst } from "./stock-findfirst";
 import { withStockGroupKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
+import { withStockBalancesOrder } from "./stock-balances-order";
 import {
   entryAccountsError,
   entryAccountsOf,
@@ -208,6 +209,7 @@ import {
 } from "./entry-accounts";
 import {
   aggregateOperatingCurrencies,
+  deriveReportAccounts,
   OPTION_LINE_RE,
 } from "./beancount-options";
 import { directiveToText } from "./journal-serialize";
@@ -1932,7 +1934,10 @@ export async function queryLedgerFilesResultInProcess(
           groupByCoverageError(query) ??
           collapsedCostOfSumError(query, result, run) ??
           unresolvedNameError(query, result, run) ??
-          result
+          // The engine lists BALANCES by name, stock by account type (w31/268).
+          withStockBalancesOrder(query, result, () =>
+            accountTypeRoots(files[entryPoint]),
+          )
         );
       } catch (error) {
         if (isUnsupportedIntegerResultError(error)) {
@@ -1985,6 +1990,22 @@ function queryAsStock(
     ...result,
     columns: [...columns, ...result.columns.slice(columns.length)],
   });
+}
+
+/**
+ * The ledger's five root names in stock's account-type order (`name_assets`,
+ * `name_liabilities`, `name_equity`, `name_income`, `name_expenses`), from the
+ * entry file's `option` lines, which are the ones the engine and stock read.
+ */
+function accountTypeRoots(source: string | undefined): string[] {
+  const { roots } = deriveReportAccounts({ source, operatingCurrencies: [] });
+  return [
+    roots.assets,
+    roots.liabilities,
+    roots.equity,
+    roots.income,
+    roots.expenses,
+  ];
 }
 
 /**

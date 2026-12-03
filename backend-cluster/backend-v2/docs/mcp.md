@@ -2036,6 +2036,14 @@ The engine itself read NULL, and the query path fills the zero in every clause.
 An inventory that is itself NULL, such as a `sum()` over no rows, reads a zero
 too. See the [ledger notes](../../ledger/README.md#bql-only).
 
+`BALANCES` lists the accounts as stock, Fava and `bea query` do: by account
+type (Assets, Liabilities, Equity, Income, Expenses), then by name, with or
+without `AT`, `FROM` and `WHERE`. Renamed roots (`option "name_income"
+"Revenue"`) take the type their option gives them. The engine itself listed
+the rows by name, so Equity, Expenses and Income came before Liabilities. The
+column is still named `balance`, where stock prints `SUM((position))`. See the
+[ledger notes](../../ledger/README.md#bql-balances-order).
+
 On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
 one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
 there. Metadata and payees read as on a ledger without a pad: a quoted

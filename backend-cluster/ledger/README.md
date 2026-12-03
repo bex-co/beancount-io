@@ -609,6 +609,37 @@ column, a NULL currency, a subquery and a `WHERE` over one.
 sum as NULL" check once an engine bump reads the zero itself. The rewrite and
 the `only()` column rule can go then.
 
+## BQL `BALANCES` order
+
+Stock's `BALANCES` is not unordered. Beanquery expands
+`BALANCES [AT f] [FROM …] [WHERE …]` (`transform_balances`) to
+`SELECT account, sum(f(position)) … GROUP BY account, account_sortkey(account)
+ORDER BY account_sortkey(account)`. `account_sortkey` keys an account by its
+root's place among the ledger's `name_assets`, `name_liabilities`,
+`name_equity`, `name_income` and `name_expenses` options, then by its name. So
+stock, Fava and `bea query` list the balance sheet, then the income statement:
+Assets, Liabilities, Equity, Income, Expenses. The pinned engine lists the rows
+by name alone, so Equity, Expenses and Income came before Liabilities on MCP,
+REST and GraphQL.
+
+The statement takes no `ORDER BY`, and the engine refuses one on an expression
+it does not select, so the query path sorts the engine's rows by stock's key
+(`stock-balances-order.ts`, w31/268), with or without `AT`, `FROM` and
+`WHERE`. The root names come from the entry file's `option` lines, which are
+the ones stock and the engine read: with `option "name_income" "Revenue"` and
+`option "name_equity" "Capital"`, the order is Assets, Liabilities, Capital,
+Revenue, Expenses. An account under any other root sorts last, as the engine's
+own `account_sortkey` puts it (stock refuses such an account before a query
+runs). The rows, values and the `balance` column name stay the engine's. Stock
+names the column after its expansion (`SUM((position))`), and the oracle
+allowlists that header.
+
+The oracle queries `balances-*` (fixtures `balances-order.bean` and
+`balances-renamed-roots.bean`) pin the order against stock: plain, `AT cost`
+with `WHERE`, `FROM`, and renamed roots. `yarn verify:rustledger` fails its
+"raw engine no longer lists BALANCES by account name" check once an engine
+bump orders the rows itself. The sort can go then.
+
 ## BQL on a ledger with a `pad`
 
 A ledger with a `pad` is not queried as written. Its parsed entries, with the

@@ -1275,6 +1275,72 @@ async function verifyStockOnly(): Promise<void> {
 }
 
 /**
+ * The engine lists `BALANCES` by account name (Equity, Expenses and Income
+ * before Liabilities), where stock's `ORDER BY account_sortkey(account)` lists
+ * them by the type the ledger's `name_*` options give their roots, then by
+ * name. The query path sorts the engine's rows by that key
+ * (`stock-balances-order.ts`, w31/268), and the BQL oracle pins the order
+ * against stock. This raw check turns red once the engine orders the rows
+ * itself, and the sort can go then.
+ */
+async function verifyStockBalancesOrder(): Promise<void> {
+  const files = {
+    "main.bean": [
+      'option "name_income" "Revenue"',
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Liabilities:Card USD",
+      "2026-01-01 open Equity:Opening USD",
+      "2026-01-01 open Revenue:Job USD",
+      "2026-01-01 open Expenses:Food USD",
+      '2026-01-02 * "Opening"',
+      "  Assets:Cash       100 USD",
+      "  Equity:Opening",
+      '2026-01-03 * "Invoice"',
+      "  Assets:Cash        50 USD",
+      "  Revenue:Job",
+      '2026-01-04 * "Lunch"',
+      "  Expenses:Food       5 USD",
+      "  Liabilities:Card",
+      "",
+    ].join("\n"),
+  };
+  const accounts = (result: { rows: CellValue[][] }) =>
+    result.rows.map((row) => row[0]);
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query("BALANCES"),
+  );
+  deepStrictEqual(
+    accounts(raw),
+    [
+      "Assets:Cash",
+      "Equity:Opening",
+      "Expenses:Food",
+      "Liabilities:Card",
+      "Revenue:Job",
+    ],
+    "the raw engine no longer lists BALANCES by account name, so the BALANCES sort may be removable",
+  );
+  const stock = [
+    "Assets:Cash",
+    "Liabilities:Card",
+    "Equity:Opening",
+    "Revenue:Job",
+    "Expenses:Food",
+  ];
+  for (const query of ["BALANCES", "BALANCES AT cost WHERE account ~ ':'"]) {
+    const piped = await queryLedgerFilesResult(files, "main.bean", query);
+    deepStrictEqual(
+      { columns: piped.columns, accounts: accounts(piped) },
+      { columns: ["account", "balance"], accounts: stock },
+      `the query path lists ${query} by account type, as stock`,
+    );
+  }
+  console.log(
+    "✓ BALANCES lists the accounts by type, then by name, as stock (w31/268)",
+  );
+}
+
+/**
  * RAW WASM validity — deliberately BYPASSES the sanitization pre-pass
  * (`neutralizeIncludedOptionsAndPlugins` + fava-plugin stripping) that the
  * production `parseLedgerFiles` pipeline applies. Used below to CONTRAST raw
@@ -10377,6 +10443,8 @@ poptag #qa-pushed
   await verifyStockFindfirst();
   // w31/254: the engine reads only() of a zero sum as NULL.
   await verifyStockOnly();
+  // w31/268: the engine lists BALANCES by name, stock by account type.
+  await verifyStockBalancesOrder();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
   await verifyBqlOracle();
