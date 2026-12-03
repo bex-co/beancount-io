@@ -2577,6 +2577,12 @@ _FILLED_PURCHASE = (
     "filling {filled}, which was given no amount, with {units}: the units have no cost basis beside the lot and "
     "a sale at cost cannot reduce them."
 )
+# A `{}` sale under NONE booking whose cost the other legs filled, which
+# booking dates the sale's day and books beside the lots (w1/473).
+_EMPTY_COST_SHORT = (
+    "sells {currency} that {account} holds at cost with a {{}} the other legs fill, which Beancount books as a "
+    "new {currency} short dated {date} instead of reducing a held lot."
+)
 # A reduction the lots it matches cannot cover, as Beancount words it.
 _NOT_ENOUGH_LOTS = re.compile(r'Not enough lots to reduce "-?[\d.,]+ (?P<currency>[^\s{"]+)')
 # A `{}` reduction strict booking cannot place among several lots, as Beancount words it.
@@ -2585,7 +2591,10 @@ _AMBIGUOUS_EMPTY_COST = re.compile(r'Ambiguous matches for "(?P<number>-[\d.,]+)
 
 @dataclass(frozen=True)
 class UncostedLeg:
-    """A new leg with no cost in an account holding its commodity at cost (w1/437, w1/440, w1/457)."""
+    """A new leg with no cost in an account holding its commodity at cost (w1/437, w1/440, w1/457).
+
+    Or a new `{}` sale under NONE booking that the other legs filled the cost of (w1/473).
+    """
 
     leg: str  # as written, `Assets:Broker -5 HOOL @ 120 USD`
     tail: str  # what it does, after the leg
@@ -2594,7 +2603,7 @@ class UncostedLeg:
     source: Path
     lineno: int
     sale: bool  # takes units away; a purchase adds them
-    priced: bool = True  # a price alone; else neither a cost nor a price, balanced by a filled leg
+    priced: bool = True  # a price alone; else neither a cost nor a price, balanced by a filled leg, or `{}`
 
 
 class UncostedLegRejected(CandidateRejected):
@@ -2609,7 +2618,9 @@ class UncostedLegRejected(CandidateRejected):
     of the whole position was refused "Not enough lots" for (w1/440). Each
     carries the form that books against the lot, its price kept. A leg with
     neither a cost nor a price that a leg written without an amount balanced
-    does the same, and leaves that leg holding the commodity (w1/457).
+    does the same, and leaves that leg holding the commodity (w1/457). So
+    does a `{}` sale under NONE booking whose other legs state every amount:
+    booking fills its cost from them and dates it the sale's day (w1/473).
     """
 
     def __init__(self, legs: list[UncostedLeg]) -> None:
@@ -3533,7 +3544,9 @@ def validate_candidate(
     `appended_costs` says the candidate is `file` with text added at its end
     that holds a cost, so every transaction past its original lines is the
     write's own, and one of those whose posting booked at a cost in its own
-    commodity is refused (`SelfCostRejected`, w1/355). A rewrite moves
+    commodity is refused (`SelfCostRejected`, w1/355), as is one with a `{}`
+    sale on an account under NONE booking that booked as a new short beside
+    the account's lots (`UncostedLegRejected`, w1/473). A rewrite moves
     existing entries past those lines and keeps it off; an append with no
     `{` cannot book a cost and pays for no walk of the entries.
     `appended_prices` says the same of an append holding an `@`: one of its
@@ -3620,9 +3633,9 @@ def validate_candidate(
         ) from exc
     if inspect is not None:
         inspect(entries, filenames)
+    target = file.resolve()
+    existing_lines = len(original_lines.get(target, []))
     if appended_costs:
-        target = file.resolve()
-        existing_lines = len(original_lines.get(target, []))
         if refused := _booked_self_costs(entries, filenames, target, existing_lines):
             raise SelfCostRejected(refused)
         # Judged before the load's errors are read: a sale booked ahead of its
@@ -3784,15 +3797,21 @@ def validate_candidate(
         # of the lots it holds besides. A sale priced in `currency` reduces
         # only a lot costed in it: Beancount refuses a cost and a price in
         # different currencies, and books `{}` at a price as a cost in the
-        # price's currency (w1/458).
+        # price's currency (w1/458). `entry` may be the write's own
+        # transaction as written, which stands where its booked copy loaded.
         from beancount.core.inventory import Inventory
         from beancount.core.position import Cost
 
         _held_at_cost(entry)  # builds lot_postings and bookings
         booking = bookings.get(posting.account) or options.get("booking_method")
         inventory = Inventory()
+        place = (entry.meta.get("filename"), entry.meta.get("lineno"))
         for prior, held in lot_postings.get((posting.account, posting.units.currency), ()):
-            if prior is entry or prior.date > entry.date:
+            if (
+                prior is entry
+                or prior.date > entry.date
+                or (prior.date == entry.date and (prior.meta.get("filename"), prior.meta.get("lineno")) == place)
+            ):
                 break
             if isinstance(held.cost, Cost):
                 inventory.add_amount(held.units, held.cost)
@@ -3961,20 +3980,22 @@ def validate_candidate(
         )
         return leg, tail, hint
 
+    targets: dict[str, bool] = {}
+
+    def _own(entry: Any) -> bool:
+        # Whether a loaded entry is one the write appends to `file`.
+        line = entry.meta.get("lineno")
+        if not isinstance(line, int) or line <= existing_lines:
+            return False
+        name = str(entry.meta.get("filename", ""))
+        if name not in targets:
+            targets[name] = filenames.get(Path(name), Path(name)).resolve() == target
+        return targets[name]
+
+    # The legs the write adds that book beside their account's lots, refused
+    # once every check below has named its own (w1/437, w1/457, w1/473).
+    uncosted: list[UncostedLeg] = []
     if appended_prices or appended_fills:
-        target = file.resolve()
-        existing_lines = len(original_lines.get(target, []))
-        targets: dict[str, bool] = {}
-
-        def _own(entry: Any) -> bool:
-            line = entry.meta.get("lineno")
-            if not isinstance(line, int) or line <= existing_lines:
-                return False
-            name = str(entry.meta.get("filename", ""))
-            if name not in targets:
-                targets[name] = filenames.get(Path(name), Path(name)).resolve() == target
-            return targets[name]
-
         assets = options.get("name_assets", "Assets")
         booking_method = options.get("booking_method")
         unbooked = _uncosted_legs(entries, _own, booking_method, assets) if appended_prices else []
@@ -3982,7 +4003,6 @@ def validate_candidate(
         if not unbooked and appended_fills:
             unbooked = _uncosted_legs(entries, _own, booking_method, assets, filled=True)
         if unbooked:
-            uncosted: list[UncostedLeg] = []
             for entry, posting in unbooked:
                 # Booking may regroup the postings by currency; their lines keep the order they were written in.
                 order = sorted(
@@ -4000,7 +4020,6 @@ def validate_candidate(
                 written = posting.meta["lineno"]
                 number = order.index(written) + 1
                 uncosted.append(UncostedLeg(leg, tail, hint, number, filenames.get(path, path), written, sale, priced))
-            raise UncostedLegRejected(uncosted)
 
     def _short_origins(entry: Any, message: str) -> list[str]:
         # A position no lot matches, where the account holds a short with no
@@ -4054,12 +4073,13 @@ def validate_candidate(
             and number < 0
         )
 
-    def _empty_cost_sale(entry: Any, posting: Any) -> list[str]:
+    def _empty_cost_sale(entry: Any, posting: Any, gains: str | None = None) -> list[str]:
         # A `{}` sale booking cannot place: the lot that covers it, or one leg
         # per lot until it is covered, at the sale's own price (w1/441). STRICT
         # finds it ambiguous among several lots; NONE never fills it from a
         # lot at all (w1/472). A sale larger than the holding gets nothing,
-        # since no lot it could name would book.
+        # since no lot it could name would book. `gains` is a gains leg the
+        # sale states an amount for, which the form leaves without one.
         from beancount.core.data import Booking
 
         income = options.get("name_income", "Income")
@@ -4080,7 +4100,7 @@ def validate_candidate(
         legs = _sale_lots(entry, posting, costed_in)[0]
         if all(lot == "{}" for _, lot in legs):
             return []
-        gains = next((account for account in unfilled if account.split(":", 1)[0] == income), None)
+        gains = next((account for account in unfilled if account.split(":", 1)[0] == income), gains)
         cash = next((account for account in unfilled if account.split(":", 1)[0] != income), None)
         sale = _sale_hint(
             entry,
@@ -4125,6 +4145,28 @@ def validate_candidate(
     # parsed on first use.
     appended_transactions: dict[int, Any] | None = None
 
+    def _as_written(name: str) -> dict[int, Any]:
+        # Booking drops a currency group it cannot fill and fills the cost of
+        # one it can, so only the text says a cost was written `{}`. `name` is
+        # the path `file`'s loaded entries carry.
+        nonlocal appended_transactions
+        from beancount.parser import parser
+
+        if appended_transactions is None:
+            appended_transactions = {}
+            tail = b"\n".join(lexer_lines(candidate.read_bytes())[existing_lines:]).decode("utf-8", errors="replace")
+
+            def located(meta: Any) -> dict[str, Any]:
+                return {**(meta or {}), "filename": name, "lineno": existing_lines + int(meta["lineno"])}
+
+            for parsed in parser.parse_string(tail)[0]:
+                if isinstance(parsed, Transaction):
+                    appended_transactions[existing_lines + int(parsed.meta["lineno"])] = parsed._replace(
+                        meta=located(parsed.meta),
+                        postings=[posting._replace(meta=located(posting.meta)) for posting in parsed.postings],
+                    )
+        return appended_transactions
+
     def _unfilled_sale(metadata: Mapping[str, Any]) -> list[str]:
         # An appended transaction whose currency group had too many numbers
         # to fill, where a `{}` sale on an account under NONE booking left its
@@ -4132,33 +4174,17 @@ def validate_candidate(
         # `{}` never takes the cost of one held (w1/472). Booking drops the
         # group, and upstream names the posting, not the entry, so the
         # transaction is read as written.
-        nonlocal appended_transactions
         from beancount.core.data import Booking
-        from beancount.parser import parser
 
         name = str(metadata.get("filename", ""))
         lineno = metadata.get("lineno")
-        target = file.resolve()
         if not isinstance(lineno, int) or filenames.get(Path(name), Path(name)).resolve() != target:
             return []
-        if appended_transactions is None:
-            appended_transactions = {}
-            lines = len(original_lines.get(target, []))
-            tail = b"\n".join(lexer_lines(candidate.read_bytes())[lines:]).decode("utf-8", errors="replace")
-
-            def located(meta: Any) -> dict[str, Any]:
-                return {**(meta or {}), "filename": name, "lineno": lines + int(meta["lineno"])}
-
-            for parsed in parser.parse_string(tail)[0]:
-                if isinstance(parsed, Transaction):
-                    appended_transactions[lines + int(parsed.meta["lineno"])] = parsed._replace(
-                        meta=located(parsed.meta),
-                        postings=[posting._replace(meta=located(posting.meta)) for posting in parsed.postings],
-                    )
-        start = max((at for at in appended_transactions if at <= lineno), default=None)
+        written = _as_written(name)
+        start = max((at for at in written if at <= lineno), default=None)
         if start is None:
             return []
-        entry = appended_transactions[start]
+        entry = written[start]
         _held_at_cost(entry)  # builds bookings
         for posting in entry.postings:
             if (
@@ -4168,6 +4194,61 @@ def validate_candidate(
             ):
                 return advice
         return []
+
+    if appended_costs:
+        # A `{}` sale the write adds on an account under NONE booking, every
+        # other amount stated: booking fills the cost from the other legs and
+        # dates it the sale's day, so the sale opens a short beside the lots
+        # instead of reducing one. It gets the advice the same sale with its
+        # gains leg left open gets (w1/472), naming that gains leg (w1/473).
+        # One whose filled cost and date key a held lot that covers it did
+        # reduce that lot.
+        from beancount.core.data import Booking
+        from beancount.core.position import Cost
+
+        income = options.get("name_income", "Income")
+        for entry in entries:
+            if not isinstance(entry, Transaction) or not _own(entry):
+                continue
+            name = str(entry.meta["filename"])
+            written = _as_written(name).get(entry.meta["lineno"])
+            if written is None:
+                continue
+            for number, posting in enumerate(written.postings, 1):
+                at = posting.meta["lineno"]
+                booked: Any = next(
+                    (
+                        other
+                        for other in entry.postings
+                        if isinstance(other.cost, Cost) and (other.meta or {}).get("lineno") == at
+                    ),
+                    None,
+                )
+                if booked is None or not _empty_cost(posting):
+                    continue
+                _held_at_cost(entry)  # builds bookings
+                if (bookings.get(posting.account) or options.get("booking_method")) is not Booking.NONE:
+                    continue
+                lots = _held_lots(entry, booked, booked.cost.currency)[1]
+                if any(lot.cost == booked.cost and lot.units.number >= -booked.units.number for lot in lots):
+                    continue
+                gains = next(
+                    (other.account for other in written.postings if other.account.split(":", 1)[0] == income), None
+                )
+                advice = _empty_cost_sale(written, posting, gains)
+                if not advice:
+                    continue
+                leg = f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency} {{}}"
+                if posting.price is not None:
+                    sign, price, currency = _written_price(posting)
+                    leg += f" {sign} {format(price, 'f')} {currency}"
+                tail = _EMPTY_COST_SHORT.format(
+                    currency=posting.units.currency, account=posting.account, date=entry.date
+                )
+                path = Path(name)
+                uncosted.append(UncostedLeg(leg, tail, advice[0], number, filenames.get(path, path), at, True, False))
+    if uncosted:
+        raise UncostedLegRejected(uncosted)
 
     # Each account's postings with no cost, in load order: where the units a
     # sale at cost cannot reduce came from, built on first use (w1/440).

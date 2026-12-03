@@ -2314,7 +2314,13 @@ the whole holding is refused as before. `NONE` booking never fills `{}` from a
 held lot, so advice for an account under it always names lots, the same way:
 the oldest lot that covers the sale, or one leg per lot, oldest first. A `{}`
 sale the write adds there whose cost is left to fill beside a leg with no
-amount (`Too many missing numbers`) is refused with those lots named. A price-only leg in a commodity the
+amount (`Too many missing numbers`) is refused with those lots named. One that
+states every other amount loads, but booking fills its cost from those amounts
+and dates it the sale's day, so it opens a short beside the lots instead of
+reducing one: it is refused (exit **2**, nothing written) with the same lots
+named, unless that cost and date key a lot bought the same day, which it then
+reduces. A `{}` sale larger than the whole holding, or from an account holding
+no lots, is written as before. A price-only leg in a commodity the
 account holds no lots of (a currency exchange, an uncosted holding, a
 deliberate short) and an account under `NONE` booking are written as before.
 In a ledger that already holds such a short, the next purchase at cost is

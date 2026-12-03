@@ -278,3 +278,225 @@ def test_an_empty_cost_sale_from_an_account_holding_no_lots_keeps_upstreams_refu
     assert "Too many missing numbers for currency group 'USD'" in text
     assert "For a sale" not in text
     assert ledger.read_text() == content
+
+
+# w1/473. A `{}` sale whose other amounts are all stated leaves booking
+# nothing to infer but the cost: NONE fills it from the other legs and dates it
+# the sale's day, so `-2 HOOL {} @ 130 USD` beside 260 USD and -60 USD of gains
+# wrote with exit 0 as a `-2 HOOL {100 USD, 2026-03-01}` short beside the lot.
+# It gets the advice the same sale with its gains leg left open gets.
+SHORT = (
+    "sells HOOL that Assets:Broker holds at cost with a {} the other legs fill, which Beancount books as a new HOOL "
+    "short dated 2026-03-01 instead of reducing a held lot."
+)
+ONE_LOT = "Assets:Broker -2 HOOL {100 USD, 2026-01-02} @ 130 USD"
+
+
+@pytest.mark.parametrize("content", [ACCOUNT, OPTION], ids=["account-none", "option-none"])
+@pytest.mark.parametrize(
+    ("postings", "legs", "gains", "booked"),
+    [
+        (
+            ["Assets:Broker -2 HOOL {} @ 130 USD", "Assets:Cash 260 USD", "Income:Gains -60 USD"],
+            [ONE_LOT],
+            "'Income:Gains' with no amount",
+            "60",
+        ),
+        (
+            ["Assets:Broker -2 HOOL {} @@ 260 USD", "Assets:Cash 260 USD", "Income:Gains -60 USD"],
+            ["Assets:Broker -2 HOOL {100 USD, 2026-01-02} @@ 260 USD"],
+            "'Income:Gains' with no amount",
+            "60",
+        ),
+        # No price: the proceeds stated give it.
+        (
+            ["Assets:Broker -2 HOOL {}", "Assets:Cash 260 USD", "Income:Gains -60 USD"],
+            [ONE_LOT],
+            "'Income:Gains' with no amount",
+            "60",
+        ),
+        # No gains leg: the cost filled is the proceeds, and no gain is booked.
+        (
+            ["Assets:Broker -2 HOOL {} @ 130 USD", "Assets:Cash 260 USD"],
+            [ONE_LOT],
+            "an income account such as 'Income:Gains' with no amount",
+            "60",
+        ),
+        # No lot covers it: one leg per lot, as w1/472 splits it.
+        (
+            ["Assets:Broker -12 HOOL {} @ 130 USD", "Assets:Cash 1560 USD", "Income:Gains -340 USD"],
+            [FIRST, SECOND],
+            "'Income:Gains' with no amount",
+            "340",
+        ),
+    ],
+    ids=["priced", "total-price", "unpriced", "no-gains-leg", "split"],
+)
+def test_an_empty_cost_sale_stating_every_other_amount_is_refused_and_its_advice_books(
+    tmp_path: Path, content: str, postings: list[str], legs: list[str], gains: str, booked: str
+) -> None:
+    ledger = _ledger(tmp_path, content)
+    sale = postings[0]
+
+    code, text = _add(ledger, *postings)
+
+    assert code == 2, text
+    assert f"--posting 1 '{sale}' {SHORT} {NONE}, and Assets:Broker holds 2 HOOL lots." in text
+    assert f"with a gains leg to balance: {', '.join(repr(leg) for leg in legs)} and {gains}." in text
+    assert text.endswith("Nothing was written.")
+    assert ledger.read_text() == content
+
+    proceeds = "Assets:Cash 1560 USD" if sale.startswith("Assets:Broker -12 ") else "Assets:Cash 260 USD"
+    written, text = _add(ledger, *_legs(text), proceeds, "Income:Gains")
+    assert written == 0, text
+    # The books and the report agree, and no short stands beside the lots.
+    assert _booked_gains(ledger) == [{"number": f"-{booked}", "currency": "USD"}]
+    assert _gains(ledger) == {"USD": booked}
+    assert "-2 HOOL {100 USD, 2026-03-01}" not in ledger.read_text()
+
+
+@pytest.mark.parametrize("partial", [False, True], ids=["all-or-nothing", "partial"])
+def test_a_bulk_row_stating_every_other_amount_is_refused_by_posting(tmp_path: Path, partial: bool) -> None:
+    ledger = _ledger(tmp_path, ACCOUNT)
+    rows = tmp_path / "rows.json"
+    sale = [
+        {"account": "Assets:Broker", "amount": "-2 HOOL {} @ 130 USD"},
+        {"account": "Assets:Cash", "amount": "260 USD"},
+        {"account": "Income:Gains", "amount": "-60 USD"},
+    ]
+    deposit = [{"account": "Assets:Cash", "amount": "10 USD"}, {"account": "Equity:Opening", "amount": "-10 USD"}]
+    rows.write_text(
+        json.dumps(
+            [
+                {"date": "2026-03-01", "narration": "Deposit", "postings": deposit},
+                {"date": "2026-03-01", "narration": "Sell", "postings": sale},
+            ]
+        )
+    )
+
+    args = ["--file", str(ledger), "add", "transactions", "--from", str(rows)]
+    result = _bea(tmp_path, *args, *(["--partial"] if partial else []))
+    text = " ".join((result.stdout + result.stderr).split())
+
+    assert result.returncode == 1, text
+    assert f"Row 2, postings.0: 'Assets:Broker -2 HOOL {{}} @ 130 USD' {SHORT} {NONE}" in text
+    assert _legs(text) == [ONE_LOT]
+    if partial:
+        assert ledger.read_text().count('"Deposit"') == 1
+        assert '"Sell"' not in ledger.read_text()
+    else:
+        assert ledger.read_text() == ACCOUNT
+
+
+def test_ask_text_stating_every_other_amount_is_refused(tmp_path: Path) -> None:
+    from bea_engine import protocol
+    from bea_engine.ledger import appending
+
+    ledger = _ledger(tmp_path, ACCOUNT)
+    text = (
+        '2026-03-01 * "Sell"\n  Assets:Broker  -2 HOOL {} @ 130 USD\n  Assets:Cash  260 USD\n  Income:Gains  -60 USD\n'
+    )
+
+    with pytest.raises(protocol.UsageError) as refused:
+        appending.answer(ledger, text, dry_run=True)
+
+    assert str(refused.value).startswith(f"Write rejected: Assets:Broker -2 HOOL {{}} @ 130 USD {SHORT} {NONE}")
+    assert f"'{ONE_LOT}' and 'Income:Gains' with no amount." in str(refused.value)
+    assert ledger.read_text() == ACCOUNT
+
+
+@pytest.mark.parametrize(
+    ("content", "postings"),
+    [
+        # More than everything held: no lot it could name covers it (w1/472).
+        (ACCOUNT, ["Assets:Broker -20 HOOL {} @ 130 USD", "Assets:Cash 2600 USD", "Income:Gains -600 USD"]),
+        # An account holding no lots opens a short, as NONE allows.
+        (
+            ACCOUNT.replace(
+                'Assets:Broker HOOL "NONE"', 'Assets:Broker HOOL "NONE"\n2026-01-01 open Assets:Other "NONE"'
+            ),
+            ["Assets:Other -2 HOOL {} @ 130 USD", "Assets:Cash 260 USD", "Income:Gains -60 USD"],
+        ),
+        # A purchase at `{}` takes its cost from the cash.
+        (ACCOUNT, ["Assets:Broker 2 HOOL {}", "Assets:Cash -240 USD"]),
+        # A cost and date the other legs fill to that key a lot bought the same day reduce it.
+        (
+            LEDGER.format(option="", booking=' HOOL "NONE"', label="", day=3, cost=110, paid=550).replace(
+                "2026-01-03", "2026-03-01"
+            ),
+            ["Assets:Broker -2 HOOL {}", "Assets:Cash 220 USD"],
+        ),
+        # STRICT fills `{}` from the one lot it matches.
+        (
+            LEDGER.format(option="", booking="", label="", day=3, cost=110, paid=550),
+            ["Assets:Broker -15 HOOL {} @ 130 USD", "Assets:Cash 1950 USD", "Income:Gains -400 USD"],
+        ),
+    ],
+    ids=["more-than-held", "no-lots", "purchase", "same-day-lot", "strict"],
+)
+def test_an_empty_cost_leg_that_opens_no_short_beside_a_lot_still_writes(
+    tmp_path: Path, content: str, postings: list[str]
+) -> None:
+    ledger = _ledger(tmp_path, content)
+
+    code, text = _add(ledger, *postings)
+
+    assert code == 0, text
+    assert "Added 1 transaction" in text
+
+
+IMPORTER = """\
+import datetime
+from decimal import Decimal
+from beancount.core import amount, data, position
+from beancount.core.number import MISSING
+
+
+class Sales:
+    name = "sales"
+
+    def identify(self, filepath):
+        return filepath.endswith("trades.txt")
+
+    def account(self, filepath):
+        return "Assets:Broker"
+
+    def extract(self, filepath, existing):
+        cost = position.CostSpec(MISSING, None, MISSING, None, None, False)
+        price = amount.Amount(Decimal("130"), "USD")
+        postings = [
+            data.Posting("Assets:Broker", amount.Amount(Decimal("-2"), "HOOL"), cost, price, None, None),
+            data.Posting("Assets:Cash", amount.Amount(Decimal("260"), "USD"), None, None, None, None),
+            data.Posting("Income:Gains", amount.Amount(Decimal("-60"), "USD"), None, None, None, None),
+        ]
+        meta = data.new_metadata(filepath, 1)
+        day = datetime.date(2026, 3, 1)
+        return [data.Transaction(meta, day, "*", None, "Sell", data.EMPTY_SET, data.EMPTY_SET, postings)]
+
+
+CONFIG = [Sales()]
+"""
+
+
+def test_import_marks_a_sale_stating_every_other_amount_invalid(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from cli.main import app
+
+    ledger = _ledger(tmp_path, ACCOUNT)
+    (tmp_path / "imp.py").write_text(IMPORTER)
+    (tmp_path / "trades.txt").write_text("HOOL")
+    args = ["--json", "--no-input", "--file", str(ledger), "import", str(tmp_path / "trades.txt")]
+    args += ["--config", str(tmp_path / "imp.py")]
+    runner = CliRunner()
+
+    preview = runner.invoke(app, args)
+    payload = json.loads(preview.stdout)
+    data = payload.get("data") or payload["error"]["result"]
+    assert [row["status"] for row in data["rows"]] == ["invalid"]
+    assert f"{SHORT} {NONE}" in data["rows"][0]["reason"]
+    assert f"'{ONE_LOT}' and 'Income:Gains' with no amount." in data["rows"][0]["reason"]
+
+    applied = runner.invoke(app, [*args, "--apply"])
+    assert applied.exit_code == 1, applied.output
+    assert ledger.read_text() == ACCOUNT
