@@ -2,6 +2,7 @@ import {
   directiveHeaders,
   insertDirectives,
   parseDirectiveText,
+  quoteOpeningLine,
 } from "@/features/ledger/utils/directive-text";
 import { BadUserInputError } from "@/shared/errors";
 import { simpleLedgerTemplate } from "../ledger-template";
@@ -1854,5 +1855,49 @@ describe("where insertDirectives says it wrote", () => {
     expect(result.inserted.map(({ line }) => covered(line))).toEqual(
       result.inserted.map(() => true),
     );
+  });
+});
+
+// w31/282: written below a `"` no later one closes, text that holds a quote
+// closes it, and Beancount reads every line between as that string's text.
+describe("quoteOpeningLine", () => {
+  const note = '2026-08-30 note Assets:Cash "called the bank ; not a comment';
+  const tea = '2026-08-31 * "Tea House" "Tea"';
+
+  it("names the line whose quote opens the string a line starts in, from the quote on", () => {
+    const content = ["2026-08-29 open Assets:Cash", note, "", tea, ""].join(
+      "\n",
+    );
+    expect(quoteOpeningLine(content, 4)).toEqual({
+      index: 1,
+      text: '"called the bank ; not a comment',
+    });
+    expect(quoteOpeningLine(content, 2)).toBeNull();
+  });
+
+  it("names the quote that opens the string, not an earlier one that closes on its line", () => {
+    const content = ['2026-08-30 * "Shop" "first', "second", tea].join("\n");
+    expect(quoteOpeningLine(content, 3)).toEqual({ index: 0, text: '"first' });
+    expect(quoteOpeningLine(content, 2)).toEqual({ index: 0, text: '"first' });
+  });
+
+  it("reads a CRLF file and one with a byte-order mark", () => {
+    const content = `\uFEFF${note}\r\n\r\n${tea}\r\n`;
+    expect(quoteOpeningLine(content, 3)).toEqual({
+      index: 0,
+      text: '"called the bank ; not a comment',
+    });
+  });
+
+  it.each([
+    ["no quote above", ["2026-08-29 open Assets:Cash", tea]],
+    ["a quote in a comment", ['; "never closed', tea]],
+    ["a quote on a line Beancount skips", ['* "heading', tea]],
+    [
+      "a quote Beancount reads inside an invalid token",
+      ['2026-08-29 * "BESTBUY" "Dell 27" Monitor"', tea],
+    ],
+  ])("finds none for %s", (_case, lines) => {
+    expect(quoteOpeningLine(lines.join("\n"), lines.length)).toBeNull();
   });
 });

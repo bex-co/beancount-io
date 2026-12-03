@@ -25,6 +25,7 @@ import {
   projectNewLedgerErrors,
   refuseProjectedErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
+import { quoteOpenAcross } from "@/foundation/rustledger/stray-quotes";
 import { surfaces, units } from "./bare-total-cost-sale";
 import { committingRepo } from "./entry-move";
 
@@ -116,6 +117,17 @@ const APPENDED = [
 
 const invalid = (line: number, token: string) =>
   [line, `Invalid token: '${token}'`] as const;
+
+/** w31/282's QA ledger: its last line a note whose quote nothing closes. */
+const UNCLOSED = `${BEFORE}2026-08-30 note Assets:Cash "qa-20261203-r4 called the bank about the fee\n`;
+/** The note's append, from line 12, and its control with no quote. */
+const TEA = [
+  '2026-08-31 * "qa-20261203-r4 Tea House" "Tea"',
+  "  Expenses:Food:Coffee   3.00 USD",
+  "  Assets:Cash",
+  "",
+].join("\n");
+const BALANCE = "2026-08-31 balance Assets:Cash  49.75 USD\n";
 
 export async function verifyStrayQuotes(): Promise<void> {
   // The raw engine still opens a string at `Monitor"` and loses the coffee
@@ -230,5 +242,66 @@ export async function verifyStrayQuotes(): Promise<void> {
   );
   console.log(
     "✓ a quote stock reads inside an invalid token is that token's error, and every directive after it is read (w31/266)",
+  );
+
+  // w31/282: written below a quote nothing closes, the entry's first quote
+  // closes it. The engine reads none of the entry, as stock does, and the
+  // error lands on the entry's line: the writes name the note's line instead.
+  const swallowedBy = async (appended: string) => {
+    const written = `${UNCLOSED}\n${appended}`;
+    const overlays = [
+      { path: "main.bean", content: Buffer.from(written).toString("base64") },
+    ];
+    const swallow = committingRepo({ "main.bean": UNCLOSED });
+    const data = new LedgerDataService(swallow.factory as never, {} as never);
+    const ledger = { ledgerId: "synthetic/unclosed-quote", userId: undefined };
+    const projection = await projectNewLedgerErrors(
+      await data.checkProjectedErrors({ ...ledger, overlays }),
+      () => data.getErrors(ledger),
+    );
+    const [id] = await data.projectedEntryIds({
+      ...ledger,
+      overlays,
+      ranges: [
+        {
+          file: "main.bean",
+          startLine: 11,
+          lineCount: appended.trimEnd().split("\n").length,
+        },
+      ],
+    });
+    const quote = quoteOpenAcross(written, UNCLOSED.length);
+    return {
+      read: id !== null,
+      before: projection.errorsBefore,
+      newErrors: projection.newErrors.map((error) => [
+        error.source?.lineno,
+        error.message,
+      ]),
+      quoteLine:
+        quote === undefined ? null : written.slice(0, quote).split("\n").length,
+    };
+  };
+  deepStrictEqual(
+    await swallowedBy(TEA),
+    {
+      read: false,
+      before: 7,
+      newErrors: [
+        invalid(12, "qa-20261203-r4"),
+        invalid(12, "Tea"),
+        invalid(12, 'House"'),
+      ],
+      quoteLine: 10,
+    },
+    "an entry below a quote nothing closes is the string's text, its words the errors; the quote is line 10 (w31/282)",
+  );
+  deepStrictEqual(
+    await swallowedBy(BALANCE),
+    { read: true, before: 7, newErrors: [], quoteLine: null },
+    "an entry with no quote below the note is read, and no quote opens across it (w31/282)",
+  );
+  console.log(
+    "✓ an entry below a quote nothing closes is never read, and the quote is found where it opens (w31/282)",
   );
 }

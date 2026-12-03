@@ -520,6 +520,12 @@ export function strayQuoteLineRanges(
  * annotated FileMap once lets the booked directives carry their source block
  * identity, avoiding one `Ledger.fromFiles()` call per directive.
  *
+ * A marker's value is a bare number, which the engine reports as a string.
+ * It holds no `"`: a quoted one closed the string of a quote no later one
+ * closes (a half-typed `note Assets:Cash "called the bank`), so every dated
+ * block below that quote parsed as the string's text and had no source, and
+ * an entry the ledger reads there had no ID (w31/282).
+ *
  * `parseFiles` is the line-preserving, engine-sanitized input; `sourceFiles`
  * supplies the original text used for document syntax and line numbers.
  */
@@ -574,7 +580,7 @@ export function buildSourceDetailsProbe(
       output.push(line);
       const marker = markerByLine.get(index);
       if (marker !== undefined) {
-        output.push(`  ${markerKey}: "${marker}"`);
+        output.push(`  ${markerKey}: ${marker}`);
       }
     });
     annotated[file] = output.join("\n");

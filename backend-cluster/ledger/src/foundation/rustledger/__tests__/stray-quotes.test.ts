@@ -1,4 +1,5 @@
 import {
+  quoteOpenAcross,
   stockLexerErrors,
   strayQuoteTokens,
   withStrayQuotesMasked,
@@ -174,5 +175,70 @@ describe("stockLexerErrors", () => {
     expect(
       stockLexerErrors(source, 0, source.length).map(({ message }) => message),
     ).toEqual(["Invalid token: 's'"]);
+  });
+});
+
+/**
+ * w31/282: text written below a `"` no later one closes closes it, and stock
+ * reads the lines between as the string's text. Each case's verdict is stock
+ * 3.2.3's on the same text: where it books the added entry, no quote opens
+ * across.
+ */
+describe("quoteOpenAcross", () => {
+  const NOTE = '2026-08-30 note Assets:Cash "called the bank about the fee\n';
+  const TEA = '\n2026-08-31 * "Tea House" "Tea"\n  Assets:Cash  -3.00 USD\n';
+  /** The quote found, to the end of its line. */
+  const across = (before: string, added: string) => {
+    const at = quoteOpenAcross(before + added, before.length);
+    return at === undefined ? undefined : before.slice(at).split("\n")[0];
+  };
+
+  it.each([
+    [
+      "a note's quote no later one closes",
+      NOTE,
+      TEA,
+      '"called the bank about the fee',
+    ],
+    [
+      "an entry with no quote between them",
+      NOTE,
+      `\n2026-08-31 balance Assets:Cash 1 USD\n${TEA}`,
+      '"called the bank about the fee',
+    ],
+    [
+      "a quote in an added entry's metadata",
+      NOTE,
+      '  memo: "x"\n',
+      '"called the bank about the fee',
+    ],
+    [
+      "the quote after a `\\` line end that cannot close",
+      '2026-08-30 * "first line \\\nsecond" "x\n',
+      TEA,
+      '"x',
+    ],
+  ])("finds %s", (_case, before, added, quote) => {
+    expect(across(before, added)).toBe(quote);
+  });
+
+  it.each([
+    ["added text that holds no quote", NOTE, "2026-08-31 price X 1 USD\n"],
+    [
+      "a quote read inside an invalid token",
+      '2026-08-30 * "a" Monitor"\n',
+      TEA,
+    ],
+    ["a string that closes before", '2026-08-30 * "a" "b"\n', TEA],
+    ["a quote in a comment", '; "never closed\n', TEA],
+    ["a quote on a line Beancount skips", '* "heading\n', TEA],
+    [
+      "a string a `\\` line end keeps from closing",
+      '2026-08-30 * "first \\\n',
+      TEA,
+    ],
+    ["an empty file", "", TEA],
+  ])("finds none for %s", (_case, before, added) => {
+    expect(across(before, added)).toBeUndefined();
   });
 });

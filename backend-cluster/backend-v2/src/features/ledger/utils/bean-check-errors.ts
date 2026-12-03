@@ -313,15 +313,29 @@ export function atLinesBeforeEdits(
     const located = error.source?.match(/^(.+):(\d+)$/);
     const edits = located && edited.get(located[1]);
     if (!located || !edits) return error;
-    // Undo the edits last to first, each in the text it produced.
-    let index = Number(located[2]) - 1;
-    for (const { at, lines, replaced = 0 } of [...edits].reverse()) {
-      if (index < at) continue;
-      if (index < at + lines) return error;
-      index += replaced - lines;
-    }
-    return { ...error, source: `${located[1]}:${index + 1}` };
+    const index = lineBeforeEdits(Number(located[2]) - 1, edits);
+    return index === null
+      ? error
+      : { ...error, source: `${located[1]}:${index + 1}` };
   });
+}
+
+/**
+ * The 0-based line `index` of a written file at its index in the file as it
+ * stands, or null on a line one of `edits` wrote.
+ */
+export function lineBeforeEdits(
+  index: number,
+  edits: readonly LineEdit[],
+): number | null {
+  // Undo the edits last to first, each in the text it produced.
+  let at = index;
+  for (const { at: start, lines, replaced = 0 } of [...edits].reverse()) {
+    if (at < start) continue;
+    if (at < start + lines) return null;
+    at += replaced - lines;
+  }
+  return at;
 }
 
 /**

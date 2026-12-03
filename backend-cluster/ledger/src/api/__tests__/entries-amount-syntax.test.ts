@@ -70,9 +70,18 @@ jest.mock("@/core/directive-limit", () => ({
   checkDirectiveLimitForFileChanges: async () => undefined,
 }));
 
+/** When set, the errors each check reports for main.bean's text, stock's own (w31/282). */
+let scriptedErrorsOf:
+  | ((text: string) => {
+      message: string;
+      source?: { filename: string; lineno: number };
+    }[])
+  | null = null;
+
 // A stand-in for bean-check: a second `open` of one account is the engine's
 // duplicate-open error on the line that repeats it.
 function errorsOf(text: string) {
+  if (scriptedErrorsOf) return scriptedErrorsOf(text);
   const seen = new Set<string>();
   const errors = [...baselineErrors];
   text.split("\n").forEach((line, index) => {
@@ -1039,6 +1048,201 @@ describe("bulk entries that the ledger would not read", () => {
   it("does not refuse when the engine cannot say", async () => {
     locator = "throws";
     expect((await add()).status).toBe(200);
+  });
+});
+
+// w31/282: a `"` no later one closes, as a half-typed note leaves it, is an
+// invalid token to Beancount. The first quote an added entry holds closed it,
+// so the entry was the string's text: never booked, and refused, if at all,
+// for the invalid tokens its own words became. Under allowInvalid, and in a
+// preview, nothing looked.
+describe("bulk entries a quote left open above them would take in", () => {
+  let server: http.Server;
+  let url: string;
+
+  beforeAll(async () => {
+    const app = new Koa();
+    const router = new Router();
+    setEntriesHandler(router);
+    app.use(restErrorMiddleware());
+    app.use(bodyParser());
+    app.use(router.routes());
+    server = http.createServer(app.callback());
+    url = await listen(server);
+  });
+
+  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  const NOTE = '2026-02-01 note Assets:Cash "call bank about';
+  const at = (lineno: number, message: string, filename = "main.bean") => ({
+    message,
+    source: { filename, lineno },
+  });
+  // Stock bean-check 3.2.3 on each text: the note's three tokens, until a
+  // quote below closes its string. Then the error is where the string ends.
+  const stock = (text: string) => {
+    const lines = text.split("\n");
+    const note = lines.indexOf(NOTE);
+    const closer = lines.findIndex(
+      (line, index) => index > note && line.includes('"'),
+    );
+    if (note === -1) return [];
+    return closer === -1
+      ? ["'\"call'", "'bank'", "'about'"].map((token) =>
+          at(note + 1, `Invalid token: ${token}`),
+        )
+      : [
+          at(
+            closer + 1,
+            "syntax error, unexpected CURRENCY, expecting end of file or EOL or TAG or LINK",
+          ),
+          at(closer + 1, "Invalid token: '\"'"),
+        ];
+  };
+
+  beforeEach(() => {
+    MAIN = `${LF_MAIN}${NOTE}\n`;
+    mainBytes = null;
+    baselineErrors = [];
+    committed.length = 0;
+    mockFiles.clear();
+    unincluded = new Set();
+    locator = "lines";
+    scriptedErrorsOf = stock;
+  });
+  afterAll(() => {
+    MAIN = LF_MAIN;
+    scriptedErrorsOf = null;
+    mockFiles.clear();
+    unincluded = new Set();
+  });
+
+  const transaction = (filename?: string) => ({
+    type: "transaction",
+    ...(filename && { filename }),
+    item: {
+      date: "2026-10-22",
+      flag: "*",
+      narration: "QA NEWUNCLOSED",
+      postings: [
+        {
+          account: "Assets:Cash",
+          units: { number: "-3.00", currency: "USD" },
+        },
+        {
+          account: "Equity:Opening",
+          units: { number: "3.00", currency: "USD" },
+        },
+      ],
+    },
+  });
+  const add = (entries: unknown[], extra: Record<string, unknown> = {}) =>
+    fetch(`${url}/entries/alice/books/bulk`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ entries, ...extra }),
+    });
+  const refusal = async (response: Response) => {
+    expect(response.status).toBe(400);
+    return ((await response.json()) as { error: string }).error;
+  };
+  const NAMED =
+    'main.bean:3 opens a string no later quote closes (`"call bank about`)';
+
+  it.each([
+    ["a commit", {}],
+    ["a commit with allowInvalid", { allowInvalid: true }],
+    // backend-v2 previews with allowInvalid, so the preview reports errors.
+    ["a preview", { dryRun: true, allowInvalid: true }],
+    ["a pre-write guard", { dryRun: true }],
+  ])(
+    "refuses %s, naming the line that opens the string, not the entry's words",
+    async (_case, extra) => {
+      const error = await refusal(await add([transaction()], extra));
+      expect(error).toContain(NAMED);
+      expect(error).toContain("Close or escape that quote first");
+      expect(error).not.toContain("Invalid token");
+      expect(error).not.toContain("main.bean:5");
+      expect(committed).toEqual([]);
+    },
+  );
+
+  it("names the line in a CRLF file without its line break", async () => {
+    MAIN = `${LF_MAIN}${NOTE}\n`.replace(/\n/g, "\r\n");
+    const error = await refusal(
+      await add([transaction()], { allowInvalid: true }),
+    );
+    expect(error).toContain(NAMED);
+    expect(committed).toEqual([]);
+  });
+
+  it("cuts a long line short", async () => {
+    MAIN = `${LF_MAIN}2026-02-01 note Assets:Cash "${"word ".repeat(20)}\n`;
+    scriptedErrorsOf = null;
+    const error = await refusal(
+      await add([transaction()], { allowInvalid: true }),
+    );
+    expect(error).toContain(
+      'main.bean:3 opens a string no later quote closes (`"word word word word word word word word…`)',
+    );
+  });
+
+  it("refuses the include a routed entry's file would need, which would go below the quote", async () => {
+    mockFiles.set("txns/2027.bean", "");
+    unincluded = new Set(["txns/2027.bean"]);
+    const error = await refusal(
+      await add([transaction("txns/2027.bean")], { allowInvalid: true }),
+    );
+    expect(error).toContain(NAMED);
+    expect(committed).toEqual([]);
+  });
+
+  it("names the line as the file stands when the write adds an include above it", async () => {
+    MAIN = `include "txns/2026.bean"\n${LF_MAIN}${NOTE}\n`;
+    mockFiles.set("txns/2027.bean", "");
+    unincluded = new Set(["txns/2027.bean"]);
+    const error = await refusal(
+      await add([transaction("txns/2027.bean"), transaction()], {
+        allowInvalid: true,
+      }),
+    );
+    // The include goes in after line 1; the note is line 4 as the file stands.
+    expect(error).toContain(
+      'main.bean:4 opens a string no later quote closes (`"call bank about`)',
+    );
+    expect(committed).toEqual([]);
+  });
+
+  it("still adds an entry that holds no quote below the note, which the ledger reads", async () => {
+    const response = await add([
+      {
+        type: "balance",
+        item: {
+          date: "2026-10-22",
+          account: "Assets:Cash",
+          amount: { number: "0.00", currency: "USD" },
+        },
+      },
+    ]);
+    expect(response.status).toBe(200);
+    expect(committed).toHaveLength(1);
+    expect(fromB64(committed[0]!.files[0]!.content)).toContain(
+      `${NOTE}\n\n2026-10-22 balance Assets:Cash`,
+    );
+  });
+
+  it("still adds below a quote stock reads inside an invalid token, which a later quote does not reopen", async () => {
+    MAIN = [
+      LF_MAIN.trimEnd(),
+      '2026-02-01 * "BESTBUY" "Dell 27" Monitor"',
+      "  Assets:Cash  -1.00 USD",
+      "  Equity:Opening",
+      "",
+    ].join("\n");
+    scriptedErrorsOf = () => [at(3, "Invalid token: 'Monitor\"'")];
+    const response = await add([transaction()]);
+    expect(response.status).toBe(200);
+    expect(committed).toHaveLength(1);
   });
 });
 

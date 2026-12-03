@@ -725,6 +725,45 @@ const lineStartsInString = (lines: readonly string[]): boolean[] =>
   readLines(lines).startsInString;
 
 /**
+ * The line of `content` whose `"` opens the string its 1-based line `line`
+ * starts inside, as Beancount's lexer reads it ({@link readLines}): that
+ * line's 0-based index, and its text from the quote on. Null where `line`
+ * starts outside every string.
+ *
+ * A quote no later one closes, as a half-typed `note` leaves, is an invalid
+ * token to Beancount, which reads the lines below as usual. Text written
+ * below it that holds a `"` closes it, and Beancount reads every line in
+ * between as the string's text (w31/282).
+ */
+export function quoteOpeningLine(
+  content: string,
+  line: number,
+): { index: number; text: string } | null {
+  const lines = splitByteOrderMark(content)
+    .text.replace(/\r\n?/g, "\n")
+    .split("\n");
+  const { read, startsInString } = readLines(lines);
+  let index = line - 1;
+  if (!startsInString[index]) return null;
+  while (index > 0 && startsInString[index - 1]) index -= 1;
+  index -= 1;
+  // The last quote on the line that opens a string the line ends inside.
+  let opening = 0;
+  let inString = false;
+  const text = read[index];
+  for (let i = 0; i < text.length; i += 1) {
+    if (inString) {
+      if (text[i] === "\\") i += 1;
+      else if (text[i] === '"') inString = false;
+    } else if (text[i] === '"') {
+      inString = true;
+      opening = i;
+    } else if (text[i] === ";") break;
+  }
+  return { index, text: lines[index].slice(opening) };
+}
+
+/**
  * The line each directive in a whole ledger file starts on, 1-based, with
  * that line and the directive's kind: what a check of a file write reads
  * (w31/168), where {@link parseDirectiveText} reads only text to append. A

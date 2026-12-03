@@ -16,10 +16,12 @@ import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import { ledgerIdOf, servicesForRequest } from "./service-context";
 import {
   atLinesBeforeEdits,
+  lineBeforeEdits,
   projectNewLedgerErrors,
   refuseProjectedErrors,
   type LineEdit,
 } from "@/features/ledger/utils/new-ledger-errors";
+import { quoteOpenAcross } from "@/foundation/rustledger/stray-quotes";
 import {
   checkTransactionBalance,
   type BalancePosting,
@@ -73,6 +75,16 @@ function decodeUtf8Strictly(base64: string, path: string): string {
 }
 
 const newlines = (text: string) => text.split("\n").length - 1;
+
+/** Where the 0-based line `line` of `text` starts. */
+function lineOffset(text: string, line: number): number {
+  let offset = 0;
+  for (let index = 0; index < line && offset !== -1; index += 1) {
+    offset = text.indexOf("\n", offset);
+    if (offset !== -1) offset += 1;
+  }
+  return offset === -1 ? text.length : offset;
+}
 
 /**
  * The hashes the committed entries now carry, in request order, so a caller
@@ -131,6 +143,44 @@ async function assertEntriesAreRead(
   if (ids.every((id) => id !== null)) return;
   throw new BadUserInputError(
     "The ledger would not read what is added: an earlier line in the file (such as a note with an unclosed quote) swallows it. Fix that line first.",
+  );
+}
+
+/** At most this many characters of a line are quoted back in a refusal. */
+const EXCERPT_LENGTH = 40;
+
+/**
+ * Refuse text that a `"` above it would take into a string (w31/282).
+ * `written` is a file's text with what the write adds from `from` on: the
+ * entries, or the entry point's include lines. A quote no later one in the
+ * file closes, as a half-typed `note` leaves, is an invalid token to
+ * Beancount, which reads the lines below as usual; the first quote the added
+ * text holds closes it instead, and every line between is the string's text,
+ * so no entry there is booked and no include loads. No flag makes the ledger
+ * read them, so a preview and `allowInvalid` are refused too, naming the line
+ * to fix rather than the invalid tokens the added words become. `edits` are
+ * the lines the write put above `from`, the entry point's include lines.
+ */
+function refuseTakenIntoString(
+  path: string,
+  written: string,
+  from: number,
+  edits: readonly LineEdit[],
+): void {
+  const quote = quoteOpenAcross(written, from);
+  if (quote === undefined) return;
+  const index = newlines(written.slice(0, quote));
+  const lineEnd = written.indexOf("\n", quote);
+  const opening = [
+    ...written.slice(quote, lineEnd === -1 ? undefined : lineEnd).trimEnd(),
+  ];
+  const excerpt =
+    opening.length > EXCERPT_LENGTH
+      ? `${opening.slice(0, EXCERPT_LENGTH).join("").trimEnd()}…`
+      : opening.join("");
+  const line = (lineBeforeEdits(index, edits) ?? index) + 1;
+  throw new BadUserInputError(
+    `${path}:${line} opens a string no later quote closes (\`${excerpt}\`): Beancount would read what is added below it as part of that string, so the ledger would never see it. Close or escape that quote first.`,
   );
 }
 
@@ -454,6 +504,17 @@ export function setEntriesHandler(router: Router): void {
               ]),
           ),
         });
+        // With no include to follow, they go at the file's end, where a
+        // quote left open above would take them in.
+        const written = currentContents.get(DEFAULT_ENTRY_POINT)!.current;
+        for (const { start } of includeEdits.get(DEFAULT_ENTRY_POINT) ?? []) {
+          refuseTakenIntoString(
+            DEFAULT_ENTRY_POINT,
+            written,
+            lineOffset(written, start),
+            [],
+          );
+        }
       }
 
       const updates: Array<{ path: string; content: string; sha: string }> = [];
@@ -482,6 +543,12 @@ export function setEntriesHandler(router: Router): void {
           newContents += text;
           appended += text;
         }
+        refuseTakenIntoString(
+          path,
+          newContents,
+          cached.current.length,
+          includeEdits.get(path) ?? [],
+        );
         preview.push({ path, text: appended });
         updates.push({
           path,
@@ -521,9 +588,10 @@ export function setEntriesHandler(router: Router): void {
       const current = atLinesBeforeEdits(projection, includeEdits);
       if (!allowInvalid) {
         refuseProjectedErrors(current, "add");
-        // A parse error already in the file (an unclosed quote) can swallow
-        // what is written after it, and the same message at another line
-        // counts as nothing new: look for the entries themselves (w21/682).
+        // A parse error already in the file can keep out what is written
+        // after it, and the same message at another line counts as nothing
+        // new: look for the entries themselves (w21/682). An unclosed quote
+        // above them is refused by name before any check (w31/282).
         if (after.length > 0) {
           await assertEntriesAreRead(data, ledgerId, updates, ranges);
         }

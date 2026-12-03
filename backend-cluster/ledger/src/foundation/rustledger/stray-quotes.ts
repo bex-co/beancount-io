@@ -276,6 +276,33 @@ export function strayQuoteTokens(source: string): readonly StraySpan[] {
 }
 
 /**
+ * Where the `"` sits whose string runs from before `offset` to after it, or
+ * `undefined` (w31/282). Before `offset`, it is a quote no later one closes
+ * (a half-typed `note Assets:Cash "called the bank`): stock reads it as an
+ * invalid token and the lines below as usual. Text written after it that
+ * holds a `"` closes it, and stock reads everything in between as the
+ * string's text, so nothing written there is booked. The text before
+ * `offset` reads the same either way, so the quote is one
+ * {@link strayQuoteTokens} finds there, and the first such that `source`
+ * closes is the one.
+ */
+export function quoteOpenAcross(
+  source: string,
+  offset: number,
+): number | undefined {
+  for (const { start, runaway } of strayQuoteTokens(source.slice(0, offset))) {
+    if (
+      !runaway &&
+      source[start] === '"' &&
+      stringEnd(source, start) !== undefined
+    ) {
+      return start;
+    }
+  }
+  return undefined;
+}
+
+/**
  * `source` with each `"` inside a stray token ({@link strayQuoteTokens})
  * written as `'`, and each runaway string a tag line opens written as blanks,
  * its quotes included and its line breaks kept: what stock reads there is a

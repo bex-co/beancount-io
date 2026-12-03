@@ -9,6 +9,7 @@ import { assertAmountsFitEngineDecimal } from "@/features/ledger/utils/engine-de
 import {
   insertDirectives,
   parseDirectiveText,
+  quoteOpeningLine,
 } from "@/features/ledger/utils/directive-text";
 import { assertSafeRepoPath } from "@/features/ledger/utils/safe-repo-path";
 import {
@@ -21,6 +22,7 @@ import { unifiedDiff } from "@/shared/unified-diff";
 import {
   atLinesBeforeEdits,
   diffBeanCheckErrors,
+  lineBeforeEdits,
   toBeanCheckErrors,
   type LineEdit,
 } from "@/features/ledger/utils/bean-check-errors";
@@ -43,6 +45,48 @@ import {
   type AppendDirectiveTextInput,
   type AppendDirectiveTextResult,
 } from "@/features/ledger/utils/directive-text-contract";
+
+/** At most this many characters of a line are quoted back in a refusal. */
+const EXCERPT_LENGTH = 40;
+
+/**
+ * Refuse text that a `"` above it would take into a string (w31/282). A quote
+ * no later one in the file closes, as a half-typed `note` leaves, is an
+ * invalid token to Beancount, which reads the lines below as usual. The first
+ * quote of the text written below it closes it instead, so every line between
+ * is the string's text: no entry there is booked, and no include loads. The
+ * write was previewed as valid, or refused for the invalid tokens the new
+ * entry's own words became, and `allowInvalid` committed it unread. No flag
+ * makes the ledger read it, so a preview and `allowInvalid` are refused too,
+ * naming the line to fix.
+ *
+ * `lines` are the 1-based lines of `written` that the write's directives or
+ * include lines start on; `edits` map a line of `written` to the file as it
+ * stands. A string the call's own text opens is left to the bean-check, which
+ * names that text.
+ */
+function refuseTakenIntoString(
+  path: string,
+  written: string,
+  lines: readonly number[],
+  edits: readonly LineEdit[],
+): void {
+  for (const line of lines) {
+    const quote = quoteOpeningLine(written, line);
+    const index = quote && lineBeforeEdits(quote.index, edits);
+    if (!quote || index === null) continue;
+    const opening = [...quote.text.trimEnd()];
+    const excerpt =
+      opening.length > EXCERPT_LENGTH
+        ? `${opening.slice(0, EXCERPT_LENGTH).join("").trimEnd()}…`
+        : opening.join("");
+    throw new BadUserInputError(
+      `${path}:${index + 1} opens a string no later quote closes (\`${excerpt}\`): Beancount would read what is added below it as part of that string, so the ledger would never see it. Close or escape that quote first.`,
+      undefined,
+      'Add the closing quote on that line, or write the quote as \\", with updateLedgerFiles (REST PUT …/files/{path}, GraphQL updateLedgerFile), then send this call again. allowInvalid does not help: the ledger still would not read what is added.',
+    );
+  }
+}
 
 /**
  * Appending Beancount text, coordinated over the repository service (w2/012).
@@ -216,6 +260,20 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       const before = current?.content ?? "";
       const includes = withIncludes(target, before);
       const result = insertDirectives(includes.content, targetDirectives);
+      // Written below a quote nothing closes, an include or directive would be
+      // that string's text (w31/282): refused, previewed or not.
+      refuseTakenIntoString(
+        target,
+        includes.content,
+        includes.insertions.map((insertion) => insertion.at + 1),
+        [],
+      );
+      refuseTakenIntoString(
+        target,
+        result.content,
+        result.inserted.map((inserted) => inserted.line),
+        [...includes.insertions, ...result.insertions],
+      );
       return {
         path: target,
         sha: current?.sha,
@@ -230,6 +288,12 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     if (included.length > 0 && entryPoint && !byPath.has(LEDGER_ENTRY_POINT)) {
       assertWritableText(entryPoint);
       const includes = withIncludes(LEDGER_ENTRY_POINT, entryPoint.content);
+      refuseTakenIntoString(
+        LEDGER_ENTRY_POINT,
+        includes.content,
+        includes.insertions.map((insertion) => insertion.at + 1),
+        [],
+      );
       targets.push({
         path: LEDGER_ENTRY_POINT,
         sha: entryPoint.sha,

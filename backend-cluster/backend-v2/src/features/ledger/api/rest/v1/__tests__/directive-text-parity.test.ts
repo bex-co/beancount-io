@@ -453,6 +453,34 @@ async function fixture(caller = identity) {
   };
 }
 
+/** The refusal as each surface reports it: code, message, field, hint. */
+function refusal(surface: "rest" | "gql" | "mcp", result: unknown) {
+  const { ok, error } = result as { ok: boolean; error: never };
+  expect(ok).toBe(false);
+  if (surface === "gql") {
+    const gqlError = error as {
+      toJSON: () => { message: string };
+    };
+    const formatted = formatError(gqlError.toJSON(), gqlError as never);
+    const extensions = (formatted.extensions ?? {}) as Record<string, unknown>;
+    return {
+      code: extensions.code,
+      message: formatted.message,
+      field: extensions.field,
+      hint: extensions.hint,
+    };
+  }
+  const { code, message, hint, metadata } = error as Record<string, never> & {
+    metadata?: Record<string, unknown>;
+  };
+  return {
+    code,
+    message,
+    field: metadata?.field,
+    hint: hint ?? metadata?.hint,
+  };
+}
+
 describe("appending Beancount text through the real adapters", () => {
   it.each(["rest", "gql", "mcp"] as const)(
     "threads a directive into date order and reports where it landed via %s",
@@ -1235,38 +1263,6 @@ describe("appending Beancount text through the real adapters", () => {
   // `txns/{year}.bean`. Used as written, the `./` failed the repository path
   // check, which named the call's `paths[0]` though no caller sent a path.
   describe("a routing option written with a leading ./", () => {
-    /** The refusal as each surface reports it: code, message, field, hint. */
-    const refusal = (surface: "rest" | "gql" | "mcp", result: unknown) => {
-      const { ok, error } = result as { ok: boolean; error: never };
-      expect(ok).toBe(false);
-      if (surface === "gql") {
-        const gqlError = error as {
-          toJSON: () => { message: string };
-        };
-        const formatted = formatError(gqlError.toJSON(), gqlError as never);
-        const extensions = (formatted.extensions ?? {}) as Record<
-          string,
-          unknown
-        >;
-        return {
-          code: extensions.code,
-          message: formatted.message,
-          field: extensions.field,
-          hint: extensions.hint,
-        };
-      }
-      const { code, message, hint, metadata } = error as Record<
-        string,
-        never
-      > & { metadata?: Record<string, unknown> };
-      return {
-        code,
-        message,
-        field: metadata?.field,
-        hint: hint ?? metadata?.hint,
-      };
-    };
-
     it.each(["rest", "gql", "mcp"] as const)(
       "routes to the file Beancount reads, including it, on preview and commit via %s",
       async (surface) => {
@@ -3443,6 +3439,168 @@ describe.each(["rest", "gql", "mcp"] as const)(
         expect(
           (data.wrote as { line: number }[]).map(({ line }) => lines[line - 1]),
         ).toEqual(['2026-08-31 * "Cafe" "Tea"']);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w31/282: a `"` no later one closes, as a half-typed note leaves it, is an
+// invalid token to Beancount. Threaded in below it by date, an entry's first
+// quote closed it, so the entry was the string's text and in no balance. The
+// commit was refused for the invalid tokens the entry's own words became, a
+// preview reported them at the entry's line, and allowInvalid committed it
+// unread. Every surface refuses it in every mode, naming the note's line.
+describe.each(["rest", "gql", "mcp"] as const)(
+  "appending below a quote no later one closes via %s (w31/282)",
+  (surface) => {
+    const note =
+      '2026-08-30 note Assets:Cash "qa-20261203-r4 called the bank about the fee';
+    const file = [
+      'option "title" "T"',
+      "",
+      "2026-08-29 balance Assets:Cash  49.75 USD",
+      note,
+      "",
+    ].join("\n");
+    const tea = [
+      '2026-08-31 * "qa-20261203-r4 Tea House" "Tea"',
+      "  Expenses:Food:Coffee   3.00 USD",
+      "  Assets:Cash",
+    ].join("\n");
+    const named = (line: number) =>
+      `main.bean:${line} opens a string no later quote closes (\`"qa-20261203-r4 called the bank about th…\`): Beancount would read what is added below it as part of that string, so the ledger would never see it. Close or escape that quote first.`;
+    const invalid = (lineno: number, token: string) => ({
+      message: `Invalid token: '${token}'`,
+      source: { filename: "main.bean", lineno },
+    });
+    // Stock bean-check 3.2.3 on main.bean as written: the note's own tokens
+    // until a quote below closes its string, then the tokens after that quote.
+    const stock = (files: ReadonlyMap<string, string>) => {
+      const lines = (files.get("main.bean") ?? "").split("\n");
+      const at = lines.indexOf(note);
+      const closer = lines.findIndex(
+        (line, index) => index > at && line.includes('"'),
+      );
+      if (at === -1) return [];
+      return closer === -1
+        ? [
+            '"qa-20261203-r4',
+            "called",
+            "the",
+            "bank",
+            "about",
+            "the",
+            "fee",
+          ].map((token) => invalid(at + 1, token))
+        : ["qa-20261203-r4", "Tea", 'House"'].map((token) =>
+            invalid(closer + 1, token),
+          );
+    };
+
+    it.each([
+      ["a commit", {}],
+      ["a commit with allowInvalid", { allowInvalid: true }],
+      ["a preview", { dryRun: true }],
+      ["a preview with allowInvalid", { dryRun: true, allowInvalid: true }],
+    ])(
+      "refuses %s, naming the note's line, and writes nothing",
+      async (_case, flags) => {
+        const f = await fixture();
+        f.state.files.set("main.bean", file);
+        f.state.errorsOf = stock;
+        try {
+          const refused = refusal(
+            surface,
+            await f.call(surface, { text: tea, ...flags }),
+          );
+          expect(refused.code).toBe("BAD_USER_INPUT");
+          expect(refused.message).toBe(named(4));
+          expect(refused.hint).toContain("allowInvalid does not help");
+          expect(f.checkProjectedErrors).not.toHaveBeenCalled();
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+          expect(f.state.files.get("main.bean")).toBe(file);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("names the note's line as the file stands when an include goes in above it", async () => {
+      const f = await fixture();
+      const included = file.replace(
+        'option "title" "T"\n',
+        'option "title" "T"\ninclude "txns/2025.bean"\n',
+      );
+      f.state.files.set("main.bean", included);
+      f.state.routeTransactionsTo = "txns/{year}.bean";
+      f.state.sourceFiles = ["main.bean", "txns/2025.bean"];
+      try {
+        // The transaction goes to txns/2026.bean, whose include goes in after
+        // line 2; the note with a quote goes to main.bean, below line 5.
+        const refused = refusal(
+          surface,
+          await f.call(surface, {
+            text: `${tea}\n\n2026-08-31 note Assets:Cash "paid"`,
+            allowInvalid: true,
+          }),
+        );
+        expect(refused.message).toBe(named(5));
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses the include a routed file needs, which would go below the note", async () => {
+      const f = await fixture();
+      f.state.files.set("main.bean", file);
+      f.state.routeTransactionsTo = "txns/{year}.bean";
+      f.state.sourceFiles = ["main.bean"];
+      try {
+        for (const dryRun of [true, false]) {
+          const refused = refusal(
+            surface,
+            await f.call(surface, { text: tea, dryRun, allowInvalid: true }),
+          );
+          expect(refused.message).toBe(named(4));
+        }
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("still commits an entry that holds no quote below the note", async () => {
+      const f = await fixture();
+      f.state.files.set("main.bean", file);
+      f.state.errorsOf = stock;
+      const balance = "2026-08-31 balance Assets:Cash  49.75 USD";
+      try {
+        const res = await f.call(surface, { text: balance });
+        expect(res.ok).toBe(true);
+        expect(f.state.files.get("main.bean")).toBe(`${file}\n${balance}\n`);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("still commits below a quote Beancount reads inside an invalid token", async () => {
+      const f = await fixture();
+      const monitor = [
+        'option "title" "T"',
+        "",
+        '2026-08-29 * "BESTBUY" "Dell 27" Monitor"',
+        "  Expenses:Food:Coffee   1.00 USD",
+        "  Assets:Cash",
+        "",
+      ].join("\n");
+      f.state.files.set("main.bean", monitor);
+      try {
+        const res = await f.call(surface, { text: tea });
+        expect(res.ok).toBe(true);
+        expect(f.state.files.get("main.bean")).toBe(`${monitor}\n${tea}\n`);
       } finally {
         await f.close();
       }

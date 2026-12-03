@@ -21,6 +21,7 @@ import {
 } from "../source-slice";
 import { entryIdFor, hashEntry } from "../entry-hash";
 import { bookedBlockParserFromModule } from "../booked-block-parser";
+import { strayQuoteTokens } from "../stray-quotes";
 import golden from "./source-slice.golden.json";
 
 /**
@@ -255,6 +256,29 @@ describe("splitIntoBlocks — multiline strings", () => {
 });
 
 describe("single-parse source details probe", () => {
+  // w31/282: a quoted marker closed the string of a quote no later one
+  // closes, so the blocks below it were the string's text and had no source.
+  it("marks the blocks below a quote no later one closes without closing it", () => {
+    const source = [
+      "2026-08-29 open Assets:Cash USD",
+      '2026-08-30 note Assets:Cash "called the bank',
+      "",
+      "2026-08-31 balance Assets:Cash  0.00 USD",
+      "2026-09-01 price USD 1.00 CAD",
+      "",
+    ].join("\n");
+    const strays = (text: string) =>
+      strayQuoteTokens(text).map(({ start, end }) => text.slice(start, end));
+    const probe = buildSourceDetailsProbe({ "main.bean": source });
+    const annotated = probe.files["main.bean"];
+    expect(strays(annotated)).toEqual(strays(source));
+    expect(annotated).not.toMatch(new RegExp(`${probe.markerKey}: "`, "u"));
+    expect(probe.detailsByMarker.get("2")).toEqual({
+      filename: "main.bean",
+      lineno: 4,
+    });
+  });
+
   it("places the marker after a multiline header, outside the literal", () => {
     const source = [
       '2024-03-01 note Assets:Cash "one',
@@ -267,7 +291,7 @@ describe("single-parse source details probe", () => {
       "",
     ].join("\n");
     const probe = buildSourceDetailsProbe({ "main.bean": source });
-    const marker = (n: number) => `  ${probe.markerKey}: "${n}"`;
+    const marker = (n: number) => `  ${probe.markerKey}: ${n}`;
     expect(probe.files["main.bean"].split("\n")).toEqual([
       '2024-03-01 note Assets:Cash "one',
       "",
@@ -298,7 +322,7 @@ describe("single-parse source details probe", () => {
     const probe = buildSourceDetailsProbe(files);
     const markers = [
       ...probe.files["main.bean"].matchAll(
-        new RegExp(`  ${probe.markerKey}: "([^"]+)"`, "gu"),
+        new RegExp(`  ${probe.markerKey}: (\\d+)$`, "gmu"),
       ),
     ].map((match) => match[1]);
     const directives: DirectiveJson[] = markers.map((marker) => ({

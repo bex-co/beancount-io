@@ -273,16 +273,30 @@ export function atLinesBeforeEdits(
       const source = error.source;
       const made = source && edits.get(source.filename);
       if (!source || !made) return error;
-      // Undo the edits last to first, each in the text it produced.
-      let index = source.lineno - 1;
-      for (const { start, end, lines } of [...made].reverse()) {
-        if (index < start) continue;
-        if (index < start + lines) return error;
-        index += end - start - lines;
-      }
-      return { ...error, source: { ...source, lineno: index + 1 } };
+      const index = lineBeforeEdits(source.lineno - 1, made);
+      return index === undefined
+        ? error
+        : { ...error, source: { ...source, lineno: index + 1 } };
     }),
   };
+}
+
+/**
+ * The 0-based line `index` of a written file at its index in the file as it
+ * stands, or `undefined` on a line one of `edits` wrote.
+ */
+export function lineBeforeEdits(
+  index: number,
+  edits: readonly LineEdit[],
+): number | undefined {
+  // Undo the edits last to first, each in the text it produced.
+  let at = index;
+  for (const { start, end, lines } of [...edits].reverse()) {
+    if (at < start) continue;
+    if (at < start + lines) return undefined;
+    at += end - start - lines;
+  }
+  return at;
 }
 
 /**

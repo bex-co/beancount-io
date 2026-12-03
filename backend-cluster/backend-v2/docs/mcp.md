@@ -868,6 +868,18 @@ leads outside the ledger (`../x.bean`, `/x.bean`) is refused as
 is what to fix (w31/152). The same applies to `addLedgerEntries`. A file whose own directives are out of date order gets
 them appended, and says so in `appendedUnsorted`.
 
+A `"` that no later quote in the file closes, as a half-typed `note` leaves,
+is an invalid token to Beancount, which reads the lines below it as usual.
+Text written below it that holds a quote would close it instead, so Beancount
+would read every line in between as that string's text and book none of it.
+Such a write is refused as `BAD_USER_INPUT` naming the line that opens the
+string (`main.bean:88 opens a string no later quote closes (…)`), in a
+`dry_run` and with `allowInvalid` too, because no flag makes the ledger read
+it: close or escape that quote first. The same holds for an `include` line the
+write would add, and for `addLedgerEntries`, on REST and GraphQL as on MCP
+(w31/282). An entry that holds no quote, such as a `balance` or a `price`, is
+read below such a line and goes in as usual.
+
 Before committing, it bean-checks the projected ledger. The ledger's check is
 stock beancount's: where the pinned engine loads text stock `bean-check`
 refuses, the ledger reports stock's error itself, at its line, like any
