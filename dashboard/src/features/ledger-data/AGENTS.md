@@ -45,7 +45,9 @@ A budget ends at a close, as in `bea report budget` (w1/469, w1/470).
 day is the latest close among the accounts opened at or under its account,
 once all of them are closed. The period holding that day counts its target
 through it. A later period has no target, and the headline says the account
-closed.
+closed. From that day on the card offers no Update, as mobile's (w21/624): a
+budget dated on or after the close is refused by the hosted writes (w1/468,
+w1/471).
 
 ## Table Names
 

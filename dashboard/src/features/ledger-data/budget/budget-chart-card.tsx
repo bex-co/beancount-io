@@ -146,6 +146,7 @@ export function BudgetChartCard({
     varianceStatus,
     isFavorable,
     progressPercent,
+    endsOn,
     asOf: summaryDay,
   } = useBudgetSnapshot({
     group,
@@ -171,10 +172,13 @@ export function BudgetChartCard({
             t("page.budget.budgetQuarterName", { quarter, year }),
           (day) => t("page.budget.budgetWeekOf", { date: day }),
         );
-  const summarisingNow =
-    !spanEnded &&
-    (asOf ?? format(new Date(), "yyyy-MM-dd")) ===
-      format(new Date(), "yyyy-MM-dd");
+  const today = format(new Date(), "yyyy-MM-dd");
+  const summarisingNow = !spanEnded && (asOf ?? today) === today;
+  // Once the budget has ended at its account's close, Update would write a
+  // budget dated on or after that close, which the ledger refuses as it
+  // refuses an unopened account (w1/468). The card offers none, as mobile's
+  // (w21/624); a close still ahead keeps it.
+  const ended = endsOn !== null && endsOn <= today;
 
   const chartOption = useMemo((): EChartsOption => {
     if (chartData.length === 0) {
@@ -365,35 +369,37 @@ export function BudgetChartCard({
               </Badge>
             </div>
           </div>
-          <LedgerWritePermission>
-            <AddBudgetDialog
-              open={isAddOpen}
-              onOpenChange={setIsAddOpen}
-              onSuccess={onUpdateSuccess}
-              ledgerId={ledgerId}
-              lockedAccount={group.account}
-              lockedCurrency={group.currency}
-              defaultInterval={currentInterval}
-              defaultAmount={absDecimalNumber(
-                parseBudgetAmount(group.amount).exact,
-              )}
-              trigger={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 self-start pointer-coarse:h-11"
-                  data-budget-update={`${group.account}::${group.currency}`}
-                  aria-label={t("page.budget.budgetUpdateForAccount", {
-                    account: group.account,
-                    currency: displayCurrency,
-                  })}
-                >
-                  <Pencil className="size-3.5" />
-                  {t("page.budget.budgetAddEntry")}
-                </Button>
-              }
-            />
-          </LedgerWritePermission>
+          {!ended && (
+            <LedgerWritePermission>
+              <AddBudgetDialog
+                open={isAddOpen}
+                onOpenChange={setIsAddOpen}
+                onSuccess={onUpdateSuccess}
+                ledgerId={ledgerId}
+                lockedAccount={group.account}
+                lockedCurrency={group.currency}
+                defaultInterval={currentInterval}
+                defaultAmount={absDecimalNumber(
+                  parseBudgetAmount(group.amount).exact,
+                )}
+                trigger={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0 self-start pointer-coarse:h-11"
+                    data-budget-update={`${group.account}::${group.currency}`}
+                    aria-label={t("page.budget.budgetUpdateForAccount", {
+                      account: group.account,
+                      currency: displayCurrency,
+                    })}
+                  >
+                    <Pencil className="size-3.5" />
+                    {t("page.budget.budgetAddEntry")}
+                  </Button>
+                }
+              />
+            </LedgerWritePermission>
+          )}
         </div>
 
         <div className="mt-5">

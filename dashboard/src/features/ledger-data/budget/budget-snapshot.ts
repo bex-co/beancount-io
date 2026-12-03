@@ -368,6 +368,7 @@ export function useBudgetSnapshot({
     isFavorable,
     progressPercent,
     inProgress,
+    endsOn,
     asOf,
   };
 }

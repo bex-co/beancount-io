@@ -4,6 +4,8 @@
  * account closed in March still showed the full monthly target, missed against
  * 0 spending, for every month after it, while `bea report budget` on the same
  * ledger counts the budget through the close day and has no row for it after.
+ * Once it has ended the card offers no Update either (w1/471): the budget it
+ * writes is dated on or after the close, which the ledger refuses (w1/468).
  */
 import type { ReactNode } from "react";
 import {
@@ -45,7 +47,10 @@ import { periodRows, valueAfter } from "./budget-card-readouts";
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
-const { query } = vi.hoisted(() => ({ query: vi.fn() }));
+const { query, permission } = vi.hoisted(() => ({
+  query: vi.fn(),
+  permission: { canWrite: false },
+}));
 vi.mock("@apollo/client/react", () => ({
   useQuery: query,
   useApolloClient: () => ({ query: vi.fn() }),
@@ -57,12 +62,15 @@ vi.mock("@/common/hooks/use-ledger", () => ({
   }),
 }));
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
-  useLedgerPermission: () => ({ canWrite: false }),
+  useLedgerPermission: () => permission,
 }));
 vi.mock("@/common/components/react-echarts", () => ({
   ReactECharts: () => null,
 }));
-vi.mock("../add-budget-dialog", () => ({ AddBudgetDialog: () => null }));
+// The card's Update trigger stays, so whether the card offers it is visible.
+vi.mock("../add-budget-dialog", () => ({
+  AddBudgetDialog: ({ trigger }: { trigger?: ReactNode }) => trigger ?? null,
+}));
 vi.mock("../delete-budget-dialog", () => ({ DeleteBudgetDialog: () => null }));
 
 /** w1/469's repro: Dining budgeted 300.00 USD a month, closed on March 15. */
@@ -113,6 +121,7 @@ let i18n = createInstance();
 let accountDirectives: unknown[] = [];
 
 beforeEach(async () => {
+  permission.canWrite = false;
   query.mockReset();
   query.mockImplementation((document: unknown, options: unknown) => {
     if (document === GetLedgerJournalDocument) {
@@ -268,6 +277,72 @@ describe("the Budget card of an account closed on March 15", () => {
   });
 });
 
+describe("Update on the Budget card of an account closed on March 15", () => {
+  const update = () =>
+    screen.queryByRole("button", {
+      name: "Update budget for Expenses:Dining (USD)",
+    });
+
+  beforeEach(() => {
+    permission.canWrite = true;
+  });
+
+  it("is not offered after the close", () => {
+    renderCard(CLOSED);
+    expect(
+      screen.getByText("No target · Account closed Mar 15, 2026"),
+    ).toBeVisible();
+    expect(update()).toBeNull();
+  });
+
+  it("is not offered on the close day, which the ledger refuses too", () => {
+    vi.setSystemTime(new Date(2026, 2, 15, 12));
+    renderCard(CLOSED);
+    expect(update()).toBeNull();
+  });
+
+  it("is offered while the close is ahead, the account open or its closes unknown", () => {
+    vi.setSystemTime(new Date(2026, 2, 14, 12));
+    renderCard(CLOSED);
+    expect(update()).toBeVisible();
+    cleanup();
+    vi.setSystemTime(new Date(2026, 4, 20, 12));
+    renderCard(OPEN);
+    expect(update()).toBeVisible();
+    cleanup();
+    renderCard(undefined);
+    expect(update()).toBeVisible();
+  });
+
+  it("is offered while an account under a closed parent stays open", () => {
+    const [group] = groupBudgetEntries(
+      [{ ...DINING, values: ["Expenses:Food", ...DINING.values.slice(1)] }],
+      "2026-05-20",
+    );
+    render(
+      withI18n(
+        <BudgetChartCard
+          group={group}
+          ledgerId="alice/books"
+          conversion="units"
+          primaryCurrency="USD"
+          incomeRoot="Income"
+          accounts={[
+            opened("Expenses:Food", "2026-01-31"),
+            opened("Expenses:Food:Groceries"),
+          ]}
+          onDelete={vi.fn()}
+        />,
+      ),
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Update budget for Expenses:Food (USD)",
+      }),
+    ).toBeVisible();
+  });
+});
+
 describe("the Budget summary of an account closed on March 15", () => {
   it("gives May no target and no verdict", async () => {
     const groups = groupBudgetEntries([DINING], "2026-05-20");
@@ -331,6 +406,26 @@ describe("the Budget page", () => {
       ([document]) => document === GetLedgerAccountDirectivesDocument,
     );
     expect(read?.[1]).toMatchObject({ variables: { ledgerId: "alice/books" } });
+  });
+
+  it("offers no Update on the card of a budget that ended at that close", async () => {
+    permission.canWrite = true;
+    accountDirectives = CLOSED;
+    await mountPage();
+    await screen.findByRole("heading", { name: "Expenses:Dining" });
+    expect(
+      screen.queryByRole("button", {
+        name: "Update budget for Expenses:Dining (USD)",
+      }),
+    ).toBeNull();
+    cleanup();
+    accountDirectives = OPEN;
+    await mountPage();
+    expect(
+      await screen.findByRole("button", {
+        name: "Update budget for Expenses:Dining (USD)",
+      }),
+    ).toBeVisible();
   });
 
   it("keeps a budget on an open account running", async () => {
