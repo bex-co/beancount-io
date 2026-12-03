@@ -1784,6 +1784,93 @@ describe("a token after a line's last field", () => {
   );
 });
 
+// w31/288: stock's grammar takes a `custom` directive's values as strings,
+// dates, bools, accounts and amounts. `NULL` is its lexer's `NONE`, which only
+// a metadata value may be, so stock refuses one anywhere among the values and
+// drops the directive. rustledger 0.24.0 reads it as no value at all and
+// raises nothing, so the error is this scan's. Each expectation is stock
+// 3.2.3's `bean-check` on the same line.
+describe("a NULL among a custom directive's values", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  const ledger = (...lines: string[]) => [...OPENS, ...lines, ""].join("\n");
+
+  it.each([
+    // The note's rows.
+    '2026-02-01 custom "x" NULL',
+    '2026-02-01 custom "x" "a" NULL "b"',
+    '2026-02-01 custom "x" 2026-03-01 NULL',
+    '2026-02-01 custom "x" 5 USD NULL',
+    '2026-02-01 custom "budget" Expenses:Food "monthly" NULL',
+    // After an account or a bool, before an amount, after an expression
+    // (w31/267), after an escaped string (w31/262), and before a comment.
+    '2026-02-01 custom "x" Assets:Cash NULL',
+    '2026-02-01 custom "x" TRUE NULL',
+    '2026-02-01 custom "x" NULL 5 USD',
+    '2026-02-01 custom "x" 40 + 10 USD NULL',
+    '2026-02-01 custom "x" "say \\"hi\\"" NULL',
+    '2026-02-01 custom "x" "a"\tNULL ; c',
+  ])(
+    "is stock's syntax error at the NULL, and drops the directive: %j",
+    (line) => {
+      const files = { "main.bean": ledger(line) };
+      const found = stockSyntaxErrors(files, "main.bean");
+      expect(
+        found.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+      ).toEqual([strayError(4, "NONE", null, ENDS.custom)]);
+      expect(found[0]?.column).toBe(line.indexOf("NULL") + 1);
+      expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+        ["main.bean", [[3, 4]]],
+      ]);
+    },
+  );
+
+  it("reports each line of the note's repro, and the directive after them", () => {
+    expect(
+      check(
+        ledger(
+          '2026-02-01 custom "x" NULL',
+          '2026-02-01 custom "x" "a" NULL "b"',
+          '2026-02-01 custom "x" 2026-03-01 NULL',
+          '2026-02-01 custom "x" 5 USD NULL',
+          '2026-02-01 custom "budget" Expenses:Food "monthly" NULL',
+          '2026-02-02 custom "x" "ok"',
+          "  key: NULL",
+        ),
+      ),
+    ).toEqual(
+      [4, 5, 6, 7, 8].map((line) =>
+        strayError(line, "NONE", null, ENDS.custom),
+      ),
+    );
+  });
+
+  it("is a keyword where the currency goes right after a number, as before (w31/157)", () => {
+    expect(check(ledger('2026-02-01 custom "x" 5 NULL'))).toEqual([
+      keywordError(4, "NONE", null, "NULL"),
+    ]);
+  });
+
+  it.each([
+    // A metadata value may be NULL, on a custom directive too.
+    ['2026-02-01 custom "x" "ok"', "  key: NULL"],
+    ['2026-02-01 custom "x" "ok" TRUE 5 USD'],
+    // The keyword as a string, or in a comment.
+    ['2026-02-01 custom "x" "NULL" "ok"'],
+    ['2026-02-01 custom "x" "ok" ; NULL'],
+    // The engine refuses a bare currency or capital itself, one that starts
+    // like the keyword too.
+    ['2026-02-01 custom "x" USD'],
+    ['2026-02-01 custom "x" "a" X'],
+    ['2026-02-01 custom "x" "a" NULLX'],
+  ])("leaves alone what stock reads or the engine refuses: %j", (...lines) => {
+    expect(check(ledger(...lines))).toEqual([]);
+  });
+});
+
 // w31/184: stock's grammar ends an `option` at its value, so text after it is
 // a syntax error and the option is not applied. `parseableFiles` blanks the
 // line, so these are the only errors for it. Each expectation is stock

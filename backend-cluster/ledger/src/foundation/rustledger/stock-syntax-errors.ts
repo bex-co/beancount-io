@@ -995,7 +995,8 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
   // A custom value is a string, a date, a bool, an account, or a number
   // expression with an optional currency; after the number, `NULL` is the
   // error where its currency goes. The engine refuses a bare currency or
-  // capital itself.
+  // capital itself. It reads a `NULL` anywhere else among the values as no
+  // value at all, so that one is stock's error here (w31/288).
   CUSTOM: {
     read: (walk) => {
       if (!walk.take("STRING")) return false;
@@ -1010,7 +1011,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
     },
     expecting: null,
     ends: "a custom directive's values are strings, dates, bools, accounts and amounts",
-    refused: ["CURRENCY", "CAPITAL", "NONE"],
+    refused: ["CURRENCY", "CAPITAL"],
   },
 };
 /** A metadata line: its key, its colon and its value ({@link TokenWalk.value}). */
