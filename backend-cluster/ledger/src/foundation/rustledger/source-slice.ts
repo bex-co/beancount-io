@@ -514,6 +514,55 @@ export function strayQuoteLineRanges(
 }
 
 /**
+ * The blocks the source probe reads in `text`: {@link splitIntoBlocks}'s, and
+ * one for each indented line outside a dated directive's body (after a blank
+ * line, a statement, a comment or a line stock refuses) that starts with a
+ * date or a statement's keyword, its text from there (w31/295). Stock's
+ * parser reads the declaration on such a line past `unexpected INDENT`, and
+ * the engine past `top-level directive must start at column 0`, so a note
+ * there is booked, and a `pushtag` there tags the entries below it.
+ */
+function probeBlocks(text: string): SourceBlock[] {
+  const blocks = splitIntoBlocks(text);
+  const lines = text.split("\n");
+  const read = withStrayQuotesMasked(text);
+  const readLines = read === text ? lines : read.split("\n");
+  const indented: SourceBlock[] = [];
+  let holder = 0;
+  for (let index = 0; index < readLines.length; index += 1) {
+    while (holder < blocks.length && blocks[holder]!.endLine <= index) {
+      holder += 1;
+    }
+    const block = blocks[holder];
+    if (
+      block !== undefined &&
+      block.startLine <= index &&
+      (block.isDated || index <= block.headerEndLine)
+    ) {
+      continue;
+    }
+    if (!isContinuation(readLines[index]!)) continue;
+    const start = readLines[index]!.trimStart();
+    const isDated = DATE_PREFIX.test(start);
+    if (!isDated && !STATEMENT_KEYWORD_RE.test(start)) continue;
+    const { headerEndLine } = blockExtent(readLines, index);
+    indented.push({
+      startLine: index,
+      endLine: headerEndLine + 1,
+      text: [
+        lines[index]!.trimStart(),
+        ...lines.slice(index + 1, headerEndLine + 1),
+      ].join("\n"),
+      isDated,
+      headerEndLine,
+    });
+    index = headerEndLine;
+  }
+  if (indented.length === 0) return blocks;
+  return [...blocks, ...indented].sort((a, b) => a.startLine - b.startLine);
+}
+
+/**
  * Add a unique metadata marker to every dated source block. Parsing this
  * annotated FileMap once lets the booked directives carry their source block
  * identity, avoiding one `Ledger.fromFiles()` call per directive.
@@ -526,10 +575,20 @@ export function strayQuoteLineRanges(
  *
  * `parseFiles` is the line-preserving, engine-sanitized input; `sourceFiles`
  * supplies the original text used for document syntax and line numbers.
+ * Blocks and push scopes are read from each file as `asRead` lays it out, line
+ * for line: the engine passes `withDeclarationsAsRead`, so a note or document
+ * stock's parser reads indented or past an error on its line (`  2026-03-06
+ * note Assets:Cash "x" #t1`, w31/285, w31/287, w31/289) is a block with its
+ * own tags, links and pushed tags, a directive it drops is none, and a
+ * `pushtag` or `poptag` it reads so (`#TODO pushtag #trip`) is applied
+ * (w31/295). So is one indented where no dated directive holds it
+ * ({@link probeBlocks}). Injected, as `parseable-files.ts` imports this
+ * module.
  */
 export function buildSourceDetailsProbe(
   parseFiles: FileMap,
   sourceFiles: FileMap = parseFiles,
+  asRead: (source: string) => string = (source) => source,
 ): SourceDetailsProbe {
   let markerKey = "bcio_source_probe";
   const sources = Object.values(parseFiles);
@@ -549,16 +608,18 @@ export function buildSourceDetailsProbe(
 
   Object.entries(parseFiles).forEach(([file, source]) => {
     const sourceBlocks = new Map(
-      splitIntoBlocks(sourceFiles[file] ?? source).map((block) => [
+      probeBlocks(asRead(sourceFiles[file] ?? source)).map((block) => [
         block.startLine,
         block,
       ]),
     );
     // Keyed by the header's last physical line: the marker must follow the
     // whole header, never land inside a multiline string literal (w4/m34).
+    // It goes into the file as written, where it follows the declaration's
+    // line all the same once the engine's input reads it so.
     const markerByLine = new Map<number, string>();
     const scopes = new PushScopes();
-    for (const block of splitIntoBlocks(source)) {
+    for (const block of probeBlocks(asRead(source))) {
       if (scopes.apply(block.text)) continue;
       if (!block.isDated) continue;
       const marker = String(nextMarker);

@@ -20,6 +20,7 @@ import {
   type EntrySlice,
 } from "../source-slice";
 import { entryIdFor, hashEntry } from "../entry-hash";
+import { withDeclarationsAsRead } from "../parseable-files";
 import { bookedBlockParserFromModule } from "../booked-block-parser";
 import { strayQuoteTokens } from "../stray-quotes";
 import golden from "./source-slice.golden.json";
@@ -423,6 +424,129 @@ describe("source probe syntax for notes and pushed tags", () => {
     );
     expect(byLine.get(5)).toMatchObject({ syntaxTags: ["trip"] });
     expect(byLine.get(7)?.syntaxTags).toBeUndefined();
+  });
+});
+
+// w31/295: stock's parser reads a note or document from an indented line, or
+// past an error on its line, with its own tags and links and the pushed ones,
+// and applies a `pushtag` or `poptag` it reads so. The probe reads each file
+// as the engine is handed it, so each is a block with its own marker.
+describe("source probe for declarations stock reads past an error", () => {
+  const probeOf = (lines: string[]) => {
+    const probe = buildSourceDetailsProbe(
+      { "main.bean": lines.join("\n") },
+      undefined,
+      withDeclarationsAsRead,
+    );
+    const byLine = new Map(
+      [...probe.detailsByMarker.values()].map((detail) => [
+        detail.lineno,
+        detail,
+      ]),
+    );
+    return { probe, byLine };
+  };
+
+  it("marks a note indented in a directive, and a document run onto a posting, with their tags and links", () => {
+    const { probe, byLine } = probeOf([
+      "2024-01-01 open Assets:Cash",
+      "pushtag #p",
+      '2024-02-01 event "employer" "Acme"',
+      '  2024-02-02 note Assets:Cash "called" #t1 ^call-1',
+      '2024-02-03 * "coffee"',
+      "  Assets:Cash -1 USD",
+      '  Expenses:Food  1 USD 2024-02-04 document Assets:Cash "r.pdf" #t2 ^d1',
+      "poptag #p",
+      "",
+    ]);
+    expect(byLine.get(4)).toEqual({
+      filename: "main.bean",
+      lineno: 4,
+      syntaxTags: ["t1", "p"],
+      syntaxLinks: ["call-1"],
+    });
+    expect(byLine.get(7)).toEqual({
+      filename: "main.bean",
+      lineno: 7,
+      syntaxTags: ["t2", "p"],
+      syntaxLinks: ["d1"],
+    });
+    // Stock drops the event and the coffee the declarations are read in.
+    expect([...byLine.keys()]).toEqual([1, 4, 7]);
+    // Each marker follows its declaration's line in the file as written.
+    const marker = (line: number) =>
+      `  ${probe.markerKey}: ${
+        [...probe.detailsByMarker].find(
+          ([, detail]) => detail.lineno === line,
+        )![0]
+      }`;
+    expect(probe.files["main.bean"].split("\n")).toEqual([
+      "2024-01-01 open Assets:Cash",
+      marker(1),
+      "pushtag #p",
+      '2024-02-01 event "employer" "Acme"',
+      '  2024-02-02 note Assets:Cash "called" #t1 ^call-1',
+      marker(4),
+      '2024-02-03 * "coffee"',
+      "  Assets:Cash -1 USD",
+      '  Expenses:Food  1 USD 2024-02-04 document Assets:Cash "r.pdf" #t2 ^d1',
+      marker(7),
+      "poptag #p",
+      "",
+    ]);
+  });
+
+  it("applies a pushtag and a poptag stock reads past an error", () => {
+    const { byLine } = probeOf([
+      "2024-01-01 open Assets:Cash",
+      "#TODO pushtag #trip",
+      '2024-02-01 note Assets:Cash "a"',
+      '2024-02-02 event "e" "x"',
+      "  poptag #trip",
+      '2024-02-03 note Assets:Cash "b"',
+      "",
+    ]);
+    expect(byLine.get(3)).toMatchObject({ syntaxTags: ["trip"] });
+    expect(byLine.get(6)).toEqual({ filename: "main.bean", lineno: 6 });
+  });
+
+  it("reads a declaration on an indented line no dated directive holds", () => {
+    const { byLine } = probeOf([
+      "2024-01-01 open Assets:Cash",
+      "",
+      "  pushtag #p",
+      "pushtag #q",
+      '  2024-02-01 note Assets:Cash "a" #t1 ^l1',
+      "poptag #q",
+      '2024-02-02 document Assets:Cash "r.pdf"',
+      "",
+      "  poptag #p",
+      '2024-02-03 note Assets:Cash "b"',
+      "",
+    ]);
+    expect(byLine.get(5)).toEqual({
+      filename: "main.bean",
+      lineno: 5,
+      syntaxTags: ["t1", "p", "q"],
+      syntaxLinks: ["l1"],
+    });
+    expect(byLine.get(7)).toMatchObject({ syntaxTags: ["p"] });
+    expect(byLine.get(10)?.syntaxTags).toBeUndefined();
+  });
+
+  it("reads the tags and links of a note read past a second date or a tag", () => {
+    const { byLine } = probeOf([
+      "2024-01-01 open Assets:Cash",
+      '2024-02-01 2024-02-02 note Assets:Cash "a" #t1',
+      '#review 2024-02-03 note Assets:Cash "b" ^l',
+      "",
+    ]);
+    expect(byLine.get(2)).toMatchObject({ syntaxTags: ["t1"] });
+    expect(byLine.get(3)).toEqual({
+      filename: "main.bean",
+      lineno: 3,
+      syntaxLinks: ["l"],
+    });
   });
 });
 

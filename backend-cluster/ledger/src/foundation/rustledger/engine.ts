@@ -174,6 +174,7 @@ import {
   parseableFiles,
   percentFlagStandIn,
   readAsWritten,
+  withDeclarationsAsRead,
   withPercentFlagCells,
 } from "./parseable-files";
 import { reportUndecodableSources } from "./undecodable-sources";
@@ -913,8 +914,23 @@ function mergeSourceSyntax(
 
 // A dated directive's keyword, its date any spelling the lexer reads (w31/107).
 const PAD_LINE = new RegExp(String.raw`^${SOURCE_DATE}\s+pad\s`, "mu");
-const NOTE_LINES = new RegExp(String.raw`^${SOURCE_DATE}\s+note\s.*$`, "gmu");
 const DOCUMENT_LINE = new RegExp(String.raw`^${SOURCE_DATE}\s+document\s`, "u");
+/**
+ * A note's date and keyword, with the rest of its line, wherever they are on
+ * the line: stock's parser reads a note indented, or past an error on its
+ * line, too (w31/295).
+ */
+const NOTE_LINES = new RegExp(String.raw`${SOURCE_DATE}\s+note\s.*$`, "gmu");
+const NOTE_OR_DOCUMENT = new RegExp(
+  String.raw`${SOURCE_DATE}\s+(?:note|document)\s`,
+  "u",
+);
+/**
+ * A `pushtag`, its tag written against the keyword too (`pushtag#trip`,
+ * w31/294), wherever it is on its line: stock's parser reads one indented or
+ * past an error (`#TODO pushtag #trip`, w31/295).
+ */
+const PUSHTAG = /pushtag(?![A-Za-z0-9_-]*:)/u;
 
 /**
  * Whether any file declares a `pad`. The engine pads every non-zero difference,
@@ -927,20 +943,31 @@ function sourceHasPad(files: FileMap): boolean {
 }
 
 /**
- * Whether a note may carry tags or links rustledger drops: a note line with a
- * `#`/`^` token, or a note in a file that pushes tags (w21/655), its tag
- * written against the keyword too (`pushtag#trip`, w31/294). Cheap and loose;
- * a false positive only costs the source probe.
+ * Whether a note may carry tags or links rustledger drops: a note with a
+ * `#`/`^` token on its line, or a note in a file that pushes tags (w21/655),
+ * either wherever it is on its line (w31/295). Cheap and loose; a false
+ * positive only costs the source probe.
  */
 function sourceHasNoteSyntax(files: FileMap): boolean {
   return Object.values(files).some((source) => {
     const notes = source.match(NOTE_LINES);
     if (notes === null) return false;
     return (
-      /^pushtag(?![A-Za-z0-9_-]*:)/mu.test(source) ||
+      PUSHTAG.test(source) ||
       notes.some((line) => /\s[#^][A-Za-z0-9\-_/.]+/u.test(line))
     );
   });
+}
+
+/**
+ * Whether a `pushtag` may hold over a note or a document, which the engine
+ * gives no pushed tag in a query either (w21/655): the snapshot's stream
+ * carries them (w31/295). Cheap and loose, as {@link sourceHasNoteSyntax}.
+ */
+function sourcePushesTagsOverNotes(files: FileMap): boolean {
+  return Object.values(files).some(
+    (source) => PUSHTAG.test(source) && NOTE_OR_DOCUMENT.test(source),
+  );
 }
 
 function sourceHasTaggedDocument(files: FileMap): boolean {
@@ -1224,7 +1251,11 @@ async function parseLedgerFilesUncached(
   ) {
     const needsCompleteSourceIndex =
       options.includeSourceDetails === true || hasHandledPlugin;
-    const sourceProbe = buildSourceDetailsProbe(engineFiles, files);
+    const sourceProbe = buildSourceDetailsProbe(
+      engineFiles,
+      files,
+      withDeclarationsAsRead,
+    );
     // Booked as `raw` is, so an entry's ID hashes the lots it took.
     const probedDirectives = await bookedDirectives(
       sourceProbe.files,
@@ -1848,6 +1879,7 @@ export async function queryLedgerFilesResultInProcess(
   const needsMaterializedStream =
     needsTsPluginStream ||
     sourceHasTaggedDocument(files) ||
+    sourcePushesTagsOverNotes(files) ||
     sourceHasPad(files) ||
     // The engine's `entry_meta` lets a push override the entry's key (w31/028).
     sourceMayShadowPushedMeta(files) ||

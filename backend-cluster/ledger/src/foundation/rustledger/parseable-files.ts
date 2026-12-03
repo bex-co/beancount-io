@@ -183,6 +183,20 @@ export function withDeclarationsRecovered(source: string): string {
 }
 
 /**
+ * `source` with its declarations where {@link parseableFiles} hands them to
+ * the engine, every line where it was: a directive with a stray quote or an
+ * expression nested too deep blanked, and each declaration stock's parser
+ * reads past an error, indented or on another's line, written from its
+ * line's start, the directive it drops blank ({@link withDeclarationsRecovered}).
+ * The source probe reads its blocks and pushed tags from it (w31/295).
+ */
+export function withDeclarationsAsRead(source: string): string {
+  return withDeclarationsRecovered(
+    withoutDeepExpressions(withoutStrayQuoteDirectives(source)),
+  );
+}
+
+/**
  * A posting flag written against its account (`!Assets:Cash`), its indent and
  * flag captured: first on an indented line, a flag stock's lexer reads as a
  * token of its own, then a capital or a non-ASCII character, which start an
@@ -1012,11 +1026,7 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                         withoutRefusedDateDirectives(
                           withoutLowercaseBoolDirectives(
                             withoutDirectivesAboveRefusedLines(
-                              withDeclarationsRecovered(
-                                withoutDeepExpressions(
-                                  withoutStrayQuoteDirectives(content),
-                                ),
-                              ),
+                              withDeclarationsAsRead(content),
                               content,
                             ),
                           ),
