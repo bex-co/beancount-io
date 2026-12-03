@@ -114,6 +114,36 @@ describe("patternRefusal", () => {
     );
   });
 
+  it("holds a rewritten pattern's length to the text the caller wrote", () => {
+    // A filter's Python `\b` runs as a lookaround dozens of characters long.
+    const written = "\\b".repeat(MAX_PATTERN_LENGTH / 2);
+    const rewritten = "(?=(?<=[a-z])(?![a-z])|(?<![a-z])(?=[a-z]))".repeat(
+      MAX_PATTERN_LENGTH / 2,
+    );
+    new RegExp(rewritten, "iu");
+    expect(patternRefusal(rewritten, "iu", written)).toBeUndefined();
+    expect(patternRefusal(rewritten, "iu", `${written}x`)).toBe(
+      `longer than ${MAX_PATTERN_LENGTH} characters`,
+    );
+  });
+
+  // A filter's `\w` and `\d` run as `[\p{L}\p{N}_]` and `\p{Nd}` (w31/278).
+  // Read as any character, `\p{Nd}+-\p{Nd}+-\p{Nd}+` was three repeats in a
+  // row of the same text.
+  it("reads a Unicode property as the characters it holds", () => {
+    for (const source of [
+      "\\p{Nd}+-\\p{Nd}+-\\p{Nd}+",
+      "[\\p{L}\\p{N}_]+\\s+[\\p{L}\\p{N}_]+\\s+[\\p{L}\\p{N}_]+",
+      "\\P{Nd}+\\p{Nd}+\\P{Nd}+",
+    ]) {
+      expect(refusal(source, "iu")).toBeUndefined();
+    }
+    expect(refusal("(\\p{L}|\\p{Lu})+$", "iu")).toMatch(ONE_TEXT_TWO_WAYS);
+    expect(refusal("(\\p{Nd}|٣)+$", "iu")).toMatch(ONE_TEXT_TWO_WAYS);
+    expect(refusal("(\\p{Nd}|a)+$", "iu")).toBeUndefined();
+    expect(refusal("\\p{L}*é*\\p{L}*", "iu")).toMatch(REPEATS_IN_A_ROW);
+  });
+
   it("refuses a pattern it cannot judge within its budget, quickly", () => {
     const source = "(?:(?:(?:(?:(?:$){32}){32}){32}){32}){32}";
     const started = Date.now();

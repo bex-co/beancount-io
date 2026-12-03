@@ -827,6 +827,76 @@ async function verifyPostingCostFilters(): Promise<void> {
 }
 
 /**
+ * A filter pattern reads as Python's `re` reads it, as Fava compiles it
+ * (w31/278): through the journal read behind MCP, REST and GraphQL, on the
+ * engine's own directives. The totals are Fava 1.31's on the same ledger.
+ */
+async function verifyPythonFilterPatterns(): Promise<void> {
+  const source = `2026-01-01 open Assets:Cash
+2026-01-01 open Expenses:Food
+2026-01-01 open Income:Job
+
+2026-01-02 * "Café Ünïcode" "flat white"
+  Expenses:Food  4.50 USD
+  Assets:Cash
+
+2026-01-03 * "Mamá" "family dinner"
+  Expenses:Food  30.00 USD
+  Assets:Cash
+
+2026-01-04 * "星巴克" "Latte"
+  Expenses:Food  5.00 USD
+  Assets:Cash
+
+2026-01-07 * "Employer" "Salary December"
+  Assets:Cash  1000.00 USD
+  Income:Job
+
+2026-01-08 * "Bakery" "almond croissant"
+  Expenses:Food  3.00 USD
+  Assets:Cash
+`;
+  const journal = new LedgerJournalService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const read = (query: { filter?: string; account?: string }) =>
+    journal.getJournal({
+      ledgerId: "synthetic/python-patterns",
+      userId: undefined,
+      query,
+    });
+  for (const [filter, total] of [
+    ['"\\bcafé\\b"', 1],
+    ['"\\bcaf\\b"', 0],
+    ['"\\bmamá\\b"', 1],
+    ['"\\b星巴克\\b"', 1],
+    ['"^\\w+$"', 4],
+    ['"\\ASalary"', 1],
+    ['"croissant\\Z"', 1],
+    ['"(?#note)Latte"', 1],
+    ['"^Salary"', 1],
+  ] as const) {
+    deepStrictEqual((await read({ filter })).total, total, filter);
+  }
+  deepStrictEqual(
+    (await read({ account: "^Income:\\w+\\Z" })).total,
+    2,
+    "account ^Income:\\w+\\Z",
+  );
+  await rejects(
+    read({ filter: '"(?a)\\w"' }),
+    (error: Error) =>
+      error instanceof BadUserInputError &&
+      error.message.startsWith("Filter pattern uses (?a)"),
+    "the journal refuses (?a) by name",
+  );
+  console.log(
+    "✓ A filter pattern reads \\b, \\w, \\A and \\Z as Python's re does (w31/278)",
+  );
+}
+
+/**
  * The engine's `cost` column (w31/163). On a reduction it reads the lot's
  * cost without its sign, so the query path refuses the bare column and names
  * `cost(position)`, which keeps the sign. The raw check turns red once the
@@ -10557,6 +10627,8 @@ poptag #qa-pushed
   );
 
   await verifyPostingCostFilters();
+  // w31/278: a filter pattern reads as Python's re reads it.
+  await verifyPythonFilterPatterns();
   // w31/163: the engine's cost column drops a reduction's sign.
   await verifyCostColumnSign();
   // w31/209: the engine reads cost_label NULL without a cost.

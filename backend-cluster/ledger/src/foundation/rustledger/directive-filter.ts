@@ -1,6 +1,12 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
+import {
+  PATTERN_FLAGS,
+  PythonPatternError,
+  translatePythonPattern,
+  UnsupportedPatternError,
+} from "./python-pattern";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
 import {
   END_OF_YEAR,
@@ -193,31 +199,6 @@ function escapeRegExp(value: string): string {
  */
 type FilterValueMatcher = (value: unknown) => boolean;
 
-/** The compiled search, with the pattern text it was compiled from. */
-function compileMatcherRegex(search: string): {
-  regex: RegExp;
-  source: string;
-} {
-  try {
-    return { regex: new RegExp(search, "i"), source: search };
-  } catch (originalError) {
-    // Translate the common Python-only constructs accepted by Fava's `re` so
-    // they do not silently degrade to literal equality under JavaScript.
-    let source = search;
-    const flags = new Set(["i"]);
-    const inlineFlags = source.match(/^\(\?([ims]+)\)/u);
-    if (inlineFlags) {
-      for (const flag of inlineFlags[1]) flags.add(flag);
-      source = source.slice(inlineFlags[0].length);
-    }
-    source = source
-      .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
-      .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
-    if (source === search) throw originalError;
-    return { regex: new RegExp(source, [...flags].join("")), source };
-  }
-}
-
 /**
  * The Turkish capital dotted İ (U+0130), and the "i" + combining dot a
  * lowercase pass leaves, as a plain "i". A case-insensitive regex never matches
@@ -291,6 +272,12 @@ function foldForSearch(text: string): string {
   return foldArabicScript(foldDottedI(foldWidth(text)));
 }
 
+/**
+ * Fava's `Match` on the search as Python's `re` reads it (`python-pattern.ts`,
+ * w31/278): `\b`, `\w` and `\d` know every script, `\A` and `\Z` are the
+ * text's ends. A pattern Python cannot compile is compared as plain text, as
+ * Fava does; one JavaScript cannot match as Python does is refused by name.
+ */
 function makeMatcher(rawSearch: string): FilterValueMatcher {
   if (rawSearch.length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
@@ -298,20 +285,32 @@ function makeMatcher(rawSearch: string): FilterValueMatcher {
     );
   }
   const search = foldForSearch(rawSearch);
-  let compiled: ReturnType<typeof compileMatcherRegex>;
+  let source: string;
   try {
-    compiled = compileMatcherRegex(search);
+    source = translatePythonPattern(search);
+  } catch (error) {
+    if (error instanceof PythonPatternError) {
+      return (value): boolean =>
+        foldForSearch(stringifyFilterValue(value)) === search;
+    }
+    if (error instanceof UnsupportedPatternError) {
+      throw new AdvancedFilterParseError(`Filter pattern ${error.message}`);
+    }
+    throw error;
+  }
+  let regex: RegExp;
+  try {
+    regex = new RegExp(source, PATTERN_FLAGS);
   } catch {
-    // Fava deliberately treats a regex that Python cannot compile as a literal
-    // exact match. Keep that behavior after attempting the compatibility
-    // translations above.
-    return (value): boolean =>
-      foldForSearch(stringifyFilterValue(value)) === search;
+    // Python compiles it, so matching it as plain text would differ from Fava.
+    throw new AdvancedFilterParseError(
+      "Filter pattern cannot be matched as Python's re reads it",
+    );
   }
   // Refused before any text is searched, on the API thread's validation pass
-  // and again in the worker (see `pattern-complexity.ts`).
-  const { regex, source } = compiled;
-  const refusal = patternRefusal(source, regex.flags);
+  // and again in the worker (see `pattern-complexity.ts`). The length limit
+  // reads the pattern as written; the rest reads the pattern that runs.
+  const refusal = patternRefusal(source, regex.flags, rawSearch);
   if (refusal !== undefined) {
     throw new AdvancedFilterParseError(`Filter pattern is ${refusal}`);
   }

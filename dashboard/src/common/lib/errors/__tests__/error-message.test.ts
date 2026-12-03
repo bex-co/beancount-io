@@ -168,6 +168,10 @@ describe("header filter diagnostics (w0/020)", () => {
     'Illegal character "." in filter — quote the whole value, e.g. narration:"3M.Co"',
     'Illegal character "$" in filter — a comparison takes a plain number, e.g. >100',
     'Illegal character "\u00a0" in filter — separate terms with plain spaces',
+    "Filter pattern exceeds 256 characters",
+    "Filter pattern is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
+    // w31/278: a construct the ledger cannot match as Python's re does.
+    "Filter pattern uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w",
   ])("names newer filter diagnostics: %s", (message) => {
     expect(getErrorMessageKey(badInput(message))).toBe(
       "common.errors.invalidFilterExpression",

@@ -31,7 +31,7 @@
  * {@link MAX_STEPS} is refused too. Lookaround bodies are judged as patterns
  * of their own. It reads the text the engine compiled (after any rewriting)
  * with the flags it compiled it with, so it sees the same syntax the engine
- * does.
+ * does, and a Unicode property such as `\p{L}` as the characters it holds.
  */
 
 /** The longest pattern accepted from a ledger or a request. */
@@ -52,13 +52,16 @@ const TOO_COMPLEX_TO_CHECK = "too complex to check";
 /**
  * Why the pattern `source`, compiled with `flags`, is refused, as a phrase
  * that follows "pattern is", or `undefined` when it may run. Call it once the
- * pattern has compiled.
+ * pattern has compiled. `written` is the text the caller wrote, when `source`
+ * was rewritten from it (a filter's Python pattern, `python-pattern.ts`): the
+ * length limit reads that, the rest reads `source`.
  */
 export function patternRefusal(
   source: string,
   flags: string,
+  written: string = source,
 ): string | undefined {
-  if (source.length > MAX_PATTERN_LENGTH) {
+  if (written.length > MAX_PATTERN_LENGTH) {
     return `longer than ${MAX_PATTERN_LENGTH} characters`;
   }
   const parser = new PatternParser(source, flags);
@@ -147,11 +150,30 @@ function intersect(a: CharSet, b: CharSet): CharSet {
 }
 
 function overlaps(a: CharSet, b: CharSet): boolean {
-  return intersect(a, b).length > 0;
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (Math.max(a[i]!, b[j]!) <= Math.min(a[i + 1]!, b[j + 1]!)) return true;
+    if (a[i + 1]! < b[j + 1]!) i += 2;
+    else j += 2;
+  }
+  return false;
 }
+
+/** Sets already folded: a class read many times is folded once. */
+const foldedSets = new WeakMap<CharSet, CharSet>();
 
 /** The set with each letter's other case, as a case-insensitive match reads it. */
 function foldCase(set: CharSet): CharSet {
+  let folded = foldedSets.get(set);
+  if (folded === undefined) {
+    folded = foldEachCase(set);
+    foldedSets.set(set, folded);
+  }
+  return folded;
+}
+
+function foldEachCase(set: CharSet): CharSet {
   const extra: [number, number][] = [];
   for (const [lo, hi] of rangesOf(set)) {
     for (const [from, to, shift] of [
@@ -177,6 +199,54 @@ function foldCase(set: CharSet): CharSet {
   }
   return union(set, normalize(extra));
 }
+
+const propertySets = new Map<string, CharSet>();
+
+/**
+ * The characters a Unicode property escape (`\p{L}`, `\p{Nd}`) matches,
+ * read from the engine once per property. A filter's `\w` and `\d` are such
+ * properties (`python-pattern.ts`); read as any character, `\d+-\d+-\d+`
+ * would look like three repeats of the same text.
+ */
+function propertySet(name: string): CharSet {
+  let set = propertySets.get(name);
+  if (set !== undefined) return set;
+  let pattern: RegExp;
+  try {
+    pattern = new RegExp(`\\p{${name}}+`, "gu");
+  } catch {
+    return ANY;
+  }
+  const ranges: [number, number][] = [];
+  for (let start = 0; start <= MAX_CODE_POINT; start += 0x1000) {
+    // In blocks of 4096, leaving out the surrogates (0xd800 to 0xdfff).
+    const end = start === 0xd000 ? 0xd800 : start + 0x1000;
+    const codes: number[] = [];
+    for (let code = start; code < end; code += 1) codes.push(code);
+    for (const [run] of String.fromCodePoint(...codes).matchAll(pattern)) {
+      ranges.push([run.codePointAt(0)!, [...run].at(-1)!.codePointAt(0)!]);
+    }
+  }
+  set = normalize(ranges);
+  propertySets.set(name, set);
+  return set;
+}
+
+const complements = new WeakMap<CharSet, CharSet>();
+
+/** `complement`, one set per input, so its fold is computed once too. */
+function complementOf(set: CharSet): CharSet {
+  let result = complements.get(set);
+  if (result === undefined) {
+    result = complement(set);
+    complements.set(set, result);
+  }
+  return result;
+}
+
+/** Classes already read, by their text: each is one set, folded once. */
+const classSets = new Map<string, CharSet>();
+const MAX_CLASS_SETS = 256;
 
 // ── Parsing ─────────────────────────────────────────────────────────────────
 
@@ -437,8 +507,10 @@ class PatternParser {
       case "P":
         if (this.unicode && this.source[this.index] === "{") {
           const close = this.source.indexOf("}", this.index);
-          if (close >= 0) this.index = close + 1;
-          return ANY;
+          if (close < 0) return ANY;
+          const set = propertySet(this.source.slice(this.index + 1, close));
+          this.index = close + 1;
+          return char === "p" ? set : complementOf(set);
         }
         return single(char.charCodeAt(0));
       default:
@@ -455,6 +527,17 @@ class PatternParser {
   }
 
   private characterClass(): CharSet {
+    const start = this.index;
+    const set = this.readClass();
+    const key = `${this.unicodeSets ? "v" : this.unicode ? "u" : ""}${this.source.slice(start, this.index)}`;
+    const known = classSets.get(key);
+    if (known !== undefined) return known;
+    if (classSets.size >= MAX_CLASS_SETS) classSets.clear();
+    classSets.set(key, set);
+    return set;
+  }
+
+  private readClass(): CharSet {
     this.index += 1;
     if (this.unicodeSets) {
       // Set notation nests classes; read it as any character.

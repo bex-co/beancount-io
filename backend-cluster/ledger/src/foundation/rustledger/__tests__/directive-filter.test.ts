@@ -666,6 +666,113 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     });
   });
 
+  // w31/278: Fava compiles a value with Python's `re`, where `\b` and `\w`
+  // know every script and `\A`/`\Z` are the text's ends. Read as JavaScript,
+  // `"\bcafé\b"` found nothing, `"\bcaf\b"` found Café, and `"\ASalary"`
+  // looked for the text "ASalary". The expected payees are what Fava 1.31's
+  // AdvancedFilter and AccountFilter find on the same ledger.
+  describe("values are read as Python's re reads them", () => {
+    const entry = (
+      payee: string,
+      narration: string,
+      account = "Expenses:Food",
+    ): DirectiveJson =>
+      ({
+        type: "transaction",
+        date: "2026-01-02",
+        flag: "*",
+        payee,
+        narration,
+        tags: [],
+        links: [],
+        postings: [
+          { account, units: { number: "1", currency: "USD" } },
+          { account: "Assets:Cash", units: { number: "-1", currency: "USD" } },
+        ],
+      }) as unknown as DirectiveJson;
+    const ledger = [
+      entry("Café Ünïcode", "flat white"),
+      entry("Mamá", "family dinner"),
+      entry("星巴克", "Latte"),
+      entry("Crêpe", "lunch out"),
+      entry("拿铁", "coffee to go"),
+      entry("Employer", "Salary December", "Income:Job"),
+      entry("Bakery", "almond croissant"),
+      entry("AT&T", "phone bill", "Expenses:Phone"),
+      // Python cannot compile `a{3,2}`, so Fava compares it as plain text.
+      entry("SQ *COFFEE", "a{3,2}"),
+    ];
+    const payees = (opts: { account?: string; filter?: string }) =>
+      filterDirectives(ledger, opts).map((directive) =>
+        directive.type === "transaction" ? directive.payee : directive.type,
+      );
+
+    it.each([
+      ['"\\bcafé\\b"', ["Café Ünïcode"]],
+      ['payee:"\\bcafé\\b"', ["Café Ünïcode"]],
+      ['"\\bcaf\\b"', []],
+      ['"\\bmamá\\b"', ["Mamá"]],
+      ['"\\bmam\\b"', []],
+      ['"\\b星巴克\\b"', ["星巴克"]],
+      ['"^\\w+$"', ["Mamá", "星巴克", "Crêpe", "拿铁", "Employer", "Bakery"]],
+      ['"\\ASalary"', ["Employer"]],
+      ['"croissant\\Z"', ["Bakery"]],
+      ['"\\Bé"', ["Café Ünïcode"]],
+      [
+        '"^[^\\W\\d_]+$"',
+        ["Mamá", "星巴克", "Crêpe", "拿铁", "Employer", "Bakery"],
+      ],
+      ['"(?#note)Latte"', ["星巴克"]],
+      ['"(?x) L a t t e"', ["星巴克"]],
+      ['"Lat{,2}e"', ["星巴克"]],
+      ['"(?u)\\bcafé\\b"', ["Café Ünïcode"]],
+      // Python 3.12 has no `(?<name>…)`: plain text, which no payee is.
+      ['"(?<n>Mamá)"', []],
+      ['"a{3,2}"', ["SQ *COFFEE"]],
+      // Controls, found before and after.
+      ["星巴克", ["星巴克"]],
+      ['"^Salary"', ["Employer"]],
+      ['"croissant$"', ["Bakery"]],
+      ['"AT\\&T"', ["AT&T"]],
+      ['payee:"SQ \\*COFFEE"', ["SQ *COFFEE"]],
+    ])("filter %s finds what Fava 1.31 finds", (filter, expected) => {
+      expect(payees({ filter })).toEqual(expected);
+    });
+
+    it("reads an account pattern the same way", () => {
+      expect(payees({ account: "^Income:\\w+\\Z" })).toEqual(["Employer"]);
+      expect(payees({ account: "^Expenses:\\w+$" })).toEqual([
+        "Café Ünïcode",
+        "Mamá",
+        "星巴克",
+        "Crêpe",
+        "拿铁",
+        "Bakery",
+        "AT&T",
+        "SQ *COFFEE",
+      ]);
+    });
+
+    it.each([
+      ['"(?a)\\w"', "Filter pattern uses (?a), Python's ASCII-only mode"],
+      ['"(?-i:Latte)"', "Filter pattern uses (?-i:...)"],
+      [
+        '"\\N{LATIN SMALL LETTER E WITH ACUTE}"',
+        "Filter pattern uses \\N{...}",
+      ],
+      ['"(?>Lat)te"', "Filter pattern uses an atomic group"],
+      ['"Lat++e"', "Filter pattern uses a possessive repeat"],
+      ['"(L)?(?(1)atte|x)"', "Filter pattern uses a conditional group"],
+      ['"(a)?b\\1"', "Filter pattern refers back to a group"],
+    ])(
+      "refuses %s by name rather than matching other text",
+      (filter, message) => {
+        expect(() => payees({ filter })).toThrow(AdvancedFilterParseError);
+        expect(() => payees({ filter })).toThrow(message);
+      },
+    );
+  });
+
   it("matches tags and links carried by document directives", () => {
     const document: DirectiveJson = {
       type: "document",

@@ -64,11 +64,13 @@ const limitKey = (owner: unknown) =>
  * The ledger's filter diagnostics are forwarded as
  * BAD_USER_INPUT. They name which header filter failed, which the generic
  * "information provided is invalid" did not (w0/020). Only the category is
- * used; the server text itself is never shown.
+ * used; the server text itself is never shown. "Filter pattern" covers a
+ * pattern too long, too complex, or using a construct the ledger cannot
+ * match as Python's re does (w31/278).
  */
 const TIME_FILTER_ERROR = /^Failed to parse date:/;
 const ADVANCED_FILTER_ERROR =
-  /^(?:Illegal character|Trailing tokens|Unexpected end of filter|Unexpected token|Unterminated or misplaced quote|Unexpected .+ after "|Expected .+, got|Expected : or comparison|Filter pattern exceeds)/;
+  /^(?:Illegal character|Trailing tokens|Unexpected end of filter|Unexpected token|Unterminated or misplaced quote|Unexpected .+ after "|Expected .+, got|Expected : or comparison|Filter pattern )/;
 
 /**
  * The catalog key for `error`. `fallbackKey` replaces the generic "something
