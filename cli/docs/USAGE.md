@@ -2279,6 +2279,22 @@ as before. In a ledger that already holds such units, a sale at cost the lots
 cannot cover is refused "Not enough lots", and that refusal names the line of
 each purchase that added them and the cost form to rewrite it in.
 
+The same holds for a leg with neither a cost nor a price that another leg,
+given no amount, balances. When an account's open names no currency, as every
+`bea init --preset` account does, Beancount fills such a leg with whatever the
+other legs leave over: `-3 VTI` beside `390.00 USD` and `Income:CapitalGains`
+with no amount puts `3 VTI` and all the proceeds into the gains account, and
+`5 VTI` beside a bare `Assets:Bank` leaves the bank at `-5 VTI`. A sale like
+that is refused (exit **2**, nothing written) with the sale form worked from
+the cash, `'Assets:Brokerage -3 VTI {} @ 130.00 USD'` and
+`'Income:CapitalGains'` with no amount (or the proceeds to write, when the
+leg given no amount was the cash), and a purchase with its cost per unit.
+Bulk input, `bea import` and `bea ask` text are refused as above. A fill into
+an account that already holds that commodity (the other side of an in-kind
+transfer) or whose open lists it, a commodity the account holds no lots of,
+and `NONE` booking are written as before; an open that lists only other
+currencies refuses the fill with its own message, as before.
+
 Round-trip guarantee: the `units`, `cost`, `price`, and `price_total` shapes
 in `add transaction --json` output are valid `add transactions` input, so a
 returned posting pipes back into `--from -` unedited. A `@@` total is

@@ -2505,6 +2505,17 @@ _UNCOSTED_PURCHASE = (
     "buys {currency} that {account} holds at cost for a price alone, which Beancount books as {currency} "
     "with no cost basis beside the lot: a sale at cost cannot reduce those units and no gain is booked on them."
 )
+# A leg with neither a cost nor a price that Beancount balanced by filling a
+# leg written without an amount with its units (w1/457).
+_FILLED_SALE = (
+    "sells {currency} that {account} holds at cost with neither a lot nor a price, and Beancount balanced it by "
+    "filling {filled}, which was given no amount, with {units}: the lot stays whole and no gain is booked."
+)
+_FILLED_PURCHASE = (
+    "buys {currency} that {account} holds at cost with neither a cost nor a price, and Beancount balanced it by "
+    "filling {filled}, which was given no amount, with {units}: the units have no cost basis beside the lot and "
+    "a sale at cost cannot reduce them."
+)
 # A reduction the lots it matches cannot cover, as Beancount words it.
 _NOT_ENOUGH_LOTS = re.compile(r'Not enough lots to reduce "-?[\d.,]+ (?P<currency>[^\s{"]+)')
 # A `{}` reduction strict booking cannot place among several lots, as Beancount words it.
@@ -2513,7 +2524,7 @@ _AMBIGUOUS_EMPTY_COST = re.compile(r'Ambiguous matches for "(?P<number>-[\d.,]+)
 
 @dataclass(frozen=True)
 class UncostedLeg:
-    """A new leg priced with no cost in an account holding its commodity at cost (w1/437, w1/440)."""
+    """A new leg with no cost in an account holding its commodity at cost (w1/437, w1/440, w1/457)."""
 
     leg: str  # as written, `Assets:Broker -5 HOOL @ 120 USD`
     tail: str  # what it does, after the leg
@@ -2522,6 +2533,7 @@ class UncostedLeg:
     source: Path
     lineno: int
     sale: bool  # takes units away; a purchase adds them
+    priced: bool = True  # a price alone; else neither a cost nor a price, balanced by a filled leg
 
 
 class UncostedLegRejected(CandidateRejected):
@@ -2534,7 +2546,9 @@ class UncostedLegRejected(CandidateRejected):
     position nothing named (w1/437). `5 HOOL @ 120 USD` added 5 HOOL with no
     cost basis, which `report holdings` left out of the basis and a `{}` sale
     of the whole position was refused "Not enough lots" for (w1/440). Each
-    carries the form that books against the lot, its price kept.
+    carries the form that books against the lot, its price kept. A leg with
+    neither a cost nor a price that a leg written without an amount balanced
+    does the same, and leaves that leg holding the commodity (w1/457).
     """
 
     def __init__(self, legs: list[UncostedLeg]) -> None:
@@ -2549,12 +2563,15 @@ class UncostedLegRejected(CandidateRejected):
             for item in legs
         ]
         sales = sum(item.sale for item in legs)
+        priced = all(item.priced for item in legs)
         if sales == len(legs):
-            summary = "A sale names a price but not the lot it sells"
+            summary = "A sale names a price but not the lot it sells" if priced else "A sale does not name its lot"
         elif not sales:
-            summary = "A purchase names a price but not its cost"
-        else:
+            summary = "A purchase names a price but not its cost" if priced else "A purchase does not name its cost"
+        elif priced:
             summary = "A sale names a price but not its lot, and a purchase not its cost"
+        else:
+            summary = "A sale does not name its lot, nor a purchase its cost"
         super().__init__(
             f"{summary}; nothing was written.",
             details=_collapse_repeats(records),
@@ -2564,8 +2581,29 @@ class UncostedLegRejected(CandidateRejected):
         self.legs = legs
 
 
+def _filled_with(entry: Any, posting: Any) -> Any:
+    """The leg Beancount filled with `posting`'s commodity, one written without an amount; None if none (w1/457)."""
+    currency = posting.units.currency
+    return next(
+        (
+            other
+            for other in entry.postings
+            if (other.meta or {}).get("__automatic__")
+            and other.cost is None
+            and other.price is None
+            and getattr(other.units, "currency", None) == currency
+        ),
+        None,
+    )
+
+
 def _uncosted_legs(
-    entries: list[Any], own: Callable[[Any], bool], booking_method: Any, assets: str | None = None
+    entries: list[Any],
+    own: Callable[[Any], bool],
+    booking_method: Any,
+    assets: str | None = None,
+    *,
+    filled: bool = False,
 ) -> list[tuple[Any, Any]]:
     """The legs of `own` transactions priced with no cost where their account holds that commodity at cost.
 
@@ -2578,47 +2616,66 @@ def _uncosted_legs(
     basis (w1/440). A price-only leg in a commodity the account holds no lots
     of stays: a currency exchange, an uncosted holding, a deliberate short,
     a foreign-currency expense.
+
+    With `filled`, the legs are those written with neither a cost nor a
+    price that Beancount balanced by filling a leg written without an amount
+    with their commodity (`_filled_with`): a gains leg took the shares sold
+    beside the cash, or a cash leg took the shares bought (w1/457). A leg so
+    filled whose account takes that commodity stays: one holding some before
+    the transaction is the other side of an in-kind transfer, and one whose
+    open names currencies either takes it or is refused by the load itself.
     """
     from beancount.core.data import Booking, Open, Transaction
     from beancount.core.inventory import Inventory
     from beancount.core.position import Cost
 
-    def priced(posting: Any) -> bool:
+    def leg(entry: Any, posting: Any) -> Any:
+        # `posting` when it is one of the legs, or with `filled` the leg
+        # Beancount filled with its commodity; None when it is not one.
         number = getattr(posting.units, "number", None)
         if (
             posting.cost is not None
-            or posting.price is None
+            or (posting.price is not None if filled else posting.price is None)
             or not isinstance(number, Decimal)
             or (posting.meta or {}).get("__automatic__")
+            or not (number < 0 or (assets is not None and number > 0 and posting.account.split(":", 1)[0] == assets))
         ):
-            return False
-        return number < 0 or (assets is not None and number > 0 and posting.account.split(":", 1)[0] == assets)
+            return None
+        return _filled_with(entry, posting) if filled else posting
 
     transactions: list[Any] = [entry for entry in entries if isinstance(entry, Transaction)]
-    watched = {
-        (posting.account, posting.units.currency)
-        for entry in transactions
-        if own(entry)
-        for posting in entry.postings
-        if priced(posting)
-    }
+    watched: set[tuple[str, str]] = set()
+    for entry in transactions:
+        if own(entry):
+            for posting in entry.postings:
+                if (other := leg(entry, posting)) is not None:
+                    watched |= {(posting.account, posting.units.currency), (other.account, posting.units.currency)}
     if not watched:
         return []
     bookings: dict[str, Any] = {}
+    currencies: dict[str, Any] = {}
     lots: dict[tuple[str, str], Inventory] = {}
     uncosted: dict[tuple[str, str], Decimal] = {}
     found: list[tuple[Any, Any]] = []
     for entry in entries:
         if isinstance(entry, Open):
             bookings[entry.account] = entry.booking
+            currencies[entry.account] = entry.currencies
         if not isinstance(entry, Transaction):
             continue
         postings: list[Any] = entry.postings
         if own(entry):
             for posting in postings:
-                if not priced(posting) or (bookings.get(posting.account) or booking_method) is Booking.NONE:
+                other = leg(entry, posting)
+                if other is None or (bookings.get(posting.account) or booking_method) is Booking.NONE:
                     continue
                 key = (posting.account, posting.units.currency)
+                if filled and (
+                    currencies.get(other.account)
+                    or any(lot.units.number for lot in lots.get((other.account, key[1]), ()))
+                    or uncosted.get((other.account, key[1]))
+                ):
+                    continue
                 held = any(lot.units.number > 0 for lot in lots.get(key, ()))
                 bought = posting.units.number > 0
                 if held and (bought or uncosted.get(key, Decimal(0)) + posting.units.number < 0):
@@ -3406,6 +3463,7 @@ def validate_candidate(
     also: Mapping[Path, Path] | None = None,
     appended_costs: bool = False,
     appended_prices: bool = False,
+    appended_fills: bool = False,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break.
 
@@ -3422,7 +3480,10 @@ def validate_candidate(
     alone, naming no lot, is refused with the sale form that reduces the lot
     (w1/437), and one that buys more of them that way, naming no cost, with
     the purchase form that records the price as the cost (w1/440); both are
-    `UncostedLegRejected`.
+    `UncostedLegRejected`. `appended_fills` says the same of an append that
+    leaves a posting's amount for Beancount to fill: a leg it adds with
+    neither a cost nor a price, selling or buying units its account holds at
+    cost, that the filled leg balanced is refused the same way (w1/457).
 
     `inspect` is handed the candidate's loaded entries, in the order every
     read sees them, so a caller can judge the write against the ledger as it
@@ -3734,7 +3795,43 @@ def validate_candidate(
         leg = f"{bought} {sign} {format(number, 'f')} {currency}"
         return leg, _priced_purchase_hint(bought, posting.units.number, sign == "@@", number, currency)
 
-    if appended_prices:
+    def _filled_leg(entry: Any, posting: Any) -> tuple[str, str, str]:
+        # A leg with neither a cost nor a price whose units Beancount filled
+        # into a leg written without an amount, as written, what that did, and
+        # the sale form worked from the cash or the purchase form (w1/457).
+        from beancount.core.interpolate import compute_residual
+
+        filled = _filled_with(entry, posting)
+        units = posting.units
+        leg = f"{posting.account} {format(units.number, 'f')} {units.currency}"
+        # Booking quantizes what it fills (`3.000 VTI`); the leg's own number says it as written.
+        took = -units.number if filled.units.number == -units.number else filled.units.number
+        tail = (_FILLED_SALE if units.number < 0 else _FILLED_PURCHASE).format(
+            currency=units.currency,
+            account=posting.account,
+            filled=filled.account,
+            units=f"{format(took, 'f')} {units.currency}",
+        )
+        income = options.get("name_income", "Income")
+        currency = next(iter(options.get("operating_currency") or ()), None)
+        if units.number > 0:
+            stated = [other for other in entry.postings if not (other.meta or {}).get("__automatic__")]
+            return leg, tail, _purchase_hint([posting], compute_residual(stated), currency=currency)  # type: ignore[no-untyped-call]
+        # The leg Beancount filled is the gains leg when it is income, and
+        # otherwise the cash, which needs the proceeds written.
+        gains = filled.account.split(":", 1)[0] == income
+        hint = _sale_hint(
+            entry,
+            [posting],
+            [_sale_lots(entry, posting)],
+            income=income,
+            currency=currency,
+            gains=filled.account if gains else None,
+            cash=None if gains else filled.account,
+        )
+        return leg, tail, hint
+
+    if appended_prices or appended_fills:
         target = file.resolve()
         existing_lines = len(original_lines.get(target, []))
         targets: dict[str, bool] = {}
@@ -3749,22 +3846,30 @@ def validate_candidate(
             return targets[name]
 
         assets = options.get("name_assets", "Assets")
-        if priced_legs := _uncosted_legs(entries, _own, options.get("booking_method"), assets):
+        booking_method = options.get("booking_method")
+        unbooked = _uncosted_legs(entries, _own, booking_method, assets) if appended_prices else []
+        priced = bool(unbooked)
+        if not unbooked and appended_fills:
+            unbooked = _uncosted_legs(entries, _own, booking_method, assets, filled=True)
+        if unbooked:
             uncosted: list[UncostedLeg] = []
-            for entry, posting in priced_legs:
+            for entry, posting in unbooked:
                 # Booking may regroup the postings by currency; their lines keep the order they were written in.
                 order = sorted(
                     {at for other in entry.postings if isinstance(at := (other.meta or {}).get("lineno"), int)}
                 )
                 sale = posting.units.number < 0
-                leg, hint = _uncosted_sale(entry, posting) if sale else _uncosted_purchase(posting)
-                tail = (_UNCOSTED_SALE if sale else _UNCOSTED_PURCHASE).format(
-                    currency=posting.units.currency, account=posting.account
-                )
+                if priced:
+                    leg, hint = _uncosted_sale(entry, posting) if sale else _uncosted_purchase(posting)
+                    tail = (_UNCOSTED_SALE if sale else _UNCOSTED_PURCHASE).format(
+                        currency=posting.units.currency, account=posting.account
+                    )
+                else:
+                    leg, tail, hint = _filled_leg(entry, posting)
                 path = Path(str(entry.meta.get("filename", "")))
                 written = posting.meta["lineno"]
                 number = order.index(written) + 1
-                uncosted.append(UncostedLeg(leg, tail, hint, number, filenames.get(path, path), written, sale))
+                uncosted.append(UncostedLeg(leg, tail, hint, number, filenames.get(path, path), written, sale, priced))
             raise UncostedLegRejected(uncosted)
 
     def _short_origins(entry: Any, message: str) -> list[str]:
@@ -5366,21 +5471,22 @@ def _purchase_legs(postings: Iterable[Any], options: Mapping[str, Any]) -> list[
     ]
 
 
-def _purchase_hint(purchases: Sequence[Any], residual: Any) -> str:
+def _purchase_hint(purchases: Sequence[Any], residual: Any, *, currency: str | None = None) -> str:
     """Name the cost a purchase should carry, worked out from the cash when it can be.
 
     A price alone leaves shares with no cost basis, so a later sale of them
     cannot reduce a lot (w1/396). One purchase against one cash currency gets
     the cash stated divided by its units, when that divides exactly. Anything
-    else gets a placeholder: a rounded cost would not balance either.
+    else gets a placeholder: a rounded cost would not balance either. With no
+    cash stated, the cost is in `currency` when given (w1/457).
     """
     bought = {posting.units.currency for posting in purchases}
     paid = {
-        currency: -number
-        for currency in residual.currencies()
-        if currency not in bought and (number := residual.get_currency_units(currency).number) < 0
+        name: -number
+        for name in residual.currencies()
+        if name not in bought and (number := residual.get_currency_units(name).number) < 0
     }
-    cash = next(iter(paid)) if len(paid) == 1 else "CURRENCY"
+    cash = next(iter(paid)) if len(paid) == 1 else (currency if currency and not paid else "CURRENCY")
     legs = [f"{posting.account} {format(posting.units.number, 'f')} {posting.units.currency}" for posting in purchases]
     costs = [f"COST {cash}"] * len(legs)
     if len(purchases) == 1 and len(paid) == 1 and len(residual.currencies()) == 2:
@@ -6179,6 +6285,7 @@ def validate_append(
             inspect=inspect,
             appended_costs=_holds_cost(texts),
             appended_prices=_holds_price(texts),
+            appended_fills=_leaves_amount(texts),
         )
     snapshot.verify()
     return warnings + respelled_account_notes(texts, snapshot)
@@ -6195,6 +6302,19 @@ def _holds_cost(texts: list[str]) -> bool:
 def _holds_price(texts: list[str]) -> bool:
     """Whether appended text may price a leg: only an `@` writes a price."""
     return any("@" in text for text in texts)
+
+
+# An indented line whose first token (after a flag) holds a colon, and what
+# follows it up to a comment: a posting's account and amount, or a metadata
+# line, which only costs the check a walk.
+_POSTING_REST = re.compile(r"^[ \t]+(?:[!&#?%*A-Z][ \t]+)?\S*:\S*(?P<rest>[^;\n]*)", re.MULTILINE)
+
+
+def _leaves_amount(texts: list[str]) -> bool:
+    """Whether appended text may leave a posting's amount for Beancount to fill: no number after its account."""
+    return any(
+        not any(char.isdigit() for char in found["rest"]) for text in texts for found in _POSTING_REST.finditer(text)
+    )
 
 
 def _only_opens(texts: list[str]) -> bool:
@@ -6433,6 +6553,7 @@ def append(
                     operating_defaults=operating_defaults,
                     appended_costs=_holds_cost(texts),
                     appended_prices=_holds_price(texts),
+                    appended_fills=_leaves_amount(texts),
                 )
             snapshot.verify()
             if original_stat is None:

@@ -198,9 +198,9 @@ def add_transaction(
 
     Supports an omitted balancing amount, inferred currency, cost lots ({...}),
     and prices (@ or @@). For shares held at cost, a purchase records its
-    cost ({120 USD}) and a sale names its lot ({} or its cost); a price alone
-    is refused for either, since Beancount books it as a position with no
-    cost beside the lot. Quote each posting. Examples:
+    cost ({120 USD}) and a sale names its lot ({} or its cost); a price alone,
+    or neither a cost nor a price, is refused for either, since Beancount books
+    it as a position with no cost beside the lot. Quote each posting. Examples:
 
       "Groceries" -p 'Expenses:Groceries 30' -p 'Assets:Checking'
 

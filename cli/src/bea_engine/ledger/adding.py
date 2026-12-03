@@ -23,7 +23,7 @@ import shlex
 import unicodedata
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, NoReturn, cast
 
 from bea_engine import protocol
 from bea_engine.amounts import (
@@ -2664,19 +2664,7 @@ def _transactions(
         valid = [(index, directive) for index, directive in valid if index not in misbooked]
 
     if rejected and not partial:
-        # `--partial` only helps when some row passed; with none, the advice
-        # would cost a round trip that writes nothing.
-        remedy = (
-            f"Fix them, or pass --partial to try appending schema-valid rows "
-            f"(ledger validation may still reject some of the {len(valid)})."
-            if valid
-            else "Fix them and retry."
-        )
-        raise protocol.LedgerError(
-            f"{len(rejected_rows)} of {len(rows)} row(s) failed validation; nothing was written. {remedy}",
-            details=rejected,
-            result={"written": 0, "written_rows": [], "rejected_rows": rejected_rows},
-        )
+        _refuse_rows(rejected, rejected_rows, len(rows), len(valid))
 
     # Validate the entire batch first: an earlier sale may depend on a buy that
     # appears later in the input. Partial recovery drops the rows that load's
@@ -2685,9 +2673,23 @@ def _transactions(
     # book against moves after its same-day purchase (w5/730).
     valid = _booking_order(valid, file=file, allow_errors=allow_errors, into=into)
     batch_texts = [writer.format_transaction(d) for _, d in valid]
-    try:
-        write.validate_append(file, batch_texts, allow_errors=allow_errors, into=into)
-    except protocol.LedgerError as batch_error:
+    batch_error = _batch_refusal(file, batch_texts, allow_errors=allow_errors, into=into)
+    if isinstance(batch_error, write.UncostedLegRejected):
+        # A leg with neither a cost nor a price that a leg left without an
+        # amount balanced shows only in the loaded ledger, so the batch's own
+        # load finds it; its row is named by posting as a priced one is
+        # (w1/457), and the rest are judged without it.
+        uncosted = _uncosted_rows(file, valid, batch_error.legs, into=into)
+        if uncosted:
+            for index in sorted(uncosted):
+                rejected.extend(uncosted[index])
+                rejected_rows.append(index)
+            valid = [(index, directive) for index, directive in valid if index not in uncosted]
+            if not partial:
+                _refuse_rows(rejected, rejected_rows, len(rows), len(valid))
+            batch_texts = [writer.format_transaction(d) for _, d in valid]
+            batch_error = _batch_refusal(file, batch_texts, allow_errors=allow_errors, into=into)
+    if batch_error is not None:
         if not partial:
             message = str(batch_error)
             details = list(batch_error.details)
@@ -2773,6 +2775,34 @@ def _transactions(
             },
         )
     return {"written": len(valid), "rejected": [], "warnings": warnings, "target": target}
+
+
+def _refuse_rows(rejected: list[str], rejected_rows: list[int], total: int, valid: int) -> NoReturn:
+    """Refuse the whole batch for the rows already rejected, writing nothing."""
+    # `--partial` only helps when some row passed; with none, the advice
+    # would cost a round trip that writes nothing.
+    remedy = (
+        f"Fix them, or pass --partial to try appending schema-valid rows "
+        f"(ledger validation may still reject some of the {valid})."
+        if valid
+        else "Fix them and retry."
+    )
+    raise protocol.LedgerError(
+        f"{len(rejected_rows)} of {total} row(s) failed validation; nothing was written. {remedy}",
+        details=rejected,
+        result={"written": 0, "written_rows": [], "rejected_rows": rejected_rows},
+    )
+
+
+def _batch_refusal(
+    file: Path, texts: list[str], *, allow_errors: bool, into: Path | None
+) -> protocol.LedgerError | None:
+    """What the ledger refuses the batch for, or None when it validates."""
+    try:
+        write.validate_append(file, texts, allow_errors=allow_errors, into=into)
+    except protocol.LedgerError as error:
+        return error
+    return None
 
 
 def _batch_holdings(file: Path | None) -> list[Any]:
@@ -3300,14 +3330,7 @@ def _misbooked_rows(
         uncosted = refused.legs
     except protocol.LedgerError:
         pass  # Judged again, and reported, by the batch validation.
-    problems: dict[int, list[str]] = {}
-    for leg in uncosted:
-        placed = next((p for p, (first, last) in enumerate(spans) if first <= leg.lineno <= last), None)
-        if placed is not None:
-            index = rows[placed][0]
-            problems.setdefault(index, []).append(
-                f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
-            )
+    problems = _placed_uncosted(rows, spans, uncosted)
     for item in self_costs:
         placed = next((p for p, (first, last) in enumerate(spans) if first <= item.lineno <= last), None)
         if placed is not None:
@@ -3327,6 +3350,35 @@ def _misbooked_rows(
             'Give the inferred number, or drop "inferred" to write the stated one.'
         )
     return problems
+
+
+def _placed_uncosted(
+    rows: list[tuple[int, Any]], spans: list[tuple[int, int]], legs: list[write.UncostedLeg]
+) -> dict[int, list[str]]:
+    """Each row's legs with no cost its account holds lots against, named by posting (w1/437, w1/440, w1/457)."""
+    problems: dict[int, list[str]] = {}
+    for leg in legs:
+        placed = next((p for p, (first, last) in enumerate(spans) if first <= leg.lineno <= last), None)
+        if placed is not None:
+            index = rows[placed][0]
+            problems.setdefault(index, []).append(
+                f"Row {index + 1}, postings.{leg.number - 1}: {shlex.quote(leg.leg)} {leg.tail} {leg.hint}"
+            )
+    return problems
+
+
+def _uncosted_rows(
+    file: Path, rows: list[tuple[int, Any]], legs: list[write.UncostedLeg], *, into: Path | None
+) -> dict[int, list[str]]:
+    """`_placed_uncosted` for a batch of `rows` that the ledger refused for `legs`; empty when unplaceable."""
+    texts = [writer.format_transaction(directive) for _, directive in rows]
+    target = write.destination(file, into)
+    try:
+        original = target.read_bytes() if target.exists() else b""
+        spans = _appended_spans(write.appended_content(original, texts), texts)
+    except (OSError, UnicodeDecodeError):
+        return {}
+    return _placed_uncosted(rows, spans, legs)
 
 
 def _priced_without_cost(directive: Any) -> list[Any]:
