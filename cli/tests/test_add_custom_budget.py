@@ -18,6 +18,7 @@ import shlex
 import subprocess
 import sys
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -225,6 +226,9 @@ def test_the_empty_report_hints_a_command_this_ledger_accepts(tmp_path: Path) ->
         "bea add custom --date 2026-02-01 -t budget -v account:Expenses:Groceries -v text:monthly "
         "-v 'amount:300.00 EUR'"
     )
+    # The account is open, so no `add open` step comes first (w1/466).
+    example = json.loads(bea(["--json", "-f", str(ledger), "report", "budget"], tmp_path).stdout)["data"]
+    assert example["budget_example"]["open"] is None
     written = _as_printed(command, tmp_path, tmp_path)
     assert written.returncode == 0, written.stderr
     again = bea(["-f", str(ledger), "report", "budget"], tmp_path)
@@ -326,6 +330,105 @@ def test_the_frontend_bea_command_agrees_with_the_engines(
         monkeypatch.setenv("BEA_FILE", bea_file)
 
     assert bea_command(Path(os.path.abspath(here / ledger))) == expected.format(root=root)
+
+
+OPEN_FIRST = "No budgets, and no expense account is open yet. Open one, then declare a budget on it:"
+PLACEHOLDER = "Replace CURRENCY with the currency you spend in: this ledger names none yet."
+SALARY = (
+    "2026-01-01 open Assets:Bank EUR\n2026-01-01 open Income:Salary EUR\n"
+    '2026-01-05 * "Employer" "Salary"\n  Assets:Bank  2000.00 EUR\n  Income:Salary\n'
+)
+
+
+def _steps(report: subprocess.CompletedProcess[str]) -> list[str]:
+    """Every command the empty report suggests, in the order it prints them."""
+    assert report.returncode == 0, report.stderr
+    lines = report.stdout.splitlines()
+    (at,) = [index for index, line in enumerate(lines) if line.startswith("No budgets")]
+    if lines[at].startswith("No budgets. Declare one with: "):
+        return [lines[at].removeprefix("No budgets. Declare one with: ")]
+    assert lines[at] == OPEN_FIRST, lines[at]
+    return [line.removeprefix("  ") for line in lines[at + 1 : at + 3]]
+
+
+def _follow(steps: list[str], cwd: Path, tmp_path: Path) -> None:
+    for step in steps:
+        written = _as_printed(step, cwd, tmp_path)
+        assert written.returncode == 0, (step, written.stderr)
+        assert "warning" not in written.stderr.lower(), (step, written.stderr)
+
+
+@pytest.mark.parametrize(
+    ("text", "account", "currency", "day"),
+    [
+        # The note's repro: income recorded, nothing under Expenses opened yet.
+        ('option "operating_currency" "EUR"\n' + SALARY, "Expenses:Food", "EUR", "2026-01-01"),
+        (
+            'option "name_expenses" "Aufwand"\noption "operating_currency" "EUR"\n' + SALARY,
+            "Aufwand:Food",
+            "EUR",
+            "2026-01-01",
+        ),
+        # No operating currency: the one the ledger already names, not an invented USD.
+        (SALARY.replace("EUR", "GBP"), "Expenses:Food", "GBP", "2026-01-01"),
+        # Nothing names a currency at all: a placeholder the report calls one.
+        ("", "Expenses:Food", None, None),
+    ],
+    ids=["only-income", "renamed-expenses-root", "no-operating-currency", "empty-file"],
+)
+def test_with_no_expense_account_open_the_hint_opens_one_first(
+    tmp_path: Path, text: str, account: str, currency: str | None, day: str | None
+) -> None:
+    """The hint named an unopened `Expenses:Food`, which `bea add custom` refused with exit 2 (w1/466)."""
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(text)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    # With no dated activity, the report's period, and so the hint's date, is this month.
+    day = day or date.today().replace(day=1).isoformat()
+    prefix = f"bea --file {ledger.resolve()}"
+
+    report = _as_printed("bea --file ../main.bean report budget", elsewhere, tmp_path)
+    steps = _steps(report)
+
+    shown = currency or "CURRENCY"
+    assert steps == [
+        f"{prefix} add open --date {day} --account {account}" + (f" --currency {currency}" if currency else ""),
+        f"{prefix} add custom --date {day} -t budget -v account:{account} -v text:monthly -v 'amount:300.00 {shown}'",
+    ]
+    assert (PLACEHOLDER in report.stdout.splitlines()) is (currency is None)
+    as_json = _as_printed("bea --json --file ../main.bean report budget", elsewhere, tmp_path)
+    example = {"date": day, "account": account, "currency": currency}
+    assert json.loads(as_json.stdout)["data"]["budget_example"] == example | {"open": example}
+
+    # Each command as printed, in order; a placeholder replaced as the report says.
+    _follow([step.replace("CURRENCY", "JPY") for step in steps], elsewhere, tmp_path)
+
+    # The whole month, so the row reads the declared amount rather than a one-day share.
+    again = _as_printed(f"bea --file ../main.bean report budget -t {day[:7]}", elsewhere, tmp_path)
+    assert "No budgets" not in again.stdout
+    budgeted = [line.split() for line in again.stdout.splitlines() if line.startswith(account + " ")]
+    assert budgeted and budgeted[0][1:3] == ["300.00", currency or "JPY"], again.stdout
+
+
+def test_a_blank_preset_ledgers_hint_opens_an_expense_account_first(tmp_path: Path) -> None:
+    """`init --preset blank@1` opens nothing, so its first budget needs an open too (w1/466, after w1/450)."""
+    created = bea(["--no-input", "init", "books", "--preset", "blank@1", "--currency", "EUR"], tmp_path)
+    assert created.returncode == 0, created.stderr
+    books = tmp_path / "books"
+    day = date.today().replace(day=1).isoformat()
+
+    # From the ledger's own folder, where cwd discovery finds it: bare `bea`.
+    steps = _steps(_as_printed("bea report budget", books, tmp_path))
+
+    assert steps == [
+        f"bea add open --date {day} --account Expenses:Food --currency EUR",
+        f"bea add custom --date {day} -t budget -v account:Expenses:Food -v text:monthly -v 'amount:300.00 EUR'",
+    ]
+    _follow(steps, books, tmp_path)
+    again = _as_printed(f"bea report budget -t {day[:7]}", books, tmp_path)
+    assert "No budgets" not in again.stdout
+    assert ["Expenses:Food", "300.00", "EUR"] in [line.split()[:3] for line in again.stdout.splitlines()]
 
 
 INCOME = LEDGER + "2026-01-01 open Income:Salary USD\n"

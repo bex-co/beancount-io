@@ -1181,24 +1181,25 @@ def budget(
         # An account the ledger opens, in its currency: the command is one
         # `bea add custom` accepts as written (w1/410), aimed at the ledger
         # this report read rather than whatever cwd discovery finds (w1/451).
-        example = data["budget_example"]
-        command = shlex.join(
-            [
-                "add",
-                "custom",
-                "--date",
-                str(example["date"]),
-                "-t",
-                "budget",
-                "-v",
-                f"account:{example['account']}",
-                "-v",
-                "text:monthly",
-                "-v",
-                f"amount:300.00 {example['currency']}",
-            ]
+        # With no expense account open yet, the `bea add open` it needs comes
+        # first, or the budget would be refused (w1/466).
+        example, bea = data["budget_example"], bea_command(Path(file))
+        currency = example["currency"] or "CURRENCY"
+        declare = shlex.join(
+            ["add", "custom", "--date", str(example["date"]), "-t", "budget"]
+            + ["-v", f"account:{example['account']}", "-v", "text:monthly", "-v", f"amount:300.00 {currency}"]
         )
-        typer.echo(f"No budgets. Declare one with: {bea_command(Path(file))} {command}")
+        opening = example["open"]
+        if opening is None:
+            typer.echo(f"No budgets. Declare one with: {bea} {declare}")
+        else:
+            flags = ["add", "open", "--date", str(opening["date"]), "--account", opening["account"]]
+            flags += ["--currency", opening["currency"]] if opening["currency"] else []
+            typer.echo("No budgets, and no expense account is open yet. Open one, then declare a budget on it:")
+            typer.echo(f"  {bea} {shlex.join(flags)}")
+            typer.echo(f"  {bea} {declare}")
+        if example["currency"] is None:
+            typer.echo("Replace CURRENCY with the currency you spend in: this ledger names none yet.")
     precision = _precision(data)
     if not data["periods"]:
         typer.echo("No dated activity.")

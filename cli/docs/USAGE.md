@@ -2787,6 +2787,14 @@ with a warning, as hosted `allowInvalid: true` does for an unopened account. A
 ledger without budgets says so above the table, with a `bea add custom` command
 for an account it opens, in its operating currency when it has exactly one that
 account may hold (`budget_example` in `--json`, null once any budget exists).
+A ledger that opens no expense account yet (a `blank@1` preset, an empty file,
+only income so far) gets a `bea add open` command for `Expenses:Food` (under a
+renamed `name_expenses` root, that root's `Food`) before the budget, so the two
+run in order as printed; `budget_example.open` then carries that open, and is
+null otherwise. Neither command invents a currency: with no operating currency,
+the first currency the ledger names is used, and a ledger that names none gets a
+`CURRENCY` placeholder the report tells you to replace (`currency` null in
+`--json`).
 
 An income target is stored negative, as the Budget page and the app store it:
 they read a budget's sign as its direction, negative for an amount to earn and

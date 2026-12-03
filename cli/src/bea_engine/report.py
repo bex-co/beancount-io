@@ -520,25 +520,38 @@ def _budget_example(ledger: Any, periods: list[dict[str, Any]]) -> dict[str, Any
     ledger's single operating currency when that account may hold it, else
     what it spent in, else the first currency its opens allow (w1/443). The
     date is the first of the report's first month.
+
+    A ledger that opens no expense account yet (a blank preset, an empty file,
+    only income so far) gets `<name_expenses>:Food` with the `open` it needs
+    first, in `open`; otherwise `open` is null. Neither is ever in an invented
+    currency: with no operating currency and nothing for the account to hold,
+    it is the first currency the ledger names anywhere, else null (w1/466).
     """
     expenses = ledger.options["name_expenses"]
-    spent = next(
-        (row for period in periods for row in period["rows"] if row["account_type"] == "expenses"),
-        None,
-    )
+    rows = [row for period in periods for row in period["rows"]]
+    spent = next((row for row in rows if row["account_type"] == "expenses"), None)
     opens = ledger.all_entries_by_type.Open
     opened = sorted({entry.account for entry in opens if entry.account.startswith(expenses + ":")})
     account = spent["account"] if spent else opened[0] if opened else f"{expenses}:Food"
     allowed = [currency for entry in budget_currency_bounds(account, opens) for currency in entry.currencies]
     operating = [str(currency) for currency in ledger.options.get("operating_currency") or ()]
+    currency: str | None
     if len(operating) == 1 and (not allowed or operating[0] in allowed):
         currency = operating[0]
     elif spent:
         currency = spent["currency"]
+    elif allowed:
+        currency = allowed[0]
     else:
-        currency = allowed[0] if allowed else "USD"
+        named = [
+            *operating,
+            *(name for entry in opens for name in entry.currencies or ()),
+            *(r["currency"] for r in rows),
+        ]
+        currency = named[0] if named else None
     start = periods[0]["begin"] if periods else date.today()
-    return {"date": start.replace(day=1), "account": account, "currency": currency}
+    example = {"date": start.replace(day=1), "account": account, "currency": currency}
+    return example | {"open": None if spent or opened else dict(example)}
 
 
 def budget_currency_bounds(account: str, opens: Iterable[Any]) -> list[Any]:
