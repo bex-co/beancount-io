@@ -59,7 +59,7 @@ const DUST = new BigNumber("1e-20");
  * Whether the engine's number used all of its precision, 28 significant
  * digits or 28 decimal places, which a quotient that does not end leaves.
  */
-function filled(number: string): boolean {
+export function filled(number: string): boolean {
   const [whole = "", fraction = ""] = number.replace(/^[-+]/u, "").split(".");
   const digits = `${whole}${fraction}`.replace(/^0+/u, "");
   return digits.length >= PRECISION || fraction.length >= PRECISION;

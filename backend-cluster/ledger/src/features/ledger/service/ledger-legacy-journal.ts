@@ -13,9 +13,10 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import type { JournalAmountPublic } from "@/foundation/ledger-api-types";
 import {
   AdvancedFilterParseError,
-  costNumberToPerUnit,
   getDirectiveSourceId,
   makeAccountNameMatcher,
+  shownPerUnitCost,
+  shownPrice,
   type EntrySourceLocation,
 } from "@/foundation/rustledger";
 import { BadUserInputError } from "@/shared/errors";
@@ -67,17 +68,20 @@ function renderPositionString(posting: PostingJson): string {
   if (posting.cost) {
     const parts: string[] = [];
     // The wire leaves `number` unset on a number-less cost (a bare date or
-    // label); the shared helper takes the defined `CostNumberJson`.
+    // label); the shared helper takes the defined `CostNumberJson`. A lot
+    // bought with a total reads stock's per-unit figure, as the journal
+    // does (w31/265).
     const perUnit = posting.cost.number
-      ? costNumberToPerUnit(posting.cost.number, posting.units.number)
+      ? shownPerUnitCost(posting, posting.cost.number)
       : "0";
     parts.push(`${perUnit} ${posting.cost.currency ?? ""}`.trim());
     if (posting.cost.date) parts.push(posting.cost.date);
     if (posting.cost.label) parts.push(`"${posting.cost.label}"`);
     str = `${str} {${parts.join(", ")}}`;
   }
-  if (posting.price) {
-    str += ` @ ${posting.price.number} ${posting.price.currency}`;
+  const price = shownPrice(posting);
+  if (price) {
+    str += ` @ ${price.number} ${price.currency}`;
   }
   return str;
 }

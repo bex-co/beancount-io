@@ -48,6 +48,7 @@ import {
   collectLedgerCommodities,
   resolveConversion,
   resolveEntryIdsAtSources,
+  shownPrice,
   TimeFilterParseError,
   AdvancedFilterParseError,
   type IntervalKey,
@@ -434,7 +435,8 @@ export class LedgerDataService implements ILedgerDataService {
             account: posting.account,
             amount: posting.units?.number ?? "",
             commodity: posting.units?.currency ?? "",
-            price: posting.price?.number ?? null,
+            // A `@@` total's per-unit price as stock divides it (w31/265).
+            price: shownPrice(posting)?.number ?? null,
           })),
         };
       }

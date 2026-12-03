@@ -139,6 +139,12 @@ import { reconcileOneCommodityErrors } from "./one-commodity";
 import { reconcileUniquePriceErrors } from "./unique-prices";
 import { failedCurrencyGroups, mayFailOneGroup } from "./currency-groups";
 import { maySplitTotalPrice, withSplitTotalPrices } from "./split-total-prices";
+import {
+  captureStockPerUnitFigures,
+  markStockPerUnitFigures,
+  restoreStockPerUnitFigures,
+  type StockPerUnitMark,
+} from "./stock-per-unit";
 import { mayFillBesideBookedCost, withStockBookedFills } from "./booked-fills";
 import { autoPostingRefusals, mayLeaveGroupUnfilled } from "./auto-postings";
 import {
@@ -287,6 +293,11 @@ export interface LedgerSnapshot {
    * present only when one is. The attribute lists skip them (w31/215).
    */
   uncategorized?: boolean[];
+  /**
+   * Stock's per-unit cost and price where a posting written with a total
+   * reads otherwise on the engine; present only when one does (w31/265).
+   */
+  stockPerUnit?: StockPerUnitMark[];
   /** Complete source index, built only for callers that explicitly request it. */
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
@@ -995,6 +1006,9 @@ export async function parseLedgerFiles(
         snapshot.uncategorized,
       );
     }
+    if (snapshot.stockPerUnit !== undefined) {
+      restoreStockPerUnitFigures(snapshot.directives, snapshot.stockPerUnit);
+    }
     return Object.freeze({
       ...snapshot,
       errors: Object.freeze(snapshot.errors) as BeancountError[],
@@ -1638,6 +1652,10 @@ async function parseLedgerFilesUncached(
   errors = withBalanceErrorDates(errors, engineFiles);
   // The engine's meta is a hash map; show it as written (w21/778).
   orderMetaAsWritten(directives, files, entryPoint);
+  // A figure divided from a total, as stock divides it, for the journal to
+  // show; the stream keeps the engine's (w31/265).
+  markStockPerUnitFigures(directives, files, entryPoint);
+  const stockPerUnit = captureStockPerUnitFigures(directives);
 
   // The transactions the engine could not book stay in the stream (the journal
   // and Entry Context open them) but are marked, so no balance counts them.
@@ -1697,6 +1715,11 @@ async function parseLedgerFilesUncached(
       : {}),
     ...(uncategorizedMarks.includes(true)
       ? { uncategorized: Object.freeze(uncategorizedMarks) as boolean[] }
+      : {}),
+    ...(stockPerUnit.length > 0
+      ? {
+          stockPerUnit: Object.freeze(stockPerUnit) as StockPerUnitMark[],
+        }
       : {}),
     ...(capturedLocations !== undefined
       ? {

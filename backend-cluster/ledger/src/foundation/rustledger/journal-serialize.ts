@@ -35,6 +35,7 @@ import { documentFilePath } from "./document-validation";
 import { hashEntry } from "./entry-hash";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { endsInsideString, type SourceSyntax } from "./source-slice";
+import { stockPerUnitCost, stockPerUnitPrice } from "./stock-per-unit";
 import { perUnitFromTotalCostString } from "./total-cost";
 
 /**
@@ -144,12 +145,12 @@ function serializeAmount(amount: AmountValue): JournalAmountPublic {
  * `JournalCost.number` is the per-unit `Cost.number` (a booked lot), so we take
  * the per-unit component for each cost-number kind.
  *
- * Shared with the V1 legacy journal (`ledger-legacy-journal.ts`), whose own
- * copy divided totals with binary floats: the single implementation keeps
- * both journal shapes on the exact-decimal per-unit every other total-cost
- * site agrees on (`total-cost.ts`).
+ * A total the engine booked keeps the engine's per-unit figure here, which
+ * the lots in the stream match on: `directiveToText` writes the stream back
+ * for the engine to read. The journal shapes show stock's figure through
+ * {@link shownPerUnitCost} instead (w31/265).
  */
-export function costNumberToPerUnit(
+function costNumberToPerUnit(
   number: CostNumberJson,
   unitsNumber: string | undefined,
 ): string {
@@ -169,13 +170,38 @@ export function costNumberToPerUnit(
   }
 }
 
+/**
+ * A posting's per-unit cost as the journal shows it: stock's figure where
+ * the parse marked one for a lot bought with a total (w31/265), else the
+ * engine's.
+ */
+export function shownPerUnitCost(
+  posting: PostingJson,
+  number: CostNumberJson,
+): string {
+  return (
+    stockPerUnitCost(posting) ??
+    costNumberToPerUnit(number, posting.units?.number)
+  );
+}
+
+/**
+ * A posting's per-unit price as the journal shows it: a `@@` total divided
+ * as stock divides it, where the parse marked one (w31/265).
+ */
+export function shownPrice(posting: PostingJson): AmountValue | undefined {
+  const { price } = posting;
+  const stock = stockPerUnitPrice(posting);
+  return price === undefined || stock === undefined
+    ? price
+    : { number: stock, currency: price.currency };
+}
+
 function serializeCost(posting: PostingJson): JournalCostPublic | null {
   const cost = posting.cost;
   if (!cost) return null;
   return {
-    number: cost.number
-      ? costNumberToPerUnit(cost.number, posting.units?.number)
-      : "0",
+    number: cost.number ? shownPerUnitCost(posting, cost.number) : "0",
     currency: cost.currency ?? "",
     date: cost.date ?? "",
     label: cost.label ?? null,
@@ -183,13 +209,14 @@ function serializeCost(posting: PostingJson): JournalCostPublic | null {
 }
 
 function serializePosting(posting: PostingJson): JournalPostingPublic {
+  const price = shownPrice(posting);
   return {
     account: posting.account,
     units: posting.units
       ? serializeAmount(posting.units)
       : { number: "", currency: "" },
     cost: serializeCost(posting),
-    price: posting.price ? serializeAmount(posting.price) : null,
+    price: price ? serializeAmount(price) : null,
     meta: serializeMeta(posting.meta),
     flag: posting.flag ?? null,
   };
@@ -684,7 +711,12 @@ function renderMetadata(
   return out;
 }
 
-/** Render a posting's position string (`units [{cost}] [@ price]`). */
+/**
+ * Render a posting's position string (`units [{cost}] [@ price]`), at the
+ * engine's figures: the parse reads this text back, and a lot it writes
+ * at stock's per-unit cost would not match the sales booked from it at the
+ * engine's (w31/265).
+ */
 function renderPositionString(posting: PostingJson): string {
   if (!posting.units) return "";
   let str = `${posting.units.number} ${posting.units.currency}`;

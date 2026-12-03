@@ -1,0 +1,126 @@
+/**
+ * The per-unit figure of a `@@` total price and a `{{…}}` total cost in the
+ * journal, on the live engine through the real services and the worker
+ * (w31/265). Stock divides a total in Python's 28-significant-digit context.
+ * rustledger 0.24.0 keeps up to 29 digits and at most 28 places, so the
+ * journal read `15.015015015015015015015015015` for `-0.333 AAA {} @@ 5.00
+ * USD` and `0.0333333333333333333333333333` for `-3 AAA {} @@ 0.10 USD`,
+ * where stock reads `15.01501501501501501501501502` and
+ * `0.03333333333333333333333333333`. The parse marks stock's figure for the
+ * journal to show (`stock-per-unit.ts`).
+ *
+ * The answers below are stock `loader.load_file` 3.2.3's on the same text: a
+ * sale from a lot bought with a total reads the lot's cost, and a total that
+ * divides exactly and a `@` price read as written.
+ *
+ * Run by `verify-rustledger.ts` (live engine; not a jest test).
+ */
+import { deepStrictEqual } from "node:assert";
+import type { DirectiveJson } from "@rustledger/wasm";
+import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
+import { loadRustledger } from "@/foundation/rustledger/loader";
+import { singleFileRepoFactory } from "./single-file-repo";
+
+const LEDGER = [
+  'option "operating_currency" "USD"',
+  '2024-01-01 open Assets:Broker "FIFO"',
+  "2024-01-01 open Assets:Cash",
+  "2024-01-01 open Assets:Fx",
+  "2024-01-01 open Income:Gains",
+  "",
+  '2024-01-02 * "buy"',
+  "  Assets:Broker  0.333 AAA {100 USD}",
+  "  Assets:Broker  3 BBB {1 USD}",
+  "  Assets:Cash  -36.3 USD",
+  "",
+  '2024-01-03 * "buy at a total cost"',
+  "  Assets:Broker  6 CCC {{10.00 USD}}",
+  "  Assets:Cash  -10.00 USD",
+  "",
+  '2024-01-04 * "a total cost and a total price"',
+  "  Assets:Broker  0.7 DDD {{33.33 USD}} @@ 33.33 USD",
+  "  Assets:Cash  -33.33 USD",
+  "",
+  '2024-01-05 * "a total price without a cost"',
+  "  Assets:Fx  11 EUR @@ 1.01 USD",
+  "  Assets:Fx  4 EUR @@ 10.00 USD",
+  "  Assets:Fx  3 EUR @ 0.0333333333333333333333333333 USD",
+  "  Assets:Cash  -11.11 USD",
+  "",
+  '2024-06-01 * "sell"',
+  "  Assets:Broker  -0.333 AAA {} @@ 5.00 USD",
+  "  Assets:Broker  -3 BBB {} @@ 0.10 USD",
+  "  Assets:Broker  -6 CCC {} @ 2 USD",
+  "  Assets:Cash  17.10 USD",
+  "  Income:Gains",
+  "",
+].join("\n");
+
+/** Stock's `[units, cost, price]` for each posting with a cost or a price. */
+const STOCK = [
+  ["0.333", "100", null],
+  ["3", "1", null],
+  ["6", "1.666666666666666666666666667", null],
+  ["0.7", "47.61428571428571428571428571", "47.61428571428571428571428571"],
+  ["11", null, "0.09181818181818181818181818182"],
+  ["4", null, "2.50"],
+  ["3", null, "0.0333333333333333333333333333"],
+  ["-0.333", "100", "15.01501501501501501501501502"],
+  ["-3", "1", "0.03333333333333333333333333333"],
+  ["-6", "1.666666666666666666666666667", "2"],
+];
+
+type Posting = {
+  units: { number: string };
+  cost?: { number?: unknown } | null;
+  price?: { number: string } | null;
+};
+
+const figures = (postings: readonly Posting[]) =>
+  postings
+    .filter((posting) => posting.cost != null || posting.price != null)
+    .map((posting) => [
+      posting.units.number,
+      posting.cost == null ? null : posting.cost.number,
+      posting.price == null ? null : posting.price.number,
+    ]);
+
+export async function verifyStockPerUnit(): Promise<void> {
+  // The raw engine still divides at its own precision. Once it reads
+  // stock's figures, drop stock-per-unit.ts.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
+  try {
+    const sale = (raw.getDirectives() as DirectiveJson[]).find(
+      (directive) =>
+        directive.type === "transaction" && directive.narration === "sell",
+    ) as Extract<DirectiveJson, { type: "transaction" }>;
+    deepStrictEqual(
+      sale.postings.slice(0, 2).map((posting) => posting.price?.number),
+      ["15.015015015015015015015015015", "0.0333333333333333333333333333"],
+      "the raw engine still divides a `@@` total at its own precision, so stock-per-unit.ts is load-bearing",
+    );
+  } finally {
+    raw.free();
+  }
+
+  const journal = (
+    await new LedgerJournalService(
+      singleFileRepoFactory(LEDGER) as never,
+      {} as never,
+    ).getJournal({
+      ledgerId: "synthetic/stock-per-unit",
+      userId: undefined,
+      query: { limit: 100 } as never,
+    })
+  ).data as unknown as Array<{ postings?: Posting[] }>;
+  deepStrictEqual(
+    // Newest first.
+    [...journal].reverse().flatMap((row) => figures(row.postings ?? [])),
+    STOCK,
+    "the journal reads stock's per-unit figure of each total (w31/265)",
+  );
+  console.log(
+    "✓ the journal reads stock's per-unit figure of a `@@` total price and a `{{…}}` total cost (w31/265)",
+  );
+}

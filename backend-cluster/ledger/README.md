@@ -1889,6 +1889,50 @@ of one lot, 0.43 s and 0.24 s (in process, Node 22). `yarn verify:rustledger`
 journal and BQL, and fails its raw-engine check once the engine divides the
 total before it splits, the cue to drop the rule.
 
+## Journal: the per-unit figure of a total
+
+Stock divides a `@@` total price by the posting's `|units|` when it parses
+it, and a `{{…}}` total cost (or the total a `{per # total}` cost adds up to)
+when it books it, in Python's 28-significant-digit context. The pinned engine
+divides in `rust_decimal`, which keeps up to 29 digits and at most 28 places,
+so a quotient below 0.1 keeps fewer than 28. The journal showed the engine's
+figure: `-0.333 AAA {} @@ 5.00 USD` priced `15.015015015015015015015015015`
+where stock and Fava read `15.01501501501501501501501502`, `-3 AAA {} @@ 0.10
+USD` priced `0.0333333333333333333333333333` where stock reads
+`0.03333333333333333333333333333`, and `6 AAA {{10.00 USD}}` cost
+`1.6666666666666666666666666667` where stock reads
+`1.666666666666666666666666667`, as did every later sale from that lot
+(w31/265). Rounding the text cannot restore a digit the engine never kept.
+
+`markStockPerUnitFigures` (`stock-per-unit.ts`) runs at the end of the parse.
+A cost is divided again from the `total` the stream carries, and a sale from
+such a lot takes the lot's figure. A price that used all of the engine's
+precision is divided again from the `@@` line of its transaction's block,
+since the stream carries only the per-unit price; a sale split across lots
+divides by the line's units, as w31/206 already writes it. Each figure that
+differs is marked on its posting, and the marks cross the worker beside the
+directives. The journal, account journal, Entry Context, the V1 legacy
+journal and the payee and narration templates show the mark. The stream keeps
+the engine's numbers: entry IDs hash them, the lots match on them, and
+`directiveToText` writes them back for the engine to read, so the plaintext
+export keeps them too. A `@` price, a per-unit cost and a total that divides
+exactly read as before, at the engine's spelling (`130.9850` where stock
+spells `130.985`). An elided leg keeps the engine's interpolation (see
+"Booking: an elided posting's rounding").
+
+Checked against stock 3.2.3's postings on 300 random ledgers of `{{…}}`,
+`{per # total}`, `@@` and `@` buys and `@@` and `@` sales: 499 costs and
+prices differed, none do now. backend-v2's capital gains read the journal's
+cost, so a lot bought with a total now gives the basis `bea report
+capital-gains` gives (`413.9999999999999999999999999` for `0.333 AAA {{414
+USD}}`, where it read `414`): on those 300 and w31/264's five, every row
+equals `bea`'s, where 21 differed. On a
+20,000-transaction ledger with 400 `{{…}}` buys, 400 `@@` sales and 400 `@@`
+conversions, a parse takes 0.53 s instead of 0.51 s (in process, Node 22).
+`yarn verify:rustledger` (`scripts/stock-per-unit.ts`) pins stock's figures
+on the journal through the worker, and fails its raw-engine check once the
+engine divides as stock does, the cue to drop the rule.
+
 ## Booking: an elided leg beside a sale whose lot booking picks
 
 Stock fills an elided leg with the residual of the booked postings and
