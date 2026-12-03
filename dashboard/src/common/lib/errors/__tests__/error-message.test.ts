@@ -181,6 +181,21 @@ describe("header filter diagnostics (w0/020)", () => {
     );
   });
 
+  // w31/281: `*Food*` in the Account filter answered empty reports; the
+  // ledger and backend-v2 now refuse it, and the words name that filter.
+  it.each([
+    "Invalid account filter '*Food*': nothing to repeat. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.",
+    "Invalid account filter '[': unterminated character set. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.",
+    "Account filter '(?a)\\w' uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w.",
+  ])("names the Account filter: %s", (message) => {
+    expect(getErrorMessageKey(badInput(message))).toBe(
+      "common.errors.invalidAccountFilter",
+    );
+    expect(getErrorMessageKey(badInput(message, "INTERNAL_SERVER_ERROR"))).toBe(
+      "common.errors.internal",
+    );
+  });
+
   it("keeps the generic bad-input message for other diagnostics and codes", () => {
     expect(getErrorMessageKey(badInput("Ledger option missing"))).toBe(
       "common.errors.badUserInput",

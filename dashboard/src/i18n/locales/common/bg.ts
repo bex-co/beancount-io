@@ -978,6 +978,12 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "Филтърът за сметка не е име на сметка или шаблон, който тази книга може да прочете. Опитайте Expenses:Food или шаблон като Assets:Bank:(Checking|Savings) или .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "Валидацията е неуспешна. Проверете въведените данни и опитайте отново.",

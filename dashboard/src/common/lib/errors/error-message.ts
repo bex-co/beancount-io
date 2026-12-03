@@ -69,6 +69,14 @@ const limitKey = (owner: unknown) =>
  * match as Python's re does (w31/278).
  */
 const TIME_FILTER_ERROR = /^Failed to parse date:/;
+/**
+ * An Account filter that is neither an account name nor a pattern Python's
+ * `re` compiles, such as `*Food*` (w31/281), or one using a construct the
+ * pattern port cannot match as Python does: the ledger's statements and
+ * journal and backend-v2's register, holdings and capital gains refuse it
+ * in these words.
+ */
+const ACCOUNT_FILTER_ERROR = /^(?:Invalid account filter '|Account filter ')/;
 const ADVANCED_FILTER_ERROR =
   /^(?:Illegal character|Trailing tokens|Unexpected end of filter|Unexpected token|Unterminated or misplaced quote|Unexpected .+ after "|Expected .+, got|Expected : or comparison|Filter pattern )/;
 
@@ -104,6 +112,9 @@ export function getErrorMessageKey(
       if (gqlError.extensions?.code !== "BAD_USER_INPUT") continue;
       if (TIME_FILTER_ERROR.test(gqlError.message)) {
         return "common.errors.invalidTimeFilter";
+      }
+      if (ACCOUNT_FILTER_ERROR.test(gqlError.message)) {
+        return "common.errors.invalidAccountFilter";
       }
       if (ADVANCED_FILTER_ERROR.test(gqlError.message)) {
         return "common.errors.invalidFilterExpression";

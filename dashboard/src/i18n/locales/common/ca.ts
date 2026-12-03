@@ -984,6 +984,12 @@ const caCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "El filtre de compte no és un nom de compte ni un patró que aquest llibre pugui llegir. Proveu Expenses:Food, o un patró com Assets:Bank:(Checking|Savings) o .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message: "La validació ha fallat. Reviseu les dades i torneu-ho a provar.",
     description: "Error shown when input validation fails (VALIDATION_FAILED)",

@@ -952,6 +952,12 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "账户筛选既不是账户名称，也不是此账本可读取的模式。请尝试 Expenses:Food，或 Assets:Bank:(Checking|Savings)、.*Food.* 这样的模式。",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message: "校验失败，请检查输入内容后重试。",
     description: "Error shown when input validation fails (VALIDATION_FAILED)",

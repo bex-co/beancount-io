@@ -984,6 +984,12 @@ const ukCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "Фільтр рахунку — не назва рахунку й не шаблон, який ця книга може прочитати. Спробуйте Expenses:Food або шаблон на кшталт Assets:Bank:(Checking|Savings) чи .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "Перевірка даних не пройдена. Перевірте введені дані та спробуйте ще раз.",

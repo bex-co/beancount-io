@@ -984,6 +984,12 @@ const frCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "Le filtre de compte n'est ni un nom de compte ni un motif que ce registre sait lire. Essayez Expenses:Food, ou un motif comme Assets:Bank:(Checking|Savings) ou .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "La validation a échoué. Veuillez vérifier vos informations et réessayer.",

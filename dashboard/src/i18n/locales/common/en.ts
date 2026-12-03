@@ -984,6 +984,12 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "The Account filter isn't an account name or a pattern this ledger can read. Try Expenses:Food, or a pattern like Assets:Bank:(Checking|Savings) or .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message: "Validation failed. Please review your input and try again.",
     description: "Error shown when input validation fails (VALIDATION_FAILED)",

@@ -985,6 +985,12 @@ const ruCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "Фильтр счёта — не имя счёта и не шаблон, который эта книга может прочитать. Попробуйте Expenses:Food или шаблон вроде Assets:Bank:(Checking|Savings) или .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "Проверка данных не пройдена. Проверьте введённые данные и попробуйте снова.",

@@ -969,6 +969,12 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "계정 필터가 계정 이름도, 이 원장이 읽을 수 있는 패턴도 아닙니다. Expenses:Food 또는 Assets:Bank:(Checking|Savings), .*Food.* 같은 패턴을 사용해 보세요.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "유효성 검사에 실패했습니다. 입력 내용을 확인하고 다시 시도하세요.",

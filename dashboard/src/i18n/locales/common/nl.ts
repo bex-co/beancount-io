@@ -979,6 +979,12 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "Het rekeningfilter is geen rekeningnaam of patroon dat dit grootboek kan lezen. Probeer Expenses:Food, of een patroon zoals Assets:Bank:(Checking|Savings) of .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message: "Validatie mislukt. Controleer je invoer en probeer het opnieuw.",
     description: "Error shown when input validation fails (VALIDATION_FAILED)",

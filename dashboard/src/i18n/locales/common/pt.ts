@@ -981,6 +981,12 @@ const ptCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "O filtro de conta não é um nome de conta nem um padrão que este livro consiga ler. Tente Expenses:Food ou um padrão como Assets:Bank:(Checking|Savings) ou .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message: "A validação falhou. Verifique os dados e tente novamente.",
     description: "Error shown when input validation fails (VALIDATION_FAILED)",

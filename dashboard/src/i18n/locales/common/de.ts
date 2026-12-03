@@ -980,6 +980,12 @@ const deCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "Der Kontofilter ist weder ein Kontoname noch ein Muster, das dieses Hauptbuch lesen kann. Versuchen Sie Expenses:Food oder ein Muster wie Assets:Bank:(Checking|Savings) oder .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "Die Validierung ist fehlgeschlagen. Bitte überprüfen Sie Ihre Eingaben und versuchen Sie es erneut.",

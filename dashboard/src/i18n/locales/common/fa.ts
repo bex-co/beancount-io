@@ -976,6 +976,12 @@ const faCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "فیلتر حساب نام حساب یا الگویی نیست که این دفتر بتواند بخواند. Expenses:Food یا الگویی مثل Assets:Bank:(Checking|Savings) یا .*Food.* را امتحان کنید.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "اعتبارسنجی ناموفق بود. لطفاً اطلاعات را بررسی کنید و دوباره تلاش کنید.",

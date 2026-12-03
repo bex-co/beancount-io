@@ -984,6 +984,12 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "Filter účtu nie je názov účtu ani vzor, ktorý táto kniha dokáže prečítať. Skúste Expenses:Food alebo vzor ako Assets:Bank:(Checking|Savings) či .*Food.*.",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message: "Overenie zlyhalo. Skontrolujte zadané údaje a skúste to znova.",
     description: "Error shown when input validation fails (VALIDATION_FAILED)",

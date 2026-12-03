@@ -970,6 +970,12 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.invalidAccountFilter": {
+    message:
+      "口座フィルターが口座名でも、この台帳で読み取れるパターンでもありません。Expenses:Food、または Assets:Bank:(Checking|Savings) や .*Food.* のようなパターンを試してください。",
+    description:
+      "Error when the header Account filter is neither an account name nor a pattern the ledger can compile; examples are literal account syntax",
+  },
   "common.errors.validationFailed": {
     message:
       "検証に失敗しました。入力内容を確認してからもう一度お試しください。",
