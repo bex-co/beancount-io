@@ -75,6 +75,7 @@ const ID_COLUMN_PATTERN =
 /** The engine's own words for these stay in the query language. */
 const BQL_TOKENS = {
   groupBy: "GROUP BY",
+  count: "count()",
   sum: "sum()",
   first: "first()",
   accounts: "#accounts",
@@ -210,7 +211,14 @@ export function getQueryErrorFeedback(
         return { key: "bql.errors.stringConcat" };
       }
       if (ID_COLUMN_PATTERN.test(gqlError.message)) {
-        return { key: "bql.errors.idColumn", params: { column: "id" } };
+        return {
+          key: "bql.errors.idColumn",
+          params: {
+            column: "id",
+            groupBy: BQL_TOKENS.groupBy,
+            count: BQL_TOKENS.count,
+          },
+        };
       }
     }
   }

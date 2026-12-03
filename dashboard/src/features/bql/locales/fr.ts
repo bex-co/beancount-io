@@ -74,9 +74,9 @@ const frBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "La colonne « {column} » n’est pas prise en charge ici. Filtrez plutôt sur la date, le libellé ou le compte de l’écriture.",
+      "La colonne « {column} » ne fonctionne ici que comme clé de {groupBy} ou dans {count}. Utilisez {groupBy} {column} pour obtenir une ligne par transaction.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

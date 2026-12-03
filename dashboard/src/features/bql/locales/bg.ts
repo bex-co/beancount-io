@@ -74,9 +74,9 @@ const bgBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "Колоната „{column}“ не се поддържа тук. Филтрирайте по датата, описанието или сметката на записа.",
+      "Колоната „{column}“ работи тук само като ключ в {groupBy} или вътре в {count}. Използвайте {groupBy} {column} за по един ред на транзакция.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

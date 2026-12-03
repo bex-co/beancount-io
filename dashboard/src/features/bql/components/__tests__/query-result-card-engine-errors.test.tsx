@@ -76,8 +76,8 @@ describe("QueryResultCard engine diagnostics", () => {
       "This query engine can't add or subtract days with + or -. Use date_add(date, days) to shift a date and date_diff(first, second) to count the days between two.",
     ],
     [
-      "The `id` column is not supported by this query engine: it projects positional ordinals where stock beanquery projects stable content hashes.",
-      "The “id” column isn't supported here. Filter on the entry's date, narration or account instead.",
+      "The `id` column is not supported by this query engine except as a GROUP BY key or inside count(): it projects positional ordinals where stock beanquery projects stable content hashes.",
+      "The “id” column works here only as a GROUP BY key or inside count(). Use GROUP BY id for one row per transaction.",
     ],
     [
       // A malformed pattern is not a wrong-typed value (w2/126).

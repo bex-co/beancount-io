@@ -70,9 +70,9 @@ const jaBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "「{column}」列はここではサポートされていません。代わりに仕訳の日付、摘要、勘定科目で絞り込んでください。",
+      "「{column}」列はここでは {groupBy} のキーとしてか {count} の中でのみ使えます。取引ごとに 1 行にするには {groupBy} {column} を使ってください。",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

@@ -4,7 +4,7 @@ import { foldBqlColumnFrom } from "../bql-from-fold";
 // trip on every wrapped query, and outer `id` refuses before running).
 // w31/163: `cost` stays out for the same reason (the cost column guard).
 const INNER =
-  "date, flag, payee, narration, account, position, accounts, balance, cost_currency, cost_date, cost_label, cost_number, currency, day, description, entry, filename, lineno, links, location, meta, month, number, other_accounts, posting_flag, price, tags, type, units, weight, year";
+  "date, flag, payee, narration, account, position, accounts, balance, cost_currency, cost_date, cost_label, cost_number, currency, day, description, entry, filename, id, lineno, links, location, meta, month, number, other_accounts, posting_flag, price, tags, type, units, weight, year";
 
 describe("foldBqlColumnFrom", () => {
   it("inserts a terminator after a bare-EOF fold name", () => {

@@ -1395,5 +1395,89 @@
     "ledger": "balances-renamed-roots.bean",
     "source": "w31/268",
     "query": "BALANCES"
+  },
+  {
+    "id": "group-by-id-same-day",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:Food:Coffee' AND date = 2026-08-31 GROUP BY id, date, payee, narration"
+  },
+  {
+    "id": "group-by-id-merchant-history",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT date, sum(weight) AS amount WHERE account ~ '^Expenses:' AND coalesce(payee, narration) = 'NETFLIX' GROUP BY id, date ORDER BY date"
+  },
+  {
+    "id": "group-by-id-anomalies",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:' GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date"
+  },
+  {
+    "id": "group-by-id-charges-per-merchant",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT merchant, count(id) AS n, sum(total) AS total FROM (SELECT coalesce(payee, narration) AS merchant, id, sum(number(weight)) AS total WHERE account ~ '^Expenses:' GROUP BY merchant, id) GROUP BY merchant ORDER BY merchant"
+  },
+  {
+    "id": "group-by-id-legs",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT date, count(id) AS legs, sum(number(weight)) AS amount WHERE account ~ '^Expenses:' GROUP BY date, id ORDER BY date, legs"
+  },
+  {
+    "id": "group-by-id-same-day-pad",
+    "ledger": "group-by-id-pad.bean",
+    "source": "w31/283",
+    "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:Food:Coffee' AND date = 2026-08-31 GROUP BY id, date, payee, narration"
+  },
+  {
+    "id": "group-by-id-merchant-history-pad",
+    "ledger": "group-by-id-pad.bean",
+    "source": "w31/283",
+    "query": "SELECT date, sum(weight) AS amount WHERE account ~ '^Expenses:' AND coalesce(payee, narration) = 'NETFLIX' GROUP BY id, date ORDER BY date"
+  },
+  {
+    "id": "group-by-id-anomalies-pad",
+    "ledger": "group-by-id-pad.bean",
+    "source": "w31/283",
+    "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:' GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date"
+  },
+  {
+    "id": "group-by-id-charges-per-merchant-pad",
+    "ledger": "group-by-id-pad.bean",
+    "source": "w31/283",
+    "query": "SELECT merchant, count(id) AS n, sum(total) AS total FROM (SELECT coalesce(payee, narration) AS merchant, id, sum(number(weight)) AS total WHERE account ~ '^Expenses:' GROUP BY merchant, id) GROUP BY merchant ORDER BY merchant"
+  },
+  {
+    "id": "group-by-id-legs-pad",
+    "ledger": "group-by-id-pad.bean",
+    "source": "w31/283",
+    "query": "SELECT date, count(id) AS legs, sum(number(weight)) AS amount WHERE account ~ '^Expenses:' GROUP BY date, id ORDER BY date, legs"
+  },
+  {
+    "id": "group-by-id-count-postings",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT payee, count(id) AS postings WHERE account ~ '^Expenses:' GROUP BY payee ORDER BY payee"
+  },
+  {
+    "id": "group-by-id-entries-pad",
+    "ledger": "group-by-id-pad.bean",
+    "source": "w31/283",
+    "query": "SELECT date, payee, count(*) AS n FROM #entries WHERE type = 'transaction' GROUP BY id, date, payee ORDER BY date, payee"
+  },
+  {
+    "id": "group-by-id-from-filter",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT date, count(*) AS n FROM year = 2026 GROUP BY id, date"
+  },
+  {
+    "id": "group-by-id-from-column",
+    "ledger": "group-by-id.bean",
+    "source": "w31/283",
+    "query": "SELECT date, sum(number) AS n FROM payee GROUP BY id, date"
   }
 ]

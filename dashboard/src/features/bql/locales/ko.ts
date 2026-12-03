@@ -69,9 +69,9 @@ const koBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "“{column}” 열은 여기에서 지원되지 않습니다. 대신 항목의 날짜, 적요, 계정으로 필터링하세요.",
+      "“{column}” 열은 여기에서 {groupBy} 키로 쓰거나 {count} 안에서만 사용할 수 있습니다. 거래당 한 행을 얻으려면 {groupBy} {column}을(를) 사용하세요.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

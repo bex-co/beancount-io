@@ -74,9 +74,9 @@ const faBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "ستون «{column}» در اینجا پشتیبانی نمی‌شود. به‌جای آن بر اساس تاریخ، شرح یا حساب ثبت فیلتر کنید.",
+      "ستون «{column}» در اینجا فقط به‌عنوان کلید {groupBy} یا درون {count} کار می‌کند. برای داشتن یک ردیف برای هر تراکنش، از {groupBy} {column} استفاده کنید.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

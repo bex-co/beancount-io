@@ -2943,6 +2943,565 @@
       "rows": [],
       "source": "w23/212"
     },
+    "group-by-id-anomalies": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:' GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date",
+      "rows": [
+        [
+          "2026-08-15",
+          "STORE",
+          "Desk and lamp",
+          [
+            "260.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-anomalies-pad": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id-pad.bean",
+      "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:' GROUP BY id, date, payee, narration HAVING sum(number(weight)) > 200 ORDER BY date",
+      "rows": [
+        [
+          "2026-08-15",
+          "STORE",
+          "Desk and lamp",
+          [
+            "260.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-charges-per-merchant": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "merchant"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "total"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT merchant, count(id) AS n, sum(total) AS total FROM (SELECT coalesce(payee, narration) AS merchant, id, sum(number(weight)) AS total WHERE account ~ '^Expenses:' GROUP BY merchant, id) GROUP BY merchant ORDER BY merchant",
+      "rows": [
+        [
+          "CAFE",
+          2,
+          "7.75"
+        ],
+        [
+          "NETFLIX",
+          3,
+          "53.39"
+        ],
+        [
+          "STORE",
+          1,
+          "260.00"
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-charges-per-merchant-pad": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "merchant"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "total"
+        }
+      ],
+      "ledger": "group-by-id-pad.bean",
+      "query": "SELECT merchant, count(id) AS n, sum(total) AS total FROM (SELECT coalesce(payee, narration) AS merchant, id, sum(number(weight)) AS total WHERE account ~ '^Expenses:' GROUP BY merchant, id) GROUP BY merchant ORDER BY merchant",
+      "rows": [
+        [
+          "CAFE",
+          2,
+          "7.75"
+        ],
+        [
+          "NETFLIX",
+          3,
+          "53.39"
+        ],
+        [
+          "STORE",
+          1,
+          "260.00"
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-count-postings": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "int",
+          "name": "postings"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT payee, count(id) AS postings WHERE account ~ '^Expenses:' GROUP BY payee ORDER BY payee",
+      "rows": [
+        [
+          "CAFE",
+          2
+        ],
+        [
+          "NETFLIX",
+          6
+        ],
+        [
+          "STORE",
+          2
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-entries-pad": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-by-id-pad.bean",
+      "query": "SELECT date, payee, count(*) AS n FROM #entries WHERE type = 'transaction' GROUP BY id, date, payee ORDER BY date, payee",
+      "rows": [
+        [
+          "2026-01-02",
+          null,
+          1
+        ],
+        [
+          "2026-06-03",
+          "NETFLIX",
+          1
+        ],
+        [
+          "2026-07-03",
+          "NETFLIX",
+          1
+        ],
+        [
+          "2026-08-03",
+          "NETFLIX",
+          1
+        ],
+        [
+          "2026-08-15",
+          "STORE",
+          1
+        ],
+        [
+          "2026-08-31",
+          "CAFE",
+          1
+        ],
+        [
+          "2026-08-31",
+          "CAFE",
+          1
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-from-column": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT date, sum(number) AS n FROM payee GROUP BY id, date",
+      "rows": [
+        [
+          "2026-06-03",
+          "0.00"
+        ],
+        [
+          "2026-07-03",
+          "0.00"
+        ],
+        [
+          "2026-08-03",
+          "0.00"
+        ],
+        [
+          "2026-08-15",
+          "0.00"
+        ],
+        [
+          "2026-08-31",
+          "0.00"
+        ],
+        [
+          "2026-08-31",
+          "0.00"
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-from-filter": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT date, count(*) AS n FROM year = 2026 GROUP BY id, date",
+      "rows": [
+        [
+          "2026-06-03",
+          3
+        ],
+        [
+          "2026-07-03",
+          3
+        ],
+        [
+          "2026-08-03",
+          3
+        ],
+        [
+          "2026-08-15",
+          3
+        ],
+        [
+          "2026-08-31",
+          2
+        ],
+        [
+          "2026-08-31",
+          2
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-legs": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "int",
+          "name": "legs"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT date, count(id) AS legs, sum(number(weight)) AS amount WHERE account ~ '^Expenses:' GROUP BY date, id ORDER BY date, legs",
+      "rows": [
+        [
+          "2026-06-03",
+          2,
+          "16.89"
+        ],
+        [
+          "2026-07-03",
+          2,
+          "16.89"
+        ],
+        [
+          "2026-08-03",
+          2,
+          "19.61"
+        ],
+        [
+          "2026-08-15",
+          2,
+          "260.00"
+        ],
+        [
+          "2026-08-31",
+          1,
+          "4.50"
+        ],
+        [
+          "2026-08-31",
+          1,
+          "3.25"
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-legs-pad": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "int",
+          "name": "legs"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id-pad.bean",
+      "query": "SELECT date, count(id) AS legs, sum(number(weight)) AS amount WHERE account ~ '^Expenses:' GROUP BY date, id ORDER BY date, legs",
+      "rows": [
+        [
+          "2026-06-03",
+          2,
+          "16.89"
+        ],
+        [
+          "2026-07-03",
+          2,
+          "16.89"
+        ],
+        [
+          "2026-08-03",
+          2,
+          "19.61"
+        ],
+        [
+          "2026-08-15",
+          2,
+          "260.00"
+        ],
+        [
+          "2026-08-31",
+          1,
+          "4.50"
+        ],
+        [
+          "2026-08-31",
+          1,
+          "3.25"
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-merchant-history": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT date, sum(weight) AS amount WHERE account ~ '^Expenses:' AND coalesce(payee, narration) = 'NETFLIX' GROUP BY id, date ORDER BY date",
+      "rows": [
+        [
+          "2026-06-03",
+          [
+            "16.89 USD"
+          ]
+        ],
+        [
+          "2026-07-03",
+          [
+            "16.89 USD"
+          ]
+        ],
+        [
+          "2026-08-03",
+          [
+            "19.61 USD"
+          ]
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-merchant-history-pad": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id-pad.bean",
+      "query": "SELECT date, sum(weight) AS amount WHERE account ~ '^Expenses:' AND coalesce(payee, narration) = 'NETFLIX' GROUP BY id, date ORDER BY date",
+      "rows": [
+        [
+          "2026-06-03",
+          [
+            "16.89 USD"
+          ]
+        ],
+        [
+          "2026-07-03",
+          [
+            "16.89 USD"
+          ]
+        ],
+        [
+          "2026-08-03",
+          [
+            "19.61 USD"
+          ]
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-same-day": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id.bean",
+      "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:Food:Coffee' AND date = 2026-08-31 GROUP BY id, date, payee, narration",
+      "rows": [
+        [
+          "2026-08-31",
+          "CAFE",
+          "Coffee",
+          [
+            "4.50 USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "CAFE",
+          "Coffee",
+          [
+            "3.25 USD"
+          ]
+        ]
+      ],
+      "source": "w31/283"
+    },
+    "group-by-id-same-day-pad": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "amount"
+        }
+      ],
+      "ledger": "group-by-id-pad.bean",
+      "query": "SELECT date, payee, narration, sum(weight) AS amount WHERE account ~ '^Expenses:Food:Coffee' AND date = 2026-08-31 GROUP BY id, date, payee, narration",
+      "rows": [
+        [
+          "2026-08-31",
+          "CAFE",
+          "Coffee",
+          [
+            "4.50 USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "CAFE",
+          "Coffee",
+          [
+            "3.25 USD"
+          ]
+        ]
+      ],
+      "source": "w31/283"
+    },
     "group-keys-account-position": {
       "columns": [
         {
@@ -7704,5 +8263,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "a2e8350ef2cc8d7ecdf1428025f68a7e1181e6fcaf50cef366d0bec47f19a742"
+  "sourceHash": "50be690221addb41b451d8b1730ecaeab656fe6c8d2c1c48c157eb3bc6b795ba"
 }

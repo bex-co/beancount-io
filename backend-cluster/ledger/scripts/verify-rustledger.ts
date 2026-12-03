@@ -6832,6 +6832,43 @@ async function main(): Promise<void> {
     JSON.stringify(idFreeWhere.rows) === `[{"count(*)":2}]`,
     "id-free filtered queries still answer through the guard",
   );
+  // Grouping and counting read no id value (w31/283). The guard lets them
+  // through because the ordinal is one per entry, shared by its postings,
+  // so it partitions rows as stock's per-entry hash does; the oracle
+  // (`source: w31/283`) pins the rows against stock.
+  const rawIdGroups = await withLedger(FILES, "main.beancount", (ledger) =>
+    ledger.query("SELECT count(*) AS n FROM postings GROUP BY id"),
+  );
+  assert(
+    JSON.stringify(rawIdGroups.rows) === "[[2],[2]]" &&
+      !rawIdGroups.errors.some((e) => e.severity === "error"),
+    "raw engine groups by id one group per entry, its postings together",
+  );
+  const groupedById = await queryLedgerFiles(
+    FILES,
+    "main.beancount",
+    "SELECT payee, count(id) AS n FROM postings GROUP BY id, payee ORDER BY payee",
+  );
+  assert(
+    JSON.stringify(groupedById.rows) ===
+      `[{"payee":"Employer","n":2},{"payee":"Store","n":2}]`,
+    "GROUP BY id and count(id) answer through the guard",
+  );
+  for (const query of [
+    "SELECT date FROM postings ORDER BY id",
+    "SELECT * FROM (SELECT date, id FROM postings GROUP BY date, id)",
+  ]) {
+    const leaked = await queryLedgerFilesResult(FILES, "main.beancount", query);
+    assert(
+      leaked.rows.length === 0 &&
+        leaked.errors.some(
+          (e) =>
+            e.severity === "error" &&
+            e.message.includes("positional ordinals"),
+        ),
+      `the query path refuses ${query}`,
+    );
+  }
 
   // String concatenation (w23/154): stock concatenates str + str while
   // the raw engine refuses with a generic numeric error and offers no

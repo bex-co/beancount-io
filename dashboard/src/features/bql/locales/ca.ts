@@ -74,9 +74,9 @@ const caBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "La columna «{column}» no s’admet aquí. Filtreu per la data, la descripció o el compte de l’apunt.",
+      "La columna «{column}» aquí només funciona com a clau de {groupBy} o dins de {count}. Feu servir {groupBy} {column} per obtenir una fila per transacció.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

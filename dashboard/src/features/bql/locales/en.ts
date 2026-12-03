@@ -73,9 +73,9 @@ const enBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "The “{column}” column isn't supported here. Filter on the entry's date, narration or account instead.",
+      "The “{column}” column works here only as a {groupBy} key or inside {count}. Use {groupBy} {column} for one row per transaction.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

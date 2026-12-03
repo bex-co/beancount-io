@@ -74,9 +74,9 @@ const skBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "Stĺpec „{column}“ tu nie je podporovaný. Namiesto toho filtrujte podľa dátumu, popisu alebo účtu záznamu.",
+      "Stĺpec „{column}“ tu funguje len ako kľúč {groupBy} alebo vnútri {count}. Ak chcete jeden riadok na transakciu, použite {groupBy} {column}.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

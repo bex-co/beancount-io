@@ -73,9 +73,9 @@ const ruBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "Столбец «{column}» здесь не поддерживается. Фильтруйте по дате, описанию или счёту записи.",
+      "Столбец «{column}» здесь работает только как ключ {groupBy} или внутри {count}. Используйте {groupBy} {column}, чтобы получить одну строку на транзакцию.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

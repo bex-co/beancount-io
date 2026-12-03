@@ -78,11 +78,13 @@ export const FOLD_COLUMNS: ReadonlySet<string> = new Set([
  * The inner query must expose what the outer query may project — including
  * the columns `SELECT *` hides (`balance`, `weight`, …) — or a hidden-column
  * projection would fail wrapped while working bare. `transaction` is not
- * projectable (the engine rejects it in both spots) and stays out; `id`
- * stays out too (w23/153) — any outer `id` projection refuses at the id
- * guard before the engine runs, so the inner list never needs to expose
- * it, and listing it would trip that guard on every wrapped query. `cost`
- * stays out for the same reason (w31/163, `cost-column-guard.ts`).
+ * projectable (the engine rejects it in both spots) and stays out. `id` is
+ * listed so an outer `GROUP BY id` or `count(id)` finds it (w31/283): the
+ * id guard lets a subquery's `id` through only while the outer query groups
+ * by it, counts it, or leaves it alone, and refuses an outer projection,
+ * comparison or `*` as before. `cost` stays out (w31/163,
+ * `cost-column-guard.ts`): listing it would trip that guard on every
+ * wrapped query.
  * Order: the engine's `SELECT *` order first, then the hidden columns
  * alphabetically; the order is unobservable (a star outer keeps a star
  * inner, and anything else names its columns).
@@ -105,6 +107,7 @@ const INNER_COLUMNS = [
   "description",
   "entry",
   "filename",
+  "id",
   "lineno",
   "links",
   "location",

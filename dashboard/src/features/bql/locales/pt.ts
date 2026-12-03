@@ -74,9 +74,9 @@ const ptBql: Record<string, TranslationEntry> = {
   },
   "bql.errors.idColumn": {
     message:
-      "A coluna “{column}” não é suportada aqui. Filtre pela data, descrição ou conta do lançamento.",
+      "A coluna “{column}” só funciona aqui como chave de {groupBy} ou dentro de {count}. Use {groupBy} {column} para obter uma linha por transação.",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

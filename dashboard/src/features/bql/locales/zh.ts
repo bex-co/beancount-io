@@ -68,9 +68,10 @@ const zhBql: Record<string, TranslationEntry> = {
       "Query error for joining text with +, which this query engine does not support",
   },
   "bql.errors.idColumn": {
-    message: "此处不支持“{column}”列。请改为按分录的日期、摘要或账户筛选。",
+    message:
+      "此处“{column}”列只能用作 {groupBy} 的键或放在 {count} 中。要每笔交易一行，请使用 {groupBy} {column}。",
     description:
-      "Query error for the id column, which this query engine does not support; {column} is the column name",
+      "Query error for the id column, which this query engine supports only as a GROUP BY key or inside count(); {column} is the column name, {groupBy} and {count} are BQL keywords left untranslated",
   },
   "bql.errors.ungroupedColumn": {
     message:

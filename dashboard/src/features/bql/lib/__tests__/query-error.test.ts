@@ -143,8 +143,11 @@ describe("getQueryErrorFeedback", () => {
       { key: "bql.errors.stringConcat" },
     ],
     [
-      "Invalid BQL query: The `id` column is not supported by this query engine: it projects positional ordinals where stock beanquery projects stable content hashes, so any `id` it returns silently mismatches stock.",
-      { key: "bql.errors.idColumn", params: { column: "id" } },
+      "Invalid BQL query: The `id` column is not supported by this query engine except as a GROUP BY key or inside count(): it projects positional ordinals where stock beanquery projects stable content hashes, so an `id` it returns, compares, or sorts by silently mismatches stock.",
+      {
+        key: "bql.errors.idColumn",
+        params: { column: "id", groupBy: "GROUP BY", count: "count()" },
+      },
     ],
     [
       "Invalid BQL query: Query execution error: type error: invalid regex: (",
