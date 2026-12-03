@@ -116,6 +116,7 @@ import { verifyDirectivesAboveRefusedLines } from "./refused-line-starts";
 import { verifyHeaderFlagTokens } from "./header-flag-tokens";
 import { verifyTagLines, verifyUnskippedLines } from "./unskipped-lines";
 import { verifyRecoveredDeclarations } from "./recovered-declarations";
+import { verifyRecoveredDatedLines } from "./recovered-dated-lines";
 import { verifyRefusedStatements } from "./refused-statements";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
@@ -10784,6 +10785,7 @@ poptag #qa-pushed
   await verifyUnskippedLines();
   await verifyTagLines();
   await verifyRecoveredDeclarations();
+  await verifyRecoveredDatedLines();
   await verifyRefusedStatements();
   await verifyBookingMethods();
   await verifyGlobIncludes();

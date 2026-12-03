@@ -83,12 +83,13 @@ const STOCK_DATE_START = String.raw`\d{4,}[-/]\d+[-/]\d`;
  * A line on which stock's parser may read a declaration past an error: a
  * column-0 line that starts with no date, no statement's keyword and nothing
  * a blank, `;`, skipped line or byte-order mark starts with, or with a tag;
- * a statement's line with another keyword or a date later on it; or an
- * indented line that starts with a date or a statement's keyword. The cheap
- * test before a file's lines are read (w31/285).
+ * a statement's line with another keyword or a date later on it; a dated
+ * line with a keyword or another date later on it (w31/287); or an indented
+ * line that starts with a date or a statement's keyword. The cheap test
+ * before a file's lines are read (w31/285).
  */
 const MAY_RECOVER_RE = new RegExp(
-  String.raw`^(?:(?!(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$))[^\d \t\r\n;*:!&?%#\uFEFF]|#[A-Za-z0-9_/.-]|\d(?!${STOCK_DATE_START})|(?:${STATEMENT_KEYWORDS})[ \t][^\n;]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|[ \t]+(?:${STOCK_DATE_START}|(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$)))`,
+  String.raw`^(?:(?!(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$))[^\d \t\r\n;*:!&?%#\uFEFF]|#[A-Za-z0-9_/.-]|\d(?!${STOCK_DATE_START})|(?:${STATEMENT_KEYWORDS})[ \t][^\n;]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|${STOCK_DATE_START}[^\n]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|[ \t]+(?:${STOCK_DATE_START}|(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$)))`,
   "mu",
 );
 const TAG_LINE_START_RE = /^#[A-Za-z0-9_/.-]/u;
@@ -140,7 +141,9 @@ export function withDeclarationsRecovered(source: string): string {
     const read = declarationRead(line, stop);
     if (read === undefined) {
       if (!indented) {
-        dated = stop === undefined && DATED_LINE_RE.test(line) ? index : -1;
+        // A dated line whose declaration stock refuses in turn (`2026-08-30
+        // * "a" include "x" junk`) still holds the lines indented under it.
+        dated = DATED_LINE_RE.test(line) ? index : -1;
       }
       if (stop !== undefined && TAG_LINE_START_RE.test(line)) {
         lines[index] = `;${line.slice(1)}`;

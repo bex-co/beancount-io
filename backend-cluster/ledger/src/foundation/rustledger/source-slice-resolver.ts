@@ -2,6 +2,8 @@ import type { FileMap } from "@rustledger/wasm";
 import { createBookedBlockParser } from "./booked-block-parser";
 import { parseLedgerFilesInProcess, type LedgerSnapshot } from "./engine";
 import { SOURCE_DATE } from "./source-date";
+import { declarationRead } from "./stock-statements";
+import { datedLineStop } from "./tag-lines";
 import {
   entrySliceFromSourceLocation,
   findEntrySlice,
@@ -12,7 +14,11 @@ import {
 
 const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}`, "u");
 
-/** Whether `location`'s line, in a file of `files`, starts with no date. */
+/**
+ * Whether `location`'s line, in a file of `files`, starts no block of the
+ * entry there: it starts with no date, or with a date whose directive stock
+ * drops for a declaration later on the line, which is the entry (w31/287).
+ */
 function startsNoBlock(
   files: FileMap,
   location: { filename: string; lineno: number },
@@ -24,9 +30,14 @@ function startsNoBlock(
     start = source.indexOf("\n", start);
     if (start !== -1) start += 1;
   }
+  if (start === -1) return false;
+  const end = source.indexOf("\n", start);
+  const line = source
+    .slice(start, end === -1 ? source.length : end)
+    .replace(/^\uFEFF/u, "");
   return (
-    start !== -1 &&
-    !DATED_LINE_RE.test(source.slice(start, start + 64).replace(/^\uFEFF/u, ""))
+    !DATED_LINE_RE.test(line) ||
+    declarationRead(line, datedLineStop(line)) !== undefined
   );
 }
 
@@ -80,20 +91,21 @@ export async function findEntrySlicesWithFullLedger(
   const found: (EntrySlice | null)[] = [];
   for (const entryHash of entryHashes) {
     const location = sourceDetails?.[entryHash];
+    // A directive stock's parser reads past an error on its line (`//
+    // 2026-08-30 * …`, `#review 2026-08-30 * …`, `2026-08-29 balance … 49.75
+    // USD 2026-08-30 * …`, w31/269, w31/285, w31/287) has no block of its own
+    // to write: the hash scan would find a byte-identical entry's block
+    // instead, and the dated line's block holds the text stock dropped too.
+    if (location !== undefined && startsNoBlock(files, location)) {
+      found.push(null);
+      continue;
+    }
     const located =
       location === undefined
         ? null
         : entrySliceFromSourceLocation(files, location, indexes);
     if (located !== null) {
       found.push(located);
-      continue;
-    }
-    // A directive stock's parser reads past an error on its line (`//
-    // 2026-08-30 * …`, `#review 2026-08-30 * …`, w31/269, w31/285) has no
-    // block of its own to write: the hash scan would find a byte-identical
-    // entry's block instead, and write that one.
-    if (location !== undefined && startsNoBlock(files, location)) {
-      found.push(null);
       continue;
     }
     parseBlock ??= await createBookedBlockParser();

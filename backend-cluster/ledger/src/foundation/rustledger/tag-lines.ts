@@ -1,4 +1,5 @@
 import { stockTokenAt } from "./posting-syntax-errors";
+import { stockTokens, type TokenWalk } from "./stock-token-walk";
 
 /**
  * Where stock's parser reads on past a syntax error on a line (w31/244,
@@ -18,7 +19,10 @@ import { stockTokenAt } from "./posting-syntax-errors";
  * next `"` in the file, dropping the entry it runs into. A statement refused
  * for what follows its fields (`option "title" "x" include "2024.bean"`) and
  * a dated directive's indented line that starts a declaration (`  include
- * "2024.bean"` under a posting) are read on from the same way.
+ * "2024.bean"` under a posting) are read on from the same way, and so is a
+ * dated line whose directive stock refuses for a token on it (`2026-08-30
+ * 2026-08-31 * "Coffee"`, `… balance Assets:Cash 49.75 USD 2026-08-30 *
+ * "Coffee"`, w31/287).
  */
 
 /** A column-0 line that starts with a tag, which stock's lexer reads as tokens. */
@@ -229,34 +233,173 @@ export function indentedDeclarationStop(
   return declarationOf(stopFrom(line, indent));
 }
 
+const tagsAndLinks = (walk: TokenWalk) => {
+  while (walk.take("TAG", "LINK"));
+  return true;
+};
+const currency = (walk: TokenWalk) => walk.take("CURRENCY", "CAPITAL");
+const transactionFields = (walk: TokenWalk) => {
+  while (walk.take("STRING", "PIPE"));
+  tagsAndLinks(walk);
+};
+
 /**
- * Where stock's parser stops dropping tokens on `line`, a column-0 line it
- * errs on: one whose first token it refuses ({@link refusedLineStop}), or a
- * statement with a declaration after its fields ({@link statementTrailerStop});
- * `undefined` for any other line.
+ * Each dated directive's fields after its keyword (a transaction's after its
+ * flag), as stock's grammar reads them: the walk stops at the first token it
+ * refuses. Stock's `currency` is a currency or a lone capital, an `open`
+ * currency list may start empty (`,USD`), and a `custom` value is a string, a
+ * date, a bool, an account, or a number expression with an optional currency
+ * (`custom_value`), so a date there is a value and a flag after it the error.
  */
-export function columnZeroStop(line: string): TagLineStop | undefined {
-  return refusedLineStop(line) ?? statementTrailerStop(line);
+const DATED_FIELDS: Readonly<Record<string, (walk: TokenWalk) => unknown>> = {
+  TXN: transactionFields,
+  FLAG: transactionFields,
+  ASTERISK: transactionFields,
+  HASH: transactionFields,
+  CAPITAL: transactionFields,
+  OPEN: (walk) => {
+    if (!walk.take("ACCOUNT")) return;
+    currency(walk);
+    while (walk.take("COMMA")) if (!currency(walk)) return;
+    walk.take("STRING");
+  },
+  CLOSE: (walk) => walk.take("ACCOUNT"),
+  COMMODITY: currency,
+  PAD: (walk) => walk.take("ACCOUNT") && walk.take("ACCOUNT"),
+  BALANCE: (walk) =>
+    walk.take("ACCOUNT") &&
+    walk.expression() &&
+    (!walk.take("TILDE") || walk.expression()) &&
+    currency(walk),
+  PRICE: (walk) => currency(walk) && walk.expression() && currency(walk),
+  EVENT: (walk) => walk.take("STRING") && walk.take("STRING"),
+  QUERY: (walk) => walk.take("STRING") && walk.take("STRING"),
+  NOTE: (walk) =>
+    walk.take("ACCOUNT") && walk.take("STRING") && tagsAndLinks(walk),
+  DOCUMENT: (walk) =>
+    walk.take("ACCOUNT") && walk.take("STRING") && tagsAndLinks(walk),
+  CUSTOM: (walk) => {
+    if (!walk.take("STRING")) return;
+    for (;;) {
+      if (walk.take("STRING", "DATE", "BOOL", "ACCOUNT")) continue;
+      if (!walk.sees("NUMBER", "PLUS", "MINUS", "LPAREN")) return;
+      if (!walk.expression()) return;
+      currency(walk);
+    }
+  },
+};
+
+/** The token stock's grammar refuses on a dated line, and the tokens its parser shifted on the line before it. */
+export interface DatedLineError {
+  /** Its column from 0. */
+  column: number;
+  /** Its grammar name; `undefined` for one stock's lexer refuses. */
+  name: string | undefined;
+  shifted: number;
 }
 
 /**
- * `line` with the declaration at `stop` written from its start: its date or
- * keyword first, the columns before it moved to after that, so the line keeps
- * its length. A statement stock refuses for a declaration after its fields
- * (`#TODO include "a" include "b"`) gives way to that one in turn.
+ * The first token stock's grammar refuses on `line`, a column-0 line that
+ * starts with a date, before the line's end: the token after the date where
+ * it is no flag or entry keyword (`2026-08-30 2026-08-31 * …`, `2026-08-30
+ * include "x"`), or the first one after the directive's fields
+ * ({@link DATED_FIELDS}). `undefined` for any other line, a line whose
+ * directive reads to its end, and one that stops at a string going on past
+ * the line, which is read where it closes (w31/287).
  */
-export function withDeclarationFirst(
+export function datedLineError(line: string): DatedLineError | undefined {
+  if (!/^\d/u.test(line)) return undefined;
+  const walk = stockTokens(line, false);
+  if (!walk.take("DATE")) return undefined;
+  const entry = walk.tokens[walk.at]?.name;
+  if (entry !== undefined && Object.hasOwn(DATED_FIELDS, entry)) {
+    walk.take(entry);
+    DATED_FIELDS[entry]!(walk);
+  }
+  const refused = walk.tokens[walk.at];
+  if (refused !== undefined) {
+    return { column: refused.start, name: refused.name, shifted: walk.at };
+  }
+  return walk.stop?.end === false
+    ? { column: walk.stop.at, name: undefined, shifted: walk.at }
+    : undefined;
+}
+
+const FIRST_DATE = /^\d{4,}[-/]\d+[-/]\d+/u;
+const LATER_DECLARATION =
+  /option|plugin|include|pushtag|poptag|pushmeta|popmeta|\d{4,}[-/]\d+[-/]\d/u;
+
+/**
+ * The declaration stock's parser recovers to on `line`, a column-0 line that
+ * starts with a date whose directive it refuses ({@link datedLineError}), or
+ * `undefined` (w31/287). From the token it refuses, it drops each up to one a
+ * declaration starts with, as on any line it errs on, so `2026-08-30
+ * 2026-08-31 * "Coffee"`, `2026-08-30 // 2026-08-31 * …`, `… balance
+ * Assets:Cash 49.75 USD 2026-08-31 * "Coffee"` and `2026-08-30 * "a" include
+ * "sub.bean"` read the coffee or the include, and `2026-08-30 custom "budget"
+ * 2026-08-31 * "Coffee"`, whose date is a value, reads nothing.
+ */
+export function datedLineStop(line: string): DeclarationStop | undefined {
+  // Only a statement's keyword or a date after the line's date starts
+  // one: the cheap test before the line's tokens are read.
+  const first = FIRST_DATE.exec(line)?.[0].length;
+  if (first === undefined || !LATER_DECLARATION.test(line.slice(first))) {
+    return undefined;
+  }
+  const refused = datedLineError(line);
+  return refused === undefined
+    ? undefined
+    : declarationOf(stopFrom(line, refused.column));
+}
+
+/**
+ * Where stock's parser stops dropping tokens on `line`, a column-0 line it
+ * errs on: one whose first token it refuses ({@link refusedLineStop}), a
+ * statement with a declaration after its fields ({@link statementTrailerStop}),
+ * or a dated line whose directive it refuses before a declaration later on
+ * the line ({@link datedLineStop}); `undefined` for any other line.
+ */
+export function columnZeroStop(line: string): TagLineStop | undefined {
+  return (
+    refusedLineStop(line) ?? statementTrailerStop(line) ?? datedLineStop(line)
+  );
+}
+
+/** The declaration after the fields of the one `line` starts with, which stock's parser reads in its place. */
+const trailingDeclarationStop = (line: string): DeclarationStop | undefined =>
+  statementTrailerStop(line) ?? datedLineStop(line);
+
+/** A declaration stock's parser reads on a line past an error. */
+export interface DeclarationLink {
+  /** The column it starts at. */
+  at: number;
+  /** The line written from its start ({@link declarationsFrom}). */
+  line: string;
+  /** Whether it is a dated directive, not a statement. */
+  dated: boolean;
+}
+
+/**
+ * Each declaration stock's parser reads in turn on `line` from `stop`: the
+ * one there, then, while one is refused for another after its fields (`#TODO
+ * include "a" include "b"`, `// 2026-08-30 balance … 2026-08-31 * "b"`), that
+ * one. Each is `line` written from its start: its date or keyword first, the
+ * columns before it moved to after that, so the line keeps its length.
+ */
+export function declarationsFrom(
   line: string,
   stop: DeclarationStop,
-): string {
+): DeclarationLink[] {
+  const links: DeclarationLink[] = [];
   let read = line;
   for (
     let next: DeclarationStop | undefined = stop;
     next !== undefined;
-    next = next.kind === "statement" ? statementTrailerStop(read) : undefined
+    next = trailingDeclarationStop(read)
   ) {
     const end = next.kind === "directive" ? next.dateEnd : next.keywordEnd;
     read = read.slice(next.at, end) + " ".repeat(next.at) + read.slice(end);
+    links.push({ at: next.at, line: read, dated: next.kind === "directive" });
   }
-  return read;
+  return links;
 }

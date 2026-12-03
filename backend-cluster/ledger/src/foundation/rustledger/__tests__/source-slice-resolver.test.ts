@@ -96,3 +96,43 @@ describe("an entry read past an error on its line", () => {
     expect(mockCreateBookedBlockParser).toHaveBeenCalled();
   });
 });
+
+// w31/287: a dated line stock refuses partway books the entry later on it (a
+// second date in front of the real one, two directives on one line). The
+// line's block holds the text stock dropped too, so an edit of the entry
+// would write over it: the entry resolves to no block.
+describe("an entry read past a dated line's error", () => {
+  it.each([
+    '2024-01-31 2024-02-01 * "Coffee"',
+    '2024-01-31 balance Assets:Cash 0 USD 2024-02-01 * "Coffee"',
+  ])("resolves to no block: %j", async (line) => {
+    const files: FileMap = {
+      "main.bean": [line, "  Assets:Cash  -5 USD", "  Expenses:Food", ""].join(
+        "\n",
+      ),
+    };
+    mockParseLedgerFilesInProcess.mockResolvedValue({
+      sourceDetails: { "coffee-id": { filename: "main.bean", lineno: 1 } },
+    });
+    mockCreateBookedBlockParser.mockClear();
+
+    await expect(
+      findEntrySliceWithFullLedger(files, "main.bean", "coffee-id"),
+    ).resolves.toBeNull();
+    expect(mockCreateBookedBlockParser).not.toHaveBeenCalled();
+  });
+
+  it("still resolves a dated line stock reads to its block", async () => {
+    const files: FileMap = {
+      "main.bean":
+        '2024-02-01 * "Coffee" "paid 2024-01-31"\n  Assets:Cash  -5 USD\n  Expenses:Food\n',
+    };
+    mockParseLedgerFilesInProcess.mockResolvedValue({
+      sourceDetails: { "coffee-id": { filename: "main.bean", lineno: 1 } },
+    });
+
+    await expect(
+      findEntrySliceWithFullLedger(files, "main.bean", "coffee-id"),
+    ).resolves.toMatchObject({ file: "main.bean", startLine: 0 });
+  });
+});

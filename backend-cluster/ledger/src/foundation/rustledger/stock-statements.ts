@@ -2,9 +2,10 @@ import { holdsLowercaseBool } from "./lowercase-bools";
 import { holdsRefusedDate } from "./refused-dates";
 import {
   declarationOf,
+  type DeclarationLink,
+  declarationsFrom,
   type DeclarationStop,
   type TagLineStop,
-  withDeclarationFirst,
 } from "./tag-lines";
 import {
   END_OF_LINE,
@@ -167,10 +168,14 @@ export function stockRefusesStatement(line: string): boolean {
 export interface DeclarationRead {
   /** Where the parser starts reading it. */
   stop: DeclarationStop;
-  /** The line with what it reads written first (`withDeclarationFirst`). */
+  /** The line with what it reads written first (`declarationsFrom`). */
   line: string;
+  /** The column what it reads starts at: past `stop` where that one is refused in turn. */
+  at: number;
   /** Whether it is a dated directive, not a statement. */
   dated: boolean;
+  /** Each declaration read in turn from `stop`, this one last. */
+  links: readonly DeclarationLink[];
 }
 
 /**
@@ -185,11 +190,10 @@ export function declarationRead(
 ): DeclarationRead | undefined {
   const first = declarationOf(stop);
   if (first === undefined) return undefined;
-  const read = withDeclarationFirst(line, first);
-  if (!STATEMENT_KEYWORD.test(read)) {
-    return { stop: first, line: read, dated: true };
-  }
-  return stockRefusesStatement(read)
+  const links = declarationsFrom(line, first);
+  const last = links[links.length - 1]!;
+  if (last.dated) return { stop: first, ...last, links };
+  return stockRefusesStatement(last.line)
     ? undefined
-    : { stop: first, line: read, dated: false };
+    : { stop: first, ...last, links };
 }

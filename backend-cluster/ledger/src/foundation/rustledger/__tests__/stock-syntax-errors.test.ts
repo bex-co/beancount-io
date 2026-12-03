@@ -4466,9 +4466,29 @@ describe("a token after a transaction's flag", () => {
     ]).toEqual(["main.bean\u00005", "main.bean\u00006"]);
   });
 
-  it("leaves a statement's keyword after a date to the engine", () => {
-    expect(scan(entry('pushtag "Cafe" "Latte"'), 4, 5, 6)).toEqual([]);
-    expect(scan(entry('option "Cafe" "Latte"'), 4, 5, 6)).toEqual([]);
+  // w31/287: stock's parser reads the statement on from its keyword.
+  it("reads a statement's keyword after a date as stock's syntax error", () => {
+    // Stock refuses the pushtag in turn, so the engine is handed the line,
+    // whose error gives way, with the lines below it.
+    const files = { "main.bean": entry('pushtag "Cafe" "Latte"') };
+    const errors = stockSyntaxErrors(
+      files,
+      "main.bean",
+      [4, 5, 6].map(engineRefusal),
+    );
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      `4:12 syntax error, unexpected PUSHTAG: ${DATED}`,
+    ]);
+    expect(errors.every(restatesEngineParseError)).toBe(true);
+    expect([...linesRestated(errors)]).toEqual([
+      "main.bean\u00005",
+      "main.bean\u00006",
+    ]);
+    // It reads the option, which the engine is handed: it refuses the
+    // indented lines below it itself.
+    expect(scan(entry('option "Cafe" "Latte"'), 5, 6)).toEqual([
+      `4:12 syntax error, unexpected OPTION: ${DATED}`,
+    ]);
   });
 
   it("is quiet straight below a refused directive, as stock's parser is, and the engine's error gives way", () => {
@@ -4695,5 +4715,173 @@ describe("a declaration stock's parser reads past an error", () => {
     expect(
       scan("2026-01-04 open Assets:Bank", '  k: "v"', '  include "sub.bean"'),
     ).toEqual(["5:3 Invalid token: 'k:'"]);
+  });
+});
+
+// w31/287: a dated line stock's parser refuses partway is read on from the
+// token it refuses: stock reports the dropped directive's error, then reads
+// the entry or statement later on the line, which the engine is now handed.
+// Each expectation is stock 3.2.3's `bean-check` on the same text, at its
+// lines.
+describe("a dated line stock's parser refuses partway", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  const POSTINGS = ["  Expenses:Food  5 USD", "  Assets:Cash"];
+  const source = (...lines: string[]) => [...OPENS, ...lines, ""].join("\n");
+  /** Each error as `line:column message`, a syntax error's hint cut. */
+  const read = (errors: ReturnType<typeof stockSyntaxErrors>) =>
+    errors.map(
+      (e) => `${e.line}:${e.column} ${e.message.replace(/: [a-z].*$/u, "")}`,
+    );
+  const scan = (...lines: string[]) =>
+    read(stockSyntaxErrors({ "main.bean": source(...lines) }, "main.bean"));
+
+  it.each<[string, string]>([
+    // The note's rows.
+    ['2026-01-31 2026-02-01 * "probe"', "4:12 syntax error, unexpected DATE"],
+    [
+      '2026-01-31 // 2026-02-01 * "probe"',
+      "4:12 syntax error, unexpected SLASH",
+    ],
+    [
+      '2026-01-31 12 2026-02-01 * "probe"',
+      "4:12 syntax error, unexpected NUMBER",
+    ],
+    [
+      '2026-01-30 2026-01-31 2026-02-01 * "probe"',
+      "4:12 syntax error, unexpected DATE",
+    ],
+    ['2026-01-31 #a 2026-02-01 * "probe"', "4:12 syntax error, unexpected TAG"],
+    [
+      '2026-02-01 balance Assets:Cash 0 USD 2026-02-02 * "b"',
+      "4:38 syntax error, unexpected DATE, expecting end of file or EOL",
+    ],
+    [
+      '2026-02-01 note Assets:Cash "x" 2026-02-02 * "b"',
+      "4:33 syntax error, unexpected DATE, expecting end of file or EOL or TAG or LINK",
+    ],
+    [
+      '2026-02-01 * "a" #t 2026-02-02 * "b"',
+      "4:21 syntax error, unexpected DATE, expecting end of file or EOL or TAG or LINK",
+    ],
+    [
+      '2026-02-01 * 2026-02-02 * "b"',
+      "4:14 syntax error, unexpected DATE, expecting end of file or EOL or TAG or LINK",
+    ],
+    [
+      '2026-02-01 custom 2026-02-02 * "b"',
+      "4:19 syntax error, unexpected DATE",
+    ],
+    [
+      '2026-02-01 custom "ev" USD 2026-02-02 * "b"',
+      "4:24 syntax error, unexpected CURRENCY",
+    ],
+    // A token stock's lexer refuses is its lexer's error alone.
+    ['2026-01-31 old 2026-02-01 * "probe"', "4:12 Invalid token: 'old'"],
+  ])(
+    "reports the dropped directive's error, and reads the one after it: %j",
+    (line, error) => {
+      const files = { "main.bean": source(line, ...POSTINGS) };
+      expect(read(stockSyntaxErrors(files, "main.bean"))).toEqual([error]);
+      // The directive read is not dropped with the one before it.
+      expect(directivesStockDrops(files, "main.bean").size).toBe(0);
+    },
+  );
+
+  it.each<[string, string]>([
+    ['2026-01-31 include "sub.bean"', "4:12 syntax error, unexpected INCLUDE"],
+    ["2026-01-31 pushtag #trip", "4:12 syntax error, unexpected PUSHTAG"],
+    [
+      '2026-02-01 * "a" include "sub.bean"',
+      "4:18 syntax error, unexpected INCLUDE, expecting end of file or EOL or TAG or LINK",
+    ],
+    [
+      '2026-02-01 balance Assets:Cash 0 USD include "sub.bean"',
+      "4:38 syntax error, unexpected INCLUDE, expecting end of file or EOL",
+    ],
+    [
+      '2026-02-01 custom "ev" "x" include "sub.bean"',
+      "4:28 syntax error, unexpected INCLUDE",
+    ],
+  ])(
+    "reports the dropped directive's error before a statement: %j",
+    (line, error) => {
+      expect(scan(line)).toEqual([error]);
+    },
+  );
+
+  // Each declaration read in turn starts right after an error, so stock
+  // reports its own only once it has shifted three of its tokens.
+  it("reports each directive read in turn that it shifted three tokens of", () => {
+    expect(
+      scan(
+        '2026-02-01 balance Assets:Cash 0 USD 2026-02-02 note Assets:Cash "n" 2026-02-03 * "c"',
+        ...POSTINGS,
+      ),
+    ).toEqual([
+      "4:38 syntax error, unexpected DATE, expecting end of file or EOL",
+      "4:70 syntax error, unexpected DATE, expecting end of file or EOL or TAG or LINK",
+    ]);
+    expect(
+      scan(
+        '// 2026-02-01 balance Assets:Cash 0 USD 2026-02-02 * "b"',
+        ...POSTINGS,
+      ),
+    ).toEqual([
+      "4:1 syntax error, unexpected SLASH",
+      "4:41 syntax error, unexpected DATE, expecting end of file or EOL",
+    ]);
+    expect(
+      scan(
+        'option "title" "x" 2026-02-01 balance Assets:Cash 0 USD 2026-02-02 * "b"',
+        ...POSTINGS,
+      ),
+    ).toEqual([
+      "4:20 syntax error, unexpected DATE, expecting end of file or EOL",
+      "4:57 syntax error, unexpected DATE, expecting end of file or EOL",
+    ]);
+    // An include shifts two tokens before the next: stock says nothing of it.
+    expect(
+      scan('2026-02-01 * "a" include "x.bean" include "sub.bean"'),
+    ).toEqual([
+      "4:18 syntax error, unexpected INCLUDE, expecting end of file or EOL or TAG or LINK",
+    ]);
+  });
+
+  it("is quiet straight below another error, as stock's parser is", () => {
+    // `TODO 12` leaves it two tokens to shift: the date is one.
+    expect(
+      scan("TODO 12", '2026-01-31 2026-02-01 * "probe"', ...POSTINGS),
+    ).toEqual(["4:1 syntax error, unexpected CURRENCY"]);
+  });
+
+  it("drops the directive read where it is refused in turn", () => {
+    // A trailing comma after a posting's amount, which the engine reads past.
+    const files = {
+      "main.bean": source(
+        '2026-02-01 balance Assets:Cash 0 USD 2026-02-02 * "b"',
+        "  Expenses:Food  5 USD,",
+        "  Assets:Cash",
+      ),
+    };
+    expect(read(stockSyntaxErrors(files, "main.bean"))).toEqual([
+      "4:38 syntax error, unexpected DATE, expecting end of file or EOL",
+      "5:23 syntax error, unexpected COMMA, expecting end of file or EOL or ATAT or AT",
+    ]);
+    expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+      ["main.bean", [[3, 6]]],
+    ]);
+  });
+
+  it.each([
+    '2026-02-01 x * "a"',
+    '2026-02-01 custom "ev" 2026-02-02 * "b"',
+    '2026-02-01 * "a" include "sub.bean" junk',
+  ])("reads a line with no declaration stock reads as before: %j", (line) => {
+    const files = { "main.bean": source(line, ...POSTINGS) };
+    expect(directivesStockDrops(files, "main.bean").size).toBe(1);
   });
 });

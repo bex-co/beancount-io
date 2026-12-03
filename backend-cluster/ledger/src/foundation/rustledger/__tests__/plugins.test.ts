@@ -91,6 +91,24 @@ describe("collectLedgerPlugins", () => {
       collectLedgerPlugins(`${line}\n2020-01-01 open Assets:Cash\n`),
     ).toEqual(plugins);
   });
+
+  // w31/287: and on a dated line it refuses for the plugin later on it.
+  it.each<[string, string[]]>([
+    [
+      '2019-12-31 plugin "beancount.plugins.auto_accounts"',
+      ["beancount.plugins.auto_accounts"],
+    ],
+    [
+      '2019-12-31 * "a" plugin "beancount.plugins.auto_accounts"',
+      ["beancount.plugins.auto_accounts"],
+    ],
+    ['2019-12-31 * "a" plugin "beancount.plugins.auto_accounts" junk', []],
+    ['2019-12-31 * "plugin beancount.plugins.auto_accounts"', []],
+  ])("reads the plugins stock runs on dated %j", (line, plugins) => {
+    expect(
+      collectLedgerPlugins(`${line}\n2020-01-01 open Assets:Cash\n`),
+    ).toEqual(plugins);
+  });
 });
 
 /**

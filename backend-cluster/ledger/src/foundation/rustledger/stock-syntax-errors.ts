@@ -35,6 +35,8 @@ import {
 } from "./stock-statements";
 import { stockLexerErrors, withStrayQuotesMasked } from "./stray-quotes";
 import {
+  datedLineError,
+  datedLineStop,
   indentedDeclarationStop,
   refusedLineStop,
   statementTrailerStop,
@@ -260,10 +262,10 @@ const FLAG_TOKENS: ReadonlySet<string> = new Set([
   "FLAG",
 ]);
 /**
- * What else a dated line goes on with: a directive's keyword, a flagless
- * header's string (its own error, see {@link FLAGLESS_HEADER}), or a
- * statement's keyword, which stock's parser reads on into, as the engine
- * reports it.
+ * What else a dated line goes on with: a directive's keyword, or a flagless
+ * header's string (its own error, see {@link FLAGLESS_HEADER}). A statement's
+ * keyword is stock's error, and its parser reads the statement on from there
+ * (w31/287, `datedLineStop`).
  */
 const DATED_LINE_GOES_ON: ReadonlySet<string> = new Set([
   "OPEN",
@@ -278,13 +280,6 @@ const DATED_LINE_GOES_ON: ReadonlySet<string> = new Set([
   "DOCUMENT",
   "BALANCE",
   "STRING",
-  "OPTION",
-  "PLUGIN",
-  "INCLUDE",
-  "PUSHTAG",
-  "POPTAG",
-  "PUSHMETA",
-  "POPMETA",
 ]);
 /** What a transaction's header goes on with after its flag (w31/274). */
 const HEADER_HINT =
@@ -1895,6 +1890,75 @@ function indentedDeclarationAt(
   return undefined;
 }
 
+/** What to do about a dated line stock reads a declaration later on (w31/287). */
+const RECOVERED_LINE_HINT =
+  "a line holds one entry or statement, so Beancount drops this one here and reads the one after it on its own; start that one on a line of its own";
+
+/**
+ * Stock's syntax error on `header`, a dated line whose directive it refuses
+ * for a declaration later on the line (w31/287, `datedLineStop`), in the words
+ * the scan has for that token, and the tokens its parser shifted before it;
+ * `undefined` where its lexer refuses the token, which is the lexer's error.
+ */
+function recoveredLineError(
+  header: string,
+  endsFile: boolean,
+): { column: number; message: string; shifted: number } | undefined {
+  const refused = datedLineError(header);
+  if (refused?.name === undefined) return undefined;
+  const flag = tokenAfterDate(header, endsFile);
+  const transaction = flag?.name !== undefined && FLAG_TOKENS.has(flag.name);
+  const found = firstSyntaxError(
+    header,
+    [header],
+    1,
+    transaction,
+    () => endsFile,
+  );
+  const message =
+    found?.index === 0 &&
+    found.column === refused.column &&
+    found.nextLine !== true
+      ? found.message
+      : transaction && refused.shifted > 1
+        ? strayMessage(refused.name, END_OF_LINE_OR_TAG_LINK, HEADER_HINT)
+        : strayMessage(refused.name, null, RECOVERED_LINE_HINT);
+  return { column: refused.column, message, shifted: refused.shifted };
+}
+
+/**
+ * Whether stock's grammar refuses `read`, a dated directive read past an error
+ * on its line, in turn, with no declaration after it to read on to
+ * (`// 2026-08-30 custom "ev" 2026-08-31 * "b"`, w31/287): stock drops it.
+ */
+const refusesDirective = (read: DeclarationRead) =>
+  read.dated && datedLineError(read.line) !== undefined;
+
+/**
+ * Stock's syntax errors in the declarations its parser reads in turn on a
+ * line before `read`'s, each refused for the next (`// 2026-08-30 balance
+ * Assets:Cash 0 USD 2026-08-31 * "b"`: the balance's `unexpected DATE`,
+ * w31/287), and `read`'s own `withLast` where stock refuses it in turn. Each
+ * starts right after an error, so stock reports its own only once it has
+ * shifted three of its tokens. Columns are from 0.
+ */
+function passedDeclarationErrors(
+  read: DeclarationRead,
+  withLast = false,
+): LineError[] {
+  const errors: LineError[] = [];
+  const links = withLast ? read.links : read.links.slice(0, -1);
+  for (const link of links) {
+    const found = link.dated
+      ? recoveredLineError(link.line, false)
+      : statementSyntaxError(link.line, false);
+    if (found !== undefined && found.shifted >= 3) {
+      errors.push({ column: found.column, message: found.message });
+    }
+  }
+  return errors;
+}
+
 /**
  * Stock's parser over the lines no dated directive's block holds (w31/240):
  * the gaps between blocks, and a non-dated directive's indented lines. Its
@@ -1910,7 +1974,8 @@ function indentedDeclarationAt(
  * statement after the tag starts at (w31/269, w31/285). Stock's parser reads
  * that directive with its indented lines, and is not quiet after it or the
  * statement unless the engine refused one of their lines (`on.refused`, by
- * 0-based line). A tag line the engine is handed blank
+ * 0-based line) or stock's grammar refuses the directive in turn, which
+ * `on.dropped` hears of (w31/287). A tag line the engine is handed blank
  * with the lines below it, for a stray quote or a string it opens that runs
  * on (`strayRanges`), is read with them, and `on.unskipped` hears it is
  * `blanked`. `on.text` hears of each other column-0 line, text that starts no
@@ -1938,16 +2003,17 @@ function outerLines(
     unskipped: (
       line: number,
       heard: boolean,
-      directive: number | undefined,
+      declaration: DeclarationRead | undefined,
       blanked: boolean,
     ) => void;
     refused: (line: number) => boolean;
+    dropped: (start: number, end: number) => void;
     text: (
       line: number,
       heard: boolean,
       belowDirective: boolean,
       blanked: boolean,
-      declaration: number | undefined,
+      declaration: DeclarationRead | undefined,
     ) => void;
   },
 ) {
@@ -1971,6 +2037,7 @@ function outerLines(
    * them; a statement, after which it is not.
    */
   const readDeclaration = (read: DeclarationRead) => {
+    const start = next;
     let refused = on.refused(next);
     if (read.dated) {
       let open = endsInsideString(read.line, false);
@@ -1983,6 +2050,12 @@ function outerLines(
         open = endsInsideString(lines[next]!, open);
       }
       directiveEnd = next + 1;
+      // One stock refuses in turn with no declaration after it, which the
+      // engine may read past (`custom "ev" 2026-08-31 * "b"`, w31/287).
+      if (!refused && refusesDirective(read)) {
+        on.dropped(start, next + 1);
+        refused = true;
+      }
     }
     if (!refused) quiet = 0;
   };
@@ -2021,7 +2094,7 @@ function outerLines(
           // read with its indented lines and the strings it runs on in;
           // anything else on the line the engine reads as a comment.
           const read = declarationRead(line, refusedLineStop(line));
-          on.unskipped(next, heard, read?.stop.at, false);
+          on.unskipped(next, heard, read, false);
           if (read !== undefined) readDeclaration(read);
           continue;
         }
@@ -2043,7 +2116,7 @@ function outerLines(
             quiet === 0,
             next === directiveEnd,
             blanked(next),
-            read?.stop.at,
+            read,
           );
           if (read !== undefined) {
             quiet = 2;
@@ -2189,6 +2262,15 @@ function scan(
       }
     }
     const drops: Array<readonly [number, number]> = [];
+    /** Each of `errors` on 0-based `line`, but one the scans above report. */
+    const report = (line: number, errors: readonly LineError[]) => {
+      for (const { column, message } of errors) {
+        if (lexedAt.has(`${line}:${column}`)) continue;
+        fileErrors.push(
+          error(message, "P0012", "parse", file, line + 1, column + 1),
+        );
+      }
+    };
     const refusedLines = engineRefusals.get(file) ?? [];
     const refusedSet = new Set(refusedLines);
     let refusedAt = 0;
@@ -2215,14 +2297,17 @@ function scan(
         const refused = declaration !== undefined && engineRefusedLine(line);
         if (refused) restatedLines.add(`${file}\u0000${line + 1}`);
         const read =
-          declaration === undefined || refused
+          declaration === undefined || refused || refusesDirective(declaration)
             ? written
-            : written.slice(0, declaration);
+            : written.slice(0, declaration.at);
         const errors = unskippedLineErrors(
           read,
           read === written && line === sourceLines.length - 1,
           heard,
         );
+        if (declaration !== undefined) {
+          errors.push(...passedDeclarationErrors(declaration, true));
+        }
         for (const { column, message } of errors) {
           // Read by the scans above too: a bool, a date or, on a line the
           // engine is handed blank, each token stock's lexer refuses.
@@ -2234,6 +2319,7 @@ function scan(
         }
       },
       refused: engineRefusedLine,
+      dropped: (start, end) => drops.push([start, end]),
       text: (line, heard, belowDirective, blanked, declaration) => {
         const read = readLines[line]!;
         const endsFile = line === sourceLines.length - 1;
@@ -2259,9 +2345,11 @@ function scan(
         // engine refused it, which stock's parser, quiet then, drops without
         // a word of its own.
         const written =
-          declaration === undefined || engineRefusedLine(line)
+          declaration === undefined ||
+          engineRefusedLine(line) ||
+          refusesDirective(declaration)
             ? sourceLines[line]!
-            : sourceLines[line]!.slice(0, declaration);
+            : sourceLines[line]!.slice(0, declaration.at);
         const errors = strayTokenErrors(
           written,
           0,
@@ -2271,6 +2359,9 @@ function scan(
             : undefined,
           true,
         );
+        if (declaration !== undefined) {
+          errors.push(...passedDeclarationErrors(declaration, true));
+        }
         for (const { column, message } of errors) {
           const syntax = message.startsWith("syntax error");
           // Read by the scans above too: a dot, a bool, a date or, on a line
@@ -2300,7 +2391,7 @@ function scan(
     /** The first of `strayRanges` that does not end before the block read. */
     let strayAt = 0;
     for (const block of index.blocks(file)) {
-      const blockText =
+      let blockText =
         masked === source
           ? block.text
           : readLines.slice(block.startLine, block.endLine).join("\n");
@@ -2390,8 +2481,16 @@ function scan(
           statementTrailerStop(lines[0]!),
         );
         if (trailer !== undefined) {
+          const refuses = refusesDirective(trailer);
+          report(block.startLine, passedDeclarationErrors(trailer, true));
           const end = trailer.dated ? block.endLine : block.headerEndLine + 1;
-          outer.read(end, engineRefused(block.startLine, end), trailer.dated);
+          // A directive stock refuses in turn is dropped (w31/287).
+          if (refuses) drops.push([block.startLine, end]);
+          outer.read(
+            end,
+            engineRefused(block.startLine, end) || refuses,
+            trailer.dated,
+          );
         } else {
           // Its indented lines, below the header, are read as stray ones.
           // Stock's lexer refuses a token the scan above does not report
@@ -2413,11 +2512,60 @@ function scan(
         }
         continue;
       }
+      const endsFile = (at: number) =>
+        block.startLine + at === sourceLines.length - 1;
+      // A dated directive stock refuses for a declaration later on its first
+      // line (`2026-08-30 2026-08-31 * "Coffee"`, `… balance Assets:Cash
+      // 49.75 USD 2026-08-31 * …`, `2026-08-30 * "a" include "x"`, w31/287):
+      // stock's parser reports its error, drops it there and reads the
+      // declaration, which the engine is handed (`withDeclarationsRecovered`).
+      // A statement leaves the indented lines below it stray; a dated
+      // directive is read in the dropped one's place, as the engine reads it,
+      // with stock's parser quiet as it starts.
+      const trailer = declarationRead(lines[0]!, datedLineStop(lines[0]!));
+      if (trailer !== undefined) {
+        const refused = recoveredLineError(lines[0]!, endsFile(0));
+        // Its error, each token stock's lexer refuses before the declaration
+        // read, and the errors of those read in turn before it.
+        report(block.startLine, [
+          ...(refused !== undefined && refused.shifted >= outer.quiet
+            ? [refused]
+            : []),
+          ...strayTokenErrors(
+            sourceLines[block.startLine]!.slice(0, trailer.at),
+            0,
+            false,
+            undefined,
+            true,
+          ),
+          ...passedDeclarationErrors(trailer),
+        ]);
+        if (!trailer.dated) {
+          const end = block.headerEndLine + 1;
+          outer.read(end, engineRefused(block.startLine, end), false);
+          continue;
+        }
+        lines[0] = trailer.line;
+        blockText = lines.join("\n");
+        // A token stock's lexer refuses before the declaration is the dropped
+        // directive's, reported above.
+        lexed = undefined;
+        for (const { line, column } of invalid) {
+          const index = line - block.startLine;
+          if (
+            index < 0 ||
+            index >= lines.length ||
+            (index === 0 && column < trailer.at)
+          ) {
+            continue;
+          }
+          lexed = earlier(lexed, { index, column });
+        }
+        outer.read(block.startLine, true, false);
+      }
       const header = lines[0]!;
       const line = block.startLine + 1;
       const firstBodyLine = block.headerEndLine - block.startLine + 1;
-      const endsFile = (at: number) =>
-        block.startLine + at === sourceLines.length - 1;
       // A transaction's flag as stock's lexer reads it, written against the
       // token after it or not (`**`, `*txn`, w31/274).
       const flag = tokenAfterDate(header, endsFile(0));

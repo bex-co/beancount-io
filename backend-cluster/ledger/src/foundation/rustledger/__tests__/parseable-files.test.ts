@@ -993,6 +993,226 @@ describe("declarations stock's parser reads past an error", () => {
   });
 });
 
+// w31/287: a dated line stock's parser refuses partway is read on from the
+// token it refuses, as any line it errs on is: a second date typed in front
+// of the real one, or two directives run together on one line (a lost line
+// break), book the entry stock finds later on the line with its postings,
+// open its account, check its balance, load its include and push its tag.
+// Each reading is stock 3.2.3's `bean-check` on the same text.
+describe("a dated line stock's parser refuses partway", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  const POSTINGS = ["  Assets:Cash  -1 USD", "  Expenses:Food"];
+  const engine = (lines: string[]) =>
+    parseableFiles({ "main.bean": lines.join("\n") }, "main.bean")[
+      "main.bean"
+    ]!.split("\n");
+  const read = (date: string, column: number, rest: string) =>
+    `${date}${" ".repeat(column)}${rest}`;
+
+  it.each<[string, string]>([
+    // The note's rows: a token after the date that starts no entry.
+    ['2026-01-31 2026-02-01 * "probe"', read("2026-02-01", 11, ' * "probe"')],
+    [
+      '2026-01-31 // 2026-02-01 * "probe"',
+      read("2026-02-01", 14, ' * "probe"'),
+    ],
+    [
+      '2026-01-31 12 2026-02-01 * "probe"',
+      read("2026-02-01", 14, ' * "probe"'),
+    ],
+    [
+      '2026-01-30 2026-01-31 2026-02-01 * "probe"',
+      read("2026-02-01", 22, ' * "probe"'),
+    ],
+    [
+      '2026-01-31 old 2026-02-01 * "probe"',
+      read("2026-02-01", 15, ' * "probe"'),
+    ],
+    [
+      '2026-01-31 #a 2026-02-01 * "probe"',
+      read("2026-02-01", 14, ' * "probe"'),
+    ],
+    ['2026/01/31 2026/02/01 * "probe"', read("2026/02/01", 11, ' * "probe"')],
+    // A complete directive, then a dated one: a lost line break.
+    [
+      '2026-02-01 balance Assets:Cash 1 USD 2026-02-02 * "b"',
+      read("2026-02-02", 37, ' * "b"'),
+    ],
+    [
+      '2026-02-01 balance Assets:Cash 1 ~ 0.01 USD 2026-02-02 * "b"',
+      read("2026-02-02", 44, ' * "b"'),
+    ],
+    [
+      '2026-02-01 price HOOL 10 USD 2026-02-02 * "b"',
+      read("2026-02-02", 29, ' * "b"'),
+    ],
+    [
+      '2026-02-01 event "loc" "x" 2026-02-02 * "b"',
+      read("2026-02-02", 27, ' * "b"'),
+    ],
+    [
+      '2026-02-01 note Assets:Cash "x" 2026-02-02 * "b"',
+      read("2026-02-02", 32, ' * "b"'),
+    ],
+    [
+      '2026-02-01 note Assets:Cash "x" #t 2026-02-02 * "b"',
+      read("2026-02-02", 35, ' * "b"'),
+    ],
+    [
+      '2026-02-01 open Assets:Q USD "FIFO" 2026-02-02 * "b"',
+      read("2026-02-02", 36, ' * "b"'),
+    ],
+    [
+      '2026-02-01 close Assets:Q 2026-02-02 * "b"',
+      read("2026-02-02", 26, ' * "b"'),
+    ],
+    [
+      '2026-02-01 commodity HOOL 2026-02-02 * "b"',
+      read("2026-02-02", 26, ' * "b"'),
+    ],
+    [
+      '2026-02-01 pad Assets:Cash Equity:O 2026-02-02 * "b"',
+      read("2026-02-02", 36, ' * "b"'),
+    ],
+    [
+      '2026-02-01 query "q" "SELECT 1" 2026-02-02 * "b"',
+      read("2026-02-02", 32, ' * "b"'),
+    ],
+    ['2026-02-01 * "a" 2026-02-02 * "b"', read("2026-02-02", 17, ' * "b"')],
+    ['2026-02-01 * "a" #t 2026-02-02 * "b"', read("2026-02-02", 20, ' * "b"')],
+    ['2026-02-01 * 2026-02-02 * "b"', read("2026-02-02", 13, ' * "b"')],
+    // A `custom` directive's values end where its grammar refuses one.
+    ['2026-02-01 custom 2026-02-02 * "b"', read("2026-02-02", 18, ' * "b"')],
+    [
+      '2026-02-01 custom "ev" USD 2026-02-02 * "b"',
+      read("2026-02-02", 27, ' * "b"'),
+    ],
+    // Three on one line: the balance refused, then the note, then the coffee.
+    [
+      '2026-02-01 balance Assets:Cash 0 USD 2026-02-02 note Assets:Cash "n" 2026-02-03 * "c"',
+      read("2026-02-03", 69, ' * "c"'),
+    ],
+    // After a refused first token, then a refused directive (w31/285).
+    [
+      '// 2026-02-01 balance Assets:Cash 0 USD 2026-02-02 * "b"',
+      read("2026-02-02", 40, ' * "b"'),
+    ],
+  ])(
+    "hands the engine the dated directive stock reads on: %j",
+    (line, recovered) => {
+      expect(engine([...OPENS, line, ...POSTINGS, ""])).toEqual([
+        ...OPENS,
+        recovered,
+        ...POSTINGS,
+        "",
+      ]);
+      expect(recovered).toHaveLength(line.length);
+    },
+  );
+
+  it.each<[string, string]>([
+    ['2026-01-31 include "sub.bean"', read("include", 11, ' "sub.bean"')],
+    ['2026-02-01 * "a" include "sub.bean"', read("include", 17, ' "sub.bean"')],
+    [
+      '2026-02-01 balance Assets:Cash 0 USD include "sub.bean"',
+      read("include", 37, ' "sub.bean"'),
+    ],
+    [
+      '2026-02-01 custom "ev" "x" include "sub.bean"',
+      read("include", 27, ' "sub.bean"'),
+    ],
+    ["2026-01-31 pushtag #trip", read("pushtag", 11, " #trip")],
+    ['2026-02-01 * "a" pushtag #trip', read("pushtag", 17, " #trip")],
+    ['2026-01-31 option "title" "x"', read("option", 11, ' "title" "x"')],
+    [
+      '2026-01-31 plugin "beancount.plugins.auto_accounts"',
+      read("plugin", 11, ' "beancount.plugins.auto_accounts"'),
+    ],
+    [
+      '2026-02-01 * "a" 2026-02-02 * "b" include "sub.bean"',
+      read("include", 34, ' "sub.bean"'),
+    ],
+  ])("hands the engine the statement stock reads on: %j", (line, recovered) => {
+    expect(engine([...OPENS, line, ""])).toEqual([...OPENS, recovered, ""]);
+    expect(recovered).toHaveLength(line.length);
+  });
+
+  it("hands the engine the second of two opens, and its metadata", () => {
+    expect(
+      engine([
+        ...OPENS,
+        "2026-02-01 open Assets:X USD 2026-02-01 open Assets:Y USD",
+        '  note: "y"',
+        "",
+      ]),
+    ).toEqual([
+      ...OPENS,
+      read("2026-02-01", 29, " open Assets:Y USD"),
+      '  note: "y"',
+      "",
+    ]);
+  });
+
+  it("drops the recovered transaction an include is indented in, and hands the engine the include", () => {
+    expect(
+      engine([
+        ...OPENS,
+        '2026-01-31 2026-02-01 * "probe"',
+        "  Assets:Cash  -1 USD",
+        '  include "sub.bean"',
+        "  Expenses:Food",
+        "",
+      ]),
+    ).toEqual([
+      ...OPENS,
+      " ".repeat(31),
+      " ".repeat(21),
+      'include   "sub.bean"',
+      "  Expenses:Food",
+      "",
+    ]);
+  });
+
+  it.each([
+    // Nothing stock reads after the token it refuses.
+    '2026-02-01 x * "a"',
+    '2026-02-01 * "a" "b" 2026-02-02',
+    '2026-01-31 2026-02-01 "probe"',
+    // A date is a `custom` value, so the flag after it is the error.
+    '2026-02-01 custom "ev" 2026-02-02 * "b"',
+    '2026-02-01 custom "ev" 5 2026-02-02 open Assets:W',
+    // A statement stock refuses in turn.
+    '2026-02-01 * "a" include "sub.bean" junk',
+    "2026-01-31 pushtag #trip extra",
+    // A directive that reads to the line's end, a date in a string or a comment.
+    '2026-02-01 * "a" "paid 2026-01-31, include fee"',
+    '2026-02-01 * "a" ; 2026-02-02 * "b"',
+    "2026-02-01 open Assets:Include",
+  ])("leaves any other dated line as it is: %j", (line) => {
+    expect(engine([...OPENS, line, ...POSTINGS, ""])).toEqual([
+      ...OPENS,
+      line,
+      ...POSTINGS,
+      "",
+    ]);
+  });
+
+  it("reads a metadata line's date as its value", () => {
+    const lines = [
+      ...OPENS,
+      '2026-02-01 * "a"',
+      '  due: 2026-02-02 * "b"',
+      ...POSTINGS,
+      "",
+    ];
+    expect(withDeclarationsRecovered(lines.join("\n"))).toBe(lines.join("\n"));
+  });
+});
+
 // w31/243, w31/286: stock drops an `include`, `plugin` or stack statement at
 // its syntax error or at a token its lexer cannot read, so it loads, runs,
 // pushes or pops nothing; the engine loaded the file, ran the plugin and

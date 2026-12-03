@@ -841,6 +841,41 @@ describe("include targets", () => {
     ]);
   });
 
+  // w31/287: stock's parser reads an `include` after a dated line's token it
+  // refuses: a date in front of the include, or an include run onto a
+  // directive's line. Stock 3.2.3's loader on the same text.
+  it.each<[string, string[]]>([
+    ['2026-01-31 include "sub.bean"', ["sub.bean"]],
+    ['2026-02-01 * "a" include "sub.bean"', ["sub.bean"]],
+    ['2026-02-01 balance Assets:Cash 0 USD include "sub.bean"', ["sub.bean"]],
+    ['2026-02-01 custom "ev" "x" include "sub.bean"', ["sub.bean"]],
+    ['2026-02-01 * "a" 2026-02-02 * "b" include "sub.bean"', ["sub.bean"]],
+    // Controls: a statement stock refuses in turn, a string, a comment.
+    ['2026-02-01 * "a" include "sub.bean" junk', []],
+    ['2026-02-01 * "include \\"sub.bean\\""', []],
+    ['2026-02-01 * "a" ; include "sub.bean"', []],
+  ])("reads the include stock's parser loads on dated %j", (line, targets) => {
+    expect(
+      extractIncludeDeclarations(
+        ['option "title" "T"', line, 'include "z.bean"', ""].join("\n"),
+      ),
+    ).toEqual([
+      ...targets.map((target) => ({ target, line: 2 })),
+      { target: "z.bean", line: 3 },
+    ]);
+  });
+
+  it("closes over a non-ledger file a dated line's include names", () => {
+    const files = {
+      "main.bean": '2026-01-31 include "accounts.txt"\n',
+      "accounts.txt": "",
+    };
+    expect(collectSourceFiles(files, "main.bean").sort()).toEqual([
+      "accounts.txt",
+      "main.bean",
+    ]);
+  });
+
   it("never resolves a URL include against repository paths", () => {
     const files = {
       "main.bean":

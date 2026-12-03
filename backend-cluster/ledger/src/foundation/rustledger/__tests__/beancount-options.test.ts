@@ -49,6 +49,22 @@ describe("deriveBeancountOptions", () => {
     });
   });
 
+  // w31/287: and after a date in front of it, or a directive on its line.
+  it("applies an option read past a dated line's error", () => {
+    expect(
+      deriveBeancountOptions({
+        title: null,
+        operatingCurrencies: [],
+        source:
+          '2026-01-31 option "name_assets" "Activos"\n2026-02-01 * "a" option "render_commas" "FALSE"\n',
+      }),
+    ).toEqual({
+      ...DEFAULT_OPTIONS,
+      name_assets: "Activos",
+      render_commas: false,
+    });
+  });
+
   it.each(["constructor", "valueOf", "hasOwnProperty", "__proto__"])(
     "ignores unknown Object.prototype option %s",
     (name) => {
