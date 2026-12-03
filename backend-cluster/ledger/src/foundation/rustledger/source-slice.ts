@@ -1304,10 +1304,8 @@ function splitKeepEnds(text: string): string[] {
 }
 
 /**
- * A `(currency, cost)`-keyed inventory mirroring beancount's `Inventory`, whose
- * positions we visualise with fava's `to_string(pos)` and order with
- * `Position.sortkey`. This reproduces `context()`'s `visualise` output exactly
- * (units-with-cost display, NOT at-cost valuation).
+ * One position of a {@link VisualInventory}, printed with fava's
+ * `to_string(pos)` (units-with-cost display, NOT at-cost valuation).
  */
 interface Position {
   units: ScaledDecimal;
@@ -1365,13 +1363,23 @@ function positionKey(posting: PostingJson): string {
   ].join("\0");
 }
 
+/**
+ * A `(currency, cost)`-keyed inventory that mirrors one of two Python ones.
+ * `"stock"` is beancount's `Inventory`, which the pad-at-cost error prints
+ * through `Inventory.to_string`: a merged lot takes the latest posting's
+ * spelling of its cost, and the positions sort by `Position.sortkey`.
+ * `"fava"` is Fava 1.31's `CounterInventory`, which `context()` lists for
+ * Entry Context: a `dict` that keeps the key it first stored, so the first
+ * spelling, and lists positions in the order the account took them. A
+ * position netted to zero leaves the dict and goes to the end when it comes
+ * back (w31/275).
+ */
 export class VisualInventory {
   private readonly positions = new Map<string, Position>();
 
-  /**
-   * Mirror `Inventory.add_position(posting)`: net into the matching lot, which
-   * takes the incoming posting's spelling of its cost.
-   */
+  constructor(private readonly mirrors: "stock" | "fava") {}
+
+  /** Mirror `add_position(posting)`: net into the matching lot. */
   addPosting(posting: PostingJson): void {
     if (!posting.units) return;
     const key = positionKey(posting);
@@ -1383,7 +1391,9 @@ export class VisualInventory {
         this.positions.delete(key);
       } else {
         existing.units = sum;
-        existing.costNumberSource = costPerUnitText(posting);
+        if (this.mirrors === "stock") {
+          existing.costNumberSource = costPerUnitText(posting);
+        }
       }
       return;
     }
@@ -1400,11 +1410,14 @@ export class VisualInventory {
     });
   }
 
-  /** `[to_string(pos) for pos in sorted(iter(inv))]` — fava's `visualise`. */
+  /**
+   * Each position's `to_string`: sorted for stock's `Inventory.to_string`,
+   * in the order taken for fava's `[… for pos in inv.positions()]`.
+   */
   visualise(): string[] {
-    return [...this.positions.values()]
-      .sort(comparePositions)
-      .map(positionToString);
+    const positions = [...this.positions.values()];
+    if (this.mirrors === "stock") positions.sort(comparePositions);
+    return positions.map(positionToString);
   }
 
   /** How many positions in `currency` are held at a cost. */
@@ -1523,7 +1536,7 @@ export function entryBalances(
   const inventories = new Map<string, VisualInventory>();
   accounts.forEach((account) => {
     if (!inventories.has(account))
-      inventories.set(account, new VisualInventory());
+      inventories.set(account, new VisualInventory("fava"));
   });
 
   for (let i = 0; i < targetIndex; i += 1) {

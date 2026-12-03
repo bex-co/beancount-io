@@ -122,11 +122,12 @@ export async function verifyNoneLotDates(): Promise<void> {
         '2024-07-01 * "Buy QABTC"',
         '2025-09-01 * "Sell the July lot"',
       ],
+      // Fava 1.31 lists the lots in the order the account took them (w31/275).
       after: [
-        "-0.5 QABTC {30000 USD, 2024-06-01}",
         "1 QABTC {30000 USD, 2024-01-10}",
-        "-1 QABTC {50000 USD, 2025-09-01}",
+        "-0.5 QABTC {30000 USD, 2024-06-01}",
         "1 QABTC {50000 USD, 2024-07-01}",
+        "-1 QABTC {50000 USD, 2025-09-01}",
       ],
     },
     "the journal dates each lot of an account opened NONE as stock books it, its ID opens the entry, and its context holds stock's lots (w31/260)",

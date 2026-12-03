@@ -396,8 +396,11 @@ describe("findEntrySlice — Fava parity", () => {
 
 // w31/194: stock books a total cost's per-unit figure to 28 digits, where the
 // engine keeps 29, and keys a lot by its cost as a decimal, so `{10.00 USD}`
-// and `{10 USD}` on one date are one lot, shown with the later spelling.
-describe("entryBalances — lots as stock's Inventory holds them", () => {
+// and `{10 USD}` on one date are one lot. w31/275: Fava 1.31's `context()`
+// lists an account's positions in the order it took them, from a `dict` that
+// keeps the cost it first stored. Each expected list is Fava 1.31's on the
+// same text.
+describe("entryBalances — lots as Fava 1.31's CounterInventory holds them", () => {
   const lot = (
     date: string,
     units: string,
@@ -425,12 +428,26 @@ describe("entryBalances — lots as stock's Inventory holds them", () => {
       { account: "Assets:Cash", units: { number: "-1", currency: "USD" } },
     ],
   });
+  const at = (value: string) => ({ kind: "per_unit" as const, value });
   const assertion: DirectiveJson = {
     type: "balance",
     date: "2026-02-05",
     account: "Assets:Broker",
     amount: { number: "12", currency: "QAV" },
   };
+  const cash = (date: string, number: string, currency: string) =>
+    ({
+      type: "transaction",
+      date,
+      flag: "*",
+      narration: `wallet ${currency}`,
+      tags: [],
+      links: [],
+      postings: [
+        { account: "Assets:Wallet", units: { number, currency } },
+        { account: "Assets:Cash", units: { number: `-${number}`, currency } },
+      ],
+    }) as DirectiveJson;
 
   it("prints a total cost to 28 digits and merges decimal-equal costs", () => {
     const balances = entryBalances(
@@ -454,8 +471,58 @@ describe("entryBalances — lots as stock's Inventory holds them", () => {
       hashEntry(assertion),
     );
     expect(balances?.before["Assets:Broker"]).toEqual([
-      "3.00 QAV {10 USD, 2026-02-02}",
       "2 QAV {33.33333333333333333333333333 USD, 2026-02-01}",
+      "3.00 QAV {10.00 USD, 2026-02-02}",
+    ]);
+  });
+
+  it("lists lots in the order taken, the reduced one where it was", () => {
+    const one = lot("2026-02-01", "10", at("30.00"));
+    const two = lot("2026-03-01", "10", at("10.00"));
+    const three = lot("2026-04-01", "10", at("20.00"));
+    const sale = lot("2026-05-01", "-5", at("30.00"), "2026-02-01");
+    const balances = entryBalances([one, two, three, sale], hashEntry(sale));
+    expect(balances?.before["Assets:Broker"]).toEqual([
+      "10 QAV {30.00 USD, 2026-02-01}",
+      "10 QAV {10.00 USD, 2026-03-01}",
+      "10 QAV {20.00 USD, 2026-04-01}",
+    ]);
+    expect(balances?.after?.["Assets:Broker"]).toEqual([
+      "5 QAV {30.00 USD, 2026-02-01}",
+      "10 QAV {10.00 USD, 2026-03-01}",
+      "10 QAV {20.00 USD, 2026-04-01}",
+    ]);
+  });
+
+  it("lists a currency taken first before USD", () => {
+    const dollars = cash("2026-05-03", "20.00", "USD");
+    const balances = entryBalances(
+      [cash("2026-05-02", "50.00", "EUR"), dollars],
+      hashEntry(dollars),
+    );
+    expect(balances?.after?.["Assets:Wallet"]).toEqual([
+      "50.00 EUR",
+      "20.00 USD",
+    ]);
+  });
+
+  it("lists a lot sold to zero and bought again after the lots kept", () => {
+    const rebuy = lot("2026-02-05", "4", at("10"), "2026-02-02");
+    const balances = entryBalances(
+      [
+        lot("2026-02-02", "3", at("10")),
+        lot("2026-02-03", "1", at("20")),
+        lot("2026-02-04", "-3", at("10"), "2026-02-02"),
+        rebuy,
+      ],
+      hashEntry(rebuy),
+    );
+    expect(balances?.before["Assets:Broker"]).toEqual([
+      "1 QAV {20 USD, 2026-02-03}",
+    ]);
+    expect(balances?.after?.["Assets:Broker"]).toEqual([
+      "1 QAV {20 USD, 2026-02-03}",
+      "4 QAV {10 USD, 2026-02-02}",
     ]);
   });
 });

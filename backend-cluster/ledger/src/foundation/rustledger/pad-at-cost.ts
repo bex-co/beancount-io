@@ -44,7 +44,7 @@ export function padAtCostErrors(
     if (filled === undefined) padding.set(balance, [transaction]);
     else filled.push(transaction);
     if (!inventories.has(balance.account)) {
-      inventories.set(balance.account, new VisualInventory());
+      inventories.set(balance.account, new VisualInventory("stock"));
     }
   }
 
