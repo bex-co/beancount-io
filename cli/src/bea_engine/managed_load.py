@@ -1326,8 +1326,26 @@ def _plugin_record(cache: Path) -> Any:
     return None if start < 0 else json.loads(tail[start + len(_PLUGIN_RECORD) : end])
 
 
+def _digest(path: str) -> list[Any] | None:
+    """The size and content digest identifying a plugin or helper file.
+
+    An exact `st_mtime_ns` comparison treats an unchanged file as changed
+    whenever two reads disagree — guest/host clock skew on network filesystems
+    moves the reported mtime of an unmodified file by sub-millisecond amounts
+    between processes, and coarse filesystems quantize it. The digest only
+    changes when the bytes do, so a cache survives timestamp wobble and a
+    same-second edit still invalidates it.
+    """
+    try:
+        with open(path, "rb") as stream:
+            data = stream.read()
+    except OSError:
+        return None
+    return [len(data), sha256(data).hexdigest()]
+
+
 def _plugin_fingerprint(names: list[str], pythonpath: list[str]) -> list[list[Any]]:
-    """Where each plugin module resolves from, as the load's module path sees it, and its file's stat."""
+    """Where each plugin module resolves from, as the load's module path sees it, and its content identity."""
     import importlib.util
 
     saved = list(sys.path)
@@ -1340,11 +1358,7 @@ def _plugin_fingerprint(names: list[str], pythonpath: list[str]) -> list[list[An
             except (ImportError, ValueError):
                 spec = None
             origin = getattr(spec, "origin", None)
-            try:
-                info = os.stat(origin) if origin else None
-            except OSError:
-                info = None
-            fingerprint.append([name, origin, [info.st_mtime_ns, info.st_size] if info else None])
+            fingerprint.append([name, origin, _digest(origin) if origin else None])
         return fingerprint
     finally:
         sys.path[:] = saved
@@ -1358,7 +1372,8 @@ def _helper_fingerprint(options: Any) -> list[list[Any]]:
     old calculation from the cache (w5/952). "Local" is a file under the
     ledger's directory or its `pythonpath`, so the standard library and
     installed packages are not fingerprinted. Read at the cold load, which is
-    the process that imported them.
+    the process that imported them. Identity is the content digest, not the
+    mtime (see `_digest`).
     """
     roots: list[str] = []
     filename = options.get("filename")
@@ -1373,11 +1388,10 @@ def _helper_fingerprint(options: Any) -> list[list[Any]]:
         real = os.path.realpath(origin)
         if not any(real == root or real.startswith(root + os.sep) for root in roots):
             continue
-        try:
-            info = os.stat(real)
-        except OSError:
+        identity = _digest(real)
+        if identity is None:
             continue
-        found[real] = [real, [info.st_mtime_ns, info.st_size]]
+        found[real] = [real, identity]
     return [found[path] for path in sorted(found)]
 
 
@@ -1386,11 +1400,7 @@ def _helpers_changed(helpers: Any) -> bool:
     if not helpers:
         return False
     for path, recorded in helpers:
-        try:
-            info = os.stat(path)
-        except OSError:
-            return True
-        if recorded != [info.st_mtime_ns, info.st_size]:
+        if recorded != _digest(path):
             return True
     return False
 
