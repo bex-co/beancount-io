@@ -1599,14 +1599,17 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
             # 150 EUR and call the difference USD (w5/1046).
             if price.currency != cost.currency:
                 continue
+            at_price = _total_price_share(entry, posting, quantity)
+            if at_price is None:
+                at_price = quantity * price.number
             proceeds: dict[str, Any]
             basis: dict[str, Any]
             if before > 0:
-                proceeds = {"number": quantity * price.number, "currency": price.currency}
+                proceeds = {"number": at_price, "currency": price.currency}
                 basis = {"number": quantity * cost.number, "currency": cost.currency}
             else:
                 proceeds = {"number": quantity * cost.number, "currency": cost.currency}
-                basis = {"number": quantity * price.number, "currency": price.currency}
+                basis = {"number": at_price, "currency": price.currency}
             held = (entry.date - acquired).days if acquired is not None else None
             # "More than one year" is by calendar date, not `held > 365`: a
             # year spanning 29 February has 366 days, so a lot held exactly
@@ -1662,6 +1665,51 @@ def _capital_gains(filtered: Any, bounds: tuple[date | None, date | None], ledge
         "totals": totals,
         "unpriced_reductions": unpriced,
     }
+
+
+def _total_price_share(entry: Any, posting: Any, quantity: Decimal) -> Decimal | None:
+    """`quantity`'s share of the `@@` total the posting's line states; None to multiply its price back.
+
+    Beancount's parser divides a `@@` total by the posting's units and keeps
+    only that per-unit price, and every lot booking sells the posting from
+    keeps the same one. A total the units do not divide runs to the decimal
+    context's full precision, so the price times the quantity came back with
+    a residue: `-0.333 AAA {100 USD} @@ 5.00 USD` read proceeds of
+    `5.000000000000000000000000002 USD` (w31/263). The share of the written
+    total is the total itself for a sale of one lot, `5.00 USD`.
+
+    Only such a price is read again: a shorter one multiplies back exactly.
+    The line's total counts only when it is the one the price came from: in
+    the price's currency, and divided by the units of every leg booking made
+    of that line, the price itself.
+    """
+    from bea_engine.amounts import split_total_price
+    from bea_engine.ledger.reader import _source_lines
+
+    if len(posting.price.number.as_tuple().digits) < getcontext().prec:
+        return None
+    meta = posting.meta or {}
+    filename, lineno = meta.get("filename"), meta.get("lineno")
+    if not isinstance(filename, str) or not isinstance(lineno, int) or isinstance(lineno, bool) or lineno < 1:
+        return None
+    lines = _source_lines(filename)
+    total = split_total_price(lines[lineno - 1]) if lines is not None and lineno <= len(lines) else None
+    if total is None or total[1] != posting.price.currency:
+        return None
+    units = sum(
+        (
+            leg.units.number
+            for leg in entry.postings
+            if (leg.meta or {}).get("filename") == filename
+            and (leg.meta or {}).get("lineno") == lineno
+            and leg.units is not None
+            and isinstance(leg.units.number, Decimal)
+        ),
+        Decimal(0),
+    ).copy_abs()
+    if not units or total[0] / units != posting.price.number:
+        return None
+    return total[0] * quantity / units
 
 
 def _runs_against(held: Decimal, units: Decimal) -> bool:

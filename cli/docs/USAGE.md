@@ -2603,6 +2603,11 @@ less vs more than one year by calendar date, with no tax rules attached: a
 lot is more than one year only when it sold after its acquisition date's
 anniversary (29 February's is 28 February), so a lot held exactly one year
 stays short even across a leap day, and `held_days` stays the plain count.
+A sale priced with a `@@` total reads that total as written: `-0.333 AAA
+{100 USD} @@ 5.00 USD` has proceeds of `5.00 USD`, and a sale booked against
+several lots gives each its share by quantity. Beancount keeps only the
+total over the units, which `0.333` does not divide, so multiplying it back
+read `5.000000000000000000000000002`.
 A closed lot is whatever a priced posting actually reduced, long or short:
 covering a short (or settling a costed foreign-currency payable) reports the
 opening cost as proceeds and the cover price as basis, and opening a short
