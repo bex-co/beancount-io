@@ -18,6 +18,7 @@ import {
 } from "./file-map-loader";
 import { SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
+import { stockTokenAt } from "./posting-syntax-errors";
 import { stockRefusesStatement } from "./stock-statements";
 import { STATEMENT_KEYWORD_RE } from "./tag-lines";
 import { strayQuoteTokens, withStrayQuotesMasked } from "./stray-quotes";
@@ -982,7 +983,7 @@ export function buildEntrySourceDetailsMap(
       if (!block.isDated) continue;
       if (
         options.syntaxOnly === true &&
-        syntaxSuffix(block.text) === undefined
+        declarationSyntax(block.text) === undefined
       ) {
         continue;
       }
@@ -1005,37 +1006,60 @@ export function buildEntrySourceDetailsMap(
   return details;
 }
 
-/** A Document or Note header line; `suffix` follows its quoted string. */
-const SYNTAX_LINE_RE = new RegExp(
-  String.raw`^${SOURCE_DATE}\s+(?:document|note)\s+\S+\s+"(?:\\.|[^"\\])*"(?<suffix>.*)$`,
-  "u",
-);
-const TAG_LINK_RE = /(?<sigil>[#^])(?<value>[A-Za-z0-9\-_/.]+)/gu;
+/** What stock's lexer skips between two tokens on a line: a `\r` is one. */
+const LEXER_SPACE = /[ \t\r]*/y;
 
-/** What follows a Document or Note's string, before any comment. */
-function syntaxSuffix(blockText: string): string | undefined {
-  const suffix = SYNTAX_LINE_RE.exec(blockText.split("\n", 1)[0])?.groups
-    ?.suffix;
-  return suffix?.split(";", 1)[0];
+/**
+ * The tags and links written on a Document's or Note's header at `at` in
+ * `text`, read with stock's lexer rules (w31/296): a `\r` before the line
+ * break is whitespace, any token may be written against the one before it
+ * (`note Assets:Cash"Counted"#audit^n-1`), the string may span lines and
+ * hold `\"`, and each tag or link after it counts, up to a `;` comment or
+ * the line's end. Empty lists when the header's date and keyword read and
+ * the rest does not; `undefined` when `text` holds no such header at `at`.
+ */
+export function declarationSyntax(
+  text: string,
+  at = 0,
+): { tags: string[]; links: string[] } | undefined {
+  let index = at;
+  const next = () => {
+    LEXER_SPACE.lastIndex = index;
+    index += LEXER_SPACE.exec(text)![0].length;
+    const token = stockTokenAt(text, index, false);
+    if (token === undefined) return undefined;
+    const start = index;
+    index = token.end;
+    return { name: token.name, value: text.slice(start + 1, token.end) };
+  };
+  if (next()?.name !== "DATE") return undefined;
+  const keyword = next()?.name;
+  if (keyword !== "NOTE" && keyword !== "DOCUMENT") return undefined;
+  const tags: string[] = [];
+  const links: string[] = [];
+  if (next()?.name !== "ACCOUNT" || next()?.name !== "STRING") {
+    return { tags, links };
+  }
+  for (let token = next(); token !== undefined; token = next()) {
+    if (token.name !== "TAG" && token.name !== "LINK") break;
+    const target = token.name === "TAG" ? tags : links;
+    if (!target.includes(token.value)) target.push(token.value);
+  }
+  return { tags, links };
 }
 
 /**
  * A Document or Note block's tags and links: Beancount gives both directives
- * their inline ones plus the tags `pushtag` holds there (w21/655).
+ * their inline ones plus the tags `pushtag` holds there (w21/655), the pushed
+ * ones even where the block's own cannot be read (w31/296).
  */
 function sourceSyntaxDetails(
   blockText: string,
   activeTags: readonly string[],
 ): Pick<EntrySourceDetails, "syntaxTags" | "syntaxLinks"> {
-  const suffix = syntaxSuffix(blockText);
-  if (suffix === undefined) return {};
-  const tags: string[] = [];
-  const links: string[] = [];
-  for (const match of suffix.matchAll(TAG_LINK_RE)) {
-    const target = match.groups?.sigil === "#" ? tags : links;
-    const value = match.groups?.value;
-    if (value !== undefined && !target.includes(value)) target.push(value);
-  }
+  const syntax = declarationSyntax(blockText);
+  if (syntax === undefined) return {};
+  const { tags, links } = syntax;
   for (const tag of activeTags) if (!tags.includes(tag)) tags.push(tag);
   return {
     ...(tags.length > 0 ? { syntaxTags: tags } : {}),

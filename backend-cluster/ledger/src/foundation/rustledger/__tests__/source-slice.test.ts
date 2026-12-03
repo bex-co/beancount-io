@@ -3,6 +3,7 @@ import {
   buildEntrySourceDetailsMap,
   buildEntrySourceLocationMap,
   buildSourceDetailsProbe,
+  declarationSyntax,
   deleteSliceFromFile,
   entryBalances,
   findEntrySlice,
@@ -546,6 +547,129 @@ describe("source probe for declarations stock reads past an error", () => {
       filename: "main.bean",
       lineno: 3,
       syntaxLinks: ["l"],
+    });
+  });
+});
+
+// w31/296: the probe reads a note's or document's header with stock's lexer
+// rules: a `\r` before the line break is whitespace, a token may be written
+// against the one before it, and the string may span lines. A CRLF file
+// reads as its LF twin.
+describe("source probe syntax read as stock's lexer reads a header", () => {
+  const byLineOf = (lines: string[], ending = "\n") =>
+    new Map(
+      [
+        ...buildSourceDetailsProbe(
+          { "main.bean": lines.join(ending) },
+          undefined,
+          withDeclarationsAsRead,
+        ).detailsByMarker.values(),
+      ].map(({ lineno, syntaxTags, syntaxLinks }) => [
+        lineno,
+        { syntaxTags, syntaxLinks },
+      ]),
+    );
+
+  it.each(["\n", "\r\n"])(
+    "reads a note's tags and links, and pushed tags, with %j line endings",
+    (ending) => {
+      const byLine = byLineOf(
+        [
+          "2024-01-01 open Assets:Cash",
+          "pushtag #trip",
+          '2024-02-01 note Assets:Cash "counted"',
+          '2024-02-02 document Assets:Cash "r.pdf"',
+          "poptag #trip",
+          '2024-02-03 note Assets:Cash "plain" #audit ^n-1 ; #no',
+          '2024-02-04 event "e" "x"',
+          '  2024-02-05 note Assets:Cash "called" #t1 ^call-1',
+          "",
+        ],
+        ending,
+      );
+      expect(byLine.get(3)).toEqual({ syntaxTags: ["trip"] });
+      expect(byLine.get(4)).toEqual({ syntaxTags: ["trip"] });
+      expect(byLine.get(6)).toEqual({
+        syntaxTags: ["audit"],
+        syntaxLinks: ["n-1"],
+      });
+      expect(byLine.get(8)).toEqual({
+        syntaxTags: ["t1"],
+        syntaxLinks: ["call-1"],
+      });
+    },
+  );
+
+  it("reads an account, tag or link written against the token before it", () => {
+    const byLine = byLineOf([
+      "2024-01-01 open Assets:Cash",
+      '2024-02-01 note Assets:Cash"counted" #a1 ^l1',
+      '2024-02-02 note Assets:Cash "counted"#a2^l2#b2 ; #no',
+      '2024-02-03 document Assets:Cash"r.pdf"#d3',
+      '2024-02-04 note Assets:Cash "say \\"hi\\" #no;"#a4',
+      "",
+    ]);
+    expect(byLine.get(2)).toEqual({ syntaxTags: ["a1"], syntaxLinks: ["l1"] });
+    expect(byLine.get(3)).toEqual({
+      syntaxTags: ["a2", "b2"],
+      syntaxLinks: ["l2"],
+    });
+    expect(byLine.get(4)).toEqual({ syntaxTags: ["d3"] });
+    expect(byLine.get(5)).toEqual({ syntaxTags: ["a4"] });
+  });
+
+  it.each(["\n", "\r\n"])(
+    "reads the tags after a string that spans lines, with %j line endings",
+    (ending) => {
+      const byLine = byLineOf(
+        [
+          "2024-01-01 open Assets:Cash",
+          '2024-02-01 note Assets:Cash "counted',
+          "",
+          '2024-02-09 the till" #audit ^n1',
+          "pushtag #trip",
+          '2024-02-02 note Assets:Cash "a',
+          'b"#t2',
+          '  k: "#no"',
+          "poptag #trip",
+          "",
+        ],
+        ending,
+      );
+      expect(byLine.get(2)).toEqual({
+        syntaxTags: ["audit"],
+        syntaxLinks: ["n1"],
+      });
+      expect(byLine.get(6)).toEqual({ syntaxTags: ["t2", "trip"] });
+    },
+  );
+
+  it("gives a note its pushed tags where its own cannot be read", () => {
+    const byLine = byLineOf([
+      "2024-01-01 open Assets:Cash",
+      "pushtag #trip",
+      '2024-02-01 note assets:cash "x" #own',
+      '2024-02-02 * "coffee" #t',
+      "  Assets:Cash -1 USD",
+      "  Expenses:Food",
+      "poptag #trip",
+      "",
+    ]);
+    expect(byLine.get(3)).toEqual({ syntaxTags: ["trip"] });
+    // A transaction's pushed tags are the engine's; the probe adds none.
+    expect(byLine.get(4)).toEqual({});
+  });
+});
+
+describe("declarationSyntax", () => {
+  it("reads a header from where it starts in the text", () => {
+    const text = 'x 2024-02-01note Assets:Cash\t"a"\r#t ^l #t\r\n#no';
+    expect(declarationSyntax(text, 2)).toEqual({ tags: ["t"], links: ["l"] });
+    expect(declarationSyntax(text)).toBeUndefined();
+    expect(declarationSyntax('2024-02-01 * "a" #t')).toBeUndefined();
+    expect(declarationSyntax('2024-02-01 note Assets:Cash "a')).toEqual({
+      tags: [],
+      links: [],
     });
   });
 });

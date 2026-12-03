@@ -221,6 +221,7 @@ import {
 import { directiveToText } from "./journal-serialize";
 import {
   buildSourceDetailsProbe,
+  declarationSyntax,
   sourceDetailsFromProbe,
   type EntrySourceDetails,
   type SourceSyntax,
@@ -914,17 +915,16 @@ function mergeSourceSyntax(
 
 // A dated directive's keyword, its date any spelling the lexer reads (w31/107).
 const PAD_LINE = new RegExp(String.raw`^${SOURCE_DATE}\s+pad\s`, "mu");
-const DOCUMENT_LINE = new RegExp(String.raw`^${SOURCE_DATE}\s+document\s`, "u");
 /**
- * A note's date and keyword, with the rest of its line, wherever they are on
- * the line: stock's parser reads a note indented, or past an error on its
- * line, too (w31/295).
+ * A note's or document's date and keyword wherever they are on a line: stock's
+ * parser reads one indented, or past an error on its line, too (w31/295), and
+ * with whitespace, a `\r` or nothing between them (w31/296).
  */
-const NOTE_LINES = new RegExp(String.raw`${SOURCE_DATE}\s+note\s.*$`, "gmu");
 const NOTE_OR_DOCUMENT = new RegExp(
-  String.raw`${SOURCE_DATE}\s+(?:note|document)\s`,
-  "u",
+  String.raw`${SOURCE_DATE}[ \t\r]*(note|document)`,
+  "gu",
 );
+const NOTE = new RegExp(String.raw`${SOURCE_DATE}[ \t\r]*note`, "u");
 /**
  * A `pushtag`, its tag written against the keyword too (`pushtag#trip`,
  * w31/294), wherever it is on its line: stock's parser reads one indented or
@@ -943,20 +943,36 @@ function sourceHasPad(files: FileMap): boolean {
 }
 
 /**
- * Whether a note may carry tags or links rustledger drops: a note with a
- * `#`/`^` token on its line, or a note in a file that pushes tags (w21/655),
+ * Whether `source` declares a note or a document (`keyword`) whose header
+ * carries a tag or a link, as stock's lexer reads one: after a string that
+ * spans lines, written against the string, on a CRLF line (w31/296).
+ */
+function declaresTaggedHeader(
+  source: string,
+  keyword: "note" | "document",
+): boolean {
+  for (const match of source.matchAll(NOTE_OR_DOCUMENT)) {
+    if (match[1] !== keyword) continue;
+    const syntax = declarationSyntax(source, match.index);
+    if (syntax !== undefined && syntax.tags.length + syntax.links.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether a note may carry tags or links rustledger drops: a note with a tag
+ * or a link on its header, or a note in a file that pushes tags (w21/655),
  * either wherever it is on its line (w31/295). Cheap and loose; a false
  * positive only costs the source probe.
  */
 function sourceHasNoteSyntax(files: FileMap): boolean {
-  return Object.values(files).some((source) => {
-    const notes = source.match(NOTE_LINES);
-    if (notes === null) return false;
-    return (
-      PUSHTAG.test(source) ||
-      notes.some((line) => /\s[#^][A-Za-z0-9\-_/.]+/u.test(line))
-    );
-  });
+  return Object.values(files).some(
+    (source) =>
+      (PUSHTAG.test(source) && NOTE.test(source)) ||
+      declaresTaggedHeader(source, "note"),
+  );
 }
 
 /**
@@ -966,18 +982,14 @@ function sourceHasNoteSyntax(files: FileMap): boolean {
  */
 function sourcePushesTagsOverNotes(files: FileMap): boolean {
   return Object.values(files).some(
-    (source) => PUSHTAG.test(source) && NOTE_OR_DOCUMENT.test(source),
+    (source) => PUSHTAG.test(source) && source.search(NOTE_OR_DOCUMENT) !== -1,
   );
 }
 
+/** Whether a document carries a tag or a link the engine's query leaves off it. */
 function sourceHasTaggedDocument(files: FileMap): boolean {
   return Object.values(files).some((source) =>
-    source
-      .split(/\r\n|\r|\n/u)
-      .some(
-        (line) =>
-          DOCUMENT_LINE.test(line) && /\s[#^][A-Za-z0-9\-_/.]+/u.test(line),
-      ),
+    declaresTaggedHeader(source, "document"),
   );
 }
 
