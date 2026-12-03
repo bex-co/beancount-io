@@ -142,6 +142,7 @@ import { verifyStockQuotients } from "./stock-quotients";
 import { verifyCustomExpressions } from "./custom-expressions";
 import { verifyCustomNullValues } from "./custom-null-values";
 import { verifyDirectiveFieldTokens } from "./directive-field-tokens";
+import { verifyCostSpecTokens } from "./cost-spec-tokens";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyPadAtCost } from "./pad-at-cost";
 import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
@@ -10805,6 +10806,7 @@ poptag #qa-pushed
   await verifyCustomExpressions();
   await verifyCustomNullValues();
   await verifyDirectiveFieldTokens();
+  await verifyCostSpecTokens();
   await verifyFuturesCurrencies();
   await verifyStockAccountNames();
   await verifyDuplicateBalances();

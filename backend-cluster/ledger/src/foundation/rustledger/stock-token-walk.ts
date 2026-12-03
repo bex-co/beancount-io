@@ -1,4 +1,9 @@
-import { stockTokenAt } from "./posting-syntax-errors";
+import {
+  OPERAND,
+  OPERAND_HINT,
+  PAREN_HINT,
+  stockTokenAt,
+} from "./posting-syntax-errors";
 
 /**
  * A line's tokens as stock's lexer reads them, walked the way its grammar
@@ -10,10 +15,6 @@ import { stockTokenAt } from "./posting-syntax-errors";
 
 /** What stock expects after a directive's or a statement's last field. */
 export const END_OF_LINE = "end of file or EOL";
-/** What stock expects where a number expression's operand goes. */
-const OPERAND = "PLUS or MINUS or LPAREN or NUMBER";
-const OPERAND_HINT = "an operator, or the start of an amount, needs a number";
-const PAREN_HINT = "each ( in a number expression needs its )";
 
 /** What starts a metadata value: a value, or an expression's first token. */
 const VALUE_STARTS = [

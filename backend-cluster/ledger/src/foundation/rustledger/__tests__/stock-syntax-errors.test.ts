@@ -1235,13 +1235,16 @@ describe("a currency that runs into a minus", () => {
     "2026-08-30 commodity QAB-.X ; QAB-",
     // Stock's error is an earlier one, which the engine raises itself.
     posting("1 2 QAB-"),
-    posting("1 HOO {2026-01-01 1 QAB-}"),
     '2026-08-30 custom "qa" 2026-01-01 QAB-',
     // A minus apart from the currency is no part of it, and the engine
     // refuses the posting itself.
     posting("1 QAB -1 USD ; was QAB-"),
   ])("leaves alone what is not a currency running into a minus: %j", (text) => {
     expect(check(`${text}\n`)).toEqual([]);
+  });
+
+  it("leaves a cost's earlier error to the engine where it raises it itself", () => {
+    expect(checkRefused(posting("1 HOO {2026-01-01 1 QAB-}"), 2)).toEqual([]);
   });
 });
 
@@ -2386,17 +2389,22 @@ describe("a cost the engine reads short", () => {
     '{1 USD, "1 500"}',
     "{1 USD} ; was {1 500 USD}",
     // The engine refuses these itself, so its own error stands.
+    "{1 USD} 5",
+    "{1 USD} USD",
+    "{1 USD} (",
+  ])("leaves %s alone", (cost) => {
+    expect(check(posting(`2 QAB ${cost}`))).toEqual([]);
+  });
+
+  it.each([
     "{10 USD 2026-01-01}",
     '{10 USD "lbl"}',
     "{1 USD 2}",
     "{1 USD EUR}",
     "{1 USD 2 3}",
     '{"a" 1 500 USD}',
-    "{1 USD} 5",
-    "{1 USD} USD",
-    "{1 USD} (",
-  ])("leaves %s alone", (cost) => {
-    expect(check(posting(`2 QAB ${cost}`))).toEqual([]);
+  ])("leaves %s to the engine, which refuses it itself", (cost) => {
+    expect(checkRefused(posting(`2 QAB ${cost}`), 2)).toEqual([]);
   });
 
   it("leaves a space before units and a price to the engine, which refuses them", () => {
@@ -2476,6 +2484,220 @@ describe("a cost the engine reads short", () => {
           "  ; Assets:QaCur  2 QAB {1 500 USD}",
           '  memo: "{1 500 USD}"',
           "  Assets:QaCur  2 QAB {1500 USD}",
+          "  Equity:Open",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+  });
+});
+
+/**
+ * w31/291: a token stock's `cost_spec` refuses before the cost's close.
+ * rustledger 0.24.0 skips most of them (`{200.00 | USD}`, `{10.0)0 USD}`,
+ * `{~10.00 USD}`, `{10.00 USD, #lot}`) and books the lot; stock drops the
+ * transaction. Each expectation is stock 3.2.3's loader on the same text: the
+ * token, and what its parser expected where its default reductions left it.
+ */
+describe("a token stock's grammar refuses inside a cost", () => {
+  const COMPONENT = "HASH or CAPITAL or CURRENCY";
+  const HASH_CURRENCY = "CAPITAL or CURRENCY";
+  const COST_HINT =
+    'a cost is a number and its currency, then any date and label, each after a comma ({200.00 USD, 2026-01-01, "lot"})';
+  const HASH_HINT =
+    "after a cost's # comes its total, then the currency ({10.00 # 9.95 USD})";
+  const OPERAND_HINT = "an operator, or the start of an amount, needs a number";
+  const PAREN_HINT = "each ( in a number expression needs its )";
+
+  it.each<[string, string, string | null, string]>([
+    // After a number or a whole component: the close or a comma.
+    ["{200.00 | USD}", "PIPE", COST, COST_HINT],
+    ["{200.00 : USD}", "COLON", COST, COST_HINT],
+    ["{200.00 ~ USD}", "TILDE", COST, COST_HINT],
+    ["{200.00 @ USD}", "AT", COST, COST_HINT],
+    ["{1 @@ USD}", "ATAT", COST, COST_HINT],
+    ["{200.00 ! USD}", "FLAG", COST, COST_HINT],
+    ["{200.00 #x USD}", "TAG", COST, COST_HINT],
+    ["{2^00.00 USD}", "LINK", COST, COST_HINT],
+    ["{200.0)0 USD}", "RPAREN", COST, COST_HINT],
+    ["{200.00) USD}", "RPAREN", COST, COST_HINT],
+    ["{1 txn USD}", "TXN", COST, COST_HINT],
+    ["{1 key: USD}", "KEY", COST, COST_HINT],
+    ["{1 Assets:Foo USD}", "ACCOUNT", COST, COST_HINT],
+    ["{1 USD:Foo}", "ACCOUNT", COST, COST_HINT],
+    ["{* 200.00 USD}", "NUMBER", COST, COST_HINT],
+    ["{200.00 USD, 2026-01-01 |}", "PIPE", COST, COST_HINT],
+    ["{10 USD 2026-01-01}", "DATE", COST, COST_HINT],
+    ['{10 USD "lbl"}', "STRING", COST, COST_HINT],
+    ["{1 USD EUR}", "CURRENCY", COST, COST_HINT],
+    ["{{400.0)0 USD}}", "RPAREN", TOTAL_COST, COST_HINT],
+    // The other close after a whole cost keeps its words (w31/274).
+    ["{{1 USD}", "RCURL", TOTAL_COST, ENDS.posting],
+    // Where a component reads no number: its `#` or its currency.
+    ["{~200.00 USD}", "TILDE", COMPONENT, COST_HINT],
+    ["{#200.00 USD}", "TAG", COMPONENT, COST_HINT],
+    ["{200.00 USD, #x}", "TAG", COMPONENT, COST_HINT],
+    ["{TRUE 1 USD}", "BOOL", COMPONENT, COST_HINT],
+    ["{1 USD,}", "RCURL", COMPONENT, COST_HINT],
+    ["{,,1 USD}", "COMMA", COMPONENT, COST_HINT],
+    ["{1 USD,, 2026-01-01}", "COMMA", COMPONENT, COST_HINT],
+    ["{}}", "RCURLCURL", COMPONENT, COST_HINT],
+    ["{{}", "RCURL", COMPONENT, COST_HINT],
+    // After the `#` and any total: the currency.
+    ["{200.00 # | 5 USD}", "PIPE", HASH_CURRENCY, HASH_HINT],
+    ["{200.00 # 5 | USD}", "PIPE", HASH_CURRENCY, HASH_HINT],
+    ["{200.00 USD, #}", "RCURL", HASH_CURRENCY, HASH_HINT],
+    // After an operator, a sign or a `(`: an operand.
+    ["{200.00 * USD}", "CURRENCY", CUSTOM, OPERAND_HINT],
+    ["{1 / USD}", "CURRENCY", CUSTOM, OPERAND_HINT],
+    ["{- | 1 USD}", "PIPE", CUSTOM, OPERAND_HINT],
+    ["{200.00 USD, (}", "RCURL", CUSTOM, OPERAND_HINT],
+    // Inside a `(`: too many to list.
+    ["{( 200.00 USD}", "CURRENCY", null, PAREN_HINT],
+    ["{(1 2) USD}", "NUMBER", null, PAREN_HINT],
+  ])(
+    "is stock's syntax error on the posting: 2 QAB %s",
+    (cost, unexpected, expecting, hint) => {
+      expect(check(posting(`2 QAB ${cost}`))).toEqual([
+        strayError(2, unexpected, expecting, hint),
+      ]);
+    },
+  );
+
+  it("columns the token stock refuses", () => {
+    const at = (cost: string) =>
+      stockSyntaxErrors(
+        { "main.bean": posting(`2 QAB ${cost}`) },
+        "main.bean",
+      )[0]?.column;
+    expect(at("{200.00 | USD}")).toBe(
+      "  Assets:QaCur  2 QAB {200.00 ".length + 1,
+    );
+    expect(at("{~200.00 USD}")).toBe("  Assets:QaCur  2 QAB {".length + 1);
+    expect(at("{200.0)0 USD}")).toBe("  Assets:QaCur  2 QAB {200.0".length + 1);
+    expect(at("{200.00 USD, #x}")).toBe(
+      "  Assets:QaCur  2 QAB {200.00 USD, ".length + 1,
+    );
+  });
+
+  it("is reported on a sale, with no units and before a price", () => {
+    for (const written of [
+      "-2 QAB {200.00 | USD}",
+      "{200.00 | USD}",
+      "2 QAB {200.00 | USD} @ 210 USD",
+    ]) {
+      expect(check(posting(written))).toEqual([
+        strayError(2, "PIPE", COST, COST_HINT),
+      ]);
+    }
+  });
+
+  it("drops the transaction stock drops, whoever reports its error", () => {
+    const text = posting("2 QAB {200.00 | USD}");
+    const files = { "main.bean": text };
+    expect(directivesStockDrops(files, "main.bean")).toEqual(
+      new Map([["main.bean", [[0, 3]]]]),
+    );
+    // The engine refusing the line itself keeps its own error, and the
+    // transaction is still handed to it blank.
+    const refused = [
+      {
+        message: "parse error: unexpected input",
+        code: "P0012",
+        phase: "parse" as const,
+        hint: null,
+        file: "main.bean",
+        line: 2,
+        column: 1,
+        end_line: null,
+        end_column: null,
+        severity: "error" as const,
+      },
+    ];
+    expect(checkRefused(text, 2)).toEqual([]);
+    expect(directivesStockDrops(files, "main.bean", refused)).toEqual(
+      new Map([["main.bean", [[0, 3]]]]),
+    );
+  });
+
+  it.each([
+    // The controls: a token after the cost's currency, which the engine
+    // refuses itself.
+    "{200.00 USD |}",
+    "{200.00 USD #x}",
+    '{200.00 USD "lot"}',
+    "{200.00 USD 2026-02-10}",
+    "{200.00 USD)}",
+  ])("leaves %s to the engine, which refuses it itself", (cost) => {
+    expect(checkRefused(posting(`2 QAB ${cost}`), 2)).toEqual([]);
+  });
+
+  it.each([
+    // Costs stock's grammar reads, a first component it takes empty among them.
+    "{, 1 USD}",
+    "{}",
+    "{{}}",
+    "{# 400 USD}",
+    "{1 # USD}",
+    "{# USD}",
+    "{USD}",
+    "{200}",
+    "{(1 + 2) * 3 USD}",
+    "{-1 USD}",
+    "{+1 USD}",
+    '{1 USD, 2026-01-01, "a"}',
+    '{2026-01-01, "a", 1 # 2 USD}',
+    "{{-(1) USD, 2026-01-01}}",
+  ])("leaves %s alone", (cost) => {
+    expect(check(posting(`2 QAB ${cost}`))).toEqual([]);
+  });
+
+  it("reads past the cheap test only a cost that is not plain", () => {
+    // A plain cost's posting is not read; a stray token sends it to the
+    // reading, wherever it stands.
+    expect(check(posting('2 QAB {200.00 USD, 2026-01-01, "lot"}'))).toEqual([]);
+    expect(check(posting("2 QAB {200.00USD|}"))).toEqual([
+      strayError(2, "PIPE", COST, COST_HINT),
+    ]);
+    expect(
+      check(posting("2 QAB {200.00 USD} @ 210.00 USD ; {200.00 | USD}")),
+    ).toEqual([]);
+  });
+
+  it("is the directive's one error, and stock's first", () => {
+    // A cost's error ends what stock reads: the posting below it is not read.
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  2 QAB {200.00 | USD}",
+          "  Assets:QaCur  1 QAB ,",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(2, "PIPE", COST, COST_HINT)]);
+    // One above it is stock's first.
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  1 QAB ,",
+          "  Assets:QaCur  2 QAB {200.00 | USD}",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(2, "COMMA", AFTER_UNITS, ENDS.posting)]);
+  });
+
+  it("leaves a line inside a string, a comment and a metadata value alone", () => {
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa',
+          '  Assets:QaCur  2 QAB {200.00 | USD}"',
+          "  ; Assets:QaCur  2 QAB {200.00 | USD}",
+          '  memo: "{200.00 | USD}"',
+          "  Assets:QaCur  2 QAB {200.00 USD}",
           "  Equity:Open",
           "",
         ].join("\n"),

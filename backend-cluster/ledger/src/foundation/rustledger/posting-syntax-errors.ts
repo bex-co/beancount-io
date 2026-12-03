@@ -40,7 +40,7 @@ import { utcDate } from "./utc-date";
  * posting in that grammar is left alone: stock refuses it as a syntax error,
  * and so does the engine.
  *
- * Four syntax errors are read here too, for `stock-syntax-errors.ts`:
+ * Five syntax errors are read here too, for `stock-syntax-errors.ts`:
  *
  *  - a currency that runs into a `-` (`1 QAB-`, w31/154). Stock's currency
  *    ends in a capital or a digit, so it reads `QAB` and then a `-` its grammar
@@ -56,7 +56,10 @@ import { utcDate } from "./utc-date";
  *    amounts (`{1 500.00 USD}`, a thousands group written with a space), which
  *    the engine skips, keeping the first, and a second cost or one after the
  *    price (`{1 USD} {1500 USD}`, `@ 2 USD {3 USD}`). See
- *    {@link postingStrayToken}'s `readShort`.
+ *    {@link postingStrayToken}'s `readShort`;
+ *  - any other token stock's `cost_spec` refuses before the cost's close
+ *    (`{10.00 | USD}`, `{10.0)0 USD}`, `{~10.00 USD}`, w31/291), which the
+ *    engine mostly skips. See {@link costRefusal}.
  *
  * {@link stockTokenAt} names a token the way stock's grammar does in those
  * messages. {@link postingAmounts} gives a posting's units and price as stock
@@ -1204,9 +1207,17 @@ const COST_OPENS: ReadonlySet<string> = new Set(["LCURL", "LCURLCURL"]);
 interface PostingStray {
   column: number;
   unexpected: string;
-  expecting: string;
+  /** The tokens stock expected there, `null` when too many to list. */
+  expecting: string | null;
   /** The engine refuses it itself, so it is not reported; it still ends what stock reads. */
   engineRefuses: boolean;
+  /**
+   * The engine may refuse it itself or read past it: it is reported only
+   * when the engine raised no parse error on the line (w31/291).
+   */
+  unlessEngineRefuses?: boolean;
+  /** What the message says to write instead. */
+  hint?: string;
   /** It stands where the posting's amount goes, which it has none of. */
   noAmount?: boolean;
   /**
@@ -1217,6 +1228,134 @@ interface PostingStray {
    * (`cost-read-short.ts`).
    */
   readShort?: { written?: string };
+}
+
+/** What stock's grammar expects where a number expression needs an operand. */
+export const OPERAND = "PLUS or MINUS or LPAREN or NUMBER";
+export const OPERAND_HINT =
+  "an operator, or the start of an amount, needs a number";
+export const PAREN_HINT = "each ( in a number expression needs its )";
+/**
+ * What stock's grammar expects where a cost's component reads no number: the
+ * parser reduces an empty number there and wants a `#` or the currency.
+ */
+const COMPONENT = "HASH or CAPITAL or CURRENCY";
+/** What it expects after a cost's `#` and any total. */
+const HASH_CURRENCY = "CAPITAL or CURRENCY";
+const COST_HINT =
+  'a cost is a number and its currency, then any date and label, each after a comma ({200.00 USD, 2026-01-01, "lot"})';
+const HASH_HINT =
+  "after a cost's # comes its total, then the currency ({10.00 # 9.95 USD})";
+const STARTS_NUMBER = ["NUMBER", "PLUS", "MINUS", "LPAREN"];
+const CURRENCIES = ["CURRENCY", "CAPITAL"];
+
+/**
+ * The first token stock's grammar refuses in a cost spec (w31/291), read as
+ * its `cost_spec` reads one from `from`, just past the `{` (`total`: the
+ * `{{`) in `text`. Commas stand between components, and the first may be
+ * empty (`{, 1 USD}`). A component is a date, a label, a `*` or an amount: an
+ * optional number expression, then its currency, a `#` and an optional total
+ * with its currency, or nothing more. The parser's default reductions decide
+ * what it says it expected: after a number or a whole component, the cost's
+ * close or a comma; where a component reads no number, its `#` or currency;
+ * after the `#` and any total, the currency; after an operator, a sign or a
+ * `(`, an operand; inside a `(`, too many to list.
+ *
+ * rustledger 0.24.0 skips most such tokens (`{200.00 | USD}`, `{10.0)0 USD}`,
+ * `{~10 USD}`, `{10 USD, #lot}`) and books the lot, where stock drops the
+ * transaction, so the refusal is reported `unlessEngineRefuses`: a label after
+ * the currency, say, the engine refuses itself. `undefined` when the cost
+ * reads to its close, or the reading meets the line's end or a token stock's
+ * lexer refuses, which are reported elsewhere.
+ */
+function costRefusal(
+  text: string,
+  from: number,
+  total: boolean,
+): PostingStray | undefined {
+  let token: { name: string; start: number; end: number } | undefined;
+  const readAt = (at: number) => {
+    at += matchAt(WHITESPACE, text, at)?.length ?? 0;
+    const found = text[at] === ";" ? undefined : stockTokenAt(text, at, false);
+    token = found && { name: found.name, start: at, end: found.end };
+  };
+  const next = () => readAt(token!.end);
+  const sees = (names: readonly string[]) =>
+    token !== undefined && names.includes(token.name);
+  /**
+   * The refusal at the token, with no stray where the reading met the line's
+   * end or a token stock's lexer refuses.
+   */
+  const refuse = (expecting: string | null, hint: string) => ({
+    stray: token && {
+      column: token.start,
+      unexpected: token.name,
+      expecting,
+      hint,
+      engineRefuses: false,
+      unlessEngineRefuses: true,
+    },
+  });
+  type Refusal = ReturnType<typeof refuse> | undefined;
+  const operand = (): Refusal => {
+    while (sees(["PLUS", "MINUS"])) next();
+    if (sees(["NUMBER"])) {
+      next();
+      return undefined;
+    }
+    if (!sees(["LPAREN"])) return refuse(OPERAND, OPERAND_HINT);
+    next();
+    const inner = expression();
+    if (inner !== undefined) return inner;
+    if (!sees(["RPAREN"])) return refuse(null, PAREN_HINT);
+    next();
+    return undefined;
+  };
+  const expression = (): Refusal => {
+    for (;;) {
+      const refused = operand();
+      if (refused !== undefined) return refused;
+      if (!sees(["PLUS", "MINUS", "ASTERISK", "SLASH"])) return undefined;
+      next();
+    }
+  };
+  const component = (): Refusal => {
+    if (sees(["DATE", "STRING", "ASTERISK"])) {
+      next();
+      return undefined;
+    }
+    const numbered = sees(STARTS_NUMBER);
+    const per = numbered ? expression() : undefined;
+    if (per !== undefined) return per;
+    if (sees(CURRENCIES)) {
+      next();
+      return undefined;
+    }
+    if (!sees(["HASH"])) {
+      return numbered ? undefined : refuse(COMPONENT, COST_HINT);
+    }
+    next();
+    const sum = sees(STARTS_NUMBER) ? expression() : undefined;
+    if (sum !== undefined) return sum;
+    if (!sees(CURRENCIES)) return refuse(HASH_CURRENCY, HASH_HINT);
+    next();
+    return undefined;
+  };
+  const close = total ? "RCURLCURL" : "RCURL";
+  readAt(from);
+  for (let first = true; ; first = false) {
+    if (first && sees([close])) return undefined;
+    // An empty first component: the comma follows the `{` straight away.
+    if (!first || !sees(["COMMA"])) {
+      const refused = component();
+      if (refused !== undefined) return refused.stray;
+      if (sees([close])) return undefined;
+      if (!sees(["COMMA"])) {
+        return refuse(total ? AFTER_TOTAL_COST : AFTER_COST, COST_HINT).stray;
+      }
+    }
+    next();
+  }
 }
 
 /** Whether `token` starts a number expression where one has just ended: a number or a `(`. */
@@ -1337,7 +1476,8 @@ function numberAfterNumber(
  * A number expression straight after another in one of the cost's amounts
  * (`{1 500.00 USD}`, `{10 # 1 500 USD}`) is the stray too, wherever the cost
  * ends, and so is a `{` or `{{` after the cost or the price: the engine reads
- * the cost short there (`readShort`, w31/242).
+ * the cost short there (`readShort`, w31/242). So is any other token the
+ * cost's grammar refuses before its close ({@link costRefusal}, w31/291).
  */
 export function postingStrayToken(line: string): PostingStray | undefined {
   const account = POSTING.exec(line);
@@ -1377,7 +1517,7 @@ function strayAfterAmount(
       ? {
           column: tokens.at(-1)!.start,
           unexpected: "EOL",
-          expecting: "PLUS or MINUS or LPAREN or NUMBER",
+          expecting: OPERAND,
           engineRefuses: true,
         }
       : undefined;
@@ -1401,6 +1541,8 @@ function strayAfterAmount(
       total,
     );
     if (short !== undefined) return short;
+    /** Where stock's grammar refuses a token in the cost (w31/291). */
+    const refused = () => costRefusal(text, tokens[open]!.end, total);
     // A cost the line never closes is stock's error at the line's end, and
     // the engine's own.
     if (end < 0) {
@@ -1411,13 +1553,13 @@ function strayAfterAmount(
             expecting: inCost,
             engineRefuses: true,
           }
-        : undefined;
+        : refused();
     }
     const inner = tokens.slice(open + 1, end);
-    if (costSpec(inner, total) === null) return undefined;
+    if (costSpec(inner, total) === null) return refused();
     if (!isOp(tokens[end], total ? "}}" : "}")) {
       // The other close, or another `{`, after the cost's components.
-      if (inner.length === 0) return undefined;
+      if (inner.length === 0) return refused();
       const wrong = tokens[end]!;
       return {
         column: wrong.start,

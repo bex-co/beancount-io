@@ -139,6 +139,12 @@ import {
  *    transaction, so the engine is handed none of it (`cost-read-short.ts`),
  *    and where the first error in it is one only the engine reports, stock's
  *    at the short cost stands in for it;
+ *  - a token stock's `cost_spec` refuses before the cost's close (w31/291,
+ *    `posting-syntax-errors.ts`): `2 QAR {10.00 | USD}`, `{10.0)0 USD}`,
+ *    `{~10.00 USD}`, `{10.00 USD, #lot}`, `{10.00 * USD}`. Stock drops the
+ *    transaction; the engine skipped the token and booked the lot. Where it
+ *    refuses the token itself (one after the cost's currency), its error
+ *    stands (`unlessEngineRefuses`);
  *  - a token where stock's grammar needs another (w31/243): after an `open`
  *    currency list's comma (`USD,`, `USD,,EUR`, `USD, "FIFO"`), between a
  *    `balance` or `price` amount's number and its currency (`49.75 ~ 0.01,
@@ -1263,14 +1269,22 @@ const SIMPLE_KEY_VALUE = new RegExp(
 );
 /** A plain amount, as most are written. */
 const PLAIN_AMOUNT = String.raw`-?\d+(?:,\d{3})*(?:\.\d*)?[ \t]+${PLAIN_CURRENCY}`;
+const PLAIN_NUMBER = String.raw`-?\d+(?:,\d{3})*(?:\.\d*)?`;
+/**
+ * A cost's component as most are written: an amount (a number and its
+ * currency, either alone, or a `#` and a total between them), a date, a
+ * label or a `*`. Any other cost is read (w31/291).
+ */
+const PLAIN_COST_COMPONENT = String.raw`\d{4}[-/]\d{1,2}[-/]\d{1,2}|"(?:[^"\\]|\\.)*"|\*|(?:${PLAIN_NUMBER}[ \t]*)?(?:#[ \t]+(?:${PLAIN_NUMBER}[ \t]*)?)?${PLAIN_CURRENCY}|${PLAIN_NUMBER}`;
+const PLAIN_COST_COMPONENTS = String.raw`[ \t]*(?:(?:${PLAIN_COST_COMPONENT})(?:[ \t]*,[ \t]*(?:${PLAIN_COST_COMPONENT}))*)?[ \t]*`;
 /** An account, as most are written. */
 const PLAIN_ACCOUNT = String.raw`[A-Z][A-Za-z0-9-]*(?::[A-Z0-9][A-Za-z0-9-]*)+(?![A-Za-z0-9:-]|[^\x00-\x7f])`;
 /**
- * A posting of an account, an optional plain amount, a cost whose braces match
- * and a plain price: the cheap test before the line is read.
+ * A posting of an account, an optional plain amount, a plain cost and a plain
+ * price: the cheap test before the line is read.
  */
 const SIMPLE_POSTING = new RegExp(
-  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?${PLAIN_ACCOUNT}(?:[ \t]+-?\d[\d.,]*)?(?:[ \t]*${PLAIN_CURRENCY})?(?:[ \t]*\{[^{}]*\}|[ \t]*\{\{[^{}]*\}\})?(?:[ \t]*@@?[ \t]*${PLAIN_AMOUNT})?[ \t\r]*(?:;.*)?$`,
+  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?${PLAIN_ACCOUNT}(?:[ \t]+-?\d[\d.,]*)?(?:[ \t]*${PLAIN_CURRENCY})?(?:[ \t]*\{${PLAIN_COST_COMPONENTS}\}|[ \t]*\{\{${PLAIN_COST_COMPONENTS}\}\})?(?:[ \t]*@@?[ \t]*${PLAIN_AMOUNT})?[ \t\r]*(?:;.*)?$`,
   "u",
 );
 /** A `close`, `commodity`, `price`, `balance`, `note` or `open` line as most are written: the cheap test before the header is read. */
@@ -1342,14 +1356,16 @@ function postingStray(
       : strayMessage(
           stray.unexpected,
           stray.expecting,
-          stray.readShort === undefined
-            ? "nothing may follow a posting's amount, cost and price"
-            : stray.readShort.written === undefined
-              ? "a posting has one cost, written before its price"
-              : `"${stray.readShort.written}" is not one number; a number has no spaces in it (1500.00 or 1,500.00)`,
+          stray.hint ??
+            (stray.readShort === undefined
+              ? "nothing may follow a posting's amount, cost and price"
+              : stray.readShort.written === undefined
+                ? "a posting has one cost, written before its price"
+                : `"${stray.readShort.written}" is not one number; a number has no spaces in it (1500.00 or 1,500.00)`),
         ),
     flagless: false,
     silent: stray.engineRefuses,
+    unlessEngineRefuses: stray.unlessEngineRefuses,
   };
 }
 
