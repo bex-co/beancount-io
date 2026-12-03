@@ -326,3 +326,124 @@ def test_the_frontend_bea_command_agrees_with_the_engines(
         monkeypatch.setenv("BEA_FILE", bea_file)
 
     assert bea_command(Path(os.path.abspath(here / ledger))) == expected.format(root=root)
+
+
+INCOME = LEDGER + "2026-01-01 open Income:Salary USD\n"
+
+
+def _budget_line(account: str, amount: str) -> str:
+    return f'\n2026-01-01 custom "budget" {account} "monthly" {amount}\n'
+
+
+@pytest.mark.parametrize("typed", ["5000.00", "-5000.00", "+5000.00"])
+def test_an_income_target_is_stored_negative_as_the_budget_page_stores_it(tmp_path: Path, typed: str) -> None:
+    """`5000.00 USD` on Income:Salary was written as typed, a cap the Budget page read backwards (w1/454)."""
+    ledger = write_ledger(tmp_path, INCOME)
+
+    written = _add(ledger, ["account:Income:Salary", "text:monthly", f"amount:{typed} USD"])
+
+    assert written.returncode == 0, written.stderr
+    data = json.loads(written.stdout)["data"]
+    # Bare, not `(-5000.00) USD`: the hosted ledger's parser reads only this as an amount.
+    assert ledger.read_text() == INCOME + _budget_line("Income:Salary", "-5000.00 USD")
+    assert data["directive"]["values"][2] == {"kind": "amount", "number": "-5000.00", "currency": "USD"}
+    if typed.startswith("-"):
+        assert data["warnings"] == []
+    else:
+        assert data["warnings"] == [
+            "The Income:Salary budget is stored as -5000.00 USD, not 5000.00 USD: an income target is stored "
+            "negative, as the Budget page and the app store it, and bea report budget reads it as 5000.00 USD "
+            "to earn."
+        ]
+    report = _report(ledger)
+    assert report.returncode == 0, report.stderr
+    salary = next(line for line in report.stdout.splitlines() if line.startswith("Income:Salary"))
+    assert salary.split() == ["Income:Salary", "5,000.00", "USD", "0.00", "USD", "-5,000.00", "USD"]
+
+
+@pytest.mark.parametrize("typed", ["5000.00", "-5000.00"])
+def test_a_stored_income_target_repeated_in_either_spelling_is_already_recorded(tmp_path: Path, typed: str) -> None:
+    ledger = write_ledger(tmp_path, INCOME + _budget_line("Income:Salary", "-5000.00 USD"))
+    before = ledger.read_bytes()
+
+    repeat = _add(ledger, ["account:Income:Salary", "text:monthly", f"amount:{typed} USD"])
+
+    assert repeat.returncode == 0, repeat.stderr
+    data = json.loads(repeat.stdout)["data"]
+    assert (data["written"], data["duplicate"]) == (0, True)
+    assert data["source"]["lineno"] == INCOME.count("\n") + 2
+    assert len(data["warnings"]) == (0 if typed.startswith("-") else 1)
+    assert ledger.read_bytes() == before
+    human = bea(
+        ["-f", str(ledger), "add", "custom", "--date", "2026-01-01", "-t", "budget"]
+        + ["-v", "account:Income:Salary", "-v", "text:monthly", "-v", f"amount:{typed} USD"],
+        tmp_path,
+    )
+    assert human.returncode == 0, human.stderr
+    assert "already recorded" in human.stdout + human.stderr
+    assert ledger.read_bytes() == before
+
+
+def test_a_target_under_a_renamed_income_root_is_stored_negative(tmp_path: Path) -> None:
+    text = 'option "name_income" "Revenue"\n' + LEDGER + "2026-01-01 open Revenue:Sales USD\n"
+    ledger = write_ledger(tmp_path, text)
+
+    written = _add(ledger, ["account:Revenue:Sales", "text:monthly", "amount:800.00 USD"])
+
+    assert written.returncode == 0, written.stderr
+    assert ledger.read_text() == text + _budget_line("Revenue:Sales", "-800.00 USD")
+
+
+def test_a_negative_expense_budget_is_stored_positive_with_a_warning(tmp_path: Path) -> None:
+    """`-200.00 USD` on Expenses:Food was written as `(-200.00) USD`, which the web and the app read as income."""
+    ledger = write_ledger(tmp_path, LEDGER)
+
+    written = _add(ledger, ["account:Expenses:Food", "text:monthly", "amount:-200.00 USD"])
+
+    assert written.returncode == 0, written.stderr
+    assert ledger.read_text() == LEDGER + _budget_line("Expenses:Food", "200.00 USD")
+    (warning,) = json.loads(written.stdout)["data"]["warnings"]
+    assert warning.startswith("The Expenses:Food budget is stored as 200.00 USD, not -200.00 USD: a budget outside ")
+    assert "Income is a spending cap" in warning
+    again = _add(ledger, ["account:Expenses:Food", "text:monthly", "amount:200.00 USD"])
+    assert again.returncode == 0, again.stderr
+    assert json.loads(again.stdout)["data"]["duplicate"] is True
+
+
+@pytest.mark.parametrize("account", ["Income:Salary", "Expenses:Food"])
+def test_a_zero_budget_stays_unsigned_without_a_warning(tmp_path: Path, account: str) -> None:
+    ledger = write_ledger(tmp_path, INCOME)
+
+    written = _add(ledger, [f"account:{account}", "text:monthly", "amount:-0.00 USD"])
+
+    assert written.returncode == 0, written.stderr
+    assert json.loads(written.stdout)["data"]["warnings"] == []
+    assert ledger.read_text() == INCOME + _budget_line(account, "0.00 USD")
+
+
+def test_a_negative_custom_value_is_parenthesized_only_after_a_number(tmp_path: Path) -> None:
+    """Only a number can be subtracted from; a bare `-3 USD` elsewhere is what the hosted parser reads."""
+    ledger = write_ledger(tmp_path, LEDGER)
+
+    written = bea(
+        ["-f", str(ledger), "add", "custom", "--date", "2026-01-01", "-t", "goal"]
+        + ["-v", "number:-1", "-v", "number:5", "-v", "number:-2", "-v", "amount:-2.50 USD"]
+        + ["-v", "amount:-3 USD", "-v", "number:-4", "-v", "text:x", "-v", "number:-6"],
+        tmp_path,
+    )
+
+    assert written.returncode == 0, written.stderr
+    assert ledger.read_text().endswith('\n2026-01-01 custom "goal" -1 5 (-2) (-2.50) USD -3 USD -4 "x" -6\n')
+    listed = bea(["--json", "-f", str(ledger), "list", "custom"], tmp_path)
+    assert listed.returncode == 0, listed.stderr
+    (entry,) = json.loads(listed.stdout)["data"]
+    assert [value.get("value", value.get("number")) for value in entry["values"]] == [
+        "-1",
+        "5",
+        "-2",
+        "-2.50",
+        "-3",
+        "-4",
+        "x",
+        "-6",
+    ]

@@ -373,11 +373,14 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
     prorated by day for a partial period (`fava.modules.budgets`). Actual is
     the account's whole subtree in the currencies it posted (income reads as
     earned, positive); variance is actual minus budget, so a positive expense
-    variance is overspending. A currency without a budget keeps `budget` null
-    and no variance — absent is not zero. Spending under Income and Expenses
-    accounts no budget covers is listed as `unbudgeted`; one covered only by
-    an ancestor's budget the account filter leaves out is listed as `covered`,
-    naming that budget's account in `covered_by`.
+    variance is overspending. A budget under the income root is an amount to
+    earn whichever sign it is written with: the Budget page and the app store
+    it negative, and `bea add custom` wrote it as typed (w1/454). A currency
+    without a budget keeps `budget` null and no variance — absent is not zero.
+    Spending under Income and Expenses accounts no budget covers is listed as
+    `unbudgeted`; one covered only by an ancestor's budget the account filter
+    leaves out is listed as `covered`, naming that budget's account in
+    `covered_by`.
     """
     from collections import defaultdict
 
@@ -385,6 +388,7 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
     from fava.core.conversion import cost_or_value
     from fava.core.filters import account_predicate
     from fava.core.inventory import CounterInventory
+    from fava.modules.budgets import calculate_budget
 
     ledger = filtered.ledger
     module = ledger.budget
@@ -410,6 +414,15 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
         root = account.partition(":")[0]
         return "income" if root == income_root else "expenses" if root == expenses_root else "other"
 
+    # Each line, not each period's total: a target first written positive and
+    # later negative must not cancel out across a quarter (w1/454).
+    declarations = {
+        account: [budget._replace(number=budget.number.copy_abs()) for budget in budgets]
+        if kind_of(account) == "income"
+        else budgets
+        for account, budgets in module.entries.items()
+    }
+
     periods: list[dict[str, Any]] = []
     for span in filtered.interval_ranges(_interval(filtered, interval)):
         per_account: dict[str, CounterInventory] = defaultdict(CounterInventory)
@@ -427,7 +440,7 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
             # Round the exact calendar shares only after summing the period;
             # repeated daily Decimal division can put a true half-cent below
             # the threshold. Actuals retain their original units.
-            declared = module.calculate(account, span.begin, span.end, precision=calculation_precision)
+            declared = calculate_budget(declarations, account, span.begin, span.end, precision=calculation_precision)
             subtree = [name for name in per_account if name == account or name.startswith(account + ":")]
             actual = {c: sign * n for c, n in actual_of(per_account, subtree, span.end_inclusive).items()}
             for currency in sorted(set(declared) | set(actual)):

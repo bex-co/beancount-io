@@ -441,7 +441,9 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     the hosted writes refuse it, unless `--allow-errors` records it anyway,
     with a warning. Neither does one in a currency no open under its account
     allows (w1/443), refused and recorded the same way. Only the exact type
-    `budget` is one: Fava reads no other.
+    `budget` is one: Fava reads no other. Its amount is stored with the sign
+    the Budget page and the app read as its direction (w1/454), before the
+    repeat check, so either spelling of a stored target is a repeat.
     """
     from beancount.core.data import Open
 
@@ -458,6 +460,10 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
             "Nothing was written."
         )
     ((account, (budget,)),) = budgets.items()
+    _, _, _, income_root, _ = root_names_of(file)
+    directive, resigned = _signed_budget(directive, budget, income_root)
+    if resigned:
+        entry = writer.custom_entry(directive)
     unmatched: list[str] = []
 
     def judge(candidate: list[Any], staged: dict[Path, Path]) -> None:
@@ -481,7 +487,7 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         # Before the account is judged: a repeat writes nothing to refuse.
         repeat = _recorded(file, directive, into=into, snapshot=snapshot)
         if repeat is not None:
-            return repeat
+            return repeat | {"warnings": [*repeat["warnings"], *resigned]}
         validated = write.validate_append(
             file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=judge
         )
@@ -489,8 +495,38 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
         answered = _appended(
             file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated
         )
-    answered["warnings"] = [*answered["warnings"], *unmatched]
+    answered["warnings"] = [*resigned, *answered["warnings"], *unmatched]
     return answered | _FRESH
+
+
+def _signed_budget(directive: Any, budget: Any, income_root: str) -> tuple[Any, list[str]]:
+    """The budget with the sign that states its direction, and a note when that changed what was typed (w1/454).
+
+    The Budget page and the app read a negative budget as an income target and
+    a positive one as a spending cap, and store one on an account under the
+    ledger's income root negative and any other positive, whatever sign was
+    typed (`budgetAmountForAccount`). `5000.00 USD` on Income:Salary was written
+    as typed, a cap they read backwards; `-200.00 USD` on Expenses:Food, an
+    income target. A zero stays unsigned. `bea report budget` reads an income
+    target as an amount to earn in either spelling.
+    """
+    number, currency, account = budget.number, budget.currency, budget.account
+    income = account == income_root or account.startswith(income_root + ":")
+    stored = number.copy_abs().copy_negate() if income and number else number.copy_abs()
+    if stored == number:
+        return directive, []
+    values = list(directive.values)
+    # Fava read the amount as the third value, so the third model is that amount.
+    values[2] = values[2].model_copy(update={"number": stored})
+    why = (
+        f"an income target is stored negative, as the Budget page and the app store it, and bea report budget "
+        f"reads it as {number.copy_abs():f} {currency} to earn"
+        if income
+        else f"a budget outside {income_root} is a spending cap, stored positive as the Budget page and the app "
+        "store it; they read a negative one as an income target"
+    )
+    note = f"The {account} budget is stored as {stored:f} {currency}, not {number:f} {currency}: {why}."
+    return directive.model_copy(update={"values": values}), [note]
 
 
 def _unopened_budget_account(account: str, opened: list[str]) -> str | None:

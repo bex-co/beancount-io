@@ -580,6 +580,8 @@ option "operating_currency" "USD"
     [
         ("Expenses", "3000.01", "1500.01", "-1490.01"),
         ("Income", "3000.01", "1500.01", "-1490.01"),
+        # An income target as the Budget page stores it (w1/454).
+        ("Income", "-3000.01", "1500.01", "-1490.01"),
         ("Expenses", "0.01", "0.01", "9.99"),
         ("Expenses", "12345.67", "6172.84", "-6162.84"),
         ("Expenses", "-3000.01", "-1500.01", "1510.01"),
@@ -876,3 +878,76 @@ def test_covered_names_the_nearest_budget_and_any_kept_budget_absorbs_the_child(
     assert list(rolled) == [("Expenses:Food", "USD")]
     food = rolled[("Expenses:Food", "USD")]
     assert (food["status"], food["actual"], food["covered_by"]) == ("budgeted", "120.00", None)
+
+
+SALARY_TARGET = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Checking USD
+2026-01-01 open Income:Job USD
+2026-01-01 open Income:Job:Bonus USD
+2026-01-01 custom "budget" Income:Job "monthly" {amount} USD
+2026-01-15 * "Employer" "Pay"
+  Assets:Checking  4000.00 USD
+  Income:Job
+2026-01-20 * "Employer" "Bonus"
+  Assets:Checking  500.00 USD
+  Income:Job:Bonus
+"""
+
+
+@pytest.mark.parametrize("amount", ["-5000.00", "5000.00"], ids=["as-the-dashboard-stores-it", "as-bea-wrote-it"])
+def test_an_income_target_reads_as_an_amount_to_earn_whichever_sign_it_has(tmp_path: Path, amount: str) -> None:
+    """The Budget page and the app store an income target negative (w1/454).
+
+    It read as a `-5,000.00` budget beside a `9,500.00` variance, earning ahead of plan.
+    """
+    text = SALARY_TARGET.format(amount=amount)
+    job = _rows(_report(["-t", "2026-01"], tmp_path, text))[("Income:Job", "USD")]
+    # The child's bonus rolls into the parent's target: 4,500 earned of 5,000.
+    assert (job["account_type"], job["budget"], job["actual"], job["variance"]) == (
+        "income",
+        "5000.00",
+        "4500.00",
+        "-500.00",
+    )
+    ledger = tmp_path / "main.beancount"
+    exported = bea(["-f", str(ledger), "report", "budget", "-t", "2026-01", "--format", "csv"], tmp_path)
+    assert exported.returncode == 0, exported.stderr
+    (row,) = csv.DictReader(io.StringIO(exported.stdout))
+    assert (row["account"], row["budget"], row["actual"], row["variance"]) == (
+        "Income:Job",
+        "5000.00",
+        "4500.00",
+        "-500.00",
+    )
+    human = bea(["-f", str(ledger), "report", "budget", "-t", "2026-01"], tmp_path)
+    assert human.returncode == 0, human.stderr
+    line = next(line for line in human.stdout.splitlines() if line.startswith("Income:Job"))
+    assert line.split() == ["Income:Job", "5,000.00", "USD", "4,500.00", "USD", "-500.00", "USD"]
+    quarter = _rows(_report(["-t", "2026-Q1", "-i", "quarterly"], tmp_path, text))[("Income:Job", "USD")]
+    assert (quarter["budget"], quarter["actual"], quarter["variance"]) == ("15000.00", "4500.00", "-10500.00")
+    assert ledger.read_text() == text
+
+
+def test_an_income_target_respelled_mid_quarter_does_not_cancel_out(tmp_path: Path) -> None:
+    """Each line is read as a target, not each period's sum: +5,000 then -5,000 is 15,000 a quarter, not 5,000."""
+    text = SALARY_TARGET.format(amount="5000.00") + '2026-02-01 custom "budget" Income:Job "monthly" -5000.00 USD\n'
+    job = _rows(_report(["-t", "2026-Q1", "-i", "quarterly"], tmp_path, text))[("Income:Job", "USD")]
+    assert (job["budget"], job["variance"]) == ("15000.00", "-10500.00")
+
+
+def test_a_target_under_a_renamed_income_root_reads_as_one(tmp_path: Path) -> None:
+    text = 'option "name_income" "Revenue"\n' + SALARY_TARGET.format(amount="-5000.00").replace("Income:", "Revenue:")
+    job = _rows(_report(["-t", "2026-01"], tmp_path, text))[("Revenue:Job", "USD")]
+    assert (job["account_type"], job["budget"], job["variance"]) == ("income", "5000.00", "-500.00")
+
+
+@pytest.mark.parametrize("amount,budget,variance", [("300.00", "300.00", "-180.00"), ("-300.00", "-300.00", "420.00")])
+def test_an_expense_budget_reads_as_written(tmp_path: Path, amount: str, budget: str, variance: str) -> None:
+    text = (
+        'option "operating_currency" "USD"\n2026-01-01 open Assets:Checking USD\n2026-01-01 open Expenses:Food USD\n'
+        f'2026-01-01 custom "budget" Expenses:Food "monthly" {amount} USD\n'
+        '2026-01-10 * "Grocer"\n  Expenses:Food  120.00 USD\n  Assets:Checking\n'
+    )
+    food = _rows(_report(["-t", "2026-01"], tmp_path, text))[("Expenses:Food", "USD")]
+    assert (food["budget"], food["actual"], food["variance"]) == (budget, "120.00", variance)

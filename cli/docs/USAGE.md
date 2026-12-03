@@ -2076,8 +2076,10 @@ bea add custom \
   --value "date:2026-04-30"
 ```
 
-A negative value is written in parentheses (`custom "goal" 5 (-2)`), because
-Beancount's grammar reads `5 -2` as one subtracted value. Every `custom` line is
+A negative value right after a number is written in parentheses
+(`custom "goal" 5 (-2)`), because Beancount's grammar reads `5 -2` as one
+subtracted value. Anywhere else it is written bare (`"monthly" -5000.00 USD`),
+the form the hosted ledger's parser also reads as an amount. Every `custom` line is
 parsed back before it is written and refused if it would reload as different
 values, so what `bea list custom` reports is what was asked for.
 
@@ -2708,6 +2710,25 @@ with a warning, as hosted `allowInvalid: true` does for an unopened account. A
 ledger without budgets says so above the table, with a `bea add custom` command
 for an account it opens, in its operating currency when it has exactly one that
 account may hold (`budget_example` in `--json`, null once any budget exists).
+
+An income target is stored negative, as the Budget page and the app store it:
+they read a budget's sign as its direction, negative for an amount to earn and
+positive for a spending cap. So `bea add custom` stores a budget on an account
+under the income root (`name_income`) negative and any other budget positive,
+whatever sign was typed, and says so in a warning when it changed the sign; a
+zero stays unsigned. `amount:5000.00 USD` and `amount:-5000.00 USD` on
+`Income:Salary` both write the same line, and a repeat of it in either spelling
+is reported as already recorded:
+
+```beancount
+2026-01-01 custom "budget" Income:Salary "monthly" -5000.00 USD
+```
+
+The report reads a budget under the income root as an amount to earn whichever
+sign it is written with, so a positive line written by hand or by an older
+`bea` still reads as a target: a month that earned 4,000.00 against either line
+shows `5,000.00 USD  4,000.00 USD  -1,000.00 USD`. Expense budgets read as
+written.
 
 - A budget applies from its date until a later line for the same account and
   currency replaces it. It is spread by day, so a period shorter than its

@@ -62,6 +62,11 @@ class BudgetModule:
         return sorted(self._budget_entries)
 
     @property
+    def entries(self) -> BudgetDict:
+        """The parsed budgets by account (Beancount.io change: `bea report budget`, w1/454)."""
+        return self._budget_entries
+
+    @property
     def precision(self) -> dict[str, int]:
         """Fractional digits of valid budget amounts (Beancount.io change)."""
         precision: dict[str, int] = {}

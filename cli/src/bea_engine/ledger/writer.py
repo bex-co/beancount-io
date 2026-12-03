@@ -103,10 +103,11 @@ class DirectivePrinter(EntryPrinter):
                 currencies=[f"{c} " if len(c) == 1 and i < last else c for i, c in enumerate(entry.currencies)]
             )
         if isinstance(entry, Custom):
+            previous = [None, *(v.value for v in entry.values)]
             entry = entry._replace(
                 values=[
-                    _ValueType(escape_string(v.value) if v.dtype is str else _custom_value(v.value), v.dtype)
-                    for v in entry.values
+                    _ValueType(escape_string(v.value) if v.dtype is str else _custom_value(v.value, before), v.dtype)
+                    for v, before in zip(entry.values, previous, strict=False)
                 ]
             )
         entry = entry._replace(meta=_fixed_point_metadata(entry.meta))
@@ -195,38 +196,49 @@ def _fixed_point(value: Any) -> Any:
 
 
 class _CustomValueDecimal(Decimal):
-    """A `custom` value that prints fixed-point, and parenthesized when negative.
-
-    Custom values are printed space-separated, and Beancount's grammar reads
-    `NUMBER - NUMBER` as a subtraction: `custom "budget" 5 -2` reloads as the
-    single value `3`. A parenthesized value is its own value (`5 (-2)` reloads
-    as `5` and `-2`), so a negative number is always written in parentheses —
-    unambiguous wherever it sits, and byte-identical to before for positives.
+    """A `custom` value that prints fixed-point, at its own exact precision.
 
     `__format__` is overridden as well as `__str__` because an Amount value
     renders through the display formatter (`'{:f}'.format(number)`), not `str`.
     """
 
     def __str__(self) -> str:
-        text = Decimal.__format__(self, "f")
-        return f"({text})" if self.is_signed() else text
+        return Decimal.__format__(self, "f")
 
     def __format__(self, spec: str, context: Context | None = None, /) -> str:
         del spec, context  # Every custom value is written at its own exact precision.
         return self.__str__()
 
 
+class _SubtrahendDecimal(_CustomValueDecimal):
+    """A `custom` value after a number: parenthesized when negative.
+
+    Custom values are printed space-separated, and Beancount's grammar reads
+    `NUMBER - NUMBER` as a subtraction: `custom "goal" 5 -2` reloads as the
+    single value `3`. A parenthesized value is its own value (`5 (-2)` reloads
+    as `5` and `-2`). Nothing else can be subtracted from, so a negative value
+    anywhere else is written bare: rustledger, which the hosted ledger reads
+    with, refuses `(-5000.00) USD` as an amount, and every income budget is
+    stored negative (w1/454).
+    """
+
+    def __str__(self) -> str:
+        text = super().__str__()
+        return f"({text})" if self.is_signed() else text
+
+
 def _unsigned_zero(value: Decimal) -> Decimal:
-    """Zero without a sign: `-0.00` renders parenthesized but reloads as `0.00` (w5/729)."""
+    """Zero without a sign: `-0.00` would be written signed but reloads as `0.00` (w5/729)."""
     return value.copy_abs() if value.is_zero() else value
 
 
-def _custom_value(value: Any) -> Any:
-    """One custom value, rendered so the written line reloads as the same value."""
+def _custom_value(value: Any, previous: Any) -> Any:
+    """One custom value, rendered so the written line reloads as the same value after `previous`."""
+    render = _SubtrahendDecimal if isinstance(previous, Decimal) else _CustomValueDecimal
     if isinstance(value, BcAmount) and isinstance(value.number, Decimal):
-        return value._replace(number=_CustomValueDecimal(_unsigned_zero(value.number)))
+        return value._replace(number=render(_unsigned_zero(value.number)))
     if isinstance(value, Decimal):
-        return _CustomValueDecimal(_unsigned_zero(value))
+        return render(_unsigned_zero(value))
     return value
 
 
