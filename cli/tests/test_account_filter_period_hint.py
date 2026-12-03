@@ -1,7 +1,10 @@
-"""An account filter that reads as a period points at `-t` (w5/445).
+"""An account filter that reads as a period points at `-t` (w5/445, w1/475).
 
 `bea balance 2026-01` matched no account and said only "No accounts match
 2026-01." with exit 0, to a user used to another tool's period argument.
+`bea balance -t 2026-01 - 2026-03`, the range unquoted, reported January alone
+filtered by `-` and `2026-03`, exit 0, where `bea report` refuses the same
+words with exit 2.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ import os
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -24,8 +28,8 @@ LEDGER = """option "operating_currency" "USD"
 """
 
 
-def _bea(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    (tmp_path / "main.bean").write_text(LEDGER)
+def _bea(tmp_path: Path, *args: str, ledger: str = LEDGER) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "main.bean").write_text(ledger)
     env = {k: v for k, v in os.environ.items() if not k.startswith("BEA_")}
     env.update(
         BEA_CONFIG_DIR=str(tmp_path / "config"),
@@ -73,3 +77,80 @@ def test_json_names_the_period_terms_only_when_nothing_matched(
     result = _bea(tmp_path, "--json", "balance", *terms)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["data"]["account_filter_periods"] == periods
+
+
+def _quarter(equity: str) -> str:
+    """Lunches of 10, 20 and 40 USD in January to March, opened against `equity`."""
+    lunches = "".join(
+        f'2026-{month}-10 * "Lunch"\n  Expenses:Food {amount} USD\n  Assets:Checking\n'
+        for month, amount in (("01", "10.00"), ("02", "20.00"), ("03", "40.00"))
+    )
+    return (
+        'option "operating_currency" "USD"\n'
+        f"2026-01-01 open Assets:Checking USD\n2026-01-01 open Assets:Stock\n2026-01-01 open {equity}\n"
+        "2026-01-01 open Expenses:Food USD\n"
+        f'2026-01-02 * "Fund"\n  Assets:Checking 1000.00 USD\n  {equity}\n' + lunches
+    )
+
+
+SPLIT_RANGES = [
+    (["balance", "food", "-t", "2026-01", "-", "2026-03"], "-t '2026-01 - 2026-03'"),
+    (["balance", "-t", "2026-01", "-", "2026-03"], "-t '2026-01 - 2026-03'"),
+    (["balance", "-t", "2026-01", "to", "2026-03"], "-t '2026-01 to 2026-03'"),
+    (["balance", "--time", "2026-01", "TO", "2026-03", "food"], "-t '2026-01 TO 2026-03'"),
+    (["balance", "2026-01", "-", "2026-03"], "-t '2026-01 - 2026-03'"),
+    (["balance", "-t", "FY2026", "-", "(month)"], "-t 'FY2026 - (month)'"),
+]
+
+
+# `-` is a substring of `Opening-Balances`, and `to` of `Assets:Stock`: the
+# refusal must not depend on what the ledger's accounts happen to contain.
+@pytest.mark.parametrize("equity", ["Equity:Opening", "Equity:Opening-Balances"])
+@pytest.mark.parametrize(("args", "quoted"), SPLIT_RANGES)
+def test_an_unquoted_range_is_refused_with_its_quoted_form(
+    tmp_path: Path, equity: str, args: list[str], quoted: str
+) -> None:
+    result = _bea(tmp_path, *args, ledger=_quarter(equity))
+    assert result.returncode == 2, result.stdout
+    assert result.stdout == ""
+    assert f"split by the shell into separate words; quote the range: {quoted}" in result.stderr
+
+    result = _bea(tmp_path, "--json", *args, ledger=_quarter(equity))
+    assert result.returncode == 2, result.stdout
+    assert result.stdout == ""
+    error = json.loads(result.stderr)["error"]
+    assert (error["category"], error["exit_code"]) == ("usage", 2)
+    assert error["message"].endswith(f"quote the range: {quoted}")
+
+
+def _leaves(data: dict[str, Any]) -> dict[str, str | None]:
+    """Each printed account without children, with its USD balance (None when it holds none)."""
+    leaves: dict[str, str | None] = {}
+    nodes = [data[section] for section in ("assets", "liabilities", "equity", "income", "expenses") if data[section]]
+    while nodes:
+        node = nodes.pop()
+        nodes += node["children"]
+        if not node["children"]:
+            leaves[node["account"]] = node["balance"].get("USD")
+    return leaves
+
+
+@pytest.mark.parametrize(
+    ("args", "leaves"),
+    [
+        # The control: the quoted range is the quarter.
+        (["balance", "food", "-t", "2026-01 - 2026-03"], {"Expenses:Food": "70.00"}),
+        (["balance", "food", "cash"], {"Expenses:Food": "70.00"}),
+        # A lone separator with no period on both sides is still a substring.
+        (["balance", "to"], {"Assets:Stock": None}),
+        (["balance", "auto", "to", "stock"], {"Assets:Stock": None}),
+        (["balance", "--", "-"], {"Equity:Opening-Balances": "-1000.00"}),
+        (["balance", "-t", "2026-01", "--", "-"], {"Equity:Opening-Balances": "-1000.00"}),
+    ],
+)
+def test_terms_that_are_not_a_split_range_filter_as_before(
+    tmp_path: Path, args: list[str], leaves: dict[str, str | None]
+) -> None:
+    result = _bea(tmp_path, "--json", *args, ledger=_quarter("Equity:Opening-Balances"))
+    assert result.returncode == 0, result.stderr
+    assert _leaves(json.loads(result.stdout)["data"]) == leaves

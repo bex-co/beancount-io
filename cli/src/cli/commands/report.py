@@ -7,6 +7,7 @@ as ISO, and trees as ordinary dicts — nothing here imports Beancount or Fava.
 
 from __future__ import annotations
 
+import re
 import shlex
 import sys
 from collections.abc import Iterable, Mapping
@@ -420,6 +421,33 @@ def _heading(
             output.note(line)
 
 
+#: What starts a `--time` period: the test fava's date parser applies before it
+#: reads `-` or `to` as a range separator (a year, `FY2026`, `(`, a variable).
+_PERIOD_START = re.compile(
+    r"\d{4}|fy\d{4}|\(|(fiscal_year|fiscal_quarter|year|quarter|month|week|day)\b", re.IGNORECASE
+)
+
+
+def _refuse_split_range(terms: list[str], time: str | None) -> None:
+    """Refuse a `--time` range the shell split into `bea balance` terms (w1/475).
+
+    Unquoted, `-t 2026-01 - 2026-03` left `-` and `2026-03` as account terms:
+    the balance covered January alone, filtered by them, and exited 0, where
+    every `bea report` command refuses the same words (exit 2). A lone `-` or
+    `to` between two ends of a period (`--time` counts as the first) is that
+    range, whatever accounts the ledger holds; alone it stays a substring.
+    """
+    terms = [term.strip() for term in terms]
+    for index, separator in enumerate(terms[:-1]):
+        start = time.strip() if time is not None else (terms[index - 1] if index else "")
+        if separator.casefold() in ("-", "to") and _PERIOD_START.match(start) and _PERIOD_START.match(terms[index + 1]):
+            period = f"{start} {separator} {terms[index + 1]}"
+            raise UsageError(
+                f"{period} is one --time range, split by the shell into separate words; "
+                f"quote the range: -t {shlex.quote(period)}"
+            )
+
+
 def _ask(
     kind: str,
     *,
@@ -444,6 +472,7 @@ def _ask(
         # parameter, which no user can type (w5/305).
         if not term.strip():
             raise UsageError(f"ACCOUNT argument {position} is empty; remove it, or pass an account name or substring.")
+    _refuse_split_range(accounts or [], time)
     # The terms checked are the terms matched: `" Assets:Cash"` matched no account (w5/626).
     accounts = [strip_padding(term) for term in accounts] if accounts else accounts
     ctx = context.current()

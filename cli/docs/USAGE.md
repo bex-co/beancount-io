@@ -2587,7 +2587,16 @@ money stays, so totals agree with the trial balance. With no argument it prints 
 work as in reports. Under `--json` the terms are listed one by one in
 `account_filters` (`["food", "cash"]` for `balance food cash`, `["food cash"]`
 for `balance "food cash"`) beside the space-joined `account_filter`, and with
-several terms the text heading quotes each one (`'food' or 'cash'`).
+several terms the text heading quotes each one (`'food' or 'cash'`). Quote a
+`--time` range (`-t '2026-01 - 2026-03'`): unquoted, the shell splits it into
+words, and an argument that is a lone `-` or `to` (any case) between two ends
+of a period — `--time` counting as the first — is refused (exit 2, before the
+ledger loads) with the quoted range to pass, as `bea report` refuses the same
+extra words. So `bea balance food -t 2026-01 - 2026-03` answers `quote the
+range: -t '2026-01 - 2026-03'`, and `bea balance 2026-01 to 2026-03` answers
+`-t '2026-01 to 2026-03'`, whatever accounts the ledger holds. Without a period
+on both sides the term is an ordinary substring: `bea balance -- -` matches
+hyphenated accounts and `bea balance to` matches `Assets:Stock`.
 
 All seven accept `--time / -t` and `--allow-errors`. All but
 `capital-gains` also accept `--conversion / -x`: conversion defaults to the
