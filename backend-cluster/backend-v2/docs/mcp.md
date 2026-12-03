@@ -1438,6 +1438,16 @@ a double quote. An unparseable filter is refused with `BAD_USER_INPUT` naming
 the fix (quote the whole value, with a `key:` outside the quotes, drop a stray
 `#`/`^` after a colon, or move a tag, link or word out of `any(...)`/`all(...)`,
 which do not nest), never silently treated as match-all or match-none.
+Every read that takes an `account` argument (the journal, the statements, the
+trial balance, the register, holdings and capital gains among them) reads it as
+an account name or as a case-insensitive regular expression searched in the
+account names as Python's `re` reads it: `Expenses:Food`,
+`Expenses:(Food|Rent)`, `.*Food.*`. A value Python's `re` cannot compile, such
+as the shell glob `*Food*`, `Fo)(od` or `[`, is refused with `BAD_USER_INPUT`
+giving Python's reason and those forms, as `bea report --account` refuses it,
+rather than answered with zero totals and no rows (w31/281). Inside `filter`,
+such a value (`account:"*Food*"`) is still compared as plain text, as Fava
+does.
 Plaintext journal's text holds the ledger's transactions, balance assertions and
 pads only, the same text the dashboard's Export journal downloads: no `close`,
 `commodity`, `price`, `event`, `note`, `document` or `custom` directives, and
