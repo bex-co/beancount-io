@@ -47,10 +47,29 @@ LEDGER = (
 QUERY = "SELECT sum(position) AS spent WHERE payee ~ 'Café Luna' AND account ~ 'Food'"
 
 
+#: A whole-second mtime the fixtures are pinned to after writing.
+# Beancount keys its load cache on the ledger files' exact mtime and size,
+# and the engine's own record keys on the plugin files the same way; on a
+# filesystem whose reported mtime wobbles for an unchanged file (guest/host
+# clock skew on a network mount moves it by sub-millisecond amounts between
+# processes), the first load records one reading and every later load treats
+# the next reading as a change and parses again. Pinning the stamps makes the
+# "unchanged files" these tests assert about actually observed as unchanged.
+_SETTLED_NS = 1_700_000_000_000_000_000
+
+
+def _settle(path: Path) -> None:
+    """Pin a fixture file's timestamps so every load observes the same ones."""
+    os.utime(path, ns=(_SETTLED_NS, _SETTLED_NS))
+
+
 def _ledger(tmp_path: Path, *, bom: bool = False) -> Path:
-    (tmp_path / "w5_220_slow.py").write_text(SLOW_PLUGIN)
+    plugin = tmp_path / "w5_220_slow.py"
+    plugin.write_text(SLOW_PLUGIN)
+    _settle(plugin)
     ledger = tmp_path / "main.bean"
     ledger.write_text(("﻿" if bom else "") + LEDGER, encoding="utf-8")
+    _settle(ledger)
     return ledger
 
 

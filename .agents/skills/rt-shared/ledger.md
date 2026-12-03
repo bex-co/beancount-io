@@ -89,8 +89,11 @@ newest first.
 
 ### Deferred
 
+- 2026-12-03 cli load-cache identity wobble remainder (`test_load_cache_overlapping_write` control, `test_load_cache_outside_ledger_directory` second-read, `test_load_cache_new_includes` closure, `test_load_cache_documents` variants, `test_managed_load_cache` second-read/disable-variable, `test_doctor_roundtrip_load_cache` own-cache) — fail intermittently on filesystems where an unchanged file's mtime reads differ across processes (proven 0.5–1.2ms backward jumps on this 9p mount): upstream `input_hash` exact-mtime validity (third-party, cannot fix) and `_changed_since` snapshot-vs-postload straddle within one load (fixture settling cannot cover it); this run shipped the bea-side digest identity plus `test_load_cache_written_by_stock_tools` fixture settling.
+
 ### Skipped
 
+- 2026-12-03 ledger `rustledger-worker-pool` (12 tests), `pattern-complexity` (53), `stock-syntax-errors` (856) — 20/20 green each on current code; worker-pool fake-timer tests restore with `useRealTimers` at the end (leaks only if an assertion already failed), no flake proven.
 - 2026-11-22 cli `example --seed 1` with unbounded default range (`test_closed_stdout_replayed_output`, `test_captured_termination_reaches_child`) — seed 1 verified clean in-process across 9 month-end date-ends spanning 2 years, and seeds 2–400 clean for the current range; wall-clock drift is speculation, no proof of flake.
 - 2026-11-22 cli refusal-path `example` invocations (json refusal, `--version`, misplaced-global, inverted/short ranges, destination-guard conflict, expanding-path refusal) — all raise before `capture_native` runs, so the unseeded RNG never executes; cannot flake on it.
 - 2026-11-22 dashboard `report-read-retry.test.tsx` Cash-Flow retry failure (CI run 44900982238, commit 7e5f7238) — mid-branch failure in code the same branch was rewriting (`collectCashAccounts` assetsHierarchy crash); later commits on that branch fixed it and the branch merged green; never a same-commit red-to-green, not a flake.
@@ -110,7 +113,6 @@ newest first.
 - 2026-11-18 dashboard `ledger-group-flyout`, `diff-viewer`, `react-native-bridge`, `prefetch`, `use-write-outcome-cache`, `locale-preload-recovery` timing tests — 10/10 green each in isolation.
 - 2026-11-18 `ledger/.../pad-recheck.test.ts` + `balance-error-dates.test.ts` (<1000ms perf asserts) — inner ops measure 19–45ms; full ledger unit gate green (223 suites / 3466 tests).
 - 2026-11-18 `ledger/.../lock.test.ts`, `healthz.test.ts`, `managed-price-feed.test.ts` — fake timers with restore, or no competing timing path; green.
-- 2026-11-18 `backend-v2/.../cardinality-control.test.ts` 0.45–0.55 sampling band — ±10σ at n=10000, never fires in practice.
 
 ## rt-logic-bugfixer
 
