@@ -2255,7 +2255,11 @@ account with no amount to take the gain; under `STRICT` booking with several
 lots it names the oldest lot that covers the sale, and where no single lot
 does, one leg per lot, oldest first, until the sale is covered (a `@@` total
 becomes each leg's unit price when it divides exactly, and a placeholder
-otherwise). Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
+otherwise). Only lots costed in the price's currency count, since Beancount
+reduces a lot only at a price in its cost currency: where the account holds
+the commodity only at a cost in another currency, the refusal says so and
+names no lot, and the sale is priced in that currency with the proceeds at
+their rate in it. Bulk input rejects the row as `Row N, postings.<i>`, `bea import`
 marks it `invalid`, and `bea ask` text is refused the same way. A `{}` sale
 the write adds that `STRICT` booking finds ambiguous among several lots
 (`Ambiguous matches`) is refused with the same lots named; a sale larger than
@@ -2286,7 +2290,8 @@ other legs leave over: `-3 VTI` beside `390.00 USD` and `Income:CapitalGains`
 with no amount puts `3 VTI` and all the proceeds into the gains account, and
 `5 VTI` beside a bare `Assets:Bank` leaves the bank at `-5 VTI`. A sale like
 that is refused (exit **2**, nothing written) with the sale form worked from
-the cash, `'Assets:Brokerage -3 VTI {} @ 130.00 USD'` and
+the cash, from the lots costed in its currency,
+`'Assets:Brokerage -3 VTI {} @ 130.00 USD'` and
 `'Income:CapitalGains'` with no amount (or the proceeds to write, when the
 leg given no amount was the cash), and a purchase with its cost per unit.
 Bulk input, `bea import` and `bea ask` text are refused as above. A fill into
