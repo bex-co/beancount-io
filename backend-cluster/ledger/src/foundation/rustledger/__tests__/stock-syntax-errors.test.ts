@@ -547,7 +547,7 @@ describe("a string where a dated line's flag goes", () => {
     '2026-09-01 ! "x"',
     '2026-09-01 P "x"',
     '2026-09-01 event "a" "b"',
-    '2026-09-01 * "first line\n2026-09-02 "inside the narration"\nlast"',
+    '2026-09-01 * "first line\n2026-09-02 \\"inside the narration\\"\nlast"',
   ])("leaves a flagged or keyworded line alone: %j", (text) => {
     expect(check(`${text}\n`)).toEqual([]);
   });
@@ -1830,7 +1830,15 @@ describe("text after an option's value", () => {
           "",
         ].join("\n"),
       ),
-    ).toEqual([]);
+      // The string closes at `option "`, as stock's lexer reads it, so the
+      // option line is no option; `title"` and `line"` are its invalid tokens
+      // (w31/266), and so are `extra` and `last`, as `bean-check` says.
+    ).toEqual([
+      invalid(5, 'title"'),
+      invalid(5, "extra"),
+      invalid(6, "last"),
+      invalid(6, 'line"'),
+    ]);
   });
 
   it("is checked in no file the entry point does not load", () => {
@@ -2647,8 +2655,12 @@ describe("a statement stock's grammar refuses", () => {
       at(2, "EOL", "STRING", "option"),
       at(6, "EOL", "STRING", "plugin"),
     ]);
-    // So is one whose line its lexer refuses.
-    expect(check('popmeta qa: X"a"\n  ; indented\n')).toEqual([]);
+    // So is one whose line its lexer refuses. Its quotes are in an invalid
+    // token, so the engine is handed the line blank and this is stock's
+    // word for it (w31/266).
+    expect(check('popmeta qa: X"a"\n  ; indented\n')).toEqual([
+      invalid(1, 'X"a"'),
+    ]);
   });
 
   it("leaves to the engine a statement it refuses itself", () => {
@@ -3573,5 +3585,166 @@ describe("a line the engine refuses itself", () => {
       [5, true, true],
       [6, false, true],
     ]);
+  });
+});
+
+// w31/266: stock's lexer opens a string only where a token starts and the
+// string closes, so a `"` it reaches inside an invalid token is part of it.
+// The engine is handed none of what holds one, and these are stock's words
+// for it. Every row is what stock 3.2.3's `bean-check` says for the same text.
+describe("a quote stock's lexer reads inside an invalid token", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food",
+  ];
+  const ledger = (...lines: string[]) =>
+    [
+      ...OPENS,
+      ...lines,
+      "",
+      '2026-01-03 * "Cafe" "Coffee"',
+      "  Assets:Cash  -4.50 USD",
+      "  Expenses:Food",
+      "",
+    ].join("\n");
+
+  it.each<[string, string[], string[]]>([
+    [
+      "after a word",
+      [
+        '2026-01-02 * "BESTBUY" "Dell 27" Monitor"',
+        "  Expenses:Food  1 USD",
+        "  Assets:Cash",
+      ],
+      [invalid(3, 'Monitor"')],
+    ],
+    [
+      "after $",
+      ['2026-01-02 * "Store" $5"', "  Expenses:Food  1 USD", "  Assets:Cash"],
+      [invalid(3, '$5"')],
+    ],
+    [
+      "in metadata",
+      [
+        '2026-01-02 * "Store" "x"',
+        '  memo: "Dell 27" Monitor"',
+        "  Expenses:Food  1 USD",
+        "  Assets:Cash",
+      ],
+      [invalid(4, 'Monitor"')],
+    ],
+    [
+      "in a note",
+      ['2026-01-02 note Assets:Cash "bought a 27" monitor"'],
+      [invalid(3, 'monitor"')],
+    ],
+    [
+      "in an event",
+      ['2026-01-02 event "location" "Joe"s place"'],
+      [invalid(3, "s"), invalid(3, 'place"')],
+    ],
+    [
+      "in an option",
+      ['option "title" "Joe"s Books"'],
+      [invalid(3, "s"), invalid(3, 'Books"')],
+    ],
+    [
+      "after a posting's amount",
+      [
+        '2026-01-02 * "Store" "x"',
+        '  Expenses:Food  1 USD Monitor"',
+        "  Assets:Cash",
+      ],
+      [invalid(4, 'Monitor"')],
+    ],
+    [
+      "an even number of them",
+      [
+        '2026-01-02 * "Cinema" "Movie "Up" tickets"',
+        "  Expenses:Food  1 USD",
+        "  Assets:Cash",
+      ],
+      [invalid(3, 'Up"'), invalid(3, 'tickets"')],
+    ],
+    [
+      "a string a \\ ends its line in",
+      [
+        '2026-01-02 * "Shop" "first line \\',
+        'second line"',
+        "  Expenses:Food  1 USD",
+        "  Assets:Cash",
+      ],
+      [
+        invalid(3, '"first'),
+        invalid(3, "line"),
+        invalid(3, "\\"),
+        invalid(4, "second"),
+        invalid(4, 'line"'),
+      ],
+    ],
+    [
+      "a column-0 line",
+      ['Joe"s', "  Expenses:Food  1 USD"],
+      [invalid(3, 'Joe"s')],
+    ],
+    [
+      "an indented line no directive holds",
+      ["", '  memo: "Dell 27" Monitor"'],
+      [
+        "main.bean:4 P0012 syntax error, unexpected INDENT: an indented line continues the dated directive straight above it, and none is open here (a blank line, a column-0 comment or a non-dated line closes it); start this line at column 1",
+        invalid(4, 'Monitor"'),
+      ],
+    ],
+  ])("is stock's invalid token, %s", (_where, lines, errors) => {
+    expect(check(ledger(...lines))).toEqual(errors);
+  });
+
+  it("reads the strings below it as stock does: a later true or 2026-02-30 in one is no token", () => {
+    expect(
+      check(
+        ledger(
+          '2026-01-02 * "Shop" "first line \\',
+          'second line"',
+          "  Expenses:Food  1 USD",
+          "  Assets:Cash",
+          '2026-01-02 * "Landlord" "rent, paid: true"',
+          "  Expenses:Food  1 USD",
+          "  Assets:Cash",
+          '2026-01-02 * "Landlord" "rent for 2026-02-30 period"',
+          "  Expenses:Food  1 USD",
+          "  Assets:Cash",
+        ),
+      ),
+    ).toEqual([
+      invalid(3, '"first'),
+      invalid(3, "line"),
+      invalid(3, "\\"),
+      invalid(4, "second"),
+      invalid(4, 'line"'),
+    ]);
+  });
+
+  it("tells how to write a quote inside a string", () => {
+    const [found] = stockSyntaxErrors(
+      { "main.bean": '2026-01-02 * "BESTBUY" "Dell 27" Monitor"\n' },
+      "main.bean",
+    );
+    expect([found?.column, found?.hint]).toEqual([
+      34,
+      expect.stringContaining('write a quote as \\" ("Dell 27\\" Monitor")'),
+    ]);
+  });
+
+  it("hands the engine none of what holds one", () => {
+    const files = {
+      "main.bean": ledger(
+        '2026-01-02 * "BESTBUY" "Dell 27" Monitor"',
+        "  Expenses:Food  1 USD",
+        "  Assets:Cash",
+      ),
+    };
+    expect(
+      parseableFiles(files, "main.bean")["main.bean"]!.split("\n").slice(2, 5),
+    ).toEqual(["", "", ""]);
   });
 });

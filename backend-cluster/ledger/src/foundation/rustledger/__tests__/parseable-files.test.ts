@@ -12,6 +12,7 @@ import {
   withoutLowercaseBoolDirectives,
   withoutOptionsWithTrailers,
   withoutRefusedDateDirectives,
+  withoutStrayQuoteDirectives,
   withPercentFlagCells,
   withPercentFlags,
   withStockDates,
@@ -504,6 +505,108 @@ describe("withoutLowercaseBoolDirectives", () => {
       "main.bean": [...OPENS, "", ...kept, "popmeta qa-pushed:", "", ""].join(
         "\n",
       ),
+    });
+  });
+});
+
+/**
+ * w31/266: stock's lexer reads a `"` inside an invalid token as part of it
+ * and drops the directive; the engine opened a string there that ran to the
+ * next `"` in the file, so it lost every later directive. The engine is
+ * handed none of the directive or line that holds one. The live engine and
+ * the services' errors and balances are pinned in `scripts/stray-quotes.ts`.
+ */
+describe("withoutStrayQuoteDirectives", () => {
+  const OPENS = ["2026-01-01 open Assets:Cash USD", "2026-01-01 open Equity:O"];
+  const coffee = [
+    '2026-01-03 * "BLUE BOTTLE" "Coffee"',
+    "  Assets:Cash  -4.50 USD",
+    "  Equity:O",
+  ];
+
+  it.each<[string, string[]]>([
+    [
+      "a narration, after a word",
+      [
+        '2026-01-02 * "BESTBUY" "Dell 27" Monitor"',
+        "  Assets:Cash  1 USD",
+        "  Equity:O",
+      ],
+    ],
+    ["a narration, after $", ['2026-01-02 * "Store" $5"', "  Equity:O"]],
+    [
+      "metadata",
+      ['2026-01-02 * "x"', '  memo: "Dell 27" Monitor"', "  Equity:O"],
+    ],
+    ["a note", ['2026-01-02 note Assets:Cash "bought a 27" monitor"']],
+    ["an option", ['option "title" "Joe"s Books"']],
+    [
+      "an even number of them",
+      ['2026-01-02 * "Cinema" "Movie "Up" tickets"', "  Equity:O"],
+    ],
+  ])("blanks what holds one in %s, keeping every line", (_where, refused) => {
+    const source = [...OPENS, ...refused, "", ...coffee, ""].join("\r\n");
+    const crlf = (line: string) => `${line}\r`;
+    expect(withoutStrayQuoteDirectives(source).split("\n")).toEqual([
+      ...OPENS.map(crlf),
+      ...refused.map(() => ""),
+      "\r",
+      ...coffee.map(crlf),
+      "",
+    ]);
+  });
+
+  it("blanks a string a \\ ends its line in, to the indented lines below", () => {
+    const shop = [
+      '2026-01-02 * "Shop" "first line \\',
+      'second line"',
+      "  Assets:Cash  1 USD",
+      "  Equity:O",
+    ];
+    const source = [...OPENS, ...shop, "", ...coffee, ""].join("\n");
+    expect(withoutStrayQuoteDirectives(source)).toBe(
+      [...OPENS, "", "", "", "", "", ...coffee, ""].join("\n"),
+    );
+    // Before a CRLF, the `\\` escapes the `\r`, and stock's string closes.
+    const crlf = source.replaceAll("\n", "\r\n");
+    expect(withoutStrayQuoteDirectives(crlf)).toBe(crlf);
+  });
+
+  it("leaves strings, escapes, comments and lines Beancount skips", () => {
+    const source = [
+      ...OPENS,
+      '2026-01-02 * "say \\"hi\\"" "two',
+      'lines" ; Dell 27" Monitor',
+      '  Assets:Cash  1 USD ; a "quote',
+      "  Equity:O",
+      '* Notes: 12" pizza budget',
+      ...coffee,
+      "",
+    ].join("\n");
+    expect(withoutStrayQuoteDirectives(source)).toBe(source);
+  });
+
+  it("runs before the scans, so a later bool or date in a string is no token", () => {
+    const later = [
+      '2026-01-04 * "Landlord" "rent, paid: true"',
+      "  Assets:Cash  -10 USD",
+      "  Equity:O",
+      '2026-01-04 * "Landlord" "rent for 2026-02-30 period"',
+      "  Assets:Cash  -10 USD",
+      "  Equity:O",
+    ];
+    const source = [
+      ...OPENS,
+      '2026-01-02 * "Shop" "first line \\',
+      'second line"',
+      "  Equity:O",
+      ...later,
+      "",
+    ];
+    expect(
+      parseableFiles({ "main.bean": source.join("\n") }, "main.bean"),
+    ).toEqual({
+      "main.bean": [...OPENS, "", "", "", ...later, ""].join("\n"),
     });
   });
 });

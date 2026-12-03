@@ -20,8 +20,13 @@ import {
   stockTokenAt,
 } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { endsInsideString, loadedFiles } from "./source-slice";
+import {
+  endsInsideString,
+  loadedFiles,
+  strayQuoteLineRanges,
+} from "./source-slice";
 import { statementSyntaxError } from "./stock-statements";
+import { stockLexerErrors, withStrayQuotesMasked } from "./stray-quotes";
 import {
   END_OF_LINE,
   SPACE,
@@ -1281,6 +1286,10 @@ interface InvalidToken {
 const LOWERCASE_BOOL_HINT =
   'a bool is TRUE or FALSE, in capitals; write one of those, or quote the word ("true") for a string. Beancount drops the entry or statement that holds this one';
 
+/** What to write instead of a quote stock's lexer reads inside a token (w31/266). */
+const STRAY_QUOTE_HINT =
+  'Beancount opens a string only where a token starts and the string closes, so it reads this " as part of the token and drops the whole entry; inside a string write a quote as \\" ("Dell 27\\" Monitor"), and end no line inside one with \\';
+
 /** What to write instead of a date that is no calendar day (w31/259). */
 const refusedDateHint = ({ date, nearest }: RefusedDate) =>
   `${date} is no calendar day, so Beancount drops the entry or statement that holds it; write a real day as YYYY-MM-DD (such as ${nearest}), or quote the value ("${date}") to keep it as text`;
@@ -1294,26 +1303,40 @@ const refusedDateHint = ({ date, nearest }: RefusedDate) =>
  * that is no calendar day (`2026-02-30`), a `ValueError` (w31/259). An
  * invalid token runs to the next whitespace (`(.5+1)` is `.5+1)`, `{1 QAB.}`
  * is `.}`, `true,` is `true,`), and the lexer skips all of it, so a dot, a
- * currency or a date inside one starts no other. Lines are counted from 0.
+ * currency or a date inside one starts no other. On the lines a stray quote
+ * keeps from the engine (w31/266), every token the lexer refuses
+ * ({@link strayQuoteLexerErrors}). `read` is `source` with its stray quotes
+ * masked, which the scans read; the tokens are quoted as written. Lines are
+ * counted from 0.
  */
-function invalidTokens(source: string): InvalidToken[] {
-  const text = commentSkippedLines(source);
+function invalidTokens(
+  source: string,
+  read: string,
+  strayRanges: ReadonlyArray<readonly [number, number]>,
+): InvalidToken[] {
+  const text = commentSkippedLines(read);
   const found: InvalidToken[] = [];
   const tails = currencyTailOffsets(text);
   const dots = leadingDotOffsets(text);
   const bools = lowercaseBoolOffsets(text);
   const dates = refusedDates(text);
+  const strayLines = strayQuoteLexerErrors(source, strayRanges);
   const offsets =
-    tails.length === 0 && bools.length === 0 && dates.length === 0
+    tails.length === 0 &&
+    bools.length === 0 &&
+    dates.length === 0 &&
+    strayLines.size === 0
       ? dots
       : [
           ...dots,
           ...tails,
           ...bools,
           ...dates.map(({ offset }) => offset),
+          ...strayLines.keys(),
         ].sort((a, b) => a - b);
   const boolAt = new Set(bools);
   const dateAt = new Map(dates.map((date) => [date.offset, date]));
+  const scanned = new Set([...dots, ...tails, ...bools, ...dateAt.keys()]);
   let line = 0;
   let lineStart = 0;
   let tokenEnd = 0;
@@ -1338,17 +1361,59 @@ function invalidTokens(source: string): InvalidToken[] {
       });
       continue;
     }
+    const lexed = scanned.has(offset) ? undefined : strayLines.get(offset);
+    if (lexed !== undefined) {
+      tokenEnd = lexed.end;
+      found.push({
+        line,
+        column: offset - lineStart,
+        message: lexed.message,
+        hint: source.slice(offset, lexed.end).includes('"')
+          ? STRAY_QUOTE_HINT
+          : UNREADABLE_TOKEN_HINT,
+      });
+      continue;
+    }
     INVALID_TOKEN.lastIndex = offset;
-    const token = INVALID_TOKEN.exec(text)![0];
-    tokenEnd = offset + token.length;
+    const length = INVALID_TOKEN.exec(text)![0].length;
+    tokenEnd = offset + length;
     found.push({
       line,
       column: offset - lineStart,
-      message: `Invalid token: '${token}'`,
+      message: `Invalid token: '${source.slice(offset, tokenEnd)}'`,
       hint: boolAt.has(offset) ? LOWERCASE_BOOL_HINT : null,
     });
   }
   return found;
+}
+
+/**
+ * Stock's lexer errors on the lines a stray quote keeps from the engine
+ * (`ranges`, from `strayQuoteLineRanges`, w31/266), by offset: the engine raises none there,
+ * so these are what stock says of them (`Invalid token: 'Monitor"'`, and each
+ * other token it cannot read on those lines: `"first`, `line`, `\`).
+ */
+function strayQuoteLexerErrors(
+  source: string,
+  ranges: ReadonlyArray<readonly [number, number]>,
+): Map<number, { end: number; message: string }> {
+  const errors = new Map<number, { end: number; message: string }>();
+  if (ranges.length === 0) return errors;
+  const lineStarts = [0];
+  for (
+    let newline = source.indexOf("\n");
+    newline !== -1;
+    newline = source.indexOf("\n", newline + 1)
+  ) {
+    lineStarts.push(newline + 1);
+  }
+  for (const [start, end] of ranges) {
+    const to = lineStarts[end] ?? source.length;
+    for (const error of stockLexerErrors(source, lineStarts[start]!, to)) {
+      errors.set(error.start, error);
+    }
+  }
+  return errors;
 }
 
 /** A number as stock's lexer takes one, before it refuses `1,00`. */
@@ -1407,19 +1472,21 @@ function strayTokenErrors(
 }
 
 /**
- * Each `option` line in `source` with text after its value, outside a
+ * Each `option` line in `read` with text after its value, outside a
  * string, with stock's errors for it (w31/184): its grammar wants the line to
  * end after the value, so the first token is `syntax error, unexpected
  * <TOKEN>, expecting end of file or EOL` (see {@link strayTokenErrors}). The
- * engine never reads these lines (`withoutOptionsWithTrailers`). Lines are
- * counted from 0.
+ * engine never reads these lines (`withoutOptionsWithTrailers`). `read` is
+ * the source with each stray quote masked; the tokens are read from
+ * `written`, its lines as written. Lines are counted from 0.
  */
 function optionsWithTrailers(
-  source: string,
+  read: string,
+  written: readonly string[],
 ): Array<{ line: number; errors: LineError[] }> {
-  if (!mayHoldOptionWithTrailer(source)) return [];
+  if (!mayHoldOptionWithTrailer(read)) return [];
   const found: Array<{ line: number; errors: LineError[] }> = [];
-  const lines = source.split("\n");
+  const lines = read.split("\n");
   let inString = false;
   lines.forEach((line, index) => {
     if (!inString && isSkippedLine(line)) return;
@@ -1432,7 +1499,7 @@ function optionsWithTrailers(
     found.push({
       line: index,
       errors: strayTokenErrors(
-        line,
+        written[index]!,
         head.length,
         index === lines.length - 1,
         (token) => strayMessage(token, END_OF_LINE, OPTION_TRAILER_ENDS),
@@ -1444,6 +1511,8 @@ function optionsWithTrailers(
 
 /** An indented `;` comment or `*` org-mode line: the indented lines the engine skips. */
 const INDENTED_SKIPPED = /^[ \t]+[;*]/u;
+/** An indented line. */
+const INDENTED = /^[ \t]+\S/u;
 /** A line stock's lexer reads as its end alone: blank, or whitespace only. */
 const BLANK = /^[ \t\r]*$/u;
 const UNEXPECTED_INDENT =
@@ -1557,7 +1626,8 @@ function refusedLineErrors(
  * straight under its header, a posting or a metadata line, so out here every
  * indented line is `syntax error, unexpected INDENT`. The engine refuses each
  * of them itself but an indented `;` comment or `*` org-mode line, which it
- * skips: `on.indent` hears of those, by their 0-based line. It skips a
+ * skips, and a line in `strayRanges`, which it is handed blank for a stray
+ * quote (w31/266): `on.indent` hears of those, by their 0-based line. It skips a
  * column-0 line stock's lexer reads tokens from too ({@link UNSKIPPED_LINE},
  * w31/244): `on.unskipped` hears of each, and whether stock's parser reports
  * its syntax error.
@@ -1574,6 +1644,7 @@ function refusedLineErrors(
  */
 function outerLines(
   lines: readonly string[],
+  strayRanges: ReadonlyArray<readonly [number, number]>,
   on: {
     indent: (line: number) => void;
     unskipped: (line: number, heard: boolean) => void;
@@ -1582,6 +1653,14 @@ function outerLines(
   let quiet = 0;
   let next = 0;
   let inString = false;
+  let stray = 0;
+  /** Whether the engine is handed `line` blank for a stray quote (w31/266). */
+  const blanked = (line: number) => {
+    while (stray < strayRanges.length && strayRanges[stray]![1] <= line) {
+      stray += 1;
+    }
+    return stray < strayRanges.length && strayRanges[stray]![0] <= line;
+  };
   return {
     get quiet() {
       return quiet;
@@ -1610,7 +1689,15 @@ function outerLines(
           continue;
         }
         // An indented line, or text at column 0 that starts no directive.
-        if (quiet === 0 && INDENTED_SKIPPED.test(line)) on.indent(next);
+        // The engine refuses an indented one itself, unless it skips it or
+        // is handed it blank.
+        if (
+          quiet === 0 &&
+          (INDENTED_SKIPPED.test(line) ||
+            (INDENTED.test(line) && blanked(next)))
+        ) {
+          on.indent(next);
+        }
         quiet = 2;
         inString = endsInsideString(line, false);
       }
@@ -1686,7 +1773,12 @@ export function stockSyntaxErrors(
   for (const file of loadedFiles(files, entryPoint)) {
     const source = files[file]!;
     const sourceLines = source.split("\n");
-    const invalid = invalidTokens(source);
+    // Each stray quote masked, so the scans read the strings stock reads
+    // (w31/266); no line or column moves.
+    const masked = withStrayQuotesMasked(source);
+    const readLines = masked === source ? sourceLines : masked.split("\n");
+    const strayRanges = strayQuoteLineRanges(source);
+    const invalid = invalidTokens(source, masked, strayRanges);
     const fileErrors = invalid.map(({ line, column, message, hint }) =>
       error(message, "P0012", "parse", file, line + 1, column + 1, hint),
     );
@@ -1700,7 +1792,7 @@ export function stockSyntaxErrors(
       invalid.map(({ line, column }) => `${line}:${column}`),
     );
     const failedOptions = new Set<number>();
-    for (const option of optionsWithTrailers(source)) {
+    for (const option of optionsWithTrailers(masked, sourceLines)) {
       failedOptions.add(option.line);
       for (const { column, message } of option.errors) {
         if (lexedAt.has(`${option.line}:${column}`)) continue;
@@ -1711,7 +1803,7 @@ export function stockSyntaxErrors(
     }
     // A stray indented line (w31/240), a column-0 line stock's lexer does not
     // skip (w31/244), and how long stock's parser stays quiet after an error.
-    const outer = outerLines(sourceLines, {
+    const outer = outerLines(readLines, strayRanges, {
       indent: (line) =>
         fileErrors.push(
           error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
@@ -1742,7 +1834,11 @@ export function stockSyntaxErrors(
     // Stock reads options per file, as it meets them.
     let allowPipe = false;
     for (const block of index.blocks(file)) {
-      const lines = block.text.split("\n");
+      const blockText =
+        masked === source
+          ? block.text
+          : readLines.slice(block.startLine, block.endLine).join("\n");
+      const lines = blockText.split("\n");
       let lexed: Place | undefined;
       for (let at = 0; invalidColumn.size > 0 && at < lines.length; at += 1) {
         const column = invalidColumn.get(block.startLine + at);
@@ -1805,7 +1901,7 @@ export function stockSyntaxErrors(
       const transaction = flag !== null;
 
       const syntax = firstSyntaxError(
-        block.text,
+        blockText,
         lines,
         firstBodyLine,
         transaction,
@@ -1937,7 +2033,7 @@ export function stockSyntaxErrors(
       // first error here is one only the engine reports, stock's at the short
       // cost stands in for it.
       const short =
-        reported || !mayReadCostShort(block.text)
+        reported || !mayReadCostShort(blockText)
           ? undefined
           : costReadShortLine(lines, firstBodyLine);
       const shortError =

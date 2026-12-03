@@ -177,16 +177,40 @@ describe("splitIntoBlocks — multiline strings", () => {
     expect(texts(`${note}\n\r\n2024-03-02 note Assets:Cash "x"`)[0]).toBe(note);
   });
 
-  it("falls back to the line rule when a quote never closes", () => {
+  it("reads a quote that never closes as no string's start", () => {
     const source = [
+      '2024-03-01 note Assets:Cash "never closed',
+      "",
+      "2024-03-02 note Assets:Cash fine",
+    ].join("\n");
+    expect(texts(source)).toEqual([
+      '2024-03-01 note Assets:Cash "never closed',
+      "2024-03-02 note Assets:Cash fine",
+    ]);
+  });
+
+  // w31/266: stock's lexer opens a string only where a token starts and the
+  // string closes, so a `"` it reads inside an invalid token opens none.
+  it("reads the strings stock's lexer reads around a stray quote", () => {
+    const monitor = [
+      '2024-03-01 * "BESTBUY" "Dell 27" Monitor"',
+      "  Liabilities:Card  -199.00 USD",
+      "  Expenses:Home",
+    ].join("\n");
+    const coffee = [
+      '2024-03-02 * "BLUE BOTTLE" "Coffee"',
+      "  Assets:Cash  -4.50 USD",
+      "  Expenses:Food",
+    ].join("\n");
+    expect(texts(`${monitor}\n\n${coffee}\n`)).toEqual([monitor, coffee]);
+    // `"never closed` closes at `"fine`; then `fine"` is an invalid token,
+    // and stock reads one directive over the three lines.
+    const closed = [
       '2024-03-01 note Assets:Cash "never closed',
       "",
       '2024-03-02 note Assets:Cash "fine"',
     ].join("\n");
-    expect(texts(source)).toEqual([
-      '2024-03-01 note Assets:Cash "never closed',
-      '2024-03-02 note Assets:Cash "fine"',
-    ]);
+    expect(texts(closed)).toEqual([closed]);
   });
 
   it("deletes and replaces the whole multiline block, keeping neighbors", () => {

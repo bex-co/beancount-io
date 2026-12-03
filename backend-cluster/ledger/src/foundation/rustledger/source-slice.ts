@@ -19,6 +19,7 @@ import {
 import { SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
 import { stockRefusesStatement } from "./stock-statements";
+import { strayQuoteTokens, withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * Fava-EXACT source-slice location + editing — a faithful port of
@@ -413,32 +414,19 @@ function isContinuation(line: string): boolean {
  */
 export function splitIntoBlocks(fileText: string): SourceBlock[] {
   const lines = fileText.split("\n");
+  // Read with each stray quote masked, so `Dell 27" Monitor"` opens no string
+  // that runs on into the blocks below it (w31/266); the text is as written.
+  const read = withStrayQuotesMasked(fileText);
+  const readLines = read === fileText ? lines : read.split("\n");
   const blocks: SourceBlock[] = [];
   let index = 0;
-  while (index < lines.length) {
-    const line = lines[index];
+  while (index < readLines.length) {
+    const line = readLines[index];
     if (!isTopLevelStart(line)) {
       index += 1;
       continue;
     }
-    let end = index + 1;
-    let headerEndLine = index;
-    let inString = endsInsideString(line, false);
-    let headerOpen = inString;
-    while (end < lines.length && (inString || isContinuation(lines[end]))) {
-      inString = endsInsideString(lines[end], inString);
-      if (headerOpen) {
-        headerEndLine = end;
-        headerOpen = inString;
-      }
-      end += 1;
-    }
-    if (inString) {
-      end = index + 1;
-      while (end < lines.length && isContinuation(lines[end])) end += 1;
-      headerEndLine = index;
-    }
-
+    const { end, headerEndLine } = blockExtent(readLines, index);
     blocks.push({
       startLine: index,
       endLine: end,
@@ -449,6 +437,74 @@ export function splitIntoBlocks(fileText: string): SourceBlock[] {
     index = end;
   }
   return blocks;
+}
+
+/**
+ * Where the block whose first line is `lines[index]` ends (exclusive), and
+ * the line its header ends on: see {@link splitIntoBlocks}.
+ */
+function blockExtent(
+  lines: readonly string[],
+  index: number,
+): { end: number; headerEndLine: number } {
+  let end = index + 1;
+  let headerEndLine = index;
+  let inString = endsInsideString(lines[index], false);
+  let headerOpen = inString;
+  while (end < lines.length && (inString || isContinuation(lines[end]))) {
+    inString = endsInsideString(lines[end], inString);
+    if (headerOpen) {
+      headerEndLine = end;
+      headerOpen = inString;
+    }
+    end += 1;
+  }
+  if (inString) {
+    end = index + 1;
+    while (end < lines.length && isContinuation(lines[end])) end += 1;
+    headerEndLine = index;
+  }
+  return { end, headerEndLine };
+}
+
+/**
+ * The 0-based lines, as `[start, end)` ranges in order, that stock's parser
+ * reads no entry from because a stray quote is on them (w31/266, see
+ * `stray-quotes.ts`): each block ({@link splitIntoBlocks}) that holds one, and
+ * each other line that holds one, with the indented lines below it, which
+ * stock's parser reads as part of the same failed entry.
+ */
+export function strayQuoteLineRanges(
+  fileText: string,
+): Array<[start: number, end: number]> {
+  const strays = strayQuoteTokens(fileText);
+  if (strays.length === 0) return [];
+  const lines = withStrayQuotesMasked(fileText).split("\n");
+  const blocks = splitIntoBlocks(fileText);
+  const ranges: Array<[number, number]> = [];
+  let line = 0;
+  let lineStart = 0;
+  let block = 0;
+  for (const { start } of strays) {
+    for (
+      let newline = fileText.indexOf("\n", lineStart);
+      newline !== -1 && newline < start;
+      newline = fileText.indexOf("\n", lineStart)
+    ) {
+      line += 1;
+      lineStart = newline + 1;
+    }
+    const last = ranges.at(-1);
+    if (last !== undefined && line < last[1]) continue;
+    while (block < blocks.length && blocks[block]!.endLine <= line) block += 1;
+    const holder = blocks[block];
+    ranges.push(
+      holder !== undefined && holder.startLine <= line
+        ? [holder.startLine, holder.endLine]
+        : [line, blockExtent(lines, line).end],
+    );
+  }
+  return ranges;
 }
 
 /**

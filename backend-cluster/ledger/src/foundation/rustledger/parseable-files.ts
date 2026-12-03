@@ -7,7 +7,7 @@ import { withoutCostsReadShort } from "./cost-read-short";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
 import { withoutRefusedStackStatements } from "./pushed-meta";
-import { splitIntoBlocks } from "./source-slice";
+import { splitIntoBlocks, strayQuoteLineRanges } from "./source-slice";
 import {
   interpolationOptions,
   withStockCompoundUnits,
@@ -157,7 +157,9 @@ function freeStandIn(files: FileMap): string | null {
   let written = false;
   for (const source of sources) {
     if (!source.includes("%")) continue;
-    const commented = withFlagsSpacedFromAccounts(commentSkippedLines(source));
+    const commented = withFlagsSpacedFromAccounts(
+      commentSkippedLines(withoutStrayQuoteDirectives(source)),
+    );
     for (const match of commented.matchAll(PERCENT_FLAG_OR_TOKEN_RE)) {
       if (match[1] === undefined) continue;
       written = true;
@@ -283,6 +285,25 @@ export function leadingDotOffsets(source: string): number[] {
     if (match[0] === ".") offsets.push(match.index);
   }
   return offsets;
+}
+
+/**
+ * `source` with each block that holds a stray quote, and each other line that
+ * holds one with the indented lines below it, blanked, line breaks kept, so
+ * no line moves (w31/266, see `stray-quotes.ts`). Stock's lexer reads a `"`
+ * inside an invalid token (`"Dell 27" Monitor"`) as part of that token, and
+ * its parser drops the directive; the engine opened a string there that ran
+ * to the next `"` in the file, so each later directive was lost.
+ * `stockSyntaxErrors` reports stock's lexer errors on the lines blanked, so
+ * none leaves without a word. It runs first, so every scanner after it reads
+ * the strings stock reads.
+ */
+export function withoutStrayQuoteDirectives(source: string): string {
+  const ranges = strayQuoteLineRanges(source);
+  if (ranges.length === 0) return source;
+  const lines = source.split("\n");
+  for (const [start, end] of ranges) lines.fill("", start, end);
+  return lines.join("\n");
 }
 
 /**
@@ -735,7 +756,8 @@ export function withTotalCostsRead(
 
 /**
  * The files the engine parses: undecodable sources read as empty files, a
- * directive that writes an account part the engine cannot start (`:١٢`, see
+ * directive or line that holds a stray quote ({@link withoutStrayQuoteDirectives}),
+ * a directive that writes an account part the engine cannot start (`:١٢`, see
  * `unreadable-accounts.ts`), a futures currency it reads as a division
  * (`/6E`, see `unreadable-currencies.ts`) or a cost it reads short (`{1 500.00 USD}`, see
  * `cost-read-short.ts`), a bool spelled `true`, `True`, `false` or `False`
@@ -787,7 +809,9 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                     withoutRefusedStackStatements(
                       withoutCostsReadShort(
                         withoutRefusedDateDirectives(
-                          withoutLowercaseBoolDirectives(content),
+                          withoutLowercaseBoolDirectives(
+                            withoutStrayQuoteDirectives(content),
+                          ),
                         ),
                       ),
                     ),
