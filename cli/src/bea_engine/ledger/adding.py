@@ -484,14 +484,16 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
     or as the parent of an opened one, never matches any spending: refused as
     the hosted writes refuse it, unless `--allow-errors` records it anyway,
     with a warning. Neither does one in a currency no open under its account
-    allows (w1/443), refused and recorded the same way. Only the exact type
+    allows (w1/443), nor one dated on or after the close of its account and of
+    every account under it (w1/467), refused and recorded the same way; an
+    account closed by then counts toward neither check. Only the exact type
     `budget` is one: Fava reads no other. Its amount is stored with the sign
     the Budget page and the app read as its direction (w1/454), before the
     repeat check, so either spelling of a stored target is a repeat.
     """
-    from beancount.core.data import Open
+    from beancount.core.data import Close, Open
 
-    from bea_engine.report import budget_refusal
+    from bea_engine.report import budget_live_opens, budget_refusal, budget_subtree
     from fava.modules.budgets import parse_budgets
 
     entry = writer.custom_entry(directive)
@@ -512,10 +514,15 @@ def _budget(file: Path, directive: Any, *, into: Path | None, allow_errors: bool
 
     def judge(candidate: list[Any], staged: dict[Path, Path]) -> None:
         opens = [entry for entry in candidate if isinstance(entry, Open)]
-        reason = _unopened_budget_account(account, [entry.account for entry in opens])
-        if reason is not None:
+        closes = [entry for entry in candidate if isinstance(entry, Close)]
+        # An account closed by the budget's date takes no posting it could match (w1/467).
+        live = budget_live_opens(opens, closes, budget.date_start)
+        reason = _unopened_budget_account(account, [entry.account for entry in live])
+        if reason is not None and budget_subtree(account, opens):
+            reason, remedy = _closed_budget_account(account, budget.date_start, closes, live, staged)
+        elif reason is not None:
             remedy = "Budget an account the ledger opens, or a parent of one; open the account first (bea add open)"
-        elif (refused := _unmatched_budget_currency(account, budget.currency, opens, staged)) is not None:
+        elif (refused := _unmatched_budget_currency(account, budget.currency, live, staged)) is not None:
             reason, remedy = refused
         else:
             return
@@ -580,22 +587,59 @@ def _unopened_budget_account(account: str, opened: list[str]) -> str | None:
     the hosted writes do (`unopenedBudgetAccount` in backend-v2).
     """
 
-    def under(parent: str) -> list[str]:
-        return [name for name in opened if name == parent or name.startswith(parent + ":")]
-
-    if under(account):
+    if _accounts_under(account, opened):
         return None
-    segments = account.split(":")
-    nearest: list[str] = []
-    for depth in range(len(segments) - 1, 0, -1):
-        nearest = under(":".join(segments[:depth]))
-        if nearest:
-            break
-    suggestion = f" (nearest opened: {', '.join(sorted(set(nearest))[:3])})" if nearest else ""
     return (
         f"Budget account {account} is not opened in this ledger, nor is any account under it, so bea report "
-        f"budget would match no spending to it{suggestion}."
+        f"budget would match no spending to it{_nearest(account, opened, 'nearest opened')}."
     )
+
+
+def _accounts_under(parent: str, names: list[str]) -> list[str]:
+    return [name for name in names if name == parent or name.startswith(parent + ":")]
+
+
+def _nearest(account: str, names: list[str], label: str) -> str:
+    """` (<label>: A, B, C)` for the accounts under `account`'s deepest parent that has any; "" when none does."""
+    segments = account.split(":")
+    for depth in range(len(segments) - 1, 0, -1):
+        if nearest := _accounts_under(":".join(segments[:depth]), names):
+            return f" ({label}: {', '.join(sorted(set(nearest))[:3])})"
+    return ""
+
+
+def _closed_budget_account(
+    account: str, day: datetime.date, closes: list[Any], live: list[Any], staged: dict[Path, Path]
+) -> tuple[str, str]:
+    """Why a budget dated `day` on `account`, all of whose opens are closed by then, matches nothing (w1/467).
+
+    Beancount refuses every posting to an account after its `close`, so the
+    budget would read 0 actual against its whole amount every period from its
+    date on. Names each close where it is, and the accounts still open nearby.
+    """
+    from bea_engine.report import budget_subtree
+
+    first: dict[str, Any] = {}
+    for entry in budget_subtree(account, closes):
+        if entry.date <= day:
+            first.setdefault(entry.account, entry)
+    ended = [first[name] for name in sorted(first)]
+    why = "so bea report budget would match no spending to it: Beancount refuses every posting to a closed account."
+    if len(ended) == 1 and ended[0].account == account:
+        (closed,) = ended
+        reason = (
+            f"Budget account {account} is closed on {closed.date} at {write._location(closed, staged)}, on or "
+            f"before the budget's date {day}, {why}"
+        )
+    else:
+        named = [f"{entry.account} on {entry.date} at {write._location(entry, staged)}" for entry in ended]
+        more = f"; and {len(named) - 3} more" if len(named) > 3 else ""
+        reason = (
+            f"Every account opened at or under {account} is closed on or before the budget's date {day} "
+            f"({'; '.join(named[:3])}{more}), {why}"
+        )
+    nearest = _nearest(account, [entry.account for entry in live], "nearest open")
+    return reason, f"Budget an account still open on {day}{nearest}, or open a new one first (bea add open)"
 
 
 def _unmatched_budget_currency(

@@ -63,10 +63,10 @@ MALFORMED = {
 }
 
 
-def _add(ledger: Path, values: list[str], *extra: str) -> subprocess.CompletedProcess[str]:
+def _add(ledger: Path, values: list[str], *extra: str, day: str = "2026-01-01") -> subprocess.CompletedProcess[str]:
     flags = [arg for value in values for arg in ("-v", value)]
     return bea(
-        ["--json", "-f", str(ledger), "add", "custom", "--date", "2026-01-01", "-t", "budget", *flags, *extra],
+        ["--json", "-f", str(ledger), "add", "custom", "--date", day, "-t", "budget", *flags, *extra],
         ledger.parent,
     )
 
@@ -373,8 +373,24 @@ def _follow(steps: list[str], cwd: Path, tmp_path: Path) -> None:
         (SALARY.replace("EUR", "GBP"), "Expenses:Food", "GBP", "2026-01-01"),
         # Nothing names a currency at all: a placeholder the report calls one.
         ("", "Expenses:Food", None, None),
+        # Every expense account closed by the hint's date counts as none open (w1/467).
+        (
+            'option "operating_currency" "EUR"\n' + SALARY + "2025-01-01 open Expenses:Dining EUR\n"
+            "2025-06-30 close Expenses:Dining\n",
+            "Expenses:Food",
+            "EUR",
+            "2026-01-01",
+        ),
+        # A closed Expenses:Food cannot open again: an account opens once.
+        (
+            'option "operating_currency" "EUR"\n' + SALARY + "2025-01-01 open Expenses:Food EUR\n"
+            "2025-06-30 close Expenses:Food\n",
+            "Expenses:Groceries",
+            "EUR",
+            "2026-01-01",
+        ),
     ],
-    ids=["only-income", "renamed-expenses-root", "no-operating-currency", "empty-file"],
+    ids=["only-income", "renamed-expenses-root", "no-operating-currency", "empty-file", "closed", "closed-food"],
 )
 def test_with_no_expense_account_open_the_hint_opens_one_first(
     tmp_path: Path, text: str, account: str, currency: str | None, day: str | None
@@ -429,6 +445,138 @@ def test_a_blank_preset_ledgers_hint_opens_an_expense_account_first(tmp_path: Pa
     again = _as_printed(f"bea report budget -t {day[:7]}", books, tmp_path)
     assert "No budgets" not in again.stdout
     assert ["Expenses:Food", "300.00", "EUR"] in [line.split()[:3] for line in again.stdout.splitlines()]
+
+
+CLOSED_RENT = LEDGER + "2026-03-31 close Expenses:Rent\n"
+RENT_CLOSE = CLOSED_RENT.count("\n")
+
+
+@pytest.mark.parametrize("day", ["2026-04-01", "2026-03-31"])
+def test_a_budget_dated_on_or_after_its_accounts_close_is_refused(tmp_path: Path, day: str) -> None:
+    """Beancount refuses every posting after a close, so the budget read 0 actual forever (w1/467)."""
+    ledger = write_ledger(tmp_path, CLOSED_RENT)
+    before = ledger.read_bytes()
+
+    refused = _add(ledger, ["account:Expenses:Rent", "text:monthly", "amount:1500.00 USD"], day=day)
+
+    assert refused.returncode == 2, refused.stdout + refused.stderr
+    message = json.loads(refused.stderr)["error"]["message"]
+    assert message.startswith(
+        f"Budget account Expenses:Rent is closed on 2026-03-31 at {ledger}:{RENT_CLOSE}, on or before the "
+        f"budget's date {day}, so bea report budget would match no spending to it"
+    )
+    assert f"Budget an account still open on {day} (nearest open: Expenses:Food, Expenses:Home:Rent)" in message
+    assert "--allow-errors" in message
+    assert ledger.read_bytes() == before
+
+
+def test_a_budget_dated_before_its_accounts_close_is_written(tmp_path: Path) -> None:
+    ledger = write_ledger(tmp_path, CLOSED_RENT)
+
+    written = _add(ledger, ["account:Expenses:Rent", "text:monthly", "amount:1500.00 USD"], day="2026-03-01")
+
+    assert written.returncode == 0, written.stderr
+    assert json.loads(written.stdout)["data"]["warnings"] == []
+
+
+def test_allow_errors_records_the_closed_accounts_budget_with_a_warning(tmp_path: Path) -> None:
+    ledger = write_ledger(tmp_path, CLOSED_RENT)
+
+    written = _add(
+        ledger, ["account:Expenses:Rent", "text:monthly", "amount:1500.00 USD"], "--allow-errors", day="2026-04-01"
+    )
+
+    assert written.returncode == 0, written.stderr
+    data = json.loads(written.stdout)["data"]
+    assert data["written"] == 1
+    (warning,) = data["warnings"]
+    assert warning.startswith("Budget account Expenses:Rent is closed on 2026-03-31")
+    assert ledger.read_text() == CLOSED_RENT + '\n2026-04-01 custom "budget" Expenses:Rent "monthly" 1500.00 USD\n'
+
+
+def test_a_parent_is_budgetable_while_any_account_under_it_is_open(tmp_path: Path) -> None:
+    text = LEDGER + "2026-01-01 open Expenses:Home:Power USD\n2026-03-31 close Expenses:Home:Rent\n"
+    ledger = write_ledger(tmp_path, text)
+
+    written = _add(ledger, ["account:Expenses:Home", "text:monthly", "amount:300.00 USD"], day="2026-04-01")
+
+    assert written.returncode == 0, written.stderr
+    assert json.loads(written.stdout)["data"]["warnings"] == []
+    ledger.write_text(text + "2026-03-31 close Expenses:Home:Power\n")
+    before = ledger.read_bytes()
+
+    refused = _add(ledger, ["account:Expenses:Home", "text:monthly", "amount:310.00 USD"], day="2026-05-01")
+
+    assert refused.returncode == 2, refused.stdout + refused.stderr
+    message = json.loads(refused.stderr)["error"]["message"]
+    lines = text.count("\n")
+    assert message.startswith(
+        "Every account opened at or under Expenses:Home is closed on or before the budget's date 2026-05-01 "
+        f"(Expenses:Home:Power on 2026-03-31 at {ledger}:{lines + 1}; "
+        f"Expenses:Home:Rent on 2026-03-31 at {ledger}:{lines}), so bea report budget would match no spending"
+    )
+    assert ledger.read_bytes() == before
+
+
+def test_a_closed_account_widens_no_budget_currency(tmp_path: Path) -> None:
+    """Only the EUR account under Expenses:Home is closed, so a EUR budget there matches nothing (w1/443, w1/467)."""
+    ledger = write_ledger(
+        tmp_path, LEDGER + "2026-01-01 open Expenses:Home:Abroad EUR\n2026-03-31 close Expenses:Home:Abroad\n"
+    )
+
+    refused = _add(ledger, ["account:Expenses:Home", "text:monthly", "amount:300.00 EUR"], day="2026-04-01")
+
+    assert refused.returncode == 2, refused.stdout + refused.stderr
+    message = json.loads(refused.stderr)["error"]["message"]
+    assert "allows other currencies only (Expenses:Home:Rent at " in message
+    assert "Abroad" not in message
+
+
+REPRO = """\
+option "operating_currency" "USD"
+2025-01-01 open Assets:Cash USD
+2025-01-01 open Income:Salary USD
+2025-01-01 open Expenses:Dining USD
+2025-01-01 open Expenses:Groceries USD
+2025-06-30 close Expenses:Dining
+2026-01-15 * "pay"
+  Assets:Cash  3000.00 USD
+  Income:Salary
+"""
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        REPRO,
+        # Spending on the close's own day is still a row, yet a budget from then matches nothing more.
+        REPRO.replace("2025-06-30 close", "2026-01-01 close")
+        + '2026-01-01 * "dinner"\n  Expenses:Dining  40.00 USD\n  Assets:Cash\n',
+    ],
+    ids=["closed-before", "spent-then-closed"],
+)
+def test_the_empty_reports_hint_skips_an_expense_account_closed_by_its_date(tmp_path: Path, text: str) -> None:
+    """The hint named the closed Expenses:Dining beside an open Expenses:Groceries (w1/467)."""
+    ledger = write_ledger(tmp_path, text)
+
+    command = _hint(bea(["-f", str(ledger), "report", "budget"], tmp_path))
+
+    assert command == (
+        "bea add custom --date 2026-01-01 -t budget -v account:Expenses:Groceries -v text:monthly "
+        "-v 'amount:300.00 USD'"
+    )
+    as_json = json.loads(bea(["--json", "-f", str(ledger), "report", "budget"], tmp_path).stdout)["data"]
+    assert as_json["budget_example"] == {
+        "date": "2026-01-01",
+        "account": "Expenses:Groceries",
+        "currency": "USD",
+        "open": None,
+    }
+    written = _as_printed(command, tmp_path, tmp_path)
+    assert written.returncode == 0, written.stderr
+    assert "warning" not in written.stderr.lower()
+    again = bea(["-f", str(ledger), "report", "budget", "-t", "2026-01"], tmp_path)
+    assert ["Expenses:Groceries", "300.00 USD", "0.00 USD", "-300.00 USD"] in _cells(again.stdout)
 
 
 INCOME = LEDGER + "2026-01-01 open Income:Salary USD\n"

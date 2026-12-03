@@ -2782,16 +2782,23 @@ currencies and none is the budget's (`300.00 USDD`, or USD on an account opened
 for EUR only), the report, which never converts, could only ever read 0 actual
 against it. The refusal names each limiting `open`, where it is, and the
 currencies it allows. A subtree with any account opened without a currency list
-takes a budget in any currency. `--allow-errors` records either one anyway,
-with a warning, as hosted `allowInvalid: true` does for an unopened account. A
-ledger without budgets says so above the table, with a `bea add custom` command
-for an account it opens, in its operating currency when it has exactly one that
-account may hold (`budget_example` in `--json`, null once any budget exists).
-A ledger that opens no expense account yet (a `blank@1` preset, an empty file,
-only income so far) gets a `bea add open` command for `Expenses:Food` (under a
-renamed `name_expenses` root, that root's `Food`) before the budget, so the two
-run in order as printed; `budget_example.open` then carries that open, and is
-null otherwise. Neither command invents a currency: with no operating currency,
+takes a budget in any currency. An account closed on or before the budget's
+date counts as not open for both checks, since Beancount refuses every posting
+to it after its `close`: a budget dated then on `Expenses:Dining`, closed
+`2025-06-30`, is refused naming that `close` and where it is, and one on
+`Expenses:Home` still needs an account under it open on that date.
+`--allow-errors` records any of these anyway, with a warning, as hosted
+`allowInvalid: true` does for an unopened account. A ledger without budgets
+says so above the table, with a `bea add custom` command for an account it
+opens and has not closed by the command's date, in its operating currency when
+it has exactly one that account may hold (`budget_example` in `--json`, null
+once any budget exists). A ledger that opens no expense account yet (a
+`blank@1` preset, an empty file, only income so far), or has closed every one
+by then, gets a `bea add open` command for `Expenses:Food` (under a renamed
+`name_expenses` root, that root's `Food`; another name when that account was
+opened before, since an account opens once) before the budget, so the two run
+in order as printed; `budget_example.open` then carries that open, and is null
+otherwise. Neither command invents a currency: with no operating currency,
 the first currency the ledger names is used, and a ledger that names none gets a
 `CURRENCY` placeholder the report tells you to replace (`currency` null in
 `--json`).

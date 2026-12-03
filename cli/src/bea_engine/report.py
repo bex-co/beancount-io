@@ -16,6 +16,7 @@ import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import Context, Decimal, getcontext, localcontext
+from itertools import chain, count
 from pathlib import Path
 from typing import Any
 
@@ -526,14 +527,26 @@ def _budget_example(ledger: Any, periods: list[dict[str, Any]]) -> dict[str, Any
     first, in `open`; otherwise `open` is null. Neither is ever in an invented
     currency: with no operating currency and nothing for the account to hold,
     it is the first currency the ledger names anywhere, else null (w1/466).
+
+    An account closed on or before that date takes no posting the budget could
+    match, so it is never the example; when every expense account is closed by
+    then, the ledger gets the `open` step too, for a name it never opened, since
+    an account opens once (w1/467).
     """
     expenses = ledger.options["name_expenses"]
     rows = [row for period in periods for row in period["rows"]]
-    spent = next((row for row in rows if row["account_type"] == "expenses"), None)
     opens = ledger.all_entries_by_type.Open
-    opened = sorted({entry.account for entry in opens if entry.account.startswith(expenses + ":")})
-    account = spent["account"] if spent else opened[0] if opened else f"{expenses}:Food"
-    allowed = [currency for entry in budget_currency_bounds(account, opens) for currency in entry.currencies]
+    start = (periods[0]["begin"] if periods else date.today()).replace(day=1)
+    live = budget_live_opens(opens, ledger.all_entries_by_type.Close, start)
+    spent = next(
+        (row for row in rows if row["account_type"] == "expenses" and budget_subtree(row["account"], live)), None
+    )
+    opened = sorted({entry.account for entry in live if entry.account.startswith(expenses + ":")})
+    taken = {entry.account for entry in opens}
+    leaves = chain(("Food", "Groceries", "Household"), (f"Food{n}" for n in count(2)))
+    fresh = next(name for leaf in leaves if (name := f"{expenses}:{leaf}") not in taken)
+    account = spent["account"] if spent else opened[0] if opened else fresh
+    allowed = [currency for entry in budget_currency_bounds(account, live) for currency in entry.currencies]
     operating = [str(currency) for currency in ledger.options.get("operating_currency") or ()]
     currency: str | None
     if len(operating) == 1 and (not allowed or operating[0] in allowed):
@@ -549,9 +562,24 @@ def _budget_example(ledger: Any, periods: list[dict[str, Any]]) -> dict[str, Any
             *(r["currency"] for r in rows),
         ]
         currency = named[0] if named else None
-    start = periods[0]["begin"] if periods else date.today()
-    example = {"date": start.replace(day=1), "account": account, "currency": currency}
+    example = {"date": start, "account": account, "currency": currency}
     return example | {"open": None if spent or opened else dict(example)}
+
+
+def budget_live_opens(opens: Iterable[Any], closes: Iterable[Any], day: date) -> list[Any]:
+    """The opens a budget dated `day` can match spending on: those not closed on or before it (w1/467).
+
+    Beancount refuses every posting to an account after its `close`, so a
+    budget dated on or after the close of every account under it would read
+    0 actual against its whole amount, month after month.
+    """
+    closed = {entry.account for entry in closes if entry.date <= day}
+    return [entry for entry in opens if entry.account not in closed]
+
+
+def budget_subtree(account: str, entries: Iterable[Any]) -> list[Any]:
+    """The opens or closes on `account` or an account under it, the accounts a budget on it reads."""
+    return [entry for entry in entries if entry.account == account or entry.account.startswith(account + ":")]
 
 
 def budget_currency_bounds(account: str, opens: Iterable[Any]) -> list[Any]:
@@ -564,7 +592,7 @@ def budget_currency_bounds(account: str, opens: Iterable[Any]) -> list[Any]:
     none takes any currency, and an account not opened at all is refused for
     that instead.
     """
-    under = [entry for entry in opens if entry.account == account or entry.account.startswith(account + ":")]
+    under = budget_subtree(account, opens)
     return under if under and all(entry.currencies for entry in under) else []
 
 
