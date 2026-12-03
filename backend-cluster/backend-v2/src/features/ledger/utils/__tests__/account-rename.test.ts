@@ -210,6 +210,35 @@ describe("renameAccountInText (w1/m43)", () => {
     expect(text.split("\n")[2]).toBe(line);
   });
 
+  // w31/301: so does a string in a declaration stock's parser reads past a
+  // refused word or an indent: its narration runs to the next header's first
+  // quote, so the declaration's own posting is the string's text.
+  it.each([
+    'old 2026-08-30 * "Cafe" "Latte',
+    '// 2026-08-30 * "Cafe" "Latte',
+    '  2026-08-30 * "Cafe" "Latte',
+  ])("reads the string %j opens as stock does", (line) => {
+    const source = [
+      "2026-08-01 open Assets:Bank:Checking USD",
+      "",
+      line,
+      "  Assets:Bank:Checking   -4.50 USD",
+      "  Expenses:Coffee",
+      "",
+      '2026-08-30 * "Bakery" "bread"',
+      "  Assets:Bank:Checking   -1.00 USD",
+      "  Expenses:Coffee",
+      "",
+      '2026-08-31 * "payee" "paid from Assets:Bank:Checking"',
+      "  Expenses:Coffee    1.00 USD",
+      "  Assets:Bank:Checking   -1.00 USD",
+      "",
+    ].join("\n");
+    const { text, changes } = renameAccountInText(source, FROM, TO);
+    expect(changes.map((change) => change.line)).toEqual([1, 8, 13]);
+    expect(text.split("\n")[3]).toBe("  Assets:Bank:Checking   -4.50 USD");
+  });
+
   it.each(["*", "#", ":", "!", "&", "?", "%"])(
     "reads a %s line inside a multiline string as the string's content (w31/099)",
     (start) => {

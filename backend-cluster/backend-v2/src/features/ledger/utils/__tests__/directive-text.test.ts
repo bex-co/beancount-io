@@ -1854,6 +1854,39 @@ describe("insertDirectives past a line Beancount's lexer refuses the start of (w
     });
   });
 
+  // w31/301: so does a string in a declaration stock's parser reads past a
+  // refused word or an indent, whose narration runs to the next header's
+  // first quote. The new entry goes past the entry the string runs into, or
+  // straight after the entry above with a blank line between; stock books it
+  // there.
+  describe("a declaration read past a refused word whose narration runs on", () => {
+    const bakery = txn("2026-08-31", "Bakery");
+    const cafe = ["  Expenses:Food  4.50 USD", "  Assets:Cash"];
+    it.each(['old 2026-08-30 * "Cafe" "Latte', '  2026-08-30 * "Cafe" "Latte'])(
+      "puts the entry past the one %j runs into",
+      (line) => {
+        const file = [coffee, line, ...cafe, "", bakery, "", last, ""].join(
+          "\n",
+        );
+        expect(insert(file).content).toBe(
+          [coffee, line, ...cafe, "", bakery, "", tea, "", last, ""].join("\n"),
+        );
+      },
+    );
+
+    it("stays straight after the entry above, past a blank line", () => {
+      const line = 'old 2026-08-30 * "Cafe" "Latte';
+      const file = [coffee, "", line, ...cafe, "", bakery, "", last, ""].join(
+        "\n",
+      );
+      expect(insert(file).content).toBe(
+        [coffee, "", tea, "", line, ...cafe, "", bakery, "", last, ""].join(
+          "\n",
+        ),
+      );
+    });
+  });
+
   it.each([
     ["a blank line", ""],
     ["a column-0 comment", "; receipts"],
