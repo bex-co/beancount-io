@@ -310,6 +310,11 @@ const faBudget: Record<string, TranslationEntry> = {
     description:
       "Budget period that ended before its first target, with the first target's localised date",
   },
+  "page.budget.budgetEndedAtClose": {
+    message: "بدون هدف · حساب در {date} بسته شد",
+    description:
+      "Budget period that began after the budget ended, when its account (and every account under it) closed, with the close's localised date",
+  },
   "page.budget.budgetLegendMissed": {
     message: "هدف محقق نشد",
     description:

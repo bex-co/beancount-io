@@ -4,6 +4,7 @@ import { useQuery } from "@apollo/client/react";
 import { format, subYears } from "date-fns";
 import {
   BudgetInterval,
+  GetLedgerAccountDirectivesDocument,
   GetLedgerJournalDocument,
 } from "@/graphql/definitions";
 import { createLedgerId } from "@/common/lib/utils/encode";
@@ -277,7 +278,19 @@ export default function LedgerBudgetPage() {
   ]
     .filter(Boolean)
     .join(" ");
-  const asOfReady = !latestEntry.loading;
+  // The accounts the ledger opens and their closes: a budget counts only
+  // through the close of its account and every account under it, as in
+  // `bea report budget` (w1/470). The summary waits for them, so no target
+  // shifts on screen; a failed read leaves every budget running.
+  const accountDirectives = useQuery(GetLedgerAccountDirectivesDocument, {
+    variables: { ledgerId },
+    skip: !ledgerId,
+    fetchPolicy: "cache-first",
+  });
+  const accounts = accountDirectives.data?.getLedgerAccountDirectives;
+  const asOfReady =
+    !latestEntry.loading &&
+    (accounts !== undefined || !accountDirectives.loading);
 
   const budgetGroups = useMemo(
     () => (entries ? groupBudgetEntries(entries) : null),
@@ -518,6 +531,7 @@ export default function LedgerBudgetPage() {
                   incomeRoot={incomeRoot}
                   time={timeFilter}
                   asOf={asOf}
+                  accounts={accounts}
                 />
               )}
             </div>
@@ -539,6 +553,7 @@ export default function LedgerBudgetPage() {
                 incomeRoot={incomeRoot}
                 time={timeFilter}
                 asOf={asOf}
+                accounts={accounts}
                 onDelete={openDeleteBudget}
                 onUpdateSuccess={rememberUpdateFocus}
               />

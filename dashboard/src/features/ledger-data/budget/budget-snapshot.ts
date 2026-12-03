@@ -14,6 +14,8 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import type { ChartInterval, ConversionOption } from "@/common/types/chart";
 import {
+  type BudgetAccountSpan,
+  budgetEnd,
   budgetGroupDirection,
   budgetHeadlinePeriod,
   budgetHistoryAsRead,
@@ -25,7 +27,10 @@ import {
 } from "./budget-utils";
 import type { BudgetGroup } from "./types";
 
-/** One plotted period: its target (none before the first one was set) and actual. */
+/**
+ * One plotted period: its target (none before the first one was set, nor once
+ * the budget ended at its account's close) and actual.
+ */
 export interface BudgetPeriodRow {
   date: string;
   budget: string | null;
@@ -33,6 +38,16 @@ export interface BudgetPeriodRow {
 }
 
 export type BudgetVarianceStatus = "above" | "below" | "on" | "progress";
+
+/**
+ * Why the summarised period has no target: the first target is dated after
+ * it, or the budget `ended` before it began, when its account closed
+ * (w1/470). `date` is that target's date or the budget's last day.
+ */
+export interface BudgetNoTargetReason {
+  date: string;
+  ended: boolean;
+}
 
 /**
  * Everything one budget says for one period: the periods behind its chart,
@@ -49,6 +64,7 @@ export function useBudgetSnapshot({
   time,
   asOf: asOfDay,
   incomeRoot,
+  accounts,
 }: {
   group: BudgetGroup;
   ledgerId: string;
@@ -59,6 +75,12 @@ export function useBudgetSnapshot({
   incomeRoot: string;
   /** Defaults to today. */
   asOf?: string;
+  /**
+   * The accounts the ledger opens and their closes: the budget counts only
+   * through the last close at or under its account (`budgetEnd`, w1/470).
+   * Unknown, it runs on.
+   */
+  accounts?: readonly BudgetAccountSpan[];
 }) {
   const formatNum = useFormatNumber();
   const asOf = asOfDay ?? format(new Date(), "yyyy-MM-dd");
@@ -76,6 +98,20 @@ export function useBudgetSnapshot({
   const budgetHistory = useMemo(
     () => budgetHistoryAsRead(group, incomeRoot),
     [group, incomeRoot],
+  );
+  // The budget's last day, once its account and every account under it are
+  // closed; nothing after it is budgeted, as in `bea report budget` (w1/470).
+  const endsOn = useMemo(
+    () => (accounts ? budgetEnd(group.account, accounts) : null),
+    [accounts, group.account],
+  );
+  /** Whether the period ending on `end` begins after the budget ended. */
+  const endedBefore = useCallback(
+    (end: string) =>
+      endsOn !== null &&
+      endsOn <
+        format(getIntervalStart(parseISO(end), group.interval), "yyyy-MM-dd"),
+    [endsOn, group.interval],
   );
 
   const { data, loading, error } = useQuery(GetLedgerIntervalTotalsDocument, {
@@ -144,11 +180,13 @@ export function useBudgetSnapshot({
           group.interval,
           budgetHistory,
           amountDigits,
+          endsOn,
         );
         return {
           date: item.date,
           budget:
-            firstTargetDate !== "" && item.date < firstTargetDate
+            (firstTargetDate !== "" && item.date < firstTargetDate) ||
+            endedBefore(item.date)
               ? null
               : displayDirection < 0
                 ? negateDecimalNumber(budget)
@@ -169,6 +207,8 @@ export function useBudgetSnapshot({
       group.interval,
       amountDigits,
       firstTargetDate,
+      endsOn,
+      endedBefore,
     ],
   );
 
@@ -216,10 +256,18 @@ export function useBudgetSnapshot({
     );
   }, [chartData, headline, displayCurrency, displayDirection]);
 
-  const firstTargetAfterPeriod =
-    headline !== null && firstTargetDate > headline.end
-      ? firstTargetDate
-      : null;
+  // A budget that ended before the period began has no target in it, and
+  // that outranks a first target dated later, which then never applies.
+  const noTarget = useMemo((): BudgetNoTargetReason | null => {
+    if (headline === null) return null;
+    if (endsOn !== null && endedBefore(headline.end)) {
+      return { date: endsOn, ended: true };
+    }
+    if (firstTargetDate > headline.end) {
+      return { date: firstTargetDate, ended: false };
+    }
+    return null;
+  }, [headline, endsOn, endedBefore, firstTargetDate]);
 
   // Under "Last year" the header claims that period's target, which only the
   // period's own read can supply. While that read is pending or has failed,
@@ -227,7 +275,7 @@ export function useBudgetSnapshot({
   // year whose target was 0 — so the value stays unknown instead.
   const comparisonBudgetValue = useMemo((): string | null => {
     if (spanEnded && (loading || error)) return null;
-    if (firstTargetAfterPeriod !== null) return null;
+    if (noTarget !== null) return null;
     if (headline === null) return spanEnded ? null : displayBudgetValue;
     return absDecimalNumber(
       calculateBudgetForInterval(
@@ -235,11 +283,13 @@ export function useBudgetSnapshot({
         group.interval,
         budgetHistory,
         amountDigits,
+        endsOn,
       ),
     );
   }, [
     headline,
-    firstTargetAfterPeriod,
+    noTarget,
+    endsOn,
     displayBudgetValue,
     group.interval,
     budgetHistory,
@@ -311,7 +361,7 @@ export function useBudgetSnapshot({
     headline,
     headlineStart,
     latestActual,
-    firstTargetAfterPeriod,
+    noTarget,
     comparisonBudgetValue,
     variance,
     varianceStatus,

@@ -310,6 +310,11 @@ const deBudget: Record<string, TranslationEntry> = {
     description:
       "Budget period that ended before its first target, with the first target's localised date",
   },
+  "page.budget.budgetEndedAtClose": {
+    message: "Kein Ziel · Konto am {date} geschlossen",
+    description:
+      "Budget period that began after the budget ended, when its account (and every account under it) closed, with the close's localised date",
+  },
   "page.budget.budgetLegendMissed": {
     message: "Ziel verfehlt",
     description:

@@ -300,6 +300,11 @@ const zhBudget: Record<string, TranslationEntry> = {
     description:
       "Budget period that ended before its first target, with the first target's localised date",
   },
+  "page.budget.budgetEndedAtClose": {
+    message: "无目标 · 账户已于{date}关闭",
+    description:
+      "Budget period that began after the budget ended, when its account (and every account under it) closed, with the close's localised date",
+  },
   "page.budget.budgetLegendMissed": {
     message: "未达目标",
     description:

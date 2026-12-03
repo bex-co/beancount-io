@@ -83,6 +83,34 @@ export function isUnderAccountRoot(account: string, root: string): boolean {
   return Boolean(root) && (account === root || account.startsWith(`${root}:`));
 }
 
+/** An account the ledger opens, with its close, as `getLedgerAccountDirectives` lists it. */
+export interface BudgetAccountSpan {
+  account: string;
+  closedAt?: string | null;
+}
+
+/**
+ * The last day a budget on `account` counts: the latest close among the
+ * accounts the ledger opens at or under it, once every one of them is closed;
+ * null while any is open (w1/470). Beancount takes a posting dated on a close
+ * and refuses every one after it, so the budget has nothing left to meet.
+ * This is `bea report budget`'s `budget_end` (w1/469): a parent the ledger
+ * never opens itself ends with the last of its children, and an account the
+ * ledger never opens has no end here.
+ */
+export function budgetEnd(
+  account: string,
+  accounts: readonly BudgetAccountSpan[],
+): string | null {
+  let end: string | null = null;
+  for (const { account: opened, closedAt } of accounts) {
+    if (!isUnderAccountRoot(opened, account)) continue;
+    if (!closedAt) return null;
+    if (end === null || closedAt > end) end = closedAt;
+  }
+  return end;
+}
+
 /**
  * The amount a new budget stores, from what was typed and its account. The
  * card reads a negative budget as an income target and a positive one as a
@@ -262,15 +290,21 @@ function getDaysInBudgetPeriod(date: Date, interval: string): number {
  * budget's display precision — so an exactly met target compares as met and
  * a share that does not terminate (100 a month over a 7-day week) is rounded
  * the way the card writes it (w4/m55).
+ *
+ * `through` is the budget's last day (`budgetEnd`): the period holding it
+ * counts its share up to that day, and a later period counts nothing (w1/470).
  */
 export function calculateBudgetForInterval(
   intervalEnd: string,
   chartInterval: string,
   history: BudgetHistoryEntry[],
   digits: number,
+  through: string | null = null,
 ): string {
-  const end = parseISO(intervalEnd);
-  const start = getIntervalStart(end, chartInterval);
+  const start = getIntervalStart(parseISO(intervalEnd), chartInterval);
+  const end = parseISO(
+    through !== null && through < intervalEnd ? through : intervalEnd,
+  );
   const ordered = [...history]
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((entry) => ({ ...entry, ...parseBudgetAmount(entry.amount) }));

@@ -40,6 +40,13 @@ compares as met with no tolerance, and a one-unit difference at 2^53 is not
 lost. The variance subtracts the decimals exactly. Only chart and progress
 geometry use `Number()` (w4/m55).
 
+A budget ends at a close, as in `bea report budget` (w1/469, w1/470).
+`budgetEnd` reads the page's `getLedgerAccountDirectives`: the budget's last
+day is the latest close among the accounts opened at or under its account,
+once all of them are closed. The period holding that day counts its target
+through it. A later period has no target, and the headline says the account
+closed.
+
 ## Table Names
 
 Every `<table>` here needs an accessible name, because these pages stack

@@ -45,7 +45,11 @@ import {
 } from "@/common/lib/beancount/decimal-number";
 import { AddBudgetDialog } from "./add-budget-dialog";
 import { BudgetHistoryTable } from "./budget-history-table";
-import { budgetPeriodName, parseBudgetAmount } from "./budget-utils";
+import {
+  type BudgetAccountSpan,
+  budgetPeriodName,
+  parseBudgetAmount,
+} from "./budget-utils";
 import { useBudgetSnapshot, varianceTone } from "./budget-snapshot";
 import type { BudgetGroup } from "./types";
 
@@ -64,6 +68,8 @@ interface BudgetChartCardProps {
   time?: string;
   /** The day the budget is summarised for (see `budgetSummaryDay`); today by default. */
   asOf?: string;
+  /** The ledger's accounts and closes; the budget ends with its account (w1/470). */
+  accounts?: readonly BudgetAccountSpan[];
   /** The card's id, for the summary row that links to it. */
   anchorId?: string;
   /** The summary's id, for the card's way back to it. */
@@ -89,6 +95,7 @@ export function BudgetChartCard({
   incomeRoot,
   time,
   asOf,
+  accounts,
   anchorId,
   summaryAnchor = "budget-summary",
   onDelete,
@@ -134,7 +141,7 @@ export function BudgetChartCard({
     headlineStart,
     latestActual,
     comparisonBudgetValue,
-    firstTargetAfterPeriod,
+    noTarget,
     variance,
     varianceStatus,
     isFavorable,
@@ -148,6 +155,7 @@ export function BudgetChartCard({
     incomeRoot,
     time,
     asOf,
+    accounts,
   });
 
   // The period the figures describe, by name: they are never left to mean
@@ -413,7 +421,7 @@ export function BudgetChartCard({
               </p>
               <p className={stat}>
                 {latestActual === null ||
-                (variance === null && firstTargetAfterPeriod === null)
+                (variance === null && noTarget === null)
                   ? "—"
                   : showAmount(latestActual)}
               </p>
@@ -441,8 +449,8 @@ export function BudgetChartCard({
                   </Badge>
                 )}
               </div>
-              {firstTargetAfterPeriod !== null ? (
-                <BudgetNoTarget firstTargetDate={firstTargetAfterPeriod} />
+              {noTarget !== null ? (
+                <BudgetNoTarget reason={noTarget} />
               ) : (
                 <p
                   className={cn(
@@ -461,7 +469,7 @@ export function BudgetChartCard({
               )}
             </div>
           </div>
-          {firstTargetAfterPeriod === null && (
+          {noTarget === null && (
             <BudgetTargetBar
               percent={progressPercent}
               status={varianceStatus}

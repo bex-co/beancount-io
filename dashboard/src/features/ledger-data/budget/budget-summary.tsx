@@ -7,7 +7,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { isPositiveDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { cn } from "@/common/lib/utils/utils";
 import type { ConversionOption } from "@/common/types/chart";
-import { budgetPeriodName } from "./budget-utils";
+import { type BudgetAccountSpan, budgetPeriodName } from "./budget-utils";
 import { budgetKey, useBudgetSnapshot, varianceTone } from "./budget-snapshot";
 import { BudgetTargetBar } from "./budget-target-bar";
 import { BudgetNoTarget } from "./budget-no-target";
@@ -32,6 +32,8 @@ type SummaryContext = {
   incomeRoot: string;
   time?: string;
   asOf: string;
+  /** The ledger's accounts and closes; a budget ends with its account (w1/470). */
+  accounts?: readonly BudgetAccountSpan[];
 };
 
 type HiddenUntil = (breakpoint: "@lg" | "@2xl") => string;
@@ -192,7 +194,7 @@ function BudgetStandingProbe({
     error,
     latestActual,
     comparisonBudgetValue,
-    firstTargetAfterPeriod,
+    noTarget,
     isFavorable,
     varianceStatus,
   } = useBudgetSnapshot({ group, ...context });
@@ -203,7 +205,7 @@ function BudgetStandingProbe({
       ? Math.abs(Number(latestActual) / Number(comparisonBudgetValue) - 1)
       : -1;
   const rank =
-    error || firstTargetAfterPeriod !== null || varianceStatus === "progress"
+    error || noTarget !== null || varianceStatus === "progress"
       ? 2
       : isFavorable
         ? 1
@@ -257,7 +259,7 @@ function BudgetSummaryRow({
     headlineStart,
     latestActual,
     comparisonBudgetValue,
-    firstTargetAfterPeriod,
+    noTarget,
     variance,
     varianceStatus,
     isFavorable,
@@ -348,13 +350,11 @@ function BudgetSummaryRow({
           {actual !== null && (
             <>
               <span className="font-medium text-foreground">
-                {firstTargetAfterPeriod !== null
-                  ? showAmount(actual)
-                  : showNumber(actual)}
+                {noTarget !== null ? showAmount(actual) : showNumber(actual)}
               </span>
               {/* "of 9,500.00 USD" stays together: a line that must break
                   breaks before it, never inside it. */}
-              {firstTargetAfterPeriod === null &&
+              {noTarget === null &&
                 ` ${t("page.budget.budgetOfTarget", { target }).replace(/ /g, "\u00a0")}`}
             </>
           )}
@@ -379,8 +379,8 @@ function BudgetSummaryRow({
         </span>
       </td>
       <td className="py-2 pe-4 ps-2 align-top">
-        {firstTargetAfterPeriod !== null ? (
-          <BudgetNoTarget firstTargetDate={firstTargetAfterPeriod} />
+        {noTarget !== null ? (
+          <BudgetNoTarget reason={noTarget} />
         ) : off !== null ? (
           <>
             {/* One shape in every row: the words, the amount, the bar. */}

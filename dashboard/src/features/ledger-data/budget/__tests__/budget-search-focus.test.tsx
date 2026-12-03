@@ -18,6 +18,7 @@ import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  GetLedgerAccountDirectivesDocument,
   GetLedgerIntervalTotalsDocument,
   GetLedgerJournalDocument,
 } from "@/graphql/definitions";
@@ -89,6 +90,9 @@ beforeEach(async () => {
         data: { getLedgerIntervalTotals: intervalTotals },
         loading: false,
       };
+    }
+    if (document === GetLedgerAccountDirectivesDocument) {
+      return { data: { getLedgerAccountDirectives: [] }, loading: false };
     }
     throw new Error("Unexpected budget query");
   });
