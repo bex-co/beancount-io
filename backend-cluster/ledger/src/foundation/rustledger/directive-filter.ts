@@ -33,12 +33,14 @@ import { bookedCostPerUnit } from "./lot-inventory";
  *  - AdvancedFilter — the tag/link/string/key DSL, parsed with the same grammar
  *    (`#tag`, `^link`, bare/`"quoted"` strings, `key:str`, `key<op>num`,
  *    `<op>num`, `any(...)`, `all(...)`, `-` negation, `,` OR, juxtaposition AND,
- *    and parentheses). Two deliberate deviations: bare `account:` also scans
+ *    and parentheses). Three deliberate deviations: bare `account:` also scans
  *    transaction postings (see `keyPredicate`), where Fava sees only
- *    directives that have an `account` attribute; and the singular
+ *    directives that have an `account` attribute; the singular
  *    `tag:`/`link:` keys member-match entry tags/links (see
  *    `memberPredicate`), where Fava has no such entry attribute and
- *    the keys silently match nothing.
+ *    the keys silently match nothing; and a posting's `cost:` searches its
+ *    lot as `150.00 USD, 2026-01-08, lot-a` (see `costSearchText`), where
+ *    Fava searches the `Cost(...)` repr with `datetime.date(2026, 1, 8)`.
  *  - TimeFilter (date range only) — keep entries whose date is inside the parsed
  *    `[begin, end)` range. See the note below on Fava's summarization gap.
  *
@@ -1010,12 +1012,34 @@ function postingAttribute(posting: PostingJson, key: string): AttributeLookup {
   const values: Record<string, unknown> = {
     account: posting.account,
     units: posting.units,
-    cost: posting.cost,
+    cost: posting.cost ? costSearchText(posting) : posting.cost,
     price: posting.price,
     flag: posting.flag,
     meta: posting.meta ?? {},
   };
   return ownAttribute(values, key);
+}
+
+/**
+ * A posting's cost as a `cost:` search reads it: the lot, as the journal
+ * shows it — booked per-unit number and currency, date, label — so
+ * `any(cost:"grant-1")`, `any(cost:"150")` and `any(cost:"USD")` find the
+ * lot's buy and the sales booked from it (w31/277). The engine's cost holds
+ * its number as an object, which read as `[object Object] USD`.
+ *
+ * Deviation: Fava searches `str(Cost)`, the namedtuple repr
+ * (`Cost(number=Decimal('150.00'), currency='USD', date=datetime.date(2026,
+ * 1, 8), label='lot-a')`). This text is `150.00 USD, 2026-01-08, lot-a`, so
+ * an ISO date or `150.00 USD` matches here and not in Fava, and the repr's
+ * own words (`Cost`, `Decimal`, `None`) match nothing.
+ */
+function costSearchText(posting: PostingJson): string {
+  const { cost } = posting;
+  const booked = bookedCostPerUnit(posting);
+  const amount = booked
+    ? `${booked.number.toFixed(booked.scale)} ${booked.currency}`
+    : (cost?.currency ?? "");
+  return [amount, cost?.date, cost?.label].filter(Boolean).join(", ");
 }
 
 /**
@@ -1037,8 +1061,8 @@ function keyPredicate(
 ): EntryPredicate {
   const direct: EntryPredicate = (target): boolean => {
     if (compareAmount && key === "cost" && target.kind === "posting") {
-      // Fava compares the booked per-unit amount. Keep the original cost
-      // value for string searches such as cost:"USD".
+      // Fava compares the booked per-unit amount. A string search such as
+      // cost:"USD" reads the lot's text instead (`costSearchText`).
       const cost = bookedCostPerUnit(target.posting);
       return cost !== null && match({ number: cost.number.toFixed() });
     }
@@ -1086,7 +1110,14 @@ function stringifyFilterValue(value: unknown): string {
   if (value === null || value === undefined) return "None";
   if (typeof value === "string") return value;
   if (typeof value === "boolean") return value ? "True" : "False";
-  if (typeof value === "object" && "number" in value && "currency" in value) {
+  // An amount. A cost's number is an object (`{kind, value}`), so a cost
+  // inside `postings:` reads its fields below, never `[object Object] USD`.
+  if (
+    typeof value === "object" &&
+    "number" in value &&
+    "currency" in value &&
+    (typeof value.number !== "object" || value.number === null)
+  ) {
     const amount = value as { number: string; currency: string };
     return `${amount.number} ${amount.currency}`;
   }

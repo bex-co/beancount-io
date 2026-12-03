@@ -782,6 +782,48 @@ async function verifyPostingCostFilters(): Promise<void> {
   console.log(
     "✓ Journal cost comparisons use the booked per-unit cost for all lot forms",
   );
+
+  // A text search reads the lot: the sale the engine books from a labelled
+  // lot carries its label, as Fava 1.31 finds it (w31/277).
+  const labelled = `2026-01-01 open Assets:Broker:Stocks AAPL "FIFO"
+2026-01-01 open Assets:Broker:Cash USD
+2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Income:Gains USD
+
+2026-01-08 * "Broker" "Buy AAPL"
+  Assets:Broker:Stocks   10 AAPL {150.00 USD, "lot-a"}
+  Assets:Bank:Checking  -1500.00 USD
+
+2026-01-12 * "Broker" "Sell AAPL"
+  Assets:Broker:Stocks   -4 AAPL {150.00 USD} @ 170.00 USD
+  Assets:Broker:Cash   680.00 USD
+  Income:Gains   -80.00 USD
+`;
+  const lots = new LedgerJournalService(
+    singleFileRepoFactory(labelled) as never,
+    {} as never,
+  );
+  for (const [filter, total] of [
+    ['any(cost:"lot-a")', 2],
+    ["any(cost:lot-a)", 2],
+    ['any(cost:"150")', 2],
+    ['postings:"lot-a"', 2],
+    ['any(cost:"object")', 0],
+    ['postings:"object"', 0],
+    ["-any(cost:lot-a)", 4],
+    ['any(cost:"USD")', 2],
+    ["any(cost>100)", 2],
+  ] as const) {
+    const result = await lots.getJournal({
+      ledgerId: "synthetic/cost-label",
+      userId: undefined,
+      query: { filter },
+    });
+    deepStrictEqual(result.total, total, filter);
+  }
+  console.log(
+    "✓ A cost: search reads the booked lot's number, date and label (w31/277)",
+  );
 }
 
 /**

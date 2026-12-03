@@ -136,6 +136,118 @@ describe("posting cost comparisons", () => {
   });
 });
 
+describe("posting cost text searches (w31/277)", () => {
+  // The engine's directives for a labelled buy and a FIFO sale booked from it
+  // (`-4 AAPL {} @ 170.00 USD` books the lot's cost, date and label), and a
+  // lot bought with a total. Fava 1.31 counts are in the comments.
+  const lotA = {
+    number: { kind: "per_unit", value: "150.00" },
+    currency: "USD",
+    date: "2026-01-08",
+    label: "lot-a",
+  } as const;
+  const trade = (
+    date: string,
+    narration: string,
+    postings: PostingJson[],
+  ): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    payee: "Broker",
+    narration,
+    tags: [],
+    links: [],
+    postings,
+  });
+  const buy = trade("2026-01-08", "Buy AAPL", [
+    {
+      account: "Assets:Broker:Stocks",
+      units: { number: "10", currency: "AAPL" },
+      cost: lotA,
+    },
+    {
+      account: "Assets:Bank:Checking",
+      units: { number: "-1500.00", currency: "USD" },
+    },
+  ]);
+  const sale = trade("2026-01-12", "Sell AAPL", [
+    {
+      account: "Assets:Broker:Stocks",
+      units: { number: "-4", currency: "AAPL" },
+      cost: lotA,
+      price: { number: "170.00", currency: "USD" },
+    },
+    {
+      account: "Assets:Broker:Cash",
+      units: { number: "680.00", currency: "USD" },
+    },
+    { account: "Income:Gains", units: { number: "-80.00", currency: "USD" } },
+  ]);
+  const totalBuy = trade("2026-02-01", "Buy fund", [
+    {
+      account: "Assets:Broker:Fund",
+      units: { number: "3", currency: "ITOT" },
+      cost: {
+        number: {
+          kind: "per_unit_from_total",
+          per_unit: "333.33333333333333333333333333",
+          total: "1000.00",
+        },
+        currency: "USD",
+        date: "2026-02-01",
+      },
+    },
+    {
+      account: "Assets:Bank:Checking",
+      units: { number: "-1000.00", currency: "USD" },
+    },
+  ]);
+  const deposit = trade("2026-01-02", "Deposit", [
+    {
+      account: "Assets:Bank:Checking",
+      units: { number: "2500.00", currency: "USD" },
+    },
+    {
+      account: "Income:Salary",
+      units: { number: "-2500.00", currency: "USD" },
+    },
+  ]);
+  const ledger = [deposit, buy, sale, totalBuy];
+  const keep = (filter: string) => filterDirectives(ledger, { filter });
+
+  it.each([
+    'any(cost:"lot-a")', // Fava 2
+    "any(cost:lot-a)", // Fava 2
+    'any(cost:"150")', // Fava 2
+    'any(cost:"150.00")', // Fava 2
+    'any(cost:"2026-01-08")', // Fava 0: its text holds datetime.date(2026, 1, 8)
+    'postings:"lot-a"', // Fava 2
+  ])("finds the lot's buy and the sale booked from it for %s", (filter) => {
+    expect(keep(filter)).toEqual([buy, sale]);
+  });
+
+  it("reads a total as its booked per-unit cost", () => {
+    expect(keep('any(cost:"333.33")')).toEqual([totalBuy]);
+    expect(keep('any(cost:"^333\\.33+ USD, 2026-02-01$")')).toEqual([totalBuy]);
+  });
+
+  it("keeps the currency and the comparisons as they were", () => {
+    expect(keep('any(cost:"USD")')).toEqual([buy, sale, totalBuy]);
+    expect(keep("any(cost>100)")).toEqual([buy, sale, totalBuy]);
+    expect(keep("any(cost<200)")).toEqual([buy, sale]);
+  });
+
+  it("never reads a cost as [object Object]", () => {
+    expect(keep('any(cost:"object")')).toEqual([]); // Fava 0
+    expect(keep('postings:"object"')).toEqual([]); // Fava 0
+  });
+
+  it("keeps every other entry when a label search is negated", () => {
+    expect(keep("-any(cost:lot-a)")).toEqual([deposit, totalBuy]);
+  });
+});
+
 describe("directive-filter fixture integrity", () => {
   it("rustledger directives correlate 1:1 with the Python 'all' set", () => {
     expect(keysOf(DIRECTIVES)).toEqual(GOLDEN.all);
