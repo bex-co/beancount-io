@@ -43,6 +43,49 @@ const currenciesOf = (padding: readonly DirectiveJson[]): Set<string> =>
 
 const keyOf = (pad: Pad) => padKey(pad.date, pad.account, pad.source_account);
 
+type Spot = [string, number] | [null, null];
+
+const spotKey = (file: string | null, line: number | null) =>
+  `${file ?? ""}\0${line ?? ""}`;
+
+/**
+ * Twin pads (one day, account and source) that padded. They share their key
+ * and the one padding the engine books for it, so each read as used.
+ * Beancount keeps one pad active per account, the last it meets by date,
+ * then line number whatever the file, and reports every earlier one unused
+ * (w31/272). `before` holds those earlier twins, `locate` hands each twin its
+ * line in that order, and `padders` is where each last twin is written.
+ */
+function padTwins(
+  pads: readonly Pad[],
+  padding: ReadonlyMap<string, readonly DirectiveJson[]>,
+  locate: (pad: Pad) => Spot,
+): { before: Set<Pad>; locate: (pad: Pad) => Spot; padders: Set<string> } {
+  const groups = new Map<string, Pad[]>();
+  for (const pad of pads) {
+    if (!padding.has(keyOf(pad))) continue;
+    const group = groups.get(keyOf(pad)) ?? [];
+    group.push(pad);
+    groups.set(keyOf(pad), group);
+  }
+  const before = new Set<Pad>();
+  const placed = new Map<Pad, Spot>();
+  const padders = new Set<string>();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const spots = group
+      .map((pad) => locate(pad))
+      .sort(([, a], [, b]) => (a ?? 0) - (b ?? 0));
+    group.forEach((pad, at) => {
+      placed.set(pad, spots[at]);
+      if (at < group.length - 1) before.add(pad);
+    });
+    const [file, line] = spots[spots.length - 1];
+    if (file !== null) padders.add(spotKey(file, line));
+  }
+  return { before, locate: (pad) => placed.get(pad) ?? locate(pad), padders };
+}
+
 /** Each account's latest balance date per currency. */
 function lastBalanceDates(
   directives: readonly DirectiveJson[],
@@ -212,6 +255,11 @@ const errorKey = (error: BeancountError) =>
  * after one it still counts as open, an error Beancount does not have: those
  * that do not recur in the second run come back as `cleared` (w21/706).
  *
+ * Twin pads share their key and its padding, so neither read as unused: the
+ * E2004 stayed and a later failing balance went unchecked. Every twin but the
+ * last is unused, as in Beancount, and an "Unused Pad entry" the engine put on
+ * the last one is `cleared` (`padTwins`, w31/272).
+ *
  * `reparse` returns the errors rustledger reports for a file map: `files` with
  * the pads blanked and the stand-ins written, or, where balances were checked
  * on a plugin's transformed stream, that stream with `removed` swapped for
@@ -233,12 +281,17 @@ export async function errorsHiddenByUnusedPads(
   const pads = directives.filter(
     (directive): directive is Pad => directive.type === "pad",
   );
-  const unused = pads.filter((pad) => !padding.has(keyOf(pad)));
+  const index = indexBlocks(files);
+  const twins = padTwins(pads, padding, padLocator(files, index));
+  const unused = pads.filter(
+    (pad) => !padding.has(keyOf(pad)) || twins.before.has(pad),
+  );
   const everyUsed = movesCheckedBalance(directives, paddingTransactions);
   const partly = pads.filter((pad) => {
     const kept = padding.get(keyOf(pad));
     return (
       kept !== undefined &&
+      !twins.before.has(pad) &&
       (everyUsed || assertsOtherCurrency(lastBalance, pad, currenciesOf(kept)))
     );
   });
@@ -246,19 +299,15 @@ export async function errorsHiddenByUnusedPads(
     return { added: [], cleared: [] };
   }
 
-  const index = indexBlocks(files);
-  const locate = padLocator(files, index);
   const seen = new Set(known.map(errorKey));
   const added: BeancountError[] = [];
   const starts = new Map<string, number[]>();
   const removed: Pad[] = [];
   const standIns: DirectiveJson[] = [];
   const written = new Map<string, string[]>();
-  // Twin pads share their padding; it stands in once.
-  const standing = new Set<string>();
   for (const pad of [...unused, ...partly]) {
-    const [file, line] = locate(pad);
-    const kept = padding.get(keyOf(pad));
+    const [file, line] = twins.locate(pad);
+    const kept = twins.before.has(pad) ? undefined : padding.get(keyOf(pad));
     if (kept === undefined) {
       const error = unusedPadError(file, line);
       if (!seen.has(errorKey(error))) {
@@ -271,8 +320,7 @@ export async function errorsHiddenByUnusedPads(
       lines.push(line);
       starts.set(file, lines);
       removed.push(pad);
-      if (kept !== undefined && !standing.has(keyOf(pad))) {
-        standing.add(keyOf(pad));
+      if (kept !== undefined) {
         const texts = written.get(file) ?? [];
         for (const transaction of kept) {
           standIns.push(transaction);
@@ -302,7 +350,10 @@ export async function errorsHiddenByUnusedPads(
   }
   const recurring = new Set(rechecked.map(errorKey));
   const cleared = known.filter(
-    (error) => error.code === "E2004" && !recurring.has(errorKey(error)),
+    (error) =>
+      (error.code === "E2004" && !recurring.has(errorKey(error))) ||
+      (error.code === "E2003" &&
+        twins.padders.has(spotKey(error.file, error.line))),
   );
   return { added, cleared };
 }

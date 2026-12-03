@@ -368,6 +368,191 @@ describe("errorsHiddenByUnusedPads", () => {
     });
   });
 
+  // w31/272: twin pads (one day, account and source) share their key and the
+  // one padding the engine books for it, so neither read as unused: the E2004
+  // stayed and the later failing balance was never checked. bean-check 3.2.3
+  // reports every twin but the last unused, and checks every later balance.
+  describe("twin pads", () => {
+    const twins = `2026-01-01 open Assets:Cash
+2026-02-01 pad Assets:Cash Equity:Open
+2026-02-01 pad Assets:Cash Equity:Open
+2026-02-02 balance Assets:Cash  100.00 USD
+2026-02-04 balance Assets:Cash  110.00 USD
+`;
+    const first: DirectiveJson = { ...pad };
+    const second: DirectiveJson = { ...pad };
+    const multiple = (line: number, currency = "USD"): BeancountError => ({
+      ...failed,
+      code: "E2004",
+      message: `Multiple pad directives for Assets:Cash ${currency} before balance assertion`,
+      line,
+    });
+    const later: BeancountError = {
+      ...failed,
+      line: 5,
+      message:
+        "Balance failed for Assets:Cash: expected 110.00 USD, got 100.00 USD",
+    };
+
+    it("reports the earlier twin unused and the failure it hid", async () => {
+      const seen: { lines: string[]; removed: readonly DirectiveJson[] }[] = [];
+      const result = await errorsHiddenByUnusedPads(
+        [first, second],
+        [padding],
+        { "main.bean": twins },
+        [multiple(4)],
+        async (files, removed) => {
+          seen.push({ lines: files["main.bean"].split("\n"), removed });
+          return [later];
+        },
+      );
+      expect(result.added.map((e) => [e.code, e.line])).toEqual([
+        ["E2003", 2],
+        ["E2001", 5],
+      ]);
+      expect(result.cleared).toEqual([multiple(4)]);
+      // Only the earlier twin goes; the last one stays to pad.
+      expect(seen[0].removed).toEqual([first]);
+      expect(seen[0].removed[0]).toBe(first);
+      expect(seen[0].lines[1]).toBe("");
+      expect(seen[0].lines[2]).toBe("2026-02-01 pad Assets:Cash Equity:Open");
+    });
+
+    it("reports only the unused twin when no later balance fails, in each currency", async () => {
+      const known = [multiple(4), multiple(5, "EUR")];
+      const result = await errorsHiddenByUnusedPads(
+        [first, second],
+        [
+          padding,
+          {
+            ...padding,
+            postings: [
+              {
+                account: "Assets:Cash",
+                units: { number: "50", currency: "EUR" },
+              },
+              {
+                account: "Equity:Open",
+                units: { number: "-50", currency: "EUR" },
+              },
+            ],
+          },
+        ],
+        { "main.bean": twins },
+        known,
+        async () => [],
+      );
+      expect(result.added.map((e) => [e.code, e.line])).toEqual([["E2003", 2]]);
+      expect(result.cleared).toEqual(known);
+    });
+
+    it("reports every twin but the last", async () => {
+      const third: DirectiveJson = { ...pad };
+      const triplets = twins.replace(
+        "2026-02-02 balance",
+        "2026-02-01 pad Assets:Cash Equity:Open\n2026-02-02 balance",
+      );
+      const removed: DirectiveJson[] = [];
+      const errors = await added(
+        [first, second, third],
+        [padding],
+        { "main.bean": triplets },
+        [],
+        async (files, gone) => {
+          removed.push(...gone);
+          expect(files["main.bean"].split("\n").slice(1, 4)).toEqual([
+            "",
+            "",
+            "2026-02-01 pad Assets:Cash Equity:Open",
+          ]);
+          return [];
+        },
+      );
+      expect(errors.map((e) => [e.code, e.line])).toEqual([
+        ["E2003", 2],
+        ["E2003", 3],
+      ]);
+      expect(removed).toEqual([first, second]);
+      expect(removed[1]).toBe(second);
+    });
+
+    // Stock meets pads by date, then line number whatever the file, so the
+    // twin written first stays unused even in a file the engine reads later.
+    // The engine's own "Unused Pad entry" on the last twin goes.
+    it("keeps the twin on the later line, across files", async () => {
+      const files = {
+        "main.bean": `include "other.bean"\n2026-01-01 open Assets:Cash\n2026-02-01 pad Assets:Cash Equity:Open\n2026-02-02 balance Assets:Cash  100.00 USD\n`,
+        "other.bean": "2026-02-01 pad Assets:Cash Equity:Open\n",
+      };
+      const engineUnused: BeancountError = {
+        ...failed,
+        code: "E2003",
+        message: "Unused Pad entry",
+        line: 3,
+      };
+      let blanked: Record<string, string> = {};
+      const result = await errorsHiddenByUnusedPads(
+        [first, second],
+        [padding],
+        files,
+        [engineUnused],
+        async (seen) => {
+          blanked = seen;
+          return [];
+        },
+      );
+      expect(result.added.map((e) => [e.code, e.file, e.line])).toEqual([
+        ["E2003", "other.bean", 1],
+      ]);
+      expect(result.cleared).toEqual([engineUnused]);
+      expect(blanked["other.bean"].split("\n")[0]).toBe("");
+      expect(blanked["main.bean"]).toBe(files["main.bean"]);
+    });
+
+    it("stands the padding in once, for the last twin", async () => {
+      const source = `${twins}2026-02-06 balance Assets:Cash  5.00 EUR\n`;
+      const standing: (readonly DirectiveJson[])[] = [];
+      const removed: (readonly DirectiveJson[])[] = [];
+      await added(
+        [
+          first,
+          second,
+          {
+            type: "balance",
+            date: "2026-02-06",
+            account: "Assets:Cash",
+            amount: { number: "5.00", currency: "EUR" },
+          },
+        ],
+        [padding],
+        { "main.bean": source },
+        [],
+        async (_files, gone, standIns) => {
+          removed.push(gone);
+          standing.push(standIns);
+          return [];
+        },
+      );
+      expect(removed[0]).toEqual([first, second]);
+      expect(removed[0][1]).toBe(second);
+      expect(standing[0]).toEqual([padding]);
+    });
+
+    it("reports both when neither padded", async () => {
+      const errors = await added(
+        [first, second],
+        [],
+        { "main.bean": twins },
+        [],
+        async () => [],
+      );
+      expect(errors.map((e) => [e.code, e.line])).toEqual([
+        ["E2003", 2],
+        ["E2003", 3],
+      ]);
+    });
+  });
+
   // w21/706: every pad re-split every file, so 4000 unused pads took seconds
   // in this step alone.
   it("finds and blanks 4000 unused pads in one pass over the files", async () => {

@@ -8162,6 +8162,65 @@ async function main(): Promise<void> {
       JSON.stringify([["E2003", 6]]),
     `the pad after an unused one raises no Multiple pad directives (got ${padAfterUnused.errors.map((e) => `${e.code}@${e.line}`)})`,
   );
+  // w31/272: twin pads (one day, account and source) share their key and the
+  // one padding the engine books, so neither read as unused: rustledger's
+  // "Multiple pad directives" stayed and the 09-05 failure was never checked.
+  // The expected errors are bean-check 3.2.3's, on the same lines.
+  const twinPadErrors = async (files: Record<string, string>) =>
+    (
+      await parseLedgerFiles(files, "main.beancount", { today: "2099-01-01" })
+    ).errors.map((e) => `${e.code}@${e.file}:${e.line} ${e.message}`);
+  const twinOpens = [
+    "2026-01-01 open Assets:Bank:Checking",
+    "2026-01-01 open Equity:Opening-Balances",
+  ];
+  const twinPad = "2026-09-01 pad Assets:Bank:Checking Equity:Opening-Balances";
+  const twinPads = await twinPadErrors({
+    "main.beancount": [
+      ...twinOpens,
+      twinPad,
+      twinPad,
+      "2026-09-02 balance Assets:Bank:Checking 9999.00 USD",
+      "2026-09-05 balance Assets:Bank:Checking 10010.00 USD",
+    ].join("\n"),
+  });
+  assert(
+    JSON.stringify(twinPads) ===
+      JSON.stringify([
+        "E2003@main.beancount:3 Unused Pad entry",
+        "E2001@main.beancount:6 Balance failed for Assets:Bank:Checking: expected 10010.00 USD, got 9999.00 USD",
+      ]),
+    `twin pads report the earlier one unused and the later failing balance (got ${JSON.stringify(twinPads)})`,
+  );
+  const twinPadsTwoCurrencies = await twinPadErrors({
+    "main.beancount": [
+      ...twinOpens,
+      twinPad,
+      twinPad,
+      "2026-09-02 balance Assets:Bank:Checking 9999.00 USD",
+      "2026-09-02 balance Assets:Bank:Checking 50 EUR",
+    ].join("\n"),
+  });
+  assert(
+    JSON.stringify(twinPadsTwoCurrencies) ===
+      JSON.stringify(["E2003@main.beancount:3 Unused Pad entry"]),
+    `twin pads padding two currencies raise no Multiple pad directives (got ${JSON.stringify(twinPadsTwoCurrencies)})`,
+  );
+  // Stock keeps the twin on the later line number, whatever the file.
+  const twinPadsAcrossFiles = await twinPadErrors({
+    "main.beancount": [
+      'include "other.beancount"',
+      ...twinOpens,
+      twinPad,
+      "2026-09-02 balance Assets:Bank:Checking 9999.00 USD",
+    ].join("\n"),
+    "other.beancount": twinPad,
+  });
+  assert(
+    JSON.stringify(twinPadsAcrossFiles) ===
+      JSON.stringify(["E2003@other.beancount:1 Unused Pad entry"]),
+    `twin pads across files report the one on the earlier line (got ${JSON.stringify(twinPadsAcrossFiles)})`,
+  );
   // w31/014: rustledger fills a pad's balance in the pass that checks it and
   // never checks the padding against an `open`, so each of these loaded
   // clean. The expected errors are bean-check 3.2.3's, on the same lines.
