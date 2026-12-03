@@ -379,17 +379,20 @@ describe("budgetHasEnded", () => {
     expect(budgetHasEnded("2026-10-21", "2026-10-22")).toBe(true);
   });
 
-  // The close date itself is still live: the account takes same-day entries
-  // (isOpenOn), Home still lists the group (closedBefore), the Add form still
-  // accepts a same-day Update (closedBeforeDate), and the budget math still
-  // budgets that day — so a same-day directive applies and Update stays.
-  it("is false on the close date itself, when a same-day Update still applies", () => {
+  // The close date itself stays live for entries and display: the account
+  // takes same-day entries (isOpenOn), Home still lists the group
+  // (closedBefore), and the Add form still accepts that date
+  // (closedBeforeDate). But an Update writes a budget dated today, and a
+  // budget dated on the close is refused — by `bea add custom` (w1/467) and
+  // the hosted writes (w1/468), "closed on or before the budget's date" — so
+  // Update hides from the close day on, as the dashboard card does (w1/471).
+  it("is true on the close date itself, when a today-dated Update is refused", () => {
     const closeDates = closeDatesOf([
       { account: "Expenses:Food", closedAt: "2026-10-22" },
     ]);
     const endsOn = budgetEndsOn("Expenses:Food", closeDates);
     expect(endsOn).toBe("2026-10-22");
-    expect(budgetHasEnded(endsOn, "2026-10-22")).toBe(false);
+    expect(budgetHasEnded(endsOn, "2026-10-22")).toBe(true);
     expect(closedBefore("Expenses:Food", "2026-10-22", closeDates)).toBe(false);
     expect(closedBeforeDate("Expenses:Food", "2026-10-22", closeDates)).toBe(
       undefined,

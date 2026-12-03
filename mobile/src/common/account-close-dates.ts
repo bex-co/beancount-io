@@ -42,19 +42,20 @@ export function closeDatesOf(
 }
 
 /**
- * Whether a budget that ends on `endsOn` (`budgetEndsOn`) has ended before
- * `today`. Its card offers no Update then: the new directive would be written
- * and never apply, the budget staying $0 after the close (w21/624). The close
- * date itself is still live — the account takes same-day entries and the
- * budget math still budgets that day — so a same-day Update still applies and
- * the button stays, exactly like Home keeps listing the group (`closedBefore`)
- * and the Add form still accepts that date (`closedBeforeDate`).
+ * Whether a budget that ends on `endsOn` (`budgetEndsOn`) has ended by
+ * `today`. Its card offers no Update then: an Update writes a budget dated
+ * today, and a budget dated on the close is refused — by `bea add custom`
+ * (w1/467) and the hosted writes (w1/468), "closed on or before the budget's
+ * date" — as the dashboard card hides it (w1/471). The close date itself stays
+ * live for entries and display — the account takes same-day entries and Home
+ * keeps listing the group — so `closedBefore` and the Add form's date gate
+ * (`closedBeforeDate`) still count it as open (w21/624).
  */
 export function budgetHasEnded(
   endsOn: string | undefined,
   today: string,
 ): boolean {
-  return endsOn !== undefined && endsOn < today;
+  return endsOn !== undefined && endsOn <= today;
 }
 
 /**
