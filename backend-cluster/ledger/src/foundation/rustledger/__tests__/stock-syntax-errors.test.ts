@@ -4984,9 +4984,8 @@ describe("a column-0 line of text that starts no entry", () => {
     );
   });
 
-  it("leaves to the engine a declaration's start stock reads on, and a string that runs on", () => {
+  it("leaves to the engine a declaration's start stock reads on", () => {
     expect(read(...COFFEE, "2026-08-30USD")).toEqual([]);
-    expect(read(...COFFEE, '"multi', 'line" more')).toEqual([]);
     expect([...linesRestated(scan(...COFFEE, "2026-08-30USD"))]).toEqual([]);
   });
 
@@ -5039,6 +5038,163 @@ describe("a column-0 line of text that starts no entry", () => {
         "remember",
       ),
     ).toEqual(["1:23 Pipe symbol is deprecated.", invalid(4, 1, "remember")]);
+  });
+});
+
+// w31/299: a quote on a line whose first token stock's parser refuses (a
+// line of text, or an indented line no dated directive holds) opens a string
+// that runs to the next `"` in the file, which the parser drops with the
+// line. The entry it runs into is dropped, and its closing quote lands in an
+// invalid token. Each expectation is stock 3.2.3's `bean-check` on the same
+// text, at its lines.
+describe("a string a line stock's parser refuses opens", () => {
+  const COSTCO = [
+    '2026-08-30 * "Costco" "monitor"',
+    "  Liabilities:Card  -10.00 USD",
+    "  Expenses:Home  10.00 USD",
+  ];
+  const BAKERY = [
+    '2026-08-31 * "Bakery" "bread"',
+    "  Assets:Cash  -3.00 USD",
+    "  Expenses:Food  3.00 USD",
+    "",
+    '2026-09-01 * "Market" "apples"',
+    "  Assets:Cash  -2.00 USD",
+    "  Expenses:Food  2.00 USD",
+  ];
+  const scan = (...lines: string[]) =>
+    stockSyntaxErrors({ "main.bean": [...lines, ""].join("\n") }, "main.bean");
+  /** Each error as `line:column message`, what follows stock's words cut. */
+  const read = (...lines: string[]) =>
+    scan(...lines).map(
+      (e) =>
+        `${e.line}:${e.column} ${e.message.replace(/^(syntax error, unexpected [A-Z]+): .*$/u, "$1")}`,
+    );
+  const invalid = (line: number, column: number, token: string) =>
+    `${line}:${column} Invalid token: '${token}'`;
+
+  it("reads the line's words and the token its string runs into (the note's repro)", () => {
+    const errors = scan(
+      ...COSTCO,
+      "",
+      'Returned the 27" monitor, refund pending',
+      "",
+      ...BAKERY,
+    );
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      invalid(5, 1, "Returned"),
+      invalid(5, 10, "the"),
+      invalid(7, 15, 'Bakery"'),
+    ]);
+    // The line's words read as any line of text's; the entry the string runs
+    // into says where its quote came from.
+    expect(errors.map((e) => e.hint)).toEqual([
+      expect.stringMatching(/^a line at column 1 starts an entry/u),
+      expect.stringMatching(/^a line at column 1 starts an entry/u),
+      expect.stringMatching(
+        /^a " on a line of text above, which no entry holds, opened a string/u,
+      ),
+    ]);
+  });
+
+  it("says the entry straight above the line is dropped too", () => {
+    const errors = scan(...COSTCO, 'Returned the 27" monitor', "", ...BAKERY);
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      invalid(4, 1, "Returned"),
+      invalid(4, 10, "the"),
+      invalid(6, 15, 'Bakery"'),
+    ]);
+    expect(errors[0]!.hint).toMatch(
+      /^Beancount cannot read the token this line starts with, so it drops the entry straight above/u,
+    );
+  });
+
+  it.each<[string, string[], string[]]>([
+    [
+      "a number",
+      ['27" monitor returned'],
+      ["1:1 syntax error, unexpected NUMBER", invalid(3, 15, 'Bakery"')],
+    ],
+    [
+      "an account",
+      ['Assets:Cash "short by 27'],
+      ["1:1 syntax error, unexpected ACCOUNT", invalid(3, 15, 'Bakery"')],
+    ],
+    [
+      "a closed string",
+      ['"Returned" the 27" monitor'],
+      [
+        "1:1 syntax error, unexpected STRING",
+        invalid(1, 12, "the"),
+        invalid(3, 15, 'Bakery"'),
+      ],
+    ],
+    [
+      "an indented line after a blank one",
+      ["", '  Returned the 27" monitor'],
+      [
+        "2:1 syntax error, unexpected INDENT",
+        invalid(2, 3, "Returned"),
+        invalid(2, 12, "the"),
+        invalid(4, 15, 'Bakery"'),
+      ],
+    ],
+    [
+      "an indented line under a statement",
+      ['option "title" "x"', '  Returned the 27" monitor'],
+      [
+        "2:1 syntax error, unexpected INDENT",
+        invalid(2, 3, "Returned"),
+        invalid(2, 12, "the"),
+        invalid(4, 15, 'Bakery"'),
+      ],
+    ],
+    [
+      "an indented line under a line of text",
+      ["Returned the monitor", '  memo: "27'],
+      [
+        invalid(1, 1, "Returned"),
+        invalid(1, 10, "the"),
+        invalid(1, 14, "monitor"),
+        invalid(4, 15, 'Bakery"'),
+      ],
+    ],
+    [
+      "an indented line its quote starts",
+      ["", '  "Returned the monitor'],
+      ["2:1 syntax error, unexpected INDENT", invalid(4, 15, 'Bakery"')],
+    ],
+  ])("reads one a line starting with %s opens", (_start, lines, errors) => {
+    expect(read(...lines, "", ...BAKERY)).toEqual(errors);
+  });
+
+  it("reads a string a line's first quote opens where it closes", () => {
+    const errors = scan(...COSTCO, '"multi', 'line" more', "", ...BAKERY);
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      expect.stringMatching(
+        /^5:5 syntax error, unexpected STRING: the " that starts a line above opened a string/u,
+      ),
+      invalid(5, 7, "more"),
+    ]);
+  });
+
+  it("says nothing of an indented line the string runs over", () => {
+    // Its lines are one token to stock's lexer, and no line ends in between.
+    expect(
+      read(
+        "",
+        'Returned the 27" monitor',
+        "",
+        "2026-08-31 open Assets:Wallet USD",
+        '  name: "Wallet"',
+        "",
+        ...BAKERY,
+      ),
+    ).toEqual([
+      invalid(2, 1, "Returned"),
+      invalid(2, 10, "the"),
+      invalid(5, 10, 'Wallet"'),
+    ]);
   });
 });
 

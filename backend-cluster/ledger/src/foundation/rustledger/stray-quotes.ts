@@ -28,16 +28,21 @@
  * A column-0 tag line (`#NOTE bought a 27" monitor`, see `tag-lines.ts`) is
  * no line stock skips: its lexer reads tokens there, so a quote stock's parser
  * reaches before any directive on it opens a string that runs to the next `"`
- * in the file, and the entry that quote opened is dropped (w31/269). The
- * engine is handed the tag line as a comment, so {@link strayQuoteTokens}
- * names that string too (`runaway`): `parseableFiles` hands the engine none of
- * it or of the entry it runs into, and the masked text reads it as blanks.
+ * in the file, and the entry that quote opened is dropped (w31/269). So does a
+ * quote on a line of text (`Returned the 27" monitor`, `27" monitor`), or on
+ * an indented line no dated directive holds: its parser refuses the line's
+ * first token, or its INDENT, and drops the tokens after it, that string's
+ * included (w31/299). The engine was handed the opening quote with the closing
+ * one blank, so its string ran on and lost every later entry.
+ * {@link strayQuoteTokens} names such a string too (`runaway`):
+ * `parseableFiles` hands the engine none of it or of the entry it runs into,
+ * and the masked text reads it as blanks.
  *
  * backend-v2 restates this file (`src/features/ledger/utils/stray-quotes.ts`);
  * packages share no code. `verify:rustledger` fails once the raw engine reads
  * `Monitor"` as stock does, which is the cue to delete it.
  */
-import { tagLineStop } from "./tag-lines";
+import { refusedLineStop, statementTrailerStop } from "./tag-lines";
 
 /** A token stock's lexer cannot read, from `start` up to `end`. */
 export interface TokenSpan {
@@ -47,7 +52,8 @@ export interface TokenSpan {
 
 /**
  * A token stock's lexer cannot read that holds a `"`, or, with `runaway`, a
- * string a tag line opens that goes on past its line ({@link strayQuoteTokens}).
+ * string stock's parser drops that goes on past its line, which a tag line, a
+ * line of text or an indented line no entry holds opens ({@link strayQuoteTokens}).
  */
 export interface StraySpan extends TokenSpan {
   runaway?: true;
@@ -141,13 +147,37 @@ function stringEnd(source: string, at: number): number | undefined {
 /** What {@link readTokens} hands on: an invalid token, a number whose commas do not group thousands, or a runaway string. */
 type Found = "invalid" | "number" | "runaway";
 
+/** A date as stock's lexer reads one, at a line's start (a file's after its byte-order mark): a dated directive's line. */
+const DATE_START = /\uFEFF?[0-9]{4,}[-/][0-9]+[-/][0-9]+/y;
+
+/**
+ * Where, in `line`, a line stock's parser errs on from its first token, a
+ * string opens that its parser drops with the line's other tokens, or
+ * `undefined` (w31/269, w31/299): the first quote that opens a string the line
+ * does not close, before any declaration its parser recovers to there
+ * (`stop`, `refusedLineStop`), or the line's first character, a quote whose
+ * string the line does not close.
+ */
+function droppedStringAt(
+  line: string,
+  stop = refusedLineStop(line),
+): number | undefined {
+  if (stop !== undefined) return stop.kind === "string" ? stop.at : undefined;
+  return line[0] === '"' ? 0 : undefined;
+}
+
 /**
  * Reads `source` from `from` (a line's start, outside any string) up to `to`
  * as stock's lexer does, handing `found` each invalid token, each number
- * whose commas do not group thousands, and each string that a tag line opens
- * before any directive on it and that goes on past the line (`runaway`, see
- * `tag-lines.ts`). With `every` unset, a run of characters that runs into no
- * `"` or `;` is skipped unread: it holds no string, no comment and no quote.
+ * whose commas do not group thousands, and each string stock's parser drops
+ * that goes on past its line (`runaway`). Such a string opens on a line whose
+ * first token its parser refuses, before any declaration it recovers to there:
+ * a column-0 tag line (`#NOTE bought a 27" monitor`, w31/269), line of text
+ * (`Returned the 27" monitor`, `27" monitor`, `"Returned`), or indented line
+ * that goes on no dated directive (after a blank line, a comment, a statement
+ * or such a line; w31/299). With `every` unset, a run of characters that runs
+ * into no `"` or `;` is skipped unread: it holds no string, no comment and no
+ * quote.
  */
 function readTokens(
   source: string,
@@ -157,22 +187,57 @@ function readTokens(
   found: (token: TokenSpan, kind: Found) => void,
 ): void {
   let at = from;
-  /** Where a string a tag line opens would run on past it, or -1. */
+  /** Where a string stock's parser drops would run on past its line, or -1. */
   let runawayAt = -1;
+  /** Whether an indented line here goes on a dated directive, as its body. */
+  let dated = false;
+  /** Whether the line `at` is on has a token read yet. */
+  let begun = false;
+  const lineFrom = (start: number) => {
+    const end = source.indexOf("\n", start);
+    return source.slice(start, end === -1 ? source.length : end);
+  };
   while (at < to) {
     const char = source[at]!;
-    if (char === " " || char === "\t" || char === "\r" || char === "\n") {
+    if (char === "\n") {
+      // A blank or whitespace-only line ends the directive above it.
+      if (!begun) dated = false;
+      begun = false;
+      at += 1;
+      continue;
+    }
+    if (char === " " || char === "\t" || char === "\r") {
       at += 1;
       continue;
     }
     const lineStart = at === 0 || source[at - 1] === "\n";
-    if (lineStart && char === "#" && TAG_CHARACTER.test(source[at + 1] ?? "")) {
-      const lineEnd = source.indexOf("\n", at);
-      const stop = tagLineStop(
-        source.slice(at, lineEnd === -1 ? source.length : lineEnd),
-      );
-      if (stop?.kind === "string") runawayAt = at + stop.at;
-    } else if (char === ";" || (lineStart && SKIPPED_LINE_START.test(char))) {
+    const skips =
+      char === ";" ||
+      (lineStart &&
+        SKIPPED_LINE_START.test(char) &&
+        !(char === "#" && TAG_CHARACTER.test(source[at + 1] ?? "")));
+    if (!begun) {
+      begun = true;
+      if (lineStart) {
+        DATE_START.lastIndex = at;
+        if (DATE_START.test(source)) {
+          dated = true;
+        } else if (skips) {
+          dated = false;
+        } else {
+          const line = lineFrom(at);
+          const stop = refusedLineStop(line);
+          dated = (stop ?? statementTrailerStop(line))?.kind === "directive";
+          const quote = droppedStringAt(line, stop);
+          if (quote !== undefined) runawayAt = at + quote;
+        }
+      } else if (!dated && !skips) {
+        const line = lineFrom(at);
+        const quote = line.includes('"') ? droppedStringAt(line) : undefined;
+        if (quote !== undefined) runawayAt = at + quote;
+      }
+    }
+    if (skips) {
       const lineEnd = source.indexOf("\n", at);
       at = lineEnd === -1 ? source.length : lineEnd;
       continue;
@@ -189,7 +254,9 @@ function readTokens(
     if (char === '"') {
       const end = stringEnd(source, at);
       if (end !== undefined) {
-        if (at === runawayAt) found({ start: at, end }, "runaway");
+        if (at === runawayAt && source.slice(at, end).includes("\n")) {
+          found({ start: at, end }, "runaway");
+        }
         at = end;
         continue;
       }
@@ -250,8 +317,9 @@ const RECENT_LIMIT = 8;
  * Each invalid token in `source` that holds a `"`, in order, as stock's lexer
  * reads the file: one a quote is reached inside (`Monitor"`, `$5"`), or one
  * that starts with a quote whose string cannot close (`"first line \`, a
- * last `"` with none after it). Among them, each string a tag line opens that
- * goes on past it (`runaway`, w31/269), from its quote to the one closing it.
+ * last `"` with none after it). Among them, each string stock's parser drops
+ * that goes on past its line (`runaway`, w31/269, w31/299), from its quote to
+ * the one closing it.
  */
 export function strayQuoteTokens(source: string): readonly StraySpan[] {
   if (!source.includes('"') || !mayHoldStrayQuote(source)) return NONE;
@@ -304,7 +372,7 @@ export function quoteOpenAcross(
 
 /**
  * `source` with each `"` inside a stray token ({@link strayQuoteTokens})
- * written as `'`, and each runaway string a tag line opens written as blanks,
+ * written as `'`, and each runaway string written as blanks,
  * its quotes included and its line breaks kept: what stock reads there is a
  * string's text. Each is one character for one, so no line or column moves
  * and a scanner that opens a string at any quote reads the strings stock

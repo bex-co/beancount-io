@@ -147,6 +147,119 @@ describe("a tag line's quote", () => {
   });
 });
 
+// w31/299: stock's parser refuses the first token of a line of text, or the
+// INDENT of an indented line no dated directive holds, and drops each token
+// after it up to a declaration's start; a string a quote opens there runs to
+// the next `"` in the file and is dropped too. Each reading is stock 3.2.3's
+// `bean-check` on the same text: the entry the string runs into is dropped,
+// and every later one booked.
+describe("a quote on a line stock's parser refuses", () => {
+  const spans = (source: string) =>
+    strayQuoteTokens(source).map(({ start, end, runaway }) => [
+      source.slice(start, end),
+      runaway === true,
+    ]);
+  const COSTCO = [
+    '2026-08-30 * "Costco" "monitor"',
+    "  Liabilities:Card  -10.00 USD",
+    "  Expenses:Home  10.00 USD",
+  ];
+  const BAKERY = [
+    '2026-08-31 * "Bakery" "bread"',
+    "  Assets:Cash  -3.00 USD",
+    "  Expenses:Food  3.00 USD",
+    "",
+  ];
+  const RUNS_INTO_BAKERY = [
+    ['" monitor, refund pending\n\n2026-08-31 * "', true],
+    ['Bakery"', false],
+  ];
+
+  it("opens a string that runs on from a line of text, as the note's repro reads", () => {
+    const source = [
+      ...COSTCO,
+      "",
+      'Returned the 27" monitor, refund pending',
+      "",
+      ...BAKERY,
+    ].join("\n");
+    expect(spans(source)).toEqual(RUNS_INTO_BAKERY);
+    // Stock reads a string's text there: the masked text reads blanks.
+    const masked = withStrayQuotesMasked(source).split("\n");
+    expect(masked.slice(4, 7)).toEqual([
+      `Returned the 27${" ".repeat(25)}`,
+      "",
+      '              Bakery\' "bread"',
+    ]);
+    expect(masked.join("\n")).toHaveLength(source.length);
+  });
+
+  it.each([
+    ["straight under an entry", [...COSTCO, 'Returned the 27" monitor']],
+    ["starting with a number", ['27" monitor returned']],
+    ["dated as no date stock reads", ['2026"-08-30 open Expenses:Misc']],
+    ["after a word", ['Ask about "refund']],
+    ["after a closed string", ['"Returned" the 27" monitor']],
+    ["indented after a blank line", ["", '  Returned the 27" monitor']],
+    ["indented after a comment", ["; note", '  Returned the 27" monitor']],
+    ["indented after a skipped line", ["* heading", '\tReturned 27" one']],
+    ["indented under a statement", ['option "title" "x"', '  the 27" one']],
+    ["indented under a line of text", ["remember this", '  the 27" one']],
+    ["indented under a tag line", ["#TODO this", '  the 27" one']],
+  ])("opens one %s", (_where, lines) => {
+    const source = [...lines, "", ...BAKERY].join("\n");
+    expect(spans(source).map(([, runaway]) => runaway)).toEqual([true, false]);
+  });
+
+  it("opens one at a line's first quote, whose string the line does not close", () => {
+    const source = ['"Returned the monitor', "", ...BAKERY].join("\n");
+    expect(spans(source)).toEqual([
+      ['"Returned the monitor\n\n2026-08-31 * "', true],
+      ['Bakery"', false],
+    ]);
+    // The string goes on past its line only where it runs on.
+    expect(spans('"Returned" the monitor\n2026-08-31 * "x"\n')).toEqual([]);
+  });
+
+  it("names a stray token before the quote on the same line", () => {
+    const source = ['Returned Dell"s 27" monitor', "", ...BAKERY].join("\n");
+    expect(spans(source)).toEqual([
+      ['Dell"s', false],
+      ['" monitor\n\n2026-08-31 * "', true],
+      ['Bakery"', false],
+    ]);
+  });
+
+  it.each<[string, string[]]>([
+    // An indented line a dated directive holds is the directive's: stock
+    // drops it whole (w31/255), and the string with it.
+    ["an entry's indented line", [...COSTCO, '  Returned the 27" monitor']],
+    // A string a metadata value runs on in is stock's to read.
+    ["an entry's metadata", [...COSTCO, '  memo: "line one', 'line two"']],
+    [
+      "a tag line's directive's metadata",
+      ['#review 2026-08-30 * "Cafe"', '  memo: "line one', 'line two"'],
+    ],
+    [
+      "a directive stock reads past a word",
+      ['old 2026-08-30 * "Cafe"', '  memo: "line one', 'line two"'],
+    ],
+    [
+      "a directive after a byte-order mark",
+      ["﻿2026-08-30 open Assets:Cash", '  memo: "line one', 'line two"'],
+    ],
+    ["a line of text whose string closes on it", ['Returned the "Dell" one']],
+    ["a quote stock reads as a token", ['Returned the 27\\" one']],
+  ])("opens none on %s", (_where, lines) => {
+    const source = [...lines, "", ...BAKERY].join("\n");
+    expect(spans(source).filter(([, runaway]) => runaway)).toEqual([]);
+  });
+
+  it("is a stray token when no quote closes its string", () => {
+    expect(spans('Returned the 27" monitor\n')).toEqual([['"', false]]);
+  });
+});
+
 describe("stockLexerErrors", () => {
   it("names every token stock's lexer refuses, as bean-check does", () => {
     const source = [
@@ -218,6 +331,9 @@ describe("quoteOpenAcross", () => {
       TEA,
       '"x',
     ],
+    // w31/299: a line of text's quote, which would open a string that runs
+    // on once text below closes it.
+    ["a line of text's quote", 'Returned the 27" monitor\n', TEA, '" monitor'],
   ])("finds %s", (_case, before, added, quote) => {
     expect(across(before, added)).toBe(quote);
   });

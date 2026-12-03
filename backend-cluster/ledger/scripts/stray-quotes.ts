@@ -305,3 +305,129 @@ export async function verifyStrayQuotes(): Promise<void> {
     "✓ an entry below a quote nothing closes is never read, and the quote is found where it opens (w31/282)",
   );
 }
+
+/** w31/299's ledger before the append, `Assets:Cash` at 49.75 USD. */
+const BEFORE_TEXT_LINE = [
+  "2026-01-01 open Assets:Cash USD",
+  "2026-01-01 open Liabilities:CreditCard:Visa USD",
+  "2026-01-01 open Expenses:Entertainment:Streaming USD",
+  "2026-01-01 open Expenses:Food:Groceries USD",
+  "2026-01-01 open Equity:Opening",
+  "",
+  '2026-01-02 * "fund"',
+  "  Assets:Cash  49.75 USD",
+  "  Equity:Opening",
+  "",
+].join("\n");
+/** The note's append, from line 11: a line of text with a quote between two entries. */
+const TEXT_LINE_APPENDED = [
+  '2026-08-30 * "Costco" "qa-20261203-r14 monitor"',
+  "  Liabilities:CreditCard:Visa       -10.00 USD",
+  "  Expenses:Entertainment:Streaming   10.00 USD",
+  "",
+  'Returned the 27" monitor, refund pending',
+  "",
+  '2026-08-31 * "Bakery" "qa-20261203-r14 bread"',
+  "  Assets:Cash                -3.00 USD",
+  "  Expenses:Food:Groceries     3.00 USD",
+  "",
+  '2026-09-01 * "Market" "qa-20261203-r14 apples"',
+  "  Assets:Cash                -2.00 USD",
+  "  Expenses:Food:Groceries     2.00 USD",
+  "",
+  "2026-09-02 balance Assets:Cash  47.75 USD",
+  "",
+].join("\n");
+
+/**
+ * A quote on a line of text, on the live engine through the real services
+ * (w31/299). Stock's parser refuses the line's first token and drops the
+ * tokens after it, the string its quote opens with them; that string runs to
+ * the next `"`, the Bakery header's, so stock drops that entry and books the
+ * Market and the balance after it. The engine was handed the opening quote
+ * with the closing one blank, so its string ran on and lost every later
+ * entry. The errors and balance are stock 3.2.3's `bean-check` on the same
+ * text, at its lines.
+ */
+export async function verifyTextLineQuotes(): Promise<void> {
+  const ledger = `${BEFORE_TEXT_LINE}\n${TEXT_LINE_APPENDED}`;
+  // The raw engine opens the same string and reads every header after it a
+  // quote off. Once it books the Market, drop the w31/299 runaway reading.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles({ "main.bean": ledger }, "main.bean");
+  const rawNarrations = raw
+    .getDirectives()
+    .flatMap((directive: DirectiveJson) =>
+      directive.type === "transaction" ? [directive.narration] : [],
+    );
+  raw.free();
+  deepStrictEqual(
+    rawNarrations.includes("qa-20261203-r14 apples"),
+    false,
+    "the raw engine books the entry after a line of text's string now; check it gives stock's errors, then drop the w31/299 reading",
+  );
+
+  const read = await surfaces("text-line-quote", ledger);
+  deepStrictEqual(
+    { errors: read.errors, balances: read.balances },
+    {
+      errors: [
+        invalid(15, "Returned"),
+        invalid(15, "the"),
+        invalid(17, 'Bakery"'),
+      ],
+      balances: [["Assets:Cash", units("47.75", "USD")]],
+    },
+    "a line of text's quote drops the entry its string runs into, and the balance after it passes (w31/299)",
+  );
+  const { directives } = await parseLedgerFiles(
+    { "main.bean": ledger },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    directives.flatMap((directive) =>
+      directive.type === "transaction" || directive.type === "balance"
+        ? [directive.type === "balance" ? "balance" : directive.narration]
+        : [],
+    ),
+    ["fund", "qa-20261203-r14 monitor", "qa-20261203-r14 apples", "balance"],
+    "the engine books the Costco, the Market and the balance, and not the Bakery (w31/299)",
+  );
+
+  // The write preview (updateLedgerFiles' and the file PUT's dry run) diffs
+  // this error list: it shows stock's three, not the engine's parse error.
+  const { factory } = committingRepo({ "main.bean": BEFORE_TEXT_LINE });
+  const service = new LedgerDataService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/text-line-quote", userId: undefined };
+  const projected = await projectNewLedgerErrors(
+    await service.checkProjectedErrors({
+      ...params,
+      overlays: [
+        { path: "main.bean", content: Buffer.from(ledger).toString("base64") },
+      ],
+    }),
+    () => service.getErrors(params),
+  );
+  deepStrictEqual(
+    [
+      projected.errorsBefore,
+      projected.newErrors.map((error) => [
+        error.source?.lineno,
+        error.message,
+      ]),
+    ],
+    [
+      0,
+      [
+        invalid(15, "Returned"),
+        invalid(15, "the"),
+        invalid(17, 'Bakery"'),
+      ],
+    ],
+    "the append previews stock's three errors (w31/299)",
+  );
+  console.log(
+    "✓ a line of text's quote opens a string that drops only the entry it runs into (w31/299)",
+  );
+}

@@ -629,6 +629,142 @@ describe("withoutStrayQuoteDirectives", () => {
   });
 });
 
+// w31/299: stock's parser refuses the first token of a line of text, or the
+// INDENT of an indented line no dated directive holds, and drops the tokens
+// after it; a quote among them opens a string that runs to the next `"` in
+// the file, and the entry that string runs into is dropped. The engine opened
+// the same string, but with its closing quote handed blank, so it ran on and
+// lost every later entry. Each reading is stock 3.2.3's `bean-check` on the
+// same text.
+describe("a string a line stock's parser refuses opens", () => {
+  const OPENS = ["2026-01-01 open Assets:Cash USD", "2026-01-01 open Equity:O"];
+  const COSTCO = [
+    '2026-08-30 * "Costco" "qa-20261203-r14 monitor"',
+    "  Assets:Cash  -10.00 USD",
+    "  Equity:O",
+  ];
+  const BAKERY = [
+    '2026-08-31 * "Bakery" "qa-20261203-r14 bread"',
+    "  Assets:Cash  -3.00 USD",
+    "  Equity:O",
+  ];
+  const MARKET = [
+    "",
+    '2026-09-01 * "Market" "qa-20261203-r14 apples"',
+    "  Assets:Cash  -2.00 USD",
+    "  Equity:O",
+    "",
+    "2026-09-02 balance Assets:Cash  -12.00 USD",
+    "",
+  ];
+  const engine = (lines: string[]) =>
+    parseableFiles({ "main.bean": lines.join("\n") }, "main.bean")[
+      "main.bean"
+    ]!.split("\n");
+  const blank = (lines: readonly string[]) => lines.map(() => "");
+
+  it("hands the engine none of the line, nor of the entry its string runs into (the note's repro)", () => {
+    expect(
+      engine([
+        ...OPENS,
+        ...COSTCO,
+        "",
+        'Returned the 27" monitor, refund pending',
+        "",
+        ...BAKERY,
+        ...MARKET,
+      ]),
+    ).toEqual([...OPENS, ...COSTCO, "", "", "", ...blank(BAKERY), ...MARKET]);
+  });
+
+  it("drops the entry straight above a line of text too, as for any such line (w31/270)", () => {
+    expect(
+      engine([
+        ...OPENS,
+        ...COSTCO,
+        'Returned the 27" monitor',
+        "",
+        ...BAKERY,
+        ...MARKET,
+      ]),
+    ).toEqual([
+      ...OPENS,
+      ...blank(COSTCO),
+      "",
+      "",
+      ...blank(BAKERY),
+      ...MARKET,
+    ]);
+  });
+
+  it.each<[string, string[], string[]]>([
+    ["a number", ['27" monitor returned'], [""]],
+    ["a date stock does not read", ['2026"-08-30 open Assets:X'], [""]],
+    ["its quote", ['"Returned the monitor'], [""]],
+    // The string runs over an `open`, which stock reads as its text.
+    [
+      "a stray quote",
+      ['Returned Dell"s 27" monitor', "2026-08-30 open Assets:X"],
+      ["", ""],
+    ],
+    ["an indented line after a blank", ["", '  Returned 27" one'], ["", ""]],
+    [
+      "an indented line under a statement, which stock reads",
+      ['option "title" "x"', '  Returned 27" one'],
+      ['option "title" "x"', ""],
+    ],
+  ])(
+    "hands the engine none of a string a line starting with %s opens",
+    (_start, lines, read) => {
+      expect(
+        engine([...OPENS, ...COSTCO, "", ...lines, "", ...BAKERY, ...MARKET]),
+      ).toEqual([
+        ...OPENS,
+        ...COSTCO,
+        "",
+        ...read,
+        "",
+        ...blank(BAKERY),
+        ...MARKET,
+      ]);
+    },
+  );
+
+  it("leaves an entry's indented line, and a string its metadata runs on in, as they are", () => {
+    // Stock drops the whole entry an indented line of text is in (w31/255),
+    // and reads a metadata value over lines.
+    const memo = [
+      '2026-08-30 * "Cafe" "Latte"',
+      '  memo: "line one',
+      'line two"',
+      "  Assets:Cash  -4.50 USD",
+      "  Equity:O",
+    ];
+    expect(engine([...OPENS, ...memo, ...MARKET])).toEqual([
+      ...OPENS,
+      ...memo,
+      ...MARKET,
+    ]);
+    expect(
+      engine([
+        ...OPENS,
+        ...COSTCO,
+        '  Returned the 27" monitor',
+        "",
+        ...BAKERY,
+        ...MARKET,
+      ]),
+    ).toEqual([
+      ...OPENS,
+      ...blank(COSTCO),
+      "",
+      "",
+      ...blank(BAKERY),
+      ...MARKET,
+    ]);
+  });
+});
+
 // w31/269: stock's lexer reads a column-0 `#` and a tag character as a tag,
 // not as a line it skips, and reads the rest of the line as tokens. Its
 // parser drops each token after the tag up to a date, and books the dated

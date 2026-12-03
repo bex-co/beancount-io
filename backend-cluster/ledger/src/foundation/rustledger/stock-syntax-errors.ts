@@ -39,7 +39,11 @@ import {
   statementHint,
   statementSyntaxError,
 } from "./stock-statements";
-import { stockLexerErrors, withStrayQuotesMasked } from "./stray-quotes";
+import {
+  stockLexerErrors,
+  strayQuoteTokens,
+  withStrayQuotesMasked,
+} from "./stray-quotes";
 import {
   datedLineError,
   datedLineStop,
@@ -1573,6 +1577,12 @@ const LOWERCASE_BOOL_HINT =
 /** What to do about the entry a string a tag line opens runs into (w31/269). */
 const RUNAWAY_STRING_HINT =
   'a " on the tag line above opened a string that Beancount reads up to the next ", so the entry that quote opened is dropped; begin that line with ; (or with # and a space) to make it a comment';
+/** The same, for a string a line of text opens, or an indented line no entry holds (w31/299). */
+const RUNAWAY_TEXT_HINT =
+  'a " on a line of text above, which no entry holds, opened a string that Beancount reads up to the next ", so the entry that quote opened is dropped; begin that line with ; to make it a comment';
+/** What follows stock's syntax error for a string that starts a line and runs on past it (w31/299). */
+const RUNAWAY_TEXT_LINE =
+  'the " that starts a line above opened a string that Beancount reads up to this one, and no entry starts with a string, so the entry this quote opened is dropped; begin that line with ; to make it a comment';
 /** What to write instead of a quote stock's lexer reads inside a token (w31/266). */
 const STRAY_QUOTE_HINT =
   'Beancount opens a string only where a token starts and the string closes, so it reads this " as part of the token and drops the whole entry; inside a string write a quote as \\" ("Dell 27\\" Monitor"), and end no line inside one with \\';
@@ -1600,6 +1610,7 @@ function invalidTokens(
   source: string,
   read: string,
   strayRanges: ReadonlyArray<readonly [number, number]>,
+  runaways: readonly RunawayString[],
 ): InvalidToken[] {
   const text = commentSkippedLines(read);
   const found: InvalidToken[] = [];
@@ -1607,7 +1618,7 @@ function invalidTokens(
   const dots = leadingDotOffsets(text);
   const bools = lowercaseBoolOffsets(text);
   const dates = refusedDates(text);
-  const strayLines = strayQuoteLexerErrors(source, strayRanges);
+  const strayLines = strayQuoteLexerErrors(source, strayRanges, runaways);
   const offsets =
     tails.length === 0 &&
     bools.length === 0 &&
@@ -1678,17 +1689,66 @@ function invalidTokens(
 }
 
 /**
+ * A string stock's parser drops with the line it opens on, which goes on past
+ * that line ({@link strayQuoteTokens}' `runaway`, w31/269, w31/299): the line
+ * it opens on, its quote's offset (`start`), and the line and column, from 0,
+ * of its closing quote. `text` marks a column-0 line of text with words before
+ * the quote, which the text scan reads as it reads any such line, its hints
+ * with it.
+ */
+interface RunawayString {
+  line: number;
+  start: number;
+  closingLine: number;
+  closingColumn: number;
+  text: boolean;
+}
+
+/** Each {@link RunawayString} in `source`, in order. */
+function runawayStrings(source: string): RunawayString[] {
+  const found: RunawayString[] = [];
+  let line = 0;
+  let lineStart = 0;
+  for (const { start, end, runaway } of strayQuoteTokens(source)) {
+    if (!runaway) continue;
+    for (
+      let newline = source.indexOf("\n", lineStart);
+      newline !== -1 && newline < start;
+      newline = source.indexOf("\n", lineStart)
+    ) {
+      line += 1;
+      lineStart = newline + 1;
+    }
+    const string = source.slice(start, end);
+    const lastBreak = string.lastIndexOf("\n");
+    found.push({
+      line,
+      start,
+      closingLine: line + string.split("\n").length - 1,
+      closingColumn: string.length - 2 - lastBreak,
+      // Not a tag line's, an indented line's or one the quote starts.
+      text: start > lineStart && !/[ \t#]/u.test(source[lineStart]!),
+    });
+  }
+  return found;
+}
+
+/**
  * Stock's lexer errors on the lines a stray quote keeps from the engine
  * (`ranges`, from `strayQuoteLineRanges`, w31/266), by offset: the engine raises none there,
  * so these are what stock says of them (`Invalid token: 'Monitor"'`, and each
  * other token it cannot read on those lines: `"first`, `line`, `\`). On a
  * range's tag line, the words of a comment, they carry no hint (`null`) but
  * the tag's error's; below one whose string runs on (w31/269), they carry
- * {@link RUNAWAY_STRING_HINT}.
+ * {@link RUNAWAY_STRING_HINT}. Below any other line a string stock's parser
+ * drops runs on from (`runaways`, w31/299), they carry
+ * {@link RUNAWAY_TEXT_HINT}; on such a line of text, the text scan reports
+ * them, with its hints (`TEXT_LINE`), as it does on any line of text.
  */
 function strayQuoteLexerErrors(
   source: string,
   ranges: ReadonlyArray<readonly [number, number]>,
+  runaways: readonly RunawayString[],
 ): Map<number, { end: number; message: string; hint?: string | null }> {
   const errors = new Map<
     number,
@@ -1703,6 +1763,7 @@ function strayQuoteLexerErrors(
   ) {
     lineStarts.push(newline + 1);
   }
+  let next = 0;
   for (const [start, end] of ranges) {
     const from = lineStarts[start]!;
     const to = lineStarts[end] ?? source.length;
@@ -1710,21 +1771,32 @@ function strayQuoteLexerErrors(
     const tagLine = tagLineStop(
       source.slice(from, tagLineEnd).replace(/\n$/u, ""),
     );
+    while (next < runaways.length && runaways[next]!.start < from) next += 1;
+    const candidate = tagLine === undefined ? runaways[next] : undefined;
+    const runaway =
+      candidate !== undefined && candidate.start < to ? candidate : undefined;
+    const openingEnd =
+      runaway === undefined
+        ? to
+        : (lineStarts[runaway.line + 1] ?? source.length);
     for (const error of stockLexerErrors(source, from, to)) {
-      errors.set(
-        error.start,
-        tagLine === undefined
-          ? error
-          : {
-              ...error,
-              hint:
-                error.start < tagLineEnd
-                  ? null
-                  : tagLine.kind === "string"
-                    ? RUNAWAY_STRING_HINT
-                    : undefined,
-            },
-      );
+      if (tagLine !== undefined) {
+        errors.set(error.start, {
+          ...error,
+          hint:
+            error.start < tagLineEnd
+              ? null
+              : tagLine.kind === "string"
+                ? RUNAWAY_STRING_HINT
+                : undefined,
+        });
+      } else if (runaway === undefined) {
+        errors.set(error.start, error);
+      } else if (error.start >= openingEnd) {
+        errors.set(error.start, { ...error, hint: RUNAWAY_TEXT_HINT });
+      } else if (!runaway.text || error.start < lineStarts[runaway.line]!) {
+        errors.set(error.start, error);
+      }
     }
   }
   return errors;
@@ -2181,6 +2253,8 @@ function outerLines(
   strayRanges: ReadonlyArray<readonly [number, number]>,
   on: {
     indent: (line: number) => void;
+    /** A line a string stock's parser drops starts, which runs on past it (w31/299), if its parser is not quiet. */
+    string: (line: number) => void;
     unskipped: (
       line: number,
       heard: boolean,
@@ -2258,6 +2332,18 @@ function outerLines(
           line.startsWith(";") ||
           (isSkippedLine(line) && !unskipped)
         ) {
+          // Blank as read: a string stock's parser drops starts the line and
+          // runs on past it (`"Returned the monitor`, w31/299), and its
+          // lines are one token.
+          if (BLANK.test(line) && blanked(next)) {
+            const range = strayRanges[stray]!;
+            if (range[0] === next) {
+              if (quiet === 0) on.string(next);
+              quiet = 2;
+              next = range[1] - 1;
+              continue;
+            }
+          }
           quiet = Math.max(0, quiet - 1);
           continue;
         }
@@ -2306,6 +2392,13 @@ function outerLines(
           }
         }
         quiet = 2;
+        // A stray quote on it, or a string it opens that runs on into the
+        // lines below (w31/299): stock's parser reads that string's lines as
+        // one token it drops, and no line ends in between.
+        if (blanked(next)) {
+          next = strayRanges[stray]![1] - 1;
+          continue;
+        }
         inString = endsInsideString(line, false);
       }
     },
@@ -2417,9 +2510,10 @@ function scan(
     const masked = withStrayQuotesMasked(source);
     const readLines = masked === source ? sourceLines : masked.split("\n");
     const strayRanges = strayQuoteLineRanges(source);
+    const runaways = strayRanges.length === 0 ? [] : runawayStrings(source);
     // Whether any indented line may hold a declaration (w31/285, w31/289).
     const mayIndentDeclaration = MAY_INDENT_DECLARATION.test(masked);
-    const invalid = invalidTokens(source, masked, strayRanges);
+    const invalid = invalidTokens(source, masked, strayRanges, runaways);
     const fileErrors = invalid.map(({ line, column, message, hint }) =>
       error(message, "P0012", "parse", file, line + 1, column + 1, hint),
     );
@@ -2477,6 +2571,10 @@ function scan(
     };
     /** Whether the engine raised a parse error on 0-based `line` (w31/243). */
     const engineRefusedLine = (line: number) => refusedSet.has(line);
+    /** The lines of text a string stock's parser drops opens on, whose words the text scan reads (w31/299). */
+    const runawayText = new Set(
+      runaways.filter(({ text }) => text).map(({ line }) => line),
+    );
     // A stray indented line (w31/240), a column-0 line stock's lexer does not
     // skip (w31/244), and how long stock's parser stays quiet after an error.
     const outer = outerLines(readLines, strayRanges, {
@@ -2484,6 +2582,29 @@ function scan(
         fileErrors.push(
           error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
         ),
+      string: (line) => {
+        // Indented, the INDENT before the quote is what stock's parser
+        // refuses; at column 0, the string, which stock reports on the line
+        // it closes on (w31/299).
+        if (INDENTED.test(sourceLines[line]!)) {
+          fileErrors.push(
+            error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
+          );
+          return;
+        }
+        const string = runaways.find((runaway) => runaway.line === line);
+        if (string === undefined) return;
+        fileErrors.push(
+          error(
+            strayMessage("STRING", null, RUNAWAY_TEXT_LINE),
+            "P0012",
+            "parse",
+            file,
+            string.closingLine + 1,
+            string.closingColumn + 1,
+          ),
+        );
+      },
       unskipped: (line, heard, declaration, blanked) => {
         const written = sourceLines[line]!;
         // A declaration after a tag the engine refused (w31/269, w31/285):
@@ -2561,8 +2682,9 @@ function scan(
         for (const { column, message } of errors) {
           const syntax = message.startsWith("syntax error");
           // Read by the scans above too: a dot, a bool, a date or, on a line
-          // the engine is handed blank, each token stock's lexer refuses.
-          if (blanked && !syntax) continue;
+          // the engine is handed blank, each token stock's lexer refuses,
+          // but on a line a string stock's parser drops runs on from.
+          if (blanked && !syntax && !runawayText.has(line)) continue;
           if (lexedAt.has(`${line}:${column}`)) continue;
           fileErrors.push(
             error(

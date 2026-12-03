@@ -471,10 +471,12 @@ function blockExtent(
  * reads no entry from because a stray quote is on them (w31/266, see
  * `stray-quotes.ts`): each block ({@link splitIntoBlocks}) that holds one, and
  * each other line that holds one, with the indented lines below it, which
- * stock's parser reads as part of the same failed entry. A string a tag line
- * opens that goes on past it (w31/269) holds every line from the tag line to
- * the one its closing quote is on, with the indented lines below that one:
- * stock reads a string there, and the entry the quote opened is dropped.
+ * stock's parser reads as part of the same failed entry. A string stock's
+ * parser drops that goes on past its line, which a tag line (w31/269), a line
+ * of text or an indented line no entry holds (w31/299) opens, holds every line
+ * from that line to the one its closing quote is on, with the indented lines
+ * below that one: stock reads a string there, and the entry the quote opened
+ * is dropped.
  */
 export function strayQuoteLineRanges(
   fileText: string,
@@ -497,12 +499,19 @@ export function strayQuoteLineRanges(
       lineStart = newline + 1;
     }
     const last = ranges.at(-1);
-    if (last !== undefined && line < last[1]) continue;
     if (runaway) {
       const closing = line + fileText.slice(start, end).split("\n").length - 1;
-      ranges.push([line, blockExtent(lines, closing).end]);
+      const through = blockExtent(lines, closing).end;
+      // A stray token before the quote on its line (`Returned Dell"s 27"
+      // monitor`) opened a range there already.
+      if (last !== undefined && line < last[1]) {
+        last[1] = Math.max(last[1], through);
+      } else {
+        ranges.push([line, through]);
+      }
       continue;
     }
+    if (last !== undefined && line < last[1]) continue;
     while (block < blocks.length && blocks[block]!.endLine <= line) block += 1;
     const holder = blocks[block];
     ranges.push(

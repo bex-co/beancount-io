@@ -135,7 +135,7 @@ import { verifyPercentFlags } from "./percent-flags";
 import { verifyFlagsAgainstAccounts } from "./flags-against-accounts";
 import { verifyStockDates } from "./stock-dates";
 import { verifyRefusedDates } from "./refused-dates";
-import { verifyStrayQuotes } from "./stray-quotes";
+import { verifyStrayQuotes, verifyTextLineQuotes } from "./stray-quotes";
 import { verifyNoneLotDates } from "./none-lot-dates";
 import { verifyCustomStringEscapes } from "./custom-string-escapes";
 import { verifyFuturesCurrencies } from "./futures-currencies";
@@ -10832,6 +10832,7 @@ poptag #qa-pushed
   await verifyStockDates();
   await verifyRefusedDates();
   await verifyStrayQuotes();
+  await verifyTextLineQuotes();
   await verifyNoneLotDates();
   await verifyCustomStringEscapes();
   await verifyStackedSigns();
