@@ -619,7 +619,14 @@ currency, opened accounts, and the rule to propose before writing and run
 opening the folder finds the conventions. It is opt-in, and a file that already
 exists is never replaced: an existing `AGENTS.md` is left alone and `CLAUDE.md` is
 then not written; an existing `CLAUDE.md` is kept. In JSON mode `data.agent_files`
-says `created`, `kept` or `skipped` for each file.
+says `created`, `kept` or `skipped` for each file. The pair is written whole or
+not at all: when the filesystem refuses either file (a full disk, a file-size
+limit), no part of it is left behind, an `AGENTS.md` written before a refused
+`CLAUDE.md` included. The new ledger stays; the command exits **1**, names
+the file that could not be written, and gives `bea init --existing ROOT` to
+write the pair later; `error.result` holds the
+created ledger with `agent_files` marking that file `failed` and the other
+`skipped`. A folder that refuses the write for permission exits **3**.
 
 Currency symbols follow Beancount syntax, including custom and crypto symbols;
 the CLI does not check an ISO currency registry. `init --currency US` is valid
@@ -680,7 +687,10 @@ item at its `file:line` with one next step:
 
 Nothing else changes: no ledger file is written, an existing `AGENTS.md` or
 `CLAUDE.md` is kept byte for byte (as with `--agent-files`), and no Git
-repository is created or staged. Claude Code reads `CLAUDE.md`, not
+repository is created or staged. When the filesystem refuses either agent
+file, neither is left behind (as with `--agent-files`) and the command exits
+**1** with `Cannot write PATH (reason); nothing was written.` (**3** for a
+permission refusal), so a retry writes both. Claude Code reads `CLAUDE.md`, not
 `AGENTS.md`, so when an `AGENTS.md` is kept and no `CLAUDE.md` exists, the
 note says what to add: a `CLAUDE.md` containing exactly `@AGENTS.md`. A
 `CLAUDE.md` that exists but does not import `AGENTS.md` is named the same way.

@@ -6,16 +6,19 @@ bea did not create, from what `bea-engine describe` read out of it (w1/m42).
 Both texts are the templates in the `beancount-init` skill
 (`skills/beancount-init/references/agents-template.md`); `tests/test_init_agent_files.py`
 and `tests/test_init_existing.py` fail when they drift. Files are created
-exclusively, so an existing one is never overwritten, even by a racing writer.
+exclusively, so an existing one is never overwritten, even by a racing writer,
+and the pair is written whole or not at all (w1/481).
 """
 
 from __future__ import annotations
 
 import os
 import re
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
+from cli.errors import AuthError, BeaError, LedgerError
 from cli.utils import shell_path
 
 AGENTS_TEMPLATE = """\
@@ -67,14 +70,59 @@ LISTED_FILES = 10
 LISTED_ACCOUNTS = 30
 
 
-def _create(path: Path, text: str) -> bool:
-    """Write `text` to a new file; False when the file already exists."""
+class AgentFilesRefused(Exception):
+    """The filesystem refused one of the pair (a full disk, a size limit); neither is left in place.
+
+    `outcome` maps the refused file to `failed` and the other to `skipped`.
+    """
+
+    def __init__(self, path: Path, cause: OSError, outcome: dict[str, str]) -> None:
+        super().__init__(f"{path}: {cause}")
+        self.path = path
+        self.cause = cause
+        self.outcome = outcome
+
+    def says(self, unwritten: str) -> str:
+        """`Cannot write PATH (reason); ` and then `unwritten`, the part of the pair not left behind."""
+        why = f"Cannot write {self.path} ({self.cause.strerror or type(self.cause).__name__})"
+        if self.path.name == "CLAUDE.md":
+            return f"{why}; the AGENTS.md written before it was removed, so {unwritten}"
+        return f"{why}; {unwritten}"
+
+    def error(self, message: str, *, result: dict[str, Any] | None = None) -> BeaError:
+        """`message` as a permission failure (exit 3) or the catch-all (exit 1), as the export writer says it."""
+        kind = AuthError if isinstance(self.cause, PermissionError) else LedgerError
+        return kind(message, result=result)
+
+
+def _create(path: Path, text: str) -> os.stat_result | None:
+    """Write `text` to a new file, whole or not at all; None when the name is taken.
+
+    A write the disk or a size limit cut short left a partial file, which the
+    next run kept as the user's own (w1/481): the file this call made is
+    removed before the error goes on.
+    """
     try:
-        with path.open("x", encoding="utf-8") as handle:
-            handle.write(text)
+        handle = path.open("x", encoding="utf-8")
     except FileExistsError:
-        return False
-    return True
+        return None
+    made = os.fstat(handle.fileno())
+    try:
+        with handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except BaseException:
+        _remove_made(path, made)
+        raise
+    return made
+
+
+def _remove_made(path: Path, made: os.stat_result) -> None:
+    """Remove the file this run made at `path`, never one that took its place."""
+    with suppress(OSError):
+        if os.path.samestat(made, path.lstat()):
+            path.unlink()
 
 
 def write_agent_files(ledger: Path, currency: str, accounts: list[str]) -> dict[str, str]:
@@ -97,11 +145,25 @@ def _write_pair(folder: Path, agents: str) -> dict[str, str]:
 
     An existing `AGENTS.md` is left untouched and the bridge is not written
     unasked; an existing `CLAUDE.md` is never replaced. The result maps each
-    file to `created`, `kept` or `skipped`.
+    file to `created`, `kept` or `skipped`. When the filesystem refuses either
+    write, `AgentFilesRefused` says which and nothing this call made is left:
+    an `AGENTS.md` without its bridge would be kept as the user's on a retry.
     """
-    if not _create(folder / "AGENTS.md", agents):
+    agents_path, claude_path = folder / "AGENTS.md", folder / "CLAUDE.md"
+    try:
+        made = _create(agents_path, agents)
+    except OSError as exc:
+        raise AgentFilesRefused(agents_path, exc, {"AGENTS.md": "failed", "CLAUDE.md": "skipped"}) from exc
+    if made is None:
         return {"AGENTS.md": "kept", "CLAUDE.md": "skipped"}
-    return {"AGENTS.md": "created", "CLAUDE.md": "created" if _create(folder / "CLAUDE.md", CLAUDE_BRIDGE) else "kept"}
+    try:
+        bridge = _create(claude_path, CLAUDE_BRIDGE)
+    except BaseException as exc:
+        _remove_made(agents_path, made)
+        if isinstance(exc, OSError):
+            raise AgentFilesRefused(claude_path, exc, {"AGENTS.md": "skipped", "CLAUDE.md": "failed"}) from exc
+        raise
+    return {"AGENTS.md": "created", "CLAUDE.md": "created" if bridge is not None else "kept"}
 
 
 def beside_ledger_plugins(description: dict[str, Any]) -> list[str]:

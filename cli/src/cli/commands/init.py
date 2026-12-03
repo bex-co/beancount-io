@@ -20,6 +20,7 @@ import typer
 
 from cli import context, existing_report, output
 from cli.agent_guidance import (
+    AgentFilesRefused,
     baseline_errors,
     beside_ledger_plugins,
     check_command,
@@ -494,11 +495,12 @@ def _init_existing(directory: Path) -> None:
     else:
         check = f"bea --file {shell_path(str(root))} check"
     items = existing_report.attention(description, check)
-    data: dict[str, Any] = {
-        **description,
-        "attention": items,
-        "agent_files": write_existing_agent_files(description, today=datetime.date.today().isoformat()),
-    }
+    try:
+        agent_files = write_existing_agent_files(description, today=datetime.date.today().isoformat())
+    except AgentFilesRefused as refused:
+        # Not stdout's "Could not write output" (w1/481).
+        raise refused.error(refused.says("nothing was written.")) from refused
+    data: dict[str, Any] = {**description, "attention": items, "agent_files": agent_files}
     if ctx.json_output:
         output.emit(data, target=output.file_target(root))
         return
@@ -771,18 +773,29 @@ def init(
     data = launch.helper_json(argv, writes=True)
     if warnings:
         data["warnings"] = warnings
+    # A preset may open nothing; only a result without the key is the fixed chart.
+    accounts = list(data["accounts"]) if "accounts" in data else list(_ACCOUNTS)
+    created = f"Created {file} with {len(accounts)} accounts in {currency}."
     if agent_files:
-        data["agent_files"] = write_agent_files(
-            file, currency, list(data["accounts"] if "accounts" in data else _ACCOUNTS)
-        )
+        try:
+            data["agent_files"] = write_agent_files(file, currency, accounts)
+        except AgentFilesRefused as refused:
+            # The ledger stands; say so, and how to write the pair (w1/481).
+            data["agent_files"] = refused.outcome
+            if not ctx.json_output:
+                for warning in warnings[noted:]:
+                    output.note(warning)
+            raise refused.error(
+                f"{created} {refused.says('no agent file was written.')} "
+                f"Write them with: bea init --existing {shell_path(str(file))}",
+                result=data,
+            ) from refused
     if ctx.json_output:
         output.emit(data, target=output.file_target(file))
     else:
         for warning in warnings[noted:]:
             output.note(warning)
-        # A preset may open nothing; only a result without the key is the fixed chart.
-        accounts = data["accounts"] if "accounts" in data else list(_ACCOUNTS)
-        output.success(f"Created {file} with {len(accounts)} accounts in {currency}.")
+        output.success(created)
         if agent_files:
             _report_agent_files(data["agent_files"], file.parent)
         try:
