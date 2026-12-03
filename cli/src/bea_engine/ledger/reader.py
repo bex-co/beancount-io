@@ -458,6 +458,23 @@ def authored_entries(snapshot: Any, kind: type) -> list[Any]:
     return found
 
 
+def line_declares(line: str, entry_date: Any, directive_type: str) -> bool:
+    """Whether `line` starts `directive_type` on `entry_date`, as the line of a written entry does."""
+    match = _DATE_TOKEN.match(line)
+    if match is None:
+        return False
+    year, month, day, token = match.groups()
+    if isinstance(entry_date, datetime.date):
+        try:
+            if entry_date != datetime.date(int(year), int(month), int(day)):
+                return False
+        except ValueError:
+            return False
+    if directive_type == "transaction":
+        return _TXN_TOKEN.match(token) is not None
+    return token.startswith(directive_type)
+
+
 def entry_generated(
     entry: Any,
     directive_type: str,
@@ -493,21 +510,7 @@ def entry_generated(
     lines = _source_lines(str(filename))
     if lines is None or lineno > len(lines):
         return True
-    match = _DATE_TOKEN.match(lines[lineno - 1])
-    if match is None:
-        return True
-    year, month, day, token = match.groups()
-    entry_date = getattr(entry, "date", None)
-    if isinstance(entry_date, datetime.date):
-        try:
-            if entry_date != datetime.date(int(year), int(month), int(day)):
-                return True
-        except ValueError:
-            return True
-    if directive_type == "transaction":
-        if _TXN_TOKEN.match(token) is None:
-            return True
-    elif not token.startswith(directive_type):
+    if not line_declares(lines[lineno - 1], getattr(entry, "date", None), directive_type):
         return True
     # Two entries at one location: only the one the line spells is written.
     contested = (str(filename), lineno) in shared

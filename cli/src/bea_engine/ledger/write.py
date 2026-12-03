@@ -1940,6 +1940,16 @@ def _assertion_key(balance: Any) -> tuple[Any, ...]:
     return (balance.date, balance.account, balance.amount.number, balance.amount.currency)
 
 
+def _rewritten_in_place(original_lines: dict[Path, list[bytes]], written: dict[Path, list[bytes]]) -> set[Path]:
+    """The files a write rewrites in place (an update): their original lines no longer stand at their start."""
+    rewritten = set()
+    for path, lines in written.items():
+        kept = original_lines.get(path, [])
+        if lines[: len(kept)] != kept:
+            rewritten.add(path)
+    return rewritten
+
+
 def _write_transactions(
     entries: list[Any],
     before_entries: list[Any],
@@ -1972,11 +1982,7 @@ def _write_transactions(
         path = Path(entry.meta.get("filename", ""))
         return filenames.get(path, path).resolve()
 
-    rewritten = set()
-    for path, lines in written.items():
-        kept = original_lines.get(path, [])
-        if lines[: len(kept)] != kept:
-            rewritten.add(path)
+    rewritten = _rewritten_in_place(original_lines, written)
 
     def in_place(load: list[Any]) -> list[Any]:
         return [
@@ -3650,6 +3656,24 @@ def validate_candidate(
             }
         return written_lines
 
+    located_lines: dict[Path, list[bytes]] | None = None
+
+    def _located_lines() -> dict[Path, list[bytes]]:
+        # Each file as an entry's line number reads it. An update that
+        # collapses a two-line narration moves every later line up, so a file
+        # it rewrites in place reads as written: read as it stood, the
+        # assertion below the edit sat on another line and was blamed on a
+        # plugin (w1/465). Every other file reads as it stood: an append keeps
+        # those lines where they were, and its own stay past the original end.
+        nonlocal located_lines
+        if located_lines is None:
+            written = _written_lines()
+            located_lines = {
+                **original_lines,
+                **{path: written[path] for path in _rewritten_in_place(original_lines, written)},
+            }
+        return located_lines
+
     def _own_lifecycle_accounts() -> set[str]:
         # Accounts this write itself opens or closes, walked only when an
         # inactive-account error needs classifying: a valid ledger pays for
@@ -4328,7 +4352,7 @@ def validate_candidate(
                     remedy = "correct the proposed close date"
                     continue
                 if isinstance(entry, Close) and (
-                    with_ancestor := _proposed_ancestor_close(entry, lifecycles, filenames, original_lines)
+                    with_ancestor := _proposed_ancestor_close(entry, lifecycles, filenames, _located_lines())
                 ):
                     # close_tree closes a descendant with the proposed close of
                     # its ancestor, so that close's date is the one to move (w1/338).
@@ -4342,12 +4366,12 @@ def validate_candidate(
                     remedy = "correct the proposed close date"
                     continue
                 if isinstance(entry, Close) and (
-                    closing_hint := _plugin_close_hint(entry, lifecycles, filenames, original_lines)
+                    closing_hint := _plugin_close_hint(entry, lifecycles, filenames, _located_lines())
                 ):
                     description, remedy = closing_hint
                     message += f" Account {description}."
                     continue
-                origin = _plugin_origin(entry, word, filenames, original_lines)
+                origin = _plugin_origin(entry, word, filenames, _located_lines())
                 if origin is None:
                     message += f" Account {state} {entry.date} at {_location(entry, filenames)}."
                     if isinstance(entry, Close) and error.entry is not None and error.entry.date > entry.date:
@@ -4410,7 +4434,7 @@ def validate_candidate(
                 ),
                 None,
             )
-            if closing_hint := _plugin_close_hint(error.entry, lifecycles, filenames, original_lines):
+            if closing_hint := _plugin_close_hint(error.entry, lifecycles, filenames, _located_lines()):
                 description, _ = closing_hint
                 message = message.removeprefix(f"{metadata.get('filename')}:{lineno}: ")
                 message += (
@@ -4444,7 +4468,7 @@ def validate_candidate(
                     opened,
                     entries,
                     filenames,
-                    original_lines,
+                    _located_lines(),
                     pad_from=pad_from,
                 )
                 if pad_leg is not None:
@@ -4463,7 +4487,7 @@ def validate_candidate(
                         income=options.get("name_income", "Income"),
                     )
                     hints.append(
-                        interpolated or _currency_widen_hint(invalid["currency"], opened, filenames, original_lines)
+                        interpolated or _currency_widen_hint(invalid["currency"], opened, filenames, _located_lines())
                     )
         if isinstance(error.entry, Open) and error.message.startswith("Duplicate open directive for "):
             if lifecycles is None:
@@ -4531,7 +4555,7 @@ def validate_candidate(
             if existing is not None and proposed is not None:
                 hints.append(_duplicate_commodity_hint(existing, proposed, filenames))
         if isinstance(error, UniquePricesError):
-            hints.append(_unique_prices_hint(error.entry, filenames, original_lines))
+            hints.append(_unique_prices_hint(error.entry, filenames, _located_lines()))
         if is_invalid_pad_account(error):
             invalid_pad_accounts = True
             # Worded by how the pad arrived: `add balance --pad-from` wrote no
@@ -4665,7 +4689,7 @@ def validate_candidate(
                 # check_drained can inherit a close_tree close's pseudo-file;
                 # the assertion still comes from check_drained (w5/666).
                 hints.append(_drained_close_hint(error.entry, closing, error.message, options, entries))
-            elif origin := _plugin_origin(error.entry, "balance", filenames, original_lines):
+            elif origin := _plugin_origin(error.entry, "balance", filenames, _located_lines()):
                 # Nothing at that location is an assertion to edit (w5/222).
                 hints.append(
                     f"This assertion is generated by {origin}; it is not a balance written in the ledger. "
@@ -5184,12 +5208,12 @@ def _proposed_ancestor_close(
     closed: Any,
     lifecycles: dict[str, list[Any]],
     filenames: dict[Path, Path],
-    original_lines: dict[Path, list[bytes]],
+    located_lines: dict[Path, list[bytes]],
 ) -> tuple[Any, str] | None:
     """The proposed ancestor close a plugin's same-day close of `closed.account` follows, and that plugin."""
     from beancount.core.data import Close
 
-    origin = _plugin_origin(closed, "close", filenames, original_lines)
+    origin = _plugin_origin(closed, "close", filenames, located_lines)
     if origin is None:
         return None
     ancestor = closed.account
@@ -5199,7 +5223,7 @@ def _proposed_ancestor_close(
             if (
                 isinstance(entry, Close)
                 and entry.date == closed.date
-                and _proposed_entry(entry, filenames, original_lines)
+                and _proposed_entry(entry, filenames, located_lines)
             ):
                 return entry, origin
     return None
@@ -5209,12 +5233,12 @@ def _plugin_close_hint(
     closed: Any,
     lifecycles: dict[str, list[Any]],
     filenames: dict[Path, Path],
-    original_lines: dict[Path, list[bytes]],
+    located_lines: dict[Path, list[bytes]],
 ) -> tuple[str, str] | None:
     """Describe a generated close and the written ancestor close to correct."""
     from beancount.core.data import Close
 
-    origin = _plugin_origin(closed, "close", filenames, original_lines)
+    origin = _plugin_origin(closed, "close", filenames, located_lines)
     if origin is None:
         return None
     description = f"closed {closed.date} by {origin}, not by a line in the ledger"
@@ -5228,8 +5252,8 @@ def _plugin_close_hint(
                 for entry in lifecycles.get(ancestor, [])
                 if isinstance(entry, Close)
                 and entry.date == closed.date
-                and not _proposed_entry(entry, filenames, original_lines)
-                and _plugin_origin(entry, "close", filenames, original_lines) is None
+                and not _proposed_entry(entry, filenames, located_lines)
+                and _plugin_origin(entry, "close", filenames, located_lines) is None
             ),
             None,
         )
@@ -5255,7 +5279,7 @@ def _discovered_document(entry: Any) -> str | None:
 
 
 def _plugin_origin(
-    entry: Any, directive_type: str, filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]
+    entry: Any, directive_type: str, filenames: dict[Path, Path], located_lines: dict[Path, list[bytes]]
 ) -> str | None:
     """Name the plugin behind a synthesized entry; None when the ledger declares it.
 
@@ -5263,22 +5287,25 @@ def _plugin_origin(
     or at a real line that declares something else (`check_drained` stamps its
     balance with the `close` it checks). Neither is a directive to edit. Text
     this write appends is past the original end of file and is never a plugin's.
-    """
-    from types import SimpleNamespace
 
-    from bea_engine.ledger.reader import entry_generated
+    The line is read from `located_lines`, each file as the entry's line
+    number reads it: the staged copy is gone by now, and a file an update
+    rewrites in place no longer holds the original's lines at the same
+    numbers (w1/465).
+    """
+    from bea_engine.ledger.reader import line_declares
 
     filename = str(entry.meta.get("filename", ""))
     if filename.startswith("<") and filename.endswith(">"):
         return f"plugin {filename[1:-1]}"
     source = filenames.get(Path(filename), Path(filename))
-    lines = original_lines.get(source.resolve())
+    lines = located_lines.get(source.resolve())
     lineno = entry.meta.get("lineno")
     if lines is None or not isinstance(lineno, int) or not 1 <= lineno <= len(lines):
         return None
-    # The staged copy is gone by now; the original still holds the same line.
-    written = SimpleNamespace(meta={"filename": str(source), "lineno": lineno}, date=entry.date)
-    if not entry_generated(written, directive_type):
+    # The reader drops a byte order mark glued to the first line.
+    line = lines[lineno - 1].decode("utf-8", errors="replace")
+    if line_declares(line.removeprefix("\ufeff") if lineno == 1 else line, entry.date, directive_type):
         return None
     words = lines[lineno - 1].split()
     kind = words[1].decode() if len(words) > 1 and words[1].isalpha() else "line"
@@ -5291,11 +5318,11 @@ _POSTING_CURRENCY = re.compile(r"Invalid currency (?P<currency>\S+) for account 
 
 
 def _currency_widen_hint(
-    currency: str, opened: Any, filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]
+    currency: str, opened: Any, filenames: dict[Path, Path], located_lines: dict[Path, list[bytes]]
 ) -> str:
     """Where the open that refuses `currency` is, and the two ways past it."""
     allowed = ", ".join(opened.currencies)
-    origin = _plugin_origin(opened, "open", filenames, original_lines)
+    origin = _plugin_origin(opened, "open", filenames, located_lines)
     where = f"by {origin}" if origin else f"at {_location(opened, filenames)}"
     return (
         f"{opened.account} is opened {where} for {allowed} only. To post {currency} there, edit that open to "
@@ -5311,7 +5338,7 @@ def _pad_leg_currency_hint(
     opened: Any,
     entries: list[Any],
     filenames: dict[Path, Path],
-    original_lines: dict[Path, list[bytes]],
+    located_lines: dict[Path, list[bytes]],
     *,
     pad_from: bool,
 ) -> str | None:
@@ -5334,7 +5361,7 @@ def _pad_leg_currency_hint(
             (
                 candidate
                 for candidate in entries
-                if isinstance(candidate, Pad) and _proposed_entry(candidate, filenames, original_lines)
+                if isinstance(candidate, Pad) and _proposed_entry(candidate, filenames, located_lines)
             ),
             None,
         )
@@ -5356,7 +5383,7 @@ def _pad_leg_currency_hint(
     if pad is None or pad.source_account != account:
         return None
     allowed = ", ".join(opened.currencies)
-    origin = _plugin_origin(opened, "open", filenames, original_lines)
+    origin = _plugin_origin(opened, "open", filenames, located_lines)
     where = f"by {origin}" if origin else f"at {_location(opened, filenames)}"
     edit = _open_line(opened, [*opened.currencies, currency])
     if atomic:
@@ -5381,7 +5408,7 @@ def _open_line(opened: Any, currencies: list[str]) -> str:
     return f"{opened.date} open {opened.account} {','.join(currencies)}" + (f' "{booking}"' if booking else "")
 
 
-def _unique_prices_hint(prices: list[Any], filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]) -> str:
+def _unique_prices_hint(prices: list[Any], filenames: dict[Path, Path], located_lines: dict[Path, list[bytes]]) -> str:
     """Explain conflicting explicit and transaction-implied quotes (w5/665)."""
     from bea_engine.managed_price_cache import managed_source_for_path
 
@@ -5390,7 +5417,7 @@ def _unique_prices_hint(prices: list[Any], filenames: dict[Path, Path], original
         path = Path(price.meta.get("filename", ""))
         source = filenames.get(path, path)
         line = price.meta.get("lineno")
-        lines = original_lines.get(source.resolve())
+        lines = located_lines.get(source.resolve())
         proposed = isinstance(line, int) and lines is not None and line > len(lines)
         if price.meta.get("__implicit_prices__"):
             origin = (
@@ -5402,7 +5429,7 @@ def _unique_prices_hint(prices: list[Any], filenames: dict[Path, Path], original
             origin = "proposed price (not written)"
         elif feed := managed_source_for_path(source):
             origin = f"managed price from {feed}"
-        elif plugin := _plugin_origin(price, "price", filenames, original_lines):
+        elif plugin := _plugin_origin(price, "price", filenames, located_lines):
             origin = f"generated by {plugin}"
         elif lines is None:
             origin = f"existing quote at {_location(price, filenames)}"

@@ -45,6 +45,11 @@ def _refused(tmp_path: Path, plugin: str, last: str, *posting: str, meta: str = 
     """Run a refused `add transaction`; return its stderr as one line."""
     ledger = tmp_path / "main.bean"
     ledger.write_text(HEAD.format(plugin=f'plugin "{plugin}"' if plugin else "", meta=meta) + last)
+    return _refusal(tmp_path, ledger, "add", "transaction", *posting, "-p", "Assets:Bank")
+
+
+def _refusal(tmp_path: Path, ledger: Path, *args: str) -> str:
+    """Run a `bea` write that must be refused and leave `ledger` unchanged; return its stderr as one line."""
     before = ledger.read_bytes()
     env = {k: v for k, v in os.environ.items() if not k.startswith("BEA_") and k != "CI"}
     env.update(
@@ -55,7 +60,7 @@ def _refused(tmp_path: Path, plugin: str, last: str, *posting: str, meta: str = 
         NO_COLOR="1",
     )
     result = subprocess.run(
-        [sys.executable, "-m", "cli.main", "--file", str(ledger), "add", "transaction", *posting, "-p", "Assets:Bank"],
+        [sys.executable, "-m", "cli.main", "--file", str(ledger), *args],
         env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -139,4 +144,49 @@ def test_written_balance_is_still_the_existing_assertion(tmp_path: Path) -> None
         f"The existing assertion at {ledger}:{LAST} held at 0 USD before this write; the proposed transaction "
         '"late" dated 2024-01-25 moves Assets:Old by +5.00 USD before it.'
     ) in flat
+    assert "plugin" not in flat
+
+
+# An update that collapses a two-line narration moves every later line up
+# one. The directives below it are still the ones written there, not a
+# plugin's: read as the file stood, their new line numbers held other lines
+# (w1/465).
+WRAPPED = """\
+option "operating_currency" "USD"
+{plugin}
+2024-01-01 open Assets:Bank USD
+2024-01-01 open Expenses:Misc USD
+2024-01-01 open Expenses:Food USD
+2024-01-01 open Expenses:Food:Groceries USD
+2024-07-01 * "Shop
+weekly"
+  Expenses:Misc  5.00 USD
+  Assets:Bank
+{last}"""
+
+
+def _refused_update(tmp_path: Path, plugin: str, last: str, retarget: str) -> tuple[Path, str]:
+    """Run a refused update that collapses the shop's narration and retargets its Misc leg."""
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(WRAPPED.format(plugin=f'plugin "{plugin}"' if plugin else "", last=last))
+    update = ("update", "transaction", "--id", f"{ledger}:7", "--narration", "Shop")
+    return ledger, _refusal(tmp_path, ledger, *update, "--account", f"Expenses:Misc={retarget}", "--apply")
+
+
+def test_a_written_parent_close_below_a_collapsed_narration_is_still_written(tmp_path: Path) -> None:
+    ledger, flat = _refused_update(
+        tmp_path, "beancount.plugins.close_tree", "2024-06-01 close Expenses:Food\n", "Expenses:Food:Groceries"
+    )
+    assert (
+        "Account closed 2024-06-01 by plugin beancount.plugins.close_tree, not by a line in the ledger; "
+        f"Expenses:Food is closed that day at {ledger}:10."
+    ) in flat
+    assert "Correct the transaction date or edit the close of Expenses:Food." in flat
+    assert "a plugin reading" not in flat
+
+
+def test_an_open_below_a_collapsed_narration_is_still_written(tmp_path: Path) -> None:
+    ledger, flat = _refused_update(tmp_path, "", "2024-01-01 open Expenses:Euro EUR\n", "Expenses:Euro")
+    assert "Invalid currency USD for account 'Expenses:Euro'" in flat
+    assert f"Expenses:Euro is opened at {ledger}:10 for EUR only." in flat
     assert "plugin" not in flat
