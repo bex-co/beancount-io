@@ -15,7 +15,9 @@ import {
   getAccountReferenceCounts,
 } from "@/features/ledger/utils/account-entries";
 import {
+  ledgerClosesUnder,
   ledgerOpensUnder,
+  type BudgetClose,
   type BudgetOpen,
 } from "@/features/ledger/utils/budget-account-check";
 import { logger } from "@/shared/logger";
@@ -70,6 +72,16 @@ export interface ILedgerAccountService {
     account: string,
     identity?: Identity,
   ): Promise<BudgetOpen[]>;
+  /**
+   * The `close` directives at or under `account`, with each one's date and
+   * where it is: what ends the accounts a budget there can match (w1/468).
+   */
+  getClosesUnder(
+    ledgerOwner: string,
+    ledgerName: string,
+    account: string,
+    identity?: Identity,
+  ): Promise<BudgetClose[]>;
 }
 
 export class LedgerAccountService
@@ -234,5 +246,25 @@ export class LedgerAccountService
       identity?.userId,
     );
     return ledgerOpensUnder(favaApiClient, ledgerOwner, ledgerName, account);
+  }
+
+  async getClosesUnder(
+    ledgerOwner: string,
+    ledgerName: string,
+    account: string,
+    identity?: Identity,
+  ): Promise<BudgetClose[]> {
+    const ledgerId = createLedgerId(ledgerOwner, ledgerName);
+    await authorizeLedger(
+      identity,
+      ledgerId,
+      AUTHORIZATION_ACTIONS.LEDGER_ACCOUNTS_READ,
+      this.authDeps,
+    );
+    const favaApiClient = await this.favaClientFactory.getPublicApiClient(
+      ledgerId,
+      identity?.userId,
+    );
+    return ledgerClosesUnder(favaApiClient, ledgerOwner, ledgerName, account);
   }
 }

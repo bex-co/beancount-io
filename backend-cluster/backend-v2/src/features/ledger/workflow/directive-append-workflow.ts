@@ -28,6 +28,7 @@ import {
   checkBudgetAccountsExist,
   extractDirectiveBudgetAccounts,
   withBudgetIssues,
+  type BudgetClose,
   type BudgetOpen,
 } from "@/features/ledger/utils/budget-account-check";
 import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
@@ -255,7 +256,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       });
     }
 
-    const { budgets, openedInCall } =
+    const { budgets, openedInCall, closedInCall } =
       extractDirectiveBudgetAccounts(directives);
     const [baseline, projected, budgetIssues] = await Promise.all([
       this.checkProjected(ledgerId, identity, []),
@@ -266,7 +267,13 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       ),
       allowInvalid || budgets.length === 0
         ? Promise.resolve([])
-        : this.checkBudgetAccounts(ledgerId, identity, budgets, openedInCall),
+        : this.checkBudgetAccounts(
+            ledgerId,
+            identity,
+            budgets,
+            openedInCall,
+            closedInCall,
+          ),
     ]);
     const beanCheckNewErrors = diffBeanCheckErrors(baseline, projected);
     // A refusal and a preview commit nothing, so each names an error at its
@@ -431,8 +438,14 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
   private async checkBudgetAccounts(
     ledgerId: string,
     identity: Identity,
-    budgets: readonly { index: number; account: string; currency?: string }[],
+    budgets: readonly {
+      index: number;
+      account: string;
+      currency?: string;
+      date?: string;
+    }[],
     openedInCall: readonly BudgetOpen[],
+    closedInCall: readonly BudgetClose[],
   ) {
     const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
     const favaApiClient = await this.favaClientFactory.getPublicApiClient(
@@ -445,6 +458,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
       ledgerName,
       budgets,
       openedInCall,
+      closedInCall,
       field: "text",
       itemLabel: "directive",
     });

@@ -146,6 +146,11 @@ async function fixture(
      * in `accounts`; an account not listed takes any (w1/444).
      */
     openCurrencies: {} as Record<string, string[]>,
+    /**
+     * The ledger's closes, at `main.bean:` their `lineno`: what the journal
+     * answers for `Close` (w1/468).
+     */
+    closes: [] as { account: string; date: string; lineno: number }[],
     /** While set, a commit waits on it: the first attempt is still writing. */
     hold: null as Promise<void> | null,
     /**
@@ -289,16 +294,32 @@ async function fixture(
           ),
       },
       journal: {
-        getJournal: async () =>
-          envelope({
-            items: state.accounts.map((account, index) => ({
-              directive_type: "Open",
-              account,
-              currencies: state.openCurrencies[account] ?? null,
-              source: { path: "main.bean", lineno: index + 1 },
-            })),
-            total: state.accounts.length,
-          }),
+        getJournal: async (
+          _owner: string,
+          _name: string,
+          query?: { directive_types?: string[] },
+        ) =>
+          envelope(
+            query?.directive_types?.includes("Close")
+              ? {
+                  items: state.closes.map(({ account, date, lineno }) => ({
+                    directive_type: "Close",
+                    account,
+                    date,
+                    source: { path: "main.bean", lineno },
+                  })),
+                  total: state.closes.length,
+                }
+              : {
+                  items: state.accounts.map((account, index) => ({
+                    directive_type: "Open",
+                    account,
+                    currencies: state.openCurrencies[account] ?? null,
+                    source: { path: "main.bean", lineno: index + 1 },
+                  })),
+                  total: state.accounts.length,
+                },
+          ),
       },
       ledgers: {
         getLedgerFile: async (
@@ -1214,6 +1235,145 @@ describe.each(["rest", "gql", "mcp"])(
         const outcome = await f.call(
           surface,
           [budget("Expenses:Food", "USDD")],
+          { allowInvalid: true },
+        );
+        expect(outcome.success).toBe(true);
+        expect(f.committed).toHaveLength(1);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w1/468: `bea add custom` refuses a budget dated on or after the close of its
+// account and of every account under it (w1/467): Beancount refuses every
+// posting after a close, so it read 0 actual forever. The hosted writes refuse
+// it the same way, on every surface.
+describe.each(["rest", "gql", "mcp"])(
+  "a budget on an account closed by its date via %s",
+  (surface) => {
+    const budget = (account: string, day: string): LedgerEntryInput => ({
+      type: "budget",
+      entry: { date: day, account, interval: "monthly", amount },
+    });
+    const CLOSED = (day: string) =>
+      `budget account Expenses:Food is closed on 2026-03-31 at main.bean:9, on or before the budget's date ${day}, so a budget report would match no spending to it: Beancount refuses every posting to a closed account.`;
+    const HINT = (day: string) =>
+      `Budget an account still open on ${day} (nearest open: Expenses:Home), or open a new one first; or pass \`allowInvalid: true\` to record the budget anyway.`;
+    const closedFood = async () => {
+      const f = await fixture();
+      f.state.accounts = [...f.state.accounts, "Expenses:Home"];
+      f.state.closes = [
+        { account: "Expenses:Food", date: "2026-03-31", lineno: 9 },
+      ];
+      return f;
+    };
+    const refusalOf = (outcome: Awaited<ReturnType<Fixture["call"]>>) =>
+      surface === "rest"
+        ? (outcome.result as { error: unknown }).error
+        : surface === "mcp"
+          ? (outcome.full as { error: unknown }).error
+          : outcome.errors?.[0].originalError;
+    const validationOf = (outcome: Awaited<ReturnType<Fixture["call"]>>) =>
+      surface === "mcp"
+        ? (outcome.result as { validation: unknown }).validation
+        : outcome.result;
+
+    it.each(["2026-04-01", "2026-03-31"])(
+      "refuses one dated %s, naming the close, where it is, and the accounts still open",
+      async (day) => {
+        const f = await closedFood();
+        try {
+          const outcome = await f.call(surface, [budget("Expenses:Food", day)]);
+          expect(outcome.success).toBe(false);
+          expect(refusalOf(outcome)).toMatchObject({
+            [surface === "gql" ? "category" : "code"]: "VALIDATION_FAILED",
+            message: expect.stringContaining(`entry 0: ${CLOSED(day)}`),
+            // REST and GraphQL carry the hint in the error's metadata.
+            ...(surface === "mcp"
+              ? { hint: HINT(day) }
+              : { metadata: expect.objectContaining({ hint: HINT(day) }) }),
+          });
+          expect(f.write).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("previews it as invalid, naming it among the new errors", async () => {
+      const f = await closedFood();
+      try {
+        const outcome = await f.call(
+          surface,
+          [budget("Expenses:Food", "2026-04-01")],
+          surface === "mcp" ? { dry_run: true } : { dryRun: true },
+        );
+        expect(outcome.success).toBe(true);
+        expect(validationOf(outcome)).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(
+                `entry 0: ${CLOSED("2026-04-01")}`,
+              ),
+            },
+          ],
+        });
+        expect(f.committed).toHaveLength(0);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      ["one dated before the close", "Expenses:Food", "2026-03-30"],
+      [
+        "a parent with an account under it still open",
+        "Expenses",
+        "2026-04-01",
+      ],
+    ])("accepts %s", async (_case, account, day) => {
+      const f = await closedFood();
+      try {
+        const outcome = await f.call(surface, [budget(account, day)]);
+        expect(outcome.success).toBe(true);
+        expect(f.committed).toHaveLength(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("refuses one whose account the same call closes", async () => {
+      const f = await fixture();
+      try {
+        const outcome = await f.call(surface, [
+          {
+            type: "close",
+            entry: { date: "2026-03-31", account: "Expenses:Food" },
+          },
+          budget("Expenses:Food", "2026-04-01"),
+        ]);
+        expect(outcome.success).toBe(false);
+        expect(refusalOf(outcome)).toMatchObject({
+          message: expect.stringContaining(
+            "entry 1: budget account Expenses:Food is closed on 2026-03-31 at entry 0 of this call, on or before the budget's date 2026-04-01",
+          ),
+        });
+        expect(f.write).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    // As for an unopened account: the override records it unread (w23/071).
+    it("records it with allowInvalid", async () => {
+      const f = await closedFood();
+      try {
+        const outcome = await f.call(
+          surface,
+          [budget("Expenses:Food", "2026-04-01")],
           { allowInvalid: true },
         );
         expect(outcome.success).toBe(true);

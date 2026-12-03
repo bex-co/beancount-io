@@ -4,10 +4,14 @@ import type { Identity } from "@/server/api/identity";
 import type { ILedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import type { ILedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import {
+  closedBudgetAccount,
   fileBudgetAccounts,
+  liveOpens,
   oncePerAccount,
+  rootOf,
   unmatchedBudgetCurrency,
   unopenedBudgetAccount,
+  type BudgetClose,
   type BudgetOpen,
 } from "./budget-account-check";
 import {
@@ -85,13 +89,14 @@ export interface FileWriteGateServices {
     }) => Promise<Parameters<typeof toBeanCheckErrors>[0]>;
   };
   /**
-   * The ledger's accounts, for {@link unopenedBudgets}, and the opens under a
-   * budget's account, for its currency. A composition without the accounts,
-   * or without `getFilesContent`, does not check budgets; one without the
-   * opens does not check their currencies.
+   * The ledger's accounts, for {@link unopenedBudgets}, the opens under a
+   * budget's account, for its currency, and the closes under its root, for
+   * its date. A composition without the accounts, or without
+   * `getFilesContent`, does not check budgets; one without the opens does not
+   * check their currencies, and one without the closes their dates.
    */
   ledgerAccount?: Pick<ILedgerAccountService, "getAccounts"> &
-    Partial<Pick<ILedgerAccountService, "getOpensUnder">>;
+    Partial<Pick<ILedgerAccountService, "getOpensUnder" | "getClosesUnder">>;
 }
 
 /** A file's budgets and opens, as {@link fileBudgetAccounts} reads them. */
@@ -104,6 +109,10 @@ const openedIn = ({ opens }: Pick<ReadFile, "opens">) =>
 /** A budget's account and currency, the pair a report matches it by. */
 const budgetKey = ({ account, currency }: ReadFile["budgets"][number]) =>
   `${account} ${currency ?? ""}`;
+
+/** A budget's account, currency and date: the budget itself, wherever it is. */
+const datedKey = (budget: ReadFile["budgets"][number]) =>
+  `${budgetKey(budget)} ${budget.date}`;
 
 /**
  * The files the ledger loads after the write, other than those it writes, as
@@ -154,6 +163,12 @@ async function unwrittenLoadedFiles(
  * write leaves the ledger, names currencies and none is the budget's
  * ({@link unmatchedBudgetCurrency}).
  *
+ * So does a budget the write adds, at a date the written files did not budget
+ * its account and currency on before, when every account opened at or under
+ * its account is closed on or before that date ({@link closedBudgetAccount},
+ * w1/468), judging the written files' own closes in place of those they
+ * rewrite. An account closed by then counts toward no currency either.
+ *
  * It reads the ledger as it stands, so a write that commits first and reads
  * its verdict back (the revert) runs it before the commit (w31/171).
  */
@@ -182,6 +197,9 @@ export async function unopenedBudgets(
   const budgetedIn = new Set(
     current.flatMap(({ budgets }) => budgets.map(budgetKey)),
   );
+  const budgetedOn = new Set(
+    current.flatMap(({ budgets }) => budgets.map(datedKey)),
+  );
   const reopened = new Set(written.flatMap(openedIn));
   const dropped = new Set(
     current.flatMap(openedIn).filter((account) => !reopened.has(account)),
@@ -206,6 +224,7 @@ export async function unopenedBudgets(
         ...budget,
         added: !budgeted.has(budget.account),
         newCurrency: !budgetedIn.has(budgetKey(budget)),
+        newDate: !budgetedOn.has(datedKey(budget)),
       })),
     ),
     ...(gone.size === 0 ? [] : (rest ?? [])).flatMap(
@@ -215,12 +234,12 @@ export async function unopenedBudgets(
           ...budget,
           added: false,
           newCurrency: false,
+          newDate: false,
         })),
     ),
   ];
-  // An added budget's account and currency are new to the files too.
-  if (gone.size === 0 && !budgets.some(({ newCurrency }) => newCurrency))
-    return [];
+  // An added budget's account, currency and date are new to the files too.
+  if (gone.size === 0 && !budgets.some(({ newDate }) => newDate)) return [];
   const { ledgerOwner, ledgerName } = parseLedgerId(ledgerId);
   const before = await ledgerAccount.getAccounts(
     ledgerOwner,
@@ -240,18 +259,18 @@ export async function unopenedBudgets(
       ? []
       : [{ message, source: `${path}:${line}` }];
   });
-  const priced = budgets.flatMap(
-    ({ path, line, account, currency, newCurrency }) =>
-      newCurrency &&
-      currency !== undefined &&
-      unopenedBudgetAccount(account, opened) === undefined
-        ? [{ path, line, account, currency }]
-        : [],
+  const judged = budgets.filter(
+    ({ account, newDate }) =>
+      newDate && unopenedBudgetAccount(account, opened) === undefined,
   );
-  const getOpensUnder = ledgerAccount.getOpensUnder;
-  if (priced.length === 0 || !getOpensUnder) return unopened;
-  // The ledger's opens outside the written files, and the written files' own.
+  const { getOpensUnder, getClosesUnder } = ledgerAccount;
+  if (judged.length === 0 || (!getOpensUnder && !getClosesUnder))
+    return unopened;
+  // The ledger's opens and closes outside the written files, and the written
+  // files' own.
   const writing = new Set(overlays.map(({ path }) => path));
+  const elsewhere = ({ path }: { path?: string }) =>
+    path === undefined || !writing.has(path);
   const writtenOpens: BudgetOpen[] = written.flatMap(({ path, opens }) =>
     opens.map(({ line, account, currencies }) => ({
       account,
@@ -260,24 +279,58 @@ export async function unopenedBudgets(
       where: `${path}:${line}`,
     })),
   );
-  const opensUnder = oncePerAccount((account) =>
-    getOpensUnder.call(
-      ledgerAccount,
-      ledgerOwner,
-      ledgerName,
+  const writtenCloses: BudgetClose[] = written.flatMap(({ path, closes }) =>
+    closes.map(({ line, account, date }) => ({
       account,
-      identity,
-    ),
+      date,
+      path,
+      where: `${path}:${line}`,
+    })),
   );
-  const currencies = await Promise.all(
-    priced.map(async ({ path, line, account, currency }) => {
-      const opens = [
-        ...(await opensUnder(account)).filter(
-          (open) => open.path === undefined || !writing.has(open.path),
+  const opensUnder =
+    getOpensUnder &&
+    oncePerAccount((account) =>
+      getOpensUnder.call(
+        ledgerAccount,
+        ledgerOwner,
+        ledgerName,
+        account,
+        identity,
+      ),
+    );
+  const closesUnder = getClosesUnder
+    ? oncePerAccount((root) =>
+        getClosesUnder.call(
+          ledgerAccount,
+          ledgerOwner,
+          ledgerName,
+          root,
+          identity,
         ),
-        ...writtenOpens,
+      )
+    : async () => [];
+  const judgements = await Promise.all(
+    judged.map(async ({ path, line, account, currency, date, newCurrency }) => {
+      const closes = [
+        ...(await closesUnder(rootOf(account))).filter(elsewhere),
+        ...writtenCloses,
       ];
-      const refused = unmatchedBudgetCurrency(account, currency, opens);
+      const refused =
+        closedBudgetAccount(account, date, opened, closes) ??
+        (newCurrency && currency !== undefined && opensUnder
+          ? unmatchedBudgetCurrency(
+              account,
+              currency,
+              liveOpens(
+                [
+                  ...(await opensUnder(account)).filter(elsewhere),
+                  ...writtenOpens,
+                ],
+                date,
+                closes,
+              ),
+            )
+          : undefined);
       return refused === undefined
         ? []
         : [
@@ -288,7 +341,7 @@ export async function unopenedBudgets(
           ];
     }),
   );
-  return [...unopened, ...currencies.flat()];
+  return [...unopened, ...judgements.flat()];
 }
 
 /**

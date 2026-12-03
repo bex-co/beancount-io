@@ -2765,10 +2765,21 @@ widen that open. An `open` in the same call counts, and a subtree with any
 account opened without a currency list takes a budget in any currency
 (w1/444). The currency is the one Beancount reads after the amount's number
 expression, so `40 + 10 USD` and `(300) USD` are USD budgets and `50.00EUR`
-is a EUR one (w31/276). The file writes do the same for a budget they add:
-`createLedgerFiles`, `updateLedgerFiles` and REST `PUT …/files/{path}` name it
-at its `file:line` among `newErrors`, and an `open` in the written files counts
-as opened, with the currencies it names in place of the `open` it rewrites. A
+is a EUR one (w31/276). A budget dated on or after the `close` of its account,
+and of every account under it, is refused the same way, by the rule `bea add
+custom` applies (w1/467): Beancount refuses every posting to an account after
+its `close`, so the budget would read 0 actual against its whole amount every
+period. The refusal names each `close`, its date and where it is (`main.bean:9`,
+or the entry of the same call that closes it), with the remedy: budget an
+account still open on that date (the nearest are named), or open a new one
+first. A parent stays budgetable while any account under it is open on that
+date, a `close` in the same call counts, and an account closed by then allows
+no currency for the check above (w1/468). The file writes do the same for a
+budget they add: `createLedgerFiles`, `updateLedgerFiles` and REST
+`PUT …/files/{path}` name it at its `file:line` among `newErrors`, and an `open`
+in the written files counts as opened, with the currencies it names in place of
+the `open` it rewrites, as a `close` in them does in place of the one it
+rewrites. A
 budget the written files already held never blocks, kept or moved to another
 file, as an error the ledger already had never does (w31/168). The reverse
 counts too: a file write, `deleteLedgerFiles`, or REST `DELETE …/files/{path}`

@@ -139,6 +139,11 @@ async function fixture(caller = identity) {
      * in `accounts`; an account not listed takes any (w1/444).
      */
     openCurrencies: {} as Record<string, string[]>,
+    /**
+     * The ledger's closes, at `main.bean:` their `lineno`: what the journal
+     * answers for `Close` (w1/468).
+     */
+    closes: [] as { account: string; date: string; lineno: number }[],
   };
   const commits: Commit[] = [];
   const getLedgerAccounts = jest.fn(async () =>
@@ -231,16 +236,32 @@ async function fixture(caller = identity) {
     getPublicApiClient: async () => ({
       entries: { addBulkEntries },
       journal: {
-        getJournal: async () =>
-          envelope({
-            items: state.accounts.map((account, index) => ({
-              directive_type: "Open",
-              account,
-              currencies: state.openCurrencies[account] ?? null,
-              source: { path: "main.bean", lineno: index + 1 },
-            })),
-            total: state.accounts.length,
-          }),
+        getJournal: async (
+          _owner: string,
+          _name: string,
+          query?: { directive_types?: string[] },
+        ) =>
+          envelope(
+            query?.directive_types?.includes("Close")
+              ? {
+                  items: state.closes.map(({ account, date, lineno }) => ({
+                    directive_type: "Close",
+                    account,
+                    date,
+                    source: { path: "main.bean", lineno },
+                  })),
+                  total: state.closes.length,
+                }
+              : {
+                  items: state.accounts.map((account, index) => ({
+                    directive_type: "Open",
+                    account,
+                    currencies: state.openCurrencies[account] ?? null,
+                    source: { path: "main.bean", lineno: index + 1 },
+                  })),
+                  total: state.accounts.length,
+                },
+          ),
       },
       reports: {
         getLedgerAccounts,
@@ -2714,6 +2735,144 @@ describe.each(["rest", "gql", "mcp"] as const)(
         expect(error.message ?? error.originalError?.message).toContain(
           "directive 1: Expenses:Travel is opened at directive 0 of this call for EUR only, so a USD budget on Expenses:Travel would match no spending",
         );
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);
+
+// w1/468: a `custom "budget"` dated on or after the close of its account and
+// of every account under it matches no spending, as `bea add custom` refuses
+// it (w1/467). The appended text is judged as the ledger would hold it: a
+// `close` in the same text counts.
+describe.each(["rest", "gql", "mcp"] as const)(
+  'custom "budget" on an account closed by its date via %s (w1/468)',
+  (surface) => {
+    const budget = (account: string, day: string) =>
+      `${day} custom "budget" ${account} "monthly" 100 USD\n`;
+    const CLOSED = (day: string) =>
+      `budget account Expenses:Food:Coffee is closed on 2026-03-31 at main.bean:9, on or before the budget's date ${day}, so a budget report would match no spending to it: Beancount refuses every posting to a closed account.`;
+    const HINT = (day: string) =>
+      `Budget an account still open on ${day} (nearest open: Expenses:Food:Groceries), or open a new one first; or pass \`allowInvalid: true\` to record the budget anyway.`;
+    const closedCoffee = async () => {
+      const f = await fixture();
+      f.state.closes = [
+        { account: "Expenses:Food:Coffee", date: "2026-03-31", lineno: 9 },
+      ];
+      return f;
+    };
+    type Refusal = {
+      code?: string;
+      message?: string;
+      hint?: string;
+      metadata?: { hint?: string };
+      originalError?: {
+        category?: string;
+        message?: string;
+        metadata?: { hint?: string };
+      };
+    };
+
+    it.each(["2026-04-01", "2026-03-31"])(
+      "refuses committing one dated %s with VALIDATION_FAILED, the close and the remedy",
+      async (day) => {
+        const f = await closedCoffee();
+        try {
+          const res = await f.call(surface, {
+            text: budget("Expenses:Food:Coffee", day),
+          });
+          expect(res.ok).toBe(false);
+          const error = (res.ok ? {} : res.error) as Refusal;
+          expect(error.code ?? error.originalError?.category).toBe(
+            "VALIDATION_FAILED",
+          );
+          expect(error.message ?? error.originalError?.message).toContain(
+            `directive 0: ${CLOSED(day)}`,
+          );
+          expect(
+            error.hint ??
+              error.metadata?.hint ??
+              error.originalError?.metadata?.hint,
+          ).toBe(HINT(day));
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("previews it as invalid, naming it among the new errors", async () => {
+      const f = await closedCoffee();
+      try {
+        const res = await f.call(surface, {
+          text: budget("Expenses:Food:Coffee", "2026-04-01"),
+          dryRun: true,
+        });
+        expect(res.ok).toBe(true);
+        const data = res.ok ? (res.data as Record<string, unknown>) : {};
+        expect(data.validation ?? data).toMatchObject({
+          valid: false,
+          newErrors: [
+            {
+              message: expect.stringContaining(
+                `directive 0: ${CLOSED("2026-04-01")}`,
+              ),
+            },
+          ],
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("commits it when allowInvalid is true", async () => {
+      const f = await closedCoffee();
+      try {
+        const res = await f.call(surface, {
+          text: budget("Expenses:Food:Coffee", "2026-04-01"),
+          allowInvalid: true,
+        });
+        expect(res.ok).toBe(true);
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      [
+        "one dated before the close",
+        budget("Expenses:Food:Coffee", "2026-03-30"),
+      ],
+      [
+        "a parent with an account under it still open",
+        budget("Expenses:Food", "2026-04-01"),
+      ],
+    ])("accepts %s", async (_label, text) => {
+      const f = await closedCoffee();
+      try {
+        const res = await f.call(surface, { text });
+        expect(res.ok).toBe(true);
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("names a close in the same text by its place in the text", async () => {
+      const f = await fixture();
+      try {
+        const res = await f.call(surface, {
+          text: `2026-03-31 close Expenses:Food:Groceries\n${budget("Expenses:Food:Groceries", "2026-04-01")}`,
+        });
+        expect(res.ok).toBe(false);
+        const error = (res.ok ? {} : res.error) as Refusal;
+        expect(error.message ?? error.originalError?.message).toContain(
+          "directive 1: budget account Expenses:Food:Groceries is closed on 2026-03-31 at directive 0 of this call, on or before the budget's date 2026-04-01",
+        );
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
       } finally {
         await f.close();
       }

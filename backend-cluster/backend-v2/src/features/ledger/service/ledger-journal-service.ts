@@ -700,9 +700,10 @@ export class LedgerJournalService
     assertAmountsFitEngineDecimal(newContent);
 
     // bean-check ignores `custom "budget"` account tokens, so editing an entry
-    // into (or modifying) a budget for an unopened account, or in a currency
-    // its opens forbid, must match addLedgerEntries / appendLedgerText
-    // (w23/071, w31/094, w31/096, w1/444).
+    // into (or modifying) a budget for an unopened account, one every account
+    // under it is closed by its date, or in a currency its opens forbid, must
+    // match addLedgerEntries / appendLedgerText (w23/071, w31/094, w31/096,
+    // w1/444, w1/468).
     const budget = allowInvalid ? undefined : extractSingleBudget(newContent);
     const checkBudget = () =>
       budget === undefined

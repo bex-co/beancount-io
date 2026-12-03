@@ -744,8 +744,9 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       ledgerId,
       userId,
     );
-    // A commit is refused for the first budget on an unopened account, or in
-    // a currency its opens forbid (w1/444); a preview reports each as a new
+    // A commit is refused for the first budget on an unopened account, on
+    // one every account under it is closed by its date (w1/468), or in a
+    // currency its opens forbid (w1/444); a preview reports each as a new
     // error with `valid:false` instead (w23/221), like every other bean-check
     // finding.
     const budgetIssues = allowInvalid
@@ -761,6 +762,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
                     index,
                     account: input.entry.account,
                     currency: input.entry.amount.currency,
+                    date: input.entry.date,
                   },
                 ]
               : [],
@@ -771,6 +773,17 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
                   {
                     account: input.entry.account,
                     currencies: input.entry.currencies ?? [],
+                    where: `entry ${index} of this call`,
+                  },
+                ]
+              : [],
+          ),
+          closedInCall: inputs.flatMap((input, index) =>
+            input.type === "close"
+              ? [
+                  {
+                    account: input.entry.account,
+                    date: input.entry.date,
                     where: `entry ${index} of this call`,
                   },
                 ]

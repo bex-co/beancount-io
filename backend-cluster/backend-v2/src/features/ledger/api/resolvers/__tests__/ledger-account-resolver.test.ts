@@ -32,6 +32,7 @@ describe("LedgerAccountQueryResolver", () => {
       getAccountsDetail: jest.fn(),
       getAccountDirectives: jest.fn(),
       getOpensUnder: jest.fn(),
+      getClosesUnder: jest.fn(),
     };
 
     mockContext = {

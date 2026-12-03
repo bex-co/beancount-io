@@ -84,12 +84,37 @@ async function fixture(opts: {
         source: null,
       })),
   ];
+  // The ledger's closes, each `close` line in the files at its place (w1/468).
+  const closes = Object.entries(opts.files ?? {}).flatMap(([path, text]) =>
+    text.split("\n").flatMap((line, index) => {
+      const close = /^(\d{4}-\d{2}-\d{2}) close (\S+)/.exec(line);
+      return close
+        ? [
+            {
+              directive_type: "Close",
+              account: close[2],
+              date: close[1],
+              source: { path, lineno: index + 1 },
+            },
+          ]
+        : [];
+    }),
+  );
   const favaClients = {
     getPublicApiClient: async () => ({
       journal: {
-        getJournal: async () => ({
-          data: { success: true, data: { items: opens, total: opens.length } },
-        }),
+        getJournal: async (
+          _owner: string,
+          _name: string,
+          query?: { directive_types?: string[] },
+        ) => {
+          const items = query?.directive_types?.includes("Close")
+            ? closes
+            : opens;
+          return {
+            data: { success: true, data: { items, total: items.length } },
+          };
+        },
       },
       reports: {
         checkProjectedErrors: async () => ({
@@ -945,6 +970,201 @@ describe("a file write that adds a budget in a currency its account's open forbi
       expect(await response.json()).toMatchObject({
         valid: true,
         newErrors: [],
+      });
+    });
+  });
+});
+
+// w1/468: `bea add custom` and the entry writes refuse a budget dated on or
+// after the close of its account and of every account under it (w1/467); a
+// file write that adds one names it at its line among the new errors, as it
+// does a budget on an unopened account.
+describe("a file write that adds a budget on an account closed by its date is a new error", () => {
+  const ACCOUNTS = [
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "2026-01-01 open Expenses:Rent USD",
+    "2026-03-31 close Expenses:Rent",
+  ].join("\n");
+  const MAIN = `${ACCOUNTS}\n`;
+  const BUDGET = (account: string, day: string) =>
+    `${day} custom "budget" ${account} "monthly" 1500.00 USD`;
+  const RENT = (day: string) =>
+    `budget account Expenses:Rent is closed on 2026-03-31 at main.bean:3, on or before the budget's date ${day}, so a budget report would match no spending to it: Beancount refuses every posting to a closed account. Budget an account still open on ${day} (nearest open: Expenses:Food:Groceries), or open a new one first.`;
+  const ledger = (files: Record<string, string> = { "main.bean": MAIN }) => ({
+    projected: [],
+    files,
+    accounts: ["Expenses:Food:Groceries", "Expenses:Rent"],
+  });
+  const append = (line: string) => ({
+    edit: {
+      files: [
+        {
+          path: "main.bean",
+          old_string: ACCOUNTS.split("\n").at(-1)!,
+          new_string: `${ACCOUNTS.split("\n").at(-1)}\n${line}`,
+        },
+      ],
+    },
+    put: { content: `${MAIN}${line}\n`, sha: shaOf("main.bean") },
+  });
+
+  it.each(["2026-04-01", "2026-03-31"])(
+    "previews updateLedgerFiles and REST PUT of one dated %s as invalid, naming the close and the budget's line",
+    (day) =>
+      withFixture(ledger(), async (f) => {
+        const { edit, put } = append(BUDGET("Expenses:Rent", day));
+        const result = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: true,
+        });
+        expect(
+          (result.structuredContent as any).result.validation,
+        ).toMatchObject({
+          valid: false,
+          newErrors: [{ message: RENT(day), source: "main.bean:4" }],
+        });
+        const response = await f.send("PUT", "main.bean", {
+          ...put,
+          dryRun: true,
+        });
+        expect(await response.json()).toMatchObject({
+          valid: false,
+          newErrors: [{ message: RENT(day), source: "main.bean:4" }],
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      }),
+  );
+
+  it("refuses the commits VALIDATION_FAILED with nothing written, naming a close in another file", () =>
+    withFixture(ledger(), async (f) => {
+      const { edit, put } = append(BUDGET("Expenses:Rent", "2026-04-01"));
+      const updated = await f.mcp("updateLedgerFiles", {
+        ...edit,
+        dry_run: false,
+      });
+      expect(updated.structuredContent).toMatchObject({
+        error: {
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(
+            `${RENT("2026-04-01")} (main.bean:4)`,
+          ),
+        },
+      });
+      const created = await f.mcp("createLedgerFiles", {
+        files: [
+          {
+            path: "new-budgets.bean",
+            content: `${BUDGET("Expenses:Rent", "2026-05-01")}\n`,
+          },
+        ],
+        dry_run: false,
+      });
+      expect(created.structuredContent).toMatchObject({
+        error: {
+          code: "VALIDATION_FAILED",
+          message: expect.stringContaining(
+            `${RENT("2026-05-01")} (new-budgets.bean:1)`,
+          ),
+        },
+      });
+      const response = await f.send("PUT", "main.bean", put);
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as any).error).toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: expect.stringContaining(RENT("2026-04-01")),
+      });
+      expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+    }));
+
+  it("commits it with allow_invalid / allowInvalid, reporting the budget", () =>
+    withFixture(ledger(), async (f) => {
+      const { edit, put } = append(BUDGET("Expenses:Rent", "2026-04-01"));
+      const updated = await f.mcp("updateLedgerFiles", {
+        ...edit,
+        allow_invalid: true,
+        dry_run: false,
+      });
+      expect(updated.isError).toBeFalsy();
+      const response = await f.send("PUT", "main.bean", {
+        ...put,
+        allowInvalid: true,
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        valid: false,
+        newErrors: [{ message: RENT("2026-04-01") }],
+      });
+      expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+    }));
+
+  it.each([
+    ["one dated before the close", BUDGET("Expenses:Rent", "2026-03-30")],
+    [
+      "a parent with an account under it still open",
+      BUDGET("Expenses", "2026-04-01"),
+    ],
+  ])("previews %s as valid", (_kind, line) =>
+    withFixture(ledger(), async (f) => {
+      const response = await f.send("PUT", "main.bean", {
+        ...append(line).put,
+        dryRun: true,
+      });
+      expect(await response.json()).toMatchObject({
+        valid: true,
+        newErrors: [],
+      });
+    }),
+  );
+
+  it("reads the write's own closes, not the ones it replaces", () =>
+    withFixture(ledger(), async (f) => {
+      // Dropping the close reopens the account: the budget matches again.
+      const reopened = await f.send("PUT", "main.bean", {
+        content: `${MAIN.replace("2026-03-31 close Expenses:Rent\n", "")}${BUDGET("Expenses:Rent", "2026-04-01")}\n`,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(await reopened.json()).toMatchObject({
+        valid: true,
+        newErrors: [],
+      });
+      // Closing Groceries in the same write leaves nothing open under Food.
+      const closed = await f.send("PUT", "main.bean", {
+        content: `${MAIN}2026-03-31 close Expenses:Food:Groceries\n${BUDGET("Expenses:Food", "2026-04-01")}\n`,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(await closed.json()).toMatchObject({
+        valid: false,
+        newErrors: [
+          {
+            message: expect.stringContaining(
+              "Every account opened at or under Expenses:Food is closed on or before the budget's date 2026-04-01 (Expenses:Food:Groceries on 2026-03-31 at main.bean:4)",
+            ),
+            source: "main.bean:5",
+          },
+        ],
+      });
+    }));
+
+  // An error the ledger already had never blocks: the files held this budget.
+  it("passes a write that keeps a budget the ledger already had, and refuses moving its date past the close", () => {
+    const had = `${MAIN}${BUDGET("Expenses:Rent", "2026-04-01")}\n`;
+    return withFixture(ledger({ "main.bean": had }), async (f) => {
+      const kept = await f.send("PUT", "main.bean", {
+        content: `${had}; still budgeted above\n`,
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(await kept.json()).toMatchObject({ valid: true, newErrors: [] });
+      const moved = await f.send("PUT", "main.bean", {
+        content: had.replace("2026-04-01 custom", "2026-05-01 custom"),
+        sha: shaOf("main.bean"),
+        dryRun: true,
+      });
+      expect(await moved.json()).toMatchObject({
+        valid: false,
+        newErrors: [{ message: RENT("2026-05-01"), source: "main.bean:4" }],
       });
     });
   });

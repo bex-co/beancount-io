@@ -118,6 +118,11 @@ async function fixture(caller = identity) {
      * in `accounts`; an account not listed takes any (w1/444).
      */
     openCurrencies: {} as Record<string, string[]>,
+    /**
+     * The ledger's closes, at `main.bean:` their `lineno`: what the journal
+     * answers for `Close` (w1/468).
+     */
+    closes: [] as { account: string; date: string; lineno: number }[],
     /** The sha of the commit the ledger reports for a write (w23/m42). */
     commit: undefined as string | undefined,
   };
@@ -317,16 +322,33 @@ async function fixture(caller = identity) {
     deleteMultiSourceSlices,
     updateSourceSlice,
   };
-  const getJournal = jest.fn(async () =>
-    envelope({
-      items: state.accounts.map((account, index) => ({
-        directive_type: "Open",
-        account,
-        currencies: state.openCurrencies[account] ?? null,
-        source: { path: "main.bean", lineno: index + 1 },
-      })),
-      total: state.accounts.length,
-    }),
+  const getJournal = jest.fn(
+    async (
+      _owner: string,
+      _name: string,
+      query?: { directive_types?: string[] },
+    ) =>
+      envelope(
+        query?.directive_types?.includes("Close")
+          ? {
+              items: state.closes.map(({ account, date, lineno }) => ({
+                directive_type: "Close",
+                account,
+                date,
+                source: { path: "main.bean", lineno },
+              })),
+              total: state.closes.length,
+            }
+          : {
+              items: state.accounts.map((account, index) => ({
+                directive_type: "Open",
+                account,
+                currencies: state.openCurrencies[account] ?? null,
+                source: { path: "main.bean", lineno: index + 1 },
+              })),
+              total: state.accounts.length,
+            },
+      ),
   );
   const fava = {
     getAdminClient: () => ({
@@ -2344,6 +2366,129 @@ describe.each(["rest", "gql", "mcp"])(
           }
         },
       );
+    });
+  },
+);
+
+// w1/468: an edit into a budget dated on or after the close of its account
+// and of every account under it matches no spending, as `bea add custom`
+// refuses it (w1/467); every surface refuses it as addLedgerEntries does.
+describe.each(["rest", "gql", "mcp"])(
+  "an edit into a budget on an account closed by its date via %s (w1/468)",
+  (surface) => {
+    const budget = (account: string, day: string) =>
+      `${day} custom "budget" ${account} "monthly" 100 USD\n`;
+    const CLOSED = (day: string) =>
+      `entry 0: budget account Expenses:Food:Coffee is closed on 2026-03-31 at main.bean:9, on or before the budget's date ${day}, so a budget report would match no spending to it: Beancount refuses every posting to a closed account.`;
+    const HINT = (day: string) =>
+      `Budget an account still open on ${day} (nearest open: Expenses:Food:Groceries), or open a new one first; or pass \`allowInvalid: true\` to record the budget anyway.`;
+    const dryFlag = () =>
+      surface === "mcp" ? { dry_run: true } : { dryRun: true };
+    const closedCoffee = async () => {
+      const f = await fixture();
+      f.state.closes = [
+        { account: "Expenses:Food:Coffee", date: "2026-03-31", lineno: 9 },
+      ];
+      return f;
+    };
+
+    it.each(["2026-04-01", "2026-03-31"])(
+      "refuses committing one dated %s with VALIDATION_FAILED and the remedy, without mutating",
+      async (day) => {
+        const f = await closedCoffee();
+        const before = [...f.slices];
+        try {
+          const result = await f.call(surface, "update", {
+            ...args("update"),
+            newContent: budget("Expenses:Food:Coffee", day),
+          });
+          expect(result.success).toBe(false);
+          expect([...f.slices]).toEqual(before);
+          const refusal =
+            surface === "rest"
+              ? (result.result as { error?: unknown }).error
+              : surface === "gql"
+                ? result.errors?.[0]?.originalError
+                : (result.full as { error?: unknown }).error;
+          expect(refusal).toMatchObject({
+            [surface === "gql" ? "category" : "code"]: "VALIDATION_FAILED",
+            message: expect.stringContaining(CLOSED(day)),
+            // REST and GraphQL carry the hint in the error's metadata.
+            ...(surface === "mcp"
+              ? { hint: HINT(day) }
+              : {
+                  metadata: expect.objectContaining({
+                    field: "newContent",
+                    hint: HINT(day),
+                  }),
+                }),
+          });
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("previews it as valid: false without mutating", async () => {
+      const f = await closedCoffee();
+      const before = [...f.slices];
+      try {
+        const result = await f.call(surface, "update", {
+          ...args("update"),
+          newContent: budget("Expenses:Food:Coffee", "2026-04-01"),
+          ...dryFlag(),
+        });
+        expect(result.success).toBe(true);
+        expect([...f.slices]).toEqual(before);
+        const body = result.result as Record<string, any>;
+        expect(surface === "mcp" ? body.validation : body).toMatchObject({
+          valid: false,
+          newErrors: [
+            { message: expect.stringContaining(CLOSED("2026-04-01")) },
+          ],
+        });
+      } finally {
+        await f.close();
+      }
+    });
+
+    it.each([
+      [
+        "one dated before the close",
+        budget("Expenses:Food:Coffee", "2026-03-30"),
+      ],
+      [
+        "a parent with an account under it still open",
+        budget("Expenses:Food", "2026-04-01"),
+      ],
+    ])("allows and commits %s", async (_label, text) => {
+      const f = await closedCoffee();
+      try {
+        const result = await f.call(surface, "update", {
+          ...args("update"),
+          newContent: text,
+        });
+        expect(result.success).toBe(true);
+        expect(f.slices.get(ENTRY1)).toBe(text);
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("commits it when allowInvalid is true", async () => {
+      const f = await closedCoffee();
+      const text = budget("Expenses:Food:Coffee", "2026-04-01");
+      try {
+        const result = await f.call(surface, "update", {
+          ...args("update"),
+          newContent: text,
+          allowInvalid: true,
+        });
+        expect(result.success).toBe(true);
+        expect(f.slices.get(ENTRY1)).toBe(text);
+      } finally {
+        await f.close();
+      }
     });
   },
 );
