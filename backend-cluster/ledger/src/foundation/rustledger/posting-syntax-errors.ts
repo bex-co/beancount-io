@@ -396,6 +396,8 @@ export interface NumberExpression {
   value: Decimal;
   /** Whether it holds a `/`. */
   divides: boolean;
+  /** Whether it is one number, with at most a sign: no operator, no parenthesis. */
+  literal: boolean;
 }
 
 /**
@@ -419,6 +421,9 @@ export function numberExpressions(text: string): NumberExpression[] {
       end: read.at(-1)!.end,
       value,
       divides: read.some((token) => token.kind === "op" && token.op === "/"),
+      // A sign and its number, or the number alone: anything longer has an
+      // operator or a parenthesis.
+      literal: read.length <= 2,
     });
   }
   return found;

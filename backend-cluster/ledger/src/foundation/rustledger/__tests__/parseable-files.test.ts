@@ -256,6 +256,21 @@ describe("parseableFiles and a division", () => {
   });
 });
 
+// w31/267: a custom value is evaluated after the leading zero and the signs,
+// and before the division rewrite, which would hand it a negative number to
+// read as a subtraction from the value before.
+describe("parseableFiles and a custom value written as an expression", () => {
+  it("evaluates each custom value whole, as stock does", () => {
+    const files = {
+      "main.bean":
+        '2026-01-01 custom "budget" Expenses:Food "monthly" .5 + --(2) USD\n2026-01-01 custom "pair" 3.7 54.59 / (6) - 50.31\n',
+    };
+    expect(parseableFiles(files, "main.bean")["main.bean"]).toBe(
+      '2026-01-01 custom "budget" Expenses:Food "monthly" 2.5         USD\n2026-01-01 custom "pair" 3.7 -41.21166666666666666666666667\n',
+    );
+  });
+});
+
 // w31/139: Beancount reads `on` as true and any other value it does not know
 // as false; rustledger refused both and left the flag off.
 describe("withStockToleranceFromCost", () => {

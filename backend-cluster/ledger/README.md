@@ -1070,8 +1070,11 @@ leaves strings, comments, dates, accounts, currencies, tags and links
 which would otherwise become indented. Editing and source slices see the text
 as written. Checked against stock 3.2.3 on 1,200 random expressions in those
 positions and on the 134 tracked ledger fixtures with no difference besides a
-`custom` value written as an expression (`5 - 2 USD`), which the engine reads
-as two values whatever its signs. `yarn verify:rustledger`
+`custom` value written as an expression (`5 - 2 USD`), which the engine read
+as two values whatever its signs; that is now evaluated before the engine
+sees it (see
+[a `custom` value written as an expression](#validation-a-custom-value-written-as-an-expression)).
+`yarn verify:rustledger`
 (`scripts/stacked-signs.ts`) fails once the raw engine reads `--5.00` as 5.00
 with no error, which is the cue to delete the rewrite.
 
@@ -1156,7 +1159,8 @@ So the engine is handed stock's number: `withStockQuotients`
 writes each number expression that divides as its value, evaluated whole by
 the same `Decimal` reader the syntax checks use (`numberExpressions`,
 `posting-syntax-errors.ts`). The engine's `+`, `-` and `*` already give
-`Decimal`'s results, so an expression without a `/` is left alone. It reads
+`Decimal`'s results in an amount, so an expression without a `/` is left
+alone there (a `custom` value is the exception, below). It reads
 amounts, costs, prices, balances, `price` directives, `custom` values and
 metadata alike; a shorter value is padded with spaces and a longer one
 (`100 / 3` is `33.33333333333333333333333333`) moves the rest of its line, as
@@ -1176,6 +1180,41 @@ negative price, which stock folds and refuses. No tracked ledger fixture
 changes. `yarn verify:rustledger`
 (`scripts/stock-quotients.ts`) fails once the raw engine reads `5 / 2` as `2.5`
 and the split clean, which is the cue to delete the rewrite.
+
+## Validation: a `custom` value written as an expression
+
+Stock Beancount's grammar takes a number expression wherever a `custom` value
+holds a number, as it does in an amount, so `custom "budget"
+Expenses:Food:Coffee "monthly" 40 + 10 USD` is the one amount `50 USD`,
+`(300) USD` is `300 USD`, `7 -5 USD` is `2 USD` and `(2 + 3)` is `5`, all
+clean in `bean-check`, `bea` and Fava. The pinned engine's `custom` values
+take a number with at most a sign. It read `40 + 10 USD` as `40` and `10 USD`
+with no error, so the Budget page, which reads a budget's third value as its
+amount, dropped that budget; `-(1) USD` read as `1`; and `(50) USD` was
+refused with `bare currency literal is not a valid custom directive value`,
+losing the directive and failing every write preview that added one
+(w31/267).
+
+So the engine is handed stock's number: `withStockCustomValues`
+(`stock-quotients.ts`), after the sign rewrite and before the division one in
+the `parseableFiles` chain, writes each number expression on a `custom` line
+that holds an operator or a parenthesis as its value, evaluated by the same
+`Decimal` reader (`numberExpressions`), padded so no line moves. A value of
+its own after a date, a string, an account or another value is read too, and
+a number with at most a sign is left as written. Only the `custom` line's own
+values are read: its metadata, postings, balances and `price` directives are
+evaluated by the engine already. The division rewrite's limits apply (a
+division by zero, more than 28 digits before the point, more than 100
+parentheses), and strings, comments, dates and words are left alone. Editing
+and source slices see the text as written. A `custom` entry written with an
+expression gets a new ID once, because the ID hashes the values stock reads.
+Checked against stock 3.2.3 on 6,600 random `custom` lines that mix
+expressions, signs, parentheses, commas, tabs, currencies, strings, dates,
+bools, accounts and metadata: before, 454 of the first 1,200 differed and 155
+were refused; after, none differ. No tracked ledger fixture changes.
+`yarn verify:rustledger` (`scripts/custom-expressions.ts`) fails once the raw
+engine reads `40 + 10 USD` as one amount, which is the cue to delete the
+rewrite.
 
 ## Validation: a lone elided posting is not an error
 

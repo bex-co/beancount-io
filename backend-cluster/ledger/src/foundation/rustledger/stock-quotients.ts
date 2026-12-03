@@ -1,4 +1,8 @@
-import { numberExpressions, type Decimal } from "./posting-syntax-errors";
+import {
+  numberExpressions,
+  type Decimal,
+  type NumberExpression,
+} from "./posting-syntax-errors";
 
 /**
  * A division in ledger text, written as the number stock gives it (w31/228).
@@ -14,7 +18,9 @@ import { numberExpressions, type Decimal } from "./posting-syntax-errors";
  * `-2.54 USD` was refused unbalanced where stock reads it clean, `0.5 / 0.25
  * USD` against `-2.04 USD` read clean where stock refuses it, and a balance of
  * `-5 / 2 USD` failed against `-2.54 USD`. The engine's `+`, `-` and `*` give
- * `Decimal`'s results, so only an expression that divides is rewritten, whole.
+ * `Decimal`'s results, so only an expression that divides is rewritten, whole;
+ * a `custom` value, where the engine evaluates no expression at all, is
+ * {@link withStockCustomValues}'.
  *
  * The value replaces the expression, padded with spaces where it is shorter,
  * so no line moves; a longer one (`100 / 3` is `33.33333333333333333333333333`)
@@ -34,25 +40,39 @@ import { numberExpressions, type Decimal } from "./posting-syntax-errors";
  * (`/ESZ24`, `/2USD`), the longer match flex prefers.
  */
 const SLASH = String.raw`\/(?![A-Z0-9'._-]*[A-Z])`;
+const DATE = String.raw`\d{4,}[-/]\d+[-/]\d+`;
 /** A division, the cheap test that gates the scans. */
 const DIVISION_RE = new RegExp(String.raw`[\d)][ \t]*${SLASH}`, "u");
 /** A string, a comment, a date, a tag or a link matched whole, or a division. */
 const DIVISION_OR_QUOTED_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|\d{4,}[-/]\d+[-/]\d+|[#^][\p{L}\p{N}_/.-]*|([\d)][ \t]*${SLASH})`,
+  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${DATE}|[#^][\p{L}\p{N}_/.-]*|([\d)][ \t]*${SLASH})`,
   "gu",
 );
+/** A string, a comment, a date or a word, each matched whole and left alone. */
+const SKIPPED = [
+  String.raw`"(?:[^"\\]|\\.)*"`,
+  String.raw`;[^\n]*`,
+  DATE,
+  String.raw`[\p{L}_#^][\p{L}\p{M}\p{N}_#^'./:-]*`,
+];
 /**
  * A string, a comment, a date or a word matched whole; or a run of numbers,
  * signs, operators, parentheses and blanks that starts with a number, a sign
  * or a `(`, captured. One character class, so a long run costs one pass.
  */
 const QUOTIENT_OR_TOKEN_RE = new RegExp(
+  [...SKIPPED, String.raw`([-+(\d](?:[\d,.()+\-* \t]|${SLASH})*)`].join("|"),
+  "gu",
+);
+/**
+ * {@link QUOTIENT_OR_TOKEN_RE} for a `custom` line's values, where a date is
+ * a value of its own: a run stops at the blank before one, so the expressions
+ * after it are read too.
+ */
+const CUSTOM_VALUE_OR_TOKEN_RE = new RegExp(
   [
-    String.raw`"(?:[^"\\]|\\.)*"`,
-    String.raw`;[^\n]*`,
-    String.raw`\d{4,}[-/]\d+[-/]\d+`,
-    String.raw`[\p{L}_#^][\p{L}\p{M}\p{N}_#^'./:-]*`,
-    String.raw`([-+(\d](?:[\d,.()+\-* \t]|${SLASH})*)`,
+    ...SKIPPED,
+    String.raw`([-+(\d](?:[\d,.()+\-*]|[ \t](?!${DATE})|${SLASH})*)`,
   ].join("|"),
   "gu",
 );
@@ -80,13 +100,17 @@ function fixedPoint({ value, exponent }: Decimal): string | undefined {
   return whole.length > WHOLE_DIGITS ? undefined : text;
 }
 
-/** `run` with each expression in it that divides written as its value. */
-function withQuotientsIn(run: string): string {
+/** `run` with each expression in it that `rewrites` picks written as its value. */
+function withValuesIn(
+  run: string,
+  rewrites: (expression: NumberExpression) => boolean,
+): string {
   if (run.split("(").length - 1 > MAX_PARENTHESES) return run;
   let written = "";
   let at = 0;
-  for (const { start, end, value, divides } of numberExpressions(run)) {
-    if (!divides) continue;
+  for (const expression of numberExpressions(run)) {
+    if (!rewrites(expression)) continue;
+    const { start, end, value } = expression;
     const number = fixedPoint(value);
     if (number === undefined) continue;
     written += run.slice(at, start) + number.padEnd(end - start);
@@ -103,6 +127,61 @@ function withQuotientsIn(run: string): string {
 export function withStockQuotients(source: string): string {
   if (!mayDivide(source)) return source;
   return source.replace(QUOTIENT_OR_TOKEN_RE, (token, run?: string) =>
-    run === undefined || !run.includes("/") ? token : withQuotientsIn(run),
+    run === undefined || !run.includes("/")
+      ? token
+      : withValuesIn(run, ({ divides }) => divides),
+  );
+}
+
+/**
+ * A `custom` directive's dated line, from its keyword to the end of its
+ * values: strings, which may run on over lines, `;` comments and anything
+ * else up to the line's end. The keyword is captured, then the values.
+ */
+const CUSTOM_LINE_RE = new RegExp(
+  String.raw`^(${DATE}[ \t]+custom)(?=[ \t"])((?:"(?:[^"\\]|\\.)*"|;[^\n]*|[^\n";])*)`,
+  "gmu",
+);
+
+/**
+ * `source` with each number expression in a `custom` directive's values that
+ * holds an operator or a parenthesis written as the number stock's `Decimal`
+ * gives it (w31/267).
+ *
+ * Stock's grammar takes a number expression wherever a `custom` value holds a
+ * number, as it does in an amount: `custom "budget" Expenses:Food:Coffee
+ * "monthly" 40 + 10 USD` is the one amount `50 USD`, `(300) USD` is `300
+ * USD`, `7 -5 USD` is `2 USD` and `(2 + 3)` is `5`. rustledger 0.24.0's
+ * `custom` values take only a number, with at most a sign: it read `40 + 10
+ * USD` as `40` and `10 USD`, with no error, so the Budget page dropped that
+ * budget, `-(1) USD` as `1`, and refused `(50) USD` with `bare currency
+ * literal is not a valid custom directive value`, losing the directive.
+ *
+ * Only a `custom` line's own values are read: the engine evaluates these
+ * expressions in an amount, a cost, a price, a `balance`, a `price` directive
+ * and metadata, so every other line is left alone, as are a `custom` entry's
+ * metadata lines. The limits and padding are {@link withStockQuotients}': a
+ * division by zero, a value past 28 whole digits and a run of more than 100
+ * parentheses stay as written, strings, comments, dates, accounts and other
+ * words are not read, and no line moves. It runs before
+ * {@link withStockQuotients}, which would leave `3.7 54.59 / 6 - 50.31` as
+ * `3.7 -41.21…` for this to read as one subtraction. Editing and source
+ * slices read the text as written. The live check is
+ * `scripts/custom-expressions.ts`.
+ */
+export function withStockCustomValues(source: string): string {
+  if (!source.includes("custom")) return source;
+  return source.replace(
+    CUSTOM_LINE_RE,
+    (line, keyword: string, values: string) => {
+      const written = values.replace(
+        CUSTOM_VALUE_OR_TOKEN_RE,
+        (token, run?: string) =>
+          run === undefined
+            ? token
+            : withValuesIn(run, ({ literal }) => !literal),
+      );
+      return written === values ? line : keyword + written;
+    },
   );
 }

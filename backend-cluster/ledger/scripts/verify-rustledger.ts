@@ -132,6 +132,7 @@ import { verifyFuturesCurrencies } from "./futures-currencies";
 import { verifyStockAccountNames } from "./stock-account-names";
 import { verifyStackedSigns } from "./stacked-signs";
 import { verifyStockQuotients } from "./stock-quotients";
+import { verifyCustomExpressions } from "./custom-expressions";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyPadAtCost } from "./pad-at-cost";
 import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
@@ -10431,6 +10432,7 @@ poptag #qa-pushed
   await verifyCustomStringEscapes();
   await verifyStackedSigns();
   await verifyStockQuotients();
+  await verifyCustomExpressions();
   await verifyFuturesCurrencies();
   await verifyStockAccountNames();
   await verifyDuplicateBalances();

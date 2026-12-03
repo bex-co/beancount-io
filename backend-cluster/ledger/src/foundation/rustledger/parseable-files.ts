@@ -16,7 +16,7 @@ import {
 import { DATE_TOKEN_START, engineSpelling, SOURCE_DATE } from "./source-date";
 import { withStockRootOptions } from "./stock-account-names";
 import { withStockBookingMethods } from "./stock-booking-methods";
-import { withStockQuotients } from "./stock-quotients";
+import { withStockCustomValues, withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
 import { withoutUnreadableCurrencies } from "./unreadable-currencies";
 
@@ -773,7 +773,9 @@ export function withTotalCostsRead(
  * root stays the one stock keeps ({@link withStockRootOptions}), a number without its leading zero given one,
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * a number expression that divides written as the number stock gives it
- * ({@link withStockQuotients}),
+ * ({@link withStockQuotients}), a `custom` value written as an expression
+ * (`40 + 10 USD`, `(300) USD`) written as the number stock gives it
+ * ({@link withStockCustomValues}),
  * `infer_tolerance_from_cost` spelled as Beancount reads it, a booking method
  * written as the `Booking` name Beancount applies there
  * ({@link withStockBookingMethods}), a cost currency
@@ -831,13 +833,15 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                     withStockBookingMethods(
                       withStockToleranceFromCost(
                         withStockQuotients(
-                          withCollapsedSigns(
-                            withLeadingZeros(
-                              withStockRootOptions(
-                                withoutOptionsWithTrailers(
-                                  standIn === undefined
-                                    ? commented
-                                    : withPercentFlags(commented, standIn),
+                          withStockCustomValues(
+                            withCollapsedSigns(
+                              withLeadingZeros(
+                                withStockRootOptions(
+                                  withoutOptionsWithTrailers(
+                                    standIn === undefined
+                                      ? commented
+                                      : withPercentFlags(commented, standIn),
+                                  ),
                                 ),
                               ),
                             ),
