@@ -444,7 +444,7 @@ upstream's output unchanged; these are the failure modes:
 | `roundtrip` | The ledger or any file it includes does not parse (the trace prints without its congratulations), **or** the comparison reports `Entries differ!` — a valid ledger that does not survive upstream's own print/parse cycle. `roundtrip` exits **4** without running when `<stem>.roundtrip1<suffix>` or `.roundtrip2<suffix>` already exists beside the ledger (beside its target, for a symlinked ledger), since upstream would overwrite and then delete them |
 | `linked`, `region` | The ledger or any file it includes does not parse, or an include matches no file, before anything prints, **or** the link or region matches no entries |
 | `missing-open` | The ledger or any file it includes does not parse, or an include matches no file, before anything prints; **or** postings reference an inactive account, dated before its `open` or after its `close` (upstream's missing opens still print on stdout, and the inactive references on stderr, so the output can be appended to the ledger) |
-| `directories` | Upstream reports an `ERROR:` line |
+| `directories` | Upstream reports an `ERROR:` line. With no `DIRS`, it checks the folders the root ledger's `option "documents"` names, resolved against the ledger's folder as Beancount resolves them, and names them on stderr first; it exits 1 without running when one of them does not exist or is not a folder, and exits **2** when the ledger sets no `option "documents"` (upstream would check nothing and exit 0) |
 
 `context`, `display-context`, and `list-options` forward upstream's exit
 unchanged. A nonzero upstream status is never rewritten.

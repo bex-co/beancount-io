@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import json
 import os
 import re
 import shlex
@@ -727,10 +728,57 @@ def _replay_without_congratulations(completed: subprocess.CompletedProcess[str])
         output.replay(kept, stream)
 
 
+def _documents_folders(ledger: str) -> list[str]:
+    """The folders the ledger's `option "documents"` names, where Beancount searches them.
+
+    Upstream's `DIRS` is optional, and with none it validated nothing and
+    exited 0 in silence, which a gate reads as a pass (w1/480). The tree whose
+    folder names must match accounts is the documents tree, so that is the
+    default. Each value resolves as `beancount.ops.documents` resolves it:
+    relative to the root ledger's folder, as `bea check` loads it. An absent
+    ledger is left to upstream, which names it.
+    """
+    root = expand_path(Path(ledger), "doctor ledger")
+    if not root.is_file():
+        return []
+    example = shlex.join(["bea", "doctor", "directories", ledger, "DIR"])
+    if output.is_encrypted(root):
+        raise UsageError(
+            f"bea doctor directories needs DIRS here: {ledger} is encrypted, "
+            f'so bea cannot read its option "documents". Name the folders to check: {example}'
+        )
+    values = output.documents_options(root)
+    if not values:
+        raise UsageError(
+            f'bea doctor directories needs DIRS: {ledger} sets no option "documents" to check by default. '
+            f'Name the folders to check ({example}), or add option "documents" "DIR" to {ledger}.'
+        )
+    base = os.path.dirname(os.path.abspath(root))
+    folders: dict[str, str] = {}
+    for value in values:
+        normal = os.path.normpath(value)
+        folders.setdefault(normal if os.path.isabs(normal) else os.path.abspath(os.path.join(base, normal)), value)
+    absent = [
+        f'option "documents" {json.dumps(value, ensure_ascii=False)} in {ledger} names {folder}, which '
+        + ("is not a folder" if os.path.exists(folder) else "does not exist")
+        for folder, value in folders.items()
+        if not os.path.isdir(folder)
+    ]
+    if absent:
+        remedy = "Create the folder, or correct or remove the option."
+        raise LedgerError(f"{absent[0]}. {remedy}", details=absent[1:])
+    noun = "folder" if len(folders) == 1 else "folders"
+    output.note(f'No DIRS given, so checking the option "documents" {noun} of {ledger}: {", ".join(folders)}')
+    return list(folders)
+
+
 def _forward_directories(ctx: typer.Context) -> None:
     """Map upstream's ERROR lines to the exit status gates need."""
     _refuse_json()
     args = list(ctx.args)
+    positionals = _positionals(args)
+    if len(positionals) == 1:
+        args = [*args, *_documents_folders(positionals[0])]
     completed = _replayed(_capture("directories", args), args)
     problems = [
         line
@@ -834,6 +882,8 @@ def _forward_missing_open(ctx: typer.Context) -> None:
 
 def _register(op: str) -> None:
     help_text = f"Run bean-doctor {op}."
+    if op == "directories":
+        help_text += ' With no DIRS, check the folders the ledger\'s option "documents" names.'
     forwarder = {
         "lex": lambda ctx: _forward_parse("lex", ctx),
         "parse": lambda ctx: _forward_parse("parse", ctx),

@@ -430,6 +430,22 @@ def _unescape(raw: str) -> str:
     return _STRING_ESCAPE.sub(lambda match: _ESCAPED.get(match.group(1), match.group(1)), raw)
 
 
+_DOCUMENTS_OPTION = re.compile(r'^\s*option\s*"documents"\s*"((?:[^"\\]|\\.)*)"', re.MULTILINE | re.DOTALL)
+
+
+def documents_options(root: Path) -> list[str]:
+    """Each `option "documents"` value of a plaintext root ledger, in file order, as the lexer reads it.
+
+    Beancount reads options from the root alone, so an included file's
+    `option` lines never name a documents folder. A file that cannot be read has none.
+    """
+    try:
+        text = root.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff")
+    except OSError:
+        return []
+    return [_unescape(match.group(1)) for match in _DOCUMENTS_OPTION.finditer(text)]
+
+
 @dataclasses.dataclass(frozen=True)
 class MissingInclude:
     """An `include` string that matched no file, and the file that names it.

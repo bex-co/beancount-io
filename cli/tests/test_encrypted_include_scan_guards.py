@@ -103,7 +103,9 @@ def test_the_large_encrypted_fixture_loads_its_plaintext_and_child(books: Path) 
 @pytest.mark.parametrize("operation", ["print-options", "roundtrip", "missing-open", "display-context", "directories"])
 def test_doctor_never_treats_large_ciphertext_as_source_text(books: Path, operation: str) -> None:
     before = _snapshot(books)
-    result = _run(books, "doctor", operation, "main.bean")
+    # `directories` checks the folders it is given; this ledger names no documents folder (w1/480).
+    folders = ["priv"] if operation == "directories" else []
+    result = _run(books, "doctor", operation, "main.bean", *folders)
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Traceback" not in result.stdout + result.stderr

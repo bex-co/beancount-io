@@ -1135,7 +1135,7 @@ Options:
 
 ### `bea doctor directories`
 
-Run bean-doctor directories.
+Run bean-doctor directories. With no DIRS, check the folders the ledger's option "documents" names.
 
 ```text
 Usage: bea doctor directories [OPTIONS]
