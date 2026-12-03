@@ -1310,6 +1310,31 @@ class WatchTest(WatchFixture):
         time.sleep(0.2)
         self.assertIsNone(proc.poll())
 
+    def test_a_call_queued_behind_returning_siblings_is_not_a_stall(self) -> None:
+        # Claude Code runs one message's calls in turn: the last starts when the others return.
+        self.write_transcript(
+            record("assistant", [tool_use(f"t{i}", command=f"pytest chunk {i}") for i in (1, 2, 3)], 1200, stop="tool_use"),
+            record("user", [tool_result("t1")], 1000),
+            record("user", [tool_result("t2")], 300),
+        )
+        proc = self.watch_in_background()
+        self.wait_for_transcript_recorded()
+        time.sleep(0.2)
+        self.assertIsNone(proc.poll())
+        facts = json.loads(self.run_guard("diagnose", str(self.transcript), session=A).stdout)
+        self.assertEqual(facts["state"], "active")
+        self.assertEqual([(c["command"], round(c["waited_min"])) for c in facts["open_calls"]], [("pytest chunk 3", 5)])
+
+    def test_a_queued_call_stalls_once_its_siblings_stop_returning(self) -> None:
+        self.write_transcript(
+            record("assistant", [tool_use("t1"), tool_use("t2", command=STALLED_CALL)], 1500, stop="tool_use"),
+            record("user", [tool_result("t1")], 1200),
+        )
+        result = self.watch()
+        self.assertEqual(result.returncode, 7, result.stdout + result.stderr)
+        self.assertIn("20 min on a Bash call that never returned", result.stdout)
+        self.assertIn(STALLED_CALL, result.stdout)
+
     def test_a_quiet_transcript_wakes_the_loop(self) -> None:
         self.write_transcript(
             record("assistant", [tool_use("t1")], 7300, stop="tool_use"),

@@ -42,8 +42,9 @@ no turns: a worker stuck on an approval prompt that nobody can answer in the
 background once held a loop for almost four days. So `watch <label>
 <transcript>` runs in the background beside every worker. It reads the tail of
 the worker's transcript each minute and exits, waking the session, when a tool
-call has gone 15 minutes without a result (foreground Bash is capped at 10),
-when the transcript has been quiet for 90 minutes, or when the in-flight limit
+call has gone 15 minutes without a result (foreground Bash is capped at 10;
+a call queued in a batch counts from its siblings' latest result), when the
+transcript has been quiet for 90 minutes, or when the in-flight limit
 passes. It exits 0 once the mark is settled. `diagnose` reads the same facts
 and says what they mean. Both only report; neither stops a worker.
 
@@ -667,6 +668,7 @@ def read_transcript(path: object) -> dict:
     facts["quiet_for"] = max(now - stat.st_mtime, 0.0)
     calls: dict[str, dict] = {}
     answered: set[str] = set()
+    last_result_at: float | None = None
     for line in lines:
         try:
             record = json.loads(line)
@@ -691,11 +693,19 @@ def read_transcript(path: object) -> dict:
                 }
             elif kind == "tool_result" and isinstance(block.get("tool_use_id"), str):
                 answered.add(block["tool_use_id"])
+                at = parse_time(record.get("timestamp"))
+                if at is not None and (last_result_at is None or at > last_result_at):
+                    last_result_at = at
             elif kind == "text" and record["type"] == "assistant":
                 facts["last_text"] = str(block.get("text", ""))[:300]
     for call_id, call in calls.items():
         if call_id not in answered:
-            waited = now - call["at"] if call["at"] is not None else facts["quiet_for"]
+            # Claude Code runs a batch's calls one after another, so a queued call starts only
+            # when its siblings return: count its wait from the latest result, not its own write.
+            since = call["at"]
+            if since is not None and last_result_at is not None:
+                since = max(since, last_result_at)
+            waited = now - since if since is not None else facts["quiet_for"]
             facts["pending"].append(
                 {"tool": call["tool"], "waited": max(waited, 0.0), "command": call_summary(call["input"])}
             )
