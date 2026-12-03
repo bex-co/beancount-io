@@ -3731,10 +3731,14 @@ def validate_candidate(
         # oldest that covers the sale (w1/398). Where none covers it, STRICT
         # refuses one lot asked for more than it holds ("Not enough lots"), so
         # the sale takes one leg per lot, oldest first, until it is covered
-        # (w1/441). A sale larger than the holding keeps the oldest lot: no
-        # split can cover it. Only lots costed in the sale's `currency` count;
-        # where the account holds none, no lot is named, only the currencies
-        # its lots are costed in (w1/458).
+        # (w1/441). A sale larger than the holding keeps the oldest lot one
+        # leg can name: no split can cover it. Only lots costed in the sale's
+        # `currency` count; where the account holds none, no lot is named,
+        # only the currencies its lots are costed in (w1/458). A spec with no
+        # label matches every lot at its cost and date, labeled or not, so
+        # under STRICT an unlabeled lot that shares them with a labeled lot is
+        # named only with that group, whole, or after its labeled lots are
+        # sold (w1/463).
         from beancount.core.data import Booking
         from beancount.utils.misc_utils import escape_string
 
@@ -3749,23 +3753,54 @@ def validate_candidate(
         sold = -posting.units.number
         booking, lots, others = _held_lots(entry, posting, currency)
         if not lots and others:
-            return [], others
+            return [], others, False
         if booking not in (Booking.STRICT, Booking.STRICT_WITH_SIZE, Booking.NONE):
-            return [(sold, "{}")], []
+            return [(sold, "{}")], [], False
         held = sum(lot.units.number for lot in lots)
         if not lots or ((len(lots) == 1 or held == sold) and booking is not Booking.NONE):
-            return [(sold, "{}")], []
-        covering = next((lot for lot in lots if lot.units.number >= sold), None)
-        if covering is not None or booking is Booking.NONE or held < sold:
-            return [(sold, spec(covering or lots[0]))], []
-        legs = []
+            return [(sold, "{}")], [], False
+        if booking is Booking.NONE:
+            return [(sold, spec(next((lot for lot in lots if lot.units.number >= sold), lots[0])))], [], False
+        # The lots at each cost and date, oldest first, and the unlabeled one
+        # among them when they are several: its spec matches them all.
+        # Inventory merges unlabeled lots of one cost, so there is at most one.
+        groups: dict[Any, list[Any]] = {}
         for lot in lots:
-            taken = min(lot.units.number, sold)
-            legs.append((taken, spec(lot)))
-            sold -= taken
+            groups.setdefault(lot.cost._replace(label=None), []).append(lot)
+        parts = [
+            (group, next((lot for lot in group if not lot.cost.label), None) if len(group) > 1 else None)
+            for group in groups.values()
+        ]
+        # What one leg can name, and whether it covers the sale: a lot its spec
+        # matches alone, or a group whole, which STRICT reduces only entirely.
+        named = []
+        for group, bare in parts:
+            named += [(lot.units.number >= sold, spec(lot)) for lot in group if lot is not bare]
+            if bare is not None:
+                named.append((sum(lot.units.number for lot in group) == sold, spec(bare)))
+        covering = next((name for covers, name in named if covers), None)
+        if covering is not None or held < sold:
+            return [(sold, covering or named[0][1])], [], False
+        # Whether one lot holds the sale, unlabeled beside a labeled lot.
+        hidden = any(lot.units.number >= sold for lot in lots)
+        legs = []
+        for group, bare in parts:
+            total = sum(lot.units.number for lot in group)
+            if bare is not None and sold >= total:
+                legs.append((total, spec(bare)))
+                sold -= total
+            else:
+                # Labeled lots first: sold whole, they leave the unlabeled lot
+                # the only one its spec matches.
+                for lot in sorted(group, key=lambda lot: lot is bare):
+                    taken = min(lot.units.number, sold)
+                    legs.append((taken, spec(lot)))
+                    sold -= taken
+                    if not sold:
+                        break
             if not sold:
                 break
-        return legs, []
+        return legs, [], hidden
 
     candidate_lines: list[bytes] | None = None
 
@@ -3960,7 +3995,7 @@ def validate_candidate(
             booking, lots, others = _held_lots(entry, posting, costed_in)
             if sum(lot.units.number for lot in lots) < -number:
                 return []
-            legs, _ = _sale_lots(entry, posting, costed_in)
+            legs = _sale_lots(entry, posting, costed_in)[0]
             if all(lot == "{}" for _, lot in legs):
                 return []
             gains = next((account for account in unfilled if account.split(":", 1)[0] == income), None)
@@ -5536,9 +5571,11 @@ def _bare_reductions(postings: Iterable[Any]) -> list[Any]:
 
 
 # The legs a sale takes from its lots, each the units it gives up and the
-# lot's cost spec, and, where the account holds no lot costed in the sale's
-# currency, the currencies its lots are costed in instead (w1/458).
-SaleLots = tuple[list[tuple[Decimal, str]], list[str]]
+# lot's cost spec; where the account holds no lot costed in the sale's
+# currency, the currencies its lots are costed in instead (w1/458); and
+# whether the legs split a sale one lot holds, since a spec with no label
+# names that lot only with the labeled lots at its cost and date (w1/463).
+SaleLots = tuple[list[tuple[Decimal, str]], list[str], bool]
 
 
 def _sale_proceeds(
@@ -5611,10 +5648,11 @@ def _sale_hint(
             worked = [f"@ {format(per_unit, 'f')} {proceeds}"]
     legs = []
     split = False
+    hidden = False
     elsewhere = []
     for sale, price in zip(sales, prices or worked, strict=True):
         costed_in = price.split()[-1] if prices else paid_in
-        sale_lots, others = lots(sale, costed_in)
+        sale_lots, others, shared = lots(sale, costed_in)
         if others:
             held = " or ".join(others)
             elsewhere.append(
@@ -5625,6 +5663,7 @@ def _sale_hint(
             )
             continue
         split |= len(sale_lots) > 1
+        hidden |= shared
         if len(sale_lots) > 1 and price.startswith("@@ "):
             _, total, priced_in = price.split()
             per_unit = _exact_quotient(Decimal(total), -sale.units.number)
@@ -5641,6 +5680,11 @@ def _sale_hint(
     remedy = "reduce the lot and price it"
     if split:
         remedy = "reduce the lots oldest first, one priced leg each, since no single lot holds the units sold"
+    if hidden:
+        remedy = (
+            "reduce the lots oldest first, one priced leg each, since the lot that holds the units sold has no "
+            "label and shares its cost and date with a labeled lot, so a leg naming it alone is ambiguous"
+        )
     return (
         f"For a sale of shares held at cost, {remedy}, with a gains leg to balance: "
         f"{', '.join(legs[:-1])} and {legs[-1]}."
@@ -5765,7 +5809,7 @@ def _interpolated_leg_hint(
         sale = _sale_hint(
             entry,
             sales,
-            partial(sale_lots, entry) if sale_lots else lambda sale, _: ([(-sale.units.number, "{}")], []),
+            partial(sale_lots, entry) if sale_lots else lambda sale, _: ([(-sale.units.number, "{}")], [], False),
             income=income,
             currency=None if target == "CURRENCY" else target,
             gains=account if own_income else None,

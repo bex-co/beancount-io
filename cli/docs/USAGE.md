@@ -2286,7 +2286,11 @@ account with no amount to take the gain; under `STRICT` booking with several
 lots it names the oldest lot that covers the sale, and where no single lot
 does, one leg per lot, oldest first, until the sale is covered (a `@@` total
 becomes each leg's unit price when it divides exactly, and a placeholder
-otherwise). Only lots costed in the price's currency count, since Beancount
+otherwise). A lot with no label that shares its cost and date with a labeled
+lot, such as an ESPP purchase beside an RSU vest on the same day at the same
+price, is never named alone, since that cost and date with no label match both:
+the advice names the labeled lot, both lots in one leg when the sale takes them
+all, or the unlabeled lot only in a split after the labeled lots before it. Only lots costed in the price's currency count, since Beancount
 reduces a lot only at a price in its cost currency: where the account holds
 the commodity only at a cost in another currency, the refusal says so and
 names no lot, and the sale is priced in that currency with the proceeds at
