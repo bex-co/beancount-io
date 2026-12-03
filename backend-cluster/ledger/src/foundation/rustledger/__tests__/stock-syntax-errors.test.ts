@@ -2706,6 +2706,207 @@ describe("a token stock's grammar refuses inside a cost", () => {
   });
 });
 
+/**
+ * w31/292: a posting whose units or price end in an operator, a sign or a
+ * `(`. Stock's grammar wants an operand and meets the line's end, which it
+ * places on the next line (`end of file` on a file's last line), and drops
+ * the transaction. rustledger 0.24.0 reads past most of them, and the scan
+ * used to call the error the engine's, so the transaction was handed to the
+ * engine blank with no error at all. Each expectation is stock 3.2.3's loader
+ * on the same text; the hint after the colon is the service's.
+ */
+describe("a number expression stock's grammar gives up on in a posting", () => {
+  const PAREN_HINT = "each ( in a number expression needs its )";
+  /** `rest` as a transaction's last posting, on line 3, ending the file. */
+  const lastPosting = (rest: string) =>
+    `2026-08-30 * "qa"\n  Equity:Open\n  Assets:QaCur  ${rest}`;
+
+  it.each([
+    // The note's operators, after the units.
+    "-5.00 +",
+    "-5.00 -",
+    "-5.00 *",
+    "-5.00 /",
+    "-5.00+",
+    "-5.00 + -",
+    "-5.00 +  ",
+    "-5.00 +\t",
+    "-5.00 + ; was -5.00 USD",
+    "(5) +",
+    "1,000.00 +",
+    "5. +",
+    // A sign or a `(` with nothing after it.
+    "+",
+    "- (",
+    "(5 +",
+    // After a price, after a cost, and with units that have no currency.
+    "10 EUR @ 1.10 +",
+    "10 EUR @@ 11 /",
+    "10 EUR @ +",
+    "10 EUR @ +-",
+    "2 VTI {200.00 USD} @ 210 *",
+    "3 @@ 7 *",
+    "3 {1 USD} @ 1 -",
+  ])("is stock's error on the next line: %s", (rest) => {
+    expect(check(posting(rest))).toEqual([
+      strayError(3, "EOL", OPERAND, OPERAND_HINT),
+    ]);
+  });
+
+  it("is the end of the file on a file's last line", () => {
+    for (const rest of ["-5.00 +", "10 EUR @ 1.10 *", "-5.00 + ; note"]) {
+      expect(check(lastPosting(rest))).toEqual([
+        strayError(3, "end of file", OPERAND, OPERAND_HINT),
+      ]);
+    }
+    expect(check(lastPosting("(5 + 1"))).toEqual([
+      strayError(3, "end of file", null, PAREN_HINT),
+    ]);
+    // A line break after it is the line's end again, on the line after.
+    expect(check(`${lastPosting("-5.00 +")}\n`)).toEqual([
+      strayError(4, "EOL", OPERAND, OPERAND_HINT),
+    ]);
+  });
+
+  it("columns the line's end: the next line's first, or where the last line ends", () => {
+    const at = (text: string) =>
+      stockSyntaxErrors({ "main.bean": text }, "main.bean")[0]?.column;
+    expect(at(posting("-5.00 +"))).toBe(1);
+    expect(at(lastPosting("-5.00 +  ; note"))).toBe(
+      "  Assets:QaCur  -5.00 +  ".length + 1,
+    );
+  });
+
+  it.each<[string, string, string | null, string]>([
+    // An operator stock's grammar finds no operand after.
+    ["5 - @ 1 USD", "AT", OPERAND, OPERAND_HINT],
+    ['-5.00 + "s"', "STRING", OPERAND, OPERAND_HINT],
+    ["1,000.00-/", "SLASH", OPERAND, OPERAND_HINT],
+    ["-5.00 + #x", "TAG", OPERAND, OPERAND_HINT],
+    ["-5.00 + TRUE", "BOOL", OPERAND, OPERAND_HINT],
+    ["-5.00 + Assets:Foo", "ACCOUNT", OPERAND, OPERAND_HINT],
+    ["-5.00 + {1 USD}", "LCURL", OPERAND, OPERAND_HINT],
+    ["5 + 2026-01-01", "DATE", OPERAND, OPERAND_HINT],
+    ["5 * , USD", "COMMA", OPERAND, OPERAND_HINT],
+    ["(5 + ) USD", "RPAREN", OPERAND, OPERAND_HINT],
+    ["10 EUR @ 5 - @ 1 USD", "AT", OPERAND, OPERAND_HINT],
+    // Inside a `(`, after an operand: more than it lists.
+    ["(5 + 1 USD", "CURRENCY", null, PAREN_HINT],
+    ["((5 * 2) USD", "CURRENCY", null, PAREN_HINT],
+    ["(5 + 1 2 USD", "NUMBER", null, PAREN_HINT],
+  ])(
+    "is stock's error at the token it gives up at: %s",
+    (rest, unexpected, expecting, hint) => {
+      expect(check(posting(rest))).toEqual([
+        strayError(2, unexpected, expecting, hint),
+      ]);
+    },
+  );
+
+  it("reads units with no currency on to their cost and price", () => {
+    expect(check(posting("3 {1 USD} ,"))).toEqual([
+      strayError(2, "COMMA", AFTER_UNITS, ENDS.posting),
+    ]);
+    expect(check(posting("3 {1 + USD}"))).toEqual([
+      strayError(2, "CURRENCY", OPERAND, OPERAND_HINT),
+    ]);
+    expect(check(posting("3 @ 1.10 USD ,"))).toEqual([
+      strayError(2, "COMMA", AT_EOL, ENDS.posting),
+    ]);
+    for (const rest of ["3 {1 USD}", "3 @ 1.10 USD", "3 {1 USD} @ 2 USD"]) {
+      expect(check(posting(rest))).toEqual([]);
+    }
+  });
+
+  it("drops the transaction stock drops, whoever reports its error", () => {
+    const text = posting("-5.00 +");
+    const files = { "main.bean": text };
+    expect(directivesStockDrops(files, "main.bean")).toEqual(
+      new Map([["main.bean", [[0, 3]]]]),
+    );
+    // The engine refusing the line itself keeps its own error, and the
+    // transaction is still handed to it blank.
+    for (const rest of ["-5.00 +", "- (", "(5 +", "-5.00 + USD"]) {
+      expect(checkRefused(posting(rest), 2)).toEqual([]);
+    }
+    expect(
+      directivesStockDrops(files, "main.bean", [
+        {
+          message: "parse error: unexpected input",
+          code: "P0012",
+          phase: "parse" as const,
+          hint: null,
+          file: "main.bean",
+          line: 2,
+          column: 1,
+          end_line: null,
+          end_column: null,
+          severity: "error" as const,
+        },
+      ]),
+    ).toEqual(new Map([["main.bean", [[0, 3]]]]));
+  });
+
+  it("is the directive's one error, and stock's first", () => {
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  -5.00 +",
+          "  Assets:QaCur  1 QAB ,",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(3, "EOL", OPERAND, OPERAND_HINT)]);
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  1 QAB ,",
+          "  Assets:QaCur  -5.00 +",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(2, "COMMA", AFTER_UNITS, ENDS.posting)]);
+    // The next directive, straight below, is read as stock reads it.
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Equity:Open",
+          "  Assets:QaCur  -5.00 +",
+          '2026-08-31 * "next"',
+          "  Assets:QaCur  1 QAB",
+          "  Equity:Open",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(4, "EOL", OPERAND, OPERAND_HINT)]);
+  });
+
+  it.each([
+    // Complete expressions book as they did.
+    "-5.00 + 1 USD",
+    "(-5.00 + 1) USD",
+    "-(5.00 + 1) USD",
+    "-2.50 * 2 USD",
+    "-10 / 2 USD",
+    "10 EUR @ (1.10 * 1) USD",
+    "10 EUR @@ 11 + 0.5 USD",
+    // A division by zero stops the reading too, which is no syntax error.
+    "10 / 0 + 1 USD",
+    "(10 / 0) USD",
+    "10 EUR @ 1 / 0 USD",
+    // Text that is no posting's amount.
+    "1 QAB ; -5.00 +",
+  ])("leaves %s alone", (rest) => {
+    expect(check(posting(rest))).toEqual([]);
+    expect(
+      directivesStockDrops({ "main.bean": posting(rest) }, "main.bean"),
+    ).toEqual(new Map());
+  });
+});
+
 // w31/243: where stock's grammar needs a token and meets another, which the
 // engine reads past. Each expectation is stock 3.2.3's loader on the same
 // text; the hint after the colon is the service's.

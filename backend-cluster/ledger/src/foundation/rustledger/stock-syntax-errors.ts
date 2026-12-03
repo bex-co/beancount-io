@@ -145,6 +145,15 @@ import {
  *    transaction; the engine skipped the token and booked the lot. Where it
  *    refuses the token itself (one after the cost's currency), its error
  *    stands (`unlessEngineRefuses`);
+ *  - a posting's units or price that end in an operator, a sign or a `(`
+ *    (w31/292, `posting-syntax-errors.ts`): `-5.00 +`, `@ 1.10 *`,
+ *    `3 @@ 7 -`, `syntax error, unexpected EOL, expecting PLUS or MINUS or
+ *    LPAREN or NUMBER` on the next line (`end of file` on a file's last
+ *    line), and an operator stock's grammar finds no operand after
+ *    (`5 - @ 1 USD`, `unexpected AT`). Stock drops the transaction; the
+ *    engine read past the operator, and the scan handed it the transaction
+ *    blank without a word. Where it refuses the line itself (`- (`,
+ *    `-5.00 + USD`), its error stands (`unlessEngineRefuses`);
  *  - a token where stock's grammar needs another (w31/243): after an `open`
  *    currency list's comma (`USD,`, `USD,,EUR`, `USD, "FIFO"`), between a
  *    `balance` or `price` amount's number and its currency (`49.75 ~ 0.01,
@@ -1312,9 +1321,15 @@ function keyValueSyntaxError(
   );
 }
 
-/** A posting's keyword where a currency goes, or a token after its amount, cost or price. */
+/**
+ * A posting's keyword where a currency goes, or a token after its amount, cost
+ * or price. `endsFile` says whether the line is the file's last, with no line
+ * break after it, where stock names an unexpected end of the line the end of
+ * the file.
+ */
 function postingStray(
   line: string,
+  endsFile = false,
 ): Omit<StockSyntaxError, "index"> | undefined {
   const keyword = MAYBE_KEYWORD.test(line)
     ? postingKeywordCurrency(line)
@@ -1344,8 +1359,10 @@ function postingStray(
   const keywordUnits =
     stray.noAmount === true &&
     (stray.unexpected === "BOOL" || stray.unexpected === "NONE");
+  // The line's end, which stock places on the next line (w31/292).
+  const nextLine = stray.atLineEnd === true && !endsFile;
   return {
-    column: stray.column,
+    column: nextLine ? 0 : stray.column,
     code: "P0012",
     message: keywordUnits
       ? keywordMessage(
@@ -1354,7 +1371,9 @@ function postingStray(
           KEYWORD_WRITTEN.exec(line.slice(stray.column))![0],
         )
       : strayMessage(
-          stray.unexpected,
+          stray.atLineEnd === true && endsFile
+            ? "end of file"
+            : stray.unexpected,
           stray.expecting,
           stray.hint ??
             (stray.readShort === undefined
@@ -1365,6 +1384,7 @@ function postingStray(
         ),
     flagless: false,
     silent: stray.engineRefuses,
+    nextLine,
     unlessEngineRefuses: stray.unlessEngineRefuses,
   };
 }
@@ -1475,7 +1495,7 @@ function firstSyntaxError(
       key !== null || STOCK_KEY_LINE.test(line)
         ? keyValueSyntaxError(line, endsFile(index))
         : transaction
-          ? postingStray(line)
+          ? postingStray(line, endsFile(index))
           : undefined;
     const found = earlier(
       earlier(colon && { index, ...colon }, minus && { index, ...minus }),

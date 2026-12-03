@@ -40,7 +40,7 @@ import { utcDate } from "./utc-date";
  * posting in that grammar is left alone: stock refuses it as a syntax error,
  * and so does the engine.
  *
- * Five syntax errors are read here too, for `stock-syntax-errors.ts`:
+ * Six syntax errors are read here too, for `stock-syntax-errors.ts`:
  *
  *  - a currency that runs into a `-` (`1 QAB-`, w31/154). Stock's currency
  *    ends in a capital or a digit, so it reads `QAB` and then a `-` its grammar
@@ -59,7 +59,11 @@ import { utcDate } from "./utc-date";
  *    {@link postingStrayToken}'s `readShort`;
  *  - any other token stock's `cost_spec` refuses before the cost's close
  *    (`{10.00 | USD}`, `{10.0)0 USD}`, `{~10.00 USD}`, w31/291), which the
- *    engine mostly skips. See {@link costRefusal}.
+ *    engine mostly skips. See {@link costRefusal};
+ *  - a number expression in the units or the price that stock's grammar
+ *    gives up on, at the line's end (`-5.00 +`, `@ 1.10 *`) or at a token
+ *    (`5 - @ 1 USD`), w31/292. The engine reads most past. See
+ *    {@link postingStrayToken}.
  *
  * {@link stockTokenAt} names a token the way stock's grammar does in those
  * messages. {@link postingAmounts} gives a posting's units and price as stock
@@ -1218,6 +1222,11 @@ interface PostingStray {
   unlessEngineRefuses?: boolean;
   /** What the message says to write instead. */
   hint?: string;
+  /**
+   * It is the line's end, at `column`: stock names it `EOL`, on the next
+   * line, or `end of file` on a file's last line (w31/292).
+   */
+  atLineEnd?: boolean;
   /** It stands where the posting's amount goes, which it has none of. */
   noAmount?: boolean;
   /**
@@ -1470,14 +1479,18 @@ function numberAfterNumber(
  * and whether the engine refuses the token itself (a number, a currency, a
  * `(`, a sign before a number, an account with a colon after it, a cost the
  * line never closes, an invalid token); `undefined` when nothing follows, or
- * when the line does not read as a posting up to a currency or a cost's
- * close. A `-` written against the currency is {@link postingCurrencyMinus}'s.
+ * when the line does not read as a posting up to a currency, a cost's close
+ * or a price. A `-` written against the currency is
+ * {@link postingCurrencyMinus}'s.
  *
  * A number expression straight after another in one of the cost's amounts
  * (`{1 500.00 USD}`, `{10 # 1 500 USD}`) is the stray too, wherever the cost
  * ends, and so is a `{` or `{{` after the cost or the price: the engine reads
  * the cost short there (`readShort`, w31/242). So is any other token the
- * cost's grammar refuses before its close ({@link costRefusal}, w31/291).
+ * cost's grammar refuses before its close ({@link costRefusal}, w31/291), and
+ * the token or the line's end (`atLineEnd`) where it gives up on the units'
+ * or the price's number expression (`-5.00 +`, `@ 1.10 *`, `5 - @ 1 USD`,
+ * w31/292).
  */
 export function postingStrayToken(line: string): PostingStray | undefined {
   const account = POSTING.exec(line);
@@ -1510,22 +1523,61 @@ function strayAfterAmount(
   tokens: readonly Token[],
   stop: number | null,
 ): PostingStray | undefined {
-  // An operator that ends the line leaves stock's expression wanting: its
-  // error is at the line's end, and the posting reads no further.
-  const dangling = (): PostingStray | undefined =>
-    stop === null && isOp(tokens.at(-1), "+", "-", "*", "/", "(")
-      ? {
-          column: tokens.at(-1)!.start,
-          unexpected: "EOL",
-          expecting: OPERAND,
-          engineRefuses: true,
-        }
-      : undefined;
+  /**
+   * Where stock's grammar gives up on the number expression `read` began at
+   * token `from` (w31/292): at the token the reader stopped at, or at the
+   * line's end (`-5.00 +`). After an operator, a sign or a `(` it wanted an
+   * operand; after one inside a `(`, more tokens than it lists. The engine
+   * refuses some such lines itself (`- (`, `(5 +`, `-5.00 + USD`) and reads
+   * past others (`-5.00 +`, `@ 1.10 *`, `5 - @ 1 USD`), where stock drops
+   * the transaction, so the error is reported unlessEngineRefuses. A division
+   * by zero stops the reader too, which is no syntax error, and a token
+   * stock's lexer refuses is its own error.
+   */
+  const malformed = (read: Reader, from: number): PostingStray | undefined => {
+    const at = from + read.position;
+    const before = tokens[at - 1]!;
+    const operand = isOp(before, "+", "-", "*", "/", "(");
+    if (!operand) {
+      let depth = 0;
+      for (const token of tokens.slice(from, at)) {
+        depth += isOp(token, "(") ? 1 : isOp(token, ")") ? -1 : 0;
+      }
+      if (depth <= 0 || isOp(tokens[at], ")", "+", "-", "*", "/")) {
+        return undefined;
+      }
+    }
+    const refused = {
+      expecting: operand ? OPERAND : null,
+      hint: operand ? OPERAND_HINT : PAREN_HINT,
+      engineRefuses: false,
+      unlessEngineRefuses: true,
+    };
+    const column = at < tokens.length ? tokens[at]!.start : stop;
+    if (column === null) {
+      return {
+        column:
+          before.end + (matchAt(WHITESPACE, text, before.end)?.length ?? 0),
+        unexpected: "EOL",
+        atLineEnd: true,
+        ...refused,
+      };
+    }
+    const token = stockTokenAt(text, column, false);
+    return token && { column, unexpected: token.name, ...refused };
+  };
   const units = new Reader(tokens);
   const number = units.numberExpression();
-  if (number === null) return dangling();
-  // A number alone is followed by an operator or a currency that goes on with it.
-  if (units.currency() === undefined && number !== undefined) return undefined;
+  if (number === null) return malformed(units, 0);
+  // A number alone is followed by an operator or a currency that goes on with
+  // it, or by its cost or price (w31/292).
+  if (
+    units.currency() === undefined &&
+    number !== undefined &&
+    !isOp(tokens[units.position], "{", "{{", "@", "@@")
+  ) {
+    return undefined;
+  }
   let next = units.position;
   let expecting = AFTER_UNITS;
   if (isOp(tokens[next], "{", "{{")) {
@@ -1573,7 +1625,7 @@ function strayAfterAmount(
   if (isOp(tokens[next], "@", "@@")) {
     const price = new Reader(tokens.slice(next + 1));
     const priced = price.numberExpression();
-    if (priced === null) return dangling();
+    if (priced === null) return malformed(price, next + 1);
     if (price.currency() === undefined) return undefined;
     next += 1 + price.position;
     expecting = AFTER_PRICE;
