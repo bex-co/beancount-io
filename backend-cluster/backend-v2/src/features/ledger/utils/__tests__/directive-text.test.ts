@@ -414,6 +414,29 @@ describe("parseDirectiveText", () => {
     expect(() => parseDirectiveText(text)).toThrow(message);
   });
 
+  // w31/294: Beancount's lexer reads a token written against a stack
+  // statement's keyword as one of its own (`pushtag1` is the keyword and a
+  // number) and drops the statement, as the ledger service now reads it, so
+  // appended text with one is refused rather than written into the file.
+  it.each([
+    ["pushtag1 #trip", "line 1: not a Beancount directive: pushtag1 #trip"],
+    ["pushtags #trip", "line 1: not a Beancount directive: pushtags #trip"],
+    ["pushtag- #trip", "line 1: `pushtag` takes one #tag: pushtag- #trip"],
+    ['pushtag"q" #trip', '`pushtag` takes one #tag: pushtag"q" #trip'],
+    [
+      'pushmeta1 trip: "x"',
+      'line 1: not a Beancount directive: pushmeta1 trip: "x"',
+    ],
+    [
+      "popmeta& trip:",
+      "line 1: `popmeta` takes a metadata key: popmeta& trip:",
+    ],
+  ])("refuses %p, a token written against the keyword", (line, message) => {
+    expect(() =>
+      parseDirectiveText(`${line}\n2026-01-02 open Assets:Cash`),
+    ).toThrow(message);
+  });
+
   // w23/018: these reconfigure the whole ledger, and were appended with "No
   // new bean-check errors".
   it.each([
@@ -861,6 +884,46 @@ describe("insertDirectives around the target file's pushtag/pushmeta scopes", ()
         txn("2026-09-03", "New"),
         push,
         ...unclosed.slice(3),
+      ),
+    );
+  });
+
+  // w31/294: one with a token written against its keyword is dropped by
+  // Beancount too, as the ledger service now reads it, so it opens no scope;
+  // a tag written against `pushtag` is its own, and opens one.
+  it("opens no scope with a token written against the keyword, and one with a tag against it", () => {
+    const glued = [
+      "pushtag1 #trip",
+      "pushtags #trip",
+      "pushtag- #trip",
+      'pushmeta1 trip: "Lisbon"',
+      txn("2026-09-02", "First"),
+      "",
+      txn("2026-09-05", "Last"),
+      "poptag #trip",
+    ];
+    expect(insert(glued, txn("2026-09-03", "New")).content).toBe(
+      file(
+        ...glued.slice(0, 5),
+        "",
+        txn("2026-09-03", "New"),
+        ...glued.slice(5),
+      ),
+    );
+    const scope = [
+      "pushtag#trip",
+      txn("2026-09-02", "First"),
+      "",
+      txn("2026-09-05", "Last"),
+      "poptag #trip",
+    ];
+    expect(insert(scope, txn("2026-09-03", "New")).content).toBe(
+      file(
+        ...scope.slice(0, 3),
+        "poptag #trip",
+        txn("2026-09-03", "New"),
+        "pushtag#trip",
+        ...scope.slice(2),
       ),
     );
   });

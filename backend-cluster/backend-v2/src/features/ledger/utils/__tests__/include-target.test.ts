@@ -45,6 +45,20 @@ describe("include lines", () => {
     expect(parseIncludeLine(line)).toBeNull(),
   );
 
+  // w31/294: stock's lexer reads a token written against `include` as one of
+  // its own (`include1` is the keyword and a number) and loads no file, as
+  // the ledger service now reads it.
+  it.each([
+    'include1 "x.bean"',
+    'includes "x.bean"',
+    'include- "x.bean"',
+    'include& "x.bean"',
+    'includeX "x.bean"',
+    'include"q" "x.bean"',
+  ])("reads %p, a token written against the keyword, as no include", (line) =>
+    expect(parseIncludeLine(line)).toBeNull(),
+  );
+
   it.each([
     ['include "x.bean" ; keep', "y.bean", 'include "y.bean" ; keep'],
     ['include "x.bean"', 'c"x\\y.bean', 'include "c\\"x\\\\y.bean"'],
