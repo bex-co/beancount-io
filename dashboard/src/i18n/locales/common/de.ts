@@ -527,7 +527,7 @@ const deCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Einstellungen für {ledgerName} konfigurieren. Verwalten Sie Betriebswährungen, Mitarbeiter und Datenschutzeinstellungen.",
+      "Einstellungen für {ledgerName} konfigurieren. Verwalten Sie Namen, Beschreibung, Sichtbarkeit und Mitarbeiter des Hauptbuchs.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

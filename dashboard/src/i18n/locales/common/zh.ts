@@ -507,7 +507,7 @@ const zhCommon: Record<string, TranslationEntry> = {
     description: "Description for query page",
   },
   "common.pageDescription.settings": {
-    message: "配置{ledgerName}的设置。管理运营货币、协作者和隐私设置。",
+    message: "配置{ledgerName}的设置。管理账本的名称、描述、可见性和协作者。",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

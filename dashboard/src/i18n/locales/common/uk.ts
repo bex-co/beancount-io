@@ -533,7 +533,7 @@ const ukCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Налаштуйте параметри для {ledgerName}. Керуйте операційними валютами, співробітниками та налаштуваннями конфіденційності.",
+      "Налаштуйте параметри для {ledgerName}. Керуйте назвою, описом, видимістю та співробітниками книги.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

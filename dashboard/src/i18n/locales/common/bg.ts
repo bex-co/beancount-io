@@ -525,7 +525,7 @@ const bgCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Конфигурирайте настройки за {ledgerName}. Управлявайте работни валути, сътрудници и настройки за поверителност.",
+      "Конфигурирайте настройки за {ledgerName}. Управлявайте името, описанието, видимостта и сътрудниците на книгата.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

@@ -526,7 +526,7 @@ const nlCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Configureer instellingen voor {ledgerName}. Beheer operationele valuta's, medewerkers en privacyinstellingen.",
+      "Configureer instellingen voor {ledgerName}. Beheer de naam, beschrijving, zichtbaarheid en medewerkers van het grootboek.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

@@ -519,7 +519,7 @@ const koCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "{ledgerName}의 설정을 구성합니다. 기준 통화, 협력자, 개인 정보 설정을 관리할 수 있습니다.",
+      "{ledgerName}의 설정을 구성합니다. 장부 이름, 설명, 공개 설정, 협력자를 관리할 수 있습니다.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

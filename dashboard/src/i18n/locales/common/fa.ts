@@ -525,7 +525,7 @@ const faCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "پیکربندی تنظیمات برای {ledgerName}. مدیریت ارزهای عملیاتی، همکاران و تنظیمات حریم خصوصی.",
+      "پیکربندی تنظیمات برای {ledgerName}. مدیریت نام، توضیحات، سطح دسترسی و همکاران دفتر.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

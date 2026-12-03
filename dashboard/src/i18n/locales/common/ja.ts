@@ -520,7 +520,7 @@ const jaCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "{ledgerName}の設定を構成します。基本通貨、コラボレーター、プライバシー設定を管理できます。",
+      "{ledgerName}の設定を構成します。元帳の名前、説明、公開設定、コラボレーターを管理できます。",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

@@ -532,7 +532,7 @@ const ruCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Настройте параметры для {ledgerName}. Управляйте операционными валютами, сотрудниками и настройками конфиденциальности.",
+      "Настройте параметры для {ledgerName}. Управляйте названием, описанием, видимостью и соавторами книги.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

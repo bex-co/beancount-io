@@ -529,7 +529,7 @@ const ptCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Configure ajustes para {ledgerName}. Gerencie moedas operacionais, colaboradores e configurações de privacidade.",
+      "Configure ajustes para {ledgerName}. Gerencie o nome, a descrição, a visibilidade e os colaboradores do livro-razão.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

@@ -530,7 +530,7 @@ const frCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Configurez les paramètres pour {ledgerName}. Gérez les devises opérationnelles, les collaborateurs et les paramètres de confidentialité.",
+      "Configurez les paramètres pour {ledgerName}. Gérez le nom, la description, la visibilité et les collaborateurs du grand livre.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

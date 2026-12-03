@@ -533,7 +533,7 @@ const skCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Nakonfigurujte nastavenia pre {ledgerName}. Spravujte prevádzkové meny, spolupracovníkov a nastavenia súkromia.",
+      "Nakonfigurujte nastavenia pre {ledgerName}. Spravujte názov, popis, viditeľnosť a spolupracovníkov knihy.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

@@ -529,7 +529,7 @@ const caCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Configureu paràmetres per a {ledgerName}. Gestioneu divises operatives, col·laboradors i configuració de privadesa.",
+      "Configureu paràmetres per a {ledgerName}. Gestioneu el nom, la descripció, la visibilitat i els col·laboradors del llibre.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

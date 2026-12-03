@@ -524,7 +524,7 @@ const enCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Configure settings for {ledgerName}. Manage operating currencies, collaborators, and privacy settings.",
+      "Configure settings for {ledgerName}. Manage its name, description, visibility, and collaborators.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {

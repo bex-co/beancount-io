@@ -528,7 +528,7 @@ const esCommon: Record<string, TranslationEntry> = {
   },
   "common.pageDescription.settings": {
     message:
-      "Configure ajustes para {ledgerName}. Gestione divisas operativas, colaboradores y configuración de privacidad.",
+      "Configure ajustes para {ledgerName}. Gestione el nombre, la descripción, la visibilidad y los colaboradores del libro mayor.",
     description: "Description for settings page",
   },
   "common.pageDescription.statistics": {
