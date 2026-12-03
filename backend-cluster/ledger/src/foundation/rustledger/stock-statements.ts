@@ -1,3 +1,4 @@
+import { deepExpressions } from "./deep-expressions";
 import { holdsLowercaseBool } from "./lowercase-bools";
 import { holdsRefusedDate } from "./refused-dates";
 import {
@@ -153,14 +154,16 @@ export function statementHint(line: string): string | undefined {
  * read (`include "2024.bean" archived`, `1,00`, w31/286), among them a bool
  * spelled `true`, `True`, `false` or `False` (`pushmeta reviewed: true`,
  * w31/248) and a date that is no calendar day (`pushmeta due: 2026-02-30`,
- * w31/259).
+ * w31/259). One that holds a number expression nested past the engine's
+ * stack (w31/293) is handed to it blank, so it pushes nothing either.
  */
 export function stockRefusesStatement(line: string): boolean {
   return (
     statementSyntaxError(line, false) !== undefined ||
     stockTokens(line, false).stop?.end === false ||
     holdsLowercaseBool(line) ||
-    holdsRefusedDate(line)
+    holdsRefusedDate(line) ||
+    deepExpressions(line).length > 0
   );
 }
 

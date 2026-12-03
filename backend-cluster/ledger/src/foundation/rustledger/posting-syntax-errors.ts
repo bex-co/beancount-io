@@ -279,7 +279,47 @@ function decimalText({ value, exponent }: Decimal): string {
   return `${sign}${whole}${fraction}${suffix}`;
 }
 
-/** A recursive-descent reader over one run of tokens, with stock's precedence. */
+/** The operations a number expression's reading has open at one level: the whole, or inside a `(`. */
+interface OpenLevel {
+  /** The signs read before the operand being read, outermost first. */
+  signs: Op[];
+  /** The left side of a `*` or `/` that waits for its right. */
+  product?: { left: Decimal; op: Op };
+  /** The left side of a `+` or `-` that waits for its right. */
+  sum?: { left: Decimal; op: Op };
+}
+
+/** `operand` under `signs`, innermost first, as stock's unary `-` and `+` give it. */
+function signed(operand: Decimal, signs: readonly Op[]): Decimal {
+  let value = operand;
+  for (let at = signs.length - 1; at >= 0; at -= 1) {
+    // Python's `-Decimal("0")` and `+Decimal("-0")` are both `0`.
+    if (value.value.isZero()) {
+      value = { value: value.value.abs(), exponent: value.exponent };
+    } else if (signs[at] === "-") {
+      // Stock keeps a `+` operand as written; its `-` is Python's
+      // `__neg__`, which rounds to 28 digits as every operation does.
+      value = fitted(value.value.negated(), value.exponent);
+    }
+  }
+  return value;
+}
+
+/** A number token's `Decimal`, as Python's `Decimal` reads it from stock's lexer. */
+function literal(text: string): Decimal {
+  const plain = text.replace(/,/gu, "").replace(/\.$/u, "");
+  const dot = plain.indexOf(".");
+  return {
+    value: new BigNumber(plain),
+    exponent: dot < 0 ? 0 : dot - plain.length + 1,
+  };
+}
+
+/**
+ * A reader over one run of tokens, with stock's precedence. It reads a
+ * number expression without recursion, keeping each open `(` and sign on a
+ * list, so no nesting can overflow the stack (w31/293).
+ */
 class Reader {
   private at = 0;
 
@@ -307,78 +347,80 @@ class Reader {
     return starts ? this.sum() : undefined;
   }
 
+  /**
+   * `sum := product (('+' | '-') product)*`, `product := unary (('*' | '/')
+   * unary)*`, `unary := ('-' | '+') unary | '(' sum ')' | NUMBER`, read as a
+   * loop: an operand's signs and `(`s first, then its number, then what
+   * closes over it. `null` at the first token the grammar cannot take, where
+   * the reading stops, and at a division by zero, after its divisor.
+   */
   private sum(): Decimal | null {
-    let left = this.product();
-    for (
-      let op = this.peekOp("+", "-");
-      left && op;
-      op = this.peekOp("+", "-")
-    ) {
-      this.at += 1;
-      const right = this.product();
-      if (right === null) return null;
-      const value =
-        op === "+"
-          ? left.value.plus(right.value)
-          : left.value.minus(right.value);
-      left = fitted(value, Math.min(left.exponent, right.exponent));
-    }
-    return left;
-  }
-
-  private product(): Decimal | null {
-    let left = this.unary();
-    for (
-      let op = this.peekOp("*", "/");
-      left && op;
-      op = this.peekOp("*", "/")
-    ) {
-      this.at += 1;
-      const right = this.unary();
-      if (right === null) return null;
-      left =
-        op === "*"
-          ? fitted(
-              left.value.times(right.value),
-              left.exponent + right.exponent,
-            )
-          : divided(left, right);
-    }
-    return left;
-  }
-
-  private unary(): Decimal | null {
-    const sign = this.peekOp("-", "+");
-    if (sign !== null) {
-      this.at += 1;
-      const operand = this.unary();
-      if (operand === null) return null;
-      // Python's `-Decimal("0")` and `+Decimal("-0")` are both `0`.
-      if (operand.value.isZero()) {
-        return { value: operand.value.abs(), exponent: operand.exponent };
+    const outer: OpenLevel[] = [];
+    let level: OpenLevel = { signs: [] };
+    for (;;) {
+      const sign = this.peekOp("-", "+");
+      if (sign !== null) {
+        this.at += 1;
+        level.signs.push(sign);
+        continue;
       }
-      // Stock keeps a `+` operand as written; its `-` is Python's `__neg__`,
-      // which rounds to 28 digits as every operation does.
-      return sign === "+"
-        ? operand
-        : fitted(operand.value.negated(), operand.exponent);
-    }
-    if (this.peekOp("(") !== null) {
+      if (this.peekOp("(") !== null) {
+        this.at += 1;
+        outer.push(level);
+        level = { signs: [] };
+        continue;
+      }
+      const token = this.tokens[this.at];
+      if (token?.kind !== "number") return null;
       this.at += 1;
-      const inner = this.sum();
-      if (inner === null || this.peekOp(")") === null) return null;
-      this.at += 1;
-      return inner;
+      let operand = literal(token.text);
+      // The operand is read: fold it into what waits for it, then read the
+      // next operator, or close the `(`s it ends.
+      for (;;) {
+        operand = signed(operand, level.signs);
+        level.signs = [];
+        if (level.product !== undefined) {
+          const { left, op } = level.product;
+          level.product = undefined;
+          const product =
+            op === "*"
+              ? fitted(
+                  left.value.times(operand.value),
+                  left.exponent + operand.exponent,
+                )
+              : divided(left, operand);
+          if (product === null) return null;
+          operand = product;
+        }
+        const times = this.peekOp("*", "/");
+        if (times !== null) {
+          this.at += 1;
+          level.product = { left: operand, op: times };
+          break;
+        }
+        if (level.sum !== undefined) {
+          const { left, op } = level.sum;
+          level.sum = undefined;
+          operand = fitted(
+            op === "+"
+              ? left.value.plus(operand.value)
+              : left.value.minus(operand.value),
+            Math.min(left.exponent, operand.exponent),
+          );
+        }
+        const plus = this.peekOp("+", "-");
+        if (plus !== null) {
+          this.at += 1;
+          level.sum = { left: operand, op: plus };
+          break;
+        }
+        const enclosing = outer.pop();
+        if (enclosing === undefined) return operand;
+        if (this.peekOp(")") === null) return null;
+        this.at += 1;
+        level = enclosing;
+      }
     }
-    const token = this.tokens[this.at];
-    if (token?.kind !== "number") return null;
-    this.at += 1;
-    const plain = token.text.replace(/,/gu, "").replace(/\.$/u, "");
-    const dot = plain.indexOf(".");
-    return {
-      value: new BigNumber(plain),
-      exponent: dot < 0 ? 0 : dot - plain.length + 1,
-    };
   }
 
   currency(): string | undefined {
@@ -1306,26 +1348,29 @@ function costRefusal(
     },
   });
   type Refusal = ReturnType<typeof refuse> | undefined;
-  const operand = (): Refusal => {
-    while (sees(["PLUS", "MINUS"])) next();
-    if (sees(["NUMBER"])) {
-      next();
-      return undefined;
-    }
-    if (!sees(["LPAREN"])) return refuse(OPERAND, OPERAND_HINT);
-    next();
-    const inner = expression();
-    if (inner !== undefined) return inner;
-    if (!sees(["RPAREN"])) return refuse(null, PAREN_HINT);
-    next();
-    return undefined;
-  };
+  /** A number expression, its `(`s counted rather than recursed into (w31/293). */
   const expression = (): Refusal => {
+    let open = 0;
     for (;;) {
-      const refused = operand();
-      if (refused !== undefined) return refused;
-      if (!sees(["PLUS", "MINUS", "ASTERISK", "SLASH"])) return undefined;
+      while (sees(["PLUS", "MINUS"])) next();
+      if (sees(["LPAREN"])) {
+        next();
+        open += 1;
+        continue;
+      }
+      if (!sees(["NUMBER"])) return refuse(OPERAND, OPERAND_HINT);
       next();
+      // After an operand: an operator, or the `)` of each `(` it ends.
+      for (;;) {
+        if (sees(["PLUS", "MINUS", "ASTERISK", "SLASH"])) {
+          next();
+          break;
+        }
+        if (open === 0) return undefined;
+        if (!sees(["RPAREN"])) return refuse(null, PAREN_HINT);
+        next();
+        open -= 1;
+      }
     }
   };
   const component = (): Refusal => {

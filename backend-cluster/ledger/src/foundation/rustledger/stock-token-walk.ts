@@ -104,11 +104,29 @@ export class TokenWalk {
     return false;
   }
 
-  /** A number expression, as stock's grammar reads one. */
+  /**
+   * A number expression, as stock's grammar reads one: operands with any
+   * signs and `(`s before them, between operators. Each open `(` is counted
+   * rather than recursed into, so no nesting can overflow the stack
+   * (w31/293).
+   */
   expression(): boolean {
-    if (!this.product()) return false;
-    while (this.take("PLUS", "MINUS")) if (!this.product()) return false;
-    return true;
+    let open = 0;
+    for (;;) {
+      while (this.sees("PLUS", "MINUS")) this.at += 1;
+      if (this.take("LPAREN")) {
+        open += 1;
+        continue;
+      }
+      if (!this.take("NUMBER")) return this.expect(OPERAND, OPERAND_HINT);
+      // After an operand: an operator, or the `)` of each `(` it ends.
+      for (;;) {
+        if (this.take("ASTERISK", "SLASH", "PLUS", "MINUS")) break;
+        if (open === 0) return true;
+        if (!this.take("RPAREN")) return this.expect(null, PAREN_HINT);
+        open -= 1;
+      }
+    }
   }
 
   /**
@@ -134,23 +152,6 @@ export class TokenWalk {
     }
     if (!this.expression()) return false;
     return this.currency(END_OF_LINE, true) || this.keyword === undefined;
-  }
-
-  private product(): boolean {
-    if (!this.unary()) return false;
-    while (this.take("ASTERISK", "SLASH")) if (!this.unary()) return false;
-    return true;
-  }
-
-  private unary(): boolean {
-    if (this.take("PLUS", "MINUS")) return this.unary();
-    if (this.take("LPAREN")) {
-      return (
-        this.expression() &&
-        (this.take("RPAREN") || this.expect(null, PAREN_HINT))
-      );
-    }
-    return this.take("NUMBER") || this.expect(OPERAND, OPERAND_HINT);
   }
 }
 

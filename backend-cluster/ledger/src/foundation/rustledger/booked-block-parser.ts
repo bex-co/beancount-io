@@ -1,5 +1,6 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { withCustomStringsRead } from "./custom-strings";
+import { deepExpressions } from "./deep-expressions";
 import { loadRustledger, type RustledgerModule } from "./loader";
 
 export type BookedBlockParser = (text: string) => DirectiveJson[];
@@ -18,6 +19,9 @@ export function bookedBlockParserFromModule(
   mod: Pick<RustledgerModule, "Ledger">,
 ): BookedBlockParser {
   return (text: string): DirectiveJson[] => {
+    // A number expression nested past the engine's stack would overflow it,
+    // and the full parse drops its directive (w31/293).
+    if (deepExpressions(text).length > 0) return [];
     const files: FileMap = { [BLOCK_ENTRY_POINT]: text };
     const ledger = mod.Ledger.fromFiles(files, BLOCK_ENTRY_POINT);
     try {

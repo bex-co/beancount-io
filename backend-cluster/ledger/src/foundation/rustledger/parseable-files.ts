@@ -2,6 +2,7 @@ import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
 import { UNDECODABLE_SOURCE } from "./file-map-loader";
 import { withCostCurrencies } from "./cost-currency";
 import { withCustomStringsRead } from "./custom-strings";
+import { deepExpressions } from "./deep-expressions";
 import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
@@ -494,6 +495,30 @@ export function withoutRefusedDateDirectives(source: string): string {
 }
 
 /**
+ * `source` with each directive or statement that holds a number expression
+ * nested past `MAX_EXPRESSION_DEPTH` blanked, with its indented lines, and
+ * any other line that holds one, line breaks kept, so no line moves
+ * (w31/293, see `deep-expressions.ts`). The engine's parser overflows its
+ * stack on one, and the whole load failed. `stockSyntaxErrors` reports each,
+ * so the directive never leaves without a word.
+ */
+export function withoutDeepExpressions(source: string): string {
+  const deep = deepExpressions(source);
+  if (deep.length === 0) return source;
+  const held = new Set(deep.map(({ line }) => line));
+  const lines = source.split("\n");
+  for (const block of splitIntoBlocks(source)) {
+    for (let at = block.startLine; at < block.endLine; at += 1) {
+      if (!held.has(at)) continue;
+      lines.fill("", block.startLine, block.endLine);
+      break;
+    }
+  }
+  for (const line of held) lines[line] = "";
+  return lines.join("\n");
+}
+
+/**
  * `source` with each dated directive that holds one of `offsets` (in order)
  * blanked, its line breaks kept.
  */
@@ -918,7 +943,9 @@ export function withTotalCostsRead(
  * (`/6E`, see `unreadable-currencies.ts`) or a cost it reads short (`{1 500.00 USD}`, see
  * `cost-read-short.ts`), a bool spelled `true`, `True`, `false` or `False`
  * ({@link withoutLowercaseBoolDirectives}) or a date that is no calendar day
- * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, an
+ * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, a
+ * directive or line that holds a number expression nested past the engine's
+ * stack (`((((…`, {@link withoutDeepExpressions}) read as blank lines, an
  * `include`, `plugin` or stack statement stock refuses (`include "x" "y"`,
  * `plugin "…" extra`, `pushmeta k: "a" "b"`, `pushmeta k: true`,
  * {@link withoutRefusedStatements}) read as a blank line, a
@@ -977,7 +1004,9 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                           withoutLowercaseBoolDirectives(
                             withoutDirectivesAboveRefusedLines(
                               withDeclarationsRecovered(
-                                withoutStrayQuoteDirectives(content),
+                                withoutDeepExpressions(
+                                  withoutStrayQuoteDirectives(content),
+                                ),
                               ),
                               content,
                             ),

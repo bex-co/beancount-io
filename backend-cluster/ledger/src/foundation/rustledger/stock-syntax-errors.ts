@@ -2,6 +2,11 @@ import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
 import { UNDECODABLE_SOURCE } from "./file-map-loader";
 import { costReadShortLine, mayReadCostShort } from "./cost-read-short";
+import {
+  DEEP_EXPRESSION_HINT,
+  DEEP_EXPRESSION_MESSAGE,
+  deepExpressions,
+} from "./deep-expressions";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { type RefusedDate, refusedDates } from "./refused-dates";
 import {
@@ -2410,6 +2415,21 @@ function scan(
     const fileErrors = invalid.map(({ line, column, message, hint }) =>
       error(message, "P0012", "parse", file, line + 1, column + 1, hint),
     );
+    // A number expression nested past the engine's stack, whose directive or
+    // line it is handed blank (w31/293, `deep-expressions.ts`).
+    for (const { line, column } of deepExpressions(masked)) {
+      fileErrors.push(
+        error(
+          DEEP_EXPRESSION_MESSAGE,
+          "P0012",
+          "parse",
+          file,
+          line + 1,
+          column + 1,
+          DEEP_EXPRESSION_HINT,
+        ),
+      );
+    }
     const invalidColumn = new Map<number, number>();
     for (const { line, column } of invalid) {
       if (!invalidColumn.has(line)) invalidColumn.set(line, column);
