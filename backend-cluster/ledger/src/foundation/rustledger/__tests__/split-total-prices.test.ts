@@ -152,6 +152,43 @@ describe("withSplitTotalPrices", () => {
     expect(written.replace(/\r\n/gu, "")).not.toContain("\n");
   });
 
+  it("writes the cost's currency into a total that leaves it out (w31/300)", () => {
+    const source = ledger("-4 QARXT {} @@ (30 + 30)  ; broker");
+    const written = withSplitTotalPrices(
+      twoLegs("30"),
+      { "main.bean": source.replace(/\n/gu, "\r\n") },
+      "main.bean",
+    )!["main.bean"]!;
+    expect(written.split("\r\n")[SALE_LINE]).toBe(
+      "  Assets:Broker  -4 QARXT {} @ 15 USD  ; broker",
+    );
+    expect(
+      saleLine(
+        withSplitTotalPrices(
+          twoLegs("30.00"),
+          { "main.bean": ledger("-4 QARXT {USD} @@ 60.00") },
+          "main.bean",
+        )?.["main.bean"],
+      ),
+    ).toBe("  Assets:Broker  -4 QARXT {USD} @ 15.00 USD");
+    // Legs priced in another currency than their cost's are no such split.
+    const otherCurrency = twoLegs("30").map((transaction) => ({
+      ...transaction,
+      postings: transaction.postings.map((posting) =>
+        posting.price
+          ? { ...posting, price: { ...posting.price, currency: "EUR" } }
+          : posting,
+      ),
+    }));
+    expect(
+      withSplitTotalPrices(
+        otherCurrency,
+        { "main.bean": ledger("-4 QARXT {} @@ 60") },
+        "main.bean",
+      ),
+    ).toBeUndefined();
+  });
+
   it("finds the sale in an included file, and a short cover", () => {
     const files = {
       "main.bean": 'option "operating_currency" "USD"\ninclude "trades.bean"\n',

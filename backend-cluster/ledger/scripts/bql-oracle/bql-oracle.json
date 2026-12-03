@@ -284,6 +284,213 @@
       ],
       "source": "w31/268"
     },
+    "bare-price-at-cost": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "Amount",
+          "name": "price"
+        }
+      ],
+      "ledger": "bare-price-at-cost.bean",
+      "query": "SELECT date, account, position, price WHERE account ~ 'Broker|Euro' AND date >= 2026-08-30 ORDER BY date, account",
+      "rows": [
+        [
+          "2026-08-30",
+          "Assets:Broker",
+          [
+            [
+              "10",
+              "QAR"
+            ],
+            [
+              "100.00",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          null
+        ],
+        [
+          "2026-08-31",
+          "Assets:Broker",
+          [
+            [
+              "-3",
+              "QAR"
+            ],
+            [
+              "100.00",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          [
+            "120.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Assets:Broker",
+          [
+            [
+              "-2",
+              "QAR"
+            ],
+            [
+              "100.00",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          [
+            "125.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-02",
+          "Assets:Broker",
+          [
+            [
+              "-1",
+              "QAR"
+            ],
+            [
+              "100.00",
+              "USD",
+              "2026-08-30",
+              null
+            ]
+          ],
+          [
+            "130.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Assets:Broker",
+          [
+            [
+              "2",
+              "QAR"
+            ],
+            [
+              "110.00",
+              "USD",
+              "2026-09-03",
+              null
+            ]
+          ],
+          [
+            "110.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-04",
+          "Assets:Euro",
+          [
+            [
+              "100.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "1.10",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/300"
+    },
+    "bare-price-at-cost-weight": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Amount",
+          "name": "weight"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "price_number"
+        },
+        {
+          "dtype": "str",
+          "name": "price_currency"
+        }
+      ],
+      "ledger": "bare-price-at-cost.bean",
+      "query": "SELECT date, weight, number(price) AS price_number, currency(price) AS price_currency WHERE account = 'Assets:Broker' ORDER BY date",
+      "rows": [
+        [
+          "2026-08-30",
+          [
+            "1000.00",
+            "USD"
+          ],
+          null,
+          null
+        ],
+        [
+          "2026-08-31",
+          [
+            "-300.00",
+            "USD"
+          ],
+          "120.00",
+          "USD"
+        ],
+        [
+          "2026-09-01",
+          [
+            "-200.00",
+            "USD"
+          ],
+          "125.00",
+          "USD"
+        ],
+        [
+          "2026-09-02",
+          [
+            "-100.00",
+            "USD"
+          ],
+          "130.00",
+          "USD"
+        ],
+        [
+          "2026-09-03",
+          [
+            "220.00",
+            "USD"
+          ],
+          "110.00",
+          "USD"
+        ]
+      ],
+      "source": "w31/300"
+    },
     "between-and": {
       "columns": [
         {
@@ -8571,5 +8778,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "af8bc66eb99d72de5ffc079d811a2ebfd8decd6256ae50f6e8bd372d567c958c"
+  "sourceHash": "70293e02e22f060047c685c87d28c2cf444baab3cf19965d4aa828aeac6b3b23"
 }

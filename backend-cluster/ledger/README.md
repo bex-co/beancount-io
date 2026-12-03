@@ -1511,6 +1511,34 @@ answers, and fails its raw-engine checks once the engine takes the USD lot for
 `{} @ 25 USD` itself, the cue to drop the rewrite, or the EUR lots' currency
 for the two buys, the cue to drop `withHeldCostCurrencies`.
 
+The same step gives a price written without its currency on a posting at cost
+the cost's currency (`booking_full.py:361-362`): `-3 QAR {100.00 USD} @ 120.00`
+sells at 120.00 USD, `@@ 250.00` on two units at 125.00 USD. Where the cost
+leaves its currency out too (`{} @ 130.00`), both take the one the
+transaction or the account's lots give. The pinned engine read such a ledger
+clean and dropped the price, so BQL's `price` was NULL, the journal showed no
+price, `implicit_prices` drew none and the capital gains listed the sale only
+as an unpriced reduction (w31/300). `withCostCurrencies` writes the cost's
+currency after the price's number where the text settles it
+(`@ 120.00 USD`), and `withHeldCostCurrencies` writes it, with the cost's,
+where the account's lots do, booking the source again. A `@@` such a sale
+splits across lots takes it with stock's per-unit price
+(`split-total-prices.ts`), and the journal shows stock's 28-digit quotient of
+such a total (`stock-per-unit.ts`). A price without a cost keeps the engine's
+interpolation, which matches stock. Against stock 3.2.3 on 4,000 random
+ledgers of bare prices after every cost spelling (`@`, `@@`, an expression, a
+comment, CRLF, a buy, units left out, lots in one cost currency or two, a sale
+split across lots), 909 that differed match stock's entries and error lines
+now, and none that matched differs; what is left are sales its date,
+narration and accounts cannot tell from a twin, which stay as the engine
+booked them, and differences a written currency shows too. With 5,000 sales
+whose bare price only the lots settle in a 20,000-transaction ledger, a parse
+takes 1.4 s instead of 0.86 s; a bare price the text settles costs nothing.
+`yarn verify:rustledger` (`scripts/bare-price-at-cost.ts`) pins stock's
+answers through the journal, BQL and `#prices`, and fails its raw-engine check
+once the engine gives such a price the cost's currency itself, the cue to drop
+the price inserts.
+
 A posting may leave its units out altogether at a cost or a price
 (`Assets:Euro  @ 1.10 USD` against `-110.00 USD`, `Assets:Broker  {110.00 USD}`
 against `-550.00 USD`): stock interpolates the number, and takes the currency from the

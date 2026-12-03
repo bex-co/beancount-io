@@ -45,6 +45,15 @@ import { loadedFiles, splitIntoBlocks, type SourceBlock } from "./source-slice";
  * stream that settles a cost currency from the account's lots settles these
  * too: {@link withHeldCostCurrencies} writes the currency in front of the cost
  * or price, and {@link costCurrencyRefusals} refuses the rest.
+ *
+ * A price written without its currency on a posting held at cost
+ * (`-3 QAR {100.00 USD} @ 120.00`) takes the cost's currency in the same step
+ * (`booking_full.py:361-362`), or the one the transaction or the account's
+ * lots give a cost that leaves it out too. The engine drops such a price,
+ * so the sale read no price in BQL or the journal and no proceeds in the
+ * capital gains (w31/300). The currency is written after the price's number
+ * where the cost's is settled: by the text in {@link withCostCurrencies}, by
+ * the account's lots in {@link withHeldCostCurrencies}.
  */
 
 /** Stock's `MISSING`: a currency the text leaves out, apart from none at all. */
@@ -69,12 +78,23 @@ const MAY_LEAVE_UNITS_OUT =
   /^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?[^\s;:]+:[^\s;]*[ \t]+(?:[-+*/().,\d][-+*/().,\d \t]*)?[@{]/mu;
 
 /**
+ * A price after a cost spec with nothing but a number expression up to the
+ * line's end or a comment: one that may leave its currency out. Read only to
+ * skip a text that holds none; the class after the first character holds the
+ * spaces, so a long line fails in one pass.
+ */
+const MAY_LEAVE_PRICE_OUT =
+  /\}[ \t]*@@?[ \t]*[-+*/().,\d][-+*/().,\d \t]*(?:;|\r?$)/mu;
+
+/**
  * Whether `text` may hold a cost spec with no currency in it, labels aside,
- * or a posting with no units currency at a cost or a price.
+ * a posting with no units currency at a cost or a price, or a price with no
+ * currency at a cost.
  */
 function mayLeaveCurrencyOut(text: string): boolean {
   if (!text.includes("{") && !text.includes("@")) return false;
   if (MAY_LEAVE_UNITS_OUT.test(text)) return true;
+  if (MAY_LEAVE_PRICE_OUT.test(text)) return true;
   for (const match of text.matchAll(BRACED)) {
     if (!/[A-Z]/u.test(match[1]!.replace(STRING, ""))) return true;
   }
@@ -165,6 +185,18 @@ type Insert = NonNullable<NonNullable<PostingCurrencies["cost"]>["insert"]>;
 /** Where a units currency goes on its line ({@link PostingCurrencies}). */
 type UnitsInsert = NonNullable<PostingCurrencies["unitsInsert"]>;
 
+/** Where a price's currency goes on its line ({@link PostingCurrencies}). */
+type PriceInsert = NonNullable<
+  NonNullable<PostingCurrencies["price"]>["insert"]
+>;
+
+/**
+ * Where the currency goes in a price with no currency on a posting with a
+ * cost spec, which takes the cost's currency; `undefined` for any other.
+ */
+const priceInsert = (posting: PostingCurrencies): PriceInsert | undefined =>
+  posting.cost === undefined ? undefined : posting.price?.insert;
+
 /**
  * A transaction whose text leaves a cost currency no rule of its own settles,
  * or a units currency at a cost or a price, which only the account's
@@ -173,13 +205,15 @@ type UnitsInsert = NonNullable<PostingCurrencies["unitsInsert"]>;
 interface Unsettled extends Written {
   /**
    * Those cost postings: index in the transaction, line, account, and where
-   * the currency goes, but for a merge cost.
+   * the currency goes, but for a merge cost, and in a price that leaves it
+   * out too.
    */
   postings: Array<{
     index: number;
     line: number;
     account: string;
     insert?: Insert;
+    price?: PriceInsert;
   }>;
   /** Those units postings, and where the currency goes. */
   units: Array<{
@@ -193,7 +227,7 @@ interface Unsettled extends Written {
 /** `line` with `currency` written into its cost spec at `insert`. */
 const withCurrency = (
   line: string,
-  insert: Insert | UnitsInsert,
+  insert: Insert | UnitsInsert | PriceInsert,
   currency: string,
 ) =>
   line.slice(0, insert.at) +
@@ -254,17 +288,27 @@ function scan(source: string): Scan {
     if (postings === null) continue;
     const left: Unsettled["postings"] = [];
     const currencies = textCostCurrencies(postings.map(({ read }) => read));
-    for (const [index, currency] of currencies) {
-      const { line, read } = postings[index]!;
+    postings.forEach(({ line, read }, index) => {
+      const currency = currencies.get(index);
       const insert = read.cost?.insert;
+      const price = priceInsert(read);
       if (currency === MISSING) {
-        left.push({ index, line, account: read.account, insert });
-        continue;
+        left.push({ index, line, account: read.account, insert, price });
+        return;
       }
-      if (insert === undefined) continue;
+      // The cost's currency: as written, or as the text gives it.
+      const cost = read.cost?.currency ?? currency;
+      const inserts = [
+        ...(currency !== undefined && insert !== undefined ? [insert] : []),
+        ...(cost !== undefined && price !== undefined ? [price] : []),
+      ];
+      if (inserts.length === 0) return;
       lines ??= source.split("\n");
-      lines[line - 1] = withCurrency(lines[line - 1]!, insert, currency);
-    }
+      // The price's first, so the cost's place stays where it was read.
+      for (const at of inserts.reverse()) {
+        lines[line - 1] = withCurrency(lines[line - 1]!, at, cost!);
+      }
+    });
     const units = postings.flatMap(({ line, read }, index) =>
       read.unitsInsert === undefined
         ? []
@@ -658,6 +702,10 @@ export function costCurrencyRefusals(
  * transaction is written, so none is left for the rule of one unknown
  * posting, and no line moves.
  *
+ * A price that leaves its currency out beside such a cost takes the same
+ * currency, written after its number, and the transaction's costs are written
+ * with it, as the engine drops the price whichever lots it took (w31/300).
+ *
  * A units currency stock takes from the account's holdings is written in
  * front of the cost or price (`Assets:Euro  EUR  @ 1.10 USD`), when the engine
  * booked the posting's units in another currency or none (w31/245). One stock
@@ -698,10 +746,12 @@ export function withHeldCostCurrencies(
   ).settled) {
     if (directive.type !== "transaction") continue;
     // Taken in another currency, or in none where the engine failed it. A
-    // posting split across lots is written in, as it cannot be told.
+    // posting split across lots is written in, as it cannot be told, and so
+    // is a price with no currency, which the engine drops.
     const postings = bookedAsWritten(directive, transaction);
     const other =
       postings === undefined ||
+      transaction.postings.some(({ price }) => price !== undefined) ||
       transaction.postings.some(({ index }, at) => {
         const cost = postings[index]!.cost;
         return cost != null && cost.currency !== currencies[at];
@@ -714,10 +764,12 @@ export function withHeldCostCurrencies(
     // A merge cost (`{*}`) has nowhere to write it.
     const inserts = [
       ...(other
-        ? transaction.postings.flatMap(({ line, insert }, at) =>
-            insert === undefined
-              ? []
-              : [{ line, insert, currency: currencies[at]! }],
+        ? transaction.postings.flatMap(({ line, insert, price }, at) =>
+            [insert, price].flatMap((place) =>
+              place === undefined
+                ? []
+                : [{ line, insert: place, currency: currencies[at]! }],
+            ),
           )
         : []),
       ...(otherUnits

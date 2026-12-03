@@ -170,6 +170,7 @@ import {
   verifyUnfilledGroups,
 } from "./auto-postings";
 import { verifyPriceAtCost } from "./price-at-cost";
+import { verifyBarePriceAtCost } from "./bare-price-at-cost";
 import { BadUserInputError, UnbalancedTransactionError } from "@/shared/errors";
 import {
   DirectiveType,
@@ -10867,6 +10868,7 @@ poptag #qa-pushed
   await verifyAutoPostings();
   await verifyUnfilledGroups();
   await verifyPriceAtCost();
+  await verifyBarePriceAtCost();
   await verifyPricedUnfilledGroups();
 
   console.log("\nAll rustledger engine checks passed.");

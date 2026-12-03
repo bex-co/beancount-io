@@ -274,6 +274,53 @@ describe("parseableFiles and a custom value written as an expression", () => {
   });
 });
 
+// w31/300: a price written without its currency on a posting at cost takes
+// the cost's, which the engine left out and dropped the price. The rewrite
+// reads the number the quotient, leading-zero and sign rewrites leave.
+describe("parseableFiles and a price with no currency at a cost", () => {
+  const parsed = (...lines: string[]) =>
+    parseableFiles(
+      { "main.bean": ['2026-02-02 * "trade"', ...lines].join("\n") },
+      "main.bean",
+    )["main.bean"]!.split("\n");
+
+  it("writes the cost's currency after the price's number", () => {
+    expect(
+      parsed(
+        "  Assets:Broker  -3 QAR {100.00 USD} @ 120.00",
+        "  Assets:Broker  -2 QAR {100.00 USD} @@ 250.00",
+        "  Assets:Broker  2 QAR {110.00 USD} @ 110.00",
+        "  Assets:Broker  2 QAR {110.00 USD} @ .5",
+        "  Assets:Cash  360.00 USD",
+        "  Income:Gains",
+      ).slice(1, 5),
+    ).toEqual([
+      "  Assets:Broker  -3 QAR {100.00 USD} @ 120.00 USD",
+      "  Assets:Broker  -2 QAR {100.00 USD} @@ 250.00 USD",
+      "  Assets:Broker  2 QAR {110.00 USD} @ 110.00 USD",
+      "  Assets:Broker  2 QAR {110.00 USD} @ 0.5 USD",
+    ]);
+  });
+
+  it("writes the transaction's currency into a cost that leaves it out too", () => {
+    expect(
+      parsed(
+        "  Assets:Broker  -3 QAR {} @ 360/3",
+        "  Assets:Cash  360.00 USD",
+        "  Income:Gains",
+      )[1],
+    ).toBe("  Assets:Broker  -3 QAR {USD} @ 120 USD  ");
+  });
+
+  it("leaves a price with no cost to the engine's interpolation", () => {
+    for (const leg of ["  Assets:Cash  -110.00 USD", "  Assets:Cash"]) {
+      expect(parsed("  Assets:Eur  100.00 EUR @ 1.10", leg)[1]).toBe(
+        "  Assets:Eur  100.00 EUR @ 1.10",
+      );
+    }
+  });
+});
+
 // w31/139: Beancount reads `on` as true and any other value it does not know
 // as false; rustledger refused both and left the flag off.
 describe("withStockToleranceFromCost", () => {

@@ -675,6 +675,8 @@ interface ReadPosting {
   };
   /** The `@` price (`total`: `@@`). */
   price?: { total: boolean; number?: Decimal; currency?: string };
+  /** Where the price ends, counted from `offset`, when the line has one. */
+  priceEnd?: number;
 }
 
 /**
@@ -717,6 +719,7 @@ function readPosting(line: string): ReadPosting | null {
     const price = incompleteAmount(tokens.slice(at + 1));
     if (price === null) return null;
     read.price = { total: isOp(tokens[at], "@@"), ...price };
+    read.priceEnd = tokens.at(-1)!.end;
   } else if (at < tokens.length) {
     return null;
   }
@@ -833,8 +836,17 @@ export interface PostingCurrencies {
     currency: string | undefined;
     insert?: { at: number; before: string; after: string };
   };
-  /** The price's currency, when the line has a price. */
-  price?: { currency: string | undefined };
+  /**
+   * The price's currency, when the line has a price, and where one left out
+   * of a price with a number is written into it: `before` the currency, at
+   * offset `at` of the line, after the number (`@ 120.00` → `@ 120.00 USD`,
+   * w31/300). `insert` is left out for a price that writes its currency or
+   * no number, and for a `@@` with no units, a price stock's parser drops.
+   */
+  price?: {
+    currency: string | undefined;
+    insert?: { at: number; before: string };
+  };
   /**
    * Where the units currency goes on a line that leaves it out at a cost or a
    * price, which stock takes from the account's holdings (w31/245): `before`
@@ -902,9 +914,18 @@ export function postingCurrencies(line: string): PostingCurrencies | undefined {
           }),
     };
   }
-  if (price !== undefined) read.price = { currency: price.currency };
   const priced =
     price !== undefined && !(price.total && units.number === undefined);
+  if (price !== undefined) {
+    read.price = {
+      currency: price.currency,
+      ...(priced && price.number !== undefined && price.currency === undefined
+        ? {
+            insert: { at: posting.offset + posting.priceEnd!, before: " " },
+          }
+        : {}),
+    };
+  }
   if (units.currency === undefined && (read.cost !== undefined || priced)) {
     read.unitsInsert =
       units.number === undefined

@@ -90,7 +90,8 @@ describe("withCostCurrencies", () => {
       "  Income:Gains",
     );
     expect(rewritten(source, 15)).toBe("  Assets:Broker  -3 QAS {USD}");
-    // A price with no currency is no other currency, and takes the cost's.
+    // A price with no currency is no other currency, and takes the cost's
+    // (w31/300).
     expect(
       rewritten(
         ledger(
@@ -100,7 +101,7 @@ describe("withCostCurrencies", () => {
         ),
         15,
       ),
-    ).toBe("  Assets:Broker  -3 QAS {USD} @ 25");
+    ).toBe("  Assets:Broker  -3 QAS {USD} @ 25 USD");
     // Metadata, comments and tags between postings change nothing.
     expect(
       withCostCurrencies(
@@ -166,6 +167,115 @@ describe("withCostCurrencies", () => {
         "\n",
       )[14],
     ).toBe("  Assets:Broker  -3 QAS {0 # 90 USD} @ 25 USD");
+  });
+});
+
+/**
+ * w31/300: stock gives a price written without its currency on a posting at
+ * cost the cost's currency (`booking_full.py:361-362`), so
+ * `-3 QAR {100.00 USD} @ 120.00` sells at 120.00 USD. rustledger 0.24.0
+ * dropped the price, and BQL, the journal and the capital gains read the sale
+ * unpriced. The answers are stock 3.2.3's on the same text; the live engine
+ * run is `scripts/bare-price-at-cost.ts`.
+ */
+describe("withCostCurrencies on a price that leaves its currency out at a cost", () => {
+  const sale = (posting: string, ...legs: string[]) =>
+    rewritten(
+      ledger(
+        posting,
+        ...(legs.length > 0 ? legs : ["  Assets:Cash  360 USD"]),
+        "  Income:Gains",
+      ),
+      15,
+    );
+
+  it("writes the cost's currency after the price's number, `@` and `@@`", () => {
+    expect(sale("  Assets:Broker  -3 QAS {100.00 USD} @ 120.00")).toBe(
+      "  Assets:Broker  -3 QAS {100.00 USD} @ 120.00 USD",
+    );
+    expect(sale("  Assets:Broker  -2 QAS {100.00 USD} @@ 250.00")).toBe(
+      "  Assets:Broker  -2 QAS {100.00 USD} @@ 250.00 USD",
+    );
+    // A buy, a total cost, a cost with a date and a label, an expression.
+    expect(sale("  Assets:Broker  2 QAS {110.00 USD} @ 110.00")).toBe(
+      "  Assets:Broker  2 QAS {110.00 USD} @ 110.00 USD",
+    );
+    expect(sale("  Assets:Broker  -3 QAS {{300 EUR}} @ 120")).toBe(
+      "  Assets:Broker  -3 QAS {{300 EUR}} @ 120 EUR",
+    );
+    expect(sale('  Assets:Broker  -3 QAS {10 USD, 2026-02-02, "a"} @ 12')).toBe(
+      '  Assets:Broker  -3 QAS {10 USD, 2026-02-02, "a"} @ 12 USD',
+    );
+    expect(sale("  Assets:Broker  -3 QAS {10 USD}@(100 + 20)")).toBe(
+      "  Assets:Broker  -3 QAS {10 USD}@(100 + 20) USD",
+    );
+    // A comment stays after it.
+    expect(sale("  Assets:Broker  -3 QAS {10 USD} @ 1,200.00  ; broker")).toBe(
+      "  Assets:Broker  -3 QAS {10 USD} @ 1,200.00 USD  ; broker",
+    );
+  });
+
+  it("writes the currency the transaction gives a cost that leaves it out too", () => {
+    expect(sale("  Assets:Broker  -3 QAS {} @ 120.00")).toBe(
+      "  Assets:Broker  -3 QAS {USD} @ 120.00 USD",
+    );
+    expect(sale("  Assets:Broker  -3 QAS {2026-02-02} @@ 360")).toBe(
+      "  Assets:Broker  -3 QAS {USD, 2026-02-02} @@ 360 USD",
+    );
+    // The account's lots settle the cost: the engine's booking tells it.
+    const unsettled = ledger(
+      "  Assets:Broker  -3 QAS {} @ 120.00",
+      "  Assets:Cash  360 USD",
+      "  Assets:Eur  10 EUR",
+      "  Income:Gains",
+    );
+    expect(withCostCurrencies(unsettled)).toBe(unsettled);
+    expect(
+      mayLeaveCostCurrencyUnsettled({ "main.bean": unsettled }, "main.bean"),
+    ).toBe(true);
+  });
+
+  it("keeps a CRLF file's line breaks and every line in its place", () => {
+    const source = ledger(
+      "  Assets:Broker  -3 QAS {100.00 USD} @ 120.00",
+      "  Assets:Cash  360 USD",
+    ).replace(/\n/gu, "\r\n");
+    expect(withCostCurrencies(source)).toBe(
+      source.replace("@ 120.00\r", "@ 120.00 USD\r"),
+    );
+  });
+
+  it("leaves a price with no cost, no number or a currency, and a total stock drops", () => {
+    const unchanged = [
+      // No cost: the engine's interpolation matches stock.
+      ledger("  Assets:Eur  100.00 EUR @ 1.10", "  Assets:Cash  -110.00 USD"),
+      ledger("  Assets:Eur  100.00 EUR @ 1.10", "  Assets:Cash"),
+      // A price with no number is stock's error (w31/219).
+      ledger("  Assets:Broker  -3 QAS {10 USD} @", "  Assets:Cash  30 USD"),
+      ledger("  Assets:Broker  -3 QAS {10 USD} @ USD", "  Assets:Cash  30 USD"),
+      // Written.
+      ledger(
+        "  Assets:Broker  -3 QAS {10 USD} @ 12 EUR",
+        "  Assets:Cash  36 USD",
+      ),
+      // A `@@` on a posting with no units, which stock's parser drops.
+      ledger("  Assets:Broker  {10 USD} @@ 36", "  Assets:Cash  36 USD"),
+      // A price no rule of the text settles: the account's lots do.
+      ledger(
+        "  Assets:Broker  -3 QAS {} @ 12",
+        "  Assets:Cash  36 USD",
+        "  Assets:Eur  10 EUR",
+      ),
+    ];
+    for (const source of unchanged) {
+      expect(withCostCurrencies(source)).toBe(source);
+    }
+    expect(
+      mayLeaveCostCurrencyUnsettled(
+        { "main.bean": ledger("  Assets:Broker  -3 QAS {10 USD} @ 12") },
+        "main.bean",
+      ),
+    ).toBe(false);
   });
 });
 
@@ -413,6 +523,34 @@ describe("withHeldCostCurrencies", () => {
 
   it("leaves a buy into an account holding no lots, which stock refuses", () => {
     expect(held(SOURCE, [twoBuys("USD")])).toBeUndefined();
+  });
+
+  it("writes the lots' currency into a price that leaves it out with the cost, though the engine took that currency (w31/300)", () => {
+    const source = [
+      SOURCE.split("\n").slice(0, 8).join("\n"),
+      '2026-02-02 * "sell"',
+      "  Assets:Broker  -1 QAS {} @ 12 ; mid",
+      "  Assets:Cash  12 USD",
+      "  Assets:Eur  -10 EUR",
+      "  Income:Gains",
+    ].join("\n");
+    const sold = transaction("2026-02-02", "sell", [
+      lot("-1", "10", "EUR", "2026-02-01"),
+      cash("12", "USD"),
+      cash("-10", "EUR", "Assets:Eur"),
+      cash("10", "EUR", "Income:Gains"),
+      cash("-12", "USD", "Income:Gains"),
+    ]);
+    // The engine dropped the price and took the EUR lot, the only one.
+    expect(held(source, [buyEur, sold])!.split("\n")[9]).toBe(
+      "  Assets:Broker  -1 QAS {EUR} @ 12 EUR ; mid",
+    );
+    // The account's lots in two currencies settle neither.
+    const buyUsd = transaction("2026-02-01", "buy usd", [
+      lot("1", "30", "USD", "2026-02-01"),
+      cash("-30", "USD"),
+    ]);
+    expect(held(source, [buyEur, buyUsd, sold])).toBeUndefined();
   });
 
   it("counts the lots in the currency it gives them for a later buy", () => {

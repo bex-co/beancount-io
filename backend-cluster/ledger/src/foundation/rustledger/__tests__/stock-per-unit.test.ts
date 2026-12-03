@@ -281,6 +281,16 @@ describe("stock's per-unit figure of a total (w31/265)", () => {
     ]);
   });
 
+  it("marks a total that leaves its currency out at a cost, which takes the cost's (w31/300)", () => {
+    const source = SOURCE.replace(
+      "-0.333 AAA {} @@ 5.00 USD",
+      "-0.333 AAA {} @@ 5.00",
+    ).replace("-3 BBB {} @@ 0.10 USD", "-3 BBB {USD} @@ 0.10  ; total");
+    const directives = stream();
+    markStockPerUnitFigures(directives, { "main.bean": source }, "main.bean");
+    expect(journal(directives).sell).toEqual(STOCK.sell);
+  });
+
   it("marks nothing in a ledger without a total", () => {
     const directives = [
       txn("2024-01-02", "buy", [

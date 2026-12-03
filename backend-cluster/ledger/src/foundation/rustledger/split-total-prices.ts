@@ -34,9 +34,10 @@ import { rejoin } from "./uncosted-reductions";
  * stream holds two or more consecutive postings of its account, commodity
  * and price currency, each at cost and priced at the total over its own
  * units, whose units add up to the posting's. A `@@` that books one lot, an
- * augmentation, and a `@` price are left as written. Remove the rule when
- * the engine divides the total before it splits; the live check in
- * `scripts/split-total-prices.ts` shows when.
+ * augmentation, and a `@` price are left as written. A `@@` that leaves its
+ * currency out takes the cost's, as stock's booking gives it, and is written
+ * with it (w31/300). Remove the rule when the engine divides the total before
+ * it splits; the live check in `scripts/split-total-prices.ts` shows when.
  */
 
 const LINE_BREAK = /\r\n|\n|\r/u;
@@ -47,6 +48,8 @@ const TOTAL_PRICE = new RegExp(
   String.raw`@@[^;\r\n]*?(?:${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
   "uy",
 );
+/** A `@@` total price that leaves its currency out, up to a comment. */
+const BARE_TOTAL_PRICE = /@@[^;\r\n]*/uy;
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 
@@ -61,7 +64,8 @@ interface TotalPriceLine {
   currency: string;
   units: Decimal;
   total: Decimal;
-  priceCurrency: string;
+  /** `undefined` where the line leaves it out, for the cost's (w31/300). */
+  priceCurrency: string | undefined;
 }
 
 /** Whether any loaded file writes a total price after a cost spec. */
@@ -98,7 +102,6 @@ function totalPriceLines(
           price?.total !== true ||
           price.number === undefined ||
           price.number.value.isNegative() ||
-          price.currency === undefined ||
           units.number === undefined ||
           units.number.value.isZero() ||
           units.currency === undefined
@@ -132,10 +135,15 @@ function pricedPerLeg(price: string, units: string, total: BigNumber): boolean {
 }
 
 /**
- * Whether `transaction` books `written` as two or more consecutive legs,
- * each priced at the total over its own units, adding up to its units.
+ * The price currency of two or more consecutive legs `transaction` books
+ * `written` as, each priced at the total over its own units, adding up to
+ * its units; `undefined` when it books no such legs. A price that leaves its
+ * currency out is in its cost's.
  */
-function splits(transaction: Transaction, written: TotalPriceLine): boolean {
+function splits(
+  transaction: Transaction,
+  written: TotalPriceLine,
+): string | undefined {
   const { postings } = transaction;
   const total = written.total.value;
   const units = written.units.value;
@@ -146,7 +154,9 @@ function splits(transaction: Transaction, written: TotalPriceLine): boolean {
       posting.account === written.account &&
       posting.cost != null &&
       posting.units?.currency === written.currency &&
-      posting.price?.currency === written.priceCurrency &&
+      posting.price != null &&
+      posting.price.currency ===
+        (written.priceCurrency ?? posting.cost.currency) &&
       pricedPerLeg(posting.price.number, posting.units.number, total)
     );
   };
@@ -155,12 +165,12 @@ function splits(transaction: Transaction, written: TotalPriceLine): boolean {
     for (let at = start; leg(at); at += 1) {
       sum = sum.plus(postings[at]!.units!.number);
       if (sum.isEqualTo(units)) {
-        if (at > start) return true;
+        if (at > start) return postings[at]!.price!.currency;
         break;
       }
     }
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -177,18 +187,19 @@ export function withSplitTotalPrices(
 ): FileMap | undefined {
   if (!maySplitTotalPrice(files, entryPoint)) return undefined;
   const byDate = totalPriceLines(files, entryPoint);
-  const split = new Set<TotalPriceLine>();
+  // Each line split, and its price currency.
+  const split = new Map<TotalPriceLine, string>();
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     for (const written of byDate.get(directive.date) ?? []) {
-      if (!split.has(written) && splits(directive, written)) {
-        split.add(written);
-      }
+      if (split.has(written)) continue;
+      const currency = splits(directive, written);
+      if (currency !== undefined) split.set(written, currency);
     }
   }
   if (split.size === 0) return undefined;
   const lines = new Map<string, string[]>();
-  for (const written of split) {
+  for (const [written, currency] of split) {
     let text = lines.get(written.file);
     if (text === undefined) {
       text = files[written.file]!.split(LINE_BREAK);
@@ -197,16 +208,18 @@ export function withSplitTotalPrices(
     const line = text[written.line - 1]!;
     const at = line.indexOf("@@", written.costEnd);
     if (at < 0) continue;
-    TOTAL_PRICE.lastIndex = at;
-    const price = TOTAL_PRICE.exec(line);
-    if (price === null) continue;
+    const pattern =
+      written.priceCurrency === undefined ? BARE_TOTAL_PRICE : TOTAL_PRICE;
+    pattern.lastIndex = at;
+    const price = pattern.exec(line)?.[0].trimEnd();
+    if (price === undefined) continue;
     const perUnit = divided(written.total, {
       value: written.units.value.abs(),
       exponent: written.units.exponent,
     })!;
     const number = perUnit.value.toFixed(Math.max(0, -perUnit.exponent));
     text[written.line - 1] =
-      `${line.slice(0, at)}@ ${number} ${written.priceCurrency}${line.slice(at + price[0].length)}`;
+      `${line.slice(0, at)}@ ${number} ${currency}${line.slice(at + price.length)}`;
   }
   const result: FileMap = { ...files };
   for (const [file, text] of lines) {

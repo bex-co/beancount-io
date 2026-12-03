@@ -271,8 +271,13 @@ function writtenLines(
         }
       } else {
         const price = stockPrice(line.price, line.units ?? units);
+        // A price that leaves its currency out at a cost takes the cost's
+        // (w31/300).
+        const currency =
+          line.price.currency ??
+          (line.cost ? posting!.cost?.currency : undefined);
         if (
-          line.price.currency !== posting!.price.currency ||
+          currency !== posting!.price.currency ||
           price === undefined ||
           !near(price, new BigNumber(posting!.price.number))
         ) {

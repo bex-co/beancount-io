@@ -1551,5 +1551,17 @@
     "ledger": "between.bean",
     "source": "w31/298",
     "query": "SELECT count(*) WHERE date BETWEEN 2025-03-01 AND 2025-12-31"
+  },
+  {
+    "id": "bare-price-at-cost",
+    "ledger": "bare-price-at-cost.bean",
+    "source": "w31/300",
+    "query": "SELECT date, account, position, price WHERE account ~ 'Broker|Euro' AND date >= 2026-08-30 ORDER BY date, account"
+  },
+  {
+    "id": "bare-price-at-cost-weight",
+    "ledger": "bare-price-at-cost.bean",
+    "source": "w31/300",
+    "query": "SELECT date, weight, number(price) AS price_number, currency(price) AS price_currency WHERE account = 'Assets:Broker' ORDER BY date"
   }
 ]
