@@ -2,6 +2,7 @@ import { BadUserInputError } from "@/shared/errors";
 import type { LineEdit } from "./bean-check-errors";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isSkippedLine } from "./skipped-line";
+import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * Beancount text, as directives (w2/m28:t005).
@@ -708,15 +709,18 @@ export function insertDirectives(
  * Whether each line in `lines` begins inside a quoted string opened on an
  * earlier line (w31/098). Outside strings, a line Beancount skips whole
  * (`isSkippedLine`: a `*` org-mode heading, a `#` line, and the rest, w31/099)
- * opens no string, and `;` starts a comment via `scanLine`.
+ * opens no string, nor does a `"` Beancount's lexer reads inside an invalid
+ * token (`"Dell 27" Monitor"`, `withStrayQuotesMasked`, w31/266), and `;`
+ * starts a comment via `scanLine`.
  */
 function lineStartsInString(lines: readonly string[]): boolean[] {
-  const starts: boolean[] = new Array(lines.length);
+  const read = withStrayQuotesMasked(lines.join("\n")).split("\n");
+  const starts: boolean[] = new Array(read.length);
   let inString = false;
-  for (let i = 0; i < lines.length; i += 1) {
+  for (let i = 0; i < read.length; i += 1) {
     starts[i] = inString;
-    if (!inString && isSkippedLine(lines[i])) continue;
-    inString = scanLine(lines[i], inString).inString;
+    if (!inString && isSkippedLine(read[i])) continue;
+    inString = scanLine(read[i], inString).inString;
   }
   return starts;
 }

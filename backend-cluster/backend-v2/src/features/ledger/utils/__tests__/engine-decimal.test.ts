@@ -286,6 +286,20 @@ describe("assertAmountsFitEngineDecimal", () => {
     },
   );
 
+  // w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+  // string, so the amounts after it are still checked.
+  it.each([
+    '2026-08-30 * "BESTBUY" "Dell 27" Monitor"',
+    '2026-08-30 * "Store" $5"',
+    '2026-08-30 note Assets:Cash "bought a 27" monitor"',
+  ])("checks the amounts after %j", (stray) => {
+    expect(() =>
+      assertAmountsFitEngineDecimal(
+        `${stray}\n2026-08-31 * "Cafe"\n  Expenses:Food 123456789012345678901234567890 USD\n  Assets:Cash\n`,
+      ),
+    ).toThrow(BadUserInputError);
+  });
+
   // w31/100: the engine reads a file past a leading byte-order mark, so a `#`
   // line 1 behind one is still skipped.
   it.each([

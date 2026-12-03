@@ -1,0 +1,188 @@
+/**
+ * Where Beancount's lexer starts a string (w31/266).
+ *
+ * Stock's lexer (beancount 3.2.3, `lexer.l`) reads a `"` as a string's start
+ * only where a token starts, and only when the string closes: its rule is
+ * `\"([^\\\"]|\\.)*\"`, so a string runs over line breaks but not over a `\`
+ * before one. Where no rule matches, its default rule reads an invalid token
+ * up to the next whitespace, any `"` in it included: after `"Dell 27"`,
+ * `Monitor"` is one `Invalid token: 'Monitor"'`, and the lines below it read
+ * as usual. A scanner that opens a string at any quote read every later line
+ * as string and string as code, so `renameAccount` missed each posting after
+ * the quote, and `appendLedgerText`'s placement and the include and decimal
+ * scanners misread the rest of the file.
+ *
+ * The ledger service applies the same rule before the engine parses
+ * (`backend-cluster/ledger/src/foundation/rustledger/stray-quotes.ts`, which
+ * also names the tokens); packages share no code, so it is restated here.
+ * Every scanner that tracks strings over ledger text reads
+ * {@link withStrayQuotesMasked}'s text, beside `isSkippedLine` (w31/099).
+ */
+
+/** A token stock's lexer cannot read that holds a `"`, from `start` up to `end`. */
+interface StrayToken {
+  start: number;
+  end: number;
+}
+
+/**
+ * A rule of stock's lexer that may match at a token's start, in `lexer.l`'s
+ * order, with how many characters of its match are trailing context: flex
+ * counts them when it takes the longest match, then gives them back.
+ */
+interface Rule {
+  pattern: RegExp;
+  context: number;
+}
+
+const NON_ASCII = String.raw`[^\x00-\x7f]`;
+const ACCOUNT_TYPE = String.raw`(?:[A-Z]|${NON_ASCII})(?:[A-Za-z0-9-]|${NON_ASCII})*`;
+const ACCOUNT_NAME = String.raw`(?:[A-Z0-9]|${NON_ASCII})(?:[A-Za-z0-9-]|${NON_ASCII})*`;
+const RULES: readonly Rule[] = [
+  { pattern: /TRUE|FALSE|NULL/y, context: 0 },
+  { pattern: /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y, context: 0 },
+  { pattern: /\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y, context: 0 },
+  { pattern: /@@|\{\{|\}\}|[|@{},~+\-/()#*:!&?%]/y, context: 0 },
+  // A capital alone, before whitespace.
+  { pattern: /[A-Z][ \t\n]/y, context: 1 },
+  {
+    pattern:
+      /txn|balance|open|close|commodity|pad|event|query|custom|price|note|document|pushtag|poptag|pushmeta|popmeta|option|plugin|include/y,
+    context: 0,
+  },
+  { pattern: /[0-9]{4,}[-/][0-9]+[-/][0-9]+/y, context: 0 },
+  {
+    pattern: new RegExp(`${ACCOUNT_TYPE}(?::${ACCOUNT_NAME})+`, "y"),
+    context: 0,
+  },
+  // Flex takes `1,000` whole where `[0-9]+` would stop at `1`.
+  { pattern: /(?:[0-9][0-9,]*[0-9]|[0-9])(?:\.[0-9]*)?/y, context: 0 },
+  { pattern: /[#^][A-Za-z0-9_/.-]+/y, context: 0 },
+  // A key, before its colon.
+  { pattern: /[a-z][A-Za-z0-9_-]+:/y, context: 1 },
+];
+
+/** A string as stock's lexer reads one: `\` escapes any character but a line break. */
+const STRING = /"(?:[^\\"]|\\[^\n])*"/y;
+/** What stock's lexer reads as an invalid token: everything up to whitespace. */
+const INVALID = /[^ \t\n\r]+/y;
+/** A run of characters that holds no string's start and no comment. */
+const PLAIN_RUN = /[^ \t\r\n";]+/y;
+/** A line Beancount skips, as `isSkippedLine` reads it. */
+const SKIPPED_LINE_START = /[*#:!&?%]/;
+
+/** Where the token stock's lexer reads at `at` ends, or `undefined` where only its default rule matches. */
+function tokenEnd(source: string, at: number): number | undefined {
+  let best: Rule | undefined;
+  let bestLength = 0;
+  for (const rule of RULES) {
+    rule.pattern.lastIndex = at;
+    if (!rule.pattern.test(source)) continue;
+    const length = rule.pattern.lastIndex - at;
+    if (length > bestLength) {
+      best = rule;
+      bestLength = length;
+    }
+  }
+  return best === undefined ? undefined : at + bestLength - best.context;
+}
+
+/** A `\` before a line break or a `"`: a string that may not close as a scanner reads it. */
+const ESCAPED_BREAK_OR_QUOTE = /\\["\r\n]/;
+
+/**
+ * Whether `source` may hold a stray quote, so that only then is it read token
+ * by token: a `\` before a line break or a `"`, a line with an odd number of
+ * `"`, or a quote that opens a pair, its line's quotes paired in order, after
+ * anything but a blank or the line's start.
+ */
+function mayHoldStrayQuote(source: string): boolean {
+  if (ESCAPED_BREAK_OR_QUOTE.test(source)) return true;
+  let opens = true;
+  let lineEnd = source.indexOf("\n");
+  for (
+    let at = source.indexOf('"');
+    at !== -1;
+    at = source.indexOf('"', at + 1)
+  ) {
+    if (lineEnd !== -1 && at > lineEnd) {
+      if (!opens) return true;
+      lineEnd = source.indexOf("\n", at);
+    }
+    if (opens && at > 0 && !/[ \t\n]/.test(source[at - 1]!)) return true;
+    opens = !opens;
+  }
+  return !opens;
+}
+
+/**
+ * Each invalid token in `source` that holds a `"`, in order, as stock's lexer
+ * reads the file: one a quote is reached inside (`Monitor"`, `$5"`), or one
+ * that starts with a quote whose string cannot close (`"first line \`).
+ */
+function strayQuoteTokens(source: string): StrayToken[] {
+  if (!source.includes('"') || !mayHoldStrayQuote(source)) return [];
+  const strays: StrayToken[] = [];
+  let at = 0;
+  while (at < source.length) {
+    const char = source[at]!;
+    if (char === " " || char === "\t" || char === "\r" || char === "\n") {
+      at += 1;
+      continue;
+    }
+    if (
+      char === ";" ||
+      ((at === 0 || source[at - 1] === "\n") && SKIPPED_LINE_START.test(char))
+    ) {
+      const lineEnd = source.indexOf("\n", at);
+      at = lineEnd === -1 ? source.length : lineEnd;
+      continue;
+    }
+    if (char === '"') {
+      STRING.lastIndex = at;
+      if (STRING.test(source)) {
+        at = STRING.lastIndex;
+        continue;
+      }
+    } else {
+      // A run that runs into no quote or comment holds no string and no quote.
+      PLAIN_RUN.lastIndex = at;
+      PLAIN_RUN.test(source);
+      const next = source[PLAIN_RUN.lastIndex];
+      if (next !== '"' && next !== ";") {
+        at = PLAIN_RUN.lastIndex;
+        continue;
+      }
+      const end = tokenEnd(source, at);
+      if (end !== undefined) {
+        at = end;
+        continue;
+      }
+    }
+    INVALID.lastIndex = at;
+    INVALID.test(source);
+    if (source.slice(at, INVALID.lastIndex).includes('"')) {
+      strays.push({ start: at, end: INVALID.lastIndex });
+    }
+    at = INVALID.lastIndex;
+  }
+  return strays;
+}
+
+/**
+ * `source` with each `"` stock's lexer reads inside an invalid token written
+ * as `'`, one character for one, so no line or column moves and a scanner
+ * that opens a string at any quote reads the strings stock reads.
+ */
+export function withStrayQuotesMasked(source: string): string {
+  const strays = strayQuoteTokens(source);
+  if (strays.length === 0) return source;
+  let masked = "";
+  let last = 0;
+  for (const { start, end } of strays) {
+    masked += source.slice(last, start);
+    masked += source.slice(start, end).replace(/"/g, "'");
+    last = end;
+  }
+  return masked + source.slice(last);
+}

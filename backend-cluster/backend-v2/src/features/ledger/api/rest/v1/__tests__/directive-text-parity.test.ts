@@ -2832,7 +2832,9 @@ describe.each(["rest", "gql", "mcp"] as const)(
       "line two at column 0",
       "2020-01-01 open Assets:Fake USD",
       "pushtag #fake",
-      'pushmeta fake: "x"',
+      // Escaped: an unescaped quote would close the narration, and Beancount
+      // would read the lines after it as directives (w31/266).
+      'pushmeta fake: \\"x\\"',
       'end of memo"',
       "  Expenses:Food:Groceries  1.00 USD",
       "  Assets:Cash",

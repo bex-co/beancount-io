@@ -1,4 +1,5 @@
 import {
+  directiveHeaders,
   insertDirectives,
   parseDirectiveText,
 } from "@/features/ledger/utils/directive-text";
@@ -1095,11 +1096,13 @@ describe("insertDirectives with multiline strings in the existing file", () => {
   });
 
   it("ignores date, keyword, and blank lines inside a multiline string for sorting and placement", () => {
+    // A quote inside the note is escaped: an unescaped one would close it,
+    // and Beancount reads the lines after it as directives (w31/266).
     const note = [
       '2026-08-30 note Assets:Cash "Summary:',
       "",
       "2020-01-01 open Assets:Fake USD",
-      'include "other.bean"',
+      'include \\"other.bean\\"',
       "2026-09-01 balance Assets:Cash 0 USD",
       'end of note"',
     ].join("\n");
@@ -1256,7 +1259,7 @@ describe("insertDirectives with multiline strings in the existing file", () => {
     );
   });
 
-  it("ignores an unmatched quote in an org heading and degrades safely on an unclosed string at EOF", () => {
+  it("ignores an unmatched quote in an org heading, and reads a quote no later one closes as no string", () => {
     const withHeading = [
       '* Section "Unclosed',
       "",
@@ -1283,9 +1286,39 @@ describe("insertDirectives with multiline strings in the existing file", () => {
       ].join("\n"),
     );
 
+    // A quote no later one closes opens no string to Beancount, whose lexer
+    // reads `"unclosed` as an invalid token (w31/266): the note's line is a
+    // dated line, and `line two` is no directive, so the entry goes by date.
     const unclosed = '2026-08-30 note Assets:Cash "unclosed\nline two\n';
     const appended = insertDirectives(unclosed, parseDirectiveText(coffeeTxn));
-    expect(appended.content).toBe(`${unclosed}\n${coffeeTxn}\n`);
+    expect(appended.content).toBe(
+      `2026-08-30 note Assets:Cash "unclosed\n\n${coffeeTxn}\nline two\n`,
+    );
+  });
+});
+
+// w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+// string, so the directives after it are still directives.
+describe("insertDirectives after a stray quote (w31/266)", () => {
+  const stray = [
+    '2026-08-30 * "BESTBUY" "Dell 27" Monitor"',
+    "  Expenses:Food   199.00 USD",
+    "  Assets:Cash",
+  ].join("\n");
+
+  it("threads an entry between two others below one", () => {
+    const between = txn("2026-08-31", "Between");
+    const file = [stray, "", txn("2026-09-05", "Last"), ""].join("\n");
+    const result = insertDirectives(file, parseDirectiveText(between));
+    expect(result.appended).toBe(false);
+    expect(result.content).toBe(
+      [stray, "", between, "", txn("2026-09-05", "Last"), ""].join("\n"),
+    );
+  });
+
+  it("finds each header after one", () => {
+    const file = [stray, "", txn("2026-09-05", "Last"), ""].join("\n");
+    expect(directiveHeaders(file).map(({ line }) => line)).toEqual([1, 5]);
   });
 });
 

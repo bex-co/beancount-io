@@ -119,6 +119,42 @@ describe("renameAccountInText (w1/m43)", () => {
     },
   );
 
+  // w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+  // string, so every posting after it is still an account token.
+  it.each([
+    ["after a word", '2026-08-30 * "BESTBUY" "Dell 27" Monitor"'],
+    ["after $", '2026-08-30 * "Store" $5"'],
+    ["in metadata", '2026-08-30 * "Store" "x"\n  memo: "Dell 27" Monitor"'],
+    ["in a note", '2026-08-30 note Assets:Cash "bought a 27" monitor"'],
+    ["in an option", 'option "title" "Joe"s Books"'],
+    ["an even number of them", '2026-08-30 * "Cinema" "Movie "Up" tickets"'],
+    [
+      "a \\ at a string's line end",
+      '2026-08-30 * "Shop" "first line \\\nsecond line"',
+    ],
+  ])(
+    "renames every posting after a stray quote %s (w31/266)",
+    (_where, stray) => {
+      const source = [
+        "2026-08-01 open Assets:Bank:Checking USD",
+        stray,
+        "  Assets:Bank:Checking   -1.00 USD",
+        "  Expenses:Coffee",
+        "",
+        '2026-08-31 * "payee" "top-up"',
+        "  Expenses:Coffee    1.00 USD",
+        "  Assets:Bank:Checking   -1.00 USD",
+        "",
+      ].join("\n");
+      const lines = source.split("\n");
+      const { text, changes } = renameAccountInText(source, FROM, TO);
+      expect(changes.map((change) => change.line)).toEqual(
+        lines.flatMap((line, at) => (line.includes(FROM) ? [at + 1] : [])),
+      );
+      expect(text).toBe(source.replaceAll(FROM, TO));
+    },
+  );
+
   it.each(["*", "#", ":", "!", "&", "?", "%"])(
     "reads a %s line inside a multiline string as the string's content (w31/099)",
     (start) => {

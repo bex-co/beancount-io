@@ -104,6 +104,23 @@ describe("scanIncludeLines over lines Beancount skips (w31/099)", () => {
   );
 });
 
+// w31/266: a `"` Beancount's lexer reads inside an invalid token opens no
+// string, so the include after it is still an include.
+describe("scanIncludeLines after a stray quote (w31/266)", () => {
+  it.each([
+    '2026-08-30 * "BESTBUY" "Dell 27" Monitor"',
+    'option "title" "Joe"s Books"',
+    '2026-08-30 * "Shop" "first line \\\nsecond line"',
+  ])("finds the include after %j", (stray) => {
+    const content = `${stray}\ninclude "a.bean"\n`;
+    expect(
+      scanIncludeLines(content)
+        .filter((entry) => entry.include !== null)
+        .map((entry) => entry.include!.target),
+    ).toEqual(["a.bean"]);
+  });
+});
+
 // w31/100: the engine reads a file past a leading byte-order mark, so line 1
 // behind one is read as written, and the mark survives every rewrite.
 describe("scanIncludeLines behind a byte-order mark (w31/100)", () => {

@@ -2,6 +2,7 @@ import { BadUserInputError } from "@/shared/errors";
 import { ACCOUNT_CHAR } from "./account-matcher";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isSkippedLine } from "./skipped-line";
+import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * The engine's Decimal holds 28 significant digits: a literal past that is an
@@ -307,7 +308,9 @@ function lineAmountLiterals(
  * The numeric literals a text would commit to the engine's `Decimal` parser,
  * skipping quoted strings (including escaped quotes and multiline strings),
  * `;` comments, and lines Beancount skips whole (`isSkippedLine`: a `*`
- * org-mode heading, a `#` line, and the rest, w31/099). Line 1 is read past a
+ * org-mode heading, a `#` line, and the rest, w31/099). A `"` Beancount's
+ * lexer reads inside an invalid token (`"Dell 27" Monitor"`) opens no string
+ * (`withStrayQuotesMasked`, w31/266). Line 1 is read past a
  * leading byte-order mark, as the engine reads it (w31/100). When `onlyLines`
  * is given, string state is still tracked from line 0 so multiline strings
  * stay accurate, while only the named 0-based line indices are checked.
@@ -319,8 +322,8 @@ export function textAmountLiterals(
   const literals: string[] = [];
   let inString = false;
   let inCustomDirective = false;
-  const lines = splitByteOrderMark(text)
-    .text.replace(/\r\n?/g, "\n")
+  const lines = withStrayQuotesMasked(splitByteOrderMark(text).text)
+    .replace(/\r\n?/g, "\n")
     .split("\n");
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;

@@ -7,6 +7,7 @@ import {
   scanIncludeLines,
 } from "./include-target";
 import { isSkippedLine } from "./skipped-line";
+import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * Rename one account, and every account under it, in Beancount source text
@@ -18,8 +19,10 @@ import { isSkippedLine } from "./skipped-line";
  * Strings may span lines and hold `\"`; a `;` starts a comment to the end of
  * the line; a line Beancount skips whole (one starting with `*`, `#`, `:`,
  * `!`, `&`, `?` or `%`, see `isSkippedLine`) is a comment too, and a `"` on it
- * opens no string (w31/099). Line 1 starts past a leading byte-order mark, as
- * the engine reads it (w31/100). Line endings are kept byte for byte.
+ * opens no string (w31/099); nor does a `"` Beancount's lexer reads inside an
+ * invalid token (`"Dell 27" Monitor"`, see `withStrayQuotesMasked`, w31/266).
+ * Line 1 starts past a leading byte-order mark, as the engine reads it
+ * (w31/100). Line endings are kept byte for byte.
  */
 
 /** What the rename does, as REST, GraphQL and MCP describe it; each adds its own preview and undo names. */
@@ -55,10 +58,13 @@ function continuesName(text: string, j: number): boolean {
 export function accountTokenOffsets(text: string, account: string): number[] {
   const offsets: number[] = [];
   // Offsets stay positions in `text`, mark included, so a rewrite keeps it.
-  const start = splitByteOrderMark(text).bom.length;
+  const { bom, text: body } = splitByteOrderMark(text);
+  const start = bom.length;
+  // Strings as Beancount reads them: a stray quote opens none (w31/266).
+  const read = bom + withStrayQuotesMasked(body);
   let inString = false;
-  for (let i = start; i < text.length; i++) {
-    const char = text[i];
+  for (let i = start; i < read.length; i++) {
+    const char = read[i];
     if (inString) {
       if (char === "\\") i++;
       else if (char === '"') inString = false;
@@ -66,9 +72,9 @@ export function accountTokenOffsets(text: string, account: string): number[] {
       inString = true;
     } else if (
       char === ";" ||
-      ((i === start || text[i - 1] === "\n") && isSkippedLine(char))
+      ((i === start || read[i - 1] === "\n") && isSkippedLine(char))
     ) {
-      const end = text.indexOf("\n", i);
+      const end = read.indexOf("\n", i);
       if (end === -1) break;
       i = end;
     } else if (

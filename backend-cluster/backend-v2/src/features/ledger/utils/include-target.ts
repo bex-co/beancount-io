@@ -3,6 +3,7 @@ import { BadUserInputError } from "@/shared/errors";
 import type { LineEdit } from "./bean-check-errors";
 import { splitByteOrderMark } from "./byte-order-mark";
 import { isSkippedLine } from "./skipped-line";
+import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * `include` lines as the ledger service loads them: a target resolves against
@@ -197,7 +198,9 @@ interface ScannedIncludeLine {
 /**
  * Walk `content` line by line while tracking Beancount multiline string state,
  * so lines that start inside an open `"..."` string never produce an
- * `include`, `document` or `option` directive (w31/097). Line 1 is read past a
+ * `include`, `document` or `option` directive (w31/097). A `"` Beancount's
+ * lexer reads inside an invalid token (`"Dell 27" Monitor"`) opens no string
+ * (`withStrayQuotesMasked`, w31/266). Line 1 is read past a
  * leading byte-order mark, as the engine reads it (w31/100); the mark stays at
  * the front of that line and of its directive's `prefix`, so joining the lines
  * or rewriting the directive keeps the file's bytes.
@@ -205,13 +208,14 @@ interface ScannedIncludeLine {
 export function scanIncludeLines(content: string): ScannedIncludeLine[] {
   const { bom, text } = splitByteOrderMark(content);
   const lines = text.split("\n");
+  const read = withStrayQuotesMasked(text).split("\n");
   let inString = false;
   return lines.map((line, index) => {
     const include = inString ? null : parseIncludeLine(line);
     const document = inString || include ? null : parseDocumentLine(line);
     const option =
       inString || include || document ? null : parseOptionLine(line);
-    inString = endsInsideString(line, inString);
+    inString = endsInsideString(read[index]!, inString);
     if (index > 0 || !bom) return { line, index, include, document, option };
     return {
       line: bom + line,
