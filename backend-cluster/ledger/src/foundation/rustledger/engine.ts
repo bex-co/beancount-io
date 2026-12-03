@@ -118,7 +118,7 @@ import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
 import {
   ENGINE_PIPE_ERROR,
-  quietlyRefusedLines,
+  linesRestated,
   restatesEngineParseError,
   stockSyntaxErrors,
 } from "./stock-syntax-errors";
@@ -1471,8 +1471,10 @@ async function parseLedgerFilesUncached(
       .filter(restatesEngineParseError)
       .map((error) => `${error.file}\u0000${error.line}`),
     // A directive after a tag the engine refused, which stock drops without
-    // a word of its parser's (w31/269).
-    ...quietlyRefusedLines(scanned),
+    // a word of its parser's (w31/269), and a column-0 line of text, whose
+    // errors are stock's lexer's and its parser's, where it is heard
+    // (w31/270).
+    ...linesRestated(scanned),
   ]);
   errors = [
     ...errors.filter(

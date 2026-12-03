@@ -1,6 +1,6 @@
 import { parseableFiles } from "../parseable-files";
 import {
-  quietlyRefusedLines,
+  linesRestated,
   restatesEngineParseError,
   stockSyntaxErrors,
 } from "../stock-syntax-errors";
@@ -330,25 +330,51 @@ describe("a header dated in any spelling the lexer reads", () => {
     ]);
   });
 
-  // Each is a syntax error in stock, not a dated directive.
-  it.each(["20260901", "2026.09.01", "26/09/01", "x2026/09/01", "2026_09_01"])(
-    "reads nothing at column 0 that is not a date: %s",
-    (start) => {
-      expect(
-        check(
-          [
-            `${start} open Assets:QaStock ABC STRICT`,
-            `${start} commodity QAZZ`,
-            `${start} commodity QAZZ`,
-            `${start} * "qa"`,
-            '  kk: "ab"',
-            '  kk: "ab"',
-            "",
-          ].join("\n"),
+  // Each is a syntax error in stock, not a dated directive: stock's errors
+  // are a line of text's (w31/270), its parser quiet after the first line.
+  const NUMBER = "P0012 syntax error, unexpected NUMBER: a line at column 1";
+  it.each([
+    ["20260901", [`main.bean:1 ${NUMBER}`]],
+    [
+      "2026.09.01",
+      [
+        `main.bean:1 ${NUMBER}`,
+        ...[1, 2, 3, 4].map(
+          (line) => `main.bean:${line} P0012 Invalid token: '.01'`,
         ),
-      ).toEqual([]);
-    },
-  );
+      ],
+    ],
+    ["26/09/01", [`main.bean:1 ${NUMBER}`]],
+    [
+      "x2026/09/01",
+      [1, 2, 3, 4].map(
+        (line) => `main.bean:${line} P0012 Invalid token: 'x2026/09/01'`,
+      ),
+    ],
+    [
+      "2026_09_01",
+      [
+        `main.bean:1 ${NUMBER}`,
+        ...[1, 2, 3, 4].map(
+          (line) => `main.bean:${line} P0012 Invalid token: '_09_01'`,
+        ),
+      ],
+    ],
+  ])("reads nothing at column 0 that is not a date: %s", (start, errors) => {
+    expect(
+      check(
+        [
+          `${start} open Assets:QaStock ABC STRICT`,
+          `${start} commodity QAZZ`,
+          `${start} commodity QAZZ`,
+          `${start} * "qa"`,
+          '  kk: "ab"',
+          '  kk: "ab"',
+          "",
+        ].join("\n"),
+      ).map((found) => found.replace(/(at column 1).*$/u, "$1")),
+    ).toEqual(errors);
+  });
 });
 
 /**
@@ -3161,7 +3187,7 @@ describe("a tag line stock reads tokens on", () => {
       // Quiet after the refused directive: two blank lines and it is heard.
       tagAt(10),
     ]);
-    expect([...quietlyRefusedLines(errors)]).toEqual([
+    expect([...linesRestated(errors)]).toEqual([
       "main.bean\u00005",
       "main.bean\u00007",
     ]);
@@ -3361,9 +3387,9 @@ describe("a bool spelled true, True, false or False", () => {
         "* true heading",
       ),
     ).toEqual([]);
-    // A word at column 0 starts no value: stock's invalid token there is
-    // left to the engine, which refuses the line itself.
-    expect(at("true")).toEqual([]);
+    // A word at column 0 starts no value: stock's invalid token there is a
+    // line of text's (w31/270).
+    expect(at("true")).toEqual([bool(4, "true")]);
     // `true:` is a key to stock's lexer: its syntax error, not this one.
     expect(at(...tagged("qa-reviewed: true:"))).toEqual([
       strayError(5, "KEY", AT_EOL, ENDS.value),
@@ -3950,5 +3976,215 @@ describe("a quote stock's lexer reads inside an invalid token", () => {
     expect(
       parseableFiles(files, "main.bean")["main.bean"]!.split("\n").slice(2, 5),
     ).toEqual(["", "", ""]);
+  });
+});
+
+describe("a column-0 line of text that starts no entry", () => {
+  // w31/270. Each expectation is stock 3.2.3's for the same text. Where the
+  // line's first token is one stock's lexer refuses, its parser drops the
+  // dated directive straight above it too (`withoutDirectivesAboveRefusedLines`).
+  const COFFEE = [
+    '2026-08-30 * "Coffee qa"',
+    "  Assets:Cash  -4.50 USD",
+    "  Expenses:Food:Coffee  4.50 USD",
+  ];
+  const scan = (...lines: string[]) =>
+    stockSyntaxErrors({ "main.bean": [...lines, ""].join("\n") }, "main.bean");
+  /** Each error as `line:column message`, a syntax error's hint cut. */
+  const read = (...lines: string[]) =>
+    scan(...lines).map(
+      (e) =>
+        `${e.line}:${e.column} ${e.message.replace(/: a line at column 1.*$/u, "")}`,
+    );
+  const invalid = (line: number, column: number, token: string) =>
+    `${line}:${column} Invalid token: '${token}'`;
+  const unexpected = (line: number, token: string) =>
+    `${line}:1 syntax error, unexpected ${token}`;
+  const RECEIPT = (line: number) => [
+    invalid(line, 1, "remember"),
+    invalid(line, 10, "to"),
+    invalid(line, 13, "ask"),
+    invalid(line, 17, "for"),
+    invalid(line, 21, "a"),
+    invalid(line, 23, "receipt"),
+  ];
+
+  it("reports each token stock's lexer refuses, and says the entry above is dropped (repro A)", () => {
+    const errors = scan(...COFFEE, "remember to ask for a receipt");
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual(
+      RECEIPT(4),
+    );
+    expect(errors[0]?.hint).toMatch(
+      /^Beancount cannot read the token this line starts with, so it drops the entry straight above the line too/u,
+    );
+    expect(errors[1]?.hint).toMatch(/^a line at column 1 starts an entry/u);
+    expect([...linesRestated(errors)]).toEqual(["main.bean\u00004"]);
+  });
+
+  it("reports the same tokens after a blank line, with no entry dropped", () => {
+    const errors = scan(...COFFEE, "", "remember to ask for a receipt");
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual(
+      RECEIPT(5),
+    );
+    expect(errors.map((e) => e.hint)).toEqual(
+      errors.map(() => expect.stringMatching(/^a line at column 1/u)),
+    );
+  });
+
+  it.each<[string, string[]]>([
+    ["Amex card", [invalid(4, 1, "Amex"), invalid(4, 6, "card")]],
+    ["Paid", [invalid(4, 1, "Paid")]],
+    ["$4.50 paid", [invalid(4, 1, "$4.50"), invalid(4, 7, "paid")]],
+    ["café receipt", [invalid(4, 1, "café"), invalid(4, 6, "receipt")]],
+    ["= x", [invalid(4, 1, "="), invalid(4, 3, "x")]],
+    ["remember ; this", [invalid(4, 1, "remember")]],
+    ["^ x", [invalid(4, 1, "^"), invalid(4, 3, "x")]],
+    [
+      "1,00 coffee",
+      [
+        "4:1 ValueError: Invalid number format: '1,00'",
+        invalid(4, 6, "coffee"),
+      ],
+    ],
+    ["true story", [invalid(4, 1, "true"), invalid(4, 6, "story")]],
+    [".50 paid", [invalid(4, 1, ".50"), invalid(4, 5, "paid")]],
+    [" x", [invalid(4, 1, " x")]],
+  ])(
+    "reads stock's lexer errors on a line it refuses the start of: %j",
+    (line, errors) => {
+      expect(read(...COFFEE, line)).toEqual(errors);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    [
+      "TODO check this",
+      [
+        unexpected(4, "CURRENCY"),
+        invalid(4, 6, "check"),
+        invalid(4, 12, "this"),
+      ],
+    ],
+    [
+      "PAID with amex",
+      [
+        unexpected(4, "CURRENCY"),
+        invalid(4, 6, "with"),
+        invalid(4, 11, "amex"),
+      ],
+    ],
+    ["12 coffees", [unexpected(4, "NUMBER"), invalid(4, 4, "coffees")]],
+    ["- reimbursable", [unexpected(4, "MINUS"), invalid(4, 3, "reimbursable")]],
+    [
+      "(reimbursable)",
+      [unexpected(4, "LPAREN"), invalid(4, 2, "reimbursable)")],
+    ],
+    [
+      "https://example.com/receipt",
+      [unexpected(4, "KEY"), invalid(4, 9, "example.com/receipt")],
+    ],
+    ["Assets:Cash", [unexpected(4, "ACCOUNT")]],
+    ["Assets:Cash  -4.50 USD", [unexpected(4, "ACCOUNT")]],
+    ["TRUE", [unexpected(4, "BOOL")]],
+    ["NULL x", [unexpected(4, "NONE"), invalid(4, 6, "x")]],
+    ["X", [unexpected(4, "CAPITAL")]],
+    ["open Assets:Cash", [unexpected(4, "OPEN")]],
+    [
+      "notes about x",
+      [
+        unexpected(4, "NOTE"),
+        invalid(4, 5, "s"),
+        invalid(4, 7, "about"),
+        invalid(4, 13, "x"),
+      ],
+    ],
+    ['"quoted" text', [unexpected(4, "STRING"), invalid(4, 10, "text")]],
+    ["@ home", [unexpected(4, "AT"), invalid(4, 3, "home")]],
+    ["{ x }", [unexpected(4, "LCURL"), invalid(4, 3, "x")]],
+    [", x", [unexpected(4, "COMMA"), invalid(4, 3, "x")]],
+    ["| x", [unexpected(4, "PIPE"), invalid(4, 3, "x")]],
+    ["~ x", [unexpected(4, "TILDE"), invalid(4, 3, "x")]],
+    ["^link more", [unexpected(4, "LINK"), invalid(4, 7, "more")]],
+    // A declaration's start, then a token stock's lexer refuses: its
+    // parser shifts the first and says nothing of its own.
+    ["optional text", [invalid(4, 7, "al"), invalid(4, 10, "text")]],
+    ["includes tip", [invalid(4, 8, "s"), invalid(4, 10, "tip")]],
+    ["2026-08-30x y", [invalid(4, 11, "x"), invalid(4, 13, "y")]],
+  ])(
+    "reads stock's syntax error on a line whose first token it reads: %j",
+    (line, errors) => {
+      expect(read(...COFFEE, line)).toEqual(errors);
+    },
+  );
+
+  it("reports no syntax error while stock's parser is quiet after the line above", () => {
+    expect(read(...COFFEE, "", "TODO x", "TODO y", "", "", "TODO z")).toEqual([
+      unexpected(5, "CURRENCY"),
+      invalid(5, 6, "x"),
+      invalid(6, 6, "y"),
+      unexpected(9, "CURRENCY"),
+      invalid(9, 6, "z"),
+    ]);
+    // The engine's own error on each such line gives way, said or not.
+    expect([...linesRestated(scan(...COFFEE, "", "TODO x", "TODO y"))]).toEqual(
+      ["main.bean\u00005", "main.bean\u00006"],
+    );
+  });
+
+  it("leaves to the engine a declaration's start stock reads on, and a string that runs on", () => {
+    expect(read(...COFFEE, "2026-08-30USD")).toEqual([]);
+    expect(read(...COFFEE, '"multi', 'line" more')).toEqual([]);
+    expect([...linesRestated(scan(...COFFEE, "2026-08-30USD"))]).toEqual([]);
+  });
+
+  it("reads none of the keys, tags and commodity of a directive stock drops for the line below", () => {
+    const transaction = [
+      '2026-08-30 * "Coffee qa"',
+      '  k1: "a"',
+      '  k1: "b"',
+      "  Assets:Cash  -4.50 USD",
+      "  Expenses:Food:Coffee  4.50 USD",
+      '    k2: "a"',
+      '    k2: "b"',
+      "  #late",
+    ];
+    expect(read(...transaction, "remember")).toEqual([
+      invalid(9, 1, "remember"),
+    ]);
+    expect(read(...transaction, "", "remember")).toEqual([
+      "1:1 Duplicate metadata field on entry: k1",
+      "1:1 Duplicate posting metadata field: k2",
+      "1:1 Tags or links not allowed after first Posting: TagsLinks(tags={'late'}, links=set())",
+      invalid(10, 1, "remember"),
+    ]);
+    const commodities = [
+      "2026-01-01 commodity USD",
+      "2026-08-30 commodity USD",
+    ];
+    expect(read(...commodities, "remember")).toEqual([
+      invalid(3, 1, "remember"),
+    ]);
+    expect(read(...commodities, "", "remember")).toEqual([
+      invalid(4, 1, "remember"),
+      "2:1 Duplicate commodity directives for 'USD'",
+    ]);
+  });
+
+  it("reads each token stock's lexer refuses in the directive it drops, which the engine is handed blank", () => {
+    expect(read(...COFFEE, '    k: "v"', "remember")).toEqual([
+      invalid(4, 5, "k:"),
+      invalid(5, 1, "remember"),
+    ]);
+  });
+
+  it("still reports what stock says as it reads the directive: a pipe", () => {
+    expect(
+      read(
+        '2026-08-30 * "Coffee" | "qa"',
+        "  Assets:Cash  -4.50 USD",
+        "  Expenses:Food:Coffee  4.50 USD",
+        "remember",
+      ),
+    ).toEqual(["1:23 Pipe symbol is deprecated.", invalid(4, 1, "remember")]);
   });
 });

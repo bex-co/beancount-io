@@ -44,15 +44,23 @@ const DATE_OR_TOKEN_RE = new RegExp(
  * day of 0 or past 31, a day 29 to 31 of February, or the 31st of a 30-day
  * month. A ledger that writes none is read no further.
  */
-const MAYBE_REFUSED_DATE_RE = new RegExp(
+const MAYBE_REFUSED_DATE =
   String.raw`\d{4}[-/](?:` +
-    [
-      String.raw`(?:0+|0*(?:1[3-9]|[2-9]\d|[1-9]\d{2,}))[-/]\d`,
-      String.raw`\d+[-/](?:0+|0*(?:3[2-9]|[4-9]\d|[1-9]\d{2,}))(?!\d)`,
-      String.raw`0*(?:2[-/]0*(?:29|3[01])|(?:[469]|11)[-/]0*31)(?!\d)`,
-    ].join("|") +
-    String.raw`)|(?<!\d)(?:0{4,}|0*[1-9]\d{4,})[-/]\d+[-/]\d`,
-  "u",
+  [
+    String.raw`(?:0+|0*(?:1[3-9]|[2-9]\d|[1-9]\d{2,}))[-/]\d`,
+    String.raw`\d+[-/](?:0+|0*(?:3[2-9]|[4-9]\d|[1-9]\d{2,}))(?!\d)`,
+    String.raw`0*(?:2[-/]0*(?:29|3[01])|(?:[469]|11)[-/]0*31)(?!\d)`,
+  ].join("|") +
+  String.raw`)|(?<!\d)(?:0{4,}|0*[1-9]\d{4,})[-/]\d+[-/]\d`;
+const MAYBE_REFUSED_DATE_RE = new RegExp(MAYBE_REFUSED_DATE, "u");
+/**
+ * Each line that starts with a date some part of which may be refused (see
+ * {@link MAYBE_REFUSED_DATE_RE}), to its end: the cheap test for a column-0
+ * date stock's lexer refuses (w31/270).
+ */
+export const LINE_START_MAYBE_REFUSED_DATE_RE = new RegExp(
+  String.raw`^(?:${MAYBE_REFUSED_DATE})[^\n]*`,
+  "gmu",
 );
 
 /**

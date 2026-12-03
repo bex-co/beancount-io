@@ -1,5 +1,10 @@
 import type { BeancountError } from "@rustledger/wasm";
-import { withoutParseRefusedDirectives } from "../parse-refused-directives";
+import { parseableFiles } from "../parseable-files";
+import {
+  refusesLineStart,
+  withoutDirectivesAboveRefusedLines,
+  withoutParseRefusedDirectives,
+} from "../parse-refused-directives";
 
 /**
  * w31/255: a dated directive the engine raised a parse error on a line of is
@@ -137,5 +142,221 @@ describe("withoutParseRefusedDirectives", () => {
         refused(10),
       ])["main.bean"],
     ).toBe(blank(blank(text, 1, 4), 8, 10));
+  });
+});
+
+/**
+ * w31/270: a column-0 line whose first token stock's lexer refuses drops the
+ * dated directive straight above it in stock 3.2.3 (`bean-check`, `bea
+ * check`, Fava), so the engine is handed that directive blank. Each case
+ * below is stock's reading of the same text.
+ */
+describe("withoutDirectivesAboveRefusedLines", () => {
+  const COFFEE = [
+    '2026-08-30 * "Coffee qa"', // 1
+    "  Assets:Cash                 -4.50 USD", // 2
+    "  Expenses:Food:Coffee         4.50 USD", // 3
+  ];
+  const BALANCE = ["", "2026-09-01 balance Assets:Cash  45.25 USD", ""];
+  /** `lines`, then the scan of them as written. */
+  const scanned = (lines: string[]) => {
+    const text = lines.join("\n");
+    return { text, out: withoutDirectivesAboveRefusedLines(text, text) };
+  };
+
+  it("blanks the transaction straight above a line of text, its line breaks kept (repro A)", () => {
+    const { text, out } = scanned([
+      ...COFFEE,
+      "remember to ask for a receipt",
+      ...BALANCE,
+    ]);
+    expect(out).toBe(blank(text, 1, 3));
+    expect(out.split("\n")).toHaveLength(text.split("\n").length);
+  });
+
+  it.each([
+    "remember to ask for a receipt",
+    "Amex card",
+    "Paid",
+    "$4.50 paid",
+    "café receipt",
+    "= x",
+    "remember ; this",
+    "^ x",
+    "\\ x",
+    "1,00 coffee",
+    "true story",
+    ".50 paid",
+    " x",
+    'remember 27" monitor',
+    'remember "open',
+    // A quote no later one closes: stock's invalid token `"multi`.
+    '"multi',
+    '2026-13-45 * "x"',
+    "a",
+  ])("drops it for a line stock's lexer refuses the start of: %j", (line) => {
+    const { text, out } = scanned([...COFFEE, line, ...BALANCE]);
+    expect(out).toBe(blank(text, 1, 3));
+  });
+
+  it.each([
+    ["an open", ["2026-08-30 open Assets:Wallet USD"]],
+    ["a balance", ["2026-08-30 balance Assets:Cash  40.00 USD"]],
+    ["a pad", ["2026-08-30 pad Assets:Cash Equity:Opening-Balances"]],
+    ["a price", ["2026-08-30 price EUR 1.10 USD"]],
+    ["a note", ['2026-08-30 note Assets:Cash "hi"']],
+    ["a close", ["2026-08-30 close Assets:Bank"]],
+    ["a commodity", ["2026-08-30 commodity USD"]],
+    ["an event", ['2026-08-30 event "location" "x"']],
+    ["a custom", ['2026-08-30 custom "budget" Expenses:Food "monthly"']],
+    [
+      "a transaction ending in posting metadata",
+      [...COFFEE, '    receipt: "none"'],
+    ],
+    [
+      "a transaction ending in an indented comment",
+      [...COFFEE, "  ; a comment"],
+    ],
+    [
+      "a transaction with a multi-line narration",
+      [
+        '2026-08-30 * "Coffee" "line one',
+        "remember this",
+        '"',
+        ...COFFEE.slice(1),
+      ],
+    ],
+  ])("drops %s, whatever its indented lines", (_what, directive) => {
+    const { text, out } = scanned([
+      'option "title" "x"',
+      ...directive,
+      "remember to recount",
+      "",
+    ]);
+    expect(out).toBe(blank(text, 2, directive.length + 1));
+  });
+
+  it("drops the directive only straight above the first of two lines of text", () => {
+    const { text, out } = scanned([
+      ...COFFEE,
+      "remember to ask",
+      "remember again",
+      ...COFFEE,
+      "",
+    ]);
+    expect(out).toBe(blank(text, 1, 3));
+  });
+
+  it("drops it before a line of text that ends the file, newline or not", () => {
+    for (const end of ["remember", "remember\n", "X"]) {
+      const text = [...COFFEE, end].join("\n");
+      expect(withoutDirectivesAboveRefusedLines(text, text)).toBe(
+        blank(text, 1, 3),
+      );
+    }
+  });
+
+  it("reads a CRLF file as stock does", () => {
+    const text = [...COFFEE, "remember to ask", ...BALANCE].join("\r\n");
+    expect(withoutDirectivesAboveRefusedLines(text, text)).toBe(
+      text
+        .split("\n")
+        .map((line, at) => (at < 3 ? "" : line))
+        .join("\n"),
+    );
+  });
+
+  it.each([
+    ["a blank line", ["", "remember to ask"]],
+    ["a whitespace-only line", ["   ", "remember to ask"]],
+    ["a column-0 comment", ["; c", "remember to ask"]],
+    ["a line Beancount skips", ["* Section", "remember to ask"]],
+    ["a line that starts a string", ['"multi', 'line" more']],
+    ...[
+      "TODO check this",
+      "PAID with amex",
+      "12 coffees",
+      "- reimbursable",
+      "(reimbursable)",
+      "https://example.com/receipt",
+      "Assets:Cash",
+      "TRUE",
+      "NULL x",
+      "X",
+      "open Assets:Cash",
+      "optional text",
+      '"quoted" text',
+      "@ home",
+      "{ x }",
+      ", x",
+      "| x",
+      "~ x",
+      "^link more",
+      "#tag",
+      "#",
+      "*",
+      "2026-08-31 junk",
+      "2026-08-30x y",
+    ].map((line): [string, string[]] => [`a line that starts ${line}`, [line]]),
+  ])("keeps the directive above %s", (_what, lines) => {
+    const text = [...COFFEE, ...lines, ...BALANCE].join("\n");
+    expect(withoutDirectivesAboveRefusedLines(text, text)).toBe(text);
+  });
+
+  it("keeps a statement above a line of text: stock drops only a dated directive", () => {
+    const text = [
+      'option "title" "x"',
+      "remember to ask",
+      "pushtag #trip",
+      "remember to ask",
+      'plugin "beancount.plugins.auto_accounts"',
+      "remember to ask",
+      "",
+    ].join("\n");
+    expect(withoutDirectivesAboveRefusedLines(text, text)).toBe(text);
+  });
+
+  it("reads the line as written and the blocks as the engine is handed them", () => {
+    // The tag line's directive is the engine's from the line's start
+    // (`withTagLinesRead`, w31/269), and stock drops it too.
+    const written = [
+      '#review 2026-08-30 * "Coffee qa"',
+      ...COFFEE.slice(1),
+      "remember to ask",
+      "",
+    ].join("\n");
+    const read = written.replace(
+      '#review 2026-08-30 * "Coffee qa"',
+      '2026-08-30#review  * "Coffee qa"',
+    );
+    expect(withoutDirectivesAboveRefusedLines(read, written)).toBe(
+      blank(read, 1, 3),
+    );
+  });
+
+  it("hands the engine none of the directive in parseableFiles", () => {
+    const text = [...COFFEE, "remember to ask", ...BALANCE].join("\n");
+    const parseable = parseableFiles({ "main.bean": text }, "main.bean");
+    expect(parseable["main.bean"]!.split("\n").slice(0, 4)).toEqual([
+      "",
+      "",
+      "",
+      "remember to ask",
+    ]);
+  });
+
+  it("refuses the start of a line only where stock's lexer does", () => {
+    expect(refusesLineStart("remember", false)).toBe(true);
+    expect(refusesLineStart("X", true)).toBe(true);
+    expect(refusesLineStart("X", false)).toBe(false);
+    expect(refusesLineStart("X\r", false)).toBe(true);
+    expect(refusesLineStart('2026-02-30 * "x"', false)).toBe(true);
+    expect(refusesLineStart('2026-02-28 * "x"', false)).toBe(false);
+    expect(refusesLineStart("", false)).toBe(false);
+    expect(refusesLineStart("  remember", false)).toBe(false);
+    expect(refusesLineStart("; remember", false)).toBe(false);
+    expect(refusesLineStart("* remember", false)).toBe(false);
+    expect(refusesLineStart("#remember", false)).toBe(false);
+    expect(refusesLineStart('"remember', false)).toBe(false);
   });
 });

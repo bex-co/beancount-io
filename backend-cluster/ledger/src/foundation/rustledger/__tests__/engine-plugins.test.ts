@@ -309,7 +309,9 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
     ];
 
     const snapshot = await parseLedgerFiles(
-      { "main.bean": "2026-01-01 open Assets:Cash\nbroken" },
+      // An indented line, which the engine refuses itself (a column-0 line
+      // of text is stock's syntax error, w31/270).
+      { "main.bean": "2026-01-01 open Assets:Cash\n  broken" },
       "main.bean",
     );
 

@@ -4,6 +4,7 @@ import { withCostCurrencies } from "./cost-currency";
 import { withCustomStringsRead } from "./custom-strings";
 import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
+import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
 import { withoutRefusedStackStatements } from "./pushed-meta";
@@ -823,7 +824,10 @@ export function withTotalCostsRead(
  * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, a
  * stack statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
  * {@link withoutRefusedStackStatements}) read as a blank line, a tag line
- * read as stock reads it ({@link withTagLinesRead}), lines Beancount skips
+ * read as stock reads it ({@link withTagLinesRead}), a dated directive straight
+ * above a column-0 line whose first token stock's lexer refuses
+ * (`remember …`, `withoutDirectivesAboveRefusedLines`) read as blank lines,
+ * lines Beancount skips
  * read as comments, a posting flag written against its account given a space after it
  * ({@link withFlagsSpacedFromAccounts}), a date the engine's lexer cannot read
  * (`2026-01-005`) written as one it reads ({@link withStockDates}), an option with text after its value
@@ -870,8 +874,11 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                       withoutCostsReadShort(
                         withoutRefusedDateDirectives(
                           withoutLowercaseBoolDirectives(
-                            withTagLinesRead(
-                              withoutStrayQuoteDirectives(content),
+                            withoutDirectivesAboveRefusedLines(
+                              withTagLinesRead(
+                                withoutStrayQuoteDirectives(content),
+                              ),
+                              content,
                             ),
                           ),
                         ),

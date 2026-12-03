@@ -1,5 +1,12 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { stockTokenAt } from "./posting-syntax-errors";
+import {
+  LINE_START_MAYBE_REFUSED_DATE_RE,
+  refusedDates,
+} from "./refused-dates";
 import { splitIntoBlocks } from "./source-slice";
+import { withStrayQuotesMasked } from "./stray-quotes";
+import { SKIPPED_LINE } from "./tag-lines";
 
 /**
  * A dated directive the engine cannot parse a line of (w31/255).
@@ -22,7 +29,11 @@ import { splitIntoBlocks } from "./source-slice";
  * A posting flag written against its account (`!Assets:Cash`), which stock
  * reads, reaches the engine spaced (`withFlagsSpacedFromAccounts`, w31/256),
  * so it is no refused line. `verify:rustledger` fails once the raw engine
- * drops such a directive itself, which is the cue to delete this file.
+ * drops such a directive itself, which is the cue to delete this step.
+ *
+ * Stock's parser drops a dated directive at the line below it too, when that
+ * line stands at column 0 and stock's lexer refuses the token it starts with
+ * (w31/270, {@link withoutDirectivesAboveRefusedLines}).
  */
 
 /** Each file's 0-based lines the engine raised a parse error on. */
@@ -67,4 +78,97 @@ export function withoutParseRefusedDirectives(
     blanked[file] = lines.join("\n");
   }
   return blanked ?? files;
+}
+
+const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
+
+/**
+ * Whether stock's lexer refuses the token `line` starts with (w31/270), read
+ * as a column-0 line outside a string with its stray quotes masked: an
+ * invalid token (`remember`, `Amex`, `café`, `$4.50`, `=`, `X` ending the
+ * file), a number not grouped in threes (`1,00`) or a date that is no
+ * calendar day (`2026-13-45`). A blank line, an indented one, a `;` comment, a
+ * line Beancount skips and a string start with none.
+ */
+export function refusesLineStart(line: string, endsFile: boolean): boolean {
+  const first = line[0];
+  if (
+    first === undefined ||
+    first === " " ||
+    first === "\t" ||
+    first === "\r" ||
+    first === ";" ||
+    first === '"' ||
+    SKIPPED_LINE_RE.test(line)
+  ) {
+    return false;
+  }
+  const token = stockTokenAt(line, 0, endsFile);
+  if (token === undefined) return true;
+  return (
+    token.name === "DATE" && refusedDates(line.slice(0, token.end)).length > 0
+  );
+}
+
+/**
+ * A column-0 line that may start with a token stock's lexer refuses: with no
+ * digit (but a number with a comma), blank, `;`, `#` or character a line
+ * Beancount skips starts with, and with no statement's keyword. The cheap
+ * test before a file's blocks are read.
+ */
+const MAYBE_REFUSED_LINE_START =
+  /^(?:(?!(?:option|plugin|include|pushtag|poptag|pushmeta|popmeta)[ \t])[^\d \t\r\n;*:!&?%#]|\d[\d,]*,)/mu;
+
+/** Whether `written` may hold a column-0 line that starts with a token stock's lexer refuses. */
+function mayRefuseALineStart(written: string): boolean {
+  if (MAYBE_REFUSED_LINE_START.test(written)) return true;
+  for (const [line] of written.matchAll(LINE_START_MAYBE_REFUSED_DATE_RE)) {
+    if (refusesLineStart(line, false)) return true;
+  }
+  return false;
+}
+
+/**
+ * `source` (a file as the engine is handed it so far, its lines where
+ * `written`'s are) with each dated directive blanked, line breaks kept, whose
+ * block ends straight above a column-0 line of `written` that starts with a
+ * token stock's lexer refuses ({@link refusesLineStart}, w31/270).
+ *
+ * Stock's lexer hands its parser an error for such a token, and the parser,
+ * which still needs the token to tell whether the directive above goes on,
+ * drops that directive with it: `remember to ask for a receipt` typed under a
+ * transaction leaves the transaction out of every balance in `bean-check`,
+ * `bea check` and Fava, and so does `Amex card`, `$4.50 paid` or a
+ * `2026-13-45` header under it. Only the directive's own indented lines may
+ * stand between them, an indented `;` comment included. A blank or
+ * whitespace-only line, a column-0 `;` comment or a line Beancount skips ends
+ * the directive first, and a line whose first token stock reads (`TODO`,
+ * `12`, `- x`, `Assets:Cash`, a tag) ends it too: the parser's error comes
+ * after. rustledger 0.24.0 skips the line and keeps the directive.
+ * `stockSyntaxErrors` reports stock's lexer errors on the line, which stand in
+ * for the engine's parse error there, and each in the directive. Run in
+ * `parseableFiles` right after the stray quotes and tag lines are read.
+ * `verify:rustledger` fails once the raw engine drops the directive itself,
+ * which is the cue to delete this step.
+ */
+export function withoutDirectivesAboveRefusedLines(
+  source: string,
+  written: string,
+): string {
+  if (!mayRefuseALineStart(written)) return source;
+  const read = withStrayQuotesMasked(written).split("\n");
+  let lines: string[] | undefined;
+  for (const block of splitIntoBlocks(source)) {
+    const below = read[block.endLine];
+    if (
+      !block.isDated ||
+      below === undefined ||
+      !refusesLineStart(below, block.endLine === read.length - 1)
+    ) {
+      continue;
+    }
+    lines ??= source.split("\n");
+    lines.fill("", block.startLine, block.endLine);
+  }
+  return lines === undefined ? source : lines.join("\n");
 }
