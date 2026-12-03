@@ -682,7 +682,7 @@ Usage: bea update transaction [OPTIONS]
 
 ### `bea update transactions`
 
-Recategorize a batch of transactions from a JSON or CSV mapping.
+Recategorize many transactions from a JSON or CSV mapping.
 
 ```text
 Usage: bea update transactions [OPTIONS]
@@ -1392,7 +1392,7 @@ Usage: bea cloud login [OPTIONS]
 
 ### `bea cloud logout`
 
-Revoke the session and the Git token, and clear stored credentials.
+Log out: revoke the session and the Git token.
 
 ```text
 Usage: bea cloud logout [OPTIONS]

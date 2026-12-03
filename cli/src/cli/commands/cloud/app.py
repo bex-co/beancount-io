@@ -62,7 +62,12 @@ def cloud_login() -> None:
 
 @cloud_app.command("logout")
 def cloud_logout() -> None:
-    """Revoke the session and the Git token, and clear stored credentials."""
+    """Log out: revoke the session and the Git token.
+
+    Revokes the Git token 'bea cloud git setup' minted, then the session, and
+    clears the stored credentials even when the server cannot be reached. A
+    BEA_TOKEN set in the shell is left unchanged.
+    """
     context.current().require_network("cloud logout")
     import os
 

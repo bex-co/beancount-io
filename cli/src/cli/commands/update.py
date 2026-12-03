@@ -351,7 +351,7 @@ def update_transactions(
         ),
     ] = False,
 ) -> None:
-    """Recategorize a batch of transactions from a JSON or CSV mapping.
+    """Recategorize many transactions from a JSON or CSV mapping.
 
     Previews by default and writes only with --apply. With --apply, every
     valid row writes and a rejected row never aborts the valid ones, but the
