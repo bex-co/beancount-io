@@ -24,7 +24,13 @@ import { withStockBookingMethods } from "./stock-booking-methods";
 import { withStockCustomValues, withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
 import { withoutUnreadableCurrencies } from "./unreadable-currencies";
-import { SKIPPED_LINE, tagLineStop } from "./tag-lines";
+import { declarationRead } from "./stock-statements";
+import {
+  columnZeroStop,
+  indentedDeclarationStop,
+  SKIPPED_LINE,
+  type TagLineStop,
+} from "./tag-lines";
 
 /**
  * Beancount skips a whole line that starts with `*`, `#`, `:`, `!`, `&`, `?`
@@ -40,8 +46,8 @@ import { SKIPPED_LINE, tagLineStop } from "./tag-lines";
  * `#` or `*` are its syntax errors (`stockSyntaxErrors` reports them,
  * w31/244). A lone character is commented here all the same. A tag line is
  * no line it skips (`SKIPPED_LINE`, w31/269): a `"` on it opens a string, and
- * a directive after the tag is read, so {@link withTagLinesRead} hands the
- * engine what stock reads of it.
+ * a directive after the tag is read, so {@link withDeclarationsRecovered}
+ * hands the engine what stock reads of it.
  */
 export const SKIPPED_LINE_OR_TOKEN_RE = new RegExp(
   String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*"|;[^\n]*`,
@@ -71,47 +77,91 @@ export function commentSkippedLines(source: string): string {
   );
 }
 
-const TAG_LINE_ANYWHERE_RE = /^#[A-Za-z0-9_/.-]/mu;
+const STATEMENT_KEYWORDS =
+  "option|plugin|include|pushtag|poptag|pushmeta|popmeta";
+const STOCK_DATE_START = String.raw`\d{4,}[-/]\d+[-/]\d`;
+/**
+ * A line on which stock's parser may read a declaration past an error: a
+ * column-0 line that starts with no date, no statement's keyword and nothing
+ * a blank, `;`, skipped line or byte-order mark starts with, or with a tag;
+ * a statement's line with another keyword or a date later on it; or an
+ * indented line that starts with a date or a statement's keyword. The cheap
+ * test before a file's lines are read (w31/285).
+ */
+const MAY_RECOVER_RE = new RegExp(
+  String.raw`^(?:(?!(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$))[^\d \t\r\n;*:!&?%#\uFEFF]|#[A-Za-z0-9_/.-]|\d(?!${STOCK_DATE_START})|(?:${STATEMENT_KEYWORDS})[ \t][^\n;]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|[ \t]+(?:${STOCK_DATE_START}|(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$)))`,
+  "mu",
+);
+const TAG_LINE_START_RE = /^#[A-Za-z0-9_/.-]/u;
+const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
 
 /**
- * `source` (after {@link withoutStrayQuoteDirectives}) with each column-0 tag
- * line read as stock reads it (w31/269, see `tag-lines.ts`): a dated
- * directive after the tag (`#review 2026-08-30 * "Coffee"`) written from the
- * line's start, the columns the tag and anything before the date took moved
- * to after the date, so the line keeps its length; any other tag line written
- * as a `;` comment. Stock's parser refuses the tag, drops the tokens after it
- * up to a date, and books the directive that date starts, its indented lines
- * with it; rustledger 0.24 refuses a tag line, and was handed each as a
- * comment, so the directive's postings were lines it refused. A string a tag
- * line opens before any directive, which runs on into the lines below, is
- * already blank. A statement after a tag (`#a pushtag #trip`), which stock
- * applies, is not read.
+ * `source` (after {@link withoutStrayQuoteDirectives}) with each declaration
+ * stock's parser reads past an error written from its line's start, the
+ * columns before it moved to after its date or keyword, so the line keeps its
+ * length (w31/269, w31/285, see `tag-lines.ts`). Stock's parser, recovering
+ * from a syntax error, drops each token up to a date and the flag or keyword
+ * after it, or a statement's keyword, and reads the directive or statement
+ * that starts there with its indented lines. So it books the coffee on
+ * `#review 2026-08-30 * "Coffee"`, `// 2026-08-30 * "Coffee"` or `old
+ * 2026-08-30 * "Coffee"`, loads the file of `// include "2024.bean"` and
+ * `option "title" "x" include "2024.bean"`, and applies `TODO: pushtag
+ * #trip`; an indented `include` or date in a dated directive drops the
+ * directive, which the engine is then handed as spaces. A statement stock
+ * refuses in turn (`// include "x" junk`) is read as no declaration. Every
+ * line and every offset stays where it was. rustledger 0.24 refuses
+ * each such line, and the postings below it with it. Any other tag line is
+ * written as a `;` comment; any other line is left as it is. A string a tag
+ * line opens before any declaration, which runs on into the lines below, is
+ * already blank.
  */
-export function withTagLinesRead(source: string): string {
-  if (!TAG_LINE_ANYWHERE_RE.test(source)) return source;
+export function withDeclarationsRecovered(source: string): string {
+  if (!MAY_RECOVER_RE.test(source)) return source;
   const lines = source.split("\n");
   let inString = false;
   let changed = false;
+  /** The first line of the dated directive the line read goes on, or -1. */
+  let dated = -1;
   lines.forEach((line, index) => {
     if (inString) {
       inString = endsInsideString(line, true);
       return;
     }
-    const stop = tagLineStop(line);
-    if (stop === undefined) {
-      if (!isSkippedLine(line)) inString = endsInsideString(line, false);
+    const indented = line[0] === " " || line[0] === "\t";
+    if (line.trim() === "") {
+      dated = -1;
       return;
+    }
+    let stop: TagLineStop | undefined;
+    if (indented) {
+      stop = dated === -1 ? undefined : indentedDeclarationStop(line);
+    } else {
+      stop = columnZeroStop(line);
+    }
+    const read = declarationRead(line, stop);
+    if (read === undefined) {
+      if (!indented) {
+        dated = stop === undefined && DATED_LINE_RE.test(line) ? index : -1;
+      }
+      if (stop !== undefined && TAG_LINE_START_RE.test(line)) {
+        lines[index] = `;${line.slice(1)}`;
+        changed = true;
+      } else if (!isSkippedLine(line)) {
+        inString = endsInsideString(line, false);
+      }
+      return;
+    }
+    // Stock's parser drops the directive a declaration is indented in. Its
+    // lines are blanked with spaces, so every offset stays where it was.
+    if (indented) {
+      for (let at = dated; at < index; at += 1) {
+        lines[at] = " ".repeat(lines[at]!.length);
+      }
     }
     changed = true;
-    if (stop.kind !== "directive") {
-      lines[index] = `;${line.slice(1)}`;
-      return;
-    }
-    lines[index] =
-      line.slice(stop.at, stop.dateEnd) +
-      " ".repeat(stop.at) +
-      line.slice(stop.dateEnd);
-    inString = endsInsideString(line.slice(stop.at), false);
+    lines[index] = read.line;
+    dated = read.dated ? index : -1;
+    inString = endsInsideString(read.line, false);
   });
   return changed ? lines.join("\n") : source;
 }
@@ -216,7 +266,7 @@ function freeStandIn(files: FileMap): string | null {
     if (!source.includes("%")) continue;
     const commented = withFlagsSpacedFromAccounts(
       commentSkippedLines(
-        withTagLinesRead(withoutStrayQuoteDirectives(source)),
+        withDeclarationsRecovered(withoutStrayQuoteDirectives(source)),
       ),
     );
     for (const match of commented.matchAll(PERCENT_FLAG_OR_TOKEN_RE)) {
@@ -823,8 +873,11 @@ export function withTotalCostsRead(
  * ({@link withoutLowercaseBoolDirectives}) or a date that is no calendar day
  * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, a
  * stack statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
- * {@link withoutRefusedStackStatements}) read as a blank line, a tag line
- * read as stock reads it ({@link withTagLinesRead}), a dated directive straight
+ * {@link withoutRefusedStackStatements}) read as a blank line, a
+ * declaration stock's parser reads past an error on its line (`#review
+ * 2026-08-30 * …`, `// include "x"`, an indented `include` in a transaction)
+ * written from the line's start ({@link withDeclarationsRecovered}), a tag
+ * line with none read as a comment, a dated directive straight
  * above a column-0 line whose first token stock's lexer refuses
  * (`remember …`, `withoutDirectivesAboveRefusedLines`) read as blank lines,
  * lines Beancount skips
@@ -875,7 +928,7 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                         withoutRefusedDateDirectives(
                           withoutLowercaseBoolDirectives(
                             withoutDirectivesAboveRefusedLines(
-                              withTagLinesRead(
+                              withDeclarationsRecovered(
                                 withoutStrayQuoteDirectives(content),
                               ),
                               content,

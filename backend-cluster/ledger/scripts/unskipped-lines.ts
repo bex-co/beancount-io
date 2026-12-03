@@ -131,7 +131,7 @@ export async function verifyTagLines(): Promise<void> {
 
   // The raw engine refuses a tag line, so the postings of the directive after
   // it are lines it refuses too. Once it books that directive, drop
-  // `withTagLinesRead`'s shift.
+  // `withDeclarationsRecovered`'s shift.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": dated }, "main.bean");
   const rawNarrations = raw

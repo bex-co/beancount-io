@@ -1,6 +1,7 @@
 import type { FileMap } from "@rustledger/wasm";
 import { createBookedBlockParser } from "./booked-block-parser";
 import { parseLedgerFilesInProcess, type LedgerSnapshot } from "./engine";
+import { SOURCE_DATE } from "./source-date";
 import {
   entrySliceFromSourceLocation,
   findEntrySlice,
@@ -8,6 +9,26 @@ import {
   type DatedBlockIndexes,
   type EntrySlice,
 } from "./source-slice";
+
+const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}`, "u");
+
+/** Whether `location`'s line, in a file of `files`, starts with no date. */
+function startsNoBlock(
+  files: FileMap,
+  location: { filename: string; lineno: number },
+): boolean {
+  const source = files[location.filename];
+  if (source === undefined) return false;
+  let start = 0;
+  for (let line = 1; line < location.lineno && start !== -1; line += 1) {
+    start = source.indexOf("\n", start);
+    if (start !== -1) start += 1;
+  }
+  return (
+    start !== -1 &&
+    !DATED_LINE_RE.test(source.slice(start, start + 64).replace(/^\uFEFF/u, ""))
+  );
+}
 
 /**
  * Resolve an entry ID to source using one marker-annotated FULL-ledger parse.
@@ -65,6 +86,14 @@ export async function findEntrySlicesWithFullLedger(
         : entrySliceFromSourceLocation(files, location, indexes);
     if (located !== null) {
       found.push(located);
+      continue;
+    }
+    // A directive stock's parser reads past an error on its line (`//
+    // 2026-08-30 * …`, `#review 2026-08-30 * …`, w31/269, w31/285) has no
+    // block of its own to write: the hash scan would find a byte-identical
+    // entry's block instead, and write that one.
+    if (location !== undefined && startsNoBlock(files, location)) {
+      found.push(null);
       continue;
     }
     parseBlock ??= await createBookedBlockParser();

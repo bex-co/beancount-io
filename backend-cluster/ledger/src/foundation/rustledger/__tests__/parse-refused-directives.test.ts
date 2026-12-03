@@ -444,7 +444,7 @@ describe("withoutDirectivesAboveRefusedLines", () => {
 
   it("reads the line as written and the blocks as the engine is handed them", () => {
     // The tag line's directive is the engine's from the line's start
-    // (`withTagLinesRead`, w31/269), and stock drops it too.
+    // (`withDeclarationsRecovered`, w31/269), and stock drops it too.
     const written = [
       '#review 2026-08-30 * "Coffee qa"',
       ...COFFEE.slice(1),

@@ -50,3 +50,49 @@ describe("findEntrySliceWithFullLedger", () => {
     expect(mockCreateBookedBlockParser).not.toHaveBeenCalled();
   });
 });
+
+// w31/285: a directive stock's parser reads past an error on its line
+// (`// 2026-02-01 * …`) is booked, but has no block of its own to write. The
+// hash scan would find the byte-identical entry below it and write that one.
+describe("an entry read past an error on its line", () => {
+  it.each([
+    '// 2024-02-01 * "Coffee"',
+    '#review 2024-02-01 * "Coffee"',
+    'old 2024-02-01 * "Coffee"',
+  ])("resolves to no block, not to an identical entry's: %j", async (line) => {
+    const coffee = ["  Assets:Cash  -5 USD", "  Expenses:Food"];
+    const files: FileMap = {
+      "main.bean": [
+        line,
+        ...coffee,
+        "",
+        '2024-02-01 * "Coffee"',
+        ...coffee,
+        "",
+      ].join("\n"),
+    };
+    mockParseLedgerFilesInProcess.mockResolvedValue({
+      sourceDetails: { "coffee-id": { filename: "main.bean", lineno: 1 } },
+    });
+    mockCreateBookedBlockParser.mockClear();
+
+    await expect(
+      findEntrySliceWithFullLedger(files, "main.bean", "coffee-id"),
+    ).resolves.toBeNull();
+    expect(mockCreateBookedBlockParser).not.toHaveBeenCalled();
+  });
+
+  it("still falls back to the hash scan for a dated line with no block", async () => {
+    const files: FileMap = { "main.bean": '2024-02-01 * "Coffee"\n' };
+    mockParseLedgerFilesInProcess.mockResolvedValue({
+      sourceDetails: { "coffee-id": { filename: "other.bean", lineno: 1 } },
+    });
+    mockCreateBookedBlockParser.mockReset();
+    mockCreateBookedBlockParser.mockResolvedValue(() => []);
+
+    await expect(
+      findEntrySliceWithFullLedger(files, "main.bean", "coffee-id"),
+    ).resolves.toBeNull();
+    expect(mockCreateBookedBlockParser).toHaveBeenCalled();
+  });
+});

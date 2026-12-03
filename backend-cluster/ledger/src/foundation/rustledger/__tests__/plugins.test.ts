@@ -65,6 +65,32 @@ describe("collectLedgerPlugins", () => {
   it("tolerates no space between the keyword and the name literal", () => {
     expect(collectLedgerPlugins('plugin"p.nospace"\n')).toEqual(["p.nospace"]);
   });
+
+  // w31/285: stock's parser, recovering from a syntax error on a line, reads
+  // a `plugin` after the token it refused, and runs it; and it refuses a
+  // `plugin` with a declaration after its fields. Stock 3.2.3's
+  // `options_map["plugin"]` on the same text.
+  it.each<[string, string[]]>([
+    [
+      '// plugin "beancount.plugins.auto_accounts"',
+      ["beancount.plugins.auto_accounts"],
+    ],
+    [
+      'TODO: plugin "beancount.plugins.auto_accounts"',
+      ["beancount.plugins.auto_accounts"],
+    ],
+    [
+      '#off plugin "beancount.plugins.auto_accounts"',
+      ["beancount.plugins.auto_accounts"],
+    ],
+    ['plugin "beancount.plugins.auto_accounts" include "sub.bean"', []],
+    ['// plugin "beancount.plugins.auto_accounts" junk', []],
+    ['* plugin "beancount.plugins.auto_accounts"', []],
+  ])("reads the plugins stock runs on %j", (line, plugins) => {
+    expect(
+      collectLedgerPlugins(`${line}\n2020-01-01 open Assets:Cash\n`),
+    ).toEqual(plugins);
+  });
 });
 
 /**

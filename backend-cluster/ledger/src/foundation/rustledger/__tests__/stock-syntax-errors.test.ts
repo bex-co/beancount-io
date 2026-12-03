@@ -4505,3 +4505,112 @@ describe("the directives stock drops", () => {
   const scan = (source: string) =>
     stockSyntaxErrors({ "main.bean": source }, "main.bean");
 });
+
+// w31/285: stock's parser, recovering from a syntax error on a line, drops
+// each token up to a date and the flag or keyword after it, or a statement's
+// keyword, and reads the directive or statement that starts there, which the
+// engine is now handed. Each expectation is stock 3.2.3's `bean-check` on the
+// same text, at its lines.
+describe("a declaration stock's parser reads past an error", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  const POSTINGS = ["  Expenses:Food  5 USD", "  Assets:Cash"];
+  const source = (...lines: string[]) => [...OPENS, ...lines, ""].join("\n");
+  /** Each error as `line:column message`, a syntax error's hint cut. */
+  const read = (errors: ReturnType<typeof stockSyntaxErrors>) =>
+    errors.map(
+      (e) => `${e.line}:${e.column} ${e.message.replace(/: [a-z].*$/u, "")}`,
+    );
+  const scan = (...lines: string[]) =>
+    read(stockSyntaxErrors({ "main.bean": source(...lines) }, "main.bean"));
+
+  it("reports what stock says before the declaration, and nothing of it", () => {
+    expect(scan('// 2026-01-05 * "probe" ', ...POSTINGS)).toEqual([
+      "4:1 syntax error, unexpected SLASH",
+    ]);
+    // `note` is a keyword stock's lexer reads, and its parser drops.
+    expect(scan('old note 2026-01-05 * "probe"', ...POSTINGS)).toEqual([
+      "4:1 Invalid token: 'old'",
+    ]);
+    expect(scan('#a 2026-01-05 * "probe"', ...POSTINGS)).toEqual([
+      "4:1 syntax error, unexpected TAG",
+    ]);
+  });
+
+  // After the directive, three tokens are shifted: stock's parser is heard
+  // again on the next line.
+  it("is heard again after a declaration it reads clean", () => {
+    expect(
+      scan('// 2026-01-05 * "a"', '// 2026-01-06 * "b"', ...POSTINGS),
+    ).toEqual([
+      "4:1 syntax error, unexpected SLASH",
+      "5:1 syntax error, unexpected SLASH",
+    ]);
+    expect(scan('// include "sub.bean"', "TODO 12", "TODO 12")).toEqual([
+      "4:1 syntax error, unexpected SLASH",
+      "5:1 syntax error, unexpected CURRENCY",
+    ]);
+    expect(scan("#a pushtag #trip", "TODO 12")).toEqual([
+      "4:1 syntax error, unexpected TAG",
+      "5:1 syntax error, unexpected CURRENCY",
+    ]);
+  });
+
+  it("stays quiet after a declaration the engine refused, whose error gives way", () => {
+    const errors = stockSyntaxErrors(
+      { "main.bean": source("// 2026-01-05 * 5 USD junk", ...POSTINGS) },
+      "main.bean",
+      [engineRefusal(4)],
+    );
+    expect(read(errors)).toEqual([
+      "4:1 syntax error, unexpected SLASH",
+      "4:23 Invalid token: 'junk'",
+    ]);
+    expect([...linesRestated(errors)]).toEqual(["main.bean\u00004"]);
+  });
+
+  it("reads a statement it refuses in turn as no declaration", () => {
+    expect(scan('// include "sub.bean" junk', "TODO 12")).toEqual([
+      "4:1 syntax error, unexpected SLASH",
+      "4:23 Invalid token: 'junk'",
+    ]);
+  });
+
+  it("reports an include indented in a transaction, and drops the transaction", () => {
+    const text = source(
+      '2026-01-04 * "above"',
+      "  Expenses:Food  1 USD",
+      '  include "sub.bean"',
+      "  Assets:Cash",
+    );
+    const errors = stockSyntaxErrors({ "main.bean": text }, "main.bean");
+    expect(read(errors)).toEqual([
+      "6:3 syntax error, unexpected INCLUDE, expecting end of file or EOL or TAG or LINK",
+    ]);
+    expect(errors[0]!.hint ?? errors[0]!.message).toMatch(
+      /Beancount drops that entry here and reads this line as an entry or statement of its own/u,
+    );
+    expect([
+      ...directivesStockDrops({ "main.bean": text }, "main.bean"),
+    ]).toEqual([["main.bean", [[3, 5]]]]);
+  });
+
+  it.each<[string, string]>([
+    ["2026-01-04 open Assets:Bank", "KEY"],
+    ["2026-01-04 balance Assets:Cash 0 USD", "KEY"],
+    ['2026-01-04 * "above"', "TAG or LINK"],
+  ])("reports a date indented under %j, as stock does", (header, expecting) => {
+    expect(scan(header, '  2026-01-05 * "probe"', ...POSTINGS)).toEqual([
+      `5:3 syntax error, unexpected DATE, expecting end of file or EOL or ${expecting}`,
+    ]);
+  });
+
+  it("reports the directive's own invalid token first, and nothing at the include", () => {
+    expect(
+      scan("2026-01-04 open Assets:Bank", '  k: "v"', '  include "sub.bean"'),
+    ).toEqual(["5:3 Invalid token: 'k:'"]);
+  });
+});

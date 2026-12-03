@@ -724,6 +724,54 @@ describe("include targets", () => {
     ]);
   });
 
+  // w31/285: stock's parser, recovering from a syntax error on a line, reads
+  // an `include` after the token it refused, so the file is loaded; and it
+  // refuses an `include` with another declaration after its path. Stock
+  // 3.2.3's loader on the same text.
+  it.each<[string, string[]]>([
+    ['// include "sub.bean"', ["sub.bean"]],
+    ['-- include "sub.bean"', ["sub.bean"]],
+    ['TODO: include "sub.bean"', ["sub.bean"]],
+    ['x include "sub.bean"', ["sub.bean"]],
+    ['#TODO include "sub.bean"', ["sub.bean"]],
+    ['option "title" "x" include "sub.bean"', ["sub.bean"]],
+    [
+      'plugin "beancount.plugins.auto_accounts" include "sub.bean"',
+      ["sub.bean"],
+    ],
+    ['pushmeta k1: include "sub.bean"', ["sub.bean"]],
+    ['include "a.bean" include "sub.bean"', ["sub.bean"]],
+    ['#TODO include "a.bean" include "sub.bean"', ["sub.bean"]],
+    // Controls: a comment, a line stock skips, and a statement it refuses.
+    ['; include "sub.bean"', []],
+    ['* include "sub.bean"', []],
+    ['# include "sub.bean"', []],
+    ['// include "sub.bean" junk', []],
+    ['"include "sub.bean"', []],
+  ])("reads the include stock's parser loads on %j", (line, targets) => {
+    expect(
+      extractIncludeDeclarations(
+        ['option "title" "T"', line, 'include "z.bean"', ""].join("\n"),
+      ),
+    ).toEqual([
+      ...targets.map((target) => ({ target, line: 2 })),
+      { target: "z.bean", line: 3 },
+    ]);
+  });
+
+  it("closes over a file an include read past an error names", () => {
+    const files = {
+      "main.bean": '// include "sub.bean"\n',
+      "sub.bean": 'old include "deep.txt"\n',
+      "deep.txt": "",
+    };
+    expect(collectSourceFiles(files, "main.bean").sort()).toEqual([
+      "deep.txt",
+      "main.bean",
+      "sub.bean",
+    ]);
+  });
+
   it("never resolves a URL include against repository paths", () => {
     const files = {
       "main.bean":

@@ -1,6 +1,12 @@
 import { holdsLowercaseBool } from "./lowercase-bools";
 import { holdsRefusedDate } from "./refused-dates";
 import {
+  declarationOf,
+  type DeclarationStop,
+  type TagLineStop,
+  withDeclarationFirst,
+} from "./tag-lines";
+import {
   END_OF_LINE,
   stockTokens,
   type TokenWalk,
@@ -141,4 +147,36 @@ export function stockRefusesStatement(line: string): boolean {
     holdsLowercaseBool(line) ||
     holdsRefusedDate(line)
   );
+}
+
+/** A declaration stock's parser reads past an error on its line (w31/285). */
+export interface DeclarationRead {
+  /** Where the parser starts reading it. */
+  stop: DeclarationStop;
+  /** The line with what it reads written first (`withDeclarationFirst`). */
+  line: string;
+  /** Whether it is a dated directive, not a statement. */
+  dated: boolean;
+}
+
+/**
+ * What stock's parser reads on `line` past its error there, from `stop` (see
+ * `tag-lines.ts`), or `undefined` where `stop` starts no declaration, or
+ * starts a statement stock refuses in turn (`// include "x" junk`, `#a
+ * pushtag`), which it drops as it drops one written alone.
+ */
+export function declarationRead(
+  line: string,
+  stop: TagLineStop | undefined,
+): DeclarationRead | undefined {
+  const first = declarationOf(stop);
+  if (first === undefined) return undefined;
+  const read = withDeclarationFirst(line, first);
+  if (!STATEMENT_KEYWORD.test(read)) {
+    return { stop: first, line: read, dated: true };
+  }
+  return stockRefusesStatement(read) ||
+    stockTokens(read, false).stop?.end === false
+    ? undefined
+    : { stop: first, line: read, dated: false };
 }

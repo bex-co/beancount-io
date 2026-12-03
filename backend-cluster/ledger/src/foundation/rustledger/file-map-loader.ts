@@ -13,6 +13,8 @@ import {
   type GiteaRawFileClient,
   type GiteaTextContents,
 } from "@/features/gitea/utils/gitea-file-content";
+import { declarationRead } from "./stock-statements";
+import { columnZeroStop, statementTrailerStop } from "./tag-lines";
 
 /**
  * A ledger source file that is not UTF-8 text (w23/011).
@@ -68,12 +70,67 @@ export const MAX_INCLUDE_GLOB_WORK = 10_000_000;
  * value never matches. Only the double-quoted form exists in beancount syntax.
  */
 const INCLUDE_RE = /^[^\S\r\n]*include[^\S\r\n]+"([^"]*)"/gmu;
+/**
+ * A column-0 line with an `include` and a quote later on it: one stock's
+ * parser may read an include on past an error (`// include "x"`, `#TODO
+ * include "x"`, `option "title" "t" include "x"`, w31/285).
+ */
+const LATER_INCLUDE_RE = /^[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu;
+/** What may follow a statement's fields: spaces, then a comment or the line's end. */
+const NOTHING_AFTER_RE = /^[ \t\r]*(?:;|$)/u;
+/** An include read past an error, written from its line's start. */
+const RECOVERED_INCLUDE_RE = /^include[^\S\r\n]+"([^"]*)"/u;
 /** Safety bound on transitive include-resolution passes. */
 const MAX_INCLUDE_PASSES = 100;
 
+/** The line of `content` that starts at `start`, without its line break. */
+function lineAt(content: string, start: number): string {
+  const end = content.indexOf("\n", start);
+  return content.slice(start, end === -1 ? content.length : end);
+}
+
+/**
+ * Every `include "…"` target declared in one file's text, with the offset of
+ * the line it is declared on, in source order: each line that starts with one,
+ * and each include stock's parser reads past an error earlier on its line
+ * (`// include "x"`, `option "title" "t" include "x"`, w31/285, see
+ * `columnZeroStop`). An include stock refuses for such a declaration after its
+ * path (`include "a" include "b"`) is none.
+ */
+function includeMatches(
+  content: string,
+): Array<{ target: string; index: number }> {
+  const found: Array<{ target: string; index: number }> = [];
+  for (const match of content.matchAll(INCLUDE_RE)) {
+    const index = match.index ?? 0;
+    if (match[0].startsWith("include")) {
+      const line = lineAt(content, index);
+      if (
+        !NOTHING_AFTER_RE.test(line.slice(match[0].length)) &&
+        statementTrailerStop(line) !== undefined
+      ) {
+        continue;
+      }
+    }
+    found.push({ target: match[1]!, index });
+  }
+  let recovered = false;
+  for (const match of content.matchAll(LATER_INCLUDE_RE)) {
+    const index = match.index ?? 0;
+    const line = lineAt(content, index);
+    const read = declarationRead(line, columnZeroStop(line));
+    if (read === undefined) continue;
+    const target = RECOVERED_INCLUDE_RE.exec(read.line)?.[1];
+    if (target === undefined) continue;
+    found.push({ target, index });
+    recovered = true;
+  }
+  return recovered ? found.sort((a, b) => a.index - b.index) : found;
+}
+
 /** Every `include "…"` target declared in one file's text. */
 export function extractIncludeTargets(content: string): string[] {
-  return [...content.matchAll(INCLUDE_RE)].map((match) => match[1]);
+  return includeMatches(content).map((match) => match.target);
 }
 
 /**
@@ -87,13 +144,12 @@ export function extractIncludeDeclarations(
   const declarations: Array<{ target: string; line: number }> = [];
   let line = 1;
   let scanned = 0;
-  for (const match of content.matchAll(INCLUDE_RE)) {
-    const index = match.index ?? 0;
+  for (const { target, index } of includeMatches(content)) {
     for (let i = scanned; i < index; i += 1) {
       if (content.charCodeAt(i) === 10) line += 1;
     }
     scanned = index;
-    declarations.push({ target: match[1], line });
+    declarations.push({ target, line });
   }
   return declarations;
 }

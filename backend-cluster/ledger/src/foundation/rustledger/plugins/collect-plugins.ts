@@ -1,4 +1,4 @@
-import { isSkippedLine } from "../parseable-files";
+import { isSkippedLine, withDeclarationsRecovered } from "../parseable-files";
 import { strayQuoteTokens, withStrayQuotesMasked } from "../stray-quotes";
 
 /**
@@ -152,7 +152,11 @@ let lastScan: { source: string; scan: DirectiveScan } | undefined;
  * (w31/099); and a directive's strings may run over several lines (w31/237).
  * A quote stock's lexer reads inside an invalid token opens none, nor does a
  * quote whose string never closes, and a string a tag line opens holds no
- * directive (`withStrayQuotesMasked`, w31/266, w31/269). Lines count
+ * directive (`withStrayQuotesMasked`, w31/266, w31/269). A directive stock's
+ * parser reads past an error on its line is one (`// plugin "…"`, `#off
+ * plugin "…"`), and one it refuses for a declaration after its fields
+ * (`plugin "…" include "x"`) is none (`withDeclarationsRecovered`, w31/285).
+ * Lines count
  * `\r\n`, `\r` and `\n` breaks, as every caller splits the source.
  *
  * Every rule that settles a plugin reads its directives here, so a config
@@ -168,8 +172,9 @@ export function scanDirectives(source: string): DirectiveScan {
       ({ start, runaway }) => runaway !== true && source[start] === '"',
     ),
   };
-  // Every offset is one in `source`: masking moves nothing.
-  const read = withStrayQuotesMasked(source);
+  // Every offset is one in `source`: masking moves nothing, and nor does
+  // reading a declaration stock's parser reads past an error (w31/285).
+  const read = withDeclarationsRecovered(withStrayQuotesMasked(source));
   let at = 0;
   let line = 1;
   let lineStart = true;
@@ -199,7 +204,7 @@ export function scanDirectives(source: string): DirectiveScan {
               plugin[2] === undefined ? null : decodeStringLiteral(plugin[2]),
             rawConfig: plugin[2],
             ...range,
-            text: plugin[0],
+            text: source.slice(at, at + plugin[0].length),
           });
         }
         at += directive[0].length;

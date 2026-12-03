@@ -115,6 +115,7 @@ import { verifyParseRefusedDirectives } from "./parse-refused-directives";
 import { verifyDirectivesAboveRefusedLines } from "./refused-line-starts";
 import { verifyHeaderFlagTokens } from "./header-flag-tokens";
 import { verifyTagLines, verifyUnskippedLines } from "./unskipped-lines";
+import { verifyRecoveredDeclarations } from "./recovered-declarations";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
 import {
@@ -10781,6 +10782,7 @@ poptag #qa-pushed
   await verifyHeaderFlagTokens();
   await verifyUnskippedLines();
   await verifyTagLines();
+  await verifyRecoveredDeclarations();
   await verifyBookingMethods();
   await verifyGlobIncludes();
   await verifyPercentFlags();

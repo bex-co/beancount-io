@@ -1,6 +1,6 @@
 import type { FileMap } from "@rustledger/wasm";
 import type { BeancountOptionsPublic } from "@/foundation/ledger-api-types";
-import { isSkippedLine } from "./parseable-files";
+import { isSkippedLine, withDeclarationsRecovered } from "./parseable-files";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { endsInsideString, stockLoadOrder } from "./source-slice";
 import { isValidLeafAccount, isValidRootAccount } from "./stock-account-names";
@@ -128,8 +128,11 @@ function declaredOperatingCurrencies(source: string): string[] {
   const currencies: string[] = [];
   let inString = false;
   // Read with the strings stock reads: a stray quote opens none, and what a
-  // tag line's runaway string holds is no option (w31/266, w31/269).
-  for (const line of withStrayQuotesMasked(source).split(/\r\n|\r|\n/u)) {
+  // tag line's runaway string holds is no option (w31/266, w31/269). An
+  // option stock's parser reads past an error on its line is one (`// option
+  // …`, w31/285).
+  const read = withDeclarationsRecovered(withStrayQuotesMasked(source));
+  for (const line of read.split(/\r\n|\r|\n/u)) {
     if (!inString && isSkippedLine(line)) continue;
     const startsInsideString = inString;
     inString = endsInsideString(line, inString);
@@ -143,16 +146,22 @@ function declaredOperatingCurrencies(source: string): string[] {
   return currencies;
 }
 
+/**
+ * Each `option` line of `source`, an option stock's parser reads past an
+ * error on its line included (`// option "name_assets" "Activos"`, w31/285).
+ */
 function scanOptions(source: string): ParsedOption[] {
   const results: ParsedOption[] = [];
-  source.split(/\r\n|\r|\n/u).forEach((line) => {
-    const match = OPTION_LINE_RE.exec(line);
-    if (!match) return;
-    results.push({
-      name: decodeStringLiteral(match[1]),
-      value: decodeStringLiteral(match[2]),
+  withDeclarationsRecovered(source)
+    .split(/\r\n|\r|\n/u)
+    .forEach((line) => {
+      const match = OPTION_LINE_RE.exec(line);
+      if (!match) return;
+      results.push({
+        name: decodeStringLiteral(match[1]),
+        value: decodeStringLiteral(match[2]),
+      });
     });
-  });
   return results;
 }
 

@@ -33,6 +33,22 @@ const DEFAULT_OPTIONS: BeancountOptionsPublic = {
 };
 
 describe("deriveBeancountOptions", () => {
+  // w31/285: stock's parser reads an option after a token it refuses.
+  it("applies an option read past an error on its line", () => {
+    expect(
+      deriveBeancountOptions({
+        title: null,
+        operatingCurrencies: [],
+        source:
+          '// option "name_assets" "Activos"\nTODO: option "render_commas" "FALSE"\n',
+      }),
+    ).toEqual({
+      ...DEFAULT_OPTIONS,
+      name_assets: "Activos",
+      render_commas: false,
+    });
+  });
+
   it.each(["constructor", "valueOf", "hasOwnProperty", "__proto__"])(
     "ignores unknown Object.prototype option %s",
     (name) => {
@@ -551,6 +567,21 @@ describe("aggregateOperatingCurrencies", () => {
         "main.bean",
       ),
     ).toEqual(["CAD"]);
+  });
+
+  // w31/285: stock's parser reads an option after a token it refuses, and
+  // drops one with a declaration after its fields.
+  it("reads an included file's option read past an error, as stock does", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        [],
+        {
+          "main.bean": 'include "settings.bean"\n',
+          "settings.bean": `// ${option("EUR")}\n${option("CAD")} include "x.bean"\n`,
+        },
+        "main.bean",
+      ),
+    ).toEqual(["EUR"]);
   });
 
   it("appends an included file's currency to the entry file's", () => {

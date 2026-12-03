@@ -18,7 +18,7 @@ import {
   withPercentFlags,
   withStockDates,
   withStockToleranceFromCost,
-  withTagLinesRead,
+  withDeclarationsRecovered,
   withTotalCostsRead,
 } from "../parseable-files";
 
@@ -732,7 +732,7 @@ describe("tag lines", () => {
     ],
   ])("hands the engine a dated directive after a tag: %j", (line, read) => {
     const postings = ["  Assets:Cash  -4.50 USD", "  Equity:O"];
-    expect(withTagLinesRead([line, ...postings, ""].join("\n"))).toBe(
+    expect(withDeclarationsRecovered([line, ...postings, ""].join("\n"))).toBe(
       [read, ...postings, ""].join("\n"),
     );
     expect(read).toHaveLength(line.length);
@@ -747,7 +747,7 @@ describe("tag lines", () => {
       "#TODO after\r",
       "",
     ].join("\n");
-    expect(withTagLinesRead(source).split("\n")).toEqual([
+    expect(withDeclarationsRecovered(source).split("\n")).toEqual([
       '2026-08-30    * "multi',
       '#not a tag line"',
       "  Assets:Cash  -4.50 USD",
@@ -762,9 +762,9 @@ describe("tag lines", () => {
     '#NOTE the "Dell" monitor refund',
     "#2026-08-30 balance Assets:Cash 40.00 USD",
     "#TODO 2026-09-01 pay the rent",
-    // A statement after a tag is not read.
-    "#a pushtag #trip",
-    '#a option "title" "x"',
+    // A statement after a tag that stock refuses in turn (w31/285).
+    "#a pushtag #trip extra",
+    '#a option "title"',
   ])("hands the engine any other tag line as a comment: %j", (line) => {
     expect(engine([...OPENS, line, ...COFFEE])).toEqual([
       ...OPENS,
@@ -788,6 +788,208 @@ describe("tag lines", () => {
       ]);
     },
   );
+});
+
+// w31/285: stock's parser, recovering from a syntax error on a line, drops
+// each token up to a date and the flag or keyword after it, or a statement's
+// keyword, and reads the directive or statement that starts there. So a
+// transaction or `include` "commented out" with `//`, `--`, `TODO:` or a word
+// in front of it is booked or loaded, beside one syntax error; an `include`
+// after an `option`'s or a `plugin`'s fields is loaded; and an `include`
+// indented in a transaction drops the transaction and is loaded. Each reading
+// is stock 3.2.3's `bean-check` on the same text.
+describe("declarations stock's parser reads past an error", () => {
+  // A blank line after them: an `open` straight above a line whose first
+  // token stock's lexer refuses is dropped too (w31/270).
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Equity:O",
+    "",
+  ];
+  const POSTINGS = ["  Assets:Cash  -5 USD", "  Equity:O"];
+  const engine = (lines: string[]) =>
+    parseableFiles({ "main.bean": lines.join("\n") }, "main.bean")[
+      "main.bean"
+    ]!.split("\n");
+
+  it.each<[string, string]>([
+    // The note's rows: a transaction, a balance and an open.
+    ['// 2026-08-30 * "Coffee"', '2026-08-30    * "Coffee"'],
+    ['-- 2026-08-30 * "Coffee"', '2026-08-30    * "Coffee"'],
+    ['TODO: 2026-08-30 * "Coffee"', '2026-08-30       * "Coffee"'],
+    ['old 2026-08-30 * "Coffee"', '2026-08-30     * "Coffee"'],
+    ['REM 2026-08-30 * "Coffee"', '2026-08-30     * "Coffee"'],
+    ['x 2026-08-30 * "Coffee"', '2026-08-30   * "Coffee"'],
+    ['//2026-08-30 * "Coffee"', '2026-08-30   * "Coffee"'],
+    ['12 2026-08-30 * "Coffee"', '2026-08-30    * "Coffee"'],
+    ['"note" 2026-08-30 * "Coffee"', '2026-08-30        * "Coffee"'],
+    ['$4.50 2026-08-30 * "Coffee"', '2026-08-30       * "Coffee"'],
+    ['note: 2026-08-30 * "Coffee"', '2026-08-30       * "Coffee"'],
+    ['Assets:Cash 2026-08-30 * "Coffee"', '2026-08-30             * "Coffee"'],
+    [
+      "// 2026-08-31 balance Assets:Cash 0 USD",
+      "2026-08-31    balance Assets:Cash 0 USD",
+    ],
+    [
+      "// 2026-01-01 open Expenses:Food USD",
+      "2026-01-01    open Expenses:Food USD",
+    ],
+    // What stock's parser drops before the date goes with the prefix.
+    ['2026 old 2026-08-30 * "Coffee"', '2026-08-30          * "Coffee"'],
+  ])(
+    "hands the engine a dated directive after a refused token: %j",
+    (line, read) => {
+      expect(engine([...OPENS, line, ...POSTINGS, ""])).toEqual([
+        ...OPENS,
+        read,
+        ...POSTINGS,
+        "",
+      ]);
+      expect(read).toHaveLength(line.length);
+    },
+  );
+
+  it.each<[string, string]>([
+    ['// include "sub.bean"', 'include    "sub.bean"'],
+    ['-- include "sub.bean"', 'include    "sub.bean"'],
+    ['TODO: include "sub.bean"', 'include       "sub.bean"'],
+    ['x include "sub.bean"', 'include   "sub.bean"'],
+    ['#TODO include "sub.bean"', 'include       "sub.bean"'],
+    // A statement's fields, then a declaration: stock drops the statement.
+    [
+      'option "title" "x" include "sub.bean"',
+      `include${" ".repeat(20)}"sub.bean"`,
+    ],
+    [
+      'plugin "beancount.plugins.auto_accounts" include "sub.bean"',
+      `include${" ".repeat(42)}"sub.bean"`,
+    ],
+    [
+      'include "nope.bean" include "sub.bean"',
+      `include${" ".repeat(21)}"sub.bean"`,
+    ],
+    [
+      '#TODO include "a.bean" include "sub.bean"',
+      `include${" ".repeat(24)}"sub.bean"`,
+    ],
+    ["// pushtag #trip", "pushtag    #trip"],
+    ["#x pushtag #trip", "pushtag    #trip"],
+    ["x pushtag #trip", "pushtag   #trip"],
+    ["// poptag #trip", "poptag    #trip"],
+    [
+      '// plugin "beancount.plugins.auto_accounts"',
+      'plugin    "beancount.plugins.auto_accounts"',
+    ],
+    [
+      'TODO: plugin "beancount.plugins.auto_accounts"',
+      'plugin       "beancount.plugins.auto_accounts"',
+    ],
+    [
+      '#off plugin "beancount.plugins.auto_accounts"',
+      'plugin      "beancount.plugins.auto_accounts"',
+    ],
+  ])("hands the engine a statement after a refused token: %j", (line, read) => {
+    expect(engine([...OPENS, line, ""])).toEqual([...OPENS, read, ""]);
+    expect(read).toHaveLength(line.length);
+  });
+
+  it("hands the engine a dated directive after an option's fields, with its postings", () => {
+    expect(
+      engine(['option "title" "x" 2026-08-30 * "Coffee"', ...POSTINGS, ""]),
+    ).toEqual([`2026-08-30${" ".repeat(20)}* "Coffee"`, ...POSTINGS, ""]);
+  });
+
+  it("drops the transaction an include is indented in, and hands the engine the include", () => {
+    expect(
+      engine([
+        ...OPENS,
+        '2026-08-30 * "Coffee"',
+        "  Assets:Cash  -5 USD",
+        '  include "sub.bean"',
+        "  Equity:O",
+        "",
+      ]),
+    ).toEqual([
+      ...OPENS,
+      " ".repeat(21),
+      " ".repeat(21),
+      'include   "sub.bean"',
+      "  Equity:O",
+      "",
+    ]);
+  });
+
+  it("drops the transaction a dated directive is indented in, and books that one", () => {
+    expect(
+      engine([
+        ...OPENS,
+        '2026-08-30 * "Coffee"',
+        ...POSTINGS,
+        '  2026-08-31 * "Tea"',
+        ...POSTINGS,
+        "",
+      ]),
+    ).toEqual([
+      ...OPENS,
+      " ".repeat(21),
+      " ".repeat(21),
+      " ".repeat(10),
+      '2026-08-31   * "Tea"',
+      ...POSTINGS,
+      "",
+    ]);
+  });
+
+  it("reads an indented include outside a dated directive as the engine does", () => {
+    const lines = [...OPENS, "", '  include "sub.bean"', ""];
+    expect(engine(lines)).toEqual(lines);
+  });
+
+  it.each([
+    // A statement stock refuses in turn: nothing is read.
+    '// include "sub.bean" junk',
+    "x pushtag #trip extra",
+    // No declaration after the refused token.
+    "// remember the receipt",
+    'old 2026-08-30 "Coffee"',
+    // A token stock reads where a declaration starts.
+    '2026-08-30 * "Coffee"',
+    'include "sub.bean"',
+    'option "title" "x"',
+  ])("leaves any other column-0 line as it is: %j", (line) => {
+    expect(engine([...OPENS, line, ""])).toEqual([...OPENS, line, ""]);
+  });
+
+  it.each([
+    '; 2026-08-30 * "Coffee"',
+    '* 2026-08-30 * "Coffee"',
+    '# 2026-08-30 * "Coffee"',
+    '## 2026-08-30 * "Coffee"',
+    '! 2026-08-30 * "Coffee"',
+    '% 2026-08-30 * "Coffee"',
+    '& 2026-08-30 * "Coffee"',
+    '* include "sub.bean"',
+  ])("hands the engine a line stock skips as a comment: %j", (line) => {
+    expect(engine([...OPENS, line, ...POSTINGS, ""])).toEqual([
+      ...OPENS,
+      `;${line.slice(1)}`,
+      ...POSTINGS,
+      "",
+    ]);
+  });
+
+  it("reads a line inside a string as the string's", () => {
+    const lines = [
+      ...OPENS,
+      '2026-08-30 * "multi',
+      "// 2026-08-31 * Tea",
+      "old 2026-08-31 * Tea",
+      '  include sub.bean"',
+      ...POSTINGS,
+      "",
+    ];
+    expect(withDeclarationsRecovered(lines.join("\n"))).toBe(lines.join("\n"));
+  });
 });
 
 describe("withoutOptionsWithTrailers", () => {

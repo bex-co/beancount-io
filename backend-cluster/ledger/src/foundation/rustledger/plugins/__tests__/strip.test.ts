@@ -512,6 +512,26 @@ describe("runPluginBundlesAsMembers", () => {
 });
 
 describe("neutralizeIncludedOptionsAndPlugins (#4)", () => {
+  // w31/285: stock reads an option or plugin after a token it refuses, and
+  // ignores it in an included file all the same; it reads an include after
+  // an option's fields, which then is no option.
+  it("blanks an included option read past an error, and keeps an include after one", () => {
+    const files: FileMap = {
+      "main.bean": 'include "opts.bean"\n2024-01-01 open Assets:Cash',
+      "opts.bean": [
+        '// option "name_assets" "Actif"',
+        '#off plugin "beancount.plugins.auto_accounts"',
+        'option "title" "x" include "more.bean"',
+      ].join("\n"),
+    };
+    const out = neutralizeIncludedOptionsAndPlugins(files, "main.bean");
+    expect(out["opts.bean"].split("\n")).toEqual([
+      "",
+      "",
+      'option "title" "x" include "more.bean"',
+    ]);
+  });
+
   it("blanks option/plugin lines in INCLUDED files, preserving line numbers", () => {
     const files: FileMap = {
       "main.bean": 'include "opts.bean"\n2024-01-01 open Assets:Cash',
