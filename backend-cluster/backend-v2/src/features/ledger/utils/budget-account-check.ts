@@ -47,8 +47,16 @@ const TAG_LINE = /^#[A-Za-z0-9_/.-]/;
 const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+open[ \t]+([^\s";]+)/;
 const BUDGET_ACCOUNT =
   /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+custom[ \t]+"budget"[ \t]+([^\s";]+)/;
-/** The currency of a budget's `"interval" NUMBER CURRENCY` after its account. */
-const BUDGET_CURRENCY = /^[ \t]+"[^"]*"[ \t]+[-+]?[\d.,]+[ \t]+([^\s";,]+)/;
+/**
+ * A budget's `"interval"` after its account, then its amount as Beancount's
+ * grammar reads one: a number expression (`50`, `40 + 10`, `(300)`,
+ * `600 / 12`), then the token right after it, its currency, with or without a
+ * space before it (`50.00EUR`) (w31/276). A `/` that starts a futures currency
+ * (`50 /ESZ26`, `10/6USD`) is that currency's, as the lexer's longest match
+ * reads it, not a division.
+ */
+const BUDGET_AMOUNT =
+  /^[ \t]+"[^"]*"[ \t]+((?:[-+*()\d.,\t ]|\/(?![A-Z0-9'._-]*[A-Z]))*)([^\s";,]*)/;
 
 /**
  * First non-blank, non-comment line of a directive's text that Beancount
@@ -70,15 +78,21 @@ function headerLineOf(text: string): string | undefined {
   return undefined;
 }
 
-/** A budget header's account and, when its amount parses, its currency. */
+/**
+ * A budget header's account and, when its amount has a number and a currency
+ * after it, that currency.
+ */
 function budgetFromHeader(
   header: string,
 ): { account: string; currency?: string } | undefined {
   const match = BUDGET_ACCOUNT.exec(header);
   const account = match?.[1];
   if (!match || !account || !ACCOUNT_START.test(account)) return undefined;
-  const currency = BUDGET_CURRENCY.exec(header.slice(match[0].length))?.[1];
-  return currency === undefined ? { account } : { account, currency };
+  const [, number, currency] =
+    BUDGET_AMOUNT.exec(header.slice(match[0].length)) ?? [];
+  return number && /\d/.test(number) && currency
+    ? { account, currency }
+    : { account };
 }
 
 /**

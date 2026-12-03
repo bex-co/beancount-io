@@ -2763,7 +2763,9 @@ could only ever read 0 actual against it. The refusal names each limiting
 it), and the currencies it allows, with the remedy: budget in one of them, or
 widen that open. An `open` in the same call counts, and a subtree with any
 account opened without a currency list takes a budget in any currency
-(w1/444). The file writes do the same for a budget they add:
+(w1/444). The currency is the one Beancount reads after the amount's number
+expression, so `40 + 10 USD` and `(300) USD` are USD budgets and `50.00EUR`
+is a EUR one (w31/276). The file writes do the same for a budget they add:
 `createLedgerFiles`, `updateLedgerFiles` and REST `PUT …/files/{path}` name it
 at its `file:line` among `newErrors`, and an `open` in the written files counts
 as opened, with the currencies it names in place of the `open` it rewrites. A

@@ -2281,6 +2281,69 @@ describe.each(["rest", "gql", "mcp"])(
           await f.close();
         }
       });
+
+      // w31/276: Beancount reads the amount `40 + 10 USD` as 50 USD and
+      // `50.00EUR` as 50.00 EUR; the check read the `+` as the currency.
+      const arithmetic = (amount: string) =>
+        `2026-02-10 custom "budget" Expenses:Food:Coffee "monthly" ${amount}\n`;
+
+      it.each(["40 + 10 USD", "600 / 12 USD"])(
+        "previews an edit into %s as valid and commits it (w31/276)",
+        async (amount) => {
+          const f = await limited();
+          try {
+            const preview = await f.call(surface, "update", {
+              ...args("update"),
+              newContent: arithmetic(amount),
+              ...dryFlag(),
+            });
+            expect(preview.success).toBe(true);
+            const body = preview.result as Record<string, any>;
+            expect(surface === "mcp" ? body.validation : body).toMatchObject({
+              valid: true,
+              newErrors: [],
+            });
+            const result = await f.call(surface, "update", {
+              ...args("update"),
+              newContent: arithmetic(amount),
+            });
+            expect(result.success).toBe(true);
+            expect(f.slices.get(ENTRY1)).toBe(arithmetic(amount));
+          } finally {
+            await f.close();
+          }
+        },
+      );
+
+      it.each(["50.00EUR", "(40 + 10) EUR"])(
+        "refuses an edit into %s as a EUR budget (w31/276)",
+        async (amount) => {
+          const f = await limited();
+          const before = [...f.slices];
+          try {
+            const result = await f.call(surface, "update", {
+              ...args("update"),
+              newContent: arithmetic(amount),
+            });
+            expect(result.success).toBe(false);
+            expect([...f.slices]).toEqual(before);
+            const refusal =
+              surface === "rest"
+                ? (result.result as { error?: unknown }).error
+                : surface === "gql"
+                  ? result.errors?.[0]?.originalError
+                  : (result.full as { error?: unknown }).error;
+            expect(refusal).toMatchObject({
+              [surface === "gql" ? "category" : "code"]: "VALIDATION_FAILED",
+              message: expect.stringContaining(
+                "entry 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending",
+              ),
+            });
+          } finally {
+            await f.close();
+          }
+        },
+      );
     });
   },
 );

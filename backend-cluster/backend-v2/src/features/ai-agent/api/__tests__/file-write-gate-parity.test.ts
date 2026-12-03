@@ -867,6 +867,72 @@ describe("a file write that adds a budget in a currency its account's open forbi
       });
     }));
 
+  // w31/276: Beancount reads `40 + 10 USD` as 50 USD and `50.00EUR` as
+  // 50.00 EUR; the check read the `+` as the currency.
+  const ARITHMETIC = (amount: string) =>
+    `2026-09-01 custom "budget" Expenses:Food:Groceries "monthly" ${amount}`;
+
+  it.each(["40 + 10 USD", "600 / 12 USD"])(
+    "previews and commits a budget of %s, and an edit into one, as valid (w31/276)",
+    (amount) => {
+      const had = `${MAIN}${ARITHMETIC("50.00 USD")}\n`;
+      return withFixture(ledger({ "main.bean": had }), async (f) => {
+        const edit = {
+          files: [
+            {
+              path: "main.bean",
+              old_string: "50.00 USD",
+              new_string: amount,
+            },
+          ],
+        };
+        const preview = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: true,
+        });
+        expect(
+          (preview.structuredContent as any).result.validation,
+        ).toMatchObject({ valid: true, newErrors: [] });
+        const committed = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: false,
+        });
+        expect(committed.isError).toBeFalsy();
+        const response = await f.send("PUT", "main.bean", {
+          content: `${had}${ARITHMETIC(amount)}\n`,
+          sha: shaOf("main.bean"),
+        });
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          valid: true,
+          newErrors: [],
+        });
+        expect(f.changeLedgerFiles).toHaveBeenCalledTimes(2);
+      });
+    },
+  );
+
+  it.each(["50.00EUR", "(40 + 10) EUR"])(
+    "refuses a budget of %s as a EUR budget (w31/276)",
+    (amount) =>
+      withFixture(ledger(), async (f) => {
+        const { edit, put } = append(ARITHMETIC(amount));
+        const updated = await f.mcp("updateLedgerFiles", {
+          ...edit,
+          dry_run: false,
+        });
+        expect(updated.structuredContent).toMatchObject({
+          error: {
+            code: "VALIDATION_FAILED",
+            message: expect.stringContaining(`${GROCERIES} (main.bean:3)`),
+          },
+        });
+        const response = await f.send("PUT", "main.bean", put);
+        expect(response.status).toBe(400);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      }),
+  );
+
   // An error the ledger already had never blocks: the files held this budget.
   it("passes a write that keeps a budget the ledger already had", () => {
     const had = `${MAIN}${BUDGET("Expenses:Food:Groceries", "EUR")}\n`;

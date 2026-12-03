@@ -2721,6 +2721,73 @@ describe.each(["rest", "gql", "mcp"] as const)(
   },
 );
 
+// w31/276: a budget's amount is a number expression to Beancount, so `40 + 10
+// USD` is a USD budget and `50.00EUR` a EUR one. The check read the `+` as the
+// currency and refused the first, and never saw the second's.
+describe.each(["rest", "gql", "mcp"] as const)(
+  'custom "budget" written as arithmetic via %s (w31/276)',
+  (surface) => {
+    const budget = (amount: string) =>
+      `2026-01-01 custom "budget" Expenses:Food:Coffee "monthly" ${amount}`;
+    const usdOnly = async () => {
+      const f = await fixture();
+      f.state.openCurrencies = { "Expenses:Food:Coffee": ["USD"] };
+      return f;
+    };
+
+    it.each(["40 + 10 USD", "600 / 12 USD", "(40 + 10) USD"])(
+      "previews %s on a USD-only account as valid and commits it",
+      async (amount) => {
+        const f = await usdOnly();
+        try {
+          const preview = await f.call(surface, {
+            text: budget(amount),
+            dryRun: true,
+          });
+          expect(preview.ok).toBe(true);
+          const data = preview.ok
+            ? (preview.data as Record<string, unknown>)
+            : {};
+          expect(data.validation ?? data).toMatchObject({
+            valid: true,
+            newErrors: [],
+          });
+          const commit = await f.call(surface, { text: budget(amount) });
+          expect(commit.ok).toBe(true);
+          expect(f.changeLedgerFiles).toHaveBeenCalledTimes(1);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it.each(["50.00EUR", "(40 + 10) EUR"])(
+      "refuses %s on a USD-only account as a EUR budget",
+      async (amount) => {
+        const f = await usdOnly();
+        try {
+          const res = await f.call(surface, { text: budget(amount) });
+          expect(res.ok).toBe(false);
+          const error = (res.ok ? {} : res.error) as {
+            code?: string;
+            message?: string;
+            originalError?: { category?: string; message?: string };
+          };
+          expect(error.code ?? error.originalError?.category).toBe(
+            "VALIDATION_FAILED",
+          );
+          expect(error.message ?? error.originalError?.message).toContain(
+            "directive 0: Expenses:Food:Coffee is opened at main.bean:2 for USD only, so a EUR budget on Expenses:Food:Coffee would match no spending",
+          );
+          expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+        } finally {
+          await f.close();
+        }
+      },
+    );
+  },
+);
+
 // w31/095: 28-digit engine decimal checks must catch expressions, balance
 // tolerances, and compound lot costs while accepting escaped-quote strings
 // across MCP, REST, and GraphQL.

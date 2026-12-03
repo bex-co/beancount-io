@@ -71,10 +71,45 @@ describe("extractSingleBudget", () => {
         '2026-02-10\tcustom\t"budget"\tExpenses:日本\t"monthly"\t10000 JPY',
       ),
     ).toEqual({ account: "Expenses:日本", currency: "JPY" });
-    // An amount that does not parse leaves the currency unread.
+  });
+
+  // w31/276: Beancount reads a number expression wherever a budget's amount
+  // holds a number, and a currency right after it with no space. Each
+  // currency below is the one stock beancount 3.2.3 reads for the same text.
+  it.each([
+    ["40 + 10 USD", "USD"],
+    ["(40 + 10) USD", "USD"],
+    ["600 / 12 USD", "USD"],
+    ["25 * 2 USD", "USD"],
+    ["60 - 10 USD", "USD"],
+    ["40 +10 USD", "USD"],
+    ["-(50) USD", "USD"],
+    ["40+10USD", "USD"],
+    ["50.00EUR", "EUR"],
+    ["1,000.50USD", "USD"],
+    ["(40 + 10) EUR", "EUR"],
+    ["50\tUSD ; note", "USD"],
+    ["50 /ESZ26", "/ESZ26"],
+    ["10/6USD", "/6USD"],
+  ])("reads the currency of the amount %j as %s", (amount, currency) => {
     expect(
       extractSingleBudget(
-        '2026-02-10 custom "budget" Expenses:Food "monthly" (1 + 2) USD',
+        `2026-02-10 custom "budget" Expenses:Food "monthly" ${amount}`,
+      ),
+    ).toEqual({ account: "Expenses:Food", currency });
+  });
+
+  it.each([
+    ["a number alone", "40 + 10"],
+    ["a number before a comment", "40 + 10 ; USD"],
+    ["a number before a string", '50 "USD"'],
+    ["a number on a CRLF line", "50\r"],
+    ["no number", "(USD)"],
+    ["nothing", ""],
+  ])("reads no currency from %s", (_case, amount) => {
+    expect(
+      extractSingleBudget(
+        `2026-02-10 custom "budget" Expenses:Food "monthly" ${amount}`,
       ),
     ).toEqual({ account: "Expenses:Food" });
   });
