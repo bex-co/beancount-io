@@ -1,7 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { logger } from "@/shared/logger";
-import { BadUserInputError, NotFoundError } from "@/shared/errors";
+import { BadUserInputError, echoValue, NotFoundError } from "@/shared/errors";
 import type { ToolContext } from "./types";
 import { toolOutputSchema } from "./types";
 import { runToolSafely } from "../utils/run-tool";
@@ -106,7 +106,7 @@ function resolveLineRangeTwin(
   const { snake, camel } = values;
   if (snake !== undefined && camel !== undefined && snake !== camel) {
     throw new BadUserInputError(
-      `${path}: pass ${names.snake} or ${names.camel}, not two different ${names.what}s.`,
+      `${echoValue(path)}: pass ${names.snake} or ${names.camel}, not two different ${names.what}s.`,
       names.snake,
       `Pass the ${names.what} under one spelling, or give both the same value.`,
     );
@@ -157,7 +157,7 @@ export async function executeReadLedgerFiles(
           start_line > end_line
         ) {
           throw new BadUserInputError(
-            `${path}: start_line ${start_line} is after end_line ${end_line}`,
+            `${echoValue(path)}: start_line ${start_line} is after end_line ${end_line}`,
             "start_line",
             "Pass start_line ≤ end_line, or omit either to read from the start or to the end of the file.",
           );

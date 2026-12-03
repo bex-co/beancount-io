@@ -4,6 +4,7 @@ import { logger } from "@/shared/logger";
 import {
   BadUserInputError,
   ConflictError,
+  echoValue,
   NotFoundError,
 } from "@/shared/errors";
 import type { LedgerChangeFileOperation } from "@/foundation/fava/Api";
@@ -195,7 +196,7 @@ function assertFoldable(files: FileOperation[]): void {
     const prior = seen.get(file.path) ?? [];
     const refuse = (problem: string) => {
       throw new BadUserInputError(
-        `${file.path}: ${problem} in one call`,
+        `${echoValue(file.path)}: ${problem} in one call`,
         "files",
         "Send each file once with its final change: chain several `old_string` edits to it, or give its whole new content.",
       );

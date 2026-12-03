@@ -40,6 +40,9 @@ const TREE: Record<string, ReturnType<typeof entry>[]> = {
   "": [entry("imports", "dir"), entry("main.bean", "file")],
   imports: [entry("imports/2026.bean", "file")],
 };
+/** w31/284: a path of short words, and a file named by one. */
+const WORDS = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+const WORDS_FILE = `${WORDS}.bean`;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 let resolver: LedgerQueryResolver;
 
@@ -47,11 +50,8 @@ async function fixture() {
   const getLedgerDirContent = jest.fn(
     async (_o: string, _n: string, query: { dir_path?: string }) => {
       const path = query.dir_path ?? "";
-      if (path === "main.bean")
-        throw new FavaApiError(
-          "main.bean is a file, expected a directory",
-          404,
-        );
+      if (path === "main.bean" || path === WORDS_FILE)
+        throw new FavaApiError(`${path} is a file, expected a directory`, 404);
       return { data: { success: true, data: TREE[path] ?? [] } };
     },
   );
@@ -238,6 +238,32 @@ describe("directory listing on REST, MCP and GraphQL", () => {
       await f.close();
     }
   });
+
+  // w31/284: a path of short words formed no run long enough for the w1/225
+  // bound, so the message, the resource in metadata and the file hint all
+  // carried it whole.
+  it.each([
+    ["a directory that does not exist", WORDS],
+    ["a file", WORDS_FILE],
+  ])(
+    "answers %s named by a long path of short words with it bounded everywhere",
+    async (_case, dir) => {
+      const f = await fixture();
+      try {
+        const { rest, mcp, gql } = await f.list(dir);
+        const named = expect.stringContaining(`'${WORDS.slice(0, 120)}…'`);
+        expect(rest).toMatchObject({ code: "NOT_FOUND", message: named });
+        expect(mcp).toMatchObject({ code: "NOT_FOUND", message: named });
+        expect(gql).toMatchObject({ code: "NOT_FOUND", resource: named });
+        for (const surface of [rest, mcp, gql]) {
+          expect(JSON.stringify(surface)).not.toContain("w399");
+          expect(JSON.stringify(surface).length).toBeLessThan(800);
+        }
+      } finally {
+        await f.close();
+      }
+    },
+  );
 
   // w23/027: Gitea refuses any `.git` component, and the ledger service's
   // listing rethrew that as an outage, so every retry read SERVICE_UNAVAILABLE.

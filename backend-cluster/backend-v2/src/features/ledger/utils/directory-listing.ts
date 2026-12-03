@@ -1,4 +1,9 @@
-import { DomainError, ErrorCategory, NotFoundError } from "@/shared/errors";
+import {
+  DomainError,
+  echoValue,
+  ErrorCategory,
+  NotFoundError,
+} from "@/shared/errors";
 
 /**
  * A directory listing that cannot be mistaken for an empty directory
@@ -25,7 +30,7 @@ export async function listDirectory<T>(
       throw new NotFoundError(
         `Directory '${named}'`,
         undefined,
-        `'${named}' is a file, not a directory: read it with readLedgerFiles, or list its parent directory.`,
+        `'${echoValue(named)}' is a file, not a directory: read it with readLedgerFiles, or list its parent directory.`,
       );
     }
     throw error;

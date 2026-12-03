@@ -1,4 +1,4 @@
-import { boundEchoes } from "./bound-echoes";
+import { boundEchoes, echoValue } from "./bound-echoes";
 import { ErrorCategory } from "./error-category";
 
 /**
@@ -101,12 +101,15 @@ export class ForbiddenError extends DomainError {
  */
 export class NotFoundError extends DomainError {
   constructor(resource: string, id?: string, hint?: string) {
-    const message = id
-      ? `${resource} with ID '${id}' not found`
+    // The id is the caller's (a path, a hash, a name), so the message and
+    // the metadata both carry it bounded, words and all (w31/284).
+    const echoed = id === undefined ? undefined : echoValue(id);
+    const message = echoed
+      ? `${resource} with ID '${echoed}' not found`
       : `${resource} not found`;
     super(ErrorCategory.NOT_FOUND, message, {
       resource,
-      id,
+      id: echoed,
       ...(hint !== undefined && { hint }),
     });
   }

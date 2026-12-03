@@ -526,6 +526,27 @@ describe.each(SURFACES)("moveEntrySources on %s (w1/m45)", (surface) => {
     }
   });
 
+  // w31/284: the ledger leads this refusal with the path unquoted, so a
+  // path of short words came back whole in a 2,072-character message.
+  it("refuses an unloaded target named by short words quoting it bounded", async () => {
+    const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+    const env = await fixture();
+    try {
+      const refused = await env.call(surface, {
+        entries: ENTRIES,
+        toPath: `${words}.bean`,
+      });
+      expect(refused).toMatchObject({ success: false, code: "BAD_USER_INPUT" });
+      expect(refused.message).toMatch(
+        new RegExp(`^${words.slice(0, 120)}… is not included by the ledger`),
+      );
+      expect(refused.message).not.toContain("w399");
+      expect(env.commits).toHaveLength(0);
+    } finally {
+      await env.close();
+    }
+  });
+
   it("refuses an unloaded target without includeFrom, and a stale checksum, by the same codes", async () => {
     const env = await fixture();
     try {

@@ -1100,6 +1100,33 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
+  // w31/284: this refusal leads with the path unquoted, so a path of short
+  // words came back whole in a 2,005-character message.
+  it.each(["rest", "gql", "mcp"] as const)(
+    "refuses a path of short words the ledger does not load, quoting it bounded, on %s",
+    async (surface) => {
+      const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+      const f = await fixture();
+      f.state.sourceFiles = ["main.bean"];
+      try {
+        const result = await f.call(surface, {
+          text: TXN,
+          path: `${words}.bean`,
+          dryRun: true,
+        });
+        expect(result.ok).toBe(false);
+        const error = JSON.stringify(result.ok ? null : result.error);
+        expect(error).toContain(
+          `${words.slice(0, 120)}… is not included by the ledger`,
+        );
+        expect(error).not.toContain("w399");
+        expect(f.commits).toEqual([]);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   it.each(["rest", "gql", "mcp"] as const)(
     "still writes to an included file in a subdirectory on %s",
     async (surface) => {

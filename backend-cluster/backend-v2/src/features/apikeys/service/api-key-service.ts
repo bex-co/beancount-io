@@ -11,6 +11,7 @@ import {
   type OperationClass,
 } from "@/server/api/identity";
 import {
+  echoValue,
   ForbiddenError,
   NotFoundError,
   PremiumRequiredError,
@@ -338,7 +339,7 @@ export function normalizeScopes(scopes: readonly string[]): ApiScope[] {
   if (unknown.length > 0) {
     throw new ValidationError(
       "scopes",
-      `Unknown scope(s): ${unknown.join(", ")}. Valid scopes are ${API_SCOPES.join(", ")}.`,
+      `Unknown scope(s): ${unknown.map(echoValue).join(", ")}. Valid scopes are ${API_SCOPES.join(", ")}.`,
     );
   }
   if (scopes.length === 0) {

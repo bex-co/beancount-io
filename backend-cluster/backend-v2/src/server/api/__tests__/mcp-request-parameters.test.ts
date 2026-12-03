@@ -840,14 +840,14 @@ describe("a misspelt argument key on MCP (w31/135)", () => {
     [
       "30 × BEL",
       `a${"\u0007".repeat(30)}`,
-      `Unrecognized key: "a${"\\u0007".repeat(19)}\\u00…"`,
+      `Unrecognized key: "a${"\\u0007".repeat(19)}\\u000…"`,
     ],
     [
       "a backslash at the cut",
-      `${Z(118)}\\x`,
-      `Unrecognized key: "${Z(118)}\\…"`,
+      `${Z(119)}\\x`,
+      `Unrecognized key: "${Z(119)}\\…"`,
     ],
-    ["no escape near the cut", Z(300), `Unrecognized key: "${Z(119)}…"`],
+    ["no escape near the cut", Z(300), `Unrecognized key: "${Z(120)}…"`],
   ] as const;
 
   it.each(keys)(

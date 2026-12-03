@@ -696,6 +696,29 @@ describe.each(SURFACES)("renameAccount on %s (w1/m43)", (surface) => {
     },
   );
 
+  // w31/284: an account of short words formed no run long enough for the
+  // w1/225 bound, so the refusal quoted all 1,889 characters of it.
+  it("refuses a from of short words quoting it bounded", async () => {
+    const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+    const from = `Assets:${words}`;
+    const env = await fixture();
+    try {
+      const refused = await env.call(surface, {
+        from,
+        to: "Assets:Bank:Main",
+        dryRun: true,
+      });
+      expect(refused).toMatchObject({ success: false, code: "BAD_USER_INPUT" });
+      expect(refused.message).toContain(`from "${from.slice(0, 120)}…" is`);
+      // The rest is the account-name rule, ours to state in full.
+      expect(refused.message).not.toContain("w399");
+      expect(refused.message!.length).toBeLessThan(800);
+      expect(env.commits).toHaveLength(0);
+    } finally {
+      await env.close();
+    }
+  });
+
   it("renames out of an account whose part starts with another script's digit (w31/212)", async () => {
     const env = await fixture({ digits: true });
     const rename = { from: "Assets:Cash:۱۲۳۴", to: "Assets:Cash:N1234" };

@@ -1,7 +1,9 @@
 import {
   BadUserInputError,
+  boundEchoes,
   ConflictError,
   DomainError,
+  echoValue,
   ForbiddenError,
   InternalServerError,
   NewLedgerErrorsError,
@@ -75,6 +77,28 @@ function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
 }
 
 /**
+ * The ledger service's refusals that echo a caller's value unquoted, as
+ * prefix, value and the rest: its time parser (`TimeFilterParseError`) and
+ * its journal service's refusal of a move whose `toPath` or `includeFrom` the
+ * ledger does not load. `boundEchoes` bounds a quoted value but cannot see
+ * these, so the value is re-echoed bounded here; a 2,000-character `time` of
+ * short words came back whole (w31/284).
+ */
+const LEDGER_VALUE_ECHOES = [
+  /^(Failed to parse date: )(.*?)( — time takes .*)?$/s,
+  /^()(.+?)( is not included by the ledger \(.*)$/s,
+  /^(includeFrom )(.+?)( is not a file the ledger loads; .*)$/s,
+];
+
+function withValueBounded(message: string): string {
+  for (const pattern of LEDGER_VALUE_ECHOES) {
+    const match = pattern.exec(message);
+    if (match) return `${match[1]}${echoValue(match[2])}${match[3] ?? ""}`;
+  }
+  return message;
+}
+
+/**
  * What a ledger-service 404 says is missing (w23/047). It names the thing —
  * `Entry with ID 'h' not found` — and dropping that for a bare "Ledger resource
  * not found" told an agent holding a stale entry hash that its ledger was gone.
@@ -102,7 +126,8 @@ function notFoundFromUpstream(message: string): NotFoundError {
     message.trim() !== "" &&
     !/^(not found|the target couldn't be found\.?)$/i.test(message.trim());
   const notFound = new NotFoundError("Ledger resource");
-  if (informative) notFound.message = message;
+  // Set after construction, so bounded here rather than by DomainError.
+  if (informative) notFound.message = boundEchoes(message);
   return notFound;
 }
 
@@ -172,7 +197,7 @@ export const FILE_EXISTS_HINT =
  * entry's `sha256sum` (w31/008).
  */
 export function fileExistsConflict(path: string): ConflictError {
-  return new ConflictError("File", `${path} already exists`, {
+  return new ConflictError("File", `${echoValue(path)} already exists`, {
     hint: FILE_EXISTS_HINT,
   });
 }
@@ -270,7 +295,7 @@ export function favaApiErrorToDomainError(
     case 422: {
       const undashed = LEDGER_UNDASHED_ENTRY_DATE.exec(message);
       if (undashed) return undashedEntryDateRefusal(undashed);
-      return new BadUserInputError(message);
+      return new BadUserInputError(withValueBounded(message));
     }
     case 401:
       return new UnauthenticatedError();

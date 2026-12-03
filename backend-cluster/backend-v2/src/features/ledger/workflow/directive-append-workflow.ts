@@ -2,7 +2,7 @@ import { type BcioOptionsPublic, unwrapFavaResponse } from "@/foundation/fava";
 import { logger } from "@/shared/logger";
 import { parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 import { resolveEntryFile } from "@/features/ledger/utils/entry-file-resolver";
 import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
 import { assertAmountsFitEngineDecimal } from "@/features/ledger/utils/engine-decimal";
@@ -572,7 +572,7 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     );
     if (sourceFiles.includes(path)) return;
     throw new BadUserInputError(
-      `${path} is not included by the ledger (main.bean does not reach it); add an include for it, or omit path to auto-route`,
+      `${echoValue(path)} is not included by the ledger (main.bean does not reach it); add an include for it, or omit path to auto-route`,
       "path",
       "Name a file the ledger loads (the `source-files` read lists them), or create the file and `include` it first.",
     );
