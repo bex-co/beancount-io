@@ -2402,8 +2402,13 @@ the row whose import-id reads `bank:TX-1001` without the prefix. A transfer
 merged from two statement rows (a beancount-migrate pair) also answers to the
 second row's ID it keeps as `import-id-2`, the one importing that account
 reports as already in the ledger. An import-id wins over a `ref`, and a `ref`
-over a bank ID, when they spell the same value. A bare `--account` retargets the queue's leg, while `OLD=NEW` names
-another leg. A retarget
+over a bank ID, when they spell the same value. A bare `--account` retargets the queue's leg, while `OLD=NEW`
+retargets every posting to OLD, and a batch row's DETAIL counts them (`account: … (2 postings)`) when there
+are several. An entry that posts to the holding account more than once, such as a split receipt with two
+`Expenses:Uncategorized` legs, refuses a bare `--account` when `--id` names the entry rather than one leg,
+and lists each leg's `file:line`: pass one of those as `--id` and only that posting moves, with a bare
+account or with `OLD=NEW`.
+An `--id` on a posting that already posts to the new account changes nothing. A retarget
 onto the entry's only other account (the queue leg of a row imported from
 `Assets:Checking`, moved to `Assets:Checking`) would post against its own
 source and cancel out, so it exits **2** and writes nothing, as `bea import`
@@ -2434,7 +2439,8 @@ header, a metadata line, a posting, or a posting's metadata. So the location
 for the review-queue leg, such as `/home/me/books/main.bean:30:`, works as
 `--id` (or a batch's `id` cell) exactly as printed, Beancount's trailing colon
 included. A line on no transaction (a blank line, a comment between entries,
-another directive) is refused.
+another directive) is refused. A posting's own line also names that leg
+when the entry posts to the retargeted account more than once, as above.
 
 A relative path in `file:line` is read from the working directory first and
 then from the root ledger's folder, the base `--into`, `include` lines and
@@ -2487,6 +2493,13 @@ bea update transactions --from queue.csv
 bea update transactions --from queue.csv --apply
 bea list transaction --flag '!'
 ```
+
+Each entry takes one row; a second row for it is rejected. The exception is
+a split entry's legs: rows whose ids are different posting lines of one
+entry each retarget their own leg and write together, so
+`main.bean:10,Expenses:Food,*` and `main.bean:11,Expenses:Dining,*` split a
+receipt's two `Expenses:Uncategorized` legs, as long as at most one of the
+rows asks for a flag (or tags or narration) or they all ask the same.
 
 JSON rows use the single-row fields; pass `--from -` to read either form from
 stdin. A JSON mapping is an array even for one row, and its `id` may be a whole

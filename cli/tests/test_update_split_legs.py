@@ -1,0 +1,241 @@
+"""A split receipt's review legs, each retargeted by its own posting line (w1/476).
+
+An entry that posts to the holding account twice refused a bare `--account`
+and advised `OLD=NEW`, which with OLD the holding account moved both legs even
+when `--id` named one posting's line, so one leg's money was booked to the
+other leg's category. A batch with one row per leg wrote the first row's
+account to both legs and rejected the second row as already targeted, so no
+mapping could split the receipt. The repro tests drive the real `bea` command;
+the rest call the engine in-process.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from bea_engine import managed_load, protocol
+from bea_engine.ledger import updating
+from tests.report_helpers import bea
+
+LEDGER = """\
+option "operating_currency" "USD"
+2024-01-01 open Assets:Bank USD
+2024-01-01 open Expenses:Uncategorized USD
+2024-01-01 open Expenses:Food USD
+2024-01-01 open Expenses:Dining USD
+
+2024-01-06 ! "Costco" "Split receipt"
+  import-id: "c1"
+  Expenses:Uncategorized   6.00 USD
+  Expenses:Uncategorized   7.00 USD
+  Assets:Bank
+"""
+HEADER, META, FIRST, SECOND, BANK = 7, 8, 9, 10, 11
+SPLIT = [("Expenses:Food", "6.00 USD"), ("Expenses:Dining", "7.00 USD"), ("Assets:Bank", "-13.00 USD")]
+
+
+@pytest.fixture
+def ledger(tmp_path: Path) -> Path:
+    file = tmp_path / "main.bean"
+    file.write_text(LEDGER)
+    return file
+
+
+def _entry(file: Path) -> Any:
+    entries, errors, _ = managed_load.load_file(file)
+    assert not errors, errors
+    [entry] = [entry for entry in entries if type(entry).__name__ == "Transaction"]
+    return entry
+
+
+def _postings(file: Path) -> list[tuple[str, str]]:
+    return [(posting.account, str(posting.units)) for posting in _entry(file).postings]
+
+
+def _bea(tmp_path: Path, *args: str) -> tuple[int, dict[str, Any], str]:
+    completed = bea(["--json", "--no-input", "--offline", "--file", "main.bean", "update", *args], tmp_path)
+    return completed.returncode, json.loads(completed.stdout or "{}"), completed.stderr
+
+
+def _rows(rows: list[tuple[str, str, str]]) -> dict[str, Any]:
+    return {"form": "csv", "rows": [{"id": i, "account": a, "flag": f} for i, a, f in rows]}
+
+
+@pytest.mark.parametrize("account", ["Expenses:Dining", "Expenses:Uncategorized=Expenses:Dining"])
+def test_a_posting_line_id_retargets_only_that_leg(tmp_path: Path, ledger: Path, account: str) -> None:
+    code, _, err = _bea(tmp_path, "transaction", "--id", f"main.bean:{SECOND}", "--account", account, "--apply")
+
+    assert code == 0, err
+    assert _postings(ledger) == [
+        ("Expenses:Uncategorized", "6.00 USD"),
+        ("Expenses:Dining", "7.00 USD"),
+        ("Assets:Bank", "-13.00 USD"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "accounts",
+    [
+        ("Expenses:Food", "Expenses:Dining"),
+        ("Expenses:Uncategorized=Expenses:Food", "Expenses:Uncategorized=Expenses:Dining"),
+    ],
+    ids=["bare", "old=new"],
+)
+def test_one_batch_row_per_leg_splits_the_entry(tmp_path: Path, ledger: Path, accounts: tuple[str, str]) -> None:
+    (tmp_path / "map.csv").write_text(
+        f"id,account,flag\nmain.bean:{FIRST},{accounts[0]},*\nmain.bean:{SECOND},{accounts[1]},*\n"
+    )
+
+    code, out, err = _bea(tmp_path, "transactions", "--from", "map.csv", "--apply")
+
+    assert code == 0, err
+    assert [row["status"] for row in out["data"]["rows"]] == ["ok", "ok"]
+    assert _postings(ledger) == SPLIT
+    assert _entry(ledger).flag == "*"
+    if "=" not in accounts[0]:
+        # Rerunning the applied mapping reports both rows unchanged (w1/244).
+        code, out, err = _bea(tmp_path, "transactions", "--from", "map.csv", "--apply")
+        assert code == 0, err
+        assert [row["status"] for row in out["data"]["rows"]] == ["unchanged", "unchanged"]
+
+
+@pytest.mark.parametrize("line", ["import-id", HEADER, META, BANK])
+def test_an_id_naming_no_review_leg_lists_each_legs_line(ledger: Path, line: int | str) -> None:
+    before = ledger.read_bytes()
+    entry_id = "c1" if line == "import-id" else f"{ledger}:{line}"
+
+    with pytest.raises(protocol.UsageError) as caught:
+        updating.answer(ledger, "transaction", {"id": entry_id, "account": "Expenses:Dining"}, apply=True)
+
+    message = str(caught.value)
+    assert "posts to the holding account Expenses:Uncategorized twice" in message
+    assert f"{ledger}:{FIRST} for 6.00 USD, {ledger}:{SECOND} for 7.00 USD" in message
+    assert "Expenses:Uncategorized=NEW moves every posting to Expenses:Uncategorized" in message
+    assert ledger.read_bytes() == before
+
+
+def test_old_new_on_the_entry_says_it_moves_every_leg(ledger: Path) -> None:
+    request = {"id": "c1", "account": "Expenses:Uncategorized=Expenses:Food"}
+
+    single = updating.answer(ledger, "transaction", request)
+    batch = updating.answer(ledger, "transactions", {"rows": [request]})
+
+    assert single["diff"].count("+  Expenses:Food") == 2
+    assert single["warnings"] == [
+        f"Expenses:Uncategorized=Expenses:Food retargets all 2 postings to Expenses:Uncategorized in the entry at "
+        f"{ledger}:{HEADER}; to retarget one alone, name its own line as the id: {ledger}:{FIRST}, {ledger}:{SECOND}."
+    ]
+    assert batch["rows"][0]["changes"] == ["account: Expenses:Uncategorized → Expenses:Food (2 postings)"]
+
+
+def test_a_posting_line_id_counts_one_posting(ledger: Path) -> None:
+    request = {"id": f"{ledger}:{FIRST}", "account": "Expenses:Uncategorized=Expenses:Food"}
+
+    single = updating.answer(ledger, "transaction", request)
+    batch = updating.answer(ledger, "transactions", {"rows": [request]})
+
+    assert single["warnings"] == []
+    assert batch["rows"][0]["changes"] == ["account: Expenses:Uncategorized → Expenses:Food"]
+
+
+def test_a_rerun_after_a_partial_apply_moves_only_the_unapplied_leg(ledger: Path) -> None:
+    # Dining is not open yet, so the first apply writes row 1 alone; a comment
+    # holds its line so the posting lines keep their numbers.
+    ledger.write_text(LEDGER.replace("2024-01-01 open Expenses:Dining USD\n", "; Dining opens later\n"))
+    rows = _rows([(f"{ledger}:{FIRST}", "Expenses:Food", "*"), (f"{ledger}:{SECOND}", "Expenses:Dining", "*")])
+    with pytest.raises(protocol.LedgerError) as caught:
+        updating.answer(ledger, "transactions", rows, apply=True)
+    assert caught.value.result is not None
+    assert caught.value.result["written_rows"] == [0]
+    assert caught.value.result["rejected_rows"] == [1]
+    ledger.write_text(ledger.read_text() + "2024-01-01 open Expenses:Dining USD\n")
+
+    answer = updating.answer(ledger, "transactions", rows, apply=True)
+
+    # Row 1's id now names a posting already at Food: the Uncategorized leg
+    # left at line 10 is row 2's, and must not join Food.
+    assert [row["status"] for row in answer["rows"]] == ["unchanged", "ok"]
+    assert _postings(ledger) == SPLIT
+
+
+def test_a_single_update_naming_a_retargeted_leg_moves_nothing_and_says_where_the_queue_leg_is(
+    ledger: Path,
+) -> None:
+    updating.answer(ledger, "transaction", {"id": f"{ledger}:{FIRST}", "account": "Expenses:Food"}, apply=True)
+    after = ledger.read_bytes()
+
+    answer = updating.answer(ledger, "transaction", {"id": f"{ledger}:{FIRST}", "account": "Expenses:Food"})
+
+    assert answer["noop"] is True
+    assert answer["warnings"] == [
+        f"{ledger}:{FIRST} already posts to Expenses:Food, so nothing moves; the entry still posts to "
+        f"Expenses:Uncategorized at {ledger}:{SECOND}: name that line as the id to retarget it."
+    ]
+    assert ledger.read_bytes() == after
+
+
+def test_rows_on_two_legs_must_ask_the_same_of_the_header(ledger: Path) -> None:
+    # Row 2's `!` is the entry's flag already, so it plans no header edit;
+    # row 1's `*` would have taken the uncertain leg out of the queue unseen.
+    rows = _rows([(f"{ledger}:{FIRST}", "Expenses:Food", "*"), (f"{ledger}:{SECOND}", "Expenses:Dining", "!")])
+
+    answer = updating.answer(ledger, "transactions", rows)
+
+    assert [row["status"] for row in answer["rows"]] == ["ok", "rejected"]
+    assert answer["rows"][1]["reason"] == (
+        f"Row 2 names another posting of the entry at {ledger}:{HEADER} than row 1 but changes its header "
+        "differently; give the flag, tags and narration on one of the two rows, or the same on both."
+    )
+
+
+def test_one_header_request_beside_a_bare_leg_row_writes_both(ledger: Path) -> None:
+    rows = [
+        {"id": f"{ledger}:{FIRST}", "account": "Expenses:Food", "flag": "*"},
+        {"id": f"{ledger}:{SECOND}", "account": "Expenses:Dining"},
+    ]
+
+    answer = updating.answer(ledger, "transactions", {"rows": rows}, apply=True)
+
+    assert [row["status"] for row in answer["rows"]] == ["ok", "ok"]
+    assert _postings(ledger) == SPLIT
+    assert _entry(ledger).flag == "*"
+
+
+def test_two_rows_retargeting_one_posting_are_refused(tmp_path: Path) -> None:
+    file = tmp_path / "main.bean"
+    file.write_text(
+        'option "operating_currency" "USD"\n'
+        "2024-01-01 open Assets:Bank USD\n"
+        "2024-01-01 open Expenses:Uncategorized USD\n"
+        "2024-01-01 open Expenses:Food USD\n"
+        "2024-01-01 open Expenses:Dining USD\n"
+        '\n2024-01-06 ! "Shop"\n'
+        "  Expenses:Uncategorized   6.00 USD\n"
+        "  Assets:Bank\n"
+    )
+    # Line 9 is the bank leg: as an id it names the entry, whose one queue leg is line 8.
+    rows = _rows([(f"{file}:8", "Expenses:Food", "*"), (f"{file}:9", "Expenses:Dining", "*")])
+
+    answer = updating.answer(file, "transactions", rows)
+
+    assert [row["status"] for row in answer["rows"]] == ["ok", "rejected"]
+    assert answer["rows"][1]["reason"] == (
+        f"Row 2 retargets line 8 of the entry at {file}:7, which row 1 retargets differently; merge them into one row."
+    )
+
+
+@pytest.mark.parametrize(
+    "ids", [("c1", f"{{ledger}}:{SECOND}"), (f"{{ledger}}:{SECOND}", "c1"), (f"{{ledger}}:{FIRST}",) * 2]
+)
+def test_a_row_naming_the_entry_or_the_same_leg_is_still_already_targeted(ledger: Path, ids: tuple[str, str]) -> None:
+    first, second = (entry_id.format(ledger=ledger) for entry_id in ids)
+    rows = _rows([(first, "Expenses:Uncategorized=Expenses:Food", "*"), (second, "Expenses:Dining", "*")])
+
+    answer = updating.answer(ledger, "transactions", rows)
+
+    assert answer["rows"][1]["status"] == "rejected"
+    assert "already targeted by row 1; merge them into one row." in answer["rows"][1]["reason"]

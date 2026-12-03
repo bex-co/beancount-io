@@ -188,7 +188,12 @@ The request changes the entry with `account`, `flag`, `tags`, or `narration`
 (or `--request -` to read the JSON from stdin). A bare `account` retargets the
 review queue's leg — the unique posting to the holding account (`<expenses
 root>:Uncategorized`, normally `Expenses:Uncategorized`), or the only posting
-when the entry holds one — and `OLD=NEW` names the leg outright. Only the
+when the entry holds one — and `OLD=NEW` retargets every posting at OLD.
+An `id` written as `file:line` on a posting line speaks for that leg: when
+the entry posts to the account being retargeted (OLD, or the holding
+account for a bare one) more than once and the line is one of them, only
+that posting moves, and when the line already posts to the new account,
+nothing does. Only the
 entry's own lines are rewritten: its header line for a flag, narration, or
 tags, its posting lines for an account retarget. Indentation, amounts, and
 alignment stay byte-identical, and no line is added or removed.
@@ -209,7 +214,11 @@ pass `tags` or `narration`, and a refused apply's example row is a CSV row
 rather than a JSON object. The batch answers one
 JSON object per row: `{"rows": [{"row", "id", "status", ...}], "diff", ...}`,
 where a row is `ok` (with its `target`, `lineno`, `changes`, and own `diff`),
-`unchanged` (it already matches), or `rejected` (with a `reason`). Unlike `add
+`unchanged` (it already matches), or `rejected` (with a `reason`). Each entry
+takes one row, except that rows whose `id`s name different posting lines of
+one entry each retarget their own leg and write together, as long as at most
+one of them asks for a flag, tags or narration, or they all ask the same.
+Unlike `add
 transactions`, there is no `--partial`: valid rows always write and rejected
 rows never abort them. The exit status is still 1 whenever any row was
 rejected — the documented partial-failure code — with `written`, zero-based

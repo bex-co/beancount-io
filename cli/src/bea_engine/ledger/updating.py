@@ -26,7 +26,7 @@ import math
 import os
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
 from decimal import Decimal
@@ -376,6 +376,22 @@ class EntryIndex:
             f"{_no_file_named(id_text, root)}. Nothing was written."
         )
 
+    def locate_changes(self, changes: _Changes, root: Path | None = None) -> Any:
+        """The transaction `changes.id` names (`locate`), recording the posting line it names in `changes.leg`.
+
+        A posting's own `file:line`, the location `bea query` prints for a
+        leg, picks that leg when the entry holds its account more than once;
+        `OLD=NEW` alone moved every posting at OLD (w1/476).
+        """
+        entry = self.locate(changes.id, root)
+        location = parse_location(changes.id, root, self._entries)
+        changes.leg = None
+        if location is not None:
+            path, lineno = location
+            if any(_same_location(posting, path, lineno) for posting in entry.postings):
+                changes.leg = lineno
+        return entry
+
     def span(self, entry: Any, line_count: int) -> tuple[int, int]:
         """The 1-based inclusive line span the entry's source lines occupy.
 
@@ -407,6 +423,8 @@ class _Changes:
     tags: list[str] | None = None
     narration: str | None = None
     has_narration: bool = False
+    # The posting line `id` names as `file:line`, filled once it is located.
+    leg: int | None = None
 
 
 _REQUEST_FIELDS = ("id", "account", "flag", "tags", "narration")
@@ -669,8 +687,52 @@ def _refuse_cancelling(entry: Any, held: list[str], old: str, new: str) -> None:
         )
 
 
-def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -> tuple[str, str]:
-    """The (old, new) posting accounts the change retargets.
+class _Retarget(NamedTuple):
+    """The posting accounts a change retargets, and the one posting line it is limited to, if any."""
+
+    old: str
+    new: str
+    leg: int | None
+
+
+def _legs(entry: Any, account: str) -> list[Any]:
+    """The entry's postings to `account`."""
+    return [posting for posting in entry.postings if posting.account == account]
+
+
+def _named_posting(entry: Any, changes: _Changes) -> Any | None:
+    """The entry's posting whose own line the id named, or None."""
+    if changes.leg is None:
+        return None
+    source = (entry.meta or {}).get("filename")
+    return next(
+        (
+            posting
+            for posting in entry.postings
+            if (posting.meta or {}).get("lineno") == changes.leg and (posting.meta or {}).get("filename") == source
+        ),
+        None,
+    )
+
+
+def _doubled_holding(entry: Any, holding: str) -> protocol.UsageError:
+    """The refusal for a bare account on an entry that holds several review legs.
+
+    It advised `OLD=NEW`, which with OLD the holding account moved every leg
+    at once, so a split receipt's two categories became one (w1/476).
+    """
+    legs = _legs(entry, holding)
+    times = "twice" if len(legs) == 2 else f"{len(legs)} times"
+    named = ", ".join(f"{_where(posting)} for {posting.units}" for posting in legs)
+    return protocol.UsageError(
+        f"The entry at {_where(entry)} posts to the holding account {holding} {times}; name the leg to retarget "
+        f"by its own line as the id ({named}), since {holding}=NEW moves every posting to {holding}. "
+        "Nothing was written."
+    )
+
+
+def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -> _Retarget:
+    """The posting accounts the change retargets, and the one posting line it is limited to.
 
     A bare account retargets the review queue's leg: the unique posting to the
     holding account, or the only posting when the entry holds one. An entry
@@ -679,48 +741,101 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
     mapping reports the row unchanged instead of rejecting it. Anything
     less clear names the entry's accounts and asks for OLD=NEW, which retargets
     every posting at OLD.
+
+    An id naming a posting's own line speaks for that leg (w1/476): when the
+    entry holds the account being retargeted — OLD, or the holding account
+    for a bare one — more than once and the line is one of them, only it
+    moves; when the line already posts to the new account, nothing does, so
+    rerunning a mapping that split an entry by its posting lines, after one
+    of its rows was applied, cannot move another leg onto that row's account.
     """
     assert changes.account is not None
     held = [posting.account for posting in entry.postings]
+    named = _named_posting(entry, changes)
     if "=" in changes.account:
         old, _, new = changes.account.partition("=")
         old = parse_account(old.strip())
         new = parse_account(new.strip())
+        if named is not None and named.account == new:
+            return _Retarget(new, new, None)
         if old not in held:
             raise protocol.UsageError(
                 f"No posting to {old} in the entry at {_where(entry)}; it posts to {', '.join(held)}. "
                 "Nothing was written."
             )
+        if named is not None and named.account == old and held.count(old) > 1:
+            # Another leg stays at OLD, so the entry cannot cancel out.
+            return _Retarget(old, new, changes.leg)
         _refuse_cancelling(entry, held, old, new)
-        return old, new
+        return _Retarget(old, new, None)
     new = parse_account(changes.account)
-    candidates = [account for account in held if account == holding_account(options)]
+    if named is not None and named.account == new:
+        return _Retarget(new, new, None)
+    holding = holding_account(options)
+    candidates = [account for account in held if account == holding]
     if len(candidates) == 1:
-        _refuse_cancelling(entry, held, candidates[0], new)
-        return candidates[0], new
+        _refuse_cancelling(entry, held, holding, new)
+        return _Retarget(holding, new, None)
     if not candidates and len(held) == 1:
-        return held[0], new
+        return _Retarget(held[0], new, None)
     if not candidates and new in held:
-        return new, new
-    listing = ", ".join(held)
+        return _Retarget(new, new, None)
     if len(candidates) > 1:
-        raise protocol.UsageError(
-            f"The entry at {_where(entry)} posts to the holding account twice ({listing}); "
-            f"name the leg to retarget as OLD=NEW. Nothing was written."
-        )
+        if named is None or named.account != holding:
+            raise _doubled_holding(entry, holding)
+        return _Retarget(holding, new, changes.leg)
     raise protocol.UsageError(
-        f"The entry at {_where(entry)} posts to {listing}, so {new} alone does not say which leg to retarget; "
-        "name it as OLD=NEW. Nothing was written."
+        f"The entry at {_where(entry)} posts to {', '.join(held)}, so {new} alone does not say which leg to "
+        "retarget; name it as OLD=NEW. Nothing was written."
     )
+
+
+def _moved(entry: Any, retarget: _Retarget) -> int:
+    """How many postings the retarget moves."""
+    return 1 if retarget.leg is not None else len(_legs(entry, retarget.old))
+
+
+def _leg_notes(entry: Any, options: dict[str, Any], changes: _Changes) -> list[str]:
+    """What one entry's retarget does to legs the change does not name (w1/476).
+
+    `OLD=NEW` moves every posting at OLD; an id naming a posting already at
+    the new account moves none, though the entry may still post to the
+    account the change retargets from.
+    """
+    if changes.account is None:
+        return []
+    old, new, leg = _retarget_accounts(entry, options, changes)
+    if old != new:
+        legs = _legs(entry, old)
+        if leg is not None or len(legs) < 2:
+            return []
+        return [
+            f"{old}={new} retargets all {len(legs)} postings to {old} in the entry at {_where(entry)}; to "
+            f"retarget one alone, name its own line as the id: {', '.join(_where(posting) for posting in legs)}."
+        ]
+    named = _named_posting(entry, changes)
+    if "=" in changes.account:
+        source = parse_account(changes.account.partition("=")[0].strip())
+    else:
+        source = holding_account(options)
+    left = _legs(entry, source)
+    if named is None or source == new or not left:
+        return []
+    return [
+        f"{_where(named)} already posts to {new}, so nothing moves; the entry still posts to {source} at "
+        f"{', '.join(_where(posting) for posting in left)}: name that line as the id to retarget it."
+    ]
 
 
 def _summarize(entry: Any, options: dict[str, Any], changes: _Changes) -> list[str]:
     """The row's changes as `field: old → new` phrases, for the batch table."""
     summary = []
     if changes.account is not None:
-        old, new = _retarget_accounts(entry, options, changes)
-        if old != new:
-            summary.append(f"account: {old} → {new}")
+        retarget = _retarget_accounts(entry, options, changes)
+        if retarget.old != retarget.new:
+            moved = _moved(entry, retarget)
+            count = f" ({moved} postings)" if moved > 1 else ""
+            summary.append(f"account: {retarget.old} → {retarget.new}{count}")
     if changes.flag is not None and changes.flag != entry.flag:
         summary.append(f"flag: {entry.flag} → {changes.flag}")
     fresh = _fresh_tags(entry, changes) if changes.tags else []
@@ -767,7 +882,7 @@ def plan_lines(
             for offset in range(1, len(old_lines)):
                 planned[start - 1 + offset] = None
     if changes.account is not None:
-        old, new = _retarget_accounts(entry, options, changes)
+        old, new, leg = _retarget_accounts(entry, options, changes)
         if old != new:
             # The account token is swapped, then the line is aligned where
             # `bea format` would put it in the edited file, as `add` writes a
@@ -778,7 +893,8 @@ def plan_lines(
             # which no account does. Nor can a line inside a multiline memo,
             # narration or metadata string that happens to start with the
             # account: only the lines the postings were parsed from are
-            # candidates (w5/1025).
+            # candidates (w5/1025), and of those only the leg the id named
+            # when it picked one (w1/476).
             span = range(start - 1, min(end, len(lines)))
             source = (entry.meta or {}).get("filename")
             posted = {
@@ -787,8 +903,11 @@ def plan_lines(
                 if (posting.meta or {}).get("filename") == source
                 and isinstance(lineno := (posting.meta or {}).get("lineno"), int)
             }
+            numbers = sorted(posted & set(span)) if posted else list(span)
+            if leg is not None:
+                numbers = [number for number in numbers if number == leg - 1]
             retargeted: list[int] = []
-            for number in sorted(posted & set(span)) if posted else span:
+            for number in numbers:
                 matched = _POSTING_LINE.match(lines[number])
                 # The loader reads the account in NFC; a decomposed `Café` in
                 # the file is that same account (w5/1038).
@@ -883,7 +1002,7 @@ def _notes(
     for entry, changes in rows:
         if changes.account is None:
             continue
-        old, new = _retarget_accounts(entry, options, changes)
+        old, new, _ = _retarget_accounts(entry, options, changes)
         if old == new:
             continue
         if new not in read:
@@ -936,6 +1055,41 @@ def _ledger_rejection(index: int, exc: protocol.LedgerError) -> _Rejection:
     return _Rejection(_row_reason(index, exc), list(exc.details))
 
 
+def _header_request(changes: _Changes) -> tuple[Any, ...] | None:
+    """The header changes a row asks for — flag, tags, narration — or None when it asks for none."""
+    if changes.flag is None and not changes.tags and not changes.has_narration:
+        return None
+    return (changes.flag, tuple(changes.tags or ()), changes.has_narration, changes.narration)
+
+
+def _clash(
+    index: int, changes: _Changes, edits: dict[int, str | None], sharing: Iterable[_RowPlan], where: str
+) -> str | None:
+    """Why a row cannot write beside the rows already planned on its entry, or None.
+
+    Rows naming different posting lines of one entry write together (w1/476),
+    so they must ask the same of its header — a flag one row requests and
+    another row's flag would overwrite unseen — and must not retarget one
+    posting two ways.
+    """
+    asked = _header_request(changes)
+    for other in sharing:
+        theirs = _header_request(other.changes)
+        if asked is not None and theirs is not None and asked != theirs:
+            return (
+                f"Row {index + 1} names another posting of the entry at {where} than row {other.index + 1} but "
+                "changes its header differently; give the flag, tags and narration on one of the two rows, "
+                "or the same on both."
+            )
+        number = next((n for n, line in edits.items() if n in other.edits and other.edits[n] != line), None)
+        if number is not None:
+            return (
+                f"Row {index + 1} retargets line {number + 1} of the entry at {where}, which row {other.index + 1} "
+                "retargets differently; merge them into one row."
+            )
+    return None
+
+
 def _plan_rows(
     ledger: EntryIndex,
     options: dict[str, Any],
@@ -956,7 +1110,11 @@ def _plan_rows(
     plans: list[_RowPlan] = []
     reasons: dict[int, _Rejection] = {}
     schema_rejects = False
-    seen: dict[tuple[str, int], int] = {}
+    # Each entry's planned rows by the posting line their id names, None for
+    # a row naming the entry another way: rows naming different posting
+    # lines may share an entry, so a split receipt's legs can each take their
+    # own row (w1/476); any other row claims the entry whole.
+    seen: dict[tuple[str, int], dict[int | None, _RowPlan]] = {}
     # One per file, so a file is measured for alignment once per batch.
     columns = {path: PostingColumns(lines) for path, lines in file_lines.items()}
 
@@ -975,16 +1133,18 @@ def _plan_rows(
             refuse(index, _row_reason(index, exc), schema=True)
             continue
         try:
-            entry = ledger.locate(changes.id, root)
+            entry = ledger.locate_changes(changes, root)
         except protocol.UsageError as exc:
             refuse(index, _row_reason(index, exc))
             continue
         target = _entry_file((entry.meta or {})["filename"])
         key = (str(target), int((entry.meta or {})["lineno"]))
-        if key in seen:
+        claims = seen.get(key, {})
+        rival = next(iter(claims.values()), None) if changes.leg is None else claims.get(changes.leg, claims.get(None))
+        if rival is not None:
             refuse(
                 index,
-                f"Row {index + 1} targets {key[0]}:{key[1]}, already targeted by row {seen[key] + 1}; "
+                f"Row {index + 1} targets {key[0]}:{key[1]}, already targeted by row {rival.index + 1}; "
                 "merge them into one row.",
             )
             continue
@@ -996,22 +1156,25 @@ def _plan_rows(
         except protocol.UsageError as exc:
             refuse(index, _row_reason(index, exc))
             continue
+        clash = _clash(index, changes, edits, claims.values(), f"{key[0]}:{key[1]}")
+        if clash is not None:
+            refuse(index, clash)
+            continue
+        plan = _RowPlan(
+            index=index,
+            changes=changes,
+            entry=entry,
+            target=target,
+            lineno=key[1],
+            span=span,
+            edits=edits,
+            summary=summary,
+        )
         # Only a row that plans claims its entry: a rejected one reserved it,
         # and the valid row after it was refused as "already targeted"
         # (w5/1051).
-        seen[key] = index
-        plans.append(
-            _RowPlan(
-                index=index,
-                changes=changes,
-                entry=entry,
-                target=target,
-                lineno=key[1],
-                span=span,
-                edits=edits,
-                summary=summary,
-            )
-        )
+        seen.setdefault(key, {})[changes.leg] = plan
+        plans.append(plan)
     return plans, reasons, schema_rejects
 
 
@@ -1021,7 +1184,11 @@ def _rejection_lines(reasons: dict[int, _Rejection]) -> list[str]:
 
 
 def _merge_edits(plans: Sequence[_RowPlan]) -> dict[int, str | None]:
-    """Every planned line rewrite, by 0-based index; spans never overlap, so none collide."""
+    """Every planned line rewrite, by 0-based index.
+
+    Spans of different entries never overlap; rows retargeting two legs of one
+    entry rewrite different posting lines and plan its header alike, so none collide.
+    """
     return {number: line for plan in plans for number, line in plan.edits.items()}
 
 
@@ -1242,11 +1409,16 @@ def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list
         return []
     edits = _merge_edits(plans)
     written = [number for number in range(len(lines)) if edits.get(number, "") is not None]
-    owners = {line: plan.index for plan in plans for line in range(plan.span[0], plan.span[1] + 1)}
+    # Rows retargeting two legs of one entry share its lines (w1/476).
+    owners: dict[int, list[int]] = {}
+    for plan in plans:
+        for line in range(plan.span[0], plan.span[1] + 1):
+            owners.setdefault(line, []).append(plan.index)
     named = {
-        owners.get(written[lineno - 1] + 1)
+        owner
         for source, lineno in error.locations
         if lineno is not None and 1 <= lineno <= len(written) and Path(source).resolve() == target
+        for owner in owners.get(written[lineno - 1] + 1, ())
     }
     return [plan for plan in plans if plan.index in named]
 
@@ -1591,14 +1763,15 @@ def answer(
         entries, errors, options = managed_load.load_file(file)
         _gate_load_errors(errors, file, allow_errors=allow_errors)
         index = EntryIndex(entries)
-        entry = index.locate(changes.id, file)
+        entry = index.locate_changes(changes, file)
         target = _entry_file((entry.meta or {})["filename"])
         _require_into(target, selected)
         snapshot = ledger_write.LedgerSnapshot.capture(file)
         original = snapshot.require_target(target)
         new_text, diff = plan_rewrite(index, options, entry, changes, original, target)
         if not diff:
-            return {**_planned_answer(changes, target, entry, diff, written=0, warnings=[]), "noop": True}
+            notes = _leg_notes(entry, options, changes)
+            return {**_planned_answer(changes, target, entry, diff, written=0, warnings=notes), "noop": True}
         # The preview judges the edit as the apply will, as the batch preview
         # does: a diff the apply refuses is a refusal now, not "repeat with
         # --apply" (w1/259). The refusal still carries the diff it judged.
@@ -1614,7 +1787,7 @@ def answer(
             entry,
             diff,
             written=0,
-            warnings=[*warnings, *_notes([(entry, changes)], options, snapshot)],
+            warnings=[*warnings, *_notes([(entry, changes)], options, snapshot), *_leg_notes(entry, options, changes)],
         )
     with ledger_write.locked_graph(file, file, deciding=True) as snapshot:
         # Read under the locks: a queued bea writer's commit lands in this
@@ -1623,13 +1796,14 @@ def answer(
         entries, errors, options = managed_load.load_file(file, snapshot=snapshot)
         _gate_load_errors(errors, file, allow_errors=allow_errors)
         index = EntryIndex(entries)
-        entry = index.locate(changes.id, file)
+        entry = index.locate_changes(changes, file)
         target = _entry_file((entry.meta or {})["filename"])
         _require_into(target, selected)
         original = snapshot.require_target(target)
         new_text, diff = plan_rewrite(index, options, entry, changes, original, target)
         if not diff:
-            return {**_planned_answer(changes, target, entry, diff, written=0, warnings=[]), "noop": True}
+            notes = _leg_notes(entry, options, changes)
+            return {**_planned_answer(changes, target, entry, diff, written=0, warnings=notes), "noop": True}
         for directory in dict.fromkeys([target.parent, *(path.parent for path in snapshot.contents)]):
             ledger_write.sweep_abandoned_candidates(directory)
         snapshot.verify()
@@ -1644,5 +1818,5 @@ def answer(
             warnings = ledger_write.validate_candidate(candidate, target, allow_errors=allow_errors, snapshot=snapshot)
             snapshot.verify()
             ledger_write.replace_checked(target, candidate, original, original_stat)
-        warnings = [*warnings, *_notes([(entry, changes)], options, snapshot)]
+        warnings = [*warnings, *_notes([(entry, changes)], options, snapshot), *_leg_notes(entry, options, changes)]
         return _planned_answer(changes, target, entry, diff, written=1, warnings=warnings)

@@ -108,7 +108,11 @@ def update_transaction(
     ],
     account: Annotated[
         str | None,
-        typer.Option("--account", "-a", help="Retarget postings: an account, or OLD=NEW to name the leg"),
+        typer.Option(
+            "--account",
+            "-a",
+            help="Retarget postings: an account for the review leg, or OLD=NEW for every posting at OLD",
+        ),
     ] = None,
     flag: Annotated[
         str | None,
@@ -143,11 +147,15 @@ def update_transaction(
       bea update transaction --id 9f2c --account Expenses:Groceries --flag '*'
 
     A bare --account retargets the queue's leg (the posting to
-    Expenses:Uncategorized); OLD=NEW retargets another leg instead:
+    Expenses:Uncategorized); OLD=NEW retargets every posting at OLD instead:
 
     \b
       bea update transaction --id 9f2c \\
         --account 'Expenses:Dining=Expenses:Coffee'
+
+    When the entry posts to that account more than once, such as a split
+    receipt with two Expenses:Uncategorized legs, pass one leg's own
+    file:line as --id and only that posting moves.
 
     Previews a diff by default and writes only with --apply. An ambiguous or
     unknown id exits 2 and changes nothing; a write the ledger would reject

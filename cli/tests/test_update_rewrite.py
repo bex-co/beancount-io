@@ -161,7 +161,7 @@ class TestPreviewAndApply:
         assert "Expenses:Uncategorized" in message
         assert ledger.read_bytes() == before
 
-    def test_double_holding_leg_asks_for_old_new(self, tmp_path: Path) -> None:
+    def test_double_holding_leg_names_each_legs_line(self, tmp_path: Path) -> None:
         file = tmp_path / "main.bean"
         file.write_text(
             'option "operating_currency" "USD"\n'
@@ -177,7 +177,11 @@ class TestPreviewAndApply:
         before = file.read_bytes()
         completed = update(file, {"id": "k", "account": "Expenses:Dining"}, "--apply")
         assert completed.returncode == 2
-        assert "OLD=NEW" in envelope(completed)["error"]["message"]
+        # OLD=NEW with OLD the holding account moves both legs, so the
+        # refusal names each leg's own line instead (w1/476).
+        message = envelope(completed)["error"]["message"]
+        assert f"{file}:8 for 5.00 USD, {file}:9 for 4.00 USD" in message
+        assert "name the leg to retarget as OLD=NEW" not in message
         assert file.read_bytes() == before
 
     def test_bare_account_honors_renamed_roots(self, tmp_path: Path) -> None:
