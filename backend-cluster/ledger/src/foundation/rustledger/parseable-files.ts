@@ -279,11 +279,16 @@ const FLAG_SLOT_RE = new RegExp(
 );
 /**
  * Flags the engine reads in place of `%`. A capital only where every `%` is
- * followed by a space, once a posting's `%` written against its account is
- * spaced ({@link withFlagsSpacedFromAccounts}), since `QAssets:Cash` is an
- * account; none of `PSTCURM`, which Beancount gives meanings.
+ * followed by a space, a tab, a line break or the end of its file, once a
+ * posting's `%` written against its account is spaced
+ * ({@link withFlagsSpacedFromAccounts}), since `QAssets:Cash` is an account;
+ * none of `PSTCURM`, which Beancount gives meanings. The engine reads a bare
+ * `2026-01-17 Q` header, at the end of its line or its file, as flag `Q`
+ * (w31/303).
  */
 const PERCENT_STAND_INS = ["&", "?", ..."QXYZWVKJHGFDBNOL"];
+/** What may follow a `%` a capital stands in for: nothing it would join. */
+const SPACED_AFTER_FLAG = new Set([" ", "\t", "\r", "\n"]);
 const standIns = new WeakMap<FileMap, string | null>();
 
 function freeStandIn(files: FileMap): string | null {
@@ -302,8 +307,9 @@ function freeStandIn(files: FileMap): string | null {
     for (const match of commented.matchAll(PERCENT_FLAG_OR_TOKEN_RE)) {
       if (match[1] === undefined) continue;
       written = true;
-      const after = commented[match.index + match[0].length] ?? "";
-      if (after !== " " && after !== "\t") spaced = false;
+      // The end of the file ends a `%` as a line break does.
+      const after = commented[match.index + match[0].length] ?? "\n";
+      if (!SPACED_AFTER_FLAG.has(after)) spaced = false;
     }
   }
   if (!written) return null;

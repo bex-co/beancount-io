@@ -2523,6 +2523,35 @@ describe("% flags", () => {
     ).toBe("X");
   });
 
+  it("chooses a capital for a bare % header, at the end of its line or its file, beside & and ? flags (w31/303)", () => {
+    const flags =
+      '2026-01-02 & "Bakery"\n  Assets:Cash  -4 USD\n2026-01-03 ? "Cafe"\n  Assets:Cash  -3 USD\n';
+    const bare = "2026-01-17 %\n  Expenses:Food  10 USD\n  Assets:Cash\n";
+    expect(percentFlagStandIn({ "main.bean": `${flags}${bare}` })).toBe("Q");
+    expect(
+      percentFlagStandIn({
+        "main.bean": `${flags}${bare}`.replace(/\n/gu, "\r\n"),
+      }),
+    ).toBe("Q");
+    expect(percentFlagStandIn({ "main.bean": `${flags}2026-01-17 %` })).toBe(
+      "Q",
+    );
+    // A posting's % glued to its account is spaced first (w31/256).
+    expect(
+      percentFlagStandIn({
+        "main.bean": `${flags}${bare}`.replace(
+          "  Assets:Cash\n",
+          "  %Assets:Cash\n",
+        ),
+      }),
+    ).toBe("Q");
+    expect(
+      parseableFiles({ "main.bean": `${flags}${bare}` }, "main.bean"),
+    ).toEqual({
+      "main.bean": `${flags}2026-01-17 Q\n  Expenses:Food  10 USD\n  Assets:Cash\n`,
+    });
+  });
+
   it("chooses nothing when no % flag is written", () => {
     expect(
       percentFlagStandIn({

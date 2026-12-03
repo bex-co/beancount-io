@@ -232,6 +232,27 @@ export async function verifyPercentFlags(): Promise<void> {
     ],
     "an indented % line that is no posting is stock's invalid tokens at its line, and its transaction leaves the balance, as in bean-check (w31/192, w31/255)",
   );
+
+  // A bare % header, at the end of its line or its file: the capital stand-in
+  // joins nothing there, so the engine reads it as a flag, as stock does
+  // (w31/303).
+  const bare = await parseLedgerFiles(
+    {
+      "main.bean": `${LEDGER}2026-08-30 %\n  Assets:Cash  -2.00 USD\n  Expenses:Food:Coffee\n\n2026-08-31 balance Assets:Cash 35.75 USD\n2026-09-01 %`,
+    },
+    "main.bean",
+  );
+  deepStrictEqual(
+    [bare.errors, read(bare.directives).slice(-2)],
+    [
+      [],
+      [
+        ["2026-08-30", "%", "- Assets:Cash -2.00", "- Expenses:Food:Coffee 2.00"],
+        ["2026-09-01", "%"],
+      ],
+    ],
+    "a bare % header in a ledger that writes & and ? reads clean with its postings, as bean-check 3.2.3 reads it (w31/303)",
+  );
   console.log(
     "✓ a % flag on a posting or a transaction reads as stock reads it, in checks, BQL, the journal and write previews (w31/192)",
   );
