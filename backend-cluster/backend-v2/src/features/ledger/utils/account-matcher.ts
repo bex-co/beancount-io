@@ -1,4 +1,10 @@
 import { BadUserInputError } from "@/shared/errors";
+import {
+  PATTERN_FLAGS,
+  PythonPatternError,
+  translatePythonPattern,
+  UnsupportedPatternError,
+} from "./python-pattern";
 
 /**
  * `bea report --account`'s matcher, mirroring Fava's `account_predicate`
@@ -7,15 +13,19 @@ import { BadUserInputError } from "@/shared/errors";
  * A value spelled as an account name — beancount-valid, a ledger root, or
  * loader-accepted (non-Latin leaves) — matches that account and its
  * descendants, anchored at the start, so `Expenses:Food` never picks up
- * its prefix sibling `Expenses:FoodTruck`. Anything else is a
- * case-insensitive regex search, falling back to literal equality when
- * the pattern does not compile. An absent filter matches everything.
+ * its prefix sibling `Expenses:FoodTruck`. Anything else is searched as
+ * Python's `re.compile(value, re.IGNORECASE).search` searches, through
+ * `python-pattern.ts`, this package's copy of the ledger service's port
+ * (w31/280): `\w`, `\b` and `\d` know every script, `\A` and `\Z` are the
+ * ends of the name, `{,3}`, `(?i)` and `(?P<n>…)` compile, and `izmir` finds
+ * `Assets:Banka:İzmir`. An absent filter matches everything.
  *
- * Two deliberate divergences from the Python original: exotic
- * Python-only regex syntax (`(?P<…>`, `\A`, `\Z`) does not compile in
- * JavaScript and falls back to equality, and the loader-acceptance check
- * restates the beancount lexer's account token (`lexesAsAccount`) rather
- * than running it, refusing the spaces and controls the lexer would take.
+ * A value Python's `re` refuses is the caller's bad input, as in `bea report`
+ * (`_invalid_pattern`), where Fava compares it as plain text and silently
+ * misses every account; so is a construct the port cannot match as Python
+ * does, by name. The loader-acceptance check restates the beancount lexer's
+ * account token (`lexesAsAccount`) rather than running it, refusing the
+ * spaces and controls the lexer would take.
  */
 
 const TYPE = "[\\p{Lu}][\\p{L}\\p{Nd}\\-]*";
@@ -148,37 +158,68 @@ export function isAccountSpelling(
 }
 
 /**
- * Refuse a pattern that is neither an account spelling nor a compilable
- * regular expression — `_invalid_pattern`: without this the match below
- * falls back to equality and silently misses accounts.
+ * The search an `account` value that is no account name runs. A value
+ * Python's `re` refuses — `_invalid_pattern` — or one the port cannot match as
+ * Python does is the caller's bad input: matched as plain text instead, it
+ * silently misses accounts.
  */
-export function assertValidAccountPattern(pattern: string): void {
+function accountSearch(pattern: string): RegExp {
+  let source: string;
   try {
-    new RegExp(pattern);
+    source = translatePythonPattern(pattern);
   } catch (error) {
-    const reason =
-      error instanceof Error && error.message !== ""
+    if (error instanceof UnsupportedPatternError) {
+      throw new BadUserInputError(
+        `Account filter '${pattern}' ${error.message}.`,
+        "account",
+      );
+    }
+    // Python's recursion limit refuses such a pattern too (w5/806).
+    const problem =
+      error instanceof PythonPatternError
         ? error.message
-        : "cannot be compiled";
+        : error instanceof RangeError
+          ? "nests too deeply to compile"
+          : undefined;
+    if (problem === undefined) throw error;
     throw new BadUserInputError(
-      `Invalid account filter '${pattern}': ${reason}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)'.`,
+      `Invalid account filter '${pattern}': ${problem}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`,
+      "account",
+    );
+  }
+  try {
+    return new RegExp(source, PATTERN_FLAGS);
+  } catch {
+    // Python compiles it, so no other reading would match as `bea report` does.
+    throw new BadUserInputError(
+      `Account filter '${pattern}' cannot be matched as Python's re reads it.`,
+      "account",
     );
   }
 }
 
-/** Whether one account name satisfies an `--account` filter. */
-export function matchesAccountPattern(
+/**
+ * Refuse an `account` value before a read fetches anything: one that is
+ * neither an account spelling nor a pattern {@link accountPredicate} can
+ * search with. An account spelling is always such a pattern.
+ */
+export function assertValidAccountPattern(pattern: string): void {
+  accountSearch(pattern);
+}
+
+/**
+ * `account_predicate`: whether one account name satisfies an `--account`
+ * filter, compiled once for every name a read checks.
+ */
+export function accountPredicate(
   pattern: string | undefined,
-  name: string,
   roots: readonly string[],
-): boolean {
-  if (!pattern) return true;
+): (name: string) => boolean {
+  if (!pattern) return () => true;
   if (isAccountSpelling(pattern, roots)) {
-    return name === pattern || name.startsWith(`${pattern}:`);
+    const prefix = `${pattern}:`;
+    return (name) => name === pattern || name.startsWith(prefix);
   }
-  try {
-    return new RegExp(pattern, "i").test(name);
-  } catch {
-    return name === pattern;
-  }
+  const search = accountSearch(pattern);
+  return (name) => search.test(name);
 }

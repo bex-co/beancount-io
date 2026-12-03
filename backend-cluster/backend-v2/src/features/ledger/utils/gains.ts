@@ -1,6 +1,6 @@
 import BigNumber from "bignumber.js";
 import { BadUserInputError } from "@/shared/errors";
-import { matchesAccountPattern } from "./account-matcher";
+import { accountPredicate } from "./account-matcher";
 import type {
   JournalCostPublic,
   JournalPostingPublic,
@@ -257,6 +257,7 @@ export function composeGains(params: {
   end: string | null;
 }): GainsResult {
   const { transactions, window, account, roots, start, end } = params;
+  const inScope = accountPredicate(account, roots);
   const rows: GainsRow[] = [];
   const unpriced: UnpricedReduction[] = [];
   const held = new Map<string, Map<string, HeldLot>>();
@@ -313,12 +314,7 @@ export function composeGains(params: {
       // An augmentation: opening or adding to a lot, long or short.
       if (!runsAgainst(before, units)) continue;
       if (!reported) continue;
-      if (
-        account !== undefined &&
-        !matchesAccountPattern(account, posting.account, roots)
-      ) {
-        continue;
-      }
+      if (!inScope(posting.account)) continue;
       if (!posting.price) {
         if (!offsetInEntry(entry.postings, posting.units.currency, units)) {
           unpriced.push({

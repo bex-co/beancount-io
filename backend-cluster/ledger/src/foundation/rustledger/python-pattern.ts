@@ -1,6 +1,6 @@
 /**
- * A `filter` pattern read as Python's `re` reads a `str` pattern, written out
- * as a JavaScript pattern that matches the same text (w31/278).
+ * A pattern read as Python's `re` reads a `str` pattern, written out as a
+ * JavaScript pattern that matches the same text (w31/278).
  *
  * Fava compiles every filter value with `re.compile(value, re.IGNORECASE)`
  * (`fava/core/filter_parser.py` `Match`) and compares the value as plain text
@@ -26,9 +26,10 @@
  *    as that character; `\x`, `\u`, `\U` and octal escapes as code points.
  *
  * A pattern Python refuses throws {@link PythonPatternError}: Fava then matches
- * the value as plain text, and so does the filter. A construct JavaScript
- * cannot match as Python does throws {@link UnsupportedPatternError}, which the
- * filter answers as the caller's bad input instead of matching other text:
+ * a filter value as plain text, and so does the ledger's filter, while
+ * backend-v2 refuses an `account` value, as `bea report` does. A construct
+ * JavaScript cannot match as Python does throws {@link UnsupportedPatternError},
+ * which the caller answers as bad input instead of matching other text:
  * ASCII mode `(?a)`, a case-sensitive group `(?-i:…)` (Node 22 has no pattern
  * modifiers), `\N{…}` (no Unicode name table here), a conditional group, an
  * atomic group, a possessive repeat, a repeat count Python overflows on, and a
@@ -40,6 +41,17 @@
  * JavaScript's case folding under `i` counts U+0345 (combining ypogegrammeni,
  * which folds to ι) as a word character, and its newer Unicode version knows
  * letters and digits Python 3.12's 15.0 does not.
+ *
+ * Two packages read patterns so, and packages share no code, so each keeps
+ * this file, byte for byte: the ledger service
+ * (`backend-cluster/ledger/src/foundation/rustledger/`) for the `filter`
+ * expression and the `account` argument of the journal and the statements, and
+ * backend-v2 (`backend-cluster/backend-v2/src/features/ledger/utils/`) for the
+ * `account` argument of the register, the holdings and the capital gains,
+ * which it computes itself (w31/280). Change both copies in one commit: each
+ * package's `python-pattern.test.ts` fails when they differ, and runs the
+ * table in its `__tests__/python-pattern-cases.ts`, also kept identical,
+ * through its own copy.
  */
 
 /** The flags a translated pattern is compiled with. */
@@ -54,8 +66,9 @@ export class PythonPatternError extends Error {
 }
 
 /**
- * A construct with no faithful JavaScript form. The message completes
- * "Filter pattern …": it names the construct and what to write instead.
+ * A construct with no faithful JavaScript form. The message completes a
+ * sentence about the pattern ("Filter pattern …", "Account filter '…' …"): it
+ * names the construct and what to write instead.
  */
 export class UnsupportedPatternError extends Error {
   public constructor(message: string) {

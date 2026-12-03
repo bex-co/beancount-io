@@ -1,5 +1,5 @@
 import { BadUserInputError } from "@/shared/errors";
-import { matchesAccountPattern } from "./account-matcher";
+import { accountPredicate } from "./account-matcher";
 import { resolveConversionTarget } from "./report-conversion";
 import {
   DirectiveType,
@@ -128,8 +128,9 @@ export function selectRegisterRoot(
   balanceAccounts: readonly string[],
   roots: readonly string[],
 ): string | null {
+  const matches = accountPredicate(pattern, roots);
   const active = [...new Set([...postingAccounts, ...balanceAccounts])]
-    .filter((name) => matchesAccountPattern(pattern, name, roots))
+    .filter((name) => matches(name))
     .sort();
   const root = resolveRegisterRoot(pattern, active);
   if (active.length > 0 && root === null) {

@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { matchesAccountPattern } from "./account-matcher";
+import { accountPredicate } from "./account-matcher";
 import { resolveConversionTarget } from "./report-conversion";
 
 /**
@@ -515,6 +515,7 @@ export function composeHoldings(params: {
 }): HoldingsResult {
   const { columns, rows, groupBy, account, roots, conversionTarget, asOf } =
     params;
+  const inScope = accountPredicate(account, roots);
   const prices = params.prices ?? [];
   const operating = params.operatingCurrencies ?? [];
   const at = (name: HoldingsColumn): number => columns.indexOf(name);
@@ -575,9 +576,7 @@ export function composeHoldings(params: {
     ) {
       continue;
     }
-    if (account !== undefined && !matchesAccountPattern(account, name, roots)) {
-      continue;
-    }
+    if (!inScope(name)) continue;
     if (typeof held !== "string" || held === "") {
       // Cash is told apart by its commodity, not by a missing cost — the
       // CLI's rule (w1/253) — and only a balance-sheet account holds a

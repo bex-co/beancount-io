@@ -1,14 +1,20 @@
 import { BadUserInputError } from "@/shared/errors";
 import {
+  accountPredicate,
   assertValidAccountPattern,
   isAccountSpelling,
   lexesAsAccount,
   loadsAsAccount,
   writtenAsAccount,
-  matchesAccountPattern,
 } from "../account-matcher";
 
 const ROOTS = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
+
+const matchesAccountPattern = (
+  pattern: string | undefined,
+  name: string,
+  roots: readonly string[],
+): boolean => accountPredicate(pattern, roots)(name);
 
 describe("isAccountSpelling", () => {
   it.each([
@@ -51,7 +57,7 @@ describe("isAccountSpelling", () => {
   });
 });
 
-describe("matchesAccountPattern", () => {
+describe("accountPredicate", () => {
   it("matches everything without a pattern", () => {
     expect(matchesAccountPattern(undefined, "Assets:Broker", ROOTS)).toBe(true);
     expect(matchesAccountPattern("", "Assets:Broker", ROOTS)).toBe(true);
@@ -94,9 +100,43 @@ describe("matchesAccountPattern", () => {
     expect(matchesAccountPattern("zzz", "Assets:Broker", ROOTS)).toBe(false);
   });
 
-  it("falls back to literal equality when the pattern does not compile", () => {
-    expect(matchesAccountPattern("([", "([", ROOTS)).toBe(true);
-    expect(matchesAccountPattern("([", "Assets:Broker", ROOTS)).toBe(false);
+  it("refuses a pattern Python's re refuses instead of comparing it as text", () => {
+    expect(() => accountPredicate("([", ROOTS)).toThrow(BadUserInputError);
+  });
+
+  // w31/280: a value that is no account name is searched as `bea report`'s
+  // `account_predicate` searches it, with Python's re.IGNORECASE.
+  const NAMES = [
+    "Assets:Banka:İzmir",
+    "Assets:Bank:Checking",
+    "Assets:Broker",
+    "Assets:Broker:AAPL",
+    "Assets:Yatırım:Hisse",
+    "Expenses:Akaryakıt",
+    "Expenses:Café",
+    "Expenses:Food:日本",
+    "Assets:Stock",
+  ];
+  it.each([
+    ["izmir", ["Assets:Banka:İzmir"]],
+    ["IZMIR", ["Assets:Banka:İzmir"]],
+    ["akaryakit", ["Expenses:Akaryakıt"]],
+    ["yatirim", ["Assets:Yatırım:Hisse"]],
+    ["\\bcafé\\b", ["Expenses:Café"]],
+    ["\\bcaf\\b", []],
+    ["\\AAssets:Broker", ["Assets:Broker", "Assets:Broker:AAPL"]],
+    ["Broker\\Z", ["Assets:Broker"]],
+    ["Che{,3}cking", ["Assets:Bank:Checking"]],
+    ["(?i)broker", ["Assets:Broker", "Assets:Broker:AAPL"]],
+    ["(?P<b>Bro)ker", ["Assets:Broker", "Assets:Broker:AAPL"]],
+    ["Food:\\w+$", ["Expenses:Food:日本"]],
+    ["ſtock", ["Assets:Stock"]],
+    // The ASCII controls read alike in both dialects.
+    ["Hisse", ["Assets:Yatırım:Hisse"]],
+    ["^Assets:Bank:Checking", ["Assets:Bank:Checking"]],
+    ["Checking$", ["Assets:Bank:Checking"]],
+  ])("searches %j as Python's re does", (pattern, expected) => {
+    expect(NAMES.filter(accountPredicate(pattern, ROOTS))).toEqual(expected);
   });
 });
 
@@ -114,6 +154,52 @@ describe("assertValidAccountPattern", () => {
     expect(() => assertValidAccountPattern("([")).toThrow(
       "Invalid account filter '(['",
     );
+  });
+
+  // w31/280: Python's re compiles each, JavaScript's did not.
+  it.each(["(?i)broker", "(?P<b>Bro)ker", "(?#note)Broker", "(?x)Bro ker"])(
+    "accepts %j, which Python's re compiles",
+    (pattern) => {
+      expect(() => assertValidAccountPattern(pattern)).not.toThrow();
+    },
+  );
+
+  it.each(["[", "*Food*", "Fo)(od", "\\1", "a{3,2}"])(
+    "refuses %j, which Python's re refuses, naming the account argument",
+    (pattern) => {
+      let refusal: unknown;
+      try {
+        assertValidAccountPattern(pattern);
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(BadUserInputError);
+      expect(refusal).toMatchObject({
+        metadata: { field: "account" },
+        message: expect.stringContaining(
+          `Invalid account filter '${pattern}': `,
+        ),
+      });
+    },
+  );
+
+  it.each([
+    ["(?-i:Broker)", "(?-i:...)"],
+    ["(?a)\\w", "(?a)"],
+    ["(?>Bro)ker", "atomic group"],
+  ])(
+    "refuses %j, which the port cannot match as Python does, by name",
+    (pattern, name) => {
+      expect(() => assertValidAccountPattern(pattern)).toThrow(
+        BadUserInputError,
+      );
+      expect(() => assertValidAccountPattern(pattern)).toThrow(name);
+    },
+  );
+
+  it("refuses a pattern nested past what compiles", () => {
+    const deep = `${"(".repeat(20000)}a${")".repeat(20000)}`;
+    expect(() => assertValidAccountPattern(deep)).toThrow(BadUserInputError);
   });
 });
 
