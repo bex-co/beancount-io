@@ -14,12 +14,15 @@ import sys
 import time
 from pathlib import Path
 
+from tests.conftest import MONOTONIC_LOAD_CLOCK
+
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = """option "operating_currency" "USD"
 {option}plugin "{name}"
 2020-01-01 open Assets:Checking USD
 """
-# The sleep makes the load slow enough for Beancount to write its cache.
+# The sleep makes the load slow enough for Beancount to write its cache, timed
+# on the monotonic clock (`MONOTONIC_LOAD_CLOCK`).
 NOTE_PLUGIN = """import time
 from beancount.core import data
 __plugins__ = ["run"]
@@ -43,7 +46,9 @@ def _bea(tmp_path: Path, *args: str, pythonpath: Path | None = None) -> subproce
         BEA_CONFIG_DIR=str(tmp_path / "config"),
         XDG_CACHE_HOME=str(tmp_path / "cache"),
         BEA_NO_UPDATE_NOTIFIER="1",
-        PYTHONPATH=os.pathsep.join([str(ROOT / "src"), *([str(pythonpath)] if pythonpath else [])]),
+        PYTHONPATH=os.pathsep.join(
+            [str(ROOT / "src"), str(MONOTONIC_LOAD_CLOCK), *([str(pythonpath)] if pythonpath else [])]
+        ),
         TERM="dumb",
         NO_COLOR="1",
     )

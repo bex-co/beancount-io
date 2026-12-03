@@ -16,11 +16,13 @@ import sys
 from pathlib import Path
 
 from cli.engine import launch
+from tests.conftest import MONOTONIC_LOAD_CLOCK
 
 ROOT = Path(__file__).resolve().parents[1]
 
 # Beancount caches a load only when it took a second; this plugin makes a
-# short ledger that slow without sixty thousand transactions.
+# short ledger that slow without sixty thousand transactions, timed on the
+# monotonic clock (`MONOTONIC_LOAD_CLOCK`).
 SLOW_PLUGIN = """\
 import time
 
@@ -53,7 +55,11 @@ def _ledger(tmp_path: Path, *, bom: bool = False) -> Path:
 
 
 def _env() -> dict[str, str]:
-    return {**os.environ, "PYTHONPATH": str(ROOT / "src"), "NO_COLOR": "1"}
+    return {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(ROOT / "src"), str(MONOTONIC_LOAD_CLOCK)]),
+        "NO_COLOR": "1",
+    }
 
 
 def _bea(*args: str) -> subprocess.CompletedProcess[str]:

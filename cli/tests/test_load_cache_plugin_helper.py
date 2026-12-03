@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from tests.conftest import MONOTONIC_LOAD_CLOCK
 from tests.test_import_source_facts import _bea
 
 LEDGER = """option "operating_currency" "USD"
@@ -22,6 +23,9 @@ plugin "fees"
   Assets:Cash 1000.00 USD
   Equity:Opening -1000.00 USD
 """
+QUERY = "SELECT sum(number) WHERE account = 'Expenses:Fees'"
+# The sleep makes the load slow enough for Beancount to write its cache, timed
+# on the monotonic clock (`MONOTONIC_LOAD_CLOCK`).
 PLUGIN = """import time
 import fee_math
 from decimal import Decimal
@@ -49,7 +53,7 @@ def fees(entries, options):
 
 
 def _fees(tmp_path: Path) -> str:
-    result = _bea(tmp_path, "query", "SELECT sum(number) WHERE account = 'Expenses:Fees'")
+    result = _bea(tmp_path, "query", QUERY, pythonpath=MONOTONIC_LOAD_CLOCK)
     assert result.returncode == 0, result.stderr
     return str(json.loads(result.stdout)["data"]["rows"][0][0])
 
@@ -87,7 +91,7 @@ def test_removing_the_helper_reloads_the_load(tmp_path: Path) -> None:
     assert _fees(tmp_path) == "1.00"
     helper.unlink()
 
-    result = _bea(tmp_path, "query", "SELECT sum(number) WHERE account = 'Expenses:Fees'", "--allow-errors")
+    result = _bea(tmp_path, "query", QUERY, "--allow-errors", pythonpath=MONOTONIC_LOAD_CLOCK)
 
     # The cached answer was not served: the load ran again and could not import.
     payload = json.loads(result.stdout)

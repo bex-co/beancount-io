@@ -20,6 +20,8 @@ from cli.engine import launch
 from cli.main import app
 
 runner = CliRunner()
+# The engine children time each load on the monotonic clock (`MONOTONIC_LOAD_CLOCK`).
+pytestmark = pytest.mark.usefixtures("monotonic_load_clock")
 
 # Beancount caches a load only when it took a second; this plugin makes a
 # three-line ledger that slow without sixty thousand transactions.

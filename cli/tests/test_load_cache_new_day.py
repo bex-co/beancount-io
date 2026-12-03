@@ -25,6 +25,7 @@ from bea_engine.managed_load import (
     _day_changed,
     _mark_engine_cache,
 )
+from tests.conftest import MONOTONIC_LOAD_CLOCK
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = """option "operating_currency" "USD"
@@ -32,7 +33,8 @@ option "insert_pythonpath" "TRUE"
 plugin "markerplug"
 2020-01-01 open Assets:Checking USD
 """
-# The sleep makes the load slow enough for Beancount to write its cache; the
+# The sleep makes the load slow enough for Beancount to write its cache, timed
+# on the monotonic clock (`MONOTONIC_LOAD_CLOCK`); the
 # marker stands in for output that legitimately differs between two days.
 MARKER_PLUGIN = """import os, time
 from beancount.core import data
@@ -51,7 +53,7 @@ def _bea(tmp_path: Path, *args: str, marker: str | None = None) -> subprocess.Co
         BEA_CONFIG_DIR=str(tmp_path / "config"),
         XDG_CACHE_HOME=str(tmp_path / "cache"),
         BEA_NO_UPDATE_NOTIFIER="1",
-        PYTHONPATH=str(ROOT / "src"),
+        PYTHONPATH=os.pathsep.join([str(ROOT / "src"), str(MONOTONIC_LOAD_CLOCK)]),
         TERM="dumb",
         NO_COLOR="1",
     )

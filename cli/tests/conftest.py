@@ -256,6 +256,24 @@ def tmp_bean_file(tmp_path: Path) -> Path:
     return f
 
 
+# Beancount caches a load only when it took a second, and times it with
+# `time.time()`. A cache test makes a small ledger that slow with a ledger
+# plugin that sleeps 1.05 s, a 50 ms margin, and macOS can step the wall clock
+# back by more than that during the load: the load then measures under a second
+# and is not cached (w1/461). The plugin runs after the loader has read the
+# clock, so it cannot fix that itself. On a child's `PYTHONPATH`, this
+# directory's `sitecustomize.py` has the loader time the load on the monotonic
+# clock instead (w1/462).
+MONOTONIC_LOAD_CLOCK = CLI_ROOT / "tests" / "fixtures" / "monotonic_load_clock"
+
+
+@pytest.fixture
+def monotonic_load_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Engine children of an in-process `bea` run time their loads on the monotonic clock."""
+    inherited = os.environ.get("PYTHONPATH")
+    monkeypatch.setenv("PYTHONPATH", os.pathsep.join([str(MONOTONIC_LOAD_CLOCK), *([inherited] if inherited else [])]))
+
+
 # ---------------------------------------------------------------------------
 # `bea ask` against a local stub model, driven on a real terminal
 # ---------------------------------------------------------------------------

@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import os
+import time
+import types
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -24,6 +26,8 @@ from cli.engine import launch
 from cli.main import app
 
 runner = CliRunner()
+# The engine children time each load on the monotonic clock (`MONOTONIC_LOAD_CLOCK`).
+pytestmark = pytest.mark.usefixtures("monotonic_load_clock")
 
 # Beancount caches a load only when it took a second; this plugin makes a
 # small ledger that slow without sixty thousand transactions.
@@ -126,6 +130,8 @@ def always_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # `initialize` binds the threshold when it builds the cached loader, so the
     # constant alone would leave the test proving nothing.
     monkeypatch.setattr(loader, "PICKLE_CACHE_THRESHOLD", 0.0)
+    # A wall clock stepped back during the load would time it below even that.
+    monkeypatch.setattr(loader, "time", types.SimpleNamespace(time=time.monotonic))
     loader.initialize(use_cache=True)
     try:
         yield
