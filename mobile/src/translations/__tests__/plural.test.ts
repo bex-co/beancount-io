@@ -183,6 +183,17 @@ describe("the built-in CLDR rules", () => {
     }
   });
 
+  it("agree on exact millions, where French, Spanish, Portuguese and Catalan use many", () => {
+    for (const locale of translationLocales()) {
+      const rules = new Intl.PluralRules(locale);
+      for (const count of [999999, 1000000, 1000001, 1500000, 2000000]) {
+        expect(
+          `${locale}:${count}:${builtinPluralCategory(locale, count)}`,
+        ).toBe(`${locale}:${count}:${rules.select(count)}`);
+      }
+    }
+  });
+
   it("agree for the fractions a count can carry", () => {
     for (const locale of ["en", "ru", "uk", "sk", "fr", "pt", "de"]) {
       const rules = new Intl.PluralRules(locale);
