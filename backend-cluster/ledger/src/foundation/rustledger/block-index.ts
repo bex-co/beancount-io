@@ -42,8 +42,14 @@ const TRANSACTION = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
   "u",
 );
-/** A body line that is no posting: metadata, a comment, tags or links. */
-export const NOT_POSTING = /^\s*(?:;|[#^]|[a-z][A-Za-z0-9_-]*\s*:)/u;
+/**
+ * A body line that is no posting: metadata, a comment, tags or links. A `#`
+ * is a tag only with a tag character after it, as stock's lexer reads it;
+ * alone it is the `#` flag, so `  # Assets:Cash  -10.00 USD` is a posting
+ * (w31/302).
+ */
+export const NOT_POSTING =
+  /^\s*(?:;|[#^][A-Za-z0-9_/.-]|[a-z][A-Za-z0-9_-]*\s*:)/u;
 
 /**
  * A transaction block's postings as `read` reads each line, with their 1-based

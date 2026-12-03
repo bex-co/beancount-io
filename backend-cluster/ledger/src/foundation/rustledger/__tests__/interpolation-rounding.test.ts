@@ -182,6 +182,16 @@ describe("withStockInterpolation (w31/199)", () => {
     expect(lines.at(-3)).toBe("  ! Equity:E  -87.50 USD ; card");
   });
 
+  // A lone `#` is stock's HASH flag, not a tag line (w31/302).
+  it.each([
+    [["  # Assets:A  10.004 USD", "  Assets:B  3.3333 USD"], "-13.337 USD"],
+    [["  # Assets:A  80.00 EUR @ 1.0937 USD"], "-87.50 USD"],
+  ])("weighs a posting flagged `#`: %j", (postings, expected) => {
+    expect(elided([star("0.005")], [...postings, "  Equity:E"])).toBe(
+      `  Equity:E  ${expected}`,
+    );
+  });
+
   it.each([
     [
       "a sale whose lot booking picks",

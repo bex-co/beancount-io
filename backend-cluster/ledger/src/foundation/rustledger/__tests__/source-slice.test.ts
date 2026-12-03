@@ -1896,6 +1896,29 @@ describe("slicesWithPushScopes", () => {
     );
   });
 
+  it("reads a posting flagged `#` as a posting, not a tag line (w31/302)", () => {
+    const files: FileMap = {
+      "main.bean": [
+        'pushmeta place: "pushed"',
+        '2026-09-02 * "Shop"',
+        "  # Expenses:Food   1.00 USD",
+        '    place: "the posting\'s"',
+        "  Assets:Cash",
+        "popmeta place:",
+        "",
+      ].join("\n"),
+    };
+    expect(moved(files, "main.bean", "2026-09-02")[0]).toBe(
+      [
+        '2026-09-02 * "Shop"',
+        '  place: "pushed"',
+        "  # Expenses:Food   1.00 USD",
+        '    place: "the posting\'s"',
+        "  Assets:Cash",
+      ].join("\n"),
+    );
+  });
+
   it("tags a note and a document, and gives every directive the metadata", () => {
     const files: FileMap = {
       "main.bean": [

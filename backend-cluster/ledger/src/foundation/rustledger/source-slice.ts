@@ -1260,6 +1260,11 @@ const DATED_HEADER_RE = new RegExp(
 );
 const OWN_TAG_RE = /#([A-Za-z0-9\-_/.]+)/gu;
 const OWN_KEY_RE = /^([a-z][A-Za-z0-9_-]*):/;
+/**
+ * A tags and links line, trimmed: a `#` or `^` with a tag character after it.
+ * A lone `#` is the flag of a posting (w31/302).
+ */
+const OWN_TAGS_LINE_RE = /^[#^][A-Za-z0-9\-_/.]/u;
 
 /** `line` without its strings' contents and its comment. */
 function codeOf(line: string, startsInside: boolean): string {
@@ -1352,8 +1357,7 @@ function withPushScope(slice: string, scope: PushScope): string {
     if (trimmed === "" || trimmed.startsWith(";")) continue;
     const key = OWN_KEY_RE.exec(trimmed)?.[1];
     if (key !== undefined) ownKeys.add(key);
-    else if (trimmed.startsWith("#") || trimmed.startsWith("^"))
-      readTags(codeOf(line, false));
+    else if (OWN_TAGS_LINE_RE.test(trimmed)) readTags(codeOf(line, false));
     else break;
   }
 
