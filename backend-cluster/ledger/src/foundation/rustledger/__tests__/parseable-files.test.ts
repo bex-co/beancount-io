@@ -13,6 +13,7 @@ import {
   withoutLowercaseBoolDirectives,
   withoutOptionsWithTrailers,
   withoutRefusedDateDirectives,
+  withoutRefusedStatements,
   withoutStrayQuoteDirectives,
   withPercentFlagCells,
   withPercentFlags,
@@ -989,6 +990,193 @@ describe("declarations stock's parser reads past an error", () => {
       "",
     ];
     expect(withDeclarationsRecovered(lines.join("\n"))).toBe(lines.join("\n"));
+  });
+});
+
+// w31/243, w31/286: stock drops an `include`, `plugin` or stack statement at
+// its syntax error or at a token its lexer cannot read, so it loads, runs,
+// pushes or pops nothing; the engine loaded the file, ran the plugin and
+// pushed `"a"` for `pushmeta qa-r6: "a" "b"`.
+describe("withoutRefusedStatements", () => {
+  it("blanks each stack statement stock refuses, line for line", () => {
+    const source = [
+      'pushmeta qa-r6: "a" "b"',
+      "pushmeta",
+      "pushtag #a #b",
+      'poptag #a "x"',
+      "pushmeta qa-r7: 1 +",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      'popmeta qa-r6: "a" ; why',
+      "popmeta qa-r6:",
+      "",
+    ].join("\r\n");
+    expect(withoutRefusedStatements(source).split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "",
+      '2026-09-02 * "x"\r',
+      "  Assets:Cash  1 USD\r",
+      "  Equity:Opening\r",
+      "",
+      "popmeta qa-r6:\r",
+      "",
+    ]);
+  });
+
+  // w31/286: the note's rows. Stock 3.2.3 loads no file and runs no plugin
+  // for any of them.
+  it.each([
+    'include "sub.bean" "sub2.bean"',
+    'include "sub.bean" #archived',
+    'include "sub.bean" ^old',
+    'include "sub.bean", "sub2.bean"',
+    'include "sub.bean" 2024',
+    'include "sub.bean" # archived',
+    'include "sub.bean" // archived',
+    'include "sub.bean" (old)',
+    'include "sub.bean" archived',
+    'include "s*.bean" extra',
+    'include "sub.bean" 1,00',
+    'include "sub.bean" true',
+    'include "sub.bean" 2026-02-30',
+    'include "sub.bean" #archived ; note',
+    'plugin "beancount.plugins.auto_accounts" "a" "b"',
+    'plugin "beancount.plugins.auto_accounts" extra',
+    'plugin "beancount.plugins.auto_accounts" #t',
+    'plugin "beancount.plugins.auto_accounts" # auto',
+    "plugin",
+    "pushtag #trip extra",
+    "pushtag #trip # note",
+    'pushmeta k1: "v" 1,00',
+  ])("blanks %j, which stock refuses", (line) => {
+    const source = `${line}\n2026-09-02 open Assets:Cash\n`;
+    expect(withoutRefusedStatements(source)).toBe(
+      "\n2026-09-02 open Assets:Cash\n",
+    );
+  });
+
+  it("keeps the statements stock reads, the others, and a line inside a string", () => {
+    const source = [
+      "pushtag #trip ; why",
+      'pushmeta qa-r6: "a"',
+      "pushmeta qa-r7:",
+      "pushmeta qa-r8: (1 + 2) USD",
+      "popmeta qa-r8:",
+      'option "title"',
+      'option "title" foo',
+      'include "sub.bean"',
+      'include "sub.bean" ; note',
+      'include "sub.bean";note',
+      'include "sub.bean"   \r',
+      'plugin "beancount.plugins.auto_accounts"',
+      'plugin "x" "config" ; note',
+      '2026-09-02 * "first',
+      'pushmeta qa-r9: "a" "b"',
+      'last"',
+      '2026-09-02 * "first',
+      'include \\"sub.bean\\" archived',
+      'last"',
+      // An indented one, in a dated directive (w31/285) or alone, which the
+      // engine refuses or reads itself.
+      '  include "sub.bean" archived',
+      "",
+      '  include "sub.bean" archived',
+      "",
+    ].join("\n");
+    expect(withoutRefusedStatements(source)).toBe(source);
+  });
+
+  // w31/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
+  // `False`, and its parser drops the statement that holds one.
+  it("blanks each stack statement with a lowercase bool, and keeps TRUE", () => {
+    const source = [
+      "pushmeta qa-r10: true",
+      "pushmeta qa-r11: False ; why",
+      "pushmeta qa-r12: trueX",
+      "pushmeta qa-r13: TRUE",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "popmeta qa-r13: True",
+      "popmeta qa-r13:",
+      "pushtag #a false",
+      "",
+    ].join("\n");
+    expect(withoutRefusedStatements(source).split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "pushmeta qa-r13: TRUE",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "",
+      "popmeta qa-r13:",
+      "",
+      "",
+    ]);
+  });
+
+  // w31/259: stock's lexer refuses a date that is no calendar day, and its
+  // parser drops the statement that holds one.
+  it("blanks each stack statement with a date stock refuses, and keeps a calendar day", () => {
+    const source = [
+      "pushmeta due: 2026-02-30",
+      "pushmeta posted: 0000-00-00 ; placeholder",
+      "pushmeta leap: 2024-02-29",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "popmeta leap: 2026-13-01",
+      "popmeta leap:",
+      "",
+    ].join("\n");
+    expect(withoutRefusedStatements(source).split("\n")).toEqual([
+      "",
+      "",
+      "pushmeta leap: 2024-02-29",
+      '2026-09-02 * "x"',
+      "  Assets:Cash  1 USD",
+      "  Equity:Opening",
+      "",
+      "popmeta leap:",
+      "",
+    ]);
+  });
+
+  it("is what the engine parses", () => {
+    const source = 'pushmeta qa-r6: "a" "b"\n2026-09-02 open Assets:Cash\n';
+    expect(parseableFiles({ "main.bean": source }, "main.bean")).toEqual({
+      "main.bean": "\n2026-09-02 open Assets:Cash\n",
+    });
+    // The note's repro: the include stock refuses reaches the engine blank,
+    // in the entry file and in an included one, and so does the plugin.
+    const files = {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        'include "sub.bean" "sub2.bean"',
+        'plugin "beancount.plugins.auto_accounts" # auto',
+        'include "other.bean"',
+        "",
+      ].join("\n"),
+      "sub.bean": "2026-02-01 balance Assets:Cash 0 USD\n",
+      "other.bean": 'include "sub.bean" archived\n',
+    };
+    expect(parseableFiles(files, "main.bean")).toEqual({
+      ...files,
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        "",
+        "",
+        'include "other.bean"',
+        "",
+      ].join("\n"),
+      "other.bean": "\n",
+    });
   });
 });
 

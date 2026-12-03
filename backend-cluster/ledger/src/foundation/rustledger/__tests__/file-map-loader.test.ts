@@ -2,6 +2,7 @@ import { NotFoundError, ResourceLimitReachedError } from "@/shared/errors";
 import {
   collectSourceFiles,
   extractIncludeDeclarations,
+  extractIncludeTargets,
   fetchBeanFileMap,
   GITEA_FILE_FETCH_CONCURRENCY,
   globToRegExp,
@@ -756,6 +757,74 @@ describe("include targets", () => {
     ).toEqual([
       ...targets.map((target) => ({ target, line: 2 })),
       { target: "z.bean", line: 3 },
+    ]);
+  });
+
+  // w31/286: stock's grammar takes one quoted path after `include`, then the
+  // line's end or a `;` comment, and its loader loads nothing for any other
+  // line. Stock 3.2.3's loader on the same text.
+  it.each<[string, string[]]>([
+    ['include "sub.bean" "sub2.bean"', []],
+    ['include "sub.bean" #archived', []],
+    ['include "sub.bean" ^old', []],
+    ['include "sub.bean", "sub2.bean"', []],
+    ['include "sub.bean" 2024', []],
+    ['include "sub.bean" # archived', []],
+    ['include "sub.bean" // archived', []],
+    ['include "sub.bean" (old)', []],
+    ['include "sub.bean" archived', []],
+    ['include "s*.bean" extra', []],
+    ['include "sub.bean" 1,00', []],
+    ['include "sub.bean" true', []],
+    ['include "sub.bean" 2026-02-30', []],
+    ['include "sub.bean" #archived ; note', []],
+    ['include "sub.bean" archived\r', []],
+    // Controls: nothing after the path but space and a comment.
+    ['include "sub.bean"', ["sub.bean"]],
+    ['include "sub.bean" ; note', ["sub.bean"]],
+    ['include "sub.bean";note', ["sub.bean"]],
+    ['include "sub.bean" \t\r', ["sub.bean"]],
+  ])("loads what stock's loader loads for %j", (line, targets) => {
+    expect(
+      extractIncludeDeclarations(
+        ['option "title" "T"', line, 'include "z.bean"', ""].join("\n"),
+      ),
+    ).toEqual([
+      ...targets.map((target) => ({ target, line: 2 })),
+      { target: "z.bean", line: 3 },
+    ]);
+  });
+
+  it("refuses an indented include in a dated directive as stock does, and reads one alone as the engine does", () => {
+    // The engine loads an include indented alone whatever follows its path,
+    // where stock refuses it (`unexpected INDENT`); the scan lists what the
+    // engine loads.
+    const text = (...lines: string[]) =>
+      extractIncludeTargets(
+        ['2026-09-02 * "x"', "  Assets:Cash  1 USD", ...lines, ""].join("\n"),
+      );
+    // Stock drops the transaction at the include, then refuses the include.
+    expect(text('  include "sub.bean" archived')).toEqual([]);
+    expect(text("  ; note", '  include "sub.bean" #x')).toEqual([]);
+    // It loads one read clean (w31/285).
+    expect(text('  include "sub.bean"')).toEqual(["sub.bean"]);
+    // Below a blank line, or a column-0 line, which end the transaction.
+    expect(text("", '  include "sub.bean" archived')).toEqual(["sub.bean"]);
+    expect(text("; note", '  include "sub.bean" archived')).toEqual([
+      "sub.bean",
+    ]);
+  });
+
+  it("closes over no file a refused include names", () => {
+    const files = {
+      "main.bean": 'include "sub.bean" # archived\ninclude "ok.bean"\n',
+      "ok.bean": 'include "deep.txt" "x"\n',
+      "sub.bean": "",
+      "deep.txt": "",
+    };
+    expect(collectSourceFiles(files, "main.bean")).toEqual([
+      "main.bean",
+      "ok.bean",
     ]);
   });
 

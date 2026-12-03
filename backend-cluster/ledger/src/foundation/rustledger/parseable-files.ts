@@ -7,7 +7,6 @@ import { withoutCostsReadShort } from "./cost-read-short";
 import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
-import { withoutRefusedStackStatements } from "./pushed-meta";
 import {
   endsInsideString,
   splitIntoBlocks,
@@ -24,7 +23,7 @@ import { withStockBookingMethods } from "./stock-booking-methods";
 import { withStockCustomValues, withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
 import { withoutUnreadableCurrencies } from "./unreadable-currencies";
-import { declarationRead } from "./stock-statements";
+import { declarationRead, stockRefusesStatement } from "./stock-statements";
 import {
   columnZeroStop,
   indentedDeclarationStop,
@@ -413,6 +412,40 @@ export function withoutStrayQuoteDirectives(source: string): string {
   const lines = source.split("\n");
   for (const [start, end] of ranges) lines.fill("", start, end);
   return lines.join("\n");
+}
+
+/** An `include`, a `plugin` or a tag or metadata stack statement, bare or with what follows. */
+const REFUSABLE_STATEMENT =
+  "^(?:include|plugin|pushtag|poptag|pushmeta|popmeta)(?=[ \\t\\r;]|$)";
+const REFUSABLE_STATEMENT_RE = new RegExp(REFUSABLE_STATEMENT, "u");
+const REFUSABLE_STATEMENT_LINE_RE = new RegExp(REFUSABLE_STATEMENT, "mu");
+
+/**
+ * `source` with each `include`, `plugin` and tag or metadata stack statement
+ * stock refuses blanked, its line breaks kept (w31/243, w31/286). Stock drops
+ * a statement at its syntax error or at a token its lexer cannot read
+ * (`stockSyntaxErrors` reports either, `stockRefusesStatement`), so
+ * `include "2024.bean" "2025.bean"`, `include "2024.bean" # archived` or
+ * `include "2024.bean" archived` loads no file, `plugin "…" extra` runs
+ * nothing, `pushmeta trip: "a" "b"` pushes nothing and a `popmeta trip:`
+ * below pops a key never pushed. The engine loaded the file, ran the plugin
+ * and pushed `"a"` onto every entry under it. A statement with a bool spelled
+ * `true`, `True`, `false` or `False` (`pushmeta reviewed: true`, w31/248) or
+ * a date that is no calendar day (`pushmeta due: 2026-02-30`, w31/259) is
+ * one stock refuses too.
+ */
+export function withoutRefusedStatements(source: string): string {
+  if (!REFUSABLE_STATEMENT_LINE_RE.test(source)) return source;
+  let lines: string[] | undefined;
+  for (const block of splitIntoBlocks(source)) {
+    if (block.isDated) continue;
+    const statement = block.text.split("\n", 1)[0]!;
+    if (!REFUSABLE_STATEMENT_RE.test(statement)) continue;
+    if (!stockRefusesStatement(statement)) continue;
+    lines ??= source.split("\n");
+    lines.fill("", block.startLine, block.headerEndLine + 1);
+  }
+  return lines === undefined ? source : lines.join("\n");
 }
 
 /**
@@ -871,9 +904,10 @@ export function withTotalCostsRead(
  * (`/6E`, see `unreadable-currencies.ts`) or a cost it reads short (`{1 500.00 USD}`, see
  * `cost-read-short.ts`), a bool spelled `true`, `True`, `false` or `False`
  * ({@link withoutLowercaseBoolDirectives}) or a date that is no calendar day
- * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, a
- * stack statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
- * {@link withoutRefusedStackStatements}) read as a blank line, a
+ * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, an
+ * `include`, `plugin` or stack statement stock refuses (`include "x" "y"`,
+ * `plugin "…" extra`, `pushmeta k: "a" "b"`, `pushmeta k: true`,
+ * {@link withoutRefusedStatements}) read as a blank line, a
  * declaration stock's parser reads past an error on its line (`#review
  * 2026-08-30 * …`, `// include "x"`, an indented `include` in a transaction)
  * written from the line's start ({@link withDeclarationsRecovered}), a tag
@@ -923,7 +957,7 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
               commentSkippedLines(
                 withoutUnreadableCurrencies(
                   withoutUnreadableAccounts(
-                    withoutRefusedStackStatements(
+                    withoutRefusedStatements(
                       withoutCostsReadShort(
                         withoutRefusedDateDirectives(
                           withoutLowercaseBoolDirectives(

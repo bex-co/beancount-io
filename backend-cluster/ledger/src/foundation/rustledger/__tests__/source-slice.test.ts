@@ -1367,6 +1367,29 @@ describe("slicesWithPushScopes", () => {
     ]);
   });
 
+  it("writes no scope a statement with a token stock's lexer refuses opened (w31/286)", () => {
+    const files: FileMap = {
+      "main.bean": [
+        "pushtag #qa-a extra",
+        "pushtag #qa-b # note",
+        'pushmeta qa-r6: "a" 1,00',
+        'pushmeta qa-r7: "kept" ; note',
+        '2026-09-02 * "PAYEE-A"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+        "",
+      ].join("\n"),
+    };
+    expect(moved(files, "main.bean", "2026-09-02")).toEqual([
+      [
+        '2026-09-02 * "PAYEE-A"',
+        '  qa-r7: "kept"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+      ].join("\n"),
+    ]);
+  });
+
   it("writes no scope a pushmeta with a lowercase bool opened (w31/248)", () => {
     const files: FileMap = {
       "main.bean": [

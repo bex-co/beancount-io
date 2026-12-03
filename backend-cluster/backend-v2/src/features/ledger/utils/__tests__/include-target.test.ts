@@ -30,6 +30,21 @@ describe("include lines", () => {
     (line) => expect(parseIncludeLine(line)).toBeNull(),
   );
 
+  // w31/286: stock's grammar takes one path after `include`, then the line's
+  // end or a `;` comment, and loads no file for any other line, as the
+  // ledger service now reads it, so none of these includes its file here.
+  it.each([
+    'include "x.bean" "y.bean"',
+    'include "x.bean", "y.bean"',
+    'include "x.bean" #archived',
+    'include "x.bean" # archived',
+    'include "x.bean" // archived',
+    'include "x.bean" archived',
+    'include "x.bean" 2024',
+  ])("reads %p, which stock refuses, as no include", (line) =>
+    expect(parseIncludeLine(line)).toBeNull(),
+  );
+
   it.each([
     ['include "x.bean" ; keep', "y.bean", 'include "y.bean" ; keep'],
     ['include "x.bean"', 'c"x\\y.bean', 'include "c\\"x\\\\y.bean"'],

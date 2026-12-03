@@ -24,10 +24,15 @@ import {
  * rustledger 0.24.0 reads past most of these (`option "title"`, `plugin`,
  * `pushmeta k: "a" "b"`, which pushed `"a"`), so they read clean.
  *
+ * A token stock's lexer refuses on the line (`include "2024.bean" archived`,
+ * `plugin "…" # auto`) is its `Invalid token`, and the statement is dropped
+ * all the same (w31/286).
+ *
  * `stockSyntaxErrors` reports these errors, and `parseableFiles` hands the
- * engine no stack statement stock refuses (`withoutRefusedStackStatements`),
- * so its tags and metadata reach no entry, as in stock. Text after an
- * option's two strings is `optionsWithTrailers`' (w31/184).
+ * engine no `include`, `plugin` or stack statement stock refuses
+ * (`withoutRefusedStatements`), so its file is not loaded, its plugin does
+ * not run, and its tags and metadata reach no entry, as in stock. Text after
+ * an option's two strings is `optionsWithTrailers`' (w31/184).
  */
 
 /** A statement's fields after its keyword: what stock expects after them, `null` when another rule reads the rest, `false` where its grammar stops. */
@@ -52,11 +57,11 @@ const STATEMENT_READINGS: Readonly<Record<string, StatementReading>> = {
     read: (walk) =>
       string(walk) &&
       (walk.take("STRING") ? END_OF_LINE : `${END_OF_LINE} or STRING`),
-    hint: "a plugin is its module's name and an optional configuration, each a string",
+    hint: "a plugin is its module's name and an optional configuration, each a string, then at most a ; comment, so this one does not run",
   },
   INCLUDE: {
     read: (walk) => string(walk) && END_OF_LINE,
-    hint: "an include is one quoted path",
+    hint: "an include is one quoted path, then at most a ; comment, so its file is not loaded",
   },
   PUSHTAG: {
     read: (walk) => tag(walk) && END_OF_LINE,
@@ -135,15 +140,24 @@ export function statementSyntaxError(
   };
 }
 
+/** What to write instead of the statement on `line`, or `undefined` for no statement. */
+export function statementHint(line: string): string | undefined {
+  const keyword = STATEMENT_KEYWORD.exec(line)?.[0].toUpperCase();
+  return keyword === undefined ? undefined : STATEMENT_READINGS[keyword]!.hint;
+}
+
 /**
- * Whether stock refuses the statement on `line`, so it sets, pushes and pops
- * nothing: its grammar, or its lexer at a bool spelled `true`, `True`,
- * `false` or `False` (`pushmeta reviewed: true`, w31/248) or at a date that
- * is no calendar day (`pushmeta due: 2026-02-30`, w31/259).
+ * Whether stock refuses the statement on `line`, so it sets, loads, runs,
+ * pushes and pops nothing: its grammar, or its lexer at any token it cannot
+ * read (`include "2024.bean" archived`, `1,00`, w31/286), among them a bool
+ * spelled `true`, `True`, `false` or `False` (`pushmeta reviewed: true`,
+ * w31/248) and a date that is no calendar day (`pushmeta due: 2026-02-30`,
+ * w31/259).
  */
 export function stockRefusesStatement(line: string): boolean {
   return (
     statementSyntaxError(line, false) !== undefined ||
+    stockTokens(line, false).stop?.end === false ||
     holdsLowercaseBool(line) ||
     holdsRefusedDate(line)
   );
@@ -175,8 +189,7 @@ export function declarationRead(
   if (!STATEMENT_KEYWORD.test(read)) {
     return { stop: first, line: read, dated: true };
   }
-  return stockRefusesStatement(read) ||
-    stockTokens(read, false).stop?.end === false
+  return stockRefusesStatement(read)
     ? undefined
     : { stop: first, line: read, dated: false };
 }

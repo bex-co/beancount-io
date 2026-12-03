@@ -1,10 +1,8 @@
 import type { DirectiveJson } from "@rustledger/wasm";
-import { parseableFiles } from "../parseable-files";
 import {
   keepOwnMetaOverPushed,
   sourceMayShadowPushedMeta,
   withoutMetaStacks,
-  withoutRefusedStackStatements,
 } from "../pushed-meta";
 
 /**
@@ -104,121 +102,6 @@ describe("withoutMetaStacks", () => {
     const blanked = withoutMetaStacks(files);
     expect(blanked["main.bean"]).toBe(narration);
     expect(blanked["plain.bean"]).toBe(files["plain.bean"]);
-  });
-});
-
-// w31/243: stock drops a stack statement at its syntax error, so it pushes or
-// pops nothing; the engine pushed `"a"` for `pushmeta qa-r6: "a" "b"`.
-describe("withoutRefusedStackStatements", () => {
-  it("blanks each stack statement stock refuses, line for line", () => {
-    const source = [
-      'pushmeta qa-r6: "a" "b"',
-      "pushmeta",
-      "pushtag #a #b",
-      'poptag #a "x"',
-      "pushmeta qa-r7: 1 +",
-      '2026-09-02 * "x"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-      'popmeta qa-r6: "a" ; why',
-      "popmeta qa-r6:",
-      "",
-    ].join("\r\n");
-    expect(withoutRefusedStackStatements(source).split("\n")).toEqual([
-      "",
-      "",
-      "",
-      "",
-      "",
-      '2026-09-02 * "x"\r',
-      "  Assets:Cash  1 USD\r",
-      "  Equity:Opening\r",
-      "",
-      "popmeta qa-r6:\r",
-      "",
-    ]);
-  });
-
-  it("keeps the statements stock reads, the others, and a line inside a string", () => {
-    const source = [
-      "pushtag #trip ; why",
-      'pushmeta qa-r6: "a"',
-      "pushmeta qa-r7:",
-      "pushmeta qa-r8: (1 + 2) USD",
-      "popmeta qa-r8:",
-      'option "title"',
-      "plugin",
-      '2026-09-02 * "first',
-      'pushmeta qa-r9: "a" "b"',
-      'last"',
-      "",
-    ].join("\n");
-    expect(withoutRefusedStackStatements(source)).toBe(source);
-  });
-
-  // w31/248: stock's lexer refuses a bool spelled `true`, `True`, `false` or
-  // `False`, and its parser drops the statement that holds one.
-  it("blanks each stack statement with a lowercase bool, and keeps TRUE", () => {
-    const source = [
-      "pushmeta qa-r10: true",
-      "pushmeta qa-r11: False ; why",
-      "pushmeta qa-r12: trueX",
-      "pushmeta qa-r13: TRUE",
-      '2026-09-02 * "x"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-      "popmeta qa-r13: True",
-      "popmeta qa-r13:",
-      "pushtag #a false",
-      "",
-    ].join("\n");
-    expect(withoutRefusedStackStatements(source).split("\n")).toEqual([
-      "",
-      "",
-      "",
-      "pushmeta qa-r13: TRUE",
-      '2026-09-02 * "x"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-      "",
-      "popmeta qa-r13:",
-      "",
-      "",
-    ]);
-  });
-
-  // w31/259: stock's lexer refuses a date that is no calendar day, and its
-  // parser drops the statement that holds one.
-  it("blanks each stack statement with a date stock refuses, and keeps a calendar day", () => {
-    const source = [
-      "pushmeta due: 2026-02-30",
-      "pushmeta posted: 0000-00-00 ; placeholder",
-      "pushmeta leap: 2024-02-29",
-      '2026-09-02 * "x"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-      "popmeta leap: 2026-13-01",
-      "popmeta leap:",
-      "",
-    ].join("\n");
-    expect(withoutRefusedStackStatements(source).split("\n")).toEqual([
-      "",
-      "",
-      "pushmeta leap: 2024-02-29",
-      '2026-09-02 * "x"',
-      "  Assets:Cash  1 USD",
-      "  Equity:Opening",
-      "",
-      "popmeta leap:",
-      "",
-    ]);
-  });
-
-  it("is what the engine parses", () => {
-    const source = 'pushmeta qa-r6: "a" "b"\n2026-09-02 open Assets:Cash\n';
-    expect(parseableFiles({ "main.bean": source }, "main.bean")).toEqual({
-      "main.bean": "\n2026-09-02 open Assets:Cash\n",
-    });
   });
 });
 

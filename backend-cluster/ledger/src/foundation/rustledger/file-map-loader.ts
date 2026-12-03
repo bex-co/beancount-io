@@ -13,8 +13,9 @@ import {
   type GiteaRawFileClient,
   type GiteaTextContents,
 } from "@/features/gitea/utils/gitea-file-content";
-import { declarationRead } from "./stock-statements";
-import { columnZeroStop, statementTrailerStop } from "./tag-lines";
+import { SOURCE_DATE } from "./source-date";
+import { declarationRead, stockRefusesStatement } from "./stock-statements";
+import { columnZeroStop } from "./tag-lines";
 
 /**
  * A ledger source file that is not UTF-8 text (w23/011).
@@ -76,10 +77,12 @@ const INCLUDE_RE = /^[^\S\r\n]*include[^\S\r\n]+"([^"]*)"/gmu;
  * include "x"`, `option "title" "t" include "x"`, w31/285).
  */
 const LATER_INCLUDE_RE = /^[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu;
-/** What may follow a statement's fields: spaces, then a comment or the line's end. */
+/** What may follow an include's path: spaces, then a comment or the line's end. */
 const NOTHING_AFTER_RE = /^[ \t\r]*(?:;|$)/u;
 /** An include read past an error, written from its line's start. */
 const RECOVERED_INCLUDE_RE = /^include[^\S\r\n]+"([^"]*)"/u;
+/** A line that starts a dated directive. */
+const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
 /** Safety bound on transitive include-resolution passes. */
 const MAX_INCLUDE_PASSES = 100;
 
@@ -90,12 +93,32 @@ function lineAt(content: string, start: number): string {
 }
 
 /**
+ * Whether the indented line that starts at `start` in `content` goes on a
+ * dated directive: the nearest line above it that is blank or starts at
+ * column 0 starts with a date.
+ */
+function continuesDatedDirective(content: string, start: number): boolean {
+  for (let end = start - 1; end > 0;) {
+    const lineStart = content.lastIndexOf("\n", end - 1) + 1;
+    const line = content.slice(lineStart, end);
+    if (line.trim() === "") return false;
+    if (line[0] !== " " && line[0] !== "\t") return DATED_LINE_RE.test(line);
+    end = lineStart - 1;
+  }
+  return false;
+}
+
+/**
  * Every `include "…"` target declared in one file's text, with the offset of
  * the line it is declared on, in source order: each line that starts with one,
  * and each include stock's parser reads past an error earlier on its line
  * (`// include "x"`, `option "title" "t" include "x"`, w31/285, see
- * `columnZeroStop`). An include stock refuses for such a declaration after its
- * path (`include "a" include "b"`) is none.
+ * `columnZeroStop`). An include stock refuses is none: one with anything but
+ * a `;` comment after its path (`include "a" "b"`, `include "a" # archived`,
+ * `include "a" archived`, w31/286), or with a declaration there (`include "a"
+ * include "b"`), which is read in its place. An indented one is refused so
+ * only where it goes on a dated directive (w31/285): the engine loads one
+ * written alone indented whatever follows its path.
  */
 function includeMatches(
   content: string,
@@ -103,14 +126,14 @@ function includeMatches(
   const found: Array<{ target: string; index: number }> = [];
   for (const match of content.matchAll(INCLUDE_RE)) {
     const index = match.index ?? 0;
-    if (match[0].startsWith("include")) {
-      const line = lineAt(content, index);
-      if (
-        !NOTHING_AFTER_RE.test(line.slice(match[0].length)) &&
-        statementTrailerStop(line) !== undefined
-      ) {
-        continue;
-      }
+    const indent = match[0].indexOf("include");
+    const line = lineAt(content, index);
+    if (
+      !NOTHING_AFTER_RE.test(line.slice(match[0].length)) &&
+      (indent === 0 || continuesDatedDirective(content, index)) &&
+      stockRefusesStatement(line.slice(indent))
+    ) {
+      continue;
     }
     found.push({ target: match[1]!, index });
   }

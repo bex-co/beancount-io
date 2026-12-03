@@ -30,6 +30,7 @@ import { refusesLineStart } from "./parse-refused-directives";
 import {
   type DeclarationRead,
   declarationRead,
+  statementHint,
   statementSyntaxError,
 } from "./stock-statements";
 import { stockLexerErrors, withStrayQuotesMasked } from "./stray-quotes";
@@ -2341,6 +2342,45 @@ function scan(
             ),
           );
         }
+        // A token stock's lexer cannot read on the line (`archived` after an
+        // include's path, `plugin "…" extra`, `1,00`, w31/286): each is its
+        // error, whether the parser is quiet or not, and stock drops the
+        // statement, which the engine is handed blank
+        // (`withoutRefusedStatements`). An option's text after its value is
+        // read above, and a line a stray quote is on by the scan for those.
+        const lexerRefuses = stockTokens(lines[0]!, false).stop?.end === false;
+        if (
+          lexerRefuses &&
+          !failedOptions.has(block.startLine) &&
+          !engineRefusedLine(block.startLine) &&
+          !strayRanges.some(
+            ([start, end]) => start <= block.startLine && block.startLine < end,
+          )
+        ) {
+          const written = sourceLines[block.startLine]!;
+          const hint = statementHint(written) ?? null;
+          const lexed = strayTokenErrors(
+            written,
+            0,
+            block.startLine === sourceLines.length - 1,
+            undefined,
+            true,
+          );
+          for (const { column, message } of lexed) {
+            if (lexedAt.has(`${block.startLine}:${column}`)) continue;
+            fileErrors.push(
+              error(
+                message,
+                "P0012",
+                "parse",
+                file,
+                block.startLine + 1,
+                column + 1,
+                hint,
+              ),
+            );
+          }
+        }
         // A declaration after its fields (`option "title" "x" include "y"`,
         // w31/285): stock's parser drops the statement there and reads the
         // declaration, which the engine is handed, a dated directive with
@@ -2362,7 +2402,7 @@ function scan(
             (lexed !== undefined && lexed.index < headerLines) ||
               failedOptions.has(block.startLine) ||
               statement !== undefined ||
-              stockTokens(lines[0]!, false).stop?.end === false ||
+              lexerRefuses ||
               engineRefused(block.startLine, block.headerEndLine + 1),
             false,
           );

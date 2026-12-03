@@ -2571,8 +2571,9 @@ describe("a statement stock's grammar refuses", () => {
     option:
       'an option is two strings, its name and its value (option "title" "Household"), so this one is not set',
     plugin:
-      "a plugin is its module's name and an optional configuration, each a string",
-    include: "an include is one quoted path",
+      "a plugin is its module's name and an optional configuration, each a string, then at most a ; comment, so this one does not run",
+    include:
+      "an include is one quoted path, then at most a ; comment, so its file is not loaded",
     pushtag: "a pushtag names one tag (pushtag #trip), so nothing is pushed",
     poptag: "a poptag names one tag (poptag #trip), so nothing is popped",
     pushmeta:
@@ -2620,6 +2621,88 @@ describe("a statement stock's grammar refuses", () => {
     ['popmeta qa: "a"\n', at(1, "STRING", AT_EOL, "popmeta")],
   ])("is reported where stock reports it: %j", (text, expected) => {
     expect(check(text)).toEqual([expected]);
+  });
+
+  // w31/286: stock's lexer reports each token it cannot read on a
+  // statement's line, after its grammar's error there if any, and drops the
+  // statement, which the engine is handed blank. Stock 3.2.3's loader on the
+  // same text.
+  const lexed = (message: string) => `main.bean:1 P0012 ${message}`;
+  it.each<[string, string[]]>([
+    [
+      'include "sub.bean" # archived\n',
+      [at(1, "HASH", AT_EOL, "include"), lexed("Invalid token: 'archived'")],
+    ],
+    [
+      'include "sub.bean" // archived\n',
+      [at(1, "SLASH", AT_EOL, "include"), lexed("Invalid token: 'archived'")],
+    ],
+    [
+      'include "sub.bean" (old)\n',
+      [at(1, "LPAREN", AT_EOL, "include"), lexed("Invalid token: 'old)'")],
+    ],
+    ['include "sub.bean" archived\n', [lexed("Invalid token: 'archived'")]],
+    ['include "sub.bean" archived', [lexed("Invalid token: 'archived'")]],
+    ['include "sub.bean" extra\r\n', [lexed("Invalid token: 'extra'")]],
+    ['include "s*.bean" extra\n', [lexed("Invalid token: 'extra'")]],
+    [
+      'include "sub.bean" 1,00\n',
+      [lexed("ValueError: Invalid number format: '1,00'")],
+    ],
+    ['include "sub.bean" true\n', [lexed("Invalid token: 'true'")]],
+    [
+      'include "sub.bean" foo bar\n',
+      [lexed("Invalid token: 'foo'"), lexed("Invalid token: 'bar'")],
+    ],
+    [
+      'include "sub.bean" "x" foo\n',
+      [at(1, "STRING", AT_EOL, "include"), lexed("Invalid token: 'foo'")],
+    ],
+    // Stock's parser is quiet after the lexer's error.
+    ['include "sub.bean" foo "x"\n', [lexed("Invalid token: 'foo'")]],
+    ['include foo "sub.bean"\n', [lexed("Invalid token: 'foo'")]],
+    [
+      'include "sub.bean" #a foo #b bar\n',
+      [
+        at(1, "TAG", AT_EOL, "include"),
+        lexed("Invalid token: 'foo'"),
+        lexed("Invalid token: 'bar'"),
+      ],
+    ],
+    [
+      'plugin "beancount.plugins.auto_accounts" # auto\n',
+      [
+        at(1, "HASH", `${AT_EOL} or STRING`, "plugin"),
+        lexed("Invalid token: 'auto'"),
+      ],
+    ],
+    ['plugin "x" extra\n', [lexed("Invalid token: 'extra'")]],
+    ["pushtag #trip extra\n", [lexed("Invalid token: 'extra'")]],
+    [
+      "pushtag #trip # x\n",
+      [at(1, "HASH", AT_EOL, "pushtag"), lexed("Invalid token: 'x'")],
+    ],
+    ["popmeta k1: extra\n", [lexed("Invalid token: 'extra'")]],
+  ])("reports the lexer's error on %j as stock does", (text, expected) => {
+    expect(check(text)).toEqual(expected);
+  });
+
+  it("reports the lexer's error whether the parser is quiet or not, with the statement's hint", () => {
+    // Stock's parser is quiet after the bare `plugin`, its lexer is not.
+    expect(check('plugin\ninclude "sub.bean" archived\n')).toEqual([
+      at(2, "EOL", "STRING", "plugin"),
+      "main.bean:2 P0012 Invalid token: 'archived'",
+    ]);
+    const [found] = stockSyntaxErrors(
+      { "main.bean": 'include "sub.bean" archived\n' },
+      "main.bean",
+    );
+    expect(found).toMatchObject({
+      column: 'include "sub.bean" '.length + 1,
+      hint: HINT.include,
+    });
+    // The engine's own error on a line it refuses itself stands.
+    expect(checkRefused('option "title" foo\n', 1)).toEqual([]);
   });
 
   it("is reported in an included file, at its column", () => {
@@ -2915,7 +2998,7 @@ describe("a column-0 line stock's lexer does not skip", () => {
           7,
           "EOL",
           "STRING",
-          "a plugin is its module's name and an optional configuration, each a string",
+          "a plugin is its module's name and an optional configuration, each a string, then at most a ; comment, so this one does not run",
         ),
       ],
     ],

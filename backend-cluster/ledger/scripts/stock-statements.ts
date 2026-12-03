@@ -52,7 +52,7 @@ export async function verifyStockStatements(): Promise<void> {
   // The raw engine still reads every refused line clean. Once it refuses
   // them as stock does, drop the readings in `stock-statements.ts`, the
   // `expect` calls in the OPEN and BALANCE readings, and
-  // `withoutRefusedStackStatements`.
+  // `withoutRefusedStatements`.
   const mod = await loadRustledger();
   const raw = mod.Ledger.fromFiles({ "main.bean": LEDGER }, "main.bean");
   const rawErrors = raw.getErrors().map((error) => error.message);
@@ -77,7 +77,7 @@ export async function verifyStockStatements(): Promise<void> {
       `11 syntax error, unexpected STRING, ${LIST_ITEM}`,
       "12 syntax error, unexpected COMMA: a balance is a number, an optional ~ and tolerance, then its currency (49.75 ~ 0.01 USD), nothing between them",
       '14 syntax error, unexpected EOL, expecting STRING: an option is two strings, its name and its value (option "title" "Household"), so this one is not set',
-      "16 syntax error, unexpected EOL, expecting STRING: a plugin is its module's name and an optional configuration, each a string",
+      "16 syntax error, unexpected EOL, expecting STRING: a plugin is its module's name and an optional configuration, each a string, then at most a ; comment, so this one does not run",
       '17 syntax error, unexpected STRING, expecting end of file or EOL: a pushmeta is one key and at most one value (pushmeta trip: "Paris"), so nothing is pushed',
       "23 popmeta attempted on key 'qa-r6' which was never pushed",
     ].sort(),
