@@ -1062,21 +1062,6 @@ def _written_document_path(entry: Any) -> str | None:
     return match.group(1).replace('\\"', '"').replace("\\\\", "\\") if match else None
 
 
-def _documents_option_line(file: Path, value: str) -> int | None:
-    """The line of the root ledger's `option "documents"` that spells `value`, or None."""
-    import re
-
-    try:
-        lines = file.read_bytes().decode("utf-8-sig").split("\n")
-    except (OSError, UnicodeDecodeError):
-        return None
-    for lineno, line in enumerate(lines, start=1):
-        match = re.match(r'\s*option\s+"documents"\s+"((?:[^"\\]|\\.)*)"', line)
-        if match and match.group(1).replace('\\"', '"').replace("\\\\", "\\") == value:
-            return lineno
-    return None
-
-
 def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     import os.path
 
@@ -1084,7 +1069,17 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
 
     from bea_engine.compat import is_reserved_location
     from bea_engine.managed_load import data_type_errors, is_booking_failure, is_valueless_custom
-    from bea_engine.query import format_error, format_errors, is_plugin_failure, is_unlocated_include, unclosed_push
+    from bea_engine.query import (
+        closing_assertion,
+        documents_error,
+        documents_options,
+        format_error,
+        format_errors,
+        is_plugin_failure,
+        is_unlocated_include,
+        unclosed_push,
+        unlocated_occurrences,
+    )
     from fava.core.loader import load_file
 
     entries, errors, options = load_file(str(file))
@@ -1119,7 +1114,15 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     # A `pushtag` or `pushmeta` never closed: bean-check reports it at line 0
     # of its file (w1/345).
     pushes = [f"{path}:{line}: {text}" for path, line, text in filter(None, map(unclosed_push, errors))]
-    if failed or unbookable or reserved or includes or customs or pushes:
+    # A missing `option "documents"` folder or a misdated file in one, at
+    # line 0 of the root, and a `check_closing` assertion at
+    # `<check_closing>:0` (w1/459).
+    line_zero = [
+        f"{located[0]}:{located[1]}: {located[2]}"
+        for error, occurrence in zip(errors, unlocated_occurrences(errors), strict=True)
+        if (located := documents_error(error, occurrence) or closing_assertion(error, file))
+    ]
+    if failed or unbookable or reserved or includes or customs or pushes or line_zero:
         # bean-check prints these as a traceback at `<load>:0`, raises on the
         # transaction booking cannot do the arithmetic for (w5/538), or accepts
         # metadata that overwrites an entry's location (w5/630); the caller,
@@ -1133,6 +1136,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
             "reserved_keys": reserved,
             "include_errors": includes,
             "unclosed_pushes": pushes,
+            "line_zero_errors": line_zero,
             "root_hint": hint,
             "clean": False,
         }
@@ -1168,8 +1172,9 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
             f"directory {root}. Move the file under the ledger directory and use a relative path "
             "so copies stay portable."
         )
+    option_lines = documents_options(file)
     for value, count in discovered.items():
-        lineno = _documents_option_line(file, value)
+        lineno = next((line for line, spelled in option_lines if spelled == value), None)
         where = f"{file}:{lineno}" if lineno is not None else str(file)
         portable.append(
             f'{where}: option "documents" {json.dumps(value, ensure_ascii=False)} resolves to '

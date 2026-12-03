@@ -831,6 +831,20 @@ reported at the earliest push left open, and any other push of it still open
 is named after it. Every read, `--json check`, `bea init --existing` and plain
 `bea check` report it this way. With bean-check's own options, the output stays
 bean-check's, at line 0 of the file.
+Three more errors Beancount reports at no line are named at the line behind
+them, on the same surfaces and with the same exception for bean-check's own
+options. An `option "documents"` folder that does not exist (Git keeps no
+empty folder, so a fresh clone lacks one until a file is in it) is reported at
+that option: `main.bean:4: Document root 'PATH' does not exist. Create the
+folder (mkdir -p PATH), or correct or remove this option.` A file in such a
+folder whose dated name is no date is reported at the option too, by its path
+from the ledger's folder: `main.bean:4: Invalid date on document file
+'statements/Assets/Savings/2026-02-30.stmt.pdf': day is out of range for
+month`. A zero balance that the `check_closing` plugin asserts on the day after
+a posting marked `closing: TRUE`, which bean-check reports at
+`<check_closing>:0`, is reported at that posting, saying so: `FILE:LINE: Balance
+failed for 'Assets:OldBank': … This posting's closing: TRUE makes plugin
+check_closing assert a zero balance on 2026-02-02, the next day.`
 
 `bea check` loads the ledger once in its helper, which applies bean-check's own
 validations. With no bean-check options, a ledger that passes is answered from

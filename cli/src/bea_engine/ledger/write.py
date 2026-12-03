@@ -41,7 +41,7 @@ from bea_engine.ledger.text import (
 )
 from bea_engine.paths import expand_path
 from bea_engine.protocol import AuthError, ConflictError, LedgerError, StagingFailed, UsageError, notice
-from bea_engine.query import format_error, include_occurrences, is_unlocated_include, same_file
+from bea_engine.query import format_error, is_unlocated_include, same_file, unlocated_occurrences
 
 if TYPE_CHECKING:
     from beancount.parser.lexer import LexBuilder
@@ -4087,7 +4087,7 @@ def validate_candidate(
 
     shown = [_unstaged(error) for error in errors]
     # Identical include errors are told apart once their paths are the real ones (w1/395).
-    occurrences = include_occurrences(shown)
+    occurrences = unlocated_occurrences(shown)
     for index, error in enumerate(shown):
         hints = []
         message = format_error(error, ledger_file=ledger, occurrence=occurrences[index])
@@ -4739,7 +4739,7 @@ def validate_candidate(
                 [],
                 Path((error.source or {}).get("filename", str(file))),
             )
-            for error, occurrence in zip(standing, include_occurrences(standing), strict=True)
+            for error, occurrence in zip(standing, unlocated_occurrences(standing), strict=True)
         ]
         raise CandidateRejected(
             message,

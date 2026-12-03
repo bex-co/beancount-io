@@ -62,7 +62,7 @@ from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Seq
 from contextlib import contextmanager
 from contextvars import ContextVar
 from decimal import ConversionSyntax, Decimal, DecimalException, InvalidOperation, localcontext
-from functools import cache, partial
+from functools import cache, lru_cache, partial
 from pathlib import Path
 from typing import Any, NamedTuple, TextIO, get_origin
 
@@ -3548,23 +3548,27 @@ def format_errors(errors: Iterable[Any], ledger_file: Path | str | None = None) 
 
     Beancount reports one `<load>:0` error per include that loads a file
     again or matches nothing, every one with the same text, so worded one at
-    a time they all named the first such include (w1/395).
+    a time they all named the first such include (w1/395). A misdated
+    document file of one name in two account folders is two such errors too.
     """
     listed = list(errors)
     return [
         format_error(error, ledger_file, occurrence)
-        for error, occurrence in zip(listed, include_occurrences(listed), strict=True)
+        for error, occurrence in zip(listed, unlocated_occurrences(listed), strict=True)
     ]
 
 
-def include_occurrences(errors: Sequence[Any]) -> list[tuple[int, int] | None]:
-    """For each error, `(k, n)` when it is the k-th of `n` `<load>:0` include errors with its text, else None.
+def unlocated_occurrences(errors: Sequence[Any]) -> list[tuple[int, int] | None]:
+    """For each error, `(k, n)` when it is the k-th of `n` line-0 errors with its text, else None.
 
-    That is what tells `include_error` which include an error stands for.
+    That is what tells `include_error` which include an error stands for, and
+    `documents_error` which file or `option "documents"` line.
     """
     from collections import Counter
 
-    keys = [str(error.message) if is_unlocated_include(error) else None for error in errors]
+    keys = [
+        str(error.message) if is_unlocated_include(error) or _is_unlocated_document(error) else None for error in errors
+    ]
     totals = Counter(key for key in keys if key is not None)
     seen: Counter[str] = Counter()
     occurrences: list[tuple[int, int] | None] = []
@@ -3589,7 +3593,10 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
     reports embed two whole `Transaction(...)` reprs. Anything unrecognized
     keeps its legacy rendering rather than losing information. `occurrence`
     places one of several identical include errors (see `include_error`);
-    `format_errors` supplies it for a whole load.
+    `format_errors` supplies it for a whole load. A missing
+    `option "documents"` folder, a misdated file in one (both at line 0 of
+    the root), and a `check_closing` assertion (at `<check_closing>:0`) are
+    named at the line behind them too (w1/459).
     """
     source = getattr(error, "source", None) or {}
     message = getattr(error, "message", error)
@@ -3600,7 +3607,12 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
         duplicate = _duplicate_message(error, message)
         if duplicate is not None:
             return duplicate
-        located = include_error(error, ledger_file, occurrence=occurrence) or unclosed_push(error)
+        located = (
+            include_error(error, ledger_file, occurrence=occurrence)
+            or unclosed_push(error)
+            or documents_error(error, occurrence)
+            or closing_assertion(error, ledger_file)
+        )
         if located is not None:
             return f"{located[0]}:{located[1]}: {located[2]}"
         message = _booking_message(error, message)
@@ -3944,9 +3956,7 @@ def include_error(
         ]
     else:
         return None
-    if occurrence is not None:
-        index, count = occurrence
-        lines = lines[index:] if index == count - 1 else lines[index : index + 1]
+    lines = _occurrence(lines, occurrence)
     if not lines:
         return None
     (path, line, what, why), *others = lines
@@ -4011,6 +4021,190 @@ def unclosed_push(error: Any) -> tuple[str, int, str] | None:
     also = "".join(f"; also left open at line {line}" for line in others)
     each = "each" if others else "it"
     return filename, first, f"{message}{also}. Close {each} with `{close}` after the last entry it should cover."
+
+
+def _occurrence[T](found: list[T], occurrence: tuple[int, int] | None) -> list[T]:
+    """What the k-th of `n` identical line-0 errors stands for, `occurrence` being `(k, n)`.
+
+    The k-th candidate alone, and on the last error every candidate beyond
+    `n` as well; with no `occurrence`, every candidate.
+    """
+    if occurrence is None:
+        return found
+    index, count = occurrence
+    return found[index:] if index == count - 1 else found[index : index + 1]
+
+
+_DOCUMENTS_OPTION = re.compile(r'\s*option\s+"documents"\s+"((?:[^"\\]|\\.)*)"')
+_DOCUMENT_ROOT = re.compile(r"Document root '(?P<folder>.*)' does not exist\Z", re.DOTALL)
+_DOCUMENT_FILE = re.compile(
+    r"(?:Invalid date on document file '(?P<misdated>.*)': [^']*"
+    r"|Document '(?P<placed>.*)' found in (?:child|parent) account (?P<account>\S+))\Z",
+    re.DOTALL,
+)
+
+
+def documents_options(file: Path | str) -> list[tuple[int, str]]:
+    """Each `option "documents"` line of the root ledger `file`, as `(line, value)` in file order.
+
+    Beancount reads options from the root alone. A file that cannot be read has none.
+    """
+    try:
+        lines = Path(file).read_bytes().decode("utf-8-sig").split("\n")
+    except (OSError, UnicodeDecodeError):
+        return []
+    found = []
+    for lineno, line in enumerate(lines, start=1):
+        match = _DOCUMENTS_OPTION.match(line)
+        if match:
+            found.append((lineno, match.group(1).replace('\\"', '"').replace("\\\\", "\\")))
+    return found
+
+
+def _is_unlocated_document(error: Any) -> bool:
+    """Whether a loader error is a documents folder or file Beancount reports at line 0 of the root."""
+    message = getattr(error, "message", error)
+    source = getattr(error, "source", None)
+    return (
+        isinstance(message, str)
+        and isinstance(source, dict)
+        and source.get("lineno") == 0
+        and (_DOCUMENT_ROOT.match(message) is not None or _DOCUMENT_FILE.match(message) is not None)
+    )
+
+
+def documents_error(error: Any, occurrence: tuple[int, int] | None = None) -> tuple[str, int, str] | None:
+    """A documents folder or file error, as `(file, line, message)` at the `option "documents"` behind it (w1/459).
+
+    `beancount.ops.documents` reports a missing folder, and each file in one
+    whose dated name is no date, at line 0 of the root ledger, and names such
+    a file without the account folder it sits in. Each `option "documents"`
+    folder is searched again as Beancount searches it; a misdated file is
+    quoted by its path from the root's folder. `occurrence` is `(k, n)` for
+    the k-th of `n` errors with this text (see `unlocated_occurrences`): one
+    file name misdated in two account folders, or one folder named twice. A
+    root that cannot be read again, or a file no longer there, keeps line 0.
+    """
+    if not _is_unlocated_document(error):
+        return None
+    message, root = error.message, str(error.source.get("filename"))
+    folder = os.path.dirname(root)
+    options = [(line, _documents_folder(folder, value)) for line, value in documents_options(root)]
+    if (missing := _DOCUMENT_ROOT.match(message)) is not None:
+        lines = _occurrence([line for line, searched in options if searched == missing["folder"]], occurrence)
+        if not lines:
+            return None
+        remedy = f"Create the folder (mkdir -p {shlex.quote(missing['folder'])}), or correct or remove this option."
+        return root, lines[0], f"{message}. {remedy}"
+    if (match := _DOCUMENT_FILE.match(message)) is None:
+        return None
+    name = match["misdated"] if match["misdated"] is not None else match["placed"]
+    paths = [(line, path) for line, searched in options for path in _document_files(searched, name, match["account"])]
+    paths = _occurrence(paths, occurrence)
+    if not paths:
+        return None
+    line, path = paths[0]
+    return root, line, message.replace(f"'{name}'", f"'{_from_folder(path, folder)}'", 1)
+
+
+def _documents_folder(folder: str, value: str) -> str:
+    """Where Beancount searches `option "documents" value` of a root ledger in `folder`, as it spells it."""
+    value = os.path.normpath(value)
+    return value if os.path.isabs(value) else os.path.abspath(os.path.normpath(os.path.join(folder, value)))
+
+
+def _document_files(searched: str, name: str, account_name: str | None) -> list[str]:
+    """Each file called `name` in an account folder under `searched`, in the order Beancount walks them."""
+    from beancount.core import account
+
+    if not os.path.exists(searched):
+        return []
+    return [
+        os.path.join(directory, name)
+        for directory, walked, _, files in account.walk(searched)
+        if name in files and account_name in (None, walked)
+    ]
+
+
+def _from_folder(path: str, folder: str) -> str:
+    """`path` relative to `folder` when it is inside it, else whole."""
+    try:
+        shown = os.path.relpath(path, folder)
+    except ValueError:
+        return path
+    return path if shown.startswith("..") else shown
+
+
+def closing_assertion(error: Any, ledger_file: Path | str | None) -> tuple[str, int, str] | None:
+    """A failure of a `check_closing` assertion, as `(file, line, message)` at the posting it checks (w1/459).
+
+    The plugin asserts a zero balance the day after each posting marked
+    `closing: TRUE`, stamped `<check_closing>:0`, which names no file, and it
+    deletes the key on load. So the ledger's files are parsed again for a
+    transaction dated the day before, with a `closing:` posting on the
+    account. Nothing found keeps the plugin's location.
+    """
+    from beancount.core.data import Balance
+
+    entry = getattr(error, "entry", None)
+    message = getattr(error, "message", error)
+    source = getattr(error, "source", None)
+    if (
+        ledger_file is None
+        or not isinstance(message, str)
+        or not isinstance(source, dict)
+        or source.get("filename") != "<check_closing>"
+        or not isinstance(entry, Balance)
+    ):
+        return None
+    import datetime
+
+    day = entry.date - datetime.timedelta(days=1)
+    for path in _include_walk(Path(ledger_file)).loaded:
+        for date, account, currency, line in _closing_postings(path):
+            if date == day and account == entry.account and currency in (None, entry.amount.currency):
+                return (
+                    path,
+                    line,
+                    f"{message}. This posting's closing: TRUE makes plugin check_closing assert "
+                    f"a zero balance on {entry.date}, the next day.",
+                )
+    return None
+
+
+def _closing_postings(path: str) -> list[tuple[Any, str, str | None, int]]:
+    """Each posting of `path` marked `closing:`, as `(date, account, currency or None, line)`."""
+    try:
+        stat_result = os.stat(path)
+    except OSError:
+        return []
+    return _closing_postings_cached(path, stat_result.st_mtime_ns, stat_result.st_size)
+
+
+@lru_cache(maxsize=64)
+def _closing_postings_cached(path: str, _mtime_ns: int, _size: int) -> list[tuple[Any, str, str | None, int]]:
+    """`_closing_postings`, once per version of the file: a load can fail many assertions."""
+    from beancount.core.data import Transaction
+    from beancount.parser import parser
+
+    try:
+        if b"closing:" not in Path(path).read_bytes():
+            return []
+        entries, _, _ = parser.parse_file(path)
+    except Exception:  # noqa: BLE001 - a file that does not parse again has no posting to name
+        return []
+    found = []
+    for entry in entries:
+        if not isinstance(entry, Transaction):
+            continue
+        for posting in entry.postings:
+            meta = posting.meta or {}
+            if meta.get("closing") and isinstance(meta.get("lineno"), int):
+                currency = getattr(posting.units, "currency", None)
+                found.append(
+                    (entry.date, posting.account, currency if isinstance(currency, str) else None, meta["lineno"])
+                )
+    return found
 
 
 class _IncludeWalk(NamedTuple):

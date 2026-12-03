@@ -36,7 +36,7 @@ def describe(file: Path) -> dict[str, Any]:
     from beancount.core.data import Close, Open
 
     from bea_engine.managed_load import data_type_errors
-    from bea_engine.query import format_error, include_occurrences, plugin_directive, plugin_failure
+    from bea_engine.query import format_error, plugin_directive, plugin_failure, unlocated_occurrences
     from fava.core.loader import load_file
 
     loaded = load_file(str(file))
@@ -71,7 +71,7 @@ def describe(file: Path) -> dict[str, Any]:
         "plugins": plugins,
         "errors": [
             _error(error, file, occurrence)
-            for error, occurrence in zip(others, include_occurrences(others), strict=True)
+            for error, occurrence in zip(others, unlocated_occurrences(others), strict=True)
         ],
         "beancount_version": beancount_version,
     }
@@ -85,13 +85,18 @@ def _error(error: Any, root: Path, occurrence: tuple[int, int] | None) -> dict[s
     reports at `<load>:0` is located at the include that wrote it, and the
     paths its message names read as "Needs attention" names locations (w1/284),
     each of several identical ones at its own include (`occurrence`, w1/395).
-    A `pushtag` or `pushmeta` never closed is located at the push (w1/345).
+    A `pushtag` or `pushmeta` never closed is located at the push (w1/345),
+    a documents folder or file at its `option "documents"`, and a
+    `check_closing` assertion at its `closing:` posting (w1/459).
     """
-    from bea_engine.query import format_error, include_error, unclosed_push
+    from bea_engine.query import closing_assertion, documents_error, format_error, include_error, unclosed_push
 
-    located = include_error(
-        error, root, show=lambda path: _shown(path, root.parent), occurrence=occurrence
-    ) or unclosed_push(error)
+    located = (
+        include_error(error, root, show=lambda path: _shown(path, root.parent), occurrence=occurrence)
+        or unclosed_push(error)
+        or documents_error(error, occurrence)
+        or closing_assertion(error, root)
+    )
     if located is not None:
         filename, line, message = located
     else:
