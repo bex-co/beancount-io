@@ -140,7 +140,8 @@ def test_native_help_matches_runtime_pins() -> None:
 def test_shell_redirect_reset_and_failed_redirect_keep_session_usable(ledger: Path, failure: str) -> None:
     import pty
     import select
-    import signal
+
+    from tests.query_terminal import kill_session
 
     instrument = ledger.parent / "instrument"
     instrument.mkdir()
@@ -232,9 +233,8 @@ def test_shell_redirect_reset_and_failed_redirect_keep_session_usable(ledger: Pa
                     break
         assert proc.wait(timeout=1) == 0, tail
     finally:
-        if proc.poll() is None:
-            os.killpg(proc.pid, signal.SIGKILL)
-            proc.wait()
+        kill_session(proc)
+        proc.wait()
         os.close(master)
         if readonly.exists():
             readonly.chmod(0o755 if readonly.is_dir() else 0o644)

@@ -14,6 +14,25 @@ from types import TracebackType
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def kill_session(process: subprocess.Popen[bytes]) -> None:
+    """SIGKILL the process group `process` leads, unless it has already ended.
+
+    The leader can exit between `poll()` and `killpg`: a one-shot command's
+    output ends at exit, so teardown follows it closely. Unreaped, the leader
+    keeps its group in existence, and Darwin answers a group holding only
+    zombies with EPERM where Linux succeeds, so under load teardown failed with
+    `PermissionError` (w1/461). Reaping the leader is what tells that apart
+    from a group that really refused the signal.
+    """
+    if process.poll() is not None:
+        return
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except PermissionError:
+        if process.poll() is None:
+            raise
+
+
 class QueryTerminal:
     def __init__(self, directory: Path, args: list[str], *, env: dict[str, str] | None = None) -> None:
         startup = directory / "startup"
@@ -65,8 +84,7 @@ class QueryTerminal:
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
     ) -> None:
-        if self.process.poll() is None:
-            os.killpg(self.process.pid, signal.SIGKILL)
+        kill_session(self.process)
         self.process.wait(timeout=10)
         os.close(self.fd)
 

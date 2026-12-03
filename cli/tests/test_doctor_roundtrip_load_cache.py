@@ -32,9 +32,12 @@ LEDGER = """option "operating_currency" "USD"
 # Beancount caches a load only when it took a second. The scratch file is
 # printed entries, so no ledger plugin can slow it; this makes every load in a
 # child that slow without sixty thousand transactions. It leaves the cache
-# decision itself — `loader.initialize` and its threshold — exactly as shipped.
+# decision itself — `loader.initialize` and its threshold — exactly as shipped,
+# timed on the monotonic clock: a wall clock stepped back by more than the
+# sleep's 50 ms margin left the load uncached (w1/461).
 SLOW_LOADS = """\
 import time
+import types
 
 try:
     from beancount import loader
@@ -48,6 +51,7 @@ else:
         return _load(*args, **kwargs)
 
     loader._load = _slow_load
+    loader.time = types.SimpleNamespace(time=time.monotonic)
 """
 
 

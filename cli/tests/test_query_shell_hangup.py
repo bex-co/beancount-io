@@ -29,6 +29,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.query_terminal import kill_session
+
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="POSIX terminals and signals")
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,8 +110,7 @@ def _session(
             _read_until(master, typed)
         yield process, close_terminal
     finally:
-        if process.poll() is None:
-            os.killpg(process.pid, signal.SIGKILL)
+        kill_session(process)
         process.wait(timeout=10)
         close_terminal()
 

@@ -32,8 +32,13 @@ LEDGER = """option "operating_currency" "USD"
 # Beancount caches a load only when it took a second. This makes every load in
 # a child that slow without sixty thousand transactions, and leaves the cache
 # decision itself — `loader.initialize` and its threshold — exactly as shipped.
+# Only its clock changes: Beancount times the load with `time.time()`, and the
+# wall clock can step back by more than the sleep's 50 ms margin (macOS stepped
+# it 90 ms back during the full-suite run where the two-ledger test found one
+# cache), so the load measured under a second and was not cached (w1/461).
 SLOW_LOADS = """\
 import time
+import types
 
 try:
     from beancount import loader
@@ -47,6 +52,26 @@ else:
         return _load(*args, **kwargs)
 
     loader._load = _slow_load
+    loader.time = types.SimpleNamespace(time=time.monotonic)
+"""
+
+# The wall clock steps back, further than that margin, while the load runs.
+CLOCK_STEPS_BACK = """\
+try:
+    from beancount import loader
+except ImportError:
+    pass
+else:
+    _wall = time.time
+    _offset = [0.0]
+    _paced = loader._load
+
+    def _load_across_a_step(*args, **kwargs):
+        _offset[0] -= 0.2
+        return _paced(*args, **kwargs)
+
+    time.time = lambda: _wall() + _offset[0]
+    loader._load = _load_across_a_step
 """
 
 READS = [
@@ -58,13 +83,16 @@ READS = [
 READ_IDS = ["list", "check", "balance", "doctor"]
 
 
-def _env(tmp_path: Path, *, slow: bool = True, pattern: str | None = None) -> dict[str, str]:
+def _env(
+    tmp_path: Path, *, slow: bool = True, pattern: str | None = None, clock_steps_back: bool = False
+) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("BEA_", "BEANCOUNT_")) and k != "CI"}
     search = [str(ROOT / "src")]
     if slow:
         site = tmp_path / "site"
         site.mkdir(exist_ok=True)
-        (site / "sitecustomize.py").write_text(SLOW_LOADS, encoding="utf-8")
+        startup = SLOW_LOADS + (CLOCK_STEPS_BACK if clock_steps_back else "")
+        (site / "sitecustomize.py").write_text(startup, encoding="utf-8")
         search.append(str(site))
     env.update(
         BEA_CONFIG_DIR=str(tmp_path / "config"),
@@ -81,11 +109,16 @@ def _env(tmp_path: Path, *, slow: bool = True, pattern: str | None = None) -> di
 
 
 def _bea(
-    tmp_path: Path, *args: str, umask: int = 0o022, slow: bool = True, pattern: str | None = None
+    tmp_path: Path,
+    *args: str,
+    umask: int = 0o022,
+    slow: bool = True,
+    pattern: str | None = None,
+    clock_steps_back: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, "-m", "cli.main", *args],
-        env=_env(tmp_path, slow=slow, pattern=pattern),
+        env=_env(tmp_path, slow=slow, pattern=pattern, clock_steps_back=clock_steps_back),
         cwd=tmp_path / "books",
         stdin=subprocess.DEVNULL,
         capture_output=True,
@@ -165,6 +198,18 @@ def test_two_ledgers_of_one_name_keep_separate_caches(tmp_path: Path) -> None:
     assert "elsewhere" in there.stdout
     assert "genuine" not in there.stdout
     assert len(_caches(tmp_path)) == 2
+
+
+def test_a_slow_read_is_cached_when_the_wall_clock_steps_back_during_it(tmp_path: Path) -> None:
+    """The fixture's premise: the second it adds is a second as Beancount measures it."""
+    books = _books(tmp_path)
+
+    done = _bea(tmp_path, "--file", "main.bean", "list", "note", clock_steps_back=True)
+
+    assert done.returncode == 0, done.stderr
+    assert "genuine" in done.stdout
+    assert len(_caches(tmp_path)) == 1, "a wall-clock step decided whether the load was cached"
+    assert _listing(books) == ["main.bean"]
 
 
 def test_a_link_at_the_old_cache_name_is_not_written_through(tmp_path: Path) -> None:
