@@ -56,7 +56,11 @@ AllowErrorsOpt = Annotated[
 ]
 OnDiskOpt = Annotated[
     bool,
-    typer.Option("--on-disk", help="Only directives written in a ledger file (hide plugin-synthesized rows)"),
+    typer.Option(
+        "--on-disk",
+        help="Only directives written in a ledger file, as grep finds them: hide plugin-synthesized rows, "
+        "and list written ones a plugin held back",
+    ),
 ]
 
 
@@ -451,14 +455,15 @@ def _run(name: str, spec: _Spec, limit: int, allow_errors: bool, *, details: boo
         return
     # A plugin can add rows the ledger file never declares. They read as
     # `generated`, and the column only exists when one does — a plugin-free
-    # table renders exactly as before.
-    generated = [bool(item.get("generated")) for item in items]
-    show_source = any(generated)
+    # table renders exactly as before. `--on-disk` also lists a written line
+    # a plugin consumed, which no other read shows, naming the plugin (w1/479).
+    sources = [_provenance(item) for item in items]
+    show_source = any(sources)
     if rendering:
         output.note("Transactions rendered in Beancount syntax: all postings, with source locations.")
-        for item, rendered in zip(items, data["rendered"], strict=True):
+        for item, rendered, marker in zip(items, data["rendered"], sources, strict=True):
             if item.get("source"):
-                suffix = " (generated)" if item.get("generated") else ""
+                suffix = f" ({marker})" if marker else ""
                 # A comment, so the redirected stream is still a ledger (w5/985).
                 typer.echo("; " + single_line(f"{item['source']['filename']}:{item['source']['lineno']}{suffix}"))
             elif item.get("generated"):
@@ -479,7 +484,7 @@ def _run(name: str, spec: _Spec, limit: int, allow_errors: bool, *, details: boo
                         item["flag"],
                         item["payee"] or "",
                         item["narration"] or "(no narration)",
-                        *(["generated" if item.get("generated") else ""] if show_source else []),
+                        *([marker] if show_source else []),
                     ],
                     [
                         (
@@ -490,7 +495,7 @@ def _run(name: str, spec: _Spec, limit: int, allow_errors: bool, *, details: boo
                         if p["units"]
                     ],
                 )
-                for item in items
+                for item, marker in zip(items, sources, strict=True)
             ],
         )
     else:
@@ -502,11 +507,18 @@ def _run(name: str, spec: _Spec, limit: int, allow_errors: bool, *, details: boo
             rows = [[*row, _written_in(item, file)] for row, item in zip(rows, items, strict=True)]
         if show_source:
             headers = [*headers, "SOURCE"]
-            rows = [[*row, "generated" if marker else ""] for row, marker in zip(rows, generated, strict=True)]
+            rows = [[*row, marker] for row, marker in zip(rows, sources, strict=True)]
         output.table(headers, rows)
     if truncated:
         advice = "raise --limit for more" if _limit_was_given() else "pass --limit for more"
         output.note(f"Showing the first {limit}; {advice}.")
+
+
+def _provenance(item: dict[str, Any]) -> str:
+    """A row's `SOURCE` cell: `generated`, `held back by PLUGIN`, or empty for a line every read shows."""
+    if item.get("held_back_by"):
+        return single_line(f"held back by {item['held_back_by']}")
+    return "generated" if item.get("generated") else ""
 
 
 def _written_in(item: dict[str, Any], root: Path) -> str:

@@ -5015,7 +5015,11 @@ def validate_candidate(
             ledger_errors=_collapse_repeats(current),
             preexisting_only=not new_records,
         )
-    messages = [*messages, *_average_inheritance_warnings(entries, options, filenames, original_lines)]
+    messages = [
+        *messages,
+        *_average_inheritance_warnings(entries, options, filenames, original_lines),
+        *_held_back_warnings(options, filenames, original_lines),
+    ]
     return messages
 
 
@@ -5335,6 +5339,39 @@ def _average_inheritance_warnings(
         "NONE) to its open if it will ever hold lots."
         for account in inherited
     ]
+
+
+def _held_back_warnings(
+    options: Any, filenames: dict[Path, Path], original_lines: dict[Path, list[bytes]]
+) -> list[str]:
+    """Warn for each directive the write adds that a plugin consumed (w1/479).
+
+    The write is valid and lands, but no read of the loaded ledger shows it: a
+    `fava.plugins.amortize_over` entry dated after today, the close of a
+    parent `close_tree` never saw opened. Without a word, the read that checks
+    the write finds nothing, and the obvious next step is to add it again.
+    """
+    from bea_engine.managed_load import HELD_BACK_KEY
+
+    if not options.get(HELD_BACK_KEY):
+        # Nothing held back: no import of the reader's models, which `init`
+        # never loaded (pydantic's plugin loader resolves the working directory).
+        return []
+    from bea_engine.ledger.reader import held_back, held_back_reason
+
+    notes: list[str] = []
+    for plugin, entry in held_back(options):
+        if not _proposed_entry(entry, filenames, original_lines):
+            continue
+        staged = Path(entry.meta["filename"])
+        where = f"{filenames.get(staged, staged)}:{entry.meta['lineno']}"
+        kind = type(entry).__name__.lower()
+        notes.append(
+            f"The {kind} written at {where} is held back: {held_back_reason(plugin, entry)}, so `bea list`, "
+            f"`bea query` and reports do not show it; `bea list {kind} --on-disk` does. It is written: do not add "
+            "it again."
+        )
+    return notes
 
 
 def _inactive_bounds(errors: list[Any]) -> tuple[dict[str, Any], dict[str, Any]]:

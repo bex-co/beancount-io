@@ -1194,6 +1194,22 @@ class TestManagedLoad:
         assert all("effective" in str(price.meta["filename"]) for price in prices)
         assert loaded.options["filename"] == str(ledger.resolve())
 
+    def test_held_back_lines_map_back_to_originals(self, feed_server: str, tmp_path: Path) -> None:
+        # A written line a plugin consumed names the customer's file too (w1/479).
+        from bea_engine.ledger.reader import held_back
+
+        text = (
+            _managed_ledger(feed_server).replace("include", 'plugin "beancount.plugins.close_tree"\ninclude', 1)
+            + "2024-01-01 open Assets:Parent:Cash\n2024-03-01 close Assets:Parent\n"
+        )
+
+        loaded = _load(feed_server, tmp_path, text)
+
+        assert loaded.errors == []
+        [(plugin, entry)] = held_back(loaded.options)
+        assert plugin == "beancount.plugins.close_tree"
+        assert (entry.account, entry.meta["filename"]) == ("Assets:Parent", str((tmp_path / "main.bean").resolve()))
+
     def test_nested_include_resolves(self, feed_server: str, tmp_path: Path) -> None:
         (tmp_path / "prices.bean").write_text(f'include "{feed_server}/prices/BTC-USD"\n')
         text = """option "operating_currency" "USD"

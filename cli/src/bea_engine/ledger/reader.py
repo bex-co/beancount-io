@@ -6,7 +6,7 @@ import datetime
 import os
 import re
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from functools import cache
 from pathlib import Path
@@ -65,6 +65,22 @@ def load_file(file_path: Path) -> tuple[list[Any], list[Any]]:
 
     entries, errors, _options = managed_load.load_file(str(file_path))
     return list(entries), list(errors)
+
+
+def held_back(options: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
+    """The written directives the load's plugins left out, each with the plugin that dropped it (w1/479)."""
+    from bea_engine.managed_load import HELD_BACK_KEY
+
+    return [(str(plugin), entry) for plugin, entry in (options or {}).get(HELD_BACK_KEY) or ()]
+
+
+def held_back_reason(plugin: str, entry: Any) -> str:
+    """Why no read shows a written directive, as a clause: the plugin, and a date after today when it has one."""
+    when = getattr(entry, "date", None)
+    later = ""
+    if isinstance(when, datetime.date) and when > datetime.date.today():
+        later = f" (it is dated {when.isoformat()}, after today)"
+    return f"{plugin} keeps no copy of it in the loaded ledger{later}"
 
 
 #: A directive line starts with its date, then the word naming the directive.

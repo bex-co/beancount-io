@@ -482,6 +482,12 @@ class TransactionHeader(BaseModel):
         description="A plugin synthesized this row; it is not text in any ledger file. "
         "Excluded from dumps so only listings opt back in.",
     )
+    held_back_by: str | None = Field(
+        default=None,
+        exclude=True,
+        description="The plugin that consumed this written row, as `list --on-disk` names it; ignored on "
+        "input, so that answer can be fed back to `add transactions` too (w1/479).",
+    )
     matching_postings: list[Any] | None = Field(
         default=None,
         exclude=True,

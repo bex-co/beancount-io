@@ -1373,7 +1373,7 @@ never format or commit them automatically.
 | `--currency / -c` | Exact symbol, case-insensitive (`price`, `commodity`); `eur` matches `EUR` |
 | `--type / -t` | Exact type, case-insensitive (`event`, `custom`); `Location` matches `location` |
 | `--allow-errors` | Return data even though the ledger has loader errors (they still print on stderr) |
-| `--on-disk` | Only directives written in a ledger file; hide rows a plugin synthesized |
+| `--on-disk` | Only directives written in a ledger file, as `grep` finds them: hide rows a plugin synthesized, and list written ones a plugin held back |
 
 A `document` row's `filename` is relative to the file that wrote the directive
 (the form `add document --into` takes back), so each row also names that file:
@@ -1418,6 +1418,19 @@ so a plugin-free answer is unchanged. `--on-disk` drops the synthesized rows,
 answering exactly what `grep` would find in the file. `list pad` heads the
 funding account `FROM` (JSON `source_account`), so the provenance column is
 the only `SOURCE`.
+
+A plugin can also consume a written directive and keep no copy of it:
+`fava.plugins.amortize_over` keeps no part of a transaction dated after today,
+and `close_tree` drops the close of a parent account that was never opened.
+Every read of the loaded ledger (`list`, `query`, reports) then misses the
+line, while `grep` finds it. `--on-disk` still lists it, with `SOURCE` reading
+`held back by PLUGIN` (JSON `"held_back_by": "PLUGIN"`, absent on every other
+row), so it is not taken for loaded data; `--details` heads it with the same
+words. Plain `list` keeps the loaded answer. The `add` that writes such a
+directive succeeds and says so in its warnings (JSON `warnings`), naming the
+line, the plugin, and a date after today when the entry has one, so checking
+the write with a plain `list` does not lead to adding it twice.
+`bea add transactions` ignores `held_back_by` on input, like `generated`.
 
 The transaction table shows signed amounts by account and currency, with the
 cost basis and price that tell one lot from another — `5 HOOL {50.00 USD,
@@ -2441,6 +2454,13 @@ for the review-queue leg, such as `/home/me/books/main.bean:30:`, works as
 included. A line on no transaction (a blank line, a comment between entries,
 another directive) is refused. A posting's own line also names that leg
 when the entry posts to the retargeted account more than once, as above.
+
+An update is planned and checked against the loaded ledger, so a transaction
+a plugin held back (see `list --on-disk`) cannot be updated: its id or any of
+its lines is refused with exit **2**, naming the line it is written at and the
+plugin that keeps no copy of it, such as a `fava.plugins.amortize_over` entry
+dated after today. Edit that entry in the file instead. It is never reported
+as missing from the ledger.
 
 A relative path in `file:line` is read from the working directory first and
 then from the root ledger's folder, the base `--into`, `include` lines and

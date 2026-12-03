@@ -262,10 +262,13 @@ class EntryIndex:
     22,000-transaction file took minutes (w1/374).
     """
 
-    def __init__(self, entries: Sequence[Any]) -> None:
+    def __init__(self, entries: Sequence[Any], held_back: Sequence[tuple[str, Any]] = ()) -> None:
         from beancount.core.data import Transaction
 
         self._entries = entries
+        # Written transactions a plugin consumed: never located, but named
+        # for what they are instead of "not in this ledger" (w1/479).
+        self._held_back = [(plugin, entry) for plugin, entry in held_back if isinstance(entry, Transaction)]
         shared = reader.shared_locations(entries)
         self._at_line: dict[int, list[Any]] = {}
         self._tiers: list[dict[str, list[Any]]] = [{} for _ in _ID_TIERS]
@@ -351,6 +354,9 @@ class EntryIndex:
                 raise _ambiguous(f"{path}:{lineno}", "location", matches)
             if matches:
                 return matches[0]
+            self._refuse_held_back(
+                "", [held for held in self._held_back if self._held_back_holds(held[1], path, lineno)]
+            )
             raise protocol.UsageError(
                 f"No transaction at {path}:{lineno}; the line holds no transaction of this ledger. Nothing was written."
             )
@@ -371,9 +377,41 @@ class EntryIndex:
                 raise _ambiguous(id_text, " or ".join(held), matches)
             if matches:
                 return matches[0]
+        for key in (key for keys in _ID_TIERS for key in keys):
+            self._refuse_held_back(
+                f"with {key} {id_text!r}",
+                [held for held in self._held_back if wanted in _metadata_values(held[1], key)],
+            )
         raise protocol.UsageError(
             f"No transaction with import-id, ref, or bank ID {id_text!r} in this ledger"
             f"{_no_file_named(id_text, root)}. Nothing was written."
+        )
+
+    def _held_back_holds(self, entry: Any, path: Path, lineno: int) -> bool:
+        """Whether `path:lineno` is one of a held-back transaction's own lines."""
+        filename = (entry.meta or {}).get("filename")
+        if not isinstance(filename, str) or not _same_path(path, filename):
+            return False
+        lines = self._file_lines(filename)
+        start = int(entry.meta["lineno"])
+        return lines is not None and start <= lineno <= _own_end(entry, lines, len(lines))
+
+    @staticmethod
+    def _refuse_held_back(named: str, held: list[tuple[str, Any]]) -> None:
+        """Refuse an id that names written transactions no loaded entry holds, saying so (w1/479).
+
+        The line is in the file and `add` reads it there, but the edit is
+        planned and checked against the loaded ledger, which has no copy.
+        """
+        if not held:
+            return
+        plugin, entry = held[0]
+        subject = (
+            f"The transaction {named}, written at {_where(entry)}," if named else f"The transaction at {_where(entry)}"
+        )
+        raise protocol.UsageError(
+            f"{subject} is held back: {reader.held_back_reason(plugin, entry)}, and an update is planned and "
+            "checked against that ledger. Edit the entry in the file instead. Nothing was written."
         )
 
     def locate_changes(self, changes: _Changes, root: Path | None = None) -> Any:
@@ -1598,7 +1636,7 @@ def _transactions(
     def load(snapshot: ledger_write.LedgerSnapshot | None = None) -> tuple[EntryIndex, dict[str, Any]]:
         entries, errors, options = managed_load.load_file(file, snapshot=snapshot)
         _gate_load_errors(errors, file, allow_errors=allow_errors)
-        return EntryIndex(entries), options
+        return EntryIndex(entries, reader.held_back(options)), options
 
     def files(snapshot: ledger_write.LedgerSnapshot) -> tuple[dict[Path, str], dict[Path, list[str]], dict[Path, bool]]:
         """Every member's text, keyed by the real file a row plans against (w1/363)."""
@@ -1845,7 +1883,7 @@ def answer(
     if not apply:
         entries, errors, options = managed_load.load_file(file)
         _gate_load_errors(errors, file, allow_errors=allow_errors)
-        index = EntryIndex(entries)
+        index = EntryIndex(entries, reader.held_back(options))
         entry = index.locate_changes(changes, file)
         target = _entry_file((entry.meta or {})["filename"])
         _require_into(target, selected)
@@ -1878,7 +1916,7 @@ def answer(
         # file is in the graph the load read, so it is locked too.
         entries, errors, options = managed_load.load_file(file, snapshot=snapshot)
         _gate_load_errors(errors, file, allow_errors=allow_errors)
-        index = EntryIndex(entries)
+        index = EntryIndex(entries, reader.held_back(options))
         entry = index.locate_changes(changes, file)
         target = _entry_file((entry.meta or {})["filename"])
         _require_into(target, selected)

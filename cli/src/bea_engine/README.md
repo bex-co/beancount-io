@@ -332,3 +332,9 @@ frontend returns a validation error with `result.sources` and `result.changed`
 if any source fails, or a strict refresh remains stale. Offline refresh is a
 usage error before any refresh-window mutation. Reports carry `price_sources`
 from the same load through the internal `bea_managed_price_sources` option.
+
+A load of a ledger that declares a plugin records, under the internal
+`bea_held_back` option, the written directives its plugins dropped, each with
+the plugin that dropped it (`managed_load._HeldBack`). It travels in the load
+cache, so `list --on-disk`, `update --id` and write validation name a line no
+loaded entry holds instead of losing it.

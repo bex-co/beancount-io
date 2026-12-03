@@ -43,6 +43,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
+from types import FrameType
 from typing import TYPE_CHECKING, Any
 from urllib.request import OpenerDirector
 
@@ -524,6 +525,10 @@ def _load_with_sources(
                 remapped_options["filename"] = _remap(remapped_options["filename"], back)
             if isinstance(remapped_options.get("include"), list):
                 remapped_options["include"] = [_remap(str(item), back) for item in remapped_options["include"]]
+            if remapped_options.get(HELD_BACK_KEY):
+                remapped_options[HELD_BACK_KEY] = [
+                    (plugin, _remap_entry(entry, back)) for plugin, entry in remapped_options[HELD_BACK_KEY]
+                ]
             if load_cache is not None and time.time() - started >= loader.PICKLE_CACHE_THRESHOLD:
                 _store_managed_load(load_cache, fingerprint, snapshot, entries, errors, remapped_options)
 
@@ -571,7 +576,7 @@ def _load_with_sources(
 
 
 #: Bumped when what a managed load returns changes shape, so no older cache answers.
-_MANAGED_CACHE_FORMAT = 4
+_MANAGED_CACHE_FORMAT = 5
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -790,10 +795,16 @@ def _record_plugin_configs(loader: Any) -> None:
         loader.LoadError = _PluginAwareLoadError
         logs = io.StringIO()
         failed = False
+        held_back = _HeldBack.watch(original, args, kwargs)
+        if held_back is not None:
+            args, kwargs = held_back.args, held_back.kwargs
         try:
             with capturing(logs):
                 try:
-                    return original(*args, **kwargs)
+                    result = original(*args, **kwargs)
+                    if held_back is not None:
+                        held_back.finish(result[0])
+                    return result
                 except SystemExit as exc:
                     # Signals still stop the process. Only an exit raised by
                     # user plugin code is a failed load rather than our status.
@@ -833,6 +844,100 @@ def _record_plugin_configs(loader: Any) -> None:
 
     run_transformations._bea_records_plugin_config = True  # type: ignore[attr-defined]
     loader.run_transformations = run_transformations
+
+
+#: Options key listing the written directives a load's plugins left out, each
+#: as `(plugin, directive)`: the plugin that dropped it last and the directive
+#: as booking handed it to the plugins (w1/479).
+HELD_BACK_KEY = "bea_held_back"
+
+
+def _written_at(entry: Any) -> tuple[str, int, Any, str] | None:
+    """A directive's file, line, date and kind; None for one no ledger line wrote."""
+    meta = getattr(entry, "meta", None) or {}
+    filename, lineno = meta.get("filename"), meta.get("lineno")
+    if not isinstance(filename, str) or filename.startswith("<"):
+        return None
+    if not isinstance(lineno, int) or isinstance(lineno, bool) or lineno < 1:
+        return None
+    return filename, lineno, getattr(entry, "date", None), type(entry).__name__
+
+
+class _HeldBack:
+    """Which written directives one load's plugins drop, and which plugin dropped each (w1/479).
+
+    A plugin may consume a directive and keep no copy of it on its date:
+    `fava.plugins.amortize_over` keeps no part dated after today, and
+    `close_tree` drops the close of a parent that was never opened. The line
+    is in the file, but every read of the loaded ledger missed it: `list
+    --on-disk` said no such row, `update --id` said no such entry, and an
+    `add` the next read could not see exited 0 without a word. Recorded in the
+    options, the answer travels with the load and its pickle cache.
+
+    Each plugin's output is copied when the loader logs that plugin's time,
+    the one call it makes between plugins, so a dropped line is put down to
+    the plugin after which it went missing. A ledger that declares no plugin
+    runs only Beancount's own, which drop nothing written, and pays nothing.
+    """
+
+    def __init__(self, code: Any, bound: Any) -> None:
+        self.code = code
+        self.inputs = list(bound.arguments["entries"])
+        self.options = bound.arguments["options_map"]
+        self.passthrough = bound.arguments.get("log_timings")
+        self.stages: list[tuple[str, list[Any]]] = []
+        bound.arguments["log_timings"] = self.log_timings
+        self.args, self.kwargs = bound.args, bound.kwargs
+
+    @classmethod
+    def watch(cls, original: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> _HeldBack | None:
+        """A watch over this run, or None when the ledger declares no plugin."""
+        import inspect
+
+        signature = inspect.signature(original)
+        if not {"entries", "options_map", "log_timings"} <= set(signature.parameters):
+            return None
+        try:
+            bound = signature.bind(*args, **kwargs)
+        except TypeError:
+            return None
+        bound.apply_defaults()
+        options = bound.arguments["options_map"]
+        if not isinstance(options, dict) or not options.get("plugin"):
+            return None
+        return cls(original.__code__, bound)
+
+    def log_timings(self, message: str) -> None:
+        frame: FrameType | None = sys._getframe(1)
+        while frame is not None and frame.f_code is not self.code:
+            frame = frame.f_back
+        if frame is not None:
+            names = frame.f_locals
+            if "plugin_name" in names and isinstance(names.get("entries"), list):
+                self.stages.append((str(names["plugin_name"]), list(names["entries"])))
+        if callable(self.passthrough):
+            self.passthrough(message)
+
+    def finish(self, entries: list[Any]) -> None:
+        written = {key: entry for entry in self.inputs if (key := _written_at(entry)) is not None}
+        kept = {_written_at(entry) for entry in entries}
+        dropped = [key for key in written if key not in kept]
+        if not dropped:
+            return
+        stages = [(name, {_written_at(entry) for entry in output}) for name, output in self.stages]
+        # Unattributed only if the loader stopped logging per plugin: then it
+        # is one of the plugins the ledger declares.
+        declared = " or ".join(dict.fromkeys(str(name) for name, _config in self.options.get("plugin") or ()))
+        held: list[tuple[str, Any]] = []
+        for key in dropped:
+            culprit, present = None, True
+            for name, keys in stages:
+                if key in keys:
+                    present = True
+                elif present:
+                    culprit, present = name, False
+            held.append((culprit or declared, written[key]))
+        self.options[HELD_BACK_KEY] = held
 
 
 def is_plugin_exit(error: Any) -> bool:
@@ -1268,8 +1373,9 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: they write themselves replaces the file, mark included. Its revision moves
 #: when the engine loads differently, so no older cache answers: one kept the
 #: location a `filename:` key overwrote (w5/630), one a valueless `custom`'s
-#: unlocated pad failure (w1/299).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 3\n"
+#: unlocated pad failure (w1/299), one no record of the written lines its
+#: plugins dropped (w1/479).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 4\n"
 
 
 def _engine_wrote(cache: Path) -> bool:

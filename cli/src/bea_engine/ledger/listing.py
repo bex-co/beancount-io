@@ -35,7 +35,31 @@ _LISTERS: dict[str, tuple[str, str | None]] = {
 TYPES = tuple(_LISTERS)
 
 
-def _row(item: Any) -> dict[str, Any]:
+def _walk(
+    lister: Any, entries: list[Any], held: dict[int, str], limit: int, filters: dict[str, Any]
+) -> tuple[list[Any], list[str | None]]:
+    """The lister's rows over `entries`, and the plugin that held back each row's line, if one did.
+
+    The held-back entries come in runs of their own, so each row's origin is
+    known without teaching eleven listers about it; a ledger with none walks
+    in one call, as it always did.
+    """
+    items: list[Any] = []
+    holders: list[str | None] = []
+    start = 0
+    while start < len(entries) and len(items) < limit:
+        holder = held.get(id(entries[start]))
+        end = start + 1
+        while end < len(entries) and held.get(id(entries[end])) == holder:
+            end += 1
+        rows = lister(entries[start:end], limit=limit - len(items), **filters)
+        items.extend(rows)
+        holders.extend([holder] * len(rows))
+        start = end
+    return items, holders
+
+
+def _row(item: Any, held_back_by: str | None = None) -> dict[str, Any]:
     """The item's JSON, with `generated` present only when true.
 
     The flag defaults off and is excluded from dumps, so every other
@@ -56,10 +80,16 @@ def _row(item: Any) -> dict[str, Any]:
     transaction's own precision, `-100.00 USD` for the cash leg of `90.00 EUR
     @@ 100.00 USD`, which books `-99.99999999999999999999999999 USD`. The
     frontend's JSON keeps only the booked `number` (w1/453).
+
+    A written line a plugin consumed gains `held_back_by`, naming the plugin,
+    so an `--on-disk` row no read of the loaded ledger shows is not taken for
+    one (w1/479).
     """
     data: dict[str, Any] = item.model_dump(mode="json")
     if item.generated:
         data["generated"] = True
+    if held_back_by is not None:
+        data["held_back_by"] = held_back_by
     for posting, row in zip(getattr(item, "postings", ()), data.get("postings") or (), strict=False):
         if posting.units is not None and posting.units.inferred:
             row["units"]["inferred"] = True
@@ -121,7 +151,10 @@ def answer(
         # not beside its target.
         filters["root"] = Path(os.path.abspath(str(file))).parent
 
-    entries, errors = reader.load_file(file)
+    from bea_engine import managed_load
+
+    loaded, load_errors, options = managed_load.load_file(file)
+    entries, errors = list(loaded), list(load_errors)
     shared = reader.shared_locations(entries)
     if shared:
         filters["shared"] = shared
@@ -129,20 +162,31 @@ def answer(
         # Booking order, whatever the walk below keeps: whether a posting
         # reduces a lot depends on what the ledger held before it (w1/406).
         filters["ledger"] = entries
+    held: dict[int, str] = {}
     if on_disk_only:
         # Before the limit: truncation must count answerable rows, not rows
         # the filter is about to drop.
         entries = [entry for entry in entries if not reader.entry_generated(entry, directive_type, shared)]
+        # A written line a plugin consumed is on disk too, though no loaded
+        # entry holds it: grep finds it, so this answer lists it (w1/479).
+        for plugin, entry in reader.held_back(options):
+            if not reader.entry_generated(entry, directive_type):
+                held[id(entry)] = plugin
+                entries.append(entry)
+        if held:
+            from beancount.core.data import entry_sortkey
+
+            entries.sort(key=entry_sortkey)
     if newest:
         # Every lister walks in order and stops at the limit, so the walk
         # itself is what decides which end of the ledger a cut listing keeps.
         entries = entries[::-1]
-    items = getattr(reader, lister_name)(entries, limit=limit + 1, **filters)
+    items, holders = _walk(getattr(reader, lister_name), entries, held, limit + 1, filters)
     truncated = len(items) > limit
-    items = items[:limit]
+    items, holders = items[:limit], holders[:limit]
 
     data: dict[str, Any] = {
-        "items": [_row(item) for item in items],
+        "items": [_row(item, holder) for item, holder in zip(items, holders, strict=True)],
         "truncated": truncated,
         "errors": format_errors(errors, file),
         "root_hint": _root_hint(file) if errors else None,
