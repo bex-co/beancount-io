@@ -20,7 +20,12 @@ import { SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
 import { stockTokenAt } from "./posting-syntax-errors";
 import { stockRefusesStatement } from "./stock-statements";
-import { STATEMENT_KEYWORD_RE } from "./tag-lines";
+import {
+  declarationOf,
+  refusedLineStop,
+  SKIPPED_LINE,
+  STATEMENT_KEYWORD_RE,
+} from "./tag-lines";
 import { strayQuoteTokens, withStrayQuotesMasked } from "./stray-quotes";
 
 /**
@@ -372,6 +377,26 @@ function isTopLevelStart(line: string): boolean {
   return DATE_PREFIX.test(line) || STATEMENT_KEYWORD_RE.test(line);
 }
 
+/** A column-0 line Beancount skips whole, whose quotes open no string. */
+const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
+
+/**
+ * Whether `line`, a line no block above holds, starts a declaration stock's
+ * parser reads, `true` for a dated directive and `false` for a statement, or
+ * `undefined`: a top-level directive block's line ({@link isTopLevelStart}),
+ * or a line whose first token, or indent, its parser refuses, with the
+ * declaration it recovers to after that (`old 2026-08-30 * "Cafe" "Latte`,
+ * `// include "x"`, `  2026-08-30 * "Cafe" "Latte`, w31/285, w31/295,
+ * w31/301). That declaration's strings, and a dated one's indented lines,
+ * are its block, as a column-0 directive's are.
+ */
+function startsDeclaration(line: string): boolean | undefined {
+  const start = line.replace(/^[ \t]+/u, "");
+  if (isTopLevelStart(start)) return DATE_PREFIX.test(start);
+  const stop = declarationOf(refusedLineStop(start));
+  return stop === undefined ? undefined : stop.kind === "directive";
+}
+
 /**
  * Whether a quoted string is still open at the end of `line`, given whether
  * one was open at its start. Beancount strings escape `"` and `\\` with a
@@ -408,10 +433,27 @@ function isContinuation(line: string): boolean {
  *
  * Lines inside a quoted string are content, not layout: a multiline Note
  * or narration keeps its unindented, blank and date-like lines in its block
- * (w4/m34). A string that never closes falls back to the plain line rule,
- * so one stray quote cannot swallow the rest of an invalid file.
+ * (w4/m34). So does a string a line between blocks opens: one in a
+ * declaration stock's parser reads past a refused word (`old 2026-08-30 *
+ * "Cafe" "Latte`, see `tag-lines.ts`), or after the token another one's runs
+ * into, so a date-like line it runs over starts no block (w31/301). A string
+ * that never closes falls back to the plain line rule, so one stray quote
+ * cannot swallow the rest of an invalid file.
  */
 export function splitIntoBlocks(fileText: string): SourceBlock[] {
+  return blocksOf(fileText, (line) =>
+    isTopLevelStart(line) ? DATE_PREFIX.test(line) : undefined,
+  );
+}
+
+/**
+ * {@link splitIntoBlocks}, with a block started at each line `startsBlock`
+ * names: `true` for a dated directive's, `false` for a statement's.
+ */
+function blocksOf(
+  fileText: string,
+  startsBlock: (line: string) => boolean | undefined,
+): SourceBlock[] {
   const lines = fileText.split("\n");
   // Read with each stray quote masked, so `Dell 27" Monitor"` opens no string
   // that runs on into the blocks below it (w31/266); the text is as written.
@@ -421,8 +463,14 @@ export function splitIntoBlocks(fileText: string): SourceBlock[] {
   let index = 0;
   while (index < readLines.length) {
     const line = readLines[index];
-    if (!isTopLevelStart(line)) {
-      index += 1;
+    const isDated = startsBlock(line);
+    if (isDated === undefined) {
+      index =
+        line.includes('"') &&
+        !SKIPPED_LINE_RE.test(line) &&
+        endsInsideString(line, false)
+          ? (lineAfterString(readLines, index) ?? index + 1)
+          : index + 1;
       continue;
     }
     const { end, headerEndLine } = blockExtent(readLines, index);
@@ -430,12 +478,26 @@ export function splitIntoBlocks(fileText: string): SourceBlock[] {
       startLine: index,
       endLine: end,
       text: lines.slice(index, end).join("\n"),
-      isDated: DATE_PREFIX.test(line),
+      isDated,
       headerEndLine,
     });
     index = end;
   }
   return blocks;
+}
+
+/**
+ * The line after the one that the string open at the end of `lines[index]`
+ * closes on, outside any string, or `undefined` where none closes.
+ */
+function lineAfterString(
+  lines: readonly string[],
+  index: number,
+): number | undefined {
+  for (let at = index + 1; at < lines.length; at += 1) {
+    if (!endsInsideString(lines[at]!, true)) return at + 1;
+  }
+  return undefined;
 }
 
 /**
@@ -471,7 +533,12 @@ function blockExtent(
  * reads no entry from because a stray quote is on them (w31/266, see
  * `stray-quotes.ts`): each block ({@link splitIntoBlocks}) that holds one, and
  * each other line that holds one, with the indented lines below it, which
- * stock's parser reads as part of the same failed entry. A string stock's
+ * stock's parser reads as part of the same failed entry. A declaration stock's
+ * parser reads past a refused word or indent starts a block here too
+ * (`old 2026-08-30 * "Cafe" "Latte`, w31/301), so the stray quote a string in
+ * it runs into drops it with that quote's entry, as a column-0 directive's
+ * does; a statement holds only its own lines, not the indented ones below
+ * them, which stock refuses on their own. A string stock's
  * parser drops that goes on past its line, which a tag line (w31/269), a line
  * of text or an indented line no entry holds (w31/299) opens, holds every line
  * from that line to the one its closing quote is on, with the indented lines
@@ -484,7 +551,7 @@ export function strayQuoteLineRanges(
   const strays = strayQuoteTokens(fileText);
   if (strays.length === 0) return [];
   const lines = withStrayQuotesMasked(fileText).split("\n");
-  const blocks = splitIntoBlocks(fileText);
+  const blocks = blocksOf(fileText, startsDeclaration);
   const ranges: Array<[number, number]> = [];
   let line = 0;
   let lineStart = 0;
@@ -514,8 +581,13 @@ export function strayQuoteLineRanges(
     if (last !== undefined && line < last[1]) continue;
     while (block < blocks.length && blocks[block]!.endLine <= line) block += 1;
     const holder = blocks[block];
+    // A statement's indented lines are no part of it: stock reads one with a
+    // stray quote below its own lines, and refuses that line on its own
+    // (`unexpected INDENT`).
     ranges.push(
-      holder !== undefined && holder.startLine <= line
+      holder !== undefined &&
+        holder.startLine <= line &&
+        (holder.isDated || line <= holder.headerEndLine)
         ? [holder.startLine, holder.endLine]
         : [line, blockExtent(lines, line).end],
     );

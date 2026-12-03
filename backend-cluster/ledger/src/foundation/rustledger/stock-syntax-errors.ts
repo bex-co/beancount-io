@@ -47,6 +47,7 @@ import {
 import {
   datedLineError,
   datedLineStop,
+  declarationOf,
   indentedLineError,
   indentedLineRecovery,
   refusedLineStop,
@@ -1611,6 +1612,7 @@ function invalidTokens(
   read: string,
   strayRanges: ReadonlyArray<readonly [number, number]>,
   runaways: readonly RunawayString[],
+  recovered: ReadonlyMap<number, number>,
 ): InvalidToken[] {
   const text = commentSkippedLines(read);
   const found: InvalidToken[] = [];
@@ -1618,7 +1620,12 @@ function invalidTokens(
   const dots = leadingDotOffsets(text);
   const bools = lowercaseBoolOffsets(text);
   const dates = refusedDates(text);
-  const strayLines = strayQuoteLexerErrors(source, strayRanges, runaways);
+  const strayLines = strayQuoteLexerErrors(
+    source,
+    strayRanges,
+    runaways,
+    recovered,
+  );
   const offsets =
     tails.length === 0 &&
     bools.length === 0 &&
@@ -1734,6 +1741,27 @@ function runawayStrings(source: string): RunawayString[] {
 }
 
 /**
+ * The first line of each of `ranges` (from `strayQuoteLineRanges`) that is a
+ * column-0 line of text with a declaration stock's parser reads past its
+ * words (`old 2026-08-30 * "Cafe" "Latte`, w31/285), by line, with the column
+ * that declaration starts at (w31/301). A tag line's are a tag line's
+ * (w31/269). `lines` are read with each stray quote masked.
+ */
+function recoveredRangeStarts(
+  lines: readonly string[],
+  ranges: ReadonlyArray<readonly [number, number]>,
+): Map<number, number> {
+  const starts = new Map<number, number>();
+  for (const [start] of ranges) {
+    const line = lines[start]!;
+    if (tagLineStop(line) !== undefined) continue;
+    const declaration = declarationOf(refusedLineStop(line));
+    if (declaration !== undefined) starts.set(start, declaration.at);
+  }
+  return starts;
+}
+
+/**
  * Stock's lexer errors on the lines a stray quote keeps from the engine
  * (`ranges`, from `strayQuoteLineRanges`, w31/266), by offset: the engine raises none there,
  * so these are what stock says of them (`Invalid token: 'Monitor"'`, and each
@@ -1743,12 +1771,15 @@ function runawayStrings(source: string): RunawayString[] {
  * {@link RUNAWAY_STRING_HINT}. Below any other line a string stock's parser
  * drops runs on from (`runaways`, w31/299), they carry
  * {@link RUNAWAY_TEXT_HINT}; on such a line of text, the text scan reports
- * them, with its hints (`TEXT_LINE`), as it does on any line of text.
+ * them, with its hints (`TEXT_LINE`), as it does on any line of text. So it
+ * does the words before the declaration a range's first line starts past them
+ * (`recovered`, its column by line, w31/301).
  */
 function strayQuoteLexerErrors(
   source: string,
   ranges: ReadonlyArray<readonly [number, number]>,
   runaways: readonly RunawayString[],
+  recovered: ReadonlyMap<number, number>,
 ): Map<number, { end: number; message: string; hint?: string | null }> {
   const errors = new Map<
     number,
@@ -1779,7 +1810,9 @@ function strayQuoteLexerErrors(
       runaway === undefined
         ? to
         : (lineStarts[runaway.line + 1] ?? source.length);
+    const textEnd = from + (recovered.get(start) ?? 0);
     for (const error of stockLexerErrors(source, from, to)) {
+      if (error.start < textEnd) continue;
       if (tagLine !== undefined) {
         errors.set(error.start, {
           ...error,
@@ -2511,9 +2544,16 @@ function scan(
     const readLines = masked === source ? sourceLines : masked.split("\n");
     const strayRanges = strayQuoteLineRanges(source);
     const runaways = strayRanges.length === 0 ? [] : runawayStrings(source);
+    const recovered = recoveredRangeStarts(readLines, strayRanges);
     // Whether any indented line may hold a declaration (w31/285, w31/289).
     const mayIndentDeclaration = MAY_INDENT_DECLARATION.test(masked);
-    const invalid = invalidTokens(source, masked, strayRanges, runaways);
+    const invalid = invalidTokens(
+      source,
+      masked,
+      strayRanges,
+      runaways,
+      recovered,
+    );
     const fileErrors = invalid.map(({ line, column, message, hint }) =>
       error(message, "P0012", "parse", file, line + 1, column + 1, hint),
     );
@@ -2657,16 +2697,21 @@ function scan(
         }
         restatedLines.add(`${file}\u0000${line + 1}`);
         const drops = belowDirective && refusesLineStart(read, endsFile);
+        // The words before a declaration the engine is handed blank with the
+        // string it runs on in (w31/301), which the scans above leave to this.
+        const textEnd = blanked ? recovered.get(line) : undefined;
         // A declaration after the first token (w31/285), which the engine is
         // handed: what stock says of the line is said before it, unless the
         // engine refused it, which stock's parser, quiet then, drops without
         // a word of its own.
         const written =
-          declaration === undefined ||
-          engineRefusedLine(line) ||
-          refusesDirective(declaration)
-            ? sourceLines[line]!
-            : sourceLines[line]!.slice(0, declaration.at);
+          textEnd !== undefined
+            ? sourceLines[line]!.slice(0, textEnd)
+            : declaration === undefined ||
+                engineRefusedLine(line) ||
+                refusesDirective(declaration)
+              ? sourceLines[line]!
+              : sourceLines[line]!.slice(0, declaration.at);
         const errors = strayTokenErrors(
           written,
           0,
@@ -2683,8 +2728,16 @@ function scan(
           const syntax = message.startsWith("syntax error");
           // Read by the scans above too: a dot, a bool, a date or, on a line
           // the engine is handed blank, each token stock's lexer refuses,
-          // but on a line a string stock's parser drops runs on from.
-          if (blanked && !syntax && !runawayText.has(line)) continue;
+          // but on a line a string stock's parser drops runs on from, and
+          // before a declaration read past them.
+          if (
+            blanked &&
+            !syntax &&
+            !runawayText.has(line) &&
+            textEnd === undefined
+          ) {
+            continue;
+          }
           if (lexedAt.has(`${line}:${column}`)) continue;
           fileErrors.push(
             error(

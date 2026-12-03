@@ -198,6 +198,22 @@ describe("splitIntoBlocks — multiline strings", () => {
     expect(texts(source)).toHaveLength(2);
   });
 
+  it("keeps a date-like line inside a string a line between blocks opens out of any block (w31/301)", () => {
+    // Stock reads the `Cafe` past `old` (w31/285), and the `open` as its
+    // narration's text.
+    const source = [
+      'old 2026-08-30 * "Cafe" "Latte',
+      "2026-08-31 open Assets:Phantom",
+      'more"',
+      "  Assets:Cash  -3.00 USD",
+      "  Equity:O",
+      "",
+      "2026-09-01 open Assets:Real",
+      "",
+    ].join("\n");
+    expect(texts(source)).toEqual(["2026-09-01 open Assets:Real"]);
+  });
+
   it("keeps CRLF line endings inside the block text", () => {
     const note = '2024-03-01 note Assets:Cash "one\r\ntwo"\r';
     expect(texts(`${note}\n\r\n2024-03-02 note Assets:Cash "x"`)[0]).toBe(note);

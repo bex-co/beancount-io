@@ -431,3 +431,109 @@ export async function verifyTextLineQuotes(): Promise<void> {
     "✓ a line of text's quote opens a string that drops only the entry it runs into (w31/299)",
   );
 }
+
+/** w31/301's append, from line 11: a narration that runs on, in a transaction stock reads past `old`. */
+const RECOVERED_APPENDED = [
+  '2026-08-29 * "Costco" "monitor"',
+  "  Liabilities:CreditCard:Visa       -10.00 USD",
+  "  Expenses:Entertainment:Streaming   10.00 USD",
+  "",
+  'old 2026-08-30 * "Cafe" "Latte',
+  "  Assets:Cash                -4.50 USD",
+  "  Expenses:Food:Groceries     4.50 USD",
+  "",
+  '2026-08-31 * "Bakery" "bread"',
+  "  Assets:Cash                -3.00 USD",
+  "  Expenses:Food:Groceries     3.00 USD",
+  "",
+  '2026-09-01 * "Market" "apples"',
+  "  Assets:Cash                -2.00 USD",
+  "  Expenses:Food:Groceries     2.00 USD",
+  "",
+  "2026-09-02 balance Assets:Cash  47.75 USD",
+  "",
+].join("\n");
+
+/**
+ * A string in a declaration stock's parser reads past a refused word, on the
+ * live engine through the real services (w31/301). Stock reads the Cafe past
+ * `old` (w31/285), and its narration runs to the next `"`, the Bakery
+ * header's, where the closing quote lands in `Bakery"`: it drops both and
+ * books the Market and the balance after them. The engine was handed the
+ * Cafe from its date with that closing quote blank, so its string ran on and
+ * lost every later entry. The errors and balance are stock 3.2.3's
+ * `bean-check` on the same text, at its lines.
+ */
+export async function verifyRecoveredRunOnQuotes(): Promise<void> {
+  const ledger = `${BEFORE_TEXT_LINE}\n${RECOVERED_APPENDED}`;
+  // The raw engine refuses the line, and reads the Bakery's closing quote as
+  // the start of a string. Once it books the Market, drop the w31/301 reading.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles(
+    { "main.bean": ledger.replace("old 2026-08-30", "2026-08-30    ") },
+    "main.bean",
+  );
+  const rawNarrations = raw
+    .getDirectives()
+    .flatMap((directive: DirectiveJson) =>
+      directive.type === "transaction" ? [directive.narration] : [],
+    );
+  raw.free();
+  deepStrictEqual(
+    rawNarrations.includes("apples"),
+    false,
+    "the raw engine books the entry after a run-on narration now; check it gives stock's errors, then drop the w31/301 reading",
+  );
+
+  const read = await surfaces("recovered-run-on", ledger);
+  deepStrictEqual(
+    { errors: read.errors, balances: read.balances },
+    {
+      errors: [invalid(15, "old"), invalid(19, 'Bakery"')],
+      balances: [["Assets:Cash", units("47.75", "USD")]],
+    },
+    "a run-on narration read past `old` drops the entry its string runs into, and the balance after it passes (w31/301)",
+  );
+  const { directives } = await parseLedgerFiles(
+    { "main.bean": ledger },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    directives.flatMap((directive) =>
+      directive.type === "transaction" || directive.type === "balance"
+        ? [directive.type === "balance" ? "balance" : directive.narration]
+        : [],
+    ),
+    ["fund", "monitor", "apples", "balance"],
+    "the engine books the Costco, the Market and the balance, and not the Cafe or the Bakery (w31/301)",
+  );
+
+  // The write preview (updateLedgerFiles' and the file PUT's dry run).
+  const { factory } = committingRepo({ "main.bean": BEFORE_TEXT_LINE });
+  const service = new LedgerDataService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/recovered-run-on", userId: undefined };
+  const projected = await projectNewLedgerErrors(
+    await service.checkProjectedErrors({
+      ...params,
+      overlays: [
+        { path: "main.bean", content: Buffer.from(ledger).toString("base64") },
+      ],
+    }),
+    () => service.getErrors(params),
+  );
+  deepStrictEqual(
+    [
+      projected.errorsBefore,
+      projected.newErrors.map((error) => [
+        error.source?.lineno,
+        error.message,
+      ]),
+    ],
+    [0, [invalid(15, "old"), invalid(19, 'Bakery"')]],
+    "the append previews stock's two errors (w31/301)",
+  );
+  console.log(
+    "✓ a run-on narration read past a refused word drops only the entry its string runs into (w31/301)",
+  );
+}

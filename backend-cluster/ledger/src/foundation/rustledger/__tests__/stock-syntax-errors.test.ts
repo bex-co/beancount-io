@@ -5198,6 +5198,123 @@ describe("a string a line stock's parser refuses opens", () => {
   });
 });
 
+// w31/301: stock's parser reads a declaration past the words it refuses on a
+// line (w31/285), and a string in it that its line does not close runs to the
+// next `"` in the file, the next header's first quote, so the closing quote
+// lands in an invalid token and the declaration and that entry are dropped.
+// The engine is handed none of either; what stock says of the line's words is
+// what it says of any line of text's. Each expectation is stock 3.2.3's
+// `bean-check` on the same text, at its lines.
+describe("a string a declaration read past a refused word opens", () => {
+  const COSTCO = [
+    '2026-08-29 * "Costco" "monitor"',
+    "  Liabilities:Card  -10.00 USD",
+    "  Expenses:Home  10.00 USD",
+  ];
+  const CAFE = ["  Assets:Cash  -4.50 USD", "  Expenses:Food  4.50 USD"];
+  const BAKERY = [
+    '2026-08-31 * "Bakery" "bread"',
+    "  Assets:Cash  -3.00 USD",
+    "  Expenses:Food  3.00 USD",
+    "",
+    '2026-09-01 * "Market" "apples"',
+    "  Assets:Cash  -2.00 USD",
+    "  Expenses:Food  2.00 USD",
+  ];
+  const scan = (...lines: string[]) =>
+    stockSyntaxErrors({ "main.bean": [...lines, ""].join("\n") }, "main.bean");
+  /** Each error as `line:column message`, what follows stock's words cut. */
+  const read = (...lines: string[]) =>
+    scan(...lines).map(
+      (e) =>
+        `${e.line}:${e.column} ${e.message.replace(/^(syntax error, unexpected [A-Z]+): .*$/u, "$1")}`,
+    );
+  const invalid = (line: number, column: number, token: string) =>
+    `${line}:${column} Invalid token: '${token}'`;
+
+  it("reads the line's words as a line of text's, and the token its narration runs into (the note's repro)", () => {
+    const errors = scan(
+      ...COSTCO,
+      "",
+      'old 2026-08-30 * "Cafe" "Latte',
+      ...CAFE,
+      "",
+      ...BAKERY,
+    );
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      invalid(5, 1, "old"),
+      invalid(9, 15, 'Bakery"'),
+    ]);
+    expect(errors.map((e) => e.hint)).toEqual([
+      expect.stringMatching(/^a line at column 1 starts an entry/u),
+      expect.stringMatching(/^Beancount opens a string only where a token/u),
+    ]);
+  });
+
+  it("says the entry straight above the line is dropped too", () => {
+    const errors = scan(
+      ...COSTCO,
+      'old 2026-08-30 * "Cafe" "Latte',
+      ...CAFE,
+      "",
+      ...BAKERY,
+    );
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      invalid(4, 1, "old"),
+      invalid(8, 15, 'Bakery"'),
+    ]);
+    expect(errors[0]!.hint).toMatch(
+      /^Beancount cannot read the token this line starts with, so it drops the entry straight above/u,
+    );
+  });
+
+  it.each<[string, string[], string[]]>([
+    [
+      "//",
+      ['// 2026-08-30 * "Cafe" "Latte'],
+      ["2:1 syntax error, unexpected SLASH"],
+    ],
+    [
+      "a tag",
+      ['#review 2026-08-30 * "Cafe" "Latte'],
+      ["2:1 syntax error, unexpected TAG"],
+    ],
+    [
+      "two words",
+      ['x y 2026-08-30 * "Cafe" "Latte'],
+      [invalid(2, 1, "x"), invalid(2, 3, "y")],
+    ],
+    [
+      "an indent",
+      ['  2026-08-30 * "Cafe" "Latte'],
+      ["2:1 syntax error, unexpected INDENT"],
+    ],
+    [
+      "an indent and a word",
+      ['  old 2026-08-30 * "Cafe" "Latte'],
+      ["2:1 syntax error, unexpected INDENT", invalid(2, 3, "old")],
+    ],
+  ])("reads one a declaration after %s opens", (_start, line, errors) => {
+    expect(read("", ...line, ...CAFE, "", ...BAKERY)).toEqual([
+      ...errors,
+      invalid(6, 15, 'Bakery"'),
+    ]);
+  });
+
+  it("reads a stray quote indented under a statement on its own line", () => {
+    // Stock reads the `option` and refuses the indented line, not both.
+    for (const line of ['option "title" "Cafe"', 'x y option "title" "Cafe"']) {
+      expect(read("", line, '  memo: "Dell 27" M"', "", ...BAKERY)).toEqual([
+        ...(line.startsWith("x")
+          ? [invalid(2, 1, "x"), invalid(2, 3, "y")]
+          : []),
+        "3:1 syntax error, unexpected INDENT",
+        invalid(3, 19, 'M"'),
+      ]);
+    }
+  });
+});
+
 /**
  * w31/274: a token after a transaction's flag that rustledger 0.24.0 reads
  * past and books: a second flag, `txn`, a lone `#`, a capital or a date,

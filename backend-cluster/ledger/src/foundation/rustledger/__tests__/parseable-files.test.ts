@@ -812,6 +812,177 @@ describe("a string a line stock's parser refuses opens", () => {
   });
 });
 
+// w31/301: stock's parser reads a declaration past the words it refuses on
+// a line (`old`, `//`, a tag, an indent; w31/285, w31/295), and a string in
+// it that its line does not close runs to the next `"` in the file, as a
+// column-0 directive's does: the closing quote lands in an invalid token, so
+// the declaration is dropped, and so is the entry that token is in. The engine
+// was handed the declaration from its date with the closing quote blank, so its
+// string ran on and lost every later entry. Each reading is stock 3.2.3's
+// `bean-check` on the same text.
+describe("a string a declaration read past a refused word opens", () => {
+  const OPENS = ["2026-01-01 open Assets:Cash USD", "2026-01-01 open Equity:O"];
+  const COSTCO = [
+    '2026-08-29 * "Costco" "monitor"',
+    "  Assets:Cash  -10.00 USD",
+    "  Equity:O",
+  ];
+  const POSTINGS = ["  Assets:Cash  -4.50 USD", "  Equity:O"];
+  const BAKERY = [
+    '2026-08-31 * "Bakery" "bread"',
+    "  Assets:Cash  -3.00 USD",
+    "  Equity:O",
+  ];
+  const MARKET = [
+    "",
+    '2026-09-01 * "Market" "apples"',
+    "  Assets:Cash  -2.00 USD",
+    "  Equity:O",
+    "",
+    "2026-09-02 balance Assets:Cash  -12.00 USD",
+    "",
+  ];
+  const engine = (lines: string[]) =>
+    parseableFiles({ "main.bean": lines.join("\n") }, "main.bean")[
+      "main.bean"
+    ]!.split("\n");
+  const blank = (lines: readonly string[]) => lines.map(() => "");
+  /** The ledger with `cafe` between the Costco and the Bakery, and what the engine is handed of it where stock drops it and the Bakery. */
+  const dropped = (cafe: string[]) => [
+    engine([...OPENS, ...COSTCO, "", ...cafe, "", ...BAKERY, ...MARKET]),
+    [...OPENS, ...COSTCO, "", ...blank(cafe), "", ...blank(BAKERY), ...MARKET],
+  ];
+
+  it("hands the engine none of the directive, nor of the entry its narration runs into (the note's repro)", () => {
+    const [read, stock] = dropped([
+      'old 2026-08-30 * "Cafe" "Latte',
+      ...POSTINGS,
+    ]);
+    expect(read).toEqual(stock);
+  });
+
+  it.each([
+    "// ",
+    "-- ",
+    "TODO: ",
+    "#review ",
+    "x y ",
+    "27 ",
+    "Assets:Other ",
+    '"x" ',
+    "^lnk ",
+    "$4.50 ",
+    // An indent, which stock's parser refuses outside an entry (w31/295).
+    "  ",
+    "\t",
+    "  old ",
+  ])("reads it so after %j", (prefix) => {
+    const [read, stock] = dropped([
+      `${prefix}2026-08-30 * "Cafe" "Latte`,
+      ...POSTINGS,
+    ]);
+    expect(read).toEqual(stock);
+  });
+
+  it.each<[string, string[]]>([
+    ["a narration alone", ['old 2026-08-30 * "Cafe Latte', ...POSTINGS]],
+    ["a note", ['old 2026-08-30 note Assets:Cash "Latte']],
+    ["an event", ['old 2026-08-30 event "loc" "Latte']],
+    ["a custom", ['// 2026-08-30 custom "budget" "Latte']],
+    ["an include", ['old include "Latte']],
+    ["an option", ['old option "title" "Latte']],
+    // Stock reads the whole run as one string, so its parser is past a
+    // directive's end only where the string closes.
+    [
+      "a second refused line in its string",
+      ['old 2026-08-30 * "Cafe" "Latte', ...POSTINGS, "", "// 2026-08-30 *"],
+    ],
+  ])("reads it so for %s", (_kind, cafe) => {
+    const [read, stock] = dropped(cafe);
+    expect(read).toEqual(stock);
+  });
+
+  it("drops a directive read past a refused word whole for a stray quote in its metadata, as stock does", () => {
+    // The engine read the header, an entry with no postings.
+    const cafe = [
+      'old 2026-08-30 * "Cafe" "Latte"',
+      '  memo: "Dell 27" Monitor"',
+      ...POSTINGS,
+    ];
+    expect(
+      engine([...OPENS, ...COSTCO, "", ...cafe, "", ...BAKERY, ...MARKET]),
+    ).toEqual([
+      ...OPENS,
+      ...COSTCO,
+      "",
+      ...blank(cafe),
+      "",
+      ...BAKERY,
+      ...MARKET,
+    ]);
+  });
+
+  it("reads a narration that closes on a later line, and a column-0 directive's, as before", () => {
+    expect(
+      engine([
+        ...OPENS,
+        "",
+        'old 2026-08-30 * "Cafe" "Latte',
+        'more"',
+        ...POSTINGS,
+        ...MARKET,
+      ]),
+    ).toEqual([
+      ...OPENS,
+      "",
+      '2026-08-30     * "Cafe" "Latte',
+      'more"',
+      ...POSTINGS,
+      ...MARKET,
+    ]);
+    const [read, stock] = dropped(['2026-08-30 * "Cafe" "Latte', ...POSTINGS]);
+    expect(read).toEqual(stock);
+  });
+
+  it("keeps a statement a stray quote is indented under, as stock does", () => {
+    // Stock reads the `option`, and refuses the indented line on its own.
+    for (const [line, read] of [
+      ['option "title" "Cafe"', 'option "title" "Cafe"'],
+      ['x y option "title" "Cafe"', 'option     "title" "Cafe"'],
+    ]) {
+      expect(
+        engine([...OPENS, "", line!, '  memo: "Dell 27" M"', ...MARKET]),
+      ).toEqual([...OPENS, "", read, "", ...MARKET]);
+    }
+  });
+
+  it("reads a later header as the text of the string a dropped directive's tail opens", () => {
+    // The Cafe's string closes on the 2026-08-31 header, so stock reads
+    // `multi` and `line"` as invalid tokens and books the 2026-09-01 entry
+    // below, whose own narration runs over two lines.
+    const later = [
+      '2026-09-01 * "multi',
+      'line"',
+      ...POSTINGS,
+      "",
+      "2026-09-02 balance Assets:Cash  -4.50 USD",
+      "",
+    ];
+    const tail = [
+      '-- 2026-08-30 * "Cafe" "Latte',
+      ...POSTINGS,
+      '2026-08-31 * "multi',
+      'line"',
+      ...POSTINGS,
+    ];
+    expect(engine([...OPENS, ...tail, ...later])).toEqual([
+      ...OPENS,
+      ...blank(tail),
+      ...later,
+    ]);
+  });
+});
+
 // w31/269: stock's lexer reads a column-0 `#` and a tag character as a tag,
 // not as a line it skips, and reads the rest of the line as tokens. Its
 // parser drops each token after the tag up to a date, and books the dated
