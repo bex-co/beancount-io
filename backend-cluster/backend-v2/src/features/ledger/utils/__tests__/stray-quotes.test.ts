@@ -36,6 +36,21 @@ describe("withStrayQuotesMasked", () => {
     expect(withStrayQuotesMasked(skipped)).toBe(skipped);
   });
 
+  // w31/299: so does a line of text, a number at column 0, and an indented
+  // line no entry holds: stock's lexer reads tokens there, and the string the
+  // quote opens runs to the header's first quote.
+  it.each([
+    'Returned the 27" monitor, refund pending\n\n',
+    '27" monitor returned\n\n',
+    '\n  Returned the 27" monitor\n\n',
+    '"Returned the monitor\n\n',
+  ])("reads the quote of %j as a string's start", (line) => {
+    const source = `${line}2026-08-31 * "Bakery" "qa bread"\n  Assets:Cash  -3.00 USD\n`;
+    expect(withStrayQuotesMasked(source)).toBe(
+      source.replace('Bakery"', "Bakery'"),
+    );
+  });
+
   it.each([
     '2026-08-30 * "BLUE BOTTLE" "Coffee"\n  Assets:Cash  -4.50 USD\n',
     '2026-08-30 * "say \\"hi\\"" "two\nlines" ; a "comment\n',

@@ -1823,6 +1823,37 @@ describe("insertDirectives past a line Beancount's lexer refuses the start of (w
     );
   });
 
+  // w31/299: a quote on such a line opens a string that the next header's
+  // first quote closes, and stock drops that entry. The new entry goes past
+  // the entry the string runs into, never between the line and the quote that
+  // closes it, and stock books it there; with a blank line above the line of
+  // text, it stays straight after the entry it follows.
+  describe("a line whose quote opens a string that runs on", () => {
+    const bakery = txn("2026-08-31", "Bakery");
+    it.each([
+      ['Returned the 27" monitor, refund pending', [coffee]],
+      ['Ask about "refund', [coffee]],
+      ['  Returned the 27" monitor', [coffee, ""]],
+    ])("puts the entry past the one %j runs into", (line, above) => {
+      const file = [...above, line, "", bakery, "", last, ""].join("\n");
+      const result = insert(file);
+      expect(result.content).toBe(
+        [...above, line, "", bakery, "", tea, "", last, ""].join("\n"),
+      );
+      expect(result.content.split("\n")[result.inserted[0]!.line - 1]).toBe(
+        '2026-08-31 * "Tea" "note"',
+      );
+    });
+
+    it("stays straight after the entry above, past a blank line", () => {
+      const line = 'Returned the 27" monitor, refund pending';
+      const file = [coffee, "", line, "", bakery, "", last, ""].join("\n");
+      expect(insert(file).content).toBe(
+        [coffee, "", tea, "", line, "", bakery, "", last, ""].join("\n"),
+      );
+    });
+  });
+
   it.each([
     ["a blank line", ""],
     ["a column-0 comment", "; receipts"],

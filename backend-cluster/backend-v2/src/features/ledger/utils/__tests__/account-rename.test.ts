@@ -180,6 +180,36 @@ describe("renameAccountInText (w1/m43)", () => {
     );
   });
 
+  // w31/299: so does a line of text. Its quote opens a string that the next
+  // header's first quote closes: an account after the quote is the string's
+  // text, and every posting after the header is an account token.
+  it.each([
+    [
+      "a line of text",
+      'Returned the 27" monitor, refund to Assets:Bank:Checking',
+    ],
+    ["a number", '27" monitor, refund to Assets:Bank:Checking'],
+    ["an indented line", '  Returned the 27" monitor to Assets:Bank:Checking'],
+  ])("reads the string a quote on %s opens as stock does", (_where, line) => {
+    const source = [
+      "2026-08-01 open Assets:Bank:Checking USD",
+      "",
+      line,
+      "",
+      '2026-08-30 * "Bakery" "bread"',
+      "  Assets:Bank:Checking   -1.00 USD",
+      "  Expenses:Coffee",
+      "",
+      '2026-08-31 * "payee" "paid from Assets:Bank:Checking"',
+      "  Expenses:Coffee    1.00 USD",
+      "  Assets:Bank:Checking   -1.00 USD",
+      "",
+    ].join("\n");
+    const { text, changes } = renameAccountInText(source, FROM, TO);
+    expect(changes.map((change) => change.line)).toEqual([1, 6, 11]);
+    expect(text.split("\n")[2]).toBe(line);
+  });
+
   it.each(["*", "#", ":", "!", "&", "?", "%"])(
     "reads a %s line inside a multiline string as the string's content (w31/099)",
     (start) => {
