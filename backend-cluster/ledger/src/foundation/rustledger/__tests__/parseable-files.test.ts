@@ -1,6 +1,7 @@
 import type { DirectiveJson, QueryResult } from "@rustledger/wasm";
 import {
   commentSkippedLines,
+  isSkippedLine,
   parseableFiles,
   percentFlagStandIn,
   readAsWritten,
@@ -17,6 +18,7 @@ import {
   withPercentFlags,
   withStockDates,
   withStockToleranceFromCost,
+  withTagLinesRead,
   withTotalCostsRead,
 } from "../parseable-files";
 
@@ -624,6 +626,168 @@ describe("withoutStrayQuoteDirectives", () => {
       "main.bean": [...OPENS, "", "", "", ...later, ""].join("\n"),
     });
   });
+});
+
+// w31/269: stock's lexer reads a column-0 `#` and a tag character as a tag,
+// not as a line it skips, and reads the rest of the line as tokens. Its
+// parser drops each token after the tag up to a date, and books the dated
+// directive that starts there; a quote before one opens a string that runs to
+// the next `"` in the file, dropping the entry it runs into. Each reading is
+// stock 3.2.3's `bean-check` on the same text.
+describe("tag lines", () => {
+  const OPENS = ["2026-01-01 open Assets:Cash USD", "2026-01-01 open Equity:O"];
+  const COFFEE = [
+    '2026-08-30 * "Coffee qa-20261202-r21"',
+    "  Assets:Cash  -4.50 USD",
+    "  Equity:O",
+  ];
+  const BALANCE = ["", "2026-09-01 balance Assets:Cash  45.25 USD", ""];
+  const engine = (lines: string[]) =>
+    parseableFiles({ "main.bean": lines.join("\n") }, "main.bean")[
+      "main.bean"
+    ]!.split("\n");
+
+  it.each<[string, boolean]>([
+    ["#TODO reconcile", false],
+    ["#2026", false],
+    ["#a", false],
+    ["#.x", false],
+    ["#-x", false],
+    ["#/x", false],
+    ["#_x", false],
+    ["# comment", true],
+    ["#!shebang", true],
+    ["##x", true],
+    ["#été", true],
+    ["#", true],
+    ["#\r", true],
+    ["* heading", true],
+    [":tag:", true],
+    ["%x", true],
+  ])("reads %j as a line Beancount skips: %s", (line, skipped) => {
+    expect(isSkippedLine(line)).toBe(skipped);
+  });
+
+  it("reads a quote on a tag line as a string's start, as stock does", () => {
+    const source = [
+      '#NOTE bought a 27" monitor',
+      "* inside the string",
+      '2026-08-30 * "Coffee"',
+      "* a heading",
+      "",
+    ].join("\n");
+    expect(commentSkippedLines(source).split("\n")).toEqual([
+      '#NOTE bought a 27" monitor',
+      "* inside the string",
+      '2026-08-30 * "Coffee"',
+      "; a heading",
+      "",
+    ]);
+  });
+
+  it("hands the engine none of a string a tag line opens, nor the entry it runs into (repro A)", () => {
+    expect(
+      engine([
+        ...OPENS,
+        '#NOTE bought a 27" monitor, ask about the refund',
+        "",
+        "2026-08-30 open Expenses:Food:Tea",
+        "",
+        ...COFFEE,
+        ...BALANCE,
+      ]),
+    ).toEqual([...OPENS, "", "", "", "", "", "", "", ...BALANCE]);
+  });
+
+  it("hands the engine the lines below a string that closes in a comment", () => {
+    const below = ["2026-08-30 open Assets:Y", ...COFFEE];
+    expect(
+      engine([
+        ...OPENS,
+        '#NOTE 27" monitor',
+        '2026-08-29 open Assets:X ; 5" screen',
+        ...below,
+      ]),
+    ).toEqual([...OPENS, "", "", ...below]);
+  });
+
+  it.each<[string, string]>([
+    // The note's repro B: the tag's columns move to after the date.
+    [
+      '#review 2026-08-30 * "Coffee qa-20261202-r21"',
+      '2026-08-30         * "Coffee qa-20261202-r21"',
+    ],
+    ['#a 2026-08-30 # "Coffee"', '2026-08-30    # "Coffee"'],
+    // What stock's parser drops before the date goes with the tag.
+    ['#x junk 2026-08-30 * "T"', '2026-08-30         * "T"'],
+    ['#x "s" 5 2026-08-30 * "T"', '2026-08-30          * "T"'],
+    // A date no flag or keyword follows starts nothing; the next one does.
+    [
+      '#TODO 2026-09-01 pay 2026-08-30 * "z"',
+      '2026-08-30                      * "z"',
+    ],
+    [
+      "#check 2026-08-30 balance Assets:Cash 40.00 USD",
+      "2026-08-30        balance Assets:Cash 40.00 USD",
+    ],
+  ])("hands the engine a dated directive after a tag: %j", (line, read) => {
+    const postings = ["  Assets:Cash  -4.50 USD", "  Equity:O"];
+    expect(withTagLinesRead([line, ...postings, ""].join("\n"))).toBe(
+      [read, ...postings, ""].join("\n"),
+    );
+    expect(read).toHaveLength(line.length);
+  });
+
+  it("reads a directive's string that runs on from the tag line as the directive's", () => {
+    const source = [
+      '#a 2026-08-30 * "multi',
+      '#not a tag line"',
+      "  Assets:Cash  -4.50 USD",
+      "  Equity:O",
+      "#TODO after\r",
+      "",
+    ].join("\n");
+    expect(withTagLinesRead(source).split("\n")).toEqual([
+      '2026-08-30    * "multi',
+      '#not a tag line"',
+      "  Assets:Cash  -4.50 USD",
+      "  Equity:O",
+      ";TODO after\r",
+      "",
+    ]);
+  });
+
+  it.each([
+    "#TODO reconcile",
+    '#NOTE the "Dell" monitor refund',
+    "#2026-08-30 balance Assets:Cash 40.00 USD",
+    "#TODO 2026-09-01 pay the rent",
+    // A statement after a tag is not read.
+    "#a pushtag #trip",
+    '#a option "title" "x"',
+  ])("hands the engine any other tag line as a comment: %j", (line) => {
+    expect(engine([...OPENS, line, ...COFFEE])).toEqual([
+      ...OPENS,
+      `;${line.slice(1)}`,
+      ...COFFEE,
+    ]);
+  });
+
+  it.each([
+    '# NOTE 27" monitor',
+    '* NOTE 27" monitor',
+    '!NOTE 27" monitor',
+    '%NOTE 27" monitor',
+  ])(
+    "hands the engine a line stock skips as a comment, quote and all: %j",
+    (line) => {
+      expect(engine([...OPENS, line, ...COFFEE])).toEqual([
+        ...OPENS,
+        `;${line.slice(1)}`,
+        ...COFFEE,
+      ]);
+    },
+  );
 });
 
 describe("withoutOptionsWithTrailers", () => {

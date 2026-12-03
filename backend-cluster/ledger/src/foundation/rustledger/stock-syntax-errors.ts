@@ -27,6 +27,7 @@ import {
 } from "./source-slice";
 import { statementSyntaxError } from "./stock-statements";
 import { stockLexerErrors, withStrayQuotesMasked } from "./stray-quotes";
+import { tagLineStop } from "./tag-lines";
 import {
   END_OF_LINE,
   SPACE,
@@ -138,8 +139,12 @@ import {
  *    character follows, and a `#` followed by a tag character is a tag:
  *    `#TODO` is `syntax error, unexpected TAG`, a line holding only `#` is
  *    `unexpected HASH` (`ASTERISK`, `COLON`, `FLAG`), and each invalid token
- *    after the tag is reported too. The engine reads both as comments
- *    (`commentSkippedLines`), and goes on doing so;
+ *    after the tag is reported too. The engine reads a lone character as a
+ *    comment (`commentSkippedLines`). A tag line is read as stock reads it
+ *    (w31/269, `tag-lines.ts`): a dated directive after the tag is handed to
+ *    the engine (`withTagLinesRead`), and a string the line opens before one
+ *    runs on into the lines below, where stock's lexer reports each token it
+ *    cannot read after the string closes (`stray-quotes.ts`);
  *  - a bool spelled `true`, `True`, `false` or `False` (w31/248, see
  *    `lowercase-bools.ts`): stock's bools are `TRUE` and `FALSE`, so its
  *    lexer reads `Invalid token: 'true'` (to the next whitespace: `true,`,
@@ -1286,6 +1291,9 @@ interface InvalidToken {
 const LOWERCASE_BOOL_HINT =
   'a bool is TRUE or FALSE, in capitals; write one of those, or quote the word ("true") for a string. Beancount drops the entry or statement that holds this one';
 
+/** What to do about the entry a string a tag line opens runs into (w31/269). */
+const RUNAWAY_STRING_HINT =
+  'a " on the tag line above opened a string that Beancount reads up to the next ", so the entry that quote opened is dropped; begin that line with ; (or with # and a space) to make it a comment';
 /** What to write instead of a quote stock's lexer reads inside a token (w31/266). */
 const STRAY_QUOTE_HINT =
   'Beancount opens a string only where a token starts and the string closes, so it reads this " as part of the token and drops the whole entry; inside a string write a quote as \\" ("Dell 27\\" Monitor"), and end no line inside one with \\';
@@ -1368,9 +1376,12 @@ function invalidTokens(
         line,
         column: offset - lineStart,
         message: lexed.message,
-        hint: source.slice(offset, lexed.end).includes('"')
-          ? STRAY_QUOTE_HINT
-          : UNREADABLE_TOKEN_HINT,
+        hint:
+          lexed.hint !== undefined
+            ? lexed.hint
+            : source.slice(offset, lexed.end).includes('"')
+              ? STRAY_QUOTE_HINT
+              : UNREADABLE_TOKEN_HINT,
       });
       continue;
     }
@@ -1391,13 +1402,19 @@ function invalidTokens(
  * Stock's lexer errors on the lines a stray quote keeps from the engine
  * (`ranges`, from `strayQuoteLineRanges`, w31/266), by offset: the engine raises none there,
  * so these are what stock says of them (`Invalid token: 'Monitor"'`, and each
- * other token it cannot read on those lines: `"first`, `line`, `\`).
+ * other token it cannot read on those lines: `"first`, `line`, `\`). On a
+ * range's tag line, the words of a comment, they carry no hint (`null`) but
+ * the tag's error's; below one whose string runs on (w31/269), they carry
+ * {@link RUNAWAY_STRING_HINT}.
  */
 function strayQuoteLexerErrors(
   source: string,
   ranges: ReadonlyArray<readonly [number, number]>,
-): Map<number, { end: number; message: string }> {
-  const errors = new Map<number, { end: number; message: string }>();
+): Map<number, { end: number; message: string; hint?: string | null }> {
+  const errors = new Map<
+    number,
+    { end: number; message: string; hint?: string | null }
+  >();
   if (ranges.length === 0) return errors;
   const lineStarts = [0];
   for (
@@ -1408,9 +1425,27 @@ function strayQuoteLexerErrors(
     lineStarts.push(newline + 1);
   }
   for (const [start, end] of ranges) {
+    const from = lineStarts[start]!;
     const to = lineStarts[end] ?? source.length;
-    for (const error of stockLexerErrors(source, lineStarts[start]!, to)) {
-      errors.set(error.start, error);
+    const tagLineEnd = lineStarts[start + 1] ?? source.length;
+    const tagLine = tagLineStop(
+      source.slice(from, tagLineEnd).replace(/\n$/u, ""),
+    );
+    for (const error of stockLexerErrors(source, from, to)) {
+      errors.set(
+        error.start,
+        tagLine === undefined
+          ? error
+          : {
+              ...error,
+              hint:
+                error.start < tagLineEnd
+                  ? null
+                  : tagLine.kind === "string"
+                    ? RUNAWAY_STRING_HINT
+                    : undefined,
+            },
+      );
     }
   }
   return errors;
@@ -1537,8 +1572,8 @@ const loneMark = (mark: string) =>
  * COLON or FLAG, starts no entry, so it is `syntax error, unexpected <TOKEN>`
  * where stock's parser is `heard`, and each invalid token after it is
  * reported all the same. A string that goes on past the line ends the
- * reading: stock's runs on into the lines below, but the engine reads the
- * line as a comment, and the error already marks the file. Columns are from 0.
+ * reading: the lines it runs on into are read with the stray quotes
+ * (w31/269). Columns are from 0.
  */
 const unskippedLineErrors = (line: string, endsFile: boolean, heard: boolean) =>
   strayTokenErrors(
@@ -1565,6 +1600,25 @@ const restating = new WeakSet<BeancountError>();
 /** Whether `error` is stock's word for a line the engine refused itself, which the engine's own parse error there gives way to. */
 export const restatesEngineParseError = (error: BeancountError): boolean =>
   restating.has(error);
+
+/**
+ * Each line, as `file` and its 1-based number joined by a NUL, of a dated
+ * directive after a tag that the engine refused (w31/269), by the errors
+ * {@link stockSyntaxErrors} returned. Stock's parser, quiet after the tag's
+ * error, drops such a directive without a word of its own, so the engine's
+ * parse error there gives way whether or not this scan reports anything on
+ * the line (its lexer's errors).
+ */
+const quietRefusals = new WeakMap<
+  readonly BeancountError[],
+  ReadonlySet<string>
+>();
+const NO_LINES: ReadonlySet<string> = new Set();
+
+/** The lines {@link stockSyntaxErrors} found the engine's parse error on gives way, though it reports nothing there: see {@link quietRefusals}. */
+export const quietlyRefusedLines = (
+  scanned: readonly BeancountError[],
+): ReadonlySet<string> => quietRefusals.get(scanned) ?? NO_LINES;
 
 /** What to do about a token stock's lexer cannot read (w31/255). */
 const UNREADABLE_TOKEN_HINT =
@@ -1629,8 +1683,14 @@ function refusedLineErrors(
  * skips, and a line in `strayRanges`, which it is handed blank for a stray
  * quote (w31/266): `on.indent` hears of those, by their 0-based line. It skips a
  * column-0 line stock's lexer reads tokens from too ({@link UNSKIPPED_LINE},
- * w31/244): `on.unskipped` hears of each, and whether stock's parser reports
- * its syntax error.
+ * w31/244): `on.unskipped` hears of each, whether stock's parser reports its
+ * syntax error, and, on a tag line, the column a dated directive after the
+ * tag starts at (w31/269). Stock's parser reads that directive with its
+ * indented lines, and is not quiet after it unless the engine refused one of
+ * them (`on.refused`, by 0-based line). A tag line the engine is handed blank
+ * with the lines below it, for a stray quote or a string it opens that runs
+ * on (`strayRanges`), is read with them, and `on.unskipped` hears it is
+ * `blanked`.
  *
  * After a syntax error stock's parser reports nothing more until it has
  * shifted three tokens (bison's `yyerrstatus`); `quiet` is how many it has
@@ -1647,7 +1707,13 @@ function outerLines(
   strayRanges: ReadonlyArray<readonly [number, number]>,
   on: {
     indent: (line: number) => void;
-    unskipped: (line: number, heard: boolean) => void;
+    unskipped: (
+      line: number,
+      heard: boolean,
+      directive: number | undefined,
+      blanked: boolean,
+    ) => void;
+    refused: (line: number) => boolean;
   },
 ) {
   let quiet = 0;
@@ -1682,10 +1748,34 @@ function outerLines(
           quiet = Math.max(0, quiet - 1);
           continue;
         }
-        // The engine reads it as a comment, so a quote on it opens nothing.
         if (unskipped) {
-          on.unskipped(next, quiet === 0);
+          const heard = quiet === 0;
           quiet = 2;
+          // A stray quote on it, or a string it opens that runs on into the
+          // lines below (w31/269): stock reads no entry there.
+          if (blanked(next)) {
+            on.unskipped(next, heard, undefined, true);
+            next = strayRanges[stray]![1] - 1;
+            continue;
+          }
+          // A dated directive after a tag (w31/269), read with its indented
+          // lines and the strings it runs on in; anything else on the line
+          // the engine reads as a comment.
+          const stop = tagLineStop(line);
+          const directive = stop?.kind === "directive" ? stop.at : undefined;
+          on.unskipped(next, heard, directive, false);
+          if (directive === undefined) continue;
+          let refused = on.refused(next);
+          let open = endsInsideString(line.slice(directive), false);
+          while (
+            next + 1 < lines.length &&
+            (open || INDENTED.test(lines[next + 1]!))
+          ) {
+            next += 1;
+            refused ||= on.refused(next);
+            open = endsInsideString(lines[next]!, open);
+          }
+          if (!refused) quiet = 0;
           continue;
         }
         // An indented line, or text at column 0 that starts no directive.
@@ -1763,6 +1853,7 @@ export function stockSyntaxErrors(
   const index = indexBlocks(files);
   const engineRefusals = engineParseErrorLines(engineErrors);
   const errors: BeancountError[] = [];
+  const quietlyRefused = new Set<string>();
   const commodities: {
     file: string;
     line: number;
@@ -1801,26 +1892,6 @@ export function stockSyntaxErrors(
         );
       }
     }
-    // A stray indented line (w31/240), a column-0 line stock's lexer does not
-    // skip (w31/244), and how long stock's parser stays quiet after an error.
-    const outer = outerLines(readLines, strayRanges, {
-      indent: (line) =>
-        fileErrors.push(
-          error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
-        ),
-      unskipped: (line, heard) => {
-        const errors = unskippedLineErrors(
-          sourceLines[line]!,
-          line === sourceLines.length - 1,
-          heard,
-        );
-        for (const { column, message } of errors) {
-          fileErrors.push(
-            error(message, "P0012", "parse", file, line + 1, column + 1),
-          );
-        }
-      },
-    });
     const refusedLines = engineRefusals.get(file) ?? [];
     const refusedSet = new Set(refusedLines);
     let refusedAt = 0;
@@ -1831,6 +1902,41 @@ export function stockSyntaxErrors(
     };
     /** Whether the engine raised a parse error on 0-based `line` (w31/243). */
     const engineRefusedLine = (line: number) => refusedSet.has(line);
+    // A stray indented line (w31/240), a column-0 line stock's lexer does not
+    // skip (w31/244), and how long stock's parser stays quiet after an error.
+    const outer = outerLines(readLines, strayRanges, {
+      indent: (line) =>
+        fileErrors.push(
+          error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
+        ),
+      unskipped: (line, heard, directive, blanked) => {
+        const written = sourceLines[line]!;
+        // A directive after a tag the engine refused (w31/269): stock's
+        // parser, quiet after the tag, drops it without a word, so what stock
+        // says of the line is its lexer's, and the engine's error gives way.
+        const refused = directive !== undefined && engineRefusedLine(line);
+        if (refused) quietlyRefused.add(`${file}\u0000${line + 1}`);
+        const read =
+          directive === undefined || refused
+            ? written
+            : written.slice(0, directive);
+        const errors = unskippedLineErrors(
+          read,
+          read === written && line === sourceLines.length - 1,
+          heard,
+        );
+        for (const { column, message } of errors) {
+          // Read by the scans above too: a bool, a date or, on a line the
+          // engine is handed blank, each token stock's lexer refuses.
+          if (blanked && !message.startsWith("syntax error")) continue;
+          if (lexedAt.has(`${line}:${column}`)) continue;
+          fileErrors.push(
+            error(message, "P0012", "parse", file, line + 1, column + 1),
+          );
+        }
+      },
+      refused: engineRefusedLine,
+    });
     // Stock reads options per file, as it meets them.
     let allowPipe = false;
     for (const block of index.blocks(file)) {
@@ -2170,5 +2276,6 @@ export function stockSyntaxErrors(
       ),
     );
   }
+  if (quietlyRefused.size > 0) quietRefusals.set(errors, quietlyRefused);
   return errors;
 }

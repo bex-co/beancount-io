@@ -111,7 +111,7 @@ import { verifyCostReadShort } from "./cost-read-short";
 import { verifyStockStatements } from "./stock-statements";
 import { verifyLowercaseBools } from "./lowercase-bools";
 import { verifyParseRefusedDirectives } from "./parse-refused-directives";
-import { verifyUnskippedLines } from "./unskipped-lines";
+import { verifyTagLines, verifyUnskippedLines } from "./unskipped-lines";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
 import {
@@ -10489,6 +10489,7 @@ poptag #qa-pushed
   await verifyLowercaseBools();
   await verifyParseRefusedDirectives();
   await verifyUnskippedLines();
+  await verifyTagLines();
   await verifyBookingMethods();
   await verifyGlobIncludes();
   await verifyPercentFlags();

@@ -472,7 +472,10 @@ function blockExtent(
  * reads no entry from because a stray quote is on them (w31/266, see
  * `stray-quotes.ts`): each block ({@link splitIntoBlocks}) that holds one, and
  * each other line that holds one, with the indented lines below it, which
- * stock's parser reads as part of the same failed entry.
+ * stock's parser reads as part of the same failed entry. A string a tag line
+ * opens that goes on past it (w31/269) holds every line from the tag line to
+ * the one its closing quote is on, with the indented lines below that one:
+ * stock reads a string there, and the entry the quote opened is dropped.
  */
 export function strayQuoteLineRanges(
   fileText: string,
@@ -485,7 +488,7 @@ export function strayQuoteLineRanges(
   let line = 0;
   let lineStart = 0;
   let block = 0;
-  for (const { start } of strays) {
+  for (const { start, end, runaway } of strays) {
     for (
       let newline = fileText.indexOf("\n", lineStart);
       newline !== -1 && newline < start;
@@ -496,6 +499,11 @@ export function strayQuoteLineRanges(
     }
     const last = ranges.at(-1);
     if (last !== undefined && line < last[1]) continue;
+    if (runaway) {
+      const closing = line + fileText.slice(start, end).split("\n").length - 1;
+      ranges.push([line, blockExtent(lines, closing).end]);
+      continue;
+    }
     while (block < blocks.length && blocks[block]!.endLine <= line) block += 1;
     const holder = blocks[block];
     ranges.push(

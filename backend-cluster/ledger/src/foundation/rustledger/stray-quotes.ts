@@ -23,16 +23,34 @@
  * read the file with those quotes masked ({@link withStrayQuotesMasked}), and
  * `stockSyntaxErrors` reports stock's lexer errors on the lines blanked
  * ({@link stockLexerErrors}). A line Beancount skips (`isSkippedLine`) is read
- * as the comment the engine is handed. backend-v2 restates this file
- * (`src/features/ledger/utils/stray-quotes.ts`); packages share no code.
- * `verify:rustledger` fails once the raw engine reads `Monitor"` as stock does,
- * which is the cue to delete it.
+ * as the comment the engine is handed.
+ *
+ * A column-0 tag line (`#NOTE bought a 27" monitor`, see `tag-lines.ts`) is
+ * no line stock skips: its lexer reads tokens there, so a quote stock's parser
+ * reaches before any directive on it opens a string that runs to the next `"`
+ * in the file, and the entry that quote opened is dropped (w31/269). The
+ * engine is handed the tag line as a comment, so {@link strayQuoteTokens}
+ * names that string too (`runaway`): `parseableFiles` hands the engine none of
+ * it or of the entry it runs into, and the masked text reads it as blanks.
+ *
+ * backend-v2 restates this file (`src/features/ledger/utils/stray-quotes.ts`);
+ * packages share no code. `verify:rustledger` fails once the raw engine reads
+ * `Monitor"` as stock does, which is the cue to delete it.
  */
+import { tagLineStop } from "./tag-lines";
 
 /** A token stock's lexer cannot read, from `start` up to `end`. */
 export interface TokenSpan {
   start: number;
   end: number;
+}
+
+/**
+ * A token stock's lexer cannot read that holds a `"`, or, with `runaway`, a
+ * string a tag line opens that goes on past its line ({@link strayQuoteTokens}).
+ */
+export interface StraySpan extends TokenSpan {
+  runaway?: true;
 }
 
 /**
@@ -85,6 +103,8 @@ const INVALID = /[^ \t\n\r]+/y;
 const PLAIN_RUN = /[^ \t\r\n";]+/y;
 /** A line Beancount skips, as `isSkippedLine` in `parseable-files.ts` reads it. */
 const SKIPPED_LINE_START = /[*#:!&?%]/u;
+/** A character a tag goes on with: `#` and one is a tag, not a line Beancount skips. */
+const TAG_CHARACTER = /[A-Za-z0-9_/.-]/u;
 /** A number whose commas group thousands, which stock reads; it refuses others. */
 const GROUPED_NUMBER = /^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]*)?$/u;
 
@@ -118,31 +138,41 @@ function stringEnd(source: string, at: number): number | undefined {
   return STRING.test(source) ? STRING.lastIndex : undefined;
 }
 
+/** What {@link readTokens} hands on: an invalid token, a number whose commas do not group thousands, or a runaway string. */
+type Found = "invalid" | "number" | "runaway";
+
 /**
  * Reads `source` from `from` (a line's start, outside any string) up to `to`
- * as stock's lexer does, handing `found` each invalid token and each number
- * whose commas do not group thousands. With `every` unset, a run of
- * characters that runs into no `"` or `;` is skipped unread: it holds no
- * string, no comment and no quote.
+ * as stock's lexer does, handing `found` each invalid token, each number
+ * whose commas do not group thousands, and each string that a tag line opens
+ * before any directive on it and that goes on past the line (`runaway`, see
+ * `tag-lines.ts`). With `every` unset, a run of characters that runs into no
+ * `"` or `;` is skipped unread: it holds no string, no comment and no quote.
  */
 function readTokens(
   source: string,
   from: number,
   to: number,
   every: boolean,
-  found: (token: TokenSpan, number: boolean) => void,
+  found: (token: TokenSpan, kind: Found) => void,
 ): void {
   let at = from;
+  /** Where a string a tag line opens would run on past it, or -1. */
+  let runawayAt = -1;
   while (at < to) {
     const char = source[at]!;
     if (char === " " || char === "\t" || char === "\r" || char === "\n") {
       at += 1;
       continue;
     }
-    if (
-      char === ";" ||
-      ((at === 0 || source[at - 1] === "\n") && SKIPPED_LINE_START.test(char))
-    ) {
+    const lineStart = at === 0 || source[at - 1] === "\n";
+    if (lineStart && char === "#" && TAG_CHARACTER.test(source[at + 1] ?? "")) {
+      const lineEnd = source.indexOf("\n", at);
+      const stop = tagLineStop(
+        source.slice(at, lineEnd === -1 ? source.length : lineEnd),
+      );
+      if (stop?.kind === "string") runawayAt = at + stop.at;
+    } else if (char === ";" || (lineStart && SKIPPED_LINE_START.test(char))) {
       const lineEnd = source.indexOf("\n", at);
       at = lineEnd === -1 ? source.length : lineEnd;
       continue;
@@ -159,6 +189,7 @@ function readTokens(
     if (char === '"') {
       const end = stringEnd(source, at);
       if (end !== undefined) {
+        if (at === runawayAt) found({ start: at, end }, "runaway");
         at = end;
         continue;
       }
@@ -166,7 +197,7 @@ function readTokens(
       const token = tokenAt(source, at);
       if (token !== undefined) {
         if (token.number && !GROUPED_NUMBER.test(source.slice(at, token.end))) {
-          found({ start: at, end: token.end }, true);
+          found({ start: at, end: token.end }, "number");
         }
         at = token.end;
         continue;
@@ -174,7 +205,7 @@ function readTokens(
     }
     INVALID.lastIndex = at;
     INVALID.test(source);
-    found({ start: at, end: INVALID.lastIndex }, false);
+    found({ start: at, end: INVALID.lastIndex }, "invalid");
     at = INVALID.lastIndex;
   }
 }
@@ -210,24 +241,29 @@ function mayHoldStrayQuote(source: string): boolean {
   return !opens;
 }
 
-const NONE: readonly TokenSpan[] = Object.freeze([]);
+const NONE: readonly StraySpan[] = Object.freeze([]);
 /** The last few sources read, since every block scan of a load asks again. */
-const recent = new Map<string, readonly TokenSpan[]>();
+const recent = new Map<string, readonly StraySpan[]>();
 const RECENT_LIMIT = 8;
 
 /**
  * Each invalid token in `source` that holds a `"`, in order, as stock's lexer
  * reads the file: one a quote is reached inside (`Monitor"`, `$5"`), or one
  * that starts with a quote whose string cannot close (`"first line \`, a
- * last `"` with none after it).
+ * last `"` with none after it). Among them, each string a tag line opens that
+ * goes on past it (`runaway`, w31/269), from its quote to the one closing it.
  */
-export function strayQuoteTokens(source: string): readonly TokenSpan[] {
+export function strayQuoteTokens(source: string): readonly StraySpan[] {
   if (!source.includes('"') || !mayHoldStrayQuote(source)) return NONE;
   const known = recent.get(source);
   if (known !== undefined) return known;
-  const strays: TokenSpan[] = [];
-  readTokens(source, 0, source.length, false, (token, number) => {
-    if (!number && source.slice(token.start, token.end).includes('"')) {
+  const strays: StraySpan[] = [];
+  readTokens(source, 0, source.length, false, (token, kind) => {
+    if (kind === "runaway") strays.push({ ...token, runaway: true });
+    else if (
+      kind === "invalid" &&
+      source.slice(token.start, token.end).includes('"')
+    ) {
       strays.push(token);
     }
   });
@@ -241,17 +277,23 @@ export function strayQuoteTokens(source: string): readonly TokenSpan[] {
 
 /**
  * `source` with each `"` inside a stray token ({@link strayQuoteTokens})
- * written as `'`, one character for one, so no line or column moves and a
- * scanner that opens a string at any quote reads the strings stock reads.
+ * written as `'`, and each runaway string a tag line opens written as blanks,
+ * its quotes included and its line breaks kept: what stock reads there is a
+ * string's text. Each is one character for one, so no line or column moves
+ * and a scanner that opens a string at any quote reads the strings stock
+ * reads, and reads no code where stock reads none.
  */
 export function withStrayQuotesMasked(source: string): string {
   const strays = strayQuoteTokens(source);
   if (strays.length === 0) return source;
   let masked = "";
   let last = 0;
-  for (const { start, end } of strays) {
+  for (const { start, end, runaway } of strays) {
     masked += source.slice(last, start);
-    masked += source.slice(start, end).replaceAll('"', "'");
+    const text = source.slice(start, end);
+    masked += runaway
+      ? text.replace(/[^\r\n]/gu, " ")
+      : text.replaceAll('"', "'");
     last = end;
   }
   return masked + source.slice(last);
@@ -269,13 +311,15 @@ export function stockLexerErrors(
   to: number,
 ): Array<TokenSpan & { message: string }> {
   const errors: Array<TokenSpan & { message: string }> = [];
-  readTokens(source, from, to, true, (token, number) => {
+  readTokens(source, from, to, true, (token, kind) => {
+    if (kind === "runaway") return;
     const text = source.slice(token.start, token.end);
     errors.push({
       ...token,
-      message: number
-        ? `ValueError: Invalid number format: '${text}'`
-        : `Invalid token: '${text}'`,
+      message:
+        kind === "number"
+          ? `ValueError: Invalid number format: '${text}'`
+          : `Invalid token: '${text}'`,
     });
   });
   return errors;

@@ -103,6 +103,19 @@ describe("extractSingleBudget", () => {
     },
   );
 
+  // w31/269: stock's lexer reads a tag line (`#TODO`) as tokens, not as a
+  // line it skips, but its parser refuses the tag and reads the budget below.
+  it.each(["#TODO Monthly caps", "#2026 caps"])(
+    "finds a budget under the tag line %j",
+    (line) => {
+      expect(
+        extractSingleBudget(
+          `${line}\n2026-02-10 custom "budget" Expenses:NoSuch "monthly" 100 USD\n`,
+        )?.account,
+      ).toBe("Expenses:NoSuch");
+    },
+  );
+
   // w31/100: the engine reads text past a leading byte-order mark, so a `#`
   // line 1 behind one is still skipped.
   it.each([

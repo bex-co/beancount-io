@@ -25,6 +25,17 @@ describe("withStrayQuotesMasked", () => {
     expect(masked).toBe(source.replace(tokens, tokens.replace(/"/g, "'")));
   });
 
+  // w31/269: stock's lexer reads a column-0 tag line as tokens, so its quote
+  // opens a string that the narration's opening quote closes, and the
+  // narration's closing quote lands inside an invalid token.
+  it("reads a tag line's quote as a string's start", () => {
+    const source = '#NOTE bought a 27" monitor\n2026-08-30 * "Coffee qa"\n';
+    expect(withStrayQuotesMasked(source)).toBe(source.replace('qa"', "qa'"));
+    // A line stock skips opens none.
+    const skipped = source.replace("#NOTE", "# NOTE");
+    expect(withStrayQuotesMasked(skipped)).toBe(skipped);
+  });
+
   it.each([
     '2026-08-30 * "BLUE BOTTLE" "Coffee"\n  Assets:Cash  -4.50 USD\n',
     '2026-08-30 * "say \\"hi\\"" "two\nlines" ; a "comment\n',

@@ -88,6 +88,27 @@ describe("midCurrencyToleranceErrors over lines Beancount skips (w31/099)", () =
   });
 });
 
+// w31/269: stock's lexer reads a column-0 tag line as tokens, so a quote on
+// it opens a string that runs to the next `"`: the balance it holds is none,
+// and stock reads on after the quote that closes it.
+describe("midCurrencyToleranceErrors after a tag line's quote (w31/269)", () => {
+  it("reads no balance inside the string, and flags the one after it", () => {
+    const errors = run(
+      [
+        '#NOTE bought a 27" monitor',
+        "2026-08-29 balance Assets:Cash 49.75 USD ~ 0.05 USD",
+        '2026-08-30 * "Coffee qa"',
+        "  Assets:Cash  -4.50 USD",
+        "  Expenses:Food",
+        "",
+        "2026-08-31 balance Assets:Cash -4.50 USD ~ 0.05 USD",
+        "",
+      ].join("\n"),
+    );
+    expect(errors.map((e) => e.line)).toEqual([7]);
+  });
+});
+
 // w31/107: stock's lexer reads `2026/08/30` and `2026-8-30` as dates too, and
 // bean-check 3.2.3 rejects the mid-currency tolerance on either.
 describe("midCurrencyToleranceErrors over every date spelling (w31/107)", () => {

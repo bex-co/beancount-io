@@ -1,5 +1,6 @@
 import { DATE_TOKEN_START } from "./source-date";
 import { utcDate } from "./utc-date";
+import { SKIPPED_LINE } from "./tag-lines";
 
 /**
  * A date that is no calendar day (w31/259): `2026-02-30`, `0000-00-00`,
@@ -34,7 +35,7 @@ const DATE_PARTS = String.raw`${DATE_TOKEN_START}(\d{4,})[-/](\d+)[-/](\d+)`;
  * nothing after its quote is read), a `;` comment, or a date token.
  */
 const DATE_OR_TOKEN_RE = new RegExp(
-  String.raw`^[*#:!&?%][^\n]*|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${DATE_PARTS}`,
+  String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${DATE_PARTS}`,
   "gmu",
 );
 /**

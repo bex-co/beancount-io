@@ -8,6 +8,7 @@ import { isSkippedLine } from "./parseable-files";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { SOURCE_DATE } from "./source-date";
 import { endsInsideString } from "./source-slice";
+import { withStrayQuotesMasked } from "./stray-quotes";
 
 /** A transaction's first line: its date, then `txn` or a flag. */
 const TRANSACTION_HEADER = new RegExp(
@@ -160,7 +161,9 @@ function closingMarkers(source: string): ClosingMarker[] {
   let inString = false;
   let transaction = false;
   let posting = false;
-  source.split(/\r\n|\r|\n/u).forEach((line, index) => {
+  // Read with the strings stock reads (w31/266, w31/269).
+  const lines = withStrayQuotesMasked(source).split(/\r\n|\r|\n/u);
+  lines.forEach((line, index) => {
     if (inString) {
       inString = endsInsideString(line, true);
       if (open !== undefined && !inString) {

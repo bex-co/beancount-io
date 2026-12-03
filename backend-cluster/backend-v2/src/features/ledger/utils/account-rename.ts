@@ -72,7 +72,8 @@ export function accountTokenOffsets(text: string, account: string): number[] {
       inString = true;
     } else if (
       char === ";" ||
-      ((i === start || read[i - 1] === "\n") && isSkippedLine(char))
+      ((i === start || read[i - 1] === "\n") &&
+        isSkippedLine(read.slice(i, i + 2)))
     ) {
       const end = read.indexOf("\n", i);
       if (end === -1) break;

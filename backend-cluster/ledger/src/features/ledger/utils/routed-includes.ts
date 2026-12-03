@@ -1,6 +1,7 @@
 import { isGlob } from "@/foundation/rustledger/file-map-loader";
 import { isSkippedLine } from "@/foundation/rustledger/parseable-files";
 import { endsInsideString } from "@/foundation/rustledger/source-slice";
+import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
 import { BadUserInputError } from "@/shared/errors";
 import { lineEndingOf } from "./line-ending";
 
@@ -52,10 +53,17 @@ export function addIncludes(
     .map((line) =>
       eol === "\r\n" && line.endsWith("\r") ? line.slice(0, -1) : line,
     );
+  // Read with the strings stock reads: a stray quote opens none, and a
+  // string a tag line opens holds no include (w31/266, w31/269).
+  const read = withStrayQuotesMasked(content)
+    .split("\n")
+    .map((line) =>
+      eol === "\r\n" && line.endsWith("\r") ? line.slice(0, -1) : line,
+    );
   let last = -1;
   let inString = false;
-  for (let i = 0; i < lines.length; i += 1) {
-    const line = lines[i];
+  for (let i = 0; i < read.length; i += 1) {
+    const line = read[i];
     // A line Beancount skips whole opens no string (w31/099).
     if (!inString && isSkippedLine(line)) continue;
     if (!inString && INCLUDE_LINE_RE.test(line)) {

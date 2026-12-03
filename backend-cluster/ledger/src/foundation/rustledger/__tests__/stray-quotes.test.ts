@@ -82,6 +82,70 @@ describe("withStrayQuotesMasked", () => {
   });
 });
 
+// w31/269: stock's lexer reads a column-0 tag line as tokens, so a quote on
+// it opens a string that runs to the next `"` in the file, and the quote that
+// string runs into lands inside an invalid token.
+describe("a tag line's quote", () => {
+  const spans = (source: string) =>
+    strayQuoteTokens(source).map(({ start, end, runaway }) => [
+      source.slice(start, end),
+      runaway === true,
+    ]);
+
+  it("opens a string that runs on, named as such, with the stray it leaves", () => {
+    const source = [
+      '#NOTE bought a 27" monitor',
+      "2026-08-30 open Expenses:Food:Tea",
+      '2026-08-30 * "Coffee qa"',
+      "  Assets:Cash  -4.50 USD",
+      "",
+    ].join("\n");
+    expect(spans(source)).toEqual([
+      ['" monitor\n2026-08-30 open Expenses:Food:Tea\n2026-08-30 * "', true],
+      ['qa"', false],
+    ]);
+    // Stock reads a string's text there: the masked text reads blanks.
+    const masked = withStrayQuotesMasked(source);
+    expect(masked.split("\n")).toEqual([
+      `#NOTE bought a 27${" ".repeat(9)}`,
+      " ".repeat(33),
+      "              Coffee qa'",
+      "  Assets:Cash  -4.50 USD",
+      "",
+    ]);
+    expect(masked).toHaveLength(source.length);
+  });
+
+  it.each([
+    // The string closes on the line.
+    '#NOTE the "Dell" monitor\n2026-08-30 * "x"\n',
+    // A directive after the tag owns its strings, one that runs on too.
+    '#a 2026-08-30 * "multi\nline"\n  Assets:Cash  1 USD\n',
+    // A line stock skips opens no string.
+    '# NOTE 27" monitor\n2026-08-30 * "x"\n',
+    '* NOTE 27" monitor\n2026-08-30 * "x"\n',
+  ])("leaves %j alone", (source) => {
+    expect(spans(source)).toEqual([]);
+  });
+
+  it("is a stray token when no quote closes its string", () => {
+    expect(spans('#NOTE a 27" monitor\n2026-08-30 * x\n')).toEqual([
+      ['"', false],
+    ]);
+  });
+
+  it("is read by stockLexerErrors from the tag line on", () => {
+    const source = '#NOTE bought 27" x\n2026-08-30 * "Coffee qa"\n';
+    expect(
+      stockLexerErrors(source, 0, source.length).map(({ message }) => message),
+    ).toEqual([
+      "Invalid token: 'bought'",
+      "Invalid token: 'Coffee'",
+      "Invalid token: 'qa\"'",
+    ]);
+  });
+});
+
 describe("stockLexerErrors", () => {
   it("names every token stock's lexer refuses, as bean-check does", () => {
     const source = [

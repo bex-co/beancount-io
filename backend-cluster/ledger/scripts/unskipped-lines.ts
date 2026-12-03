@@ -13,8 +13,10 @@
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual } from "node:assert";
+import type { DirectiveJson } from "@rustledger/wasm";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
 import { loadRustledger } from "@/foundation/rustledger/loader";
+import { surfaces, units } from "./bare-total-cost-sale";
 
 const ROWS = ["#TODO reconcile", "#2026", "#", "*", ":", "!", "%"];
 const CONTROLS = ["# comment", "#!shebang", "##x", "* heading", ":tag:", "!x"];
@@ -85,5 +87,115 @@ export async function verifyUnskippedLines(): Promise<void> {
   );
   console.log(
     "✓ a column-0 `#TODO`, `#2026` or lone `#`, `*`, `:`, `!` or `%` line stock's lexer does not skip is its syntax error (w31/244)",
+  );
+}
+
+/** The note's ledger before the dry run, `Assets:Cash` at 49.75 USD (w31/269). */
+const FUNDED = [
+  "2026-01-01 open Assets:Cash USD",
+  "2026-01-01 open Expenses:Food:Coffee",
+  "2026-01-01 open Equity:Opening",
+  "",
+  '2026-01-02 * "fund"',
+  "  Assets:Cash  49.75 USD",
+  "  Equity:Opening",
+  "",
+];
+const COFFEE_POSTINGS = [
+  "  Assets:Cash                 -4.50 USD",
+  "  Expenses:Food:Coffee         4.50 USD",
+];
+const BALANCE = ["", "2026-09-01 balance Assets:Cash  45.25 USD", ""];
+
+/**
+ * A tag line read as stock reads it, on the live engine through the real
+ * services (w31/269): a quote on it opens a string that runs to the next `"`
+ * and drops the entry it runs into, and a dated directive after the tag books.
+ * The errors and balances are stock 3.2.3's `bean-check` on the same text.
+ */
+export async function verifyTagLines(): Promise<void> {
+  const repro = (...lines: string[]) =>
+    [...FUNDED, ...lines, ...BALANCE].join("\n");
+  const quoted = repro(
+    '#NOTE bought a 27" monitor, ask about the refund',
+    "",
+    "2026-08-30 open Expenses:Food:Tea",
+    "",
+    '2026-08-30 * "Coffee qa-20261202-r21"',
+    ...COFFEE_POSTINGS,
+  );
+  const dated = repro(
+    '#review 2026-08-30 * "Coffee qa-20261202-r21"',
+    ...COFFEE_POSTINGS,
+  );
+
+  // The raw engine refuses a tag line, so the postings of the directive after
+  // it are lines it refuses too. Once it books that directive, drop
+  // `withTagLinesRead`'s shift.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles({ "main.bean": dated }, "main.bean");
+  const rawNarrations = raw
+    .getDirectives()
+    .flatMap((directive: DirectiveJson) =>
+      directive.type === "transaction" ? [directive.narration] : [],
+    );
+  raw.free();
+  deepStrictEqual(
+    rawNarrations,
+    ["fund"],
+    "the raw engine books a dated directive after a tag now; check it gives stock's errors, then drop the w31/269 shift",
+  );
+
+  const tagError = `syntax error, unexpected TAG: ${TAG_LINE}`;
+  const quotedRead = await surfaces("tag-line-quote", quoted);
+  deepStrictEqual(
+    {
+      errors: [...quotedRead.errors].sort(
+        (a, b) =>
+          Number(a[0]) - Number(b[0]) ||
+          String(a[1]).localeCompare(String(b[1])),
+      ),
+      balances: quotedRead.balances,
+    },
+    {
+      errors: [
+        [9, "Invalid token: 'a'"],
+        [9, "Invalid token: 'bought'"],
+        [9, tagError],
+        [13, "Invalid token: 'Coffee'"],
+        [13, `Invalid token: 'qa-20261202-r21"'`],
+        [
+          17,
+          "Balance failed for Assets:Cash: expected 45.25 USD, got 49.75 USD",
+        ],
+      ],
+      balances: [["Assets:Cash", units("49.75", "USD")]],
+    },
+    "a quote on a tag line opens a string that drops the open and the coffee it runs into (w31/269)",
+  );
+  const { directives } = await parseLedgerFiles(
+    { "main.bean": quoted },
+    "main.bean",
+    { today: "2099-01-01" },
+  );
+  deepStrictEqual(
+    directives.flatMap((directive) =>
+      directive.type === "open" ? [directive.account] : [],
+    ),
+    ["Assets:Cash", "Expenses:Food:Coffee", "Equity:Opening"],
+    "the engine is handed no open a tag line's string holds (w31/269)",
+  );
+
+  const datedRead = await surfaces("tag-line-directive", dated);
+  deepStrictEqual(
+    { errors: datedRead.errors, balances: datedRead.balances },
+    {
+      errors: [[9, tagError]],
+      balances: [["Assets:Cash", units("45.25", "USD")]],
+    },
+    "a dated directive after a tag books, and the balance after it passes (w31/269)",
+  );
+  console.log(
+    "✓ a tag line's quote opens a string to the next quote, and a dated directive after its tag books (w31/269)",
   );
 }

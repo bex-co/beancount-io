@@ -2,6 +2,7 @@ import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { isSkippedLine } from "./parseable-files";
 import { SOURCE_DATE } from "./source-date";
 import { endsInsideString, loadedFiles } from "./source-slice";
+import { withStrayQuotesMasked } from "./stray-quotes";
 
 /**
  * The mid-currency balance tolerance (w23/197).
@@ -35,7 +36,8 @@ export function midCurrencyToleranceErrors(
 ): BeancountError[] {
   const errors: BeancountError[] = [];
   for (const file of loadedFiles(files, entryPoint)) {
-    const lines = (files[file] ?? "").split("\n");
+    // Read with the strings stock reads (w31/266, w31/269).
+    const lines = withStrayQuotesMasked(files[file] ?? "").split("\n");
     let inString = false;
     lines.forEach((line, index) => {
       // Beancount skips a line starting with `*`, `#`, `:`, `!`, `&`, `?` or

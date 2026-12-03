@@ -537,6 +537,22 @@ describe("aggregateOperatingCurrencies", () => {
   const option = (currency: string) =>
     `option "operating_currency" "${currency}"`;
 
+  // w31/269: a quote on a column-0 tag line opens a string that runs to the
+  // next `"`, here the first of the EUR option's, so stock's lexer reads
+  // `operating_currency"` as an invalid token and drops that option.
+  it("reads the options a tag line's quote leaves in an included file, as stock does", () => {
+    expect(
+      aggregateOperatingCurrencies(
+        [],
+        {
+          "main.bean": 'include "settings.bean"\n',
+          "settings.bean": `#NOTE bought a 27" monitor\n${option("EUR")}\n${option("CAD")}\n`,
+        },
+        "main.bean",
+      ),
+    ).toEqual(["CAD"]);
+  });
+
   it("appends an included file's currency to the entry file's", () => {
     expect(
       aggregateOperatingCurrencies(

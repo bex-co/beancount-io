@@ -48,6 +48,24 @@ describe("stripFavaPlugins", () => {
     expect(strippedFiles["main.bean"]).toBe(`${start} a note${quote}\n\n`);
   });
 
+  // w31/269: a quote on a column-0 tag line opens a string that runs to the
+  // next `"`: a plugin line it closes in is no plugin to stock, and one below
+  // the line it closes on is read.
+  it("reads plugins after a tag line's quote as stock does", () => {
+    const tag = '#NOTE bought a 27" monitor';
+    const amortize = 'plugin "fava.plugins.amortize_over"';
+    expect(
+      stripFavaPlugins({ "main.bean": `${tag}\n${amortize}\n` }, "main.bean")
+        .stripped,
+    ).toEqual([]);
+    const below: FileMap = {
+      "main.bean": `${tag}\n2026-08-30 * "Coffee qa"\n  Assets:Cash  -4.50 USD\n${amortize}\n`,
+    };
+    expect(stripFavaPlugins(below, "main.bean").stripped).toEqual([
+      { name: "fava.plugins.amortize_over", line: 4 },
+    ]);
+  });
+
   it("returns the same FileMap reference when there is nothing to strip", () => {
     const files: FileMap = {
       "main.bean":

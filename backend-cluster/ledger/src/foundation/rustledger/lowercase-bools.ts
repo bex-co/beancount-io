@@ -21,6 +21,7 @@
  * `verify:rustledger` fails once the raw engine refuses these spellings
  * itself, which is the cue to delete this file.
  */
+import { SKIPPED_LINE } from "./tag-lines";
 
 /**
  * The word at a token's start: after a space or a tab, since a value never
@@ -33,7 +34,7 @@ const MAYBE_LOWERCASE_BOOL = new RegExp(LOWERCASE_BOOL, "u");
  * nothing after its quote is read), a `;` comment, or the word.
  */
 const LOWERCASE_BOOL_OR_TOKEN_RE = new RegExp(
-  String.raw`^[*#:!&?%][^\n]*|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${LOWERCASE_BOOL}`,
+  String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${LOWERCASE_BOOL}`,
   "gmu",
 );
 

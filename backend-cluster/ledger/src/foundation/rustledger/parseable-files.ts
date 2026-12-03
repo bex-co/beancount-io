@@ -7,7 +7,11 @@ import { withoutCostsReadShort } from "./cost-read-short";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
 import { withoutRefusedStackStatements } from "./pushed-meta";
-import { splitIntoBlocks, strayQuoteLineRanges } from "./source-slice";
+import {
+  endsInsideString,
+  splitIntoBlocks,
+  strayQuoteLineRanges,
+} from "./source-slice";
 import {
   interpolationOptions,
   withStockCompoundUnits,
@@ -19,6 +23,7 @@ import { withStockBookingMethods } from "./stock-booking-methods";
 import { withStockCustomValues, withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
 import { withoutUnreadableCurrencies } from "./unreadable-currencies";
+import { SKIPPED_LINE, tagLineStop } from "./tag-lines";
 
 /**
  * Beancount skips a whole line that starts with `*`, `#`, `:`, `!`, `&`, `?`
@@ -31,18 +36,24 @@ import { withoutUnreadableCurrencies } from "./unreadable-currencies";
  *
  * Stock's lexer skips such a line only when another character follows, and
  * reads `#` and a tag character as a tag, so `#TODO` and a line holding only
- * `#` or `*` are its syntax errors. They are commented here all the same, and
- * `stockSyntaxErrors` reports them (w31/244).
+ * `#` or `*` are its syntax errors (`stockSyntaxErrors` reports them,
+ * w31/244). A lone character is commented here all the same. A tag line is
+ * no line it skips (`SKIPPED_LINE`, w31/269): a `"` on it opens a string, and
+ * a directive after the tag is read, so {@link withTagLinesRead} hands the
+ * engine what stock reads of it.
  */
-export const SKIPPED_LINE_OR_TOKEN_RE =
-  /^[*#:!&?%][^\n]*|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu;
-const SKIPPED_LINE_START_RE = /^[*#:!&?%]/mu;
-const SKIPPED_LINE_RE = /^[*#:!&?%]/u;
+export const SKIPPED_LINE_OR_TOKEN_RE = new RegExp(
+  String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+  "gmu",
+);
+const SKIPPED_LINE_START_RE = new RegExp(`^${SKIPPED_LINE}`, "mu");
+const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
 
 /**
  * Whether Beancount skips `line` whole, so a `"` on it opens no string. The
- * one rule every line scanner here applies (w31/099). Only meaningful for a
- * line that starts outside a string: inside one, the first character is the
+ * one rule every line scanner here applies (w31/099): a tag line (`#TODO …`)
+ * is read, as stock's lexer reads it (w31/269). Only meaningful for a line
+ * that starts outside a string: inside one, the first character is the
  * string's content.
  */
 export function isSkippedLine(line: string): boolean {
@@ -57,6 +68,51 @@ export function commentSkippedLines(source: string): string {
       ? token
       : `;${token.slice(1)}`,
   );
+}
+
+const TAG_LINE_ANYWHERE_RE = /^#[A-Za-z0-9_/.-]/mu;
+
+/**
+ * `source` (after {@link withoutStrayQuoteDirectives}) with each column-0 tag
+ * line read as stock reads it (w31/269, see `tag-lines.ts`): a dated
+ * directive after the tag (`#review 2026-08-30 * "Coffee"`) written from the
+ * line's start, the columns the tag and anything before the date took moved
+ * to after the date, so the line keeps its length; any other tag line written
+ * as a `;` comment. Stock's parser refuses the tag, drops the tokens after it
+ * up to a date, and books the directive that date starts, its indented lines
+ * with it; rustledger 0.24 refuses a tag line, and was handed each as a
+ * comment, so the directive's postings were lines it refused. A string a tag
+ * line opens before any directive, which runs on into the lines below, is
+ * already blank. A statement after a tag (`#a pushtag #trip`), which stock
+ * applies, is not read.
+ */
+export function withTagLinesRead(source: string): string {
+  if (!TAG_LINE_ANYWHERE_RE.test(source)) return source;
+  const lines = source.split("\n");
+  let inString = false;
+  let changed = false;
+  lines.forEach((line, index) => {
+    if (inString) {
+      inString = endsInsideString(line, true);
+      return;
+    }
+    const stop = tagLineStop(line);
+    if (stop === undefined) {
+      if (!isSkippedLine(line)) inString = endsInsideString(line, false);
+      return;
+    }
+    changed = true;
+    if (stop.kind !== "directive") {
+      lines[index] = `;${line.slice(1)}`;
+      return;
+    }
+    lines[index] =
+      line.slice(stop.at, stop.dateEnd) +
+      " ".repeat(stop.at) +
+      line.slice(stop.dateEnd);
+    inString = endsInsideString(line.slice(stop.at), false);
+  });
+  return changed ? lines.join("\n") : source;
 }
 
 /**
@@ -158,7 +214,9 @@ function freeStandIn(files: FileMap): string | null {
   for (const source of sources) {
     if (!source.includes("%")) continue;
     const commented = withFlagsSpacedFromAccounts(
-      commentSkippedLines(withoutStrayQuoteDirectives(source)),
+      commentSkippedLines(
+        withTagLinesRead(withoutStrayQuoteDirectives(source)),
+      ),
     );
     for (const match of commented.matchAll(PERCENT_FLAG_OR_TOKEN_RE)) {
       if (match[1] === undefined) continue;
@@ -764,9 +822,9 @@ export function withTotalCostsRead(
  * ({@link withoutLowercaseBoolDirectives}) or a date that is no calendar day
  * (`2026-02-30`, {@link withoutRefusedDateDirectives}) read as blank lines, a
  * stack statement stock refuses (`pushmeta k: "a" "b"`, `pushmeta k: true`,
- * {@link withoutRefusedStackStatements}) read as a blank line, lines
- * Beancount skips read as
- * comments, a posting flag written against its account given a space after it
+ * {@link withoutRefusedStackStatements}) read as a blank line, a tag line
+ * read as stock reads it ({@link withTagLinesRead}), lines Beancount skips
+ * read as comments, a posting flag written against its account given a space after it
  * ({@link withFlagsSpacedFromAccounts}), a date the engine's lexer cannot read
  * (`2026-01-005`) written as one it reads ({@link withStockDates}), an option with text after its value
  * read as a blank line, a `name_*` option whose value stock refuses read as a blank line, so the
@@ -812,7 +870,9 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                       withoutCostsReadShort(
                         withoutRefusedDateDirectives(
                           withoutLowercaseBoolDirectives(
-                            withoutStrayQuoteDirectives(content),
+                            withTagLinesRead(
+                              withoutStrayQuoteDirectives(content),
+                            ),
                           ),
                         ),
                       ),

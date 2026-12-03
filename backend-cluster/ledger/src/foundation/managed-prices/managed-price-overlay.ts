@@ -6,6 +6,7 @@ import {
 } from "@/foundation/rustledger/file-map-loader";
 import { isIsoDate } from "@/foundation/rustledger/directive-filter";
 import { SKIPPED_LINE_OR_TOKEN_RE } from "@/foundation/rustledger/parseable-files";
+import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
 import { OperationNotAllowedError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { parseManagedPriceUrl } from "./managed-price-policy";
@@ -82,7 +83,8 @@ const LEDGER_PRICE_RE =
 // which may hold a `"`, and a line Beancount skips whole (an org heading `*`,
 // a `#` line, …), which the parse turns into a comment for the engine too
 // (w21/654, after w5/844). A price-shaped line inside a multi-line note is not
-// a price (w5/378).
+// a price (w5/378). The file is read with the strings stock reads: a stray
+// quote opens none, and a string a tag line opens is blank (w31/266, w31/269).
 
 const pairKey = (date: string, base: string, quote: string): string =>
   `${date}\0${base}\0${quote}`;
@@ -101,7 +103,7 @@ export function collectLedgerPricePairs(
     // Each string collapses to one character, newlines and all, so none of
     // its lines can be read as the start of a directive.
     // A leading byte-order mark would keep line 1 from starting with its date.
-    const directives = (files[path] ?? "")
+    const directives = withStrayQuotesMasked(files[path] ?? "")
       .replace(/^\uFEFF/u, "")
       .replace(SKIPPED_LINE_OR_TOKEN_RE, (token) => (token.startsWith('"') ? "x" : token));
     for (const match of directives.matchAll(LEDGER_PRICE_RE)) {

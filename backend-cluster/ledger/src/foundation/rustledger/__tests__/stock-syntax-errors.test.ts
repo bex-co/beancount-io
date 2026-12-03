@@ -1,5 +1,6 @@
 import { parseableFiles } from "../parseable-files";
 import {
+  quietlyRefusedLines,
   restatesEngineParseError,
   stockSyntaxErrors,
 } from "../stock-syntax-errors";
@@ -2789,11 +2790,17 @@ describe("a column-0 line stock's lexer does not skip", () => {
     expect(check(between(line))).toEqual([tagAt(4), ...rest]);
   });
 
-  it("stops at a string that goes on past the line, whose run the engine does not share", () => {
-    expect(check(between('#TODO "open string'))).toEqual([tagAt(4)]);
+  // w31/269: the string runs on to the next quote, the transaction's, and
+  // stock's lexer reads `x"` after it.
+  it("reads a string that goes on past the line on into the lines below, as stock does", () => {
+    expect(check(between('#TODO "open string'))).toEqual([
+      tagAt(4),
+      invalidAt(5, 'x"'),
+    ]);
     expect(check(between('#TODO bad "open string'))).toEqual([
       tagAt(4),
       invalidAt(4, "bad"),
+      invalidAt(5, 'x"'),
     ]);
   });
 
@@ -2984,6 +2991,203 @@ describe("a column-0 line stock's lexer does not skip", () => {
       ";",
       ";",
     ]);
+  });
+});
+
+// w31/269: stock's lexer reads the rest of a tag line as tokens. Its parser
+// refuses the tag and drops each token after it until one a declaration
+// starts with, so a dated directive after the tag is read with its indented
+// lines; and a quote before one opens a string that runs to the next `"` in
+// the file, and the lexer reads on from there. Each expectation is stock
+// 3.2.3's `bean-check` on the same text, at its lines.
+describe("a tag line stock reads tokens on", () => {
+  const TAG_LINE =
+    "a line that starts with # and a letter, a digit or one of -_/. starts with a tag, not a comment, and no entry starts with a tag; begin a comment with ; (or with # and a space)";
+  const tagAt = (line: number) => strayError(line, "TAG", null, TAG_LINE);
+  const invalidAt = (line: number, token: string) =>
+    `main.bean:${line} P0012 Invalid token: '${token}'`;
+  const LEDGER = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food:Coffee",
+    "2026-01-01 open Equity:Opening",
+    "",
+  ];
+  const COFFEE = [
+    '2026-08-30 * "Coffee qa-20261202-r21"',
+    "  Assets:Cash                 -4.50 USD",
+    "  Expenses:Food:Coffee         4.50 USD",
+    "",
+    "2026-09-01 balance Assets:Cash  45.25 USD",
+    "",
+  ];
+  /** `lines` from line 5, after the opens. */
+  const ledger = (...lines: string[]) => [...LEDGER, ...lines].join("\n");
+
+  it("reads a quote on it as a string that runs into the entry below (the note's repro A)", () => {
+    const source = ledger(
+      '#NOTE bought a 27" monitor, ask about the refund',
+      ...COFFEE,
+    );
+    expect(check(source)).toEqual([
+      tagAt(5),
+      invalidAt(5, "bought"),
+      invalidAt(5, "a"),
+      invalidAt(6, "Coffee"),
+      invalidAt(6, 'qa-20261202-r21"'),
+    ]);
+    const errors = stockSyntaxErrors({ "main.bean": source }, "main.bean");
+    // The tag's error says what to write, and the words of the comment add
+    // nothing; the entry the string runs into says where its quote came from.
+    expect(errors.map((e) => [e.line, e.column, e.hint === null])).toEqual([
+      [5, 1, true],
+      [5, 7, true],
+      [5, 14, true],
+      [6, 15, false],
+      [6, 22, false],
+    ]);
+    expect(errors[3]!.hint).toMatch(
+      /^a " on the tag line above opened a string/u,
+    );
+  });
+
+  it("runs its string over every line up to the next quote, an `open` included", () => {
+    expect(
+      check(
+        ledger(
+          '#NOTE bought a 27" monitor',
+          "",
+          "2026-08-30 open Expenses:Food:Tea",
+          "",
+          ...COFFEE,
+        ),
+      ),
+    ).toEqual([
+      tagAt(5),
+      invalidAt(5, "bought"),
+      invalidAt(5, "a"),
+      invalidAt(9, "Coffee"),
+      invalidAt(9, 'qa-20261202-r21"'),
+    ]);
+  });
+
+  it("ends the string at a quote in a comment, and reads the lines below it", () => {
+    expect(
+      check(
+        ledger(
+          '#NOTE 27" monitor',
+          '2026-08-29 open Assets:X ; 5" screen',
+          "2026-08-30 open Assets:Y",
+          ...COFFEE,
+        ),
+      ),
+    ).toEqual([tagAt(5), invalidAt(6, "screen")]);
+  });
+
+  it.each<[string, string[]]>([
+    // The note's repro B.
+    ['#review 2026-08-30 * "Coffee qa-20261202-r21"', [tagAt(5)]],
+    ['#done 2026-08-31 * "Coffee"', [tagAt(5)]],
+    ['#a 2026-08-30 # "Coffee"', [tagAt(5)]],
+    // Each token before the date is dropped; the lexer's errors stand.
+    ['#review junk 2026-08-30 * "Coffee"', [tagAt(5), invalidAt(5, "junk")]],
+    ['#review 5 "x" Assets:Cash #b 2026-08-30 * "Coffee"', [tagAt(5)]],
+    // A date no flag or keyword follows starts nothing; a later one may.
+    ['#TODO 2026-09-01 pay 2026-08-30 * "z"', [tagAt(5), invalidAt(5, "pay")]],
+  ])(
+    "reads a dated directive after the tag with its postings: %j",
+    (line, errors) => {
+      expect(
+        check(
+          ledger(
+            line,
+            "  Assets:Cash  -4.50 USD",
+            "  Expenses:Food:Coffee  4.50 USD",
+            "",
+            "#b",
+          ),
+        ),
+        // Stock's parser shifted the directive, so the tag two lines below it
+        // is heard.
+      ).toEqual([...errors, tagAt(9)]);
+    },
+  );
+
+  it("reads a directive's string that runs on past the tag line as its own", () => {
+    expect(
+      check(
+        ledger(
+          '#a 2026-08-30 * "multi',
+          'line"',
+          "  Assets:Cash  -4.50 USD",
+          "  Expenses:Food:Coffee  4.50 USD",
+          "",
+        ),
+      ),
+    ).toEqual([tagAt(5)]);
+  });
+
+  it("gives the engine's parse error on a directive after a tag way to stock's lexer, whose parser is quiet there", () => {
+    const source = ledger(
+      "#TODO 2026-09-01 close the account",
+      "",
+      "#TODO 2026-09-02 close",
+      "",
+      "",
+      "#b",
+    );
+    const engineErrors = [5, 7].map((line) => ({
+      message: "parse error: unexpected input",
+      code: "P0012",
+      phase: "parse",
+      hint: null,
+      file: "main.bean",
+      line,
+      column: 1,
+      end_line: null,
+      end_column: null,
+      severity: "error",
+    })) as unknown as Parameters<typeof stockSyntaxErrors>[2];
+    const errors = stockSyntaxErrors(
+      { "main.bean": source },
+      "main.bean",
+      engineErrors,
+    );
+    expect(
+      errors.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+    ).toEqual([
+      tagAt(5),
+      invalidAt(5, "the"),
+      invalidAt(5, "account"),
+      // Quiet after the refused directive: two blank lines and it is heard.
+      tagAt(10),
+    ]);
+    expect([...quietlyRefusedLines(errors)]).toEqual([
+      "main.bean\u00005",
+      "main.bean\u00007",
+    ]);
+  });
+
+  it.each([
+    // An even number of quotes: the string closes on the line.
+    '#NOTE the "Dell" monitor refund',
+    // The tag swallows the date: nothing after it starts a declaration.
+    "#2026-08-30 balance Assets:Cash 40.00 USD",
+  ])("reads the line alone where nothing on it runs on: %j", (line) => {
+    expect(check(ledger(line, ...COFFEE))).not.toContainEqual(
+      expect.stringMatching(/^main\.bean:(?:[6-9]|1\d) /u),
+    );
+  });
+
+  it.each([
+    '# NOTE 27" monitor',
+    '* NOTE 27" monitor',
+    '!NOTE 27" monitor',
+    ':NOTE 27" monitor',
+    '%NOTE 27" monitor',
+    '&NOTE 27" monitor',
+    '?NOTE 27" monitor',
+  ])("leaves a line stock skips with its quote alone: %j", (line) => {
+    expect(check(ledger(line, ...COFFEE))).toEqual([]);
   });
 });
 

@@ -95,6 +95,26 @@ describe("addIncludes over lines Beancount skips (w31/099)", () => {
   });
 });
 
+// w31/269: a quote on a column-0 tag line opens a string that runs to the
+// next `"`, so stock reads no include where that string closes, and reads the
+// lines after it.
+describe("addIncludes after a tag line's quote (w31/269)", () => {
+  const TAG = '#NOTE bought a 27" monitor';
+  const COFFEE = '2026-08-30 * "Coffee qa"\n  Assets:Cash  -4.50 USD\n';
+
+  it("takes no include the string closes in for an anchor", () => {
+    const main = `${TAG}\ninclude "a.bean"\n\n2020-01-01 open Assets:Cash USD\n`;
+    expect(addIncludes(main, ["b.bean"])).toBe(`${main}include "b.bean"\n`);
+  });
+
+  it("anchors after an include below the string", () => {
+    const main = `${TAG}\n${COFFEE}include "a.bean"\n\n2020-01-01 open Assets:Cash USD\n`;
+    expect(addIncludes(main, ["b.bean"])).toBe(
+      `${TAG}\n${COFFEE}include "a.bean"\ninclude "b.bean"\n\n2020-01-01 open Assets:Cash USD\n`,
+    );
+  });
+});
+
 describe("addIncludes in a CRLF file", () => {
   const crlf = (lines: string[]) => lines.join("\r\n");
 

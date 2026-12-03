@@ -155,6 +155,31 @@ describe("renameAccountInText (w1/m43)", () => {
     },
   );
 
+  // w31/269: stock's lexer reads a column-0 tag line as tokens, so the
+  // account in a directive after the tag is one, and a quote before one opens
+  // a string that runs to the next `"`: the narration's opening quote closes
+  // it, and its closing quote lands inside an invalid token.
+  it("reads a tag line as stock does: its directive's account, and the string its quote opens", () => {
+    const source = [
+      "2026-08-01 open Assets:Bank:Checking USD",
+      "#a 2026-08-02 open Assets:Bank:Checking:Sub",
+      '#NOTE bought a 27" monitor',
+      '2026-08-30 * "Coffee qa"',
+      "  Assets:Bank:Checking   -1.00 USD",
+      "  Expenses:Coffee",
+      "",
+      '2026-08-31 * "payee" "paid from Assets:Bank:Checking"',
+      "  Expenses:Coffee    1.00 USD",
+      "  Assets:Bank:Checking   -1.00 USD",
+      "",
+    ].join("\n");
+    const { text, changes } = renameAccountInText(source, FROM, TO);
+    expect(changes.map((change) => change.line)).toEqual([1, 2, 5, 10]);
+    expect(text.split("\n")[7]).toBe(
+      '2026-08-31 * "payee" "paid from Assets:Bank:Checking"',
+    );
+  });
+
   it.each(["*", "#", ":", "!", "&", "?", "%"])(
     "reads a %s line inside a multiline string as the string's content (w31/099)",
     (start) => {

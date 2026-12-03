@@ -42,6 +42,8 @@ interface BudgetAccountsFavaClient {
 const ACCOUNT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;
 // A date as Beancount's lexer reads one, `2026/09/01` and `2026-9-1` too
 // (w31/109): a file written through `updateLedgerFiles` may spell it so.
+/** A column-0 tag (`#TODO`), which starts no entry. */
+const TAG_LINE = /^#[A-Za-z0-9_/.-]/;
 const OPEN_ACCOUNT = /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+open[ \t]+([^\s";]+)/;
 const BUDGET_ACCOUNT =
   /^\d{4}[-/]\d{1,2}[-/]\d{1,2}[ \t]+custom[ \t]+"budget"[ \t]+([^\s";]+)/;
@@ -60,7 +62,9 @@ function headerLineOf(text: string): string | undefined {
     // `%` whole (`isSkippedLine`), so a budget under one is still the header
     // to validate — otherwise an `updateSourceSlice` edit hid the budget from
     // this check while the ledger committed it (w31/096 follow-up, w31/099).
-    if (isSkippedLine(line)) continue;
+    // A tag line (`#TODO`) is no header either: stock's parser refuses the
+    // tag and reads the directive below it (w31/244, w31/269).
+    if (isSkippedLine(line) || TAG_LINE.test(line)) continue;
     return line;
   }
   return undefined;

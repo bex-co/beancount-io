@@ -4,6 +4,7 @@ import { isSkippedLine } from "./parseable-files";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { endsInsideString, stockLoadOrder } from "./source-slice";
 import { isValidLeafAccount, isValidRootAccount } from "./stock-account-names";
+import { withStrayQuotesMasked } from "./stray-quotes";
 import { BOOKING_METHODS } from "./stock-booking-methods";
 import type { ClampAccountOptions } from "./time-clamp";
 import {
@@ -126,7 +127,9 @@ export function aggregateOperatingCurrencies(
 function declaredOperatingCurrencies(source: string): string[] {
   const currencies: string[] = [];
   let inString = false;
-  for (const line of source.split(/\r\n|\r|\n/u)) {
+  // Read with the strings stock reads: a stray quote opens none, and what a
+  // tag line's runaway string holds is no option (w31/266, w31/269).
+  for (const line of withStrayQuotesMasked(source).split(/\r\n|\r|\n/u)) {
     if (!inString && isSkippedLine(line)) continue;
     const startsInsideString = inString;
     inString = endsInsideString(line, inString);

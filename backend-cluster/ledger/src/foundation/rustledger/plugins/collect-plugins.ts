@@ -1,4 +1,5 @@
 import { isSkippedLine } from "../parseable-files";
+import { strayQuoteTokens, withStrayQuotesMasked } from "../stray-quotes";
 
 /**
  * The list of Beancount plugins configured in a ledger — a faithful port of the
@@ -149,9 +150,10 @@ let lastScan: { source: string; scan: DirectiveScan } | undefined;
  * lexer reads them. Strings and `;` comments are tokens, so directive text
  * inside either is none; a line Beancount skips whole opens no string
  * (w31/099); and a directive's strings may run over several lines (w31/237).
- * A quote whose string never closes is an invalid token through the next
- * space, as stock reads it. Lines count `\r\n`, `\r` and `\n` breaks, as
- * every caller splits the source.
+ * A quote stock's lexer reads inside an invalid token opens none, nor does a
+ * quote whose string never closes, and a string a tag line opens holds no
+ * directive (`withStrayQuotesMasked`, w31/266, w31/269). Lines count
+ * `\r\n`, `\r` and `\n` breaks, as every caller splits the source.
  *
  * Every rule that settles a plugin reads its directives here, so a config
  * written over several lines is the same directive to all of them. The last
@@ -159,26 +161,34 @@ let lastScan: { source: string; scan: DirectiveScan } | undefined;
  */
 export function scanDirectives(source: string): DirectiveScan {
   if (lastScan?.source === source) return lastScan.scan;
-  const scan: DirectiveScan = { plugins: [], ranges: [], unclosedQuote: false };
+  const scan: DirectiveScan = {
+    plugins: [],
+    ranges: [],
+    unclosedQuote: strayQuoteTokens(source).some(
+      ({ start, runaway }) => runaway !== true && source[start] === '"',
+    ),
+  };
+  // Every offset is one in `source`: masking moves nothing.
+  const read = withStrayQuotesMasked(source);
   let at = 0;
   let line = 1;
   let lineStart = true;
   // Every token skipped holds at least the character it starts on.
   const skip = (re: RegExp) => {
     re.lastIndex = at;
-    at = re.test(source) ? Math.max(re.lastIndex, at + 1) : at + 1;
+    at = re.test(read) ? Math.max(re.lastIndex, at + 1) : at + 1;
   };
-  while (at < source.length) {
+  while (at < read.length) {
     if (lineStart) {
       lineStart = false;
-      if (isSkippedLine(source[at]!)) {
+      if (isSkippedLine(read.slice(at, at + 2))) {
         skip(REST_OF_LINE_RE);
         continue;
       }
       PLUGIN_DIRECTIVE_RE.lastIndex = at;
-      const plugin = PLUGIN_DIRECTIVE_RE.exec(source);
+      const plugin = PLUGIN_DIRECTIVE_RE.exec(read);
       OPTION_DIRECTIVE_RE.lastIndex = at;
-      const directive = plugin ?? OPTION_DIRECTIVE_RE.exec(source);
+      const directive = plugin ?? OPTION_DIRECTIVE_RE.exec(read);
       if (directive !== null) {
         const range = { line, endLine: line + lineBreaks(directive[0]) };
         scan.ranges.push(range);
@@ -197,18 +207,17 @@ export function scanDirectives(source: string): DirectiveScan {
         continue;
       }
     }
-    const char = source[at];
+    const char = read[at];
     if (char === "\r" || char === "\n") {
-      at += char === "\r" && source[at + 1] === "\n" ? 2 : 1;
+      at += char === "\r" && read[at + 1] === "\n" ? 2 : 1;
       line += 1;
       lineStart = true;
     } else if (char === ";") {
       skip(REST_OF_LINE_RE);
     } else if (char === '"') {
       STRING_RE.lastIndex = at;
-      const string = STRING_RE.exec(source);
+      const string = STRING_RE.exec(read);
       if (string === null) {
-        scan.unclosedQuote = true;
         skip(INVALID_TOKEN_RE);
       } else {
         line += lineBreaks(string[0]);
