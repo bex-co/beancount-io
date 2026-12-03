@@ -1,4 +1,5 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
+import { withCustomStringsRead } from "./custom-strings";
 import { loadRustledger, type RustledgerModule } from "./loader";
 
 export type BookedBlockParser = (text: string) => DirectiveJson[];
@@ -20,7 +21,9 @@ export function bookedBlockParserFromModule(
     const files: FileMap = { [BLOCK_ENTRY_POINT]: text };
     const ledger = mod.Ledger.fromFiles(files, BLOCK_ENTRY_POINT);
     try {
-      return ledger.getDirectives();
+      // Read as the full parse reads them, so a custom entry whose values
+      // escape a character hashes to its entry ID (w31/262).
+      return withCustomStringsRead(ledger.getDirectives());
     } finally {
       ledger.free();
     }

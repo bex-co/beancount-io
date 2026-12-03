@@ -126,6 +126,7 @@ import { verifyFlagsAgainstAccounts } from "./flags-against-accounts";
 import { verifyStockDates } from "./stock-dates";
 import { verifyRefusedDates } from "./refused-dates";
 import { verifyNoneLotDates } from "./none-lot-dates";
+import { verifyCustomStringEscapes } from "./custom-string-escapes";
 import { verifyFuturesCurrencies } from "./futures-currencies";
 import { verifyStockAccountNames } from "./stock-account-names";
 import { verifyStackedSigns } from "./stacked-signs";
@@ -10424,6 +10425,7 @@ poptag #qa-pushed
   await verifyStockDates();
   await verifyRefusedDates();
   await verifyNoneLotDates();
+  await verifyCustomStringEscapes();
   await verifyStackedSigns();
   await verifyStockQuotients();
   await verifyFuturesCurrencies();

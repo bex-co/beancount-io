@@ -1,6 +1,7 @@
 import type { DirectiveJson, FileMap, QueryResult } from "@rustledger/wasm";
 import { UNDECODABLE_SOURCE } from "./file-map-loader";
 import { withCostCurrencies } from "./cost-currency";
+import { withCustomStringsRead } from "./custom-strings";
 import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
@@ -835,15 +836,16 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
 
 /**
  * The engine's `directives` for {@link parseableFiles}`(files)` as Beancount
- * reads `files`: a compound cost written for a total read as the total, and
- * each `%` flag's stand-in read as `%`.
+ * reads `files`: a compound cost written for a total read as the total, each
+ * `%` flag's stand-in read as `%`, and each `custom` string value's escapes
+ * read ({@link withCustomStringsRead}).
  */
 export function readAsWritten(
   directives: DirectiveJson[],
   files: FileMap,
 ): DirectiveJson[] {
   return withPercentFlagsRead(
-    withTotalCostsRead(directives),
+    withCustomStringsRead(withTotalCostsRead(directives)),
     percentFlagStandIn(files),
   );
 }

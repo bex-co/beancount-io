@@ -2025,6 +2025,27 @@ already queried over (w21/323). Every surface then reads 150 USD, as the stateme
 `commodities` history always did (w31/177). `verifyHoldingsPriceOrder` pins
 both layouts.
 
+## Parsing: a `custom` directive's string values
+
+Stock Beancount's lexer reads a string's escapes wherever the string is:
+`\n`, `\t`, `\r`, `\f` and `\b` are their control characters and any other
+escaped character is itself, so `custom "reminder" "say \"hi\"" "C:\\tmp"`
+holds `say "hi"` and `C:\tmp` in `bean-check`, `bea` and Fava. The pinned
+engine reads the escapes of a narration, a payee, a note, an event, a query,
+metadata and the custom type, but hands a custom directive's string values
+over as written between the quotes. The journal (MCP, REST and GraphQL) read
+`say \"hi\"` and `C:\\tmp`, a `fava-option` pattern `^Assets:\\d+$` matched a
+backslash, and every render of the entry escaped it again (w31/262).
+
+So `readAsWritten` (`parseable-files.ts`) reads each custom `string` value's
+escapes as stock does (`custom-strings.ts`), once, straight off the engine's
+parse, and the booked block parser does the same so the entry's ID still finds
+its source. A value with no backslash is left as it is. `yarn
+verify:rustledger` (`scripts/custom-string-escapes.ts`) pins stock's values on
+the journal, the Entry Context, a write back and Fava's options, and fails its
+raw-engine check once the engine reads the escapes itself, the cue to delete
+the read.
+
 ## Includes: glob patterns
 
 Beancount expands an `include` with Python's
