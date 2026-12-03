@@ -1023,4 +1023,214 @@ describe("composeGains", () => {
       expect(result.rows).toEqual([row("grant-1")]);
     });
   });
+
+  describe("a sale priced with a `@@` total (w31/264)", () => {
+    // The journal carries a `@@` total only as the total over the posting's
+    // units: the engine's 29-digit quotient for a sale of one lot, stock's
+    // 28-digit one on each lot of a split sale (w31/206), and stock's on
+    // one lot too once the journal divides as stock does (w31/265).
+    const ENGINE_5_OVER_0_333 = "15.015015015015015015015015015";
+    const STOCK_5_OVER_0_333 = "15.01501501501501501501501502";
+    const STOCK_10_OVER_0_666 = STOCK_5_OVER_0_333;
+    const lotA = { number: "100", currency: "USD", date: "2024-01-03" };
+    const lotB = { number: "100", currency: "USD", date: "2024-01-04" };
+    const sell = (
+      date: string,
+      legs: { number: string; cost: typeof lotA; price: string }[],
+      account = "Assets:Broker",
+    ) =>
+      txn(date, [
+        ...legs.map((leg) => ({
+          account,
+          number: leg.number,
+          cost: leg.cost,
+          price: { number: leg.price, currency: "USD" },
+        })),
+        { account: "Assets:Cash", number: "5.00", currency: "USD" },
+      ]);
+    const figures = (result: ReturnType<typeof composeGains>) =>
+      result.rows.map((row) => [
+        row.quantity.number,
+        row.proceeds.number,
+        row.basis.number,
+        row.gain.number,
+      ]);
+
+    it.each([
+      ["the engine's 29-digit quotient", ENGINE_5_OVER_0_333],
+      ["stock's 28-digit quotient", STOCK_5_OVER_0_333],
+    ])(
+      "reads a one-lot sale's proceeds as the written total, from %s",
+      (_, price) => {
+        const result = composeGains({
+          ...base,
+          transactions: [
+            sell("2024-06-01", [{ number: "-0.333", cost: lotA, price }]),
+            buy("0.333", lotA),
+          ],
+        });
+        expect(figures(result)).toEqual([["0.333", "5", "33.3", "-28.3"]]);
+        expect(result.totals.one_year_or_less).toEqual({ USD: "-28.3" });
+      },
+    );
+
+    it("gives each lot of a split sale its share of the total", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2024-06-02", [
+            { number: "-0.333", cost: lotA, price: STOCK_10_OVER_0_666 },
+            { number: "-0.333", cost: lotB, price: STOCK_10_OVER_0_666 },
+          ]),
+          buy("0.333", lotB),
+          buy("0.333", lotA),
+        ],
+      });
+      expect(figures(result)).toEqual([
+        ["0.333", "5", "33.3", "-28.3"],
+        ["0.333", "5", "33.3", "-28.3"],
+      ]);
+      expect(result.totals.one_year_or_less).toEqual({ USD: "-56.6" });
+    });
+
+    it("shares a total the units do not divide by quantity, as Python divides", () => {
+      // `-3 QAAAB {} @@ 70.00 USD` over a 2-unit lot at 10 and a 1-unit lot
+      // at 12: the ledger books `Income:Gains -38.00`, and
+      // `bea report capital-gains` reads these two rows.
+      const ten = { number: "10", currency: "USD", date: "2024-01-05" };
+      const twelve = { number: "12", currency: "USD", date: "2024-01-06" };
+      const price = "23.33333333333333333333333333";
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2024-06-03", [
+            { number: "-2", cost: ten, price },
+            { number: "-1", cost: twelve, price },
+          ]),
+          buy("1", twelve),
+          buy("2", ten),
+        ],
+      });
+      expect(figures(result)).toEqual([
+        [
+          "2",
+          "46.66666666666666666666666667",
+          "20",
+          "26.66666666666666666666666667",
+        ],
+        [
+          "1",
+          "23.33333333333333333333333333",
+          "12",
+          "11.33333333333333333333333333",
+        ],
+      ]);
+      expect(result.totals.one_year_or_less).toEqual({ USD: "38" });
+    });
+
+    it("rounds each gain and the running total to 28 digits, as `bea` does", () => {
+      // The same sale over a 2-unit lot at 1000: the exact gain on that lot
+      // runs to 31 digits and the exact total to 30, where Python's context
+      // rounds `-1953.33…333` and `-1942.000…`.
+      const thousand = { number: "1000", currency: "USD", date: "2024-01-05" };
+      const twelve = { number: "12", currency: "USD", date: "2024-01-06" };
+      const price = "23.33333333333333333333333333";
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2024-06-03", [
+            { number: "-2", cost: thousand, price },
+            { number: "-1", cost: twelve, price },
+          ]),
+          buy("1", twelve),
+          buy("2", thousand),
+        ],
+      });
+      expect(result.rows.map((row) => row.gain.number)).toEqual([
+        "-1953.333333333333333333333333",
+        "11.33333333333333333333333333",
+      ]);
+      expect(result.totals.one_year_or_less).toEqual({ USD: "-1942" });
+    });
+
+    it.each([
+      ["the engine's 28 decimal places", "0.0333333333333333333333333333"],
+      ["stock's 28 digits", "0.03333333333333333333333333333"],
+    ])("recovers a total below 0.1 per unit from %s", (_, price) => {
+      const cent = { number: "0.02", currency: "USD", date: "2024-01-03" };
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2024-06-01", [{ number: "-3", cost: cent, price }]),
+          buy("3", cent),
+        ],
+      });
+      expect(figures(result)).toEqual([["3", "0.1", "0.06", "0.04"]]);
+    });
+
+    it("takes a cover's total as its basis", () => {
+      const short = { number: "100", currency: "USD", date: "2024-01-03" };
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2024-06-01", [
+            { number: "0.333", cost: short, price: ENGINE_5_OVER_0_333 },
+          ]),
+          buy("-0.333", short),
+        ],
+      });
+      expect(figures(result)).toEqual([["0.333", "33.3", "5", "28.3"]]);
+    });
+
+    it.each([
+      ["a per-unit `@` price", "15.01", "4.99833", "-28.30167"],
+      ["a total the units divide", "15", "4.995", "-28.305"],
+      [
+        // The gain is rounded to 28 digits, as `bea` subtracts.
+        "a written price a digit short of a quotient",
+        "15.0150150150150150150150150",
+        "4.999999999999999999999999995",
+        "-28.3",
+      ],
+    ])("multiplies %s back as before", (_, price, proceeds, gain) => {
+      const result = composeGains({
+        ...base,
+        transactions: [
+          sell("2024-06-01", [{ number: "-0.333", cost: lotA, price }]),
+          buy("0.333", lotA),
+        ],
+      });
+      expect(figures(result)).toEqual([["0.333", proceeds, "33.3", gain]]);
+    });
+
+    it("does not pool two accounts' sales at one price", () => {
+      const result = composeGains({
+        ...base,
+        transactions: [
+          txn("2024-06-01", [
+            {
+              account: "Assets:Broker",
+              number: "-0.333",
+              cost: lotA,
+              price: { number: ENGINE_5_OVER_0_333, currency: "USD" },
+            },
+            {
+              account: "Assets:Other",
+              number: "-0.333",
+              cost: lotA,
+              price: { number: ENGINE_5_OVER_0_333, currency: "USD" },
+            },
+          ]),
+          txn("2024-01-03", [
+            { account: "Assets:Broker", number: "0.333", cost: lotA },
+            { account: "Assets:Other", number: "0.333", cost: lotA },
+          ]),
+        ],
+      });
+      expect(figures(result)).toEqual([
+        ["0.333", "5", "33.3", "-28.3"],
+        ["0.333", "5", "33.3", "-28.3"],
+      ]);
+    });
+  });
 });

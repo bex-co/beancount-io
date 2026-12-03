@@ -32,9 +32,20 @@ import type {
  * on one day (w1/408, the CLI's w1/407). Proceeds and basis stay in their
  * own currencies, and totals never sum across currencies. The one-year
  * boundary is the acquisition date's anniversary, with no tax logic. No
- * quotes are read, so every figure is exact booked arithmetic; number
- * strings are normalized rather than scale-preserved, as in holdings.
+ * quotes are read, so every figure is booked arithmetic, rounded as the
+ * CLI's `Decimal` arithmetic rounds it, and a `@@` sale's proceeds are its
+ * written total ({@link totalPriceShares}). Number strings are normalized
+ * rather than scale-preserved, as in holdings.
  */
+
+/** Significant digits in Python's default `Decimal` context. */
+const PYTHON_DECIMAL_PRECISION = 28;
+
+/** Guard places before a quotient is rounded to Python's 28 digits. */
+const Division = BigNumber.clone({
+  DECIMAL_PLACES: 128,
+  ROUNDING_MODE: BigNumber.ROUND_HALF_EVEN,
+});
 
 type GainsRow = {
   account: string;
@@ -143,6 +154,24 @@ function heldLong(acquired: string, sold: string): boolean {
   return sold > anniversary;
 }
 
+/**
+ * An exact result rounded as Python's `Decimal` rounds every operation the
+ * CLI's report makes: 28 significant digits, half-even. A result that fits
+ * is unchanged.
+ */
+function inPythonContext(value: BigNumber): BigNumber {
+  if (value.isZero()) return value;
+  return value.precision(PYTHON_DECIMAL_PRECISION, BigNumber.ROUND_HALF_EVEN);
+}
+
+/** `numerator / denominator` as Python's `Decimal` divides. */
+function pythonQuotient(
+  numerator: BigNumber,
+  denominator: BigNumber,
+): BigNumber {
+  return inPythonContext(new Division(numerator).div(denominator));
+}
+
 /** Plain decimal notation: `toString()` may answer `1e-7` at the extremes. */
 function plain(value: BigNumber): string {
   const text = value.toString();
@@ -246,6 +275,7 @@ export function composeGains(params: {
       (window === null || window.has(entry.entry_hash)) &&
       (start === null || entry.date >= start) &&
       (end === null || entry.date <= end);
+    const shares = totalPriceShares(entry.postings);
     for (const posting of entry.postings) {
       const units = decimal(posting.units.number);
       const cost = posting.cost;
@@ -314,6 +344,7 @@ export function composeGains(params: {
         entry.date,
         before,
         units,
+        shares.get(posting),
       );
       if (row !== null) rows.push(row);
     }
@@ -364,7 +395,9 @@ function bucketTotals(rows: readonly GainsRow[]): GainsResult["totals"] {
     const currency = row.gain.currency;
     bucket.set(
       currency,
-      (bucket.get(currency) ?? new BigNumber(0)).plus(row.gain.number),
+      inPythonContext(
+        (bucket.get(currency) ?? new BigNumber(0)).plus(row.gain.number),
+      ),
     );
   }
   const summed = (bucket: Map<string, BigNumber>): Record<string, string> =>
@@ -378,6 +411,110 @@ function bucketTotals(rows: readonly GainsRow[]): GainsResult["totals"] {
   };
 }
 
+/** A `@@` total and the units of every lot its posting booked against. */
+type TotalPrice = { total: BigNumber; units: BigNumber };
+
+/**
+ * The written `@@` total behind each posting whose per-unit price,
+ * multiplied back, misses it (w31/264, the CLI's w31/263).
+ *
+ * Beancount keeps a `@@` total only as the total over the posting's units,
+ * and the engine's journal carries no more. A total the units do not divide
+ * runs to the full precision, so the price times the quantity came back
+ * with a residue: `-0.333 QAAAA {100 USD} @@ 5.00 USD` read proceeds of
+ * `4.999999999999999999999999999995`. A sale booked against several lots
+ * reaches the journal as consecutive legs of one account and commodity,
+ * all at one price (w31/206), so such a run is taken as one written posting
+ * and its legs' units add up to that posting's.
+ */
+function totalPriceShares(
+  postings: readonly JournalPostingPublic[],
+): Map<JournalPostingPublic, TotalPrice> {
+  const shares = new Map<JournalPostingPublic, TotalPrice>();
+  let start = 0;
+  while (start < postings.length) {
+    const first = postings[start]!;
+    let end = start + 1;
+    while (end < postings.length && sameLeg(first, postings[end]!)) end += 1;
+    const run = postings.slice(start, end);
+    start = end;
+    const price = decimal(first.price?.number);
+    if (price === null || !first.cost) continue;
+    if (!runsFullPrecision(first.price!.number)) continue;
+    const units = run.reduce(
+      (sum, leg) => sum.plus(decimal(leg.units.number)?.abs() ?? 0),
+      new BigNumber(0),
+    );
+    const total = writtenTotal(price, units);
+    if (total === null) continue;
+    for (const leg of run) shares.set(leg, { total, units });
+  }
+  return shares;
+}
+
+/** Whether `leg` continues the run `first` starts: one written posting's lots. */
+function sameLeg(
+  first: JournalPostingPublic,
+  leg: JournalPostingPublic,
+): boolean {
+  const price = decimal(first.price?.number);
+  const number = decimal(leg.price?.number);
+  const units = decimal(first.units.number);
+  const legUnits = decimal(leg.units.number);
+  return (
+    price !== null &&
+    number !== null &&
+    number.eq(price) &&
+    leg.price!.currency === first.price!.currency &&
+    leg.account === first.account &&
+    leg.units.currency === first.units.currency &&
+    units !== null &&
+    legUnits !== null &&
+    legUnits.isNegative() === units.isNegative() &&
+    !!first.cost &&
+    !!leg.cost
+  );
+}
+
+/**
+ * Whether a price has the digits a division leaves: Python's 28
+ * significant ones, the engine's 29, or the engine's 28 decimal places
+ * below 0.1. A shorter price, such as a written `@`, multiplies back
+ * exactly.
+ */
+function runsFullPrecision(text: string): boolean {
+  const [whole = "", fraction = ""] = text.replace(/^[+-]/, "").split(".");
+  const digits = `${whole}${fraction}`.replace(/^0+/, "");
+  return (
+    digits.length >= PYTHON_DECIMAL_PRECISION ||
+    fraction.length >= PYTHON_DECIMAL_PRECISION
+  );
+}
+
+/**
+ * The total `price` was divided from over `units`, or null when the price
+ * multiplied back is already it. That total is the shortest number whose
+ * quotient by the units is within one unit of the price's 28th significant
+ * digit (or its 28th decimal place, the engine's last below 0.1), so
+ * Python's quotient and the engine's longer one both lead back to it. The
+ * window is about one unit in the total's own 27th digit, so a total
+ * written with fewer digits is the only number in it.
+ */
+function writtenTotal(price: BigNumber, units: BigNumber): BigNumber | null {
+  const product = price.times(units);
+  const place = Math.max(
+    (price.e ?? 0) - (PYTHON_DECIMAL_PRECISION - 1),
+    -PYTHON_DECIMAL_PRECISION,
+  );
+  const tolerance = units.shiftedBy(place);
+  const places = product.decimalPlaces() ?? 0;
+  for (let scale = 0; scale < places; scale += 1) {
+    const total = product.decimalPlaces(scale, BigNumber.ROUND_HALF_EVEN);
+    if (total.minus(product).abs().lte(tolerance)) return total;
+  }
+  return null;
+}
+
 /**
  * What one priced reducing posting closed, or null when its price is in
  * another currency than the cost, whose difference would carry no single
@@ -385,7 +522,8 @@ function bucketTotals(rows: readonly GainsRow[]): GainsResult["totals"] {
  * out of a long lot takes the price as proceeds and the cost as basis; a
  * cover into a short one swaps them, so the opening cost is the proceeds.
  * The quantity is what the lot held, at most: a posting can only close
- * what was there.
+ * what was there. A `@@` total is shared by quantity, `total × quantity ÷
+ * units` in Python's context, as `_total_price_share` shares it for the CLI.
  */
 function closedLot(
   posting: JournalPostingPublic,
@@ -394,14 +532,21 @@ function closedLot(
   sold: string,
   before: BigNumber,
   units: BigNumber,
+  share: TotalPrice | undefined,
 ): GainsRow | null {
   const price = posting.price;
   const priceNumber = decimal(price?.number);
   if (!price || priceNumber === null) return null;
   if (price.currency !== cost.currency) return null;
   const quantity = BigNumber.min(before.abs(), units.abs());
-  const atPrice = quantity.times(priceNumber);
-  const atCost = quantity.times(cost.number);
+  const atPrice =
+    share === undefined
+      ? inPythonContext(quantity.times(priceNumber))
+      : pythonQuotient(
+          inPythonContext(share.total.times(quantity)),
+          share.units,
+        );
+  const atCost = inPythonContext(quantity.times(cost.number));
   const [proceeds, basis] = before.gt(0)
     ? [atPrice, atCost]
     : [atCost, atPrice];
@@ -416,6 +561,9 @@ function closedLot(
     quantity: { number: plain(quantity), currency: posting.units.currency },
     proceeds: { number: plain(proceeds), currency: cost.currency },
     basis: { number: plain(basis), currency: cost.currency },
-    gain: { number: plain(proceeds.minus(basis)), currency: cost.currency },
+    gain: {
+      number: plain(inPythonContext(proceeds.minus(basis))),
+      currency: cost.currency,
+    },
   };
 }
