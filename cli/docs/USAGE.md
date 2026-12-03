@@ -1947,6 +1947,22 @@ directory, quoting the path as written. Documents Beancount finds through an
 `option "documents"` folder outside that directory are reported once, at the
 option's line, however many files the folder holds.
 
+A file the root's `option "documents"` folder already lists for the same
+account and date (`statements/Assets/Checking/2026-01-31.stmt.pdf` under
+`option "documents" "statements"` for `Assets:Checking` on 2026-01-31) is
+attached without a directive, and one would list it a second time in `list
+document`, BQL and every journal while `bea check` stays green. `add document`
+therefore writes nothing for it, however the path is spelled and through
+`--into` as well: it prints `Document already listed by option "documents" at
+FILE:LINE (PATH, ACCOUNT, DATE); nothing was written.`, exit **0**, with
+`written: 0`, `duplicate: true` and a `source` naming the option's line with
+`"option": "documents"` in JSON. With `--tag` or `--link`, which a listed file
+cannot carry, it is refused with exit **2** and nothing written: keep such a
+document outside the dated layout, in a folder outside the option's tree or
+under a name that does not start with the date. The same file under another
+account or date, an undated name, and a file outside the folder are written
+as before.
+
 Use repeated `--meta` options for native Beancount transaction metadata:
 
 ```bash
@@ -2060,9 +2076,10 @@ another date, currency set or booking method, a key the existing directive
 lacks or holds at another value, a pad from another source. A second close on
 another date names both dates and says to keep one, and a pad the proposed one
 would supersede names it as the proposed pad (not written). Only written
-directives count, as for prices: a document the `documents` option finds, or a
-directive a plugin generates (a `close_tree` close, an `auto_accounts` open), is
-not a match.
+directives count, as for prices: a directive a plugin generates (a `close_tree`
+close, an `auto_accounts` open) is not a match. A document the `documents`
+option already lists is answered at the option's line instead (see `add
+document` above).
 Repeated `--amount` is refused on both commands — a price and an assertion
 each hold one amount.
 

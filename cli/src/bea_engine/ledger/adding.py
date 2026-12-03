@@ -16,6 +16,7 @@ date arithmetic, and the messages a person reads.
 from __future__ import annotations
 
 import datetime
+import json
 import math
 import os
 import re
@@ -338,10 +339,11 @@ def _recorded(
     `add balance` already answered a repeat with the existing line. Exact is
     what Beancount reads back from the text this write would append, its
     escaping and single-line flattening applied, against what the files spell
-    parsed without plugins: a directive a plugin or the `documents` option
-    generates is on no line to cite. A document's file is resolved against its
-    own directive's folder, so `r.pdf` written beside an include and
-    `inc/r.pdf` in the root name one file.
+    parsed without plugins: a directive a plugin generates is on no line to
+    cite. A document's file is resolved against its own directive's folder, so
+    `r.pdf` written beside an include and `inc/r.pdf` in the root name one
+    file. A document the `documents` option already lists is answered at that
+    option's line, and refused with a tag or link it could not carry (w1/460).
     """
     from decimal import MAX_PREC, localcontext
 
@@ -365,7 +367,11 @@ def _recorded(
         return None
     (wanted,) = parsed
     match = next((entry for entry in authored_entries(snapshot, type(wanted)) if _same_entry(entry, wanted)), None)
-    if match is None:
+    if match is not None:
+        source: dict[str, Any] = {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")}
+    elif (listed := _listed_by_documents_option(snapshot.root, wanted, directive)) is not None:
+        source = listed
+    else:
         return None
     snapshot.verify()
     return {
@@ -373,9 +379,47 @@ def _recorded(
         "directive": _written(directive),
         "warnings": [],
         "duplicate": True,
-        "source": {"filename": match.meta.get("filename"), "lineno": match.meta.get("lineno")},
+        "source": source,
         "target": str(target),
     }
+
+
+def _listed_by_documents_option(root: Path, wanted: Any, directive: Any) -> dict[str, Any] | None:
+    """The `source` of the root's `option "documents"` that lists `wanted`'s file already, or None (w1/460).
+
+    Beancount lists each `YYYY-MM-DD.*` file in an account-named folder under
+    a documents folder as a document of that account and date, with no
+    directive. A directive for the same file, account and date lists it a
+    second time in `list document`, BQL and every journal, and `bea check`
+    accepts the pair. The folder is searched as the loader searches it, for
+    the directive's own account: the write references that account, so the
+    loader would list the file for it afterwards. A tag or link, which the
+    listed file cannot carry, is refused instead, quoting `directive`'s path
+    as the caller gave it.
+    """
+    from beancount.core.data import Document
+    from beancount.ops.documents import find_documents
+
+    from bea_engine.query import documents_options, same_file
+
+    if not isinstance(wanted, Document):
+        return None
+    for line, value in documents_options(root):
+        found, _ = find_documents(os.path.normpath(value), str(root), {wanted.account})  # type: ignore[no-untyped-call]
+        if not any(
+            entry.date == wanted.date and same_file(Path(entry.filename), Path(wanted.filename)) for entry in found
+        ):
+            continue
+        if wanted.tags or wanted.links:
+            raise protocol.UsageError(
+                f'option "documents" {json.dumps(value, ensure_ascii=False)} at {root}:{line} already lists '
+                f"{directive.filename!r} as a document of {wanted.account} on {wanted.date}, and a document it lists "
+                "carries no tag or link, so a --tag or --link directive would list the file a second time. "
+                "Keep a tagged or linked document outside that dated layout: in a folder outside the "
+                "option's tree, or under a name that does not start with the date. Nothing was written."
+            )
+        return {"filename": str(root), "lineno": line, "option": "documents"}
+    return None
 
 
 def _same_entry(found: Any, wanted: Any) -> bool:

@@ -126,7 +126,14 @@ def _appended(name: str, file: Path, data: dict[str, Any]) -> None:
     else:
         for warning in warnings:
             output.note(warning)
-        if source := data.get("source"):
+        if (source := data.get("source")) and source.get("option") == "documents":
+            # A file the option's folder lists already, with no directive to cite (w1/460).
+            document = data["directive"]
+            output.success(
+                f'Document already listed by option "documents" at {source["filename"]}:{source["lineno"]} '
+                f"({document['filename']}, {document['account']}, {document['date']}); nothing was written."
+            )
+        elif source:
             _already_recorded(name.capitalize(), source)
         else:
             output.success(f"Added 1 {name} to {dest['into']}.")
@@ -542,7 +549,8 @@ def add_document(
     """Append a document directive.
 
     An exact ledger-authored match (date, account, tags, links, and the same file once each path is resolved against
-    its own file's folder) is reported instead of duplicated.
+    its own file's folder) is reported instead of duplicated. So is a file an `option "documents"` folder already
+    lists for that account and date; with --tag or --link, which such a file cannot carry, it is refused.
     """
     request = {
         "date": parse_date(date).isoformat(),

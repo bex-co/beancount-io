@@ -427,16 +427,16 @@ file named `YYYY-MM-DD.<name>` in an account-named folder under that folder
 (relative to the root's directory) as a document of that account and date:
 `documents/Assets/Checking/2026-01-31.statement.pdf`. A file there is attached
 already. Write no `document` directive for it: the directive would list it a
-second time, and `bea check` does not flag the repeat. A directive is for a
-file outside that layout: the ledger has no such option, or the user keeps the
-file where it already is under the root's directory. An entry that needs a
-link or tag, which a file found through the option cannot carry, also takes a
-directive, with its file outside that layout: in a folder outside the
-option's tree, or under a name that does not start with the date. A file
-outside the root's directory is copied in first, on the user's yes, because a
-path that leaves it fails (Version notes). Set `document_path` relative to the
-destination file's directory, then run the root `check`, which fails when the
-file is missing.
+second time, and `bea check` does not flag the repeat (Version notes). A
+directive is for a file outside that layout: the ledger has no such option, or
+the user keeps the file where it already is under the root's directory. An
+entry that needs a link or tag, which a file found through the option cannot
+carry, also takes a directive, with its file outside that layout: in a folder
+outside the option's tree, or under a name that does not start with the date.
+A file outside the root's directory is copied in first, on the user's yes,
+because a path that leaves it fails (Version notes). Set `document_path`
+relative to the destination file's directory, then run the root `check`, which
+fails when the file is missing.
 
 <!-- recipe: document -->
 ```sh
@@ -499,6 +499,12 @@ suite's minimum version no longer needs it.
   path that resolves outside the root's directory, and the next `check`
   fails on it as not portable. Later releases refuse the write (exit 2,
   nothing written). On both, copy the file under the root first.
+- **Documents the option lists (after 0.5.0).** `add document` for a file
+  the `option "documents"` folder already lists for that account and date
+  writes nothing and answers `duplicate: true`, its `source` the option's
+  line with `option` `"documents"`; with `--tag` or `--link` it is refused
+  (exit 2, nothing written). 0.5.0 and earlier write the second directive
+  with exit 0, so read `documents-listed` before attaching on every version.
 - **`add close` (0.3.1).** It writes a close even when the account still
   holds a balance, without a warning. Later releases refuse that close
   (naming the balance) unless `--force` is passed.

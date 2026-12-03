@@ -221,7 +221,10 @@ Two answers are not a plain append. A `price`, `balance`, `open`,
 `commodity`, `close`, `pad`, `note`, `event`, `document` or `custom` that the
 ledger already records exactly answers
 `{"written": 0, "duplicate": true, "source": {...}}` and touches nothing; a
-fresh write of one of these answers `"duplicate": false, "source": null`. For
+fresh write of one of these answers `"duplicate": false, "source": null`. A
+`document` whose file the root's `option "documents"` folder already lists for
+that account and date answers the same way, its `source` the option's line
+with `"option": "documents"`; with tags or links it is a usage error. For
 `price` and `balance`, `--strict-read` makes it refuse a ledger that does not
 load instead of reporting the errors in `ledger_errors`. A `balance` with `pad_from` writes both
 directives atomically and answers `{"written": 2, "directive": {...}, "pad": {...}}`:

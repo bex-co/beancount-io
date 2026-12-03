@@ -1928,12 +1928,19 @@ class TestBeaRecipes(unittest.TestCase):
         statement.write_bytes(b"%PDF-1.4\n")
         self.assertEqual(self.documents_listed(), [(statement.resolve(), 1)])
         self.recipe("check")
-        # The repeat Attach a document forbids: bea check stays green, and only
-        # documents-listed shows the statement twice.
-        self.recipe("document", document_date="2026-05-31",
-                    document_path="../documents/Assets/Checking/2026-05-31.statement.pdf")
+        before = self.target.read_bytes()
+        written = self.recipe("document", document_date="2026-05-31",
+                              document_path="../documents/Assets/Checking/2026-05-31.statement.pdf")
         self.recipe("check")
-        self.assertEqual(self.documents_listed(), [(statement.resolve(), 2)])
+        if self.published:
+            # The repeat Attach a document forbids: on 0.5.0 and earlier bea
+            # check stays green, and only documents-listed shows it twice.
+            self.assertEqual(self.documents_listed(), [(statement.resolve(), 2)])
+            return
+        # w1/460: later releases answer it at the option's line and write nothing.
+        self.assertEqual((written["written"], written["duplicate"], written["source"]["option"]), (0, True, "documents"))
+        self.assertEqual(self.target.read_bytes(), before)
+        self.assertEqual(self.documents_listed(), [(statement.resolve(), 1)])
 
     def test_a_statement_outside_the_documents_layout_takes_one_directive(self):
         folder = self.documents_option()

@@ -164,25 +164,6 @@ def test_a_document_path_resolves_against_its_own_directives_folder(ledger: Path
     assert _added(ledger, *document, "inc/r.pdf", "--tag", "trip")["written"] == 1
 
 
-def test_a_document_the_documents_option_finds_is_not_a_match(ledger: Path) -> None:
-    folder = ledger.parent / "docs" / "Assets" / "Checking"
-    folder.mkdir(parents=True)
-    (folder / "2026-03-25.stmt.pdf").write_text("pdf")
-    ledger.write_text('option "documents" "docs"\n' + LEDGER)
-
-    added = _added(
-        ledger,
-        "document",
-        "--date",
-        "2026-03-25",
-        "-a",
-        "Assets:Checking",
-        "--path",
-        "docs/Assets/Checking/2026-03-25.stmt.pdf",
-    )
-    assert added["written"] == 1
-
-
 def test_an_escaped_comment_repeats_as_written(ledger: Path) -> None:
     comment = 'quote " back \\ tab\tsplit\nline'
     args = ["note", "--date", "2026-03-23", "-a", "Assets:Checking", "-m", comment]
