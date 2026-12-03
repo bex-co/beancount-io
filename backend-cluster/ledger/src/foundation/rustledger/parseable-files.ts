@@ -29,7 +29,9 @@ import {
   columnZeroStop,
   indentedLineRecovery,
   opensTransaction,
+  mayHoldDeclaration,
   SKIPPED_LINE,
+  STATEMENT_KEYWORD_RE,
   type TagLineStop,
 } from "./tag-lines";
 
@@ -429,17 +431,14 @@ export function withoutStrayQuoteDirectives(source: string): string {
   return lines.join("\n");
 }
 
-/** An `include`, a `plugin` or a tag or metadata stack statement, bare or with what follows. */
-const REFUSABLE_STATEMENT =
-  "^(?:include|plugin|pushtag|poptag|pushmeta|popmeta)(?=[ \\t\\r;]|$)";
-const REFUSABLE_STATEMENT_RE = new RegExp(REFUSABLE_STATEMENT, "u");
-const REFUSABLE_STATEMENT_LINE_RE = new RegExp(REFUSABLE_STATEMENT, "mu");
+/** A line that starts with a statement's keyword, as stock's lexer reads one. */
+const STATEMENT_LINE_RE = new RegExp(STATEMENT_KEYWORD_RE.source, "mu");
 
 /**
- * `source` with each `include`, `plugin` and tag or metadata stack statement
- * stock refuses blanked, its line breaks kept (w31/243, w31/286). Stock drops
- * a statement at its syntax error or at a token its lexer cannot read
- * (`stockSyntaxErrors` reports either, `stockRefusesStatement`), so
+ * `source` with each `option`, `include`, `plugin` and tag or metadata stack
+ * statement stock refuses blanked, its line breaks kept (w31/243, w31/286).
+ * Stock drops a statement at its syntax error or at a token its lexer cannot
+ * read (`stockSyntaxErrors` reports either, `stockRefusesStatement`), so
  * `include "2024.bean" "2025.bean"`, `include "2024.bean" # archived` or
  * `include "2024.bean" archived` loads no file, `plugin "…" extra` runs
  * nothing, `pushmeta trip: "a" "b"` pushes nothing and a `popmeta trip:`
@@ -447,18 +446,28 @@ const REFUSABLE_STATEMENT_LINE_RE = new RegExp(REFUSABLE_STATEMENT, "mu");
  * and pushed `"a"` onto every entry under it. A statement with a bool spelled
  * `true`, `True`, `false` or `False` (`pushmeta reviewed: true`, w31/248) or
  * a date that is no calendar day (`pushmeta due: 2026-02-30`, w31/259) is
- * one stock refuses too.
+ * one stock refuses too, and so is one with a token written against its
+ * keyword (`includes "2024.bean"`, `pushtag1 #trip`, `options
+ * "booking_method" "LIFO"`, w31/294), which the engine read as the statement:
+ * it loaded the file, set the option, and pushed or popped the tag.
  */
 export function withoutRefusedStatements(source: string): string {
-  if (!REFUSABLE_STATEMENT_LINE_RE.test(source)) return source;
+  if (!STATEMENT_LINE_RE.test(source)) return source;
   let lines: string[] | undefined;
   for (const block of splitIntoBlocks(source)) {
+    // A block with no date starts with a statement's keyword.
     if (block.isDated) continue;
-    const statement = block.text.split("\n", 1)[0]!;
-    if (!REFUSABLE_STATEMENT_RE.test(statement)) continue;
-    if (!stockRefusesStatement(statement)) continue;
+    if (!stockRefusesStatement(block.text.split("\n", 1)[0]!)) continue;
     lines ??= source.split("\n");
-    lines.fill("", block.startLine, block.headerEndLine + 1);
+    // Its indented lines go with it: stock's parser, quiet after its error,
+    // drops them unheard, where the engine refused each one left alone. Lines
+    // a declaration may start on, which stock may read, are left as they are.
+    const tail = lines.slice(block.headerEndLine + 1, block.endLine);
+    lines.fill(
+      "",
+      block.startLine,
+      tail.some(mayHoldDeclaration) ? block.headerEndLine + 1 : block.endLine,
+    );
   }
   return lines === undefined ? source : lines.join("\n");
 }

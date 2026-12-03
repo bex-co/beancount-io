@@ -116,6 +116,29 @@ describe("splitIntoBlocks", () => {
     expect(lines[salaryBlock.endLine]).toBe("");
   });
 
+  // w31/294: stock's lexer reads a statement's keyword whatever is written
+  // against it, so the line starts a statement; a key does not.
+  it("starts a block at a statement's keyword with a token written against it", () => {
+    const blocks = splitIntoBlocks(
+      [
+        "pushtag1 #trip",
+        "  ref: 1",
+        "pushtag#trip",
+        'includes "a.bean"',
+        "pushtag: #trip",
+        "option-x: 1",
+        "",
+      ].join("\n"),
+    );
+    expect(
+      blocks.map(({ text, startLine, isDated }) => [startLine, text, isDated]),
+    ).toEqual([
+      [0, "pushtag1 #trip\n  ref: 1", false],
+      [2, "pushtag#trip", false],
+      [3, 'includes "a.bean"', false],
+    ]);
+  });
+
   it("treats a whitespace-only line as a blank block terminator", () => {
     const blocks = splitIntoBlocks(
       '2024-01-01 * "one"\n  Assets:Cash  1 USD\n   \n  Expenses:Food -1 USD\n',
@@ -376,6 +399,30 @@ describe("source probe syntax for notes and pushed tags", () => {
     // A transaction's pushed tags are the engine's; the probe adds none.
     expect(byLine.get(5)?.syntaxTags).toBeUndefined();
     expect(byLine.get(9)?.syntaxTags).toBeUndefined();
+  });
+
+  // w31/294: stock's lexer reads a tag written against the keyword as its
+  // field, and refuses a token written there, pushing nothing.
+  it("pushes a tag written against the keyword, and nothing for a token there", () => {
+    const source = [
+      "2024-01-01 open Assets:Cash",
+      "pushtag#trip;why",
+      "pushtag1 #glued",
+      "pushtags #plural",
+      '2024-02-01 note Assets:Cash "called"',
+      "poptag#trip",
+      '2024-02-04 note Assets:Cash "after"',
+      "",
+    ].join("\n");
+    const probe = buildSourceDetailsProbe({ "main.bean": source });
+    const byLine = new Map(
+      [...probe.detailsByMarker.values()].map((detail) => [
+        detail.lineno,
+        detail,
+      ]),
+    );
+    expect(byLine.get(5)).toMatchObject({ syntaxTags: ["trip"] });
+    expect(byLine.get(7)?.syntaxTags).toBeUndefined();
   });
 });
 
@@ -1426,6 +1473,34 @@ describe("slicesWithPushScopes", () => {
       [
         '2026-09-02 * "PAYEE-A"',
         "  leap: 2024-02-29",
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+      ].join("\n"),
+    ]);
+  });
+
+  it("writes no scope a statement with a token written against its keyword opened (w31/294)", () => {
+    const files: FileMap = {
+      "main.bean": [
+        "pushtag1 #qa-a",
+        "pushtags #qa-b",
+        "pushtagpushtag #qa-c",
+        'pushmeta1 qa-r6: "a"',
+        "pushtag#qa-d",
+        "pushtag #qa-e",
+        "poptag1 #qa-e",
+        'pushmeta qa-r7: "kept"',
+        "popmeta- qa-r7:",
+        '2026-09-02 * "PAYEE-A"',
+        "  Expenses:Food:Coffee   3.00 USD",
+        "  Assets:Cash",
+        "",
+      ].join("\n"),
+    };
+    expect(moved(files, "main.bean", "2026-09-02")).toEqual([
+      [
+        '2026-09-02 * "PAYEE-A" #qa-d #qa-e',
+        '  qa-r7: "kept"',
         "  Expenses:Food:Coffee   3.00 USD",
         "  Assets:Cash",
       ].join("\n"),

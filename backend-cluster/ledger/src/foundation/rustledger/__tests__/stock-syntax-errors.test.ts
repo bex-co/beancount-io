@@ -3244,6 +3244,59 @@ describe("a statement stock's grammar refuses", () => {
     expect(found?.column).toBe("pushtag #a ".length + 1);
   });
 
+  // w31/294: stock's lexer reads a token written against a statement's
+  // keyword as a token of its own (`pushtag1` is PUSHTAG and NUMBER), which
+  // its grammar or its lexer then refuses, and drops the statement. A field
+  // written against it is the field (`include"q"`, `pushtag#x`). Stock
+  // 3.2.3's loader on the same text.
+  it.each<[string, string[]]>([
+    ["pushtag1 #trip\n", [at(1, "NUMBER", "TAG", "pushtag")]],
+    ["pushtagX #trip\n", [at(1, "CAPITAL", "TAG", "pushtag")]],
+    ["pushtag- #trip\n", [at(1, "MINUS", "TAG", "pushtag")]],
+    ["pushtag& #trip\n", [at(1, "FLAG", "TAG", "pushtag")]],
+    ['pushtag"q" #trip\n', [at(1, "STRING", "TAG", "pushtag")]],
+    ["pushtag2026-01-01 #trip\n", [at(1, "DATE", "TAG", "pushtag")]],
+    ["pushtag#x #trip\n", [at(1, "TAG", AT_EOL, "pushtag")]],
+    ["pushtagpushtag #trip\n", [at(1, "PUSHTAG", "TAG", "pushtag")]],
+    ["pushtag1 #trip", [at(1, "NUMBER", "TAG", "pushtag")]],
+    ["pushtag1 #trip\r\n", [at(1, "NUMBER", "TAG", "pushtag")]],
+    ["pushtag1 #trip ; why\n", [at(1, "NUMBER", "TAG", "pushtag")]],
+    ["pushtag;c\n", [at(2, "EOL", "TAG", "pushtag")]],
+    ["pushtags #trip\n", [lexed("Invalid token: 's'")]],
+    ["pushtag. #trip\n", [lexed("Invalid token: '.'")]],
+    ["pushtagXy #trip\n", [lexed("Invalid token: 'Xy'")]],
+    ["poptag1 #trip\n", [at(1, "NUMBER", "TAG", "poptag")]],
+    ["poptagpoptag #trip\n", [at(1, "POPTAG", "TAG", "poptag")]],
+    ['pushmeta1 trip: "Paris"\n', [at(1, "NUMBER", "KEY", "pushmeta")]],
+    ['pushmeta#x trip: "Paris"\n', [at(1, "TAG", "KEY", "pushmeta")]],
+    ["popmeta- trip:\n", [at(1, "MINUS", "KEY", "popmeta")]],
+    ["popmetapopmeta trip:\n", [at(1, "POPMETA", "KEY", "popmeta")]],
+    ['include1 "sub.bean"\n', [at(1, "NUMBER", "STRING", "include")]],
+    ['include"q" "sub.bean"\n', [at(1, "STRING", AT_EOL, "include")]],
+    ['includeinclude "sub.bean"\n', [at(1, "INCLUDE", "STRING", "include")]],
+    ['includes "sub.bean"\n', [lexed("Invalid token: 's'")]],
+    [
+      'plugin1 "beancount.plugins.auto_accounts"\n',
+      [at(1, "NUMBER", "STRING", "plugin")],
+    ],
+    ['pluginplugin "x"\n', [at(1, "PLUGIN", "STRING", "plugin")]],
+    ['option1 "title" "x"\n', [at(1, "NUMBER", "STRING", "option")]],
+    ['option& "title" "x"\n', [at(1, "FLAG", "STRING", "option")]],
+    ['optionoption "title" "x"\n', [at(1, "OPTION", "STRING", "option")]],
+    ['options "title" "x"\n', [lexed("Invalid token: 's'")]],
+    // Stock's parser is quiet after an error until it has shifted three tokens.
+    ["plugin\npushtag1 #trip\n", [at(2, "EOL", "STRING", "plugin")]],
+    [
+      "plugin\n\npushtag1 #trip\n",
+      [at(2, "EOL", "STRING", "plugin"), at(3, "NUMBER", "TAG", "pushtag")],
+    ],
+  ])(
+    "reports a token written against the keyword of %j as stock does (w31/294)",
+    (text, expected) => {
+      expect(check(text)).toEqual(expected);
+    },
+  );
+
   it.each([
     'option "title" "Household"',
     'option "title" "Household" ; note',
@@ -3266,6 +3319,12 @@ describe("a statement stock's grammar refuses", () => {
     "pushmeta qa: #tag",
     "popmeta qa:",
     "popmeta qa: ; note",
+    // A field written against the keyword (w31/294).
+    "pushtag#trip",
+    "poptag#trip ; note",
+    'plugin"beancount.plugins.auto_accounts"',
+    'include"a.bean"',
+    'option"title" "Household"',
   ])("leaves stock's own spelling alone: %j", (text) => {
     expect(check(`${text}\n`)).toEqual([]);
   });

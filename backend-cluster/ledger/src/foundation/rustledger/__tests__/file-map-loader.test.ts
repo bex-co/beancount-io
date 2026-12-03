@@ -779,6 +779,16 @@ describe("include targets", () => {
     ['include "sub.bean" 2026-02-30', []],
     ['include "sub.bean" #archived ; note', []],
     ['include "sub.bean" archived\r', []],
+    // w31/294: a token written against the keyword, which stock's lexer
+    // reads as one of its own; a doubled keyword is read from the second.
+    ['include1 "sub.bean"', []],
+    ['includes "sub.bean"', []],
+    ['include- "sub.bean"', []],
+    ['include"q" "sub.bean"', []],
+    ['includeinclude "sub.bean"', ["sub.bean"]],
+    ['pushtaginclude "sub.bean"', ["sub.bean"]],
+    ['#TODO includeinclude "sub.bean"', ["sub.bean"]],
+    ['pushmeta1 include "sub.bean"', ["sub.bean"]],
     // Controls: nothing after the path but space and a comment.
     ['include "sub.bean"', ["sub.bean"]],
     ['include "sub.bean" ; note', ["sub.bean"]],

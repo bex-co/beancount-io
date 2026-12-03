@@ -889,10 +889,48 @@ describe("declarations stock's parser reads past an error", () => {
       '#off plugin "beancount.plugins.auto_accounts"',
       'plugin      "beancount.plugins.auto_accounts"',
     ],
+    // w31/294: a keyword written against another, which stock's lexer reads
+    // as two; its parser refuses the second and reads on from it.
+    ["pushtagpushtag #trip", "pushtag        #trip"],
+    ["poptagpoptag #trip", "poptag       #trip"],
+    ['includeinclude "sub.bean"', 'include        "sub.bean"'],
+    ['pushtaginclude "sub.bean"', 'include        "sub.bean"'],
+    ['optionoption "title" "x"', 'option       "title" "x"'],
+    [
+      'pluginplugin "beancount.plugins.auto_accounts"',
+      'plugin       "beancount.plugins.auto_accounts"',
+    ],
+    ['pushmetapushmeta trip: "Paris"', 'pushmeta         trip: "Paris"'],
+    ["popmetapopmeta trip:", "popmeta        trip:"],
+    ['pushmeta1 include "sub.bean"', 'include           "sub.bean"'],
   ])("hands the engine a statement after a refused token: %j", (line, read) => {
     expect(engine([...OPENS, line, ""])).toEqual([...OPENS, read, ""]);
     expect(read).toHaveLength(line.length);
   });
+
+  // w31/294: stock's parser refuses the token written against the keyword,
+  // or the first that is no key, colon or value of a `pushmeta`, and reads
+  // on from there; a `pushmeta` value that is a date is its value.
+  it.each<[string, string]>([
+    ['pushtag1 2026-08-30 * "Coffee"', '2026-08-30          * "Coffee"'],
+    ['pushmeta1 2026-08-30 * "Coffee"', '2026-08-30           * "Coffee"'],
+    ['pushmeta 2026-08-30 * "Coffee"', '2026-08-30          * "Coffee"'],
+    [
+      'pushmeta trip 2026-08-30 * "Coffee"',
+      '2026-08-30               * "Coffee"',
+    ],
+  ])(
+    "hands the engine a dated directive after a statement's refused token: %j",
+    (line, read) => {
+      expect(engine([...OPENS, line, ...POSTINGS, ""])).toEqual([
+        ...OPENS,
+        read,
+        ...POSTINGS,
+        "",
+      ]);
+      expect(read).toHaveLength(line.length);
+    },
+  );
 
   it("hands the engine a dated directive after an option's fields, with its postings", () => {
     expect(
@@ -950,6 +988,8 @@ describe("declarations stock's parser reads past an error", () => {
     // A statement stock refuses in turn: nothing is read.
     '// include "sub.bean" junk',
     "x pushtag #trip extra",
+    "// pushtag1 #trip",
+    'x include1 "sub.bean"',
     // No declaration after the refused token.
     "// remember the receipt",
     'old 2026-08-30 "Coffee"',
@@ -959,6 +999,19 @@ describe("declarations stock's parser reads past an error", () => {
     'option "title" "x"',
   ])("leaves any other column-0 line as it is: %j", (line) => {
     expect(engine([...OPENS, line, ""])).toEqual([...OPENS, line, ""]);
+  });
+
+  // w31/294: a statement with a token written against its keyword, or one
+  // after a statement's fields, that no declaration starts after; stock drops
+  // it, and `withoutRefusedStatements` hands the engine the statement blank.
+  it.each([
+    'option "title" "x" pushtags #trip',
+    "pushtag1 #trip",
+    "pushtag1 #trip #b",
+    'pushmeta trip: 2026-08-30 * "Coffee"',
+  ])("reads no declaration on %j", (line) => {
+    const source = [...OPENS, line, ""].join("\n");
+    expect(withDeclarationsRecovered(source)).toBe(source);
   });
 
   it.each([
@@ -1477,6 +1530,76 @@ describe("withoutRefusedStatements", () => {
     );
   });
 
+  // w31/294: a token written against the keyword, which stock's lexer reads
+  // as the keyword and a token after it. The engine read each as the
+  // statement: it loaded the file, ran the plugin, set the option, and pushed
+  // or popped the tag or key.
+  it.each([
+    'includes "sub.bean"',
+    'include1 "sub.bean"',
+    'include- "sub.bean"',
+    'include"q" "sub.bean"',
+    'plugins "beancount.plugins.auto_accounts"',
+    'pluginX "beancount.plugins.auto_accounts"',
+    'options "booking_method" "LIFO"',
+    'option1 "name_assets" "Activos"',
+    'option& "title" "x"',
+    "pushtags #trip",
+    "pushtag1 #trip",
+    "pushtagX #trip",
+    "pushtag- #trip",
+    "pushtag& #trip",
+    'pushtag"q" #trip',
+    "pushtag. #trip",
+    "pushtag1#trip",
+    "pushtag#x #trip",
+    "poptag1 #trip",
+    "poptags #trip",
+    'pushmeta1 trip: "Paris"',
+    'pushmeta- trip: "Paris"',
+    "popmeta1 trip:",
+    "popmetas trip:",
+    // Its field missing: a comment straight after the keyword (w31/243).
+    "pushtag;c",
+    "option;c",
+    // Refused on their own (w31/243), now read for options too.
+    'option "title"',
+    'option "title" foo',
+  ])("blanks %j, which stock refuses", (line) => {
+    const source = `${line}\n2026-09-02 open Assets:Cash\n`;
+    expect(withoutRefusedStatements(source)).toBe(
+      "\n2026-09-02 open Assets:Cash\n",
+    );
+  });
+
+  // w31/294: stock's parser, quiet after the statement's error, drops the
+  // indented lines below it unheard; the engine refused each one handed to
+  // it alone. One a declaration may start on is the engine's to read.
+  it("blanks the indented lines below a statement it blanks, but one with a declaration on it", () => {
+    const source = [
+      'option commodity "USD"',
+      '  name: "Euro"',
+      "  ; note",
+      "pushtag1 #trip",
+      '  include "sub.bean"',
+      "  ref: 1",
+      "pushtag #trip",
+      "  ref: 1",
+      "",
+    ].join("\n");
+    expect(withoutRefusedStatements(source).split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "",
+      '  include "sub.bean"',
+      "  ref: 1",
+      "pushtag #trip",
+      "  ref: 1",
+      "",
+    ]);
+  });
+
   it("keeps the statements stock reads, the others, and a line inside a string", () => {
     const source = [
       "pushtag #trip ; why",
@@ -1484,8 +1607,15 @@ describe("withoutRefusedStatements", () => {
       "pushmeta qa-r7:",
       "pushmeta qa-r8: (1 + 2) USD",
       "popmeta qa-r8:",
-      'option "title"',
-      'option "title" foo',
+      // A field written against the keyword is its own token (w31/294).
+      "pushtag#trip",
+      "poptag#trip;c",
+      'plugin"beancount.plugins.auto_accounts"',
+      'include"sub.bean"',
+      'option"title" "x"',
+      // A key, which no statement starts with.
+      "pushtag: #trip",
+      "option-x: 1",
       'include "sub.bean"',
       'include "sub.bean" ; note',
       'include "sub.bean";note',
@@ -1497,6 +1627,7 @@ describe("withoutRefusedStatements", () => {
       'last"',
       '2026-09-02 * "first',
       'include \\"sub.bean\\" archived',
+      "pushtag1 #trip",
       'last"',
       // An indented one, in a dated directive (w31/285) or alone, which the
       // engine refuses or reads itself.

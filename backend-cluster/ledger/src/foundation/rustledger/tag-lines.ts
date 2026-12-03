@@ -178,32 +178,50 @@ export function tagLineStop(line: string): TagLineStop | undefined {
   return TAG_LINE_START.test(line) ? refusedLineStop(line) : undefined;
 }
 
-const STATEMENT_KEYWORD =
-  /^(option|plugin|include|pushtag|poptag|pushmeta|popmeta)(?=[ \t\r;]|$)/u;
+/**
+ * A statement's keyword at the start of a line, as stock's lexer reads it
+ * (w31/294): the keyword, whatever is written against it. Its lexer reads
+ * `pushtag1`, `pushtags`, `option-`, `include"q"` and `pushtagpushtag` as the
+ * keyword and a token after it, which its grammar then refuses (`syntax error,
+ * unexpected NUMBER, expecting TAG`, `Invalid token: 's'`) or, for a field
+ * written against it (`pushtag#trip`, `plugin"…"`), reads. Only a key is one
+ * token with it (`pushtag:`, `option-x:`), and starts no statement.
+ */
+export const STATEMENT_KEYWORD_RE =
+  /^(option|plugin|include|pushtag|poptag|pushmeta|popmeta)(?![A-Za-z0-9_-]*:)/u;
 
 /**
  * The declaration stock's parser recovers to on `line`, a statement it
  * refuses for what follows its fields (`option "title" "x" include
- * "sub.bean"`, `plugin "…" 2026-08-30 * "Coffee"`), or `undefined` (w31/285).
- * A statement's fields are strings, a tag, or a key and one value, and none
- * starts a declaration, so the first declaration after the keyword is where
- * the parser, having dropped the statement at the token after its fields,
- * reads on; a `pushmeta` value that is a date is its value.
+ * "sub.bean"`, `plugin "…" 2026-08-30 * "Coffee"`) or for a token written
+ * against its keyword (`pushtaginclude "sub.bean"`, `pushtagpushtag #trip`,
+ * w31/294), or `undefined` (w31/285). A statement's fields are strings, a
+ * tag, or a key and one value, and none starts a declaration, so the first
+ * declaration after the keyword is where the parser, having dropped the
+ * statement at the token it refused, reads on; a `pushmeta` value that is a
+ * date is its value.
  */
 export function statementTrailerStop(
   line: string,
 ): DeclarationStop | undefined {
-  const keyword = STATEMENT_KEYWORD.exec(line)?.[1];
+  const keyword = STATEMENT_KEYWORD_RE.exec(line)?.[1];
   if (keyword === undefined) return undefined;
   let at = keyword.length;
   if (keyword === "pushmeta") {
-    // Its key, its colon and its value, which may be left out, are its own.
-    for (let field = 0; field < 3; field += 1) {
+    // Its key, its colon and its value, which may be left out, are its own;
+    // stock refuses the first token that is none of them (`pushmeta1
+    // 2026-08-30 * "Coffee"`), and reads on from there.
+    for (const field of ["KEY", "COLON", undefined]) {
       SPACE.lastIndex = at;
       at += SPACE.exec(line)![0].length;
       const token = stockTokenAt(line, at, false);
-      if (token === undefined) return undefined;
-      if (STATEMENT_STARTS.has(token.name)) break;
+      if (
+        token === undefined ||
+        STATEMENT_STARTS.has(token.name) ||
+        (field !== undefined && token.name !== field)
+      ) {
+        break;
+      }
       at = token.end;
     }
   }
@@ -359,6 +377,10 @@ export function indentedLineError(
  */
 const DECLARATION_START =
   /option|plugin|include|pushtag|poptag|pushmeta|popmeta|\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]/u;
+
+/** Whether a declaration may start somewhere on `line` ({@link DECLARATION_START}): the cheap test before it is read for one. */
+export const mayHoldDeclaration = (line: string): boolean =>
+  DECLARATION_START.test(line);
 
 /**
  * The declaration stock's parser recovers to on `line`, an indented line of

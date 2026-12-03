@@ -19,6 +19,7 @@ import {
 import { SOURCE_DATE } from "./source-date";
 import { decimalTextWithPythonContext } from "./decimal-context";
 import { stockRefusesStatement } from "./stock-statements";
+import { STATEMENT_KEYWORD_RE } from "./tag-lines";
 import { strayQuoteTokens, withStrayQuotesMasked } from "./stray-quotes";
 
 /**
@@ -124,27 +125,21 @@ function formatScaled(dec: ScaledDecimal): string {
   return dec.value.toFixed(dec.scale);
 }
 
-/** Top-level directive keywords that start a block at column 0 (besides a date). */
-const TOP_LEVEL_KEYWORDS = new Set([
-  "option",
-  "plugin",
-  "include",
-  "pushtag",
-  "poptag",
-  "pushmeta",
-  "popmeta",
-]);
-
 /**
  * A date anchored at the start of a line, in any spelling the lexer reads
  * (`2026-08-30`, `2026/08/30`, `2026-8-30`; w31/106).
  */
 const DATE_PREFIX = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
 
-/** A `pushtag`/`poptag`/`pushmeta`/`popmeta` statement's keyword. */
-const STACK_KEYWORD_RE = /^(pushtag|poptag|pushmeta|popmeta)[^\S\r\n]+/;
-/** The `#tag` a `pushtag`/`poptag` names. */
-const STACK_TAG_RE = /^#(\S+)/;
+/** The keywords of the `pushtag`/`poptag`/`pushmeta`/`popmeta` statements. */
+const STACK_KEYWORDS: ReadonlySet<string> = new Set([
+  "pushtag",
+  "poptag",
+  "pushmeta",
+  "popmeta",
+]);
+/** The `#tag` a `pushtag`/`poptag` names, as stock's lexer reads one (`#trip;c` is `trip`). */
+const STACK_TAG_RE = /^#([A-Za-z0-9_/.-]+)/;
 /** The `key:` a `pushmeta`/`popmeta` names; the lexer's key has two characters at least (w23/237). */
 const STACK_KEY_RE = /^([a-z][A-Za-z0-9_-]+):/;
 
@@ -188,11 +183,12 @@ export class PushScopes {
    * `pushmeta k: 2026-02-30`, w31/259) pushes and pops nothing.
    */
   apply(blockText: string): boolean {
-    const statement = STACK_KEYWORD_RE.exec(blockText);
-    if (!statement) return false;
+    const keyword = STATEMENT_KEYWORD_RE.exec(blockText)?.[1];
+    if (keyword === undefined || !STACK_KEYWORDS.has(keyword)) return false;
     if (stockRefusesStatement(blockText.split("\n", 1)[0]!)) return true;
-    const keyword = statement[1];
-    const body = blockText.slice(statement[0].length);
+    // Stock's lexer reads a tag written against the keyword as its own
+    // token (`pushtag#trip`, w31/294).
+    const body = blockText.slice(keyword.length).trimStart();
     if (keyword === "pushtag" || keyword === "poptag") {
       const tag = STACK_TAG_RE.exec(body)?.[1];
       if (tag === undefined) return true;
@@ -364,13 +360,15 @@ export interface SourceBlock {
  */
 export type BlockParser = (blockText: string) => DirectiveJson[];
 
-/** Whether `line` begins a top-level directive block (a date or a keyword). */
+/**
+ * Whether `line` begins a top-level directive block: a date, or a statement's
+ * keyword as stock's lexer reads one, whatever is written against it
+ * (`pushtag1 #trip`, `pushtag#trip`, w31/294; see `STATEMENT_KEYWORD_RE`).
+ */
 function isTopLevelStart(line: string): boolean {
   if (line.length === 0) return false;
   if (line[0] === " " || line[0] === "\t") return false;
-  if (DATE_PREFIX.test(line)) return true;
-  const firstToken = line.split(/\s/, 1)[0];
-  return TOP_LEVEL_KEYWORDS.has(firstToken);
+  return DATE_PREFIX.test(line) || STATEMENT_KEYWORD_RE.test(line);
 }
 
 /**

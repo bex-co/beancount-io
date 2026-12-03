@@ -119,6 +119,7 @@ import { verifyRecoveredDeclarations } from "./recovered-declarations";
 import { verifyRecoveredDatedLines } from "./recovered-dated-lines";
 import { verifyRecoveredIndentedLines } from "./recovered-indented-lines";
 import { verifyRefusedStatements } from "./refused-statements";
+import { verifyGluedStatementKeywords } from "./glued-statement-keywords";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
 import {
@@ -10794,6 +10795,7 @@ poptag #qa-pushed
   await verifyRecoveredDatedLines();
   await verifyRecoveredIndentedLines();
   await verifyRefusedStatements();
+  await verifyGluedStatementKeywords();
   await verifyBookingMethods();
   await verifyGlobIncludes();
   await verifyPercentFlags();

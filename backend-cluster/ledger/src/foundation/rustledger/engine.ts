@@ -928,15 +928,16 @@ function sourceHasPad(files: FileMap): boolean {
 
 /**
  * Whether a note may carry tags or links rustledger drops: a note line with a
- * `#`/`^` token, or a note in a file that pushes tags (w21/655). Cheap and
- * loose; a false positive only costs the source probe.
+ * `#`/`^` token, or a note in a file that pushes tags (w21/655), its tag
+ * written against the keyword too (`pushtag#trip`, w31/294). Cheap and loose;
+ * a false positive only costs the source probe.
  */
 function sourceHasNoteSyntax(files: FileMap): boolean {
   return Object.values(files).some((source) => {
     const notes = source.match(NOTE_LINES);
     if (notes === null) return false;
     return (
-      /^pushtag\s/mu.test(source) ||
+      /^pushtag(?![A-Za-z0-9_-]*:)/mu.test(source) ||
       notes.some((line) => /\s[#^][A-Za-z0-9\-_/.]+/u.test(line))
     );
   });

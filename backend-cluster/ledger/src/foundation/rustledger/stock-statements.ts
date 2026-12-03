@@ -6,6 +6,7 @@ import {
   type DeclarationLink,
   declarationsFrom,
   type DeclarationStop,
+  STATEMENT_KEYWORD_RE,
   type TagLineStop,
 } from "./tag-lines";
 import {
@@ -28,13 +29,16 @@ import {
  *
  * A token stock's lexer refuses on the line (`include "2024.bean" archived`,
  * `plugin "…" # auto`) is its `Invalid token`, and the statement is dropped
- * all the same (w31/286).
+ * all the same (w31/286). So is one written against the keyword: its lexer
+ * reads `pushtag1 #trip`, `pushtags #trip` and `options "…" "…"` as the
+ * keyword and a token after it (`STATEMENT_KEYWORD_RE`, w31/294).
  *
  * `stockSyntaxErrors` reports these errors, and `parseableFiles` hands the
- * engine no `include`, `plugin` or stack statement stock refuses
- * (`withoutRefusedStatements`), so its file is not loaded, its plugin does
- * not run, and its tags and metadata reach no entry, as in stock. Text after
- * an option's two strings is `optionsWithTrailers`' (w31/184).
+ * engine no `option`, `include`, `plugin` or stack statement stock refuses
+ * (`withoutRefusedStatements`), so the option is not set, its file is not
+ * loaded, its plugin does not run, and its tags and metadata reach no entry,
+ * as in stock. Text after an option's two strings is `optionsWithTrailers`'
+ * (w31/184).
  */
 
 /** A statement's fields after its keyword: what stock expects after them, `null` when another rule reads the rest, `false` where its grammar stops. */
@@ -83,9 +87,6 @@ const STATEMENT_READINGS: Readonly<Record<string, StatementReading>> = {
   },
 };
 
-const STATEMENT_KEYWORD =
-  /^(?:option|plugin|include|pushtag|poptag|pushmeta|popmeta)(?=[ \t\r;]|$)/u;
-
 /** Stock's syntax error on a statement line, and where it stands. */
 export interface StatementSyntaxError {
   /** Its column from 0; 0 for an end of line, which is on the next line. */
@@ -111,7 +112,7 @@ export function statementSyntaxError(
   line: string,
   endsFile: boolean,
 ): StatementSyntaxError | undefined {
-  const keyword = STATEMENT_KEYWORD.exec(line)?.[0].toUpperCase();
+  const keyword = STATEMENT_KEYWORD_RE.exec(line)?.[0].toUpperCase();
   if (keyword === undefined) return undefined;
   const reading = STATEMENT_READINGS[keyword]!;
   const walk = stockTokens(line, endsFile);
@@ -144,7 +145,7 @@ export function statementSyntaxError(
 
 /** What to write instead of the statement on `line`, or `undefined` for no statement. */
 export function statementHint(line: string): string | undefined {
-  const keyword = STATEMENT_KEYWORD.exec(line)?.[0].toUpperCase();
+  const keyword = STATEMENT_KEYWORD_RE.exec(line)?.[0].toUpperCase();
   return keyword === undefined ? undefined : STATEMENT_READINGS[keyword]!.hint;
 }
 
