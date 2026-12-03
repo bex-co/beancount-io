@@ -1892,7 +1892,11 @@ refusal names each funded one with what it still holds, so a single attempt
 shows every balance to move and everything `--force` would close. A close
 dated before a later transaction or pad on any of those accounts is refused
 for its date instead: the refusal names that posting and the date to close on
-or after, without a balance, a move-out, or `--force`.
+or after, without a balance, a move-out, or `--force`. A close that ends a
+budget, on the account or on a parent whose last open account it closes, is
+written with a warning naming each such budget line dated before the close and
+where it is, since `bea report budget` counts that budget only through the
+close day (see [Budgets](#budgets)).
 
 `add transaction` defaults to today's date. Its positional argument is the
 narration, so without `--date` a narration that is a date (`2026-01-05`,
@@ -2790,7 +2794,8 @@ to it after its `close`: a budget dated then on `Expenses:Dining`, closed
 `--allow-errors` records any of these anyway, with a warning, as hosted
 `allowInvalid: true` does for an unopened account. A ledger without budgets
 says so above the table, with a `bea add custom` command for an account it
-opens and has not closed by the command's date, in its operating currency when
+opens and never closes (else one it has not closed by the command's date, when
+it closes every one later), in its operating currency when
 it has exactly one that account may hold (`budget_example` in `--json`, null
 once any budget exists). A ledger that opens no expense account yet (a
 `blank@1` preset, an empty file, only income so far), or has closed every one
@@ -2823,7 +2828,13 @@ shows `5,000.00 USD  4,000.00 USD  -1,000.00 USD`. Expense budgets read as
 written.
 
 - A budget applies from its date until a later line for the same account and
-  currency replaces it. It is spread by day, so a period shorter than its
+  currency replaces it, or until it ends at a `close`: once its account and
+  every account opened under it are closed, it counts through the last of
+  those close days and not after, since Beancount refuses every posting to a
+  closed account. The period holding that day gets its share up to it, and a
+  later period has no row for the budget, as the income statement leaves the
+  closed account out; nothing else needs writing to end it. It is spread by
+  day, so a period shorter than its
   interval (the ledger's first or last month, or `--time` starting or ending
   mid-month) gets its share; exact day shares are accumulated before one final half-up rounding,
   using at least the fractional digits of its declared budget. A whole month

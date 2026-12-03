@@ -22,6 +22,7 @@ import os
 import re
 import shlex
 import unicodedata
+from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, NoReturn, cast
@@ -1018,6 +1019,60 @@ def _funded_close_refusal(funded: list[_FUNDED], closing: str) -> protocol.Ledge
     return protocol.LedgerError(f"{subject} {remedy} Nothing was written.")
 
 
+def _ended_budgets(before: list[Any], after: list[Any], staged: dict[Path, Path]) -> list[str]:
+    """A note for each budgeted account whose budget the write ends, naming its lines dated before that end (w1/469).
+
+    `bea report budget` counts a budget only through the close of its account
+    and of every account under it (`budget_end`), since Beancount refuses every
+    posting after that. So a close that finishes those accounts, or moves the
+    last of their closes earlier, ends every budget line on the account dated
+    before then: its own, an ancestor's whose last open account it closes, and
+    a descendant's the close_tree plugin closes with it. A line the report
+    ignores ends nothing; one dated on or after the end already matched
+    nothing (w1/467).
+    """
+    from beancount.core.data import Close, Custom, Open
+
+    from bea_engine.report import budget_end
+    from fava.modules.budgets import parse_budgets
+
+    def ends(entries: list[Any]) -> Callable[[str], datetime.date | None]:
+        opens = [entry for entry in entries if isinstance(entry, Open)]
+        closes = [entry for entry in entries if isinstance(entry, Close)]
+        return lambda account: budget_end(account, opens, closes)
+
+    lines: dict[str, list[Any]] = {}
+    for entry in after:
+        if isinstance(entry, Custom) and entry.type == "budget":
+            # Fava registers Beancount's Custom as its own abstract Custom at runtime only.
+            budgets, _ = parse_budgets([cast(Any, entry)])
+            for account in budgets:
+                lines.setdefault(account, []).append(entry)
+    then, now = ends(before), ends(after)
+    opened = [entry.account for entry in after if isinstance(entry, Open)]
+    notes = []
+    for account in sorted(lines):
+        end = now(account)
+        if end is None or ((was := then(account)) is not None and was <= end):
+            continue
+        dated = [entry for entry in lines[account] if entry.date < end]
+        if not dated:
+            continue
+        where = ", ".join(write._location(entry, staged) for entry in dated[:3])
+        if len(dated) > 3:
+            where += f" and {len(dated) - 3} more"
+        one = len(dated) == 1
+        subject = f"The budget on {account} at {where} ends" if one else f"The budgets on {account} at {where} end"
+        own = set(_accounts_under(account, opened)) == {account}
+        when = f"at its close on {end}" if own else f"on {end}, when the last account opened at or under it closes"
+        it = "it" if one else "them"
+        notes.append(
+            f"{subject} {when}: bea report budget counts {it} through that day and shows no row for {it} after, "
+            "since Beancount refuses every posting to a closed account."
+        )
+    return notes
+
+
 def _close(
     file: Path, request: dict[str, Any], *, into: Path | None, allow_errors: bool, strict_read: bool
 ) -> dict[str, Any]:
@@ -1036,9 +1091,7 @@ def _close(
     if repeat is not None:
         return repeat
     entries, _errors, _options = managed_load.load_file(file, snapshot=snapshot, check_types=True)
-    if request.get("force"):
-        # Write against the ledger this decision read (w5/115).
-        return _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot) | _FRESH
+    force = bool(request.get("force"))
 
     # A close over a balance strands it: later postings to the account are
     # refused and reports keep counting it (w2/092). What a failing
@@ -1081,12 +1134,21 @@ def _close(
         isinstance(entry, Close) and entry.account == directive.account and not entry_generated(entry, "close")
         for entry in entries
     )
+    # Forced or not, the close is written, and a budget it ends is named (w1/469).
+    ended: list[str] = []
+
+    def inspect(candidate: list[Any], staged: dict[Path, Path]) -> None:
+        if not force and not declared:
+            judge(candidate, staged)
+        ended[:] = _ended_budgets(entries, candidate, staged)
+
     text = writer.retry_safe_text(directive)
     validated = write.validate_append(
-        file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=None if declared else judge
+        file, [text], allow_errors=allow_errors, into=into, snapshot=snapshot, inspect=inspect
     )
     # Write against the ledger this decision read (w5/115), without loading it again.
     answered = _appended(file, directive, allow_errors=allow_errors, into=into, snapshot=snapshot, validated=validated)
+    answered["warnings"] = [*answered["warnings"], *ended]
     return answered | _FRESH
 
 

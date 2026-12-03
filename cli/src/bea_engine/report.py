@@ -382,6 +382,12 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
     `unbudgeted`; one covered only by an ancestor's budget the account filter
     leaves out is listed as `covered`, naming that budget's account in
     `covered_by`.
+
+    A budget ends at the close of its account and of every account under it
+    (`budget_end`): Beancount refuses every posting after that, so the period
+    holding the close counts it through the close day, prorated by day as a
+    budget starting mid-period is, and a later period has no row for it, as
+    the income statement drops the closed account (w1/469).
     """
     from collections import defaultdict
 
@@ -423,6 +429,8 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
         else budgets
         for account, budgets in module.entries.items()
     }
+    opens, closes = ledger.all_entries_by_type.Open, ledger.all_entries_by_type.Close
+    ends = {account: day for account in budgeted if (day := budget_end(account, opens, closes)) is not None}
 
     periods: list[dict[str, Any]] = []
     for span in filtered.interval_ranges(_interval(filtered, interval)):
@@ -440,8 +448,12 @@ def _budget(filtered: Any, interval: str, ledger_errors: list[str]) -> dict[str,
             sign = -1 if kind == "income" else 1
             # Round the exact calendar shares only after summing the period;
             # repeated daily Decimal division can put a true half-cent below
-            # the threshold. Actuals retain their original units.
-            declared = calculate_budget(declarations, account, span.begin, span.end, precision=calculation_precision)
+            # the threshold. Actuals retain their original units. A budget
+            # counts through its close day and not after (w1/469): a span that
+            # ends up empty declares nothing, and with no actual has no row.
+            until = ends.get(account)
+            end = span.end if until is None or until >= span.end else until + timedelta(days=1)
+            declared = calculate_budget(declarations, account, span.begin, end, precision=calculation_precision)
             subtree = [name for name in per_account if name == account or name.startswith(account + ":")]
             actual = {c: sign * n for c, n in actual_of(per_account, subtree, span.end_inclusive).items()}
             for currency in sorted(set(declared) | set(actual)):
@@ -531,17 +543,25 @@ def _budget_example(ledger: Any, periods: list[dict[str, Any]]) -> dict[str, Any
     An account closed on or before that date takes no posting the budget could
     match, so it is never the example; when every expense account is closed by
     then, the ledger gets the `open` step too, for a name it never opened, since
-    an account opens once (w1/467).
+    an account opens once (w1/467). One the ledger closes later would end the
+    budget at that close, so an account it never closes comes first, spent or
+    not, and one closed later is the example only when every other is (w1/469).
     """
     expenses = ledger.options["name_expenses"]
     rows = [row for period in periods for row in period["rows"]]
-    opens = ledger.all_entries_by_type.Open
+    opens, closes = ledger.all_entries_by_type.Open, ledger.all_entries_by_type.Close
     start = (periods[0]["begin"] if periods else date.today()).replace(day=1)
-    live = budget_live_opens(opens, ledger.all_entries_by_type.Close, start)
-    spent = next(
-        (row for row in rows if row["account_type"] == "expenses" and budget_subtree(row["account"], live)), None
-    )
-    opened = sorted({entry.account for entry in live if entry.account.startswith(expenses + ":")})
+    live = budget_live_opens(opens, closes, start)
+
+    def candidates(pool: list[Any]) -> tuple[dict[str, Any] | None, list[str]]:
+        spent = next(
+            (row for row in rows if row["account_type"] == "expenses" and budget_subtree(row["account"], pool)), None
+        )
+        return spent, sorted({entry.account for entry in pool if entry.account.startswith(expenses + ":")})
+
+    spent, opened = candidates(budget_live_opens(opens, closes, date.max))
+    if not spent and not opened:
+        spent, opened = candidates(live)
     taken = {entry.account for entry in opens}
     leaves = chain(("Food", "Groceries", "Household"), (f"Food{n}" for n in count(2)))
     fresh = next(name for leaf in leaves if (name := f"{expenses}:{leaf}") not in taken)
@@ -575,6 +595,23 @@ def budget_live_opens(opens: Iterable[Any], closes: Iterable[Any], day: date) ->
     """
     closed = {entry.account for entry in closes if entry.date <= day}
     return [entry for entry in opens if entry.account not in closed]
+
+
+def budget_end(account: str, opens: Iterable[Any], closes: Iterable[Any]) -> date | None:
+    """The last day a budget on `account` can match spending; None while it can match any later day (w1/469).
+
+    That is the latest close among the accounts opened at or under `account`,
+    once every one of them is closed: Beancount still takes a posting dated on
+    a close and refuses every one after it. A budget on an account the ledger
+    never opens has no end here; the report reads whatever it matches.
+    """
+    opened = {entry.account for entry in budget_subtree(account, opens)}
+    closed: dict[str, date] = {}
+    for entry in budget_subtree(account, closes):
+        closed[entry.account] = min(entry.date, closed.get(entry.account, entry.date))
+    if not opened or not opened <= closed.keys():
+        return None
+    return max(closed[name] for name in opened)
 
 
 def budget_subtree(account: str, entries: Iterable[Any]) -> list[Any]:
