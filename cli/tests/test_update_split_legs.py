@@ -103,6 +103,53 @@ def test_one_batch_row_per_leg_splits_the_entry(tmp_path: Path, ledger: Path, ac
         assert [row["status"] for row in out["data"]["rows"]] == ["unchanged", "unchanged"]
 
 
+LEG_ROWS = f"id,account,flag\nmain.bean:{FIRST},Expenses:Food,*\nmain.bean:{SECOND},Expenses:Dining,*\n"
+
+
+@pytest.mark.parametrize(
+    ("applied", "summary"),
+    [
+        ("", "Updated 2 of 2 rows (1 transaction) in {ledger}."),
+        # Row 1's leg already moved: one row writes, but both rows name the
+        # one entry, so neither count may read as two transactions.
+        (
+            f"main.bean:{FIRST},Expenses:Food,*",
+            "Updated 1 of 2 rows (1 transaction) in {ledger}. 1 already up to date.",
+        ),
+    ],
+    ids=["both-legs", "one-leg-applied"],
+)
+def test_the_summary_counts_rows_on_one_entry_as_rows_and_one_transaction(
+    tmp_path: Path, ledger: Path, applied: str, summary: str
+) -> None:
+    # Two rows on one entry printed "Updated 2 of 2 transactions" though one
+    # transaction changed (w1/477); `written` still counts rows.
+    argv = ["--no-input", "--offline", "--file", "main.bean", "update", "transactions", "--from", "map.csv", "--apply"]
+    if applied:
+        (tmp_path / "map.csv").write_text(f"id,account,flag\n{applied}\n")
+        assert bea(argv, tmp_path).returncode == 0
+    (tmp_path / "map.csv").write_text(LEG_ROWS)
+
+    text = bea(argv, tmp_path)
+
+    assert text.returncode == 0, text.stderr
+    assert summary.format(ledger=ledger) in text.stdout
+    assert _postings(ledger) == SPLIT
+
+
+def test_a_partial_apply_names_rows_when_two_share_an_entry(tmp_path: Path, ledger: Path) -> None:
+    (tmp_path / "map.csv").write_text(f"{LEG_ROWS}nope,Expenses:Food,*\n")
+
+    code, _, err = _bea(tmp_path, "transactions", "--from", "map.csv", "--apply")
+
+    assert code == 1, err
+    error = json.loads(err)["error"]
+    assert error["message"] == "Updated 2 of 3 rows (1 transaction); 1 row was rejected."
+    assert error["result"]["written"] == 2
+    assert error["result"]["written_rows"] == [0, 1]
+    assert _postings(ledger) == SPLIT
+
+
 @pytest.mark.parametrize("line", ["import-id", HEADER, META, BANK])
 def test_an_id_naming_no_review_leg_lists_each_legs_line(ledger: Path, line: int | str) -> None:
     before = ledger.read_bytes()
@@ -152,6 +199,8 @@ def test_a_rerun_after_a_partial_apply_moves_only_the_unapplied_leg(ledger: Path
     assert caught.value.result is not None
     assert caught.value.result["written_rows"] == [0]
     assert caught.value.result["rejected_rows"] == [1]
+    # The refused row names the same entry, which counts once (w1/477).
+    assert str(caught.value) == "Updated 1 of 2 rows (1 transaction); 1 row was rejected."
     ledger.write_text(ledger.read_text() + "2024-01-01 open Expenses:Dining USD\n")
 
     answer = updating.answer(ledger, "transactions", rows, apply=True)

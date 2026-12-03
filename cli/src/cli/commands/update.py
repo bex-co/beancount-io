@@ -316,12 +316,18 @@ def _rendered_batch(data: dict[str, Any], *, file: Path, apply: bool) -> None:
     elif written:
         # The files written, as the single-row form names its one; the root
         # named an include's rows as if they had landed in it (w1/363).
-        into = list(
-            dict.fromkeys(
-                output.write_target(file, row["target"])["into"] for row in data["rows"] if row["status"] == "ok"
-            )
-        )
-        message = f"Updated {written} of {total} transactions in {', '.join(into)}."
+        written_rows = [row for row in data["rows"] if row["status"] == "ok"]
+        into = list(dict.fromkeys(output.write_target(file, row["target"])["into"] for row in written_rows))
+        # Rows retargeting two legs of one entry share its target and line,
+        # one transaction (w1/476): the count then says rows, as `written`
+        # counts, and how many transactions they changed (w1/477).
+        located = [(row["target"], row["lineno"]) for row in data["rows"] if row["status"] != "rejected"]
+        if len(set(located)) == len(located):
+            counted = f"{written} of {total} transactions"
+        else:
+            transactions = len({(row["target"], row["lineno"]) for row in written_rows})
+            counted = f"{written} of {total} rows ({transactions} transaction{'' if transactions == 1 else 's'})"
+        message = f"Updated {counted} in {', '.join(into)}."
         if unchanged:
             message += f" {unchanged} already up to date."
         output.success(message)

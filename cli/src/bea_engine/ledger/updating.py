@@ -1183,6 +1183,21 @@ def _rejection_lines(reasons: dict[int, _Rejection]) -> list[str]:
     return [line for index in sorted(reasons) for line in (reasons[index].reason, *reasons[index].details)]
 
 
+def _updated(total: int, plans: Sequence[_RowPlan], written_rows: Sequence[int]) -> str:
+    """The batch summary's count: `N of M transactions`, or rows and the transactions they wrote.
+
+    Rows retargeting two legs of one entry are one transaction (w1/476), so
+    counting rows as transactions claimed one that never changed. When rows
+    share an entry, the count stays in rows, as `written` is, says so, and
+    names how many transactions the written rows changed (w1/477).
+    """
+    entries = {plan.index: (plan.target, plan.lineno) for plan in plans}
+    if len(set(entries.values())) == len(entries):
+        return f"{len(written_rows)} of {total} transactions"
+    transactions = len({entries[index] for index in written_rows})
+    return f"{len(written_rows)} of {total} rows ({transactions} transaction{'' if transactions == 1 else 's'})"
+
+
 def _merge_edits(plans: Sequence[_RowPlan]) -> dict[int, str | None]:
     """Every planned line rewrite, by 0-based index.
 
@@ -1552,6 +1567,7 @@ def _transactions(
         row_payload: list[dict[str, Any]],
         rejected: list[str],
         *,
+        plans: list[_RowPlan],
         written: int,
         written_rows: list[int],
         rejected_rows: list[int],
@@ -1560,8 +1576,7 @@ def _transactions(
     ) -> protocol.LedgerError:
         count = len(rejected_rows)
         noun = "row was" if count == 1 else "rows were"
-        total = len(rows)
-        message = f"Updated {written} of {total} transactions; {count} {noun} rejected."
+        message = f"Updated {_updated(len(rows), plans, written_rows)}; {count} {noun} rejected."
         if unchanged_rows:
             alone = "was" if len(unchanged_rows) == 1 else "were"
             message += f" {len(unchanged_rows)} {alone} already up to date."
@@ -1716,6 +1731,7 @@ def _transactions(
             raise refuse_partial(
                 row_payload,
                 _rejection_lines(reasons),
+                plans=plans,
                 written=len(written_rows),
                 written_rows=written_rows,
                 rejected_rows=sorted(reasons),
