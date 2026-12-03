@@ -191,6 +191,46 @@ describe("assertEntryTokens", () => {
     else expect(call).toThrow(/is not a valid currency/);
   });
 
+  // w31/290: a structured write renders each of these fields unquoted into
+  // the directive's header, so none may carry a second keyword or date there
+  // (`2026-01-01 open open Assets:Bank`, `2026-01-01 2026-01-01 open …`):
+  // each is checked as one token before anything is written.
+  it.each<[string, Record<string, unknown>, string]>([
+    ["open", { date: "2026-01-01 2026-01-01", account: "Assets:Bank" }, "date"],
+    ["open", { date: "2026-01-01 open", account: "Assets:Bank" }, "date"],
+    ["open", { date: "2026-01-01", account: "open Assets:Bank" }, "account"],
+    ["open", { date: "2026-01-01", account: "openAssets:Bank" }, "account"],
+    ["close", { date: "2026-01-01", account: "close Assets:Bank" }, "account"],
+    [
+      "balance",
+      { date: "2026-01-01", account: "balance Assets:Bank" },
+      "account",
+    ],
+    ["note", { date: "2026-01-01", account: "note Assets:Bank" }, "account"],
+    [
+      "pad",
+      {
+        date: "2026-01-01",
+        account: "Assets:Bank",
+        sourceAccount: "pad Equity:Open",
+      },
+      "sourceAccount",
+    ],
+    [
+      "commodity",
+      { date: "2026-01-01", currency: "commodity EUR" },
+      "currency",
+    ],
+    ["price", { date: "2026-01-01", currency: "price EUR" }, "currency"],
+  ])(
+    "refuses a %s whose header would hold a second keyword or date: %j",
+    (type, item, field) => {
+      expect(() => assertEntryTokens([{ type, item }])).toThrow(
+        new RegExp(`^entry 0: ${field} .* is not a valid`, "u"),
+      );
+    },
+  );
+
   // w21/653: both engines' lexers read tags and links as ASCII only.
   it.each(["trip-2026", "inv/2026.03", "a_b"])(
     "accepts tag and link %p",

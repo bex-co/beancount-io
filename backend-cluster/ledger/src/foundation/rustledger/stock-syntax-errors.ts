@@ -145,6 +145,16 @@ import {
  *    USD`), and after a number expression's operator or in place of its `)`
  *    (`ref: 1 +`). The engine reads past most; where it raises its own parse
  *    error on the line, that error stands alone (`unlessEngineRefuses`);
+ *  - a token in place of a dated directive's field (w31/290): a doubled
+ *    keyword (`open open Assets:Bank`, or `openopen`, which stock's lexer
+ *    reads as two tokens), a date typed twice, a number, a bool or
+ *    punctuation between the keyword and its first field, or before a later
+ *    fixed field (`pad Assets:Cash pad Equity:Opening`). Stock's grammar takes
+ *    only the account, string or currency there (`syntax error, unexpected
+ *    OPEN, expecting ACCOUNT`) and drops the directive; the engine read past
+ *    the token, so the account opened and the balance was checked. Where the
+ *    engine refuses the token itself (a tag after `open`), its error stands
+ *    (`unlessEngineRefuses`);
  *  - an `option`, `plugin`, `include`, `pushtag`, `poptag`, `pushmeta` or
  *    `popmeta` line short of its fields or with one too many (w31/243,
  *    `stock-statements.ts`): `option "title"`, a bare `plugin`, `pushmeta k:
@@ -929,52 +939,102 @@ const amountCurrency = (walk: TokenWalk, hint: string) =>
   walk.currency(null) ||
   (walk.keyword === undefined && walk.expect(null, hint));
 /**
+ * One of a dated directive's fixed fields, which stock's grammar takes where
+ * the reading stands (w31/290): an account, a string, or (`CAPITAL or
+ * CURRENCY`) a currency. Any other token there is stock's syntax error, and
+ * it drops the directive: a doubled keyword (`open open`, or `openopen`, which
+ * its lexer reads as two), a date typed twice, a number, a flag or other
+ * punctuation before the first field, or such a token before a later one
+ * (`pad Assets:Cash open Equity:Opening`). The engine reads past most of them
+ * to the field, so the directive took effect. A keyword where a currency goes
+ * keeps its own words. `fields` says what the directive's fields are.
+ */
+const field = (
+  walk: TokenWalk,
+  expecting: "ACCOUNT" | "STRING" | typeof CURRENCY_LIST_ITEM,
+  fields: string,
+) =>
+  (expecting === CURRENCY_LIST_ITEM
+    ? walk.currency(CURRENCY_LIST_ITEM)
+    : walk.take(expecting)) ||
+  (walk.keyword === undefined && walk.expect(expecting, fields));
+/** What follows each dated directive's keyword, said where a token stands in place of one of its fields. */
+const FIELDS = {
+  close: 'after "close" comes its account alone (2026-01-01 close Assets:Cash)',
+  commodity:
+    'after "commodity" comes its currency alone (2026-01-01 commodity EUR)',
+  pad: 'after "pad" comes the account to pad, then the account it pads from (2026-01-01 pad Assets:Cash Equity:Opening-Balances)',
+  event:
+    'after "event" comes its type, then its description, each in quotes (2026-01-01 event "location" "Paris")',
+  query:
+    'after "query" comes its name, then its query, each in quotes (2026-01-01 query "cash" "SELECT account, sum(position)")',
+  note: 'after "note" comes its account, then its comment in quotes (2026-01-01 note Assets:Cash "Called the bank")',
+  document:
+    'after "document" comes its account, then its path in quotes (2026-01-01 document Assets:Cash "statement.pdf")',
+  price:
+    'after "price" comes the currency priced, then its price (2026-01-01 price EUR 1.08 USD)',
+  balance:
+    'after "balance" comes its account, then its amount (2026-01-01 balance Assets:Cash 49.75 USD)',
+  open: 'after "open" comes its account, then any currencies (2026-01-01 open Assets:Cash USD)',
+  custom:
+    'after "custom" comes its type in quotes, then its values (2026-01-01 custom "budget" Expenses:Food "monthly" 400 USD)',
+} as const;
+/**
  * Each dated directive with fixed fields, by the keyword's token, and a
  * `custom` directive's values. Stock's `currency` is a currency or a lone
  * capital.
  */
 const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
   CLOSE: {
-    read: (walk) => walk.take("ACCOUNT"),
+    read: (walk) => field(walk, "ACCOUNT", FIELDS.close),
     expecting: END_OF_LINE,
     ends: "nothing may follow a close directive's account",
   },
   COMMODITY: {
-    read: (walk) => walk.currency(CURRENCY_LIST_ITEM),
+    read: (walk) => field(walk, CURRENCY_LIST_ITEM, FIELDS.commodity),
     expecting: END_OF_LINE,
     ends: "nothing may follow a commodity directive's currency",
   },
   PAD: {
-    read: (walk) => walk.take("ACCOUNT") && walk.take("ACCOUNT"),
+    read: (walk) =>
+      field(walk, "ACCOUNT", FIELDS.pad) && field(walk, "ACCOUNT", FIELDS.pad),
     expecting: END_OF_LINE,
     ends: "nothing may follow a pad directive's two accounts",
   },
   EVENT: {
-    read: (walk) => walk.take("STRING") && walk.take("STRING"),
+    read: (walk) =>
+      field(walk, "STRING", FIELDS.event) &&
+      field(walk, "STRING", FIELDS.event),
     expecting: END_OF_LINE,
     ends: "nothing may follow an event directive's type and description",
   },
   QUERY: {
-    read: (walk) => walk.take("STRING") && walk.take("STRING"),
+    read: (walk) =>
+      field(walk, "STRING", FIELDS.query) &&
+      field(walk, "STRING", FIELDS.query),
     expecting: END_OF_LINE,
     ends: "nothing may follow a query directive's name and query",
   },
   NOTE: {
     read: (walk) =>
-      walk.take("ACCOUNT") && walk.take("STRING") && tagsAndLinks(walk),
+      field(walk, "ACCOUNT", FIELDS.note) &&
+      field(walk, "STRING", FIELDS.note) &&
+      tagsAndLinks(walk),
     expecting: END_OF_LINE_OR_TAG_LINK,
     ends: "only tags and links may follow a note directive's comment",
   },
   DOCUMENT: {
     read: (walk) =>
-      walk.take("ACCOUNT") && walk.take("STRING") && tagsAndLinks(walk),
+      field(walk, "ACCOUNT", FIELDS.document) &&
+      field(walk, "STRING", FIELDS.document) &&
+      tagsAndLinks(walk),
     expecting: END_OF_LINE_OR_TAG_LINK,
     ends: "only tags and links may follow a document directive's path",
   },
   // A `~` after the amount is the engine's error, and the tolerance scan's.
   PRICE: {
     read: (walk) =>
-      walk.currency(CURRENCY_LIST_ITEM) &&
+      field(walk, CURRENCY_LIST_ITEM, FIELDS.price) &&
       walk.expression() &&
       amountCurrency(
         walk,
@@ -986,7 +1046,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
   },
   BALANCE: {
     read: (walk) =>
-      walk.take("ACCOUNT") &&
+      field(walk, "ACCOUNT", FIELDS.balance) &&
       walk.expression() &&
       (!walk.take("TILDE") || walk.expression()) &&
       amountCurrency(
@@ -1002,7 +1062,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
   // "FIFO"` are refused at the token after the comma.
   OPEN: {
     read: (walk) => {
-      if (!walk.take("ACCOUNT")) return false;
+      if (!field(walk, "ACCOUNT", FIELDS.open)) return false;
       if (!walk.currency(END_OF_LINE, true) && walk.keyword !== undefined) {
         return false;
       }
@@ -1029,7 +1089,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
   // value at all, so that one is stock's error here (w31/288).
   CUSTOM: {
     read: (walk) => {
-      if (!walk.take("STRING")) return false;
+      if (!field(walk, "STRING", FIELDS.custom)) return false;
       for (;;) {
         if (walk.take("STRING", "DATE", "BOOL", "ACCOUNT")) continue;
         if (!walk.sees("NUMBER", "PLUS", "MINUS", "LPAREN")) return true;
@@ -1087,17 +1147,18 @@ const accountColon = (
 /**
  * The syntax error stock's grammar meets in `line` read as `reading`: a
  * keyword where a currency goes, a token after the last field, or a token
- * where the reading needed another (w31/243): the token after an `open`
- * comma, a `balance` or `price` amount's in place of its currency, a number
- * expression's after an operator (`ref: 1 +`, on the next line) or in place
- * of its `)`. One the engine refuses itself is `silent`: a keyword alone where
- * the engine reads no currency, or a token after the fields it refuses (a tag
- * on a `close`). So is an invalid token before the reading meets anything
+ * where the reading needed another (w31/243): one in place of a directive's
+ * field (w31/290), the token after an `open` comma, a `balance` or
+ * `price` amount's in place of its currency, a number expression's after an
+ * operator (`ref: 1 +`, on the next line) or in place of its `)`. One the
+ * engine refuses itself is `silent`: a token after the fields it refuses (a
+ * tag on a `close`). So is an invalid token before the reading meets anything
  * else, since stock drops the directive at its lexer's error too. The engine
  * refuses some of the needed tokens and not others (`balance … 49.75 ~ 0.01,
- * USD` it reads clean, `… 49.75 ~ 0.01, NULL` not), so those are reported
- * `unlessEngineRefuses`. A line that does not read as `reading` up to there
- * is left alone.
+ * USD` it reads clean, `… 49.75 ~ 0.01, NULL` not, `commodity TRUE` but not
+ * `commodity TRUE EUR`), so those, and a keyword alone where it reads no
+ * currency, are reported `unlessEngineRefuses`. A line that does not read as
+ * `reading` up to there is left alone.
  */
 function readingSyntaxError(
   line: string,
@@ -1140,12 +1201,14 @@ function readingSyntaxError(
     }
     const written = KEYWORD_WRITTEN.exec(line.slice(keyword.token.start))![0];
     const bare = written.length === keyword.token.end - keyword.token.start;
+    // The engine refuses a bare keyword where it reads no currency, but
+    // reads past one with a currency after it (`commodity TRUE EUR`, w31/290).
     return {
       column: keyword.token.start,
       code: "P0012",
       message: keywordMessage(keyword.token.name, keyword.expecting, written),
       flagless: false,
-      silent: bare && !keyword.bare,
+      unlessEngineRefuses: bare && !keyword.bare,
     };
   }
   const next = walk.tokens[walk.at];
@@ -1162,9 +1225,13 @@ function readingSyntaxError(
   };
 }
 
-/** The keyword of a dated directive read by {@link DIRECTIVE_READINGS}. */
+/**
+ * The keyword of a dated directive read by {@link DIRECTIVE_READINGS}, and
+ * whatever is written against it: stock's lexer reads `openopen`, `open-` and
+ * `open1` as the keyword and a token after it (w31/290).
+ */
 const DIRECTIVE_KEYWORD = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(close|commodity|pad|event|query|note|document|price|balance|open|custom)(?=[ \t])`,
+  String.raw`^${SOURCE_DATE}[ \t]+(close|commodity|pad|event|query|note|document|price|balance|open|custom)`,
   "u",
 );
 

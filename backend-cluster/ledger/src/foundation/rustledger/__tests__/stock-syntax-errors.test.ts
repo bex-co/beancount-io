@@ -556,8 +556,8 @@ describe("an account with a colon after it", () => {
     "2026-09-01 open Assets:Cash:lower",
     "2026-09-01 open Assets:Cash::Sub",
     '2026-09-01 * "x"\n  Assets:Cash:.5 USD\n  Equity:O',
-    // An account where none goes is stock's other error, left to the engine.
-    "2026-09-01 event Assets:Cash: x",
+    // An account where none goes is stock's other error, left to the engine
+    // (an event's, w31/290, below).
     '2026-09-01 * "x"\n  Assets:Cash  1 USD Assets:Cash:\n  Equity:O',
   ])(
     "leaves alone what is not an account with a colon after it: %j",
@@ -1477,12 +1477,25 @@ describe("a keyword where a currency goes", () => {
     "2026-08-30 open Assets:QaX TRUEX,NULLA\n",
     posting("1 TRUE-1"),
     "2026-08-30 commodity TRUE1\n",
-    // The engine refuses a bare keyword there itself.
-    "2026-08-30 commodity TRUE\n",
-    "2026-08-30 balance Assets:QaCur 0 NULL\n",
   ])("leaves alone what is not a keyword where a currency goes: %j", (text) => {
     expect(check(text)).toEqual([]);
   });
+
+  // The engine refuses a bare keyword where it reads no currency, and its
+  // error stands; it reads past one with a currency after it (w31/290).
+  it.each<[string, string]>([
+    ["2026-08-30 commodity TRUE\n", keywordError(1, "BOOL", LIST_ITEM, "TRUE")],
+    [
+      "2026-08-30 balance Assets:QaCur 0 NULL\n",
+      keywordError(1, "NONE", null, "NULL"),
+    ],
+  ])(
+    "leaves a bare keyword to the engine where it refuses the line: %j",
+    (text, expected) => {
+      expect(checkRefused(text, 1)).toEqual([]);
+      expect(check(text)).toEqual([expected]);
+    },
+  );
 });
 
 describe("a lone capital before anything but whitespace", () => {
@@ -2200,8 +2213,11 @@ describe("an indented comment no dated directive holds", () => {
         (e) => e.line,
       ),
     ).toEqual([9]);
-    // Without the engine's word, both read as stray.
-    expect(check(text)).toEqual([INDENT(5), INDENT(9)]);
+    // Without the engine's word, stock's own error on each `open` stands
+    // (w31/290), on the line after it, and its parser is quiet as before.
+    const EOL = (line: number) =>
+      `main.bean:${line} P0012 syntax error, unexpected EOL, expecting ACCOUNT: after "open" comes its account, then any currencies (2026-01-01 open Assets:Cash USD)`;
+    expect(check(text)).toEqual([EOL(4), EOL(7), INDENT(9)]);
   });
 
   it("is reported after a header with too many strings, which stock's parser reads", () => {
@@ -4860,7 +4876,7 @@ describe("a dated line stock's parser refuses partway", () => {
     ],
     [
       '2026-02-01 custom 2026-02-02 * "b"',
-      "4:19 syntax error, unexpected DATE",
+      "4:19 syntax error, unexpected DATE, expecting STRING",
     ],
     [
       '2026-02-01 custom "ev" USD 2026-02-02 * "b"',
@@ -5193,5 +5209,236 @@ describe("a declaration run onto an indented line", () => {
     expect([...directivesStockDrops(files, "main.bean")]).toEqual([
       ["main.bean", [[3, 8]]],
     ]);
+  });
+});
+
+// w31/290: a token between a dated directive's keyword and its first field
+// (a doubled keyword, `openopen`, a date typed twice, a number, a bool, `txn`
+// or punctuation), or before a later fixed field. Stock 3.2.3's parser
+// refuses it there with the token it expected and drops the directive; the
+// engine read past most to the field, so the account opened, the balance was
+// checked and the price kept. Each expectation is what stock's `bean-check`
+// says for the same text, at its line.
+describe("a token in place of a directive's field", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Equity:Open",
+    "",
+  ];
+  const files = (line: string) => ({
+    "main.bean": [...OPENS, line, ""].join("\n"),
+  });
+  /** Each error as `line:column message`, the hint after the expected tokens cut. */
+  const read = (errors: ReturnType<typeof stockSyntaxErrors>) =>
+    errors.map(
+      (e) => `${e.line}:${e.column} ${e.message.replace(/: ["a-z].*$/u, "")}`,
+    );
+  const scan = (line: string, ...refused: number[]) =>
+    read(
+      stockSyntaxErrors(files(line), "main.bean", refused.map(engineRefusal)),
+    );
+  const drops = (line: string, ...refused: number[]) => [
+    ...directivesStockDrops(
+      files(line),
+      "main.bean",
+      refused.map(engineRefusal),
+    ),
+  ];
+  const DROPPED = [["main.bean", [[3, 4]]]];
+
+  /** Each directive's keyword line, its fields, and the token stock expects first. */
+  const DIRECTIVES: ReadonlyArray<readonly [string, string, string]> = [
+    ["2026-01-01 open", "Assets:Bank USD", "ACCOUNT"],
+    ["2026-03-01 close", "Assets:Cash", "ACCOUNT"],
+    ["2026-03-01 balance", "Assets:Cash 5 USD", "ACCOUNT"],
+    ["2026-03-01 note", 'Assets:Cash "x"', "ACCOUNT"],
+    ["2026-03-01 document", 'Assets:Cash "x.pdf"', "ACCOUNT"],
+    ["2026-03-01 pad", "Assets:Cash Equity:Open", "ACCOUNT"],
+    ["2026-03-01 event", '"a" "b"', "STRING"],
+    ["2026-03-01 query", '"a" "SELECT 1"', "STRING"],
+    ["2026-03-01 custom", '"a" "b"', "STRING"],
+    ["2026-03-01 price", "EUR 1 USD", "CAPITAL or CURRENCY"],
+    ["2026-03-01 commodity", "GBP", "CAPITAL or CURRENCY"],
+  ];
+  /** A token written after the keyword, and stock's name for it. */
+  const STRAYS: ReadonlyArray<readonly [string, string]> = [
+    ["open", "OPEN"],
+    ["close", "CLOSE"],
+    ["txn", "TXN"],
+    ["2026-01-01", "DATE"],
+    ["2026/01/01", "DATE"],
+    ["1", "NUMBER"],
+    ["TRUE", "BOOL"],
+    ["NULL", "NONE"],
+    ["+", "PLUS"],
+    ["-", "MINUS"],
+    ["*", "ASTERISK"],
+    ["!", "FLAG"],
+    [":", "COLON"],
+    ["|", "PIPE"],
+    ["~", "TILDE"],
+    ["@", "AT"],
+    [",", "COMMA"],
+    ["{", "LCURL"],
+    ["(", "LPAREN"],
+    ["/", "SLASH"],
+    ["#", "HASH"],
+  ];
+  const keywordOf = (line: string) => line.split(" ")[1]!;
+  const spaced = DIRECTIVES.flatMap(([keyword, fields, expecting]) =>
+    [
+      ...STRAYS,
+      [keywordOf(keyword), keywordOf(keyword).toUpperCase()] as const,
+      // A currency or a lone capital is a price's or a commodity's first field.
+      ...(expecting === "ACCOUNT" || expecting === "STRING"
+        ? ([
+            ["USD", "CURRENCY"],
+            ["X", "CAPITAL"],
+          ] as const)
+        : []),
+    ].map(
+      ([stray, name]) =>
+        [
+          `${keyword} ${stray} ${fields}`,
+          `4:${keyword.length + 2} syntax error, unexpected ${name}, expecting ${expecting}`,
+        ] as const,
+    ),
+  );
+  // Stock's lexer reads a keyword and a token written against it as two.
+  const glued = DIRECTIVES.flatMap(([keyword, fields, expecting]) =>
+    (
+      [
+        [keywordOf(keyword), keywordOf(keyword).toUpperCase()],
+        ["-", "MINUS"],
+        ["1", "NUMBER"],
+        ["*", "ASTERISK"],
+      ] as const
+    ).map(
+      ([stray, name]) =>
+        [
+          `${keyword}${stray} ${fields}`,
+          `4:${keyword.length + 1} syntax error, unexpected ${name}, expecting ${expecting}`,
+        ] as const,
+    ),
+  );
+
+  it.each([...spaced, ...glued])(
+    "is stock's syntax error at the token, and the directive is dropped: %j",
+    (line, error) => {
+      expect(scan(line)).toEqual([error]);
+      expect(drops(line)).toEqual(DROPPED);
+    },
+  );
+
+  it("says what follows the keyword", () => {
+    expect(
+      stockSyntaxErrors(
+        files("2026-01-01 open open Assets:Bank USD"),
+        "main.bean",
+      ).map((e) => [e.line, e.column, e.message]),
+    ).toEqual([
+      [
+        4,
+        17,
+        'syntax error, unexpected OPEN, expecting ACCOUNT: after "open" comes its account, then any currencies (2026-01-01 open Assets:Cash USD)',
+      ],
+    ]);
+  });
+
+  it.each<[string, string]>([
+    [
+      "2026-03-01 pad Assets:Cash pad Equity:Open",
+      "4:28 syntax error, unexpected PAD, expecting ACCOUNT",
+    ],
+    [
+      "2026-03-01 pad Assets:Cash 1 Equity:Open",
+      "4:28 syntax error, unexpected NUMBER, expecting ACCOUNT",
+    ],
+    [
+      '2026-03-01 note Assets:Cash 1 "x"',
+      "4:29 syntax error, unexpected NUMBER, expecting STRING",
+    ],
+    [
+      '2026-03-01 note Assets:Cash Assets:Other "x"',
+      "4:29 syntax error, unexpected ACCOUNT, expecting STRING",
+    ],
+    [
+      '2026-03-01 document Assets:Cash * "x.pdf"',
+      "4:33 syntax error, unexpected ASTERISK, expecting STRING",
+    ],
+    [
+      '2026-03-01 event "a" * "b"',
+      "4:22 syntax error, unexpected ASTERISK, expecting STRING",
+    ],
+    [
+      '2026-03-01 query "a" open "SELECT 1"',
+      "4:22 syntax error, unexpected OPEN, expecting STRING",
+    ],
+  ])("is stock's syntax error before a later field too: %j", (line, error) => {
+    expect(scan(line)).toEqual([error]);
+    expect(drops(line)).toEqual(DROPPED);
+  });
+
+  // A token the engine refuses itself there: its error stands (with stock's
+  // lexer's in its place where there is one), and the directive is dropped
+  // all the same.
+  it.each<[string, string[]]>([
+    ["2026-01-01 open #x Assets:Bank USD", []],
+    ["2026-01-01 open ^x Assets:Bank USD", []],
+    ['2026-01-01 open "x" Assets:Bank USD', []],
+    ["2026-03-01 balance 1 Assets:Cash 5 USD", []],
+    ["2026-03-01 price ~ EUR 1 USD", []],
+    ["2026-09-01 event Assets:Cash: x", ["4:31 Invalid token: 'x'"]],
+  ])(
+    "leaves it to the engine where it refuses the line: %j",
+    (line, errors) => {
+      expect(scan(line, 4)).toEqual(errors);
+      expect(drops(line, 4)).toEqual(DROPPED);
+    },
+  );
+
+  // Not the keyword at all: stock's lexer refuses the rest of the word, or
+  // reads a capitalized one as a currency, and the engine refuses the line.
+  // As before, the lexer's error stands in for the engine's.
+  it.each<[string, string]>([
+    ["2026-01-01 opens Assets:Bank USD", "4:16 Invalid token: 's'"],
+    ["2026-01-01 opened Assets:Bank USD", "4:16 Invalid token: 'ed'"],
+    ["2026-01-01 open_ Assets:Bank USD", "4:16 Invalid token: '_'"],
+    ["2026-01-01 Open Assets:Bank USD", "4:12 Invalid token: 'Open'"],
+    [
+      "2026-01-01 OPEN Assets:Bank USD",
+      "4:12 syntax error, unexpected CURRENCY",
+    ],
+    ["2026-01-01 open: Assets:Bank USD", "4:12 syntax error, unexpected KEY"],
+  ])("leaves a misspelled keyword as it was: %j", (line, error) => {
+    expect(scan(line, 4)).toEqual([error]);
+    expect(drops(line, 4)).toEqual(DROPPED);
+  });
+
+  it.each([
+    "2026-01-01 open Assets:Bank USD",
+    "2026-01-01 open\tAssets:Bank",
+    '2026-03-01 custom "a"',
+    '2026-03-01 event"a" "b"',
+    "2026-03-01 price EUR 1 USD",
+    "2026-03-01 commodity GBP",
+  ])("leaves a directive stock reads alone: %j", (line) => {
+    expect(scan(line)).toEqual([]);
+    expect(drops(line)).toEqual([]);
+  });
+
+  // Stock's parser reads a declaration after the token on, as on any line it
+  // refuses partway (w31/287), and names the field it expected.
+  it.each<[string, string]>([
+    [
+      '2026-01-31 open include "sub.bean"',
+      "4:17 syntax error, unexpected INCLUDE, expecting ACCOUNT",
+    ],
+    [
+      '2026-01-31 open 2026-02-01 * "probe"',
+      "4:17 syntax error, unexpected DATE, expecting ACCOUNT",
+    ],
+  ])("reads a declaration after it on: %j", (line, error) => {
+    expect(scan(line)).toEqual([error]);
   });
 });
