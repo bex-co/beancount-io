@@ -3,8 +3,10 @@ import { parseableFiles } from "../parseable-files";
 import {
   refusesLineStart,
   withoutDirectivesAboveRefusedLines,
+  withoutDirectivesStockDrops,
   withoutParseRefusedDirectives,
 } from "../parse-refused-directives";
+import { directivesStockDrops } from "../stock-syntax-errors";
 import { REFUSED_LINE_STARTS } from "./refused-line-starts";
 
 /**
@@ -152,6 +154,129 @@ describe("withoutParseRefusedDirectives", () => {
  * check`, Fava), so the engine is handed that directive blank. Each case
  * below is stock's reading of the same text.
  */
+/**
+ * w31/274: a dated directive stock's parser drops at an error only the scan
+ * finds, which the engine reads clean, is handed to it blank all the same.
+ */
+describe("withoutDirectivesStockDrops", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD", // 1
+    "2026-01-01 open Expenses:Food USD", // 2
+    "", // 3
+  ];
+  const ledger = (header: string, ...body: string[]) =>
+    [
+      ...OPENS,
+      header, // 4
+      ...body,
+      "",
+      '2026-02-02 * "kept"',
+      "  Expenses:Food  1.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+  /** `source` with what the scan finds stock drops handed over blank. */
+  const handed = (source: string) =>
+    withoutDirectivesStockDrops(
+      { "main.bean": source },
+      directivesStockDrops({ "main.bean": source }, "main.bean"),
+    )["main.bean"];
+
+  it.each<[string, string, string[]]>([
+    [
+      "**",
+      '2026-02-01 ** "Cafe" "Latte"',
+      ["  Expenses:Food  5.00 USD", "  Assets:Cash"],
+    ],
+    [
+      "* txn",
+      '2026-02-01 * txn "Cafe" "Latte"',
+      ["  Expenses:Food  5.00 USD", "  Assets:Cash"],
+    ],
+    [
+      "#t |",
+      '2026-02-01 * "Cafe" "Latte" #t |',
+      ["  Expenses:Food  5.00 USD", "  Assets:Cash"],
+    ],
+    [
+      "Expenses:Food:",
+      '2026-02-01 * "Cafe" "Latte"',
+      ["  Expenses:Food:  5.00 USD", "  Assets:Cash"],
+    ],
+    [
+      "5.00 USD,",
+      '2026-02-01 * "Cafe" "Latte"',
+      ["  Expenses:Food  5.00 USD,", "  Assets:Cash"],
+    ],
+    [
+      "{1 USD}}",
+      '2026-02-01 * "Cafe" "Latte"',
+      ["  Expenses:Food  5.00 USD", "  Assets:Cash  -1 QAB {1 USD}}"],
+    ],
+    [
+      "ref: (1",
+      '2026-02-01 * "Cafe" "Latte"',
+      ["  ref: (1", "  Expenses:Food  5.00 USD", "  Assets:Cash"],
+    ],
+    [
+      "P*",
+      '2026-02-01 P* "Cafe" "Latte"',
+      ["  Expenses:Food  5.00 USD", "  Assets:Cash"],
+    ],
+  ])(
+    "blanks the directive, its lines kept, and no other: %s",
+    (_, header, body) => {
+      const source = ledger(header, ...body);
+      const lines = source.split("\n");
+      expect(handed(source)).toEqual(
+        lines
+          .map((line, at) => (at >= 3 && at < 4 + body.length ? "" : line))
+          .join("\n"),
+      );
+    },
+  );
+
+  it.each([
+    '2026-02-01 M "Cafe" "Latte"',
+    '2026-02-01 *"Cafe" "Latte"',
+    '2026-02-01 * "Cafe" "Latte"#t',
+  ])("leaves a directive stock reads as it is: %s", (header) => {
+    const files = {
+      "main.bean": ledger(header, "  Expenses:Food  5.00 USD", "  Assets:Cash"),
+    };
+    expect(
+      withoutDirectivesStockDrops(
+        files,
+        directivesStockDrops(files, "main.bean"),
+      ),
+    ).toBe(files);
+  });
+
+  it("is the files themselves when each line dropped is blank already, and leaves other files alone", () => {
+    const files = { "main.bean": "a\n\n\nb", "other.bean": "x\ny" };
+    expect(
+      withoutDirectivesStockDrops(files, new Map([["main.bean", [[1, 3]]]])),
+    ).toBe(files);
+    expect(
+      withoutDirectivesStockDrops(files, new Map([["gone.bean", [[0, 1]]]])),
+    ).toBe(files);
+    const blanked = withoutDirectivesStockDrops(
+      files,
+      new Map([
+        [
+          "main.bean",
+          [
+            [0, 1],
+            [3, 9],
+          ],
+        ],
+      ]),
+    );
+    expect(blanked).toEqual({ "main.bean": "\n\n\n", "other.bean": "x\ny" });
+    expect(files["main.bean"]).toBe("a\n\n\nb");
+  });
+});
+
 describe("withoutDirectivesAboveRefusedLines", () => {
   const COFFEE = [
     '2026-08-30 * "Coffee qa"', // 1

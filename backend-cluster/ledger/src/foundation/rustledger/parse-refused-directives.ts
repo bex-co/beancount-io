@@ -33,7 +33,9 @@ import { SKIPPED_LINE } from "./tag-lines";
  *
  * Stock's parser drops a dated directive at the line below it too, when that
  * line stands at column 0 and stock's lexer refuses the token it starts with
- * (w31/270, {@link withoutDirectivesAboveRefusedLines}).
+ * (w31/270, {@link withoutDirectivesAboveRefusedLines}), and at any error of
+ * its own that the engine reads past, which `stockSyntaxErrors` finds
+ * (`** "Cafe"`, `Expenses:Food:`, w31/274, {@link withoutDirectivesStockDrops}).
  */
 
 /** Each file's 0-based lines the engine raised a parse error on. */
@@ -74,6 +76,40 @@ export function withoutParseRefusedDirectives(
       lines.fill("", block.startLine, block.endLine);
     }
     if (lines === undefined) continue;
+    blanked ??= { ...files };
+    blanked[file] = lines.join("\n");
+  }
+  return blanked ?? files;
+}
+
+/**
+ * `files` with each line range of `dropped` (by file, 0-based `[start, end)`)
+ * blank, line breaks kept: the dated directives stock's parser drops at an
+ * error only `stockSyntaxErrors` finds (`directivesStockDrops`, w31/274).
+ * Stock drops a directive at its first syntax or lexer error, whoever
+ * locates it; rustledger 0.24.0 books `2026-02-01 ** "Cafe" "Latte"`, a
+ * posting to `Expenses:Food:` or `5.00 USD,` without a word, so a balance
+ * after it passed where stock's failed. `files` itself when every line is
+ * blank already.
+ */
+export function withoutDirectivesStockDrops(
+  files: FileMap,
+  dropped: ReadonlyMap<string, ReadonlyArray<readonly [number, number]>>,
+): FileMap {
+  let blanked: FileMap | undefined;
+  for (const [file, ranges] of dropped) {
+    const source = files[file];
+    if (source === undefined) continue;
+    const lines = source.split("\n");
+    let changed = false;
+    for (const [start, end] of ranges) {
+      for (let at = start; at < end && at < lines.length; at += 1) {
+        if (lines[at] === "") continue;
+        lines[at] = "";
+        changed = true;
+      }
+    }
+    if (!changed) continue;
     blanked ??= { ...files };
     blanked[file] = lines.join("\n");
   }

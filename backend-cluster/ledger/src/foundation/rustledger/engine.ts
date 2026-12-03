@@ -13,7 +13,10 @@ import {
   locatedParseErrors,
   locateParseErrors,
 } from "./parse-errors";
-import { withoutParseRefusedDirectives } from "./parse-refused-directives";
+import {
+  withoutDirectivesStockDrops,
+  withoutParseRefusedDirectives,
+} from "./parse-refused-directives";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import { dropPaddingWithinTolerance } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
@@ -117,6 +120,7 @@ import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
 import {
+  directivesStockDrops,
   ENGINE_PIPE_ERROR,
   linesRestated,
   restatesEngineParseError,
@@ -345,9 +349,10 @@ export async function withLedger<T>(
 type DirectiveReader = (directives: DirectiveJson[]) => DirectiveJson[];
 
 /**
- * What a load of a source found that the engine cannot parse: its located
- * parse errors, and the source handed to the engine with each dated directive
- * they are in blank, `null` when none is (see {@link ledgerFromFiles}).
+ * What a load of a source found that stock's parser drops: the engine's
+ * located parse errors, and the source handed to the engine with each dated
+ * directive they or `stockSyntaxErrors` refuse blank, `null` when none is
+ * (see {@link ledgerFromFiles}).
  */
 interface ParseRefusal {
   entryPoint: string;
@@ -358,11 +363,15 @@ const parseRefusals = new WeakMap<FileMap, ParseRefusal>();
 
 /**
  * The engine's ledger of `files`, handed over as {@link parseableFiles} gives
- * them, with each dated directive the engine raised a parse error on a line of
- * handed over blank, line breaks kept: stock's parser drops it, so none of its
- * postings count in a balance, BQL or the journal (w31/255, see
- * `parse-refused-directives.ts`). Only a load that reports a syntax error is
- * located and loaded again, once per source.
+ * them, with each dated directive stock's parser drops handed over blank, line
+ * breaks kept, so none of its postings count in a balance, BQL or the journal:
+ * one the engine raised a parse error on a line of (w31/255), and one
+ * `stockSyntaxErrors` finds an error in that the engine reads past
+ * (`2026-02-01 ** "Cafe"`, `Expenses:Food:`, `5.00 USD,`, w31/274; see
+ * `parse-refused-directives.ts`). A load whose engine reports a syntax error
+ * is located first, so its errors are the ones the text raised. Each source
+ * is scanned, located and loaded again once. The query stream rendered from a
+ * booked snapshot holds no directive stock drops and is not scanned.
  */
 function ledgerFromFiles(
   mod: RustledgerModule,
@@ -378,11 +387,16 @@ function ledgerFromFiles(
   }
   const parseable = parseableFiles(files, entryPoint);
   const ledger = mod.Ledger.fromFiles(parseable, entryPoint);
-  if (ledger.isValid() || !ledger.getErrors().some(isParseSummary)) {
-    return ledger;
-  }
-  const errors = locatedParseErrors(parseable, entryPoint, mod) ?? [];
-  const blanked = withoutParseRefusedDirectives(parseable, errors);
+  const errors =
+    ledger.isValid() || !ledger.getErrors().some(isParseSummary)
+      ? []
+      : (locatedParseErrors(parseable, entryPoint, mod) ?? []);
+  const blanked = withoutDirectivesStockDrops(
+    withoutParseRefusedDirectives(parseable, errors),
+    entryPoint === MATERIALIZED_ENTRY_POINT
+      ? new Map()
+      : directivesStockDrops(files, entryPoint, errors),
+  );
   parseRefusals.set(files, {
     entryPoint,
     parseable: blanked === parseable ? null : blanked,

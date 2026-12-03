@@ -62,6 +62,7 @@ import {
 import { UNDECODABLE_SOURCE } from "@/foundation/rustledger/file-map-loader";
 import { filterDirectives } from "@/foundation/rustledger/directive-filter";
 import { loadRustledger } from "@/foundation/rustledger/loader";
+import { parseableFiles } from "@/foundation/rustledger/parseable-files";
 import { fileMapRepoFactory, singleFileRepoFactory } from "./single-file-repo";
 import { verifyBqlOracle } from "./bql-oracle/replay-bql-oracle";
 import { verifyReportOracle } from "./bql-oracle/replay-report-oracle";
@@ -112,6 +113,7 @@ import { verifyStockStatements } from "./stock-statements";
 import { verifyLowercaseBools } from "./lowercase-bools";
 import { verifyParseRefusedDirectives } from "./parse-refused-directives";
 import { verifyDirectivesAboveRefusedLines } from "./refused-line-starts";
+import { verifyHeaderFlagTokens } from "./header-flag-tokens";
 import { verifyTagLines, verifyUnskippedLines } from "./unskipped-lines";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
@@ -1349,14 +1351,22 @@ async function verifyStockBalancesOrder(): Promise<void> {
  * engine behavior with the sanitized report path; production code must derive
  * validity from `parseLedgerFiles(...)` instead.
  */
-function rawValidate(
+async function rawValidate(
   files: FileMap,
   entryPoint: string,
 ): Promise<{ valid: boolean; errors: BeancountError[] }> {
-  return withLedger(files, entryPoint, (ledger) => ({
-    valid: ledger.isValid(),
-    errors: ledger.getErrors(),
-  }));
+  // Nor is a directive stock's parser drops handed over blank, as `withLedger`
+  // hands it (w31/255, w31/274): these checks read what the engine makes of it.
+  const mod = await loadRustledger();
+  const ledger = mod.Ledger.fromFiles(
+    parseableFiles(files, entryPoint),
+    entryPoint,
+  );
+  try {
+    return { valid: ledger.isValid(), errors: ledger.getErrors() };
+  } finally {
+    ledger.free();
+  }
 }
 
 const FILES = {
@@ -5903,14 +5913,29 @@ async function main(): Promise<void> {
       `${label} is reported at line ${line}, as stock refuses it (got ${JSON.stringify(reported.errors.map((e) => `${e.line} ${e.message}`))})`,
     );
   }
+  // Stock drops the transaction at the `.`, and so does the service: the
+  // engine is handed it blank (w31/274). The raw engine books `QAB.`.
+  const trailingDot = currencyLedger(...twoPostings("QAB."));
+  const rawTrailingDot = (await loadRustledger()).Ledger.fromFiles(
+    parseableFiles(trailingDot, "main.beancount"),
+    "main.beancount",
+  );
+  const rawDotRows = rawTrailingDot.query(
+    "SELECT units(position) WHERE account = 'Assets:QaCur'",
+  ).rows;
+  rawTrailingDot.free();
+  assert(
+    JSON.stringify(rawDotRows).includes("QAB."),
+    `the raw engine still books a currency named QAB., which the error flags (got ${JSON.stringify(rawDotRows)})`,
+  );
   const bookedTrailingDot = await queryLedgerFiles(
-    currencyLedger(...twoPostings("QAB.")),
+    trailingDot,
     "main.beancount",
     "SELECT units(position) WHERE account = 'Assets:QaCur'",
   );
   assert(
-    JSON.stringify(bookedTrailingDot.rows).includes("QAB."),
-    `the engine still books a currency named QAB., which the error flags (got ${JSON.stringify(bookedTrailingDot.rows)})`,
+    bookedTrailingDot.rows.length === 0,
+    `the transaction holding QAB. is dropped, as stock drops it (got ${JSON.stringify(bookedTrailingDot.rows)})`,
   );
   const currencyAccepted = await parseLedgerFiles(
     currencyLedger(
@@ -10550,6 +10575,7 @@ poptag #qa-pushed
   await verifyLowercaseBools();
   await verifyParseRefusedDirectives();
   await verifyDirectivesAboveRefusedLines();
+  await verifyHeaderFlagTokens();
   await verifyUnskippedLines();
   await verifyTagLines();
   await verifyBookingMethods();

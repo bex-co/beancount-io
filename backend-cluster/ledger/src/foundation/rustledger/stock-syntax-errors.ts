@@ -74,8 +74,8 @@ import {
  *    `Assets:Cash`; a string where a dated line's flag goes (`2026-09-02 "x"`,
  *    `syntax error, unexpected STRING`), which the engine reads as a `*`
  *    transaction; and a number with no leading digit (`.50`,
- *    `Invalid token: '.50'`), which `withLeadingZeros` reads as 0.50 so the
- *    figure stays right while the error says the text is wrong;
+ *    `Invalid token: '.50'`), which `withLeadingZeros` reads as 0.50, where
+ *    stock drops the directive (w31/274, below);
  *  - a currency that ends in `.`, `_`, `'` or `-` (`1 QAB.`, `commodity
  *    QAB-`, w31/154). Stock's currency ends in a capital or a digit, so its
  *    lexer reads `QAB` and then `Invalid token: '.'` (the token runs to the
@@ -178,12 +178,25 @@ import {
  *    refuses the first token, stock's parser drops the dated directive
  *    straight above the line too, so the engine is handed it blank
  *    (`withoutDirectivesAboveRefusedLines`), its keys, tags and commodity go
- *    unchecked here, and each token stock's lexer refuses in it is reported.
+ *    unchecked here, and each token stock's lexer refuses in it is reported;
+ *  - a token after a transaction's flag that the engine reads past (w31/274):
+ *    a second flag, `txn`, a lone `#`, a capital or a date, spaced or
+ *    written against the flag (`2026-02-01 ** "Cafe"`, `* !`, `txn *`,
+ *    `*txn`, `* #`, `* X`), at the token, as stock's lexer reads the flag
+ *    (`tokenAfterDate`). Any token the header's strings, tags and links do
+ *    not account for is stock's `syntax error, unexpected <TOKEN>, expecting
+ *    end of file or EOL or TAG or LINK`; where the engine raises its own
+ *    error on the line (a number, an account), that error stands. A token
+ *    where the flag goes that starts no entry (`2026-02-01 @ "x"`, `Ptxn`) is
+ *    stock's one error, in place of the engine's on the line and below it.
  *
  * Stock drops a directive at its first syntax error and reports nothing more
  * from it: no later syntax error in it, no repeated key on it, no posting
  * error below the bad line, and no duplicate of a commodity it would have
- * been. An invalid token is the lexer's and is reported wherever it is. After
+ * been, so the engine's parse errors on its later lines give way. Every such
+ * directive is handed to the engine blank, whoever reports its error
+ * (`directivesStockDrops`, w31/274), so none of its postings count, as in
+ * stock. An invalid token is the lexer's and is reported wherever it is. After
  * an error stock's parser stays quiet until it has shifted three tokens (see
  * {@link outerLines}), so a flagless header on the line straight after a
  * failed directive or a stray indented line is dropped without a word; one
@@ -211,11 +224,67 @@ const COMMODITY = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+commodity[ \t]+([^\s;]+)`,
   "u",
 );
-/** A transaction header: a date, then `txn` or a flag, never a directive keyword. */
-const TRANSACTION = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(?:txn\b|[*!&#?%]|[A-Z])(?=[ \t]|$)`,
-  "u",
-);
+/** A dated line's date and the whitespace after it, up to its next token. */
+const DATE_THEN_SPACE = new RegExp(String.raw`^${SOURCE_DATE}[ \t]+`, "u");
+/**
+ * The tokens stock's grammar takes as a transaction's flag after its date:
+ * `txn`, `*`, `#`, a lone capital, or `!`, `&`, `?` or `%` (its FLAG).
+ */
+const FLAG_TOKENS: ReadonlySet<string> = new Set([
+  "TXN",
+  "ASTERISK",
+  "HASH",
+  "CAPITAL",
+  "FLAG",
+]);
+/**
+ * What else a dated line goes on with: a directive's keyword, a flagless
+ * header's string (its own error, see {@link FLAGLESS_HEADER}), or a
+ * statement's keyword, which stock's parser reads on into, as the engine
+ * reports it.
+ */
+const DATED_LINE_GOES_ON: ReadonlySet<string> = new Set([
+  "OPEN",
+  "CLOSE",
+  "COMMODITY",
+  "PAD",
+  "EVENT",
+  "QUERY",
+  "CUSTOM",
+  "PRICE",
+  "NOTE",
+  "DOCUMENT",
+  "BALANCE",
+  "STRING",
+  "OPTION",
+  "PLUGIN",
+  "INCLUDE",
+  "PUSHTAG",
+  "POPTAG",
+  "PUSHMETA",
+  "POPMETA",
+]);
+/** What a transaction's header goes on with after its flag (w31/274). */
+const HEADER_HINT =
+  "a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links";
+/** What a dated line goes on with after its date (w31/274). */
+const DATED_LINE_HINT =
+  "a date starts a transaction with its flag (* or !) or txn, or a directive with its keyword (open, balance, price, …)";
+
+/**
+ * The token stock's lexer reads after a dated line's date and whitespace, by
+ * its grammar name (`undefined` where it reads an invalid token), and where it
+ * starts; `null` when no whitespace follows the date.
+ */
+function tokenAfterDate(
+  header: string,
+  endsFile: boolean,
+): { name: string | undefined; start: number; end: number } | null {
+  const start = DATE_THEN_SPACE.exec(header)?.[0].length;
+  if (start === undefined || start >= header.length) return null;
+  const token = stockTokenAt(header, start, endsFile);
+  return { name: token?.name, start, end: token?.end ?? start };
+}
 /** A key line: `key:` then a space, a quote or the end of the line (`k:"v"` is a key). */
 const META_KEY = /^[ \t]+([a-z][A-Za-z0-9_-]*):(?=[ \t"]|$)/u;
 /** A line that starts with a tag or a link: `#` alone is a posting's flag. */
@@ -648,7 +717,10 @@ interface Place {
 interface StockSyntaxError extends Place {
   code: string;
   message: string;
-  /** A flagless header, which stock leaves unreported right after an error. */
+  /**
+   * A flagless header, or another token after the date stock's grammar cannot
+   * take there (w31/274), which stock leaves unreported right after an error.
+   */
   flagless: boolean;
   /**
    * One the engine raises itself, so it is not reported here; it still ends
@@ -662,6 +734,11 @@ interface StockSyntaxError extends Place {
    * raised no parse error on the line it is read from (w31/243).
    */
   unlessEngineRefuses?: boolean;
+  /**
+   * Stock's words for what the engine refuses on the line in its own
+   * (w31/274): its parse error there gives way to this one.
+   */
+  restates?: boolean;
 }
 
 /** `line` as tokens: each string's content blanked, the comment cut, columns kept. */
@@ -1191,6 +1268,32 @@ function firstSyntaxError(
       flagless: true,
     });
   }
+  // A token where the flag goes that starts no transaction, directive or
+  // statement (`2026-02-01 @ "x"`, `2026-02-01 Ptxn "x"`, w31/274): stock's
+  // grammar error, or its lexer's, which the scan above may not read, at the
+  // token. The engine refuses the line and those below it in its own words,
+  // or books `Ptxn` as a `P` transaction. A string that does not close on
+  // the line is the flagless header's, read where it closes.
+  const after = tokenAfterDate(header, endsFile(0));
+  if (
+    after !== null &&
+    (after.name === undefined
+      ? header[after.start] !== '"' && header[after.start] !== ";"
+      : !FLAG_TOKENS.has(after.name) && !DATED_LINE_GOES_ON.has(after.name))
+  ) {
+    onHeader.push({
+      index: 0,
+      column: after.start,
+      code: "P0012",
+      message:
+        after.name === undefined
+          ? invalidTokenAt(header, after.start).message
+          : strayMessage(after.name, null, DATED_LINE_HINT),
+      // Its lexer's error is heard right after another error too.
+      flagless: after.name !== undefined,
+      restates: true,
+    });
+  }
   const booking = OPEN_WITH_BARE_BOOKING.exec(header)?.[1];
   if (booking !== undefined) {
     onHeader.push({
@@ -1502,20 +1605,29 @@ function strayTokenErrors(
       continue;
     }
     if (openStringEnds && line[at] === '"') return found;
-    LEXED_NUMBER.lastIndex = at;
-    const number = LEXED_NUMBER.exec(line)?.[0];
-    INVALID_TOKEN.lastIndex = at;
-    const invalid = number ?? INVALID_TOKEN.exec(line)![0];
-    found.push({
-      column: at,
-      message:
-        number === undefined
-          ? `Invalid token: '${invalid}'`
-          : `ValueError: Invalid number format: '${invalid}'`,
-    });
+    const { message, length } = invalidTokenAt(line, at);
+    found.push({ column: at, message });
     failed = true;
-    at += invalid.length;
+    at += length;
   }
+}
+
+/** Stock's lexer's error for the token it cannot read at `at` in `line`, and the token's length. */
+function invalidTokenAt(
+  line: string,
+  at: number,
+): { message: string; length: number } {
+  LEXED_NUMBER.lastIndex = at;
+  const number = LEXED_NUMBER.exec(line)?.[0];
+  INVALID_TOKEN.lastIndex = at;
+  const invalid = number ?? INVALID_TOKEN.exec(line)![0];
+  return {
+    message:
+      number === undefined
+        ? `Invalid token: '${invalid}'`
+        : `ValueError: Invalid number format: '${invalid}'`,
+    length: invalid.length,
+  };
 }
 
 /**
@@ -1903,20 +2015,48 @@ const earlier = <T extends Place, U extends Place>(
     : a;
 
 /**
+ * The last scan of each source, by the lines the engine refused in it: a
+ * parse scans the source once as its load reads it (`directivesStockDrops`)
+ * and once for its errors, with the same refusals.
+ */
+const scans = new WeakMap<
+  FileMap,
+  { entryPoint: string; refusals: string; errors: readonly BeancountError[] }
+>();
+
+/**
  * Stock's errors that the engine does not raise, in each file `entryPoint`
  * loads (see the module comment). `engineErrors`, the engine's own located
  * errors, tell which directives stock's parser refused too, after which it
- * stays quiet for a while.
+ * stays quiet for a while. The list is shared between scans of one source
+ * with the same refusals, so it is never changed in place.
  */
 export function stockSyntaxErrors(
   files: FileMap,
   entryPoint: string,
   engineErrors: readonly BeancountError[] = [],
+): readonly BeancountError[] {
+  const engineRefusals = engineParseErrorLines(engineErrors);
+  const refusals = JSON.stringify([...engineRefusals]);
+  const known = scans.get(files);
+  if (known?.entryPoint === entryPoint && known.refusals === refusals) {
+    return known.errors;
+  }
+  const errors = scan(files, entryPoint, engineRefusals);
+  scans.set(files, { entryPoint, refusals, errors });
+  return errors;
+}
+
+/** {@link stockSyntaxErrors}, scanned. */
+function scan(
+  files: FileMap,
+  entryPoint: string,
+  engineRefusals: ReadonlyMap<string, number[]>,
 ): BeancountError[] {
   const index = indexBlocks(files);
-  const engineRefusals = engineParseErrorLines(engineErrors);
   const errors: BeancountError[] = [];
   const restatedLines = new Set<string>();
+  const dropped = new Map<string, Array<readonly [number, number]>>();
   const commodities: {
     file: string;
     line: number;
@@ -1957,6 +2097,7 @@ export function stockSyntaxErrors(
         );
       }
     }
+    const drops: Array<readonly [number, number]> = [];
     const refusedLines = engineRefusals.get(file) ?? [];
     const refusedSet = new Set(refusedLines);
     let refusedAt = 0;
@@ -2123,25 +2264,27 @@ export function stockSyntaxErrors(
       const header = lines[0]!;
       const line = block.startLine + 1;
       const firstBodyLine = block.headerEndLine - block.startLine + 1;
-      const flag = TRANSACTION.exec(header);
-      const transaction = flag !== null;
+      const endsFile = (at: number) =>
+        block.startLine + at === sourceLines.length - 1;
+      // A transaction's flag as stock's lexer reads it, written against the
+      // token after it or not (`**`, `*txn`, w31/274).
+      const flag = tokenAfterDate(header, endsFile(0));
+      const transaction =
+        flag?.name !== undefined && FLAG_TOKENS.has(flag.name);
 
       const syntax = firstSyntaxError(
         blockText,
         lines,
         firstBodyLine,
         transaction,
-        (at) => block.startLine + at === sourceLines.length - 1,
+        endsFile,
       );
-      const read =
-        flag === null
-          ? null
-          : readHeader(
-              lines.slice(0, firstBodyLine).join("\n"),
-              flag[0].length,
-            );
+      const read = !transaction
+        ? null
+        : readHeader(lines.slice(0, firstBodyLine).join("\n"), flag!.end);
       // Syntax errors that end what stock reads of the directive. The engine
-      // raises them itself, except a `|` after the header's tags.
+      // raises most itself; a `|` after the header's tags, and a token after
+      // the flag it reads past (w31/274), are reported below.
       const unread = transaction
         ? (read?.unread ?? unreadTagsLine(lines, firstBodyLine))
         : undefined;
@@ -2186,7 +2329,14 @@ export function stockSyntaxErrors(
           transaction && at >= firstBodyLine,
         );
         for (const lexedError of found.lexed) {
-          if (lexedAt.has(`${fileLine}:${lexedError.column}`)) continue;
+          if (lexedAt.has(`${fileLine}:${lexedError.column}`)) {
+            // Reported by the scan above (`P*x` where the flag goes): it
+            // stands in for the engine's error on the line all the same.
+            if (refusedSet.has(fileLine)) {
+              restatedLines.add(`${file}\u0000${fileLine + 1}`);
+            }
+            continue;
+          }
           restated.push({ index: at, ...lexedError });
         }
         if (found.opening !== undefined && opening === undefined) {
@@ -2199,12 +2349,22 @@ export function stockSyntaxErrors(
         }
       }
       lexed = earlier(lexed, restated[0]);
+      /** Whether the engine's parse error on the block's line at `index` gives way to stock's lexer errors there. */
+      const restatesLine = (index: number) =>
+        restated.some((found) => found.index === index) ||
+        restatedLines.has(`${file}\u0000${block.startLine + index + 1}`);
       // Where the lexer refuses the token, its parser is handed an error, not
       // the token, so it raises no syntax error of its own there (a date that
       // is no calendar day where the grammar wants an amount, w31/259).
       const failed = earlier(earlier(earlier(lexed, syntax), unread), opening);
       // The date shifts one token; the string is the next.
       const quiet = syntax?.flagless === true && outer.quiet >= 2;
+      // Where stock's parser drops it without a word, the engine's error on
+      // the line gives way all the same (`2026-02-20 @ "x"` straight below a
+      // refused directive, w31/274).
+      if (quiet && syntax.restates === true && failed === syntax) {
+        restatedLines.add(`${file}\u0000${block.startLine + syntax.index + 1}`);
+      }
       // Whether an error of the directive's is reported here: an invalid
       // token always is, and stock's quiet window keeps a flagless header's.
       let reported = lexed !== undefined || quiet;
@@ -2224,6 +2384,32 @@ export function stockSyntaxErrors(
             read.unread.column + 1,
           ),
         );
+      } else if (
+        read?.unread !== undefined &&
+        failed === read.unread &&
+        (!engineRefusedLine(block.startLine + read.unread.index) ||
+          restatesLine(read.unread.index))
+      ) {
+        // Any other token there that the engine reads past: a second flag,
+        // `txn`, a bare `#`, a capital or a date after the flag (`* *`, `*!`,
+        // `* txn`, `* #`, `* X`, w31/274). The engine refuses a number or an
+        // account there itself, in its words, unless stock's lexer errors on
+        // the line stand in for them (`*txnx`).
+        const { index, column } = read.unread;
+        const token = stockTokenAt(lines[index]!, column, endsFile(index));
+        reported = true;
+        fileErrors.push(
+          error(
+            token === undefined
+              ? invalidTokenAt(lines[index]!, column).message
+              : strayMessage(token.name, END_OF_LINE_OR_TAG_LINK, HEADER_HINT),
+            "P0012",
+            "parse",
+            file,
+            block.startLine + index + 1,
+            column + 1,
+          ),
+        );
       }
       // A token the reading needed another in place of, which the engine
       // refused itself on the line it was read from (w31/243).
@@ -2240,16 +2426,16 @@ export function stockSyntaxErrors(
         !engineOwns
       ) {
         reported = true;
-        fileErrors.push(
-          error(
-            syntax.message,
-            syntax.code,
-            "parse",
-            file,
-            block.startLine + syntax.index + 1,
-            syntax.column + 1,
-          ),
+        const syntaxError = error(
+          syntax.message,
+          syntax.code,
+          "parse",
+          file,
+          block.startLine + syntax.index + 1,
+          syntax.column + 1,
         );
+        if (syntax.restates === true) restating.add(syntaxError);
+        fileErrors.push(syntaxError);
       }
       for (const found of restated) {
         const lexerError = error(
@@ -2306,6 +2492,21 @@ export function stockSyntaxErrors(
           engineRefused(block.startLine, block.endLine),
         true,
       );
+      if (failed !== undefined || short !== undefined) {
+        // Stock's parser drops the directive here (w31/274): the engine is
+        // handed it blank (`directivesStockDrops`), whoever reads the error.
+        drops.push([block.startLine, block.endLine]);
+        // And says nothing more of it but its lexer's errors, so the engine's
+        // parse errors on its later lines give way.
+        const after = block.startLine + (failed ?? { index: short! }).index;
+        for (
+          let at = after + 1;
+          refusedSet.size > 0 && at < block.endLine;
+          at += 1
+        ) {
+          if (refusedSet.has(at)) restatedLines.add(`${file}\u0000${at + 1}`);
+        }
+      }
 
       // Stock reports each pipe as it reads it, so one before the directive's
       // syntax error is reported too.
@@ -2391,6 +2592,7 @@ export function stockSyntaxErrors(
       }
     }
     outer.readTo(Number.POSITIVE_INFINITY);
+    if (drops.length > 0) dropped.set(file, drops);
     errors.push(
       ...fileErrors.sort((a, b) => a.line! - b.line! || a.column! - b.column!),
     );
@@ -2421,5 +2623,38 @@ export function stockSyntaxErrors(
     );
   }
   if (restatedLines.size > 0) restatedLinesOf.set(errors, restatedLines);
+  if (dropped.size > 0) droppedOf.set(errors, dropped);
   return errors;
+}
+
+/** Each file's 0-based `[start, end)` line ranges of the dated directives a scan found stock's parser drops. */
+export type DroppedDirectives = ReadonlyMap<
+  string,
+  ReadonlyArray<readonly [number, number]>
+>;
+const droppedOf = new WeakMap<readonly BeancountError[], DroppedDirectives>();
+const NO_DROPS: DroppedDirectives = new Map();
+
+/**
+ * Each dated directive in the files `entryPoint` loads that stock's parser
+ * drops at an error this scan finds (w31/274), by file, as 0-based
+ * `[start, end)` line ranges: an invalid token in it, a syntax error the
+ * engine reads past (a second flag or `txn` after a header's flag, a `|`
+ * after its tags, `Expenses:Food:`, `5.00 USD,`, `{1 USD}}`, `ref: (1`, a
+ * flagless header) or one the engine raises itself. Stock drops it whole, so
+ * none of its postings count; `ledgerFromFiles` (`engine.ts`) hands the
+ * engine each blank, as it hands it each directive it raised a parse error in
+ * (w31/255). `engineErrors` are the load's own located parse errors, as
+ * {@link stockSyntaxErrors} takes them, so the scan for the snapshot's errors
+ * reuses this one.
+ */
+export function directivesStockDrops(
+  files: FileMap,
+  entryPoint: string,
+  engineErrors: readonly BeancountError[] = [],
+): DroppedDirectives {
+  return (
+    droppedOf.get(stockSyntaxErrors(files, entryPoint, engineErrors)) ??
+    NO_DROPS
+  );
 }

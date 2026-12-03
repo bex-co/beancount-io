@@ -1,5 +1,6 @@
 import { parseableFiles } from "../parseable-files";
 import {
+  directivesStockDrops,
   linesRestated,
   restatesEngineParseError,
   stockSyntaxErrors,
@@ -17,6 +18,27 @@ const check = (main: string, other?: Record<string, string>) =>
   stockSyntaxErrors({ "main.bean": main, ...other }, "main.bean").map(
     (e) => `${e.file}:${e.line} ${e.code} ${e.message}`,
   );
+
+/** The engine's own parse error on `line` of main.bean, as a load locates it. */
+const engineRefusal = (line: number) => ({
+  message: "parse error: unexpected input",
+  code: "P0012",
+  phase: "parse" as const,
+  hint: null,
+  file: "main.bean",
+  line,
+  column: 1,
+  end_line: null,
+  end_column: null,
+  severity: "error" as const,
+});
+/** {@link check}, the engine refusing each of `lines` (from 1) itself. */
+const checkRefused = (main: string, ...lines: number[]) =>
+  stockSyntaxErrors(
+    { "main.bean": main },
+    "main.bean",
+    lines.map(engineRefusal),
+  ).map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`);
 
 const BOOKING_ERROR =
   'SYNTAX syntax error, unexpected CURRENCY, expecting end of file or EOL: the booking method is a quoted string, "';
@@ -928,21 +950,23 @@ describe("a pipe between the header's strings", () => {
     "P0012 syntax error, unexpected PIPE, expecting end of file or EOL or TAG or LINK: a | stands only between the payee and the narration, before any tag or link";
 
   // A pipe after the tags, or an account in the header, is a syntax error that
-  // drops the directive; a pipe before it was already reported.
+  // drops the directive; a pipe before it was already reported. The engine
+  // refuses the account itself, in its words.
   it.each([
-    ['2026-08-30 * "x" | "z" #tag |', [PIPE, PIPE_AFTER_TAGS]],
-    ['2026-08-30 * "x" | "z" Assets:Cash', [PIPE]],
+    ['2026-08-30 * "x" | "z" #tag |', [PIPE, PIPE_AFTER_TAGS], false],
+    ['2026-08-30 * "x" | "z" Assets:Cash', [PIPE], true],
   ])(
     "stops at the header's syntax error, and nothing below it is reported: %s",
-    (header, reported) => {
+    (header, reported, engineRefuses) => {
       expect(
-        check(
+        checkRefused(
           block(
             header,
             "  Assets:Cash  -1.00 USD",
             "  #late",
             "  Equity:E  @@ 1 USD",
           ),
+          ...(engineRefuses ? [1] : []),
         ),
       ).toEqual(reported.map((message) => `main.bean:1 ${message}`));
     },
@@ -952,11 +976,12 @@ describe("a pipe between the header's strings", () => {
     // A run of pipes that fails to match took exponential time to refuse, and
     // each pipe's line was counted from the header's start.
     const started = Date.now();
-    const backtracking = check(
+    const backtracking = checkRefused(
       block(
         `2026-08-30 * "x" #t |${" |".repeat(16)} X`,
         "  Assets:Cash  1 USD",
       ),
+      1,
     );
     const many = check(
       block(`2026-08-30 * "x"${" |".repeat(20000)}`, "  Assets:Cash  1 USD"),
@@ -966,7 +991,8 @@ describe("a pipe between the header's strings", () => {
     expect(many).toHaveLength(20000);
   });
 
-  // The engine loads a pipe after the tags clean, and refuses the rest.
+  // The engine loads a pipe after the tags clean, and refuses the rest in its
+  // own words.
   it.each([
     ['2026-08-30 * "x" #tag |', true],
     ['2026-08-30 * "x" ^l #t | ; c', true],
@@ -981,6 +1007,7 @@ describe("a pipe between the header's strings", () => {
           "main.bean": block(header, "  Assets:Cash  -1.00 USD", "  Equity:E"),
         },
         "main.bean",
+        reported ? [] : [engineRefusal(1)],
       );
       expect(
         found.map((e) => `${e.line}:${e.column} ${e.code} ${e.message}`),
@@ -2316,7 +2343,8 @@ describe("a cost the engine reads short", () => {
         ].join("\n"),
       ),
     ).toEqual([strayError(3, "NUMBER", COST, SPACED("1 500"))]);
-    // So it does under a header's text the engine refuses.
+    // A header's text the engine refuses is stock's first error, and the
+    // engine, which never reads the line, does not report it (w31/274).
     expect(
       check(
         [
@@ -2325,7 +2353,9 @@ describe("a cost the engine reads short", () => {
           "",
         ].join("\n"),
       ),
-    ).toEqual([strayError(2, "NUMBER", COST, SPACED("1 500"))]);
+    ).toEqual([
+      "main.bean:1 P0012 syntax error, unexpected STRING, expecting end of file or EOL or TAG or LINK: a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links",
+    ]);
   });
 
   it("is read on a flagged posting, a txn header and a CRLF line", () => {
@@ -4187,4 +4217,291 @@ describe("a column-0 line of text that starts no entry", () => {
       ),
     ).toEqual(["1:23 Pipe symbol is deprecated.", invalid(4, 1, "remember")]);
   });
+});
+
+/**
+ * w31/274: a token after a transaction's flag that rustledger 0.24.0 reads
+ * past and books: a second flag, `txn`, a lone `#`, a capital or a date,
+ * spaced or written against the flag. Every expectation is bean-check
+ * 3.2.3's for the same text, at its line; the hint follows its words.
+ */
+describe("a token after a transaction's flag", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  /** The note's fixture: `header` on line 4, two postings, then a blank line. */
+  const entry = (header: string, ...body: string[]) =>
+    [
+      ...OPENS,
+      `2026-02-01 ${header}`,
+      ...(body.length > 0
+        ? body
+        : ["  Expenses:Food  5.00 USD", "  Assets:Cash"]),
+      "",
+    ].join("\n");
+  const scan = (source: string, ...refused: number[]) =>
+    stockSyntaxErrors(
+      { "main.bean": source },
+      "main.bean",
+      refused.map(engineRefusal),
+    ).map((e) => `${e.line}:${e.column} ${e.message}`);
+  const HINT =
+    "a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links";
+  const unexpected = (column: number, token: string) =>
+    `4:${column} syntax error, unexpected ${token}, expecting end of file or EOL or TAG or LINK: ${HINT}`;
+  const DATED =
+    "a date starts a transaction with its flag (* or !) or txn, or a directive with its keyword (open, balance, price, …)";
+
+  it.each<[string, number, string]>([
+    ['** "Cafe" "Latte"', 13, "ASTERISK"],
+    ['!* "Cafe" "Latte"', 13, "ASTERISK"],
+    ['* * "Cafe" "Latte"', 14, "ASTERISK"],
+    ['* ! "Cafe" "Latte"', 14, "FLAG"],
+    ['*! "Cafe" "Latte"', 13, "FLAG"],
+    ['!! "Cafe" "Latte"', 13, "FLAG"],
+    ['* & "Cafe" "Latte"', 14, "FLAG"],
+    ['* ? "Cafe" "Latte"', 14, "FLAG"],
+    ['* % "Cafe" "Latte"', 14, "FLAG"],
+    ['X % "Cafe" "Latte"', 14, "FLAG"],
+    ['txn * "Cafe" "Latte"', 16, "ASTERISK"],
+    ['* txn "Cafe" "Latte"', 14, "TXN"],
+    ['*txn "Cafe" "Latte"', 13, "TXN"],
+    ['txntxn "Cafe" "Latte"', 15, "TXN"],
+    ['* # "Cafe" "Latte"', 14, "HASH"],
+    ['*# "Cafe" "Latte"', 13, "HASH"],
+    ['# # "Cafe" "Latte"', 14, "HASH"],
+    ['* X "Cafe" "Latte"', 14, "CAPITAL"],
+    ['* P "Cafe" "Latte"', 14, "CAPITAL"],
+    ['* M "Cafe" "Latte"', 14, "CAPITAL"],
+    ['* 2026-01-01 "Cafe" "Latte"', 14, "DATE"],
+    ['*2026-01-01 "Cafe" "Latte"', 13, "DATE"],
+    // After a string or a pipe, a `%` the engine reads as a comment.
+    ['* "Cafe" % "Latte"', 21, "FLAG"],
+    ['* "Cafe" | % "Latte"', 23, "FLAG"],
+  ])(
+    "is stock's syntax error where the engine reads past it: %s",
+    (header, column, token) => {
+      const errors = scan(entry(header));
+      expect(errors.filter((e) => !e.includes("Pipe symbol"))).toEqual([
+        unexpected(column, token),
+      ]);
+    },
+  );
+
+  it.each([
+    '* 5 "Cafe" "Latte"',
+    '* Assets:Cash "Cafe" "Latte"',
+    '* "Cafe" # "Latte"',
+    '* "Cafe" "Latte" !',
+    '* "Cafe" * "Latte"',
+    '* "Cafe" | ! "Latte"',
+  ])(
+    "leaves a token the engine refuses itself to the engine's words: %s",
+    (header) => {
+      expect(
+        scan(entry(header), 4).filter((e) => !e.includes("Pipe symbol")),
+      ).toEqual([]);
+    },
+  );
+
+  it.each([
+    'M "Cafe" "Latte"',
+    '*"Cafe" "Latte"',
+    '* "Cafe" "Latte"#t',
+    'txn "Cafe" "Latte"',
+    '# "Cafe" "Latte"',
+    '% "Cafe" "Latte"',
+    '* "Cafe" "Latte" #t ^l ; * txn',
+    "*",
+  ])("leaves a header stock reads alone: %s", (header) => {
+    const files = { "main.bean": entry(header) };
+    expect(scan(files["main.bean"])).toEqual([]);
+    expect(directivesStockDrops(files, "main.bean").size).toBe(0);
+  });
+
+  it("reports a lexer error after it too, and the engine's error on the line gives way", () => {
+    // `*txnx`: ASTERISK, TXN and the invalid token `x`, which the engine's
+    // parse error on the line gives way to.
+    const files = { "main.bean": entry('*txnx "Cafe" "Latte"') };
+    const errors = stockSyntaxErrors(files, "main.bean", [engineRefusal(4)]);
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      unexpected(13, "TXN"),
+      "4:16 Invalid token: 'x'",
+    ]);
+    expect(
+      errors.some(restatesEngineParseError) ||
+        linesRestated(errors).has("main.bean\u00004"),
+    ).toBe(true);
+  });
+
+  it.each<[string, string]>([
+    ['@ "Cafe" "Latte"', "AT"],
+    ['~ "Cafe" "Latte"', "TILDE"],
+    ['{ "Cafe" "Latte"', "LCURL"],
+    ['5 "Cafe" "Latte"', "NUMBER"],
+    ['Assets:Cash "Cafe" "Latte"', "ACCOUNT"],
+    ['USD "Cafe" "Latte"', "CURRENCY"],
+    ['#tag "Cafe" "Latte"', "TAG"],
+    ['^lnk "Cafe" "Latte"', "LINK"],
+    ['2026-01-01 "Cafe" "Latte"', "DATE"],
+  ])(
+    "reads a token where the flag goes as stock's syntax error, in place of the engine's: %s",
+    (header, token) => {
+      const errors = stockSyntaxErrors(
+        { "main.bean": entry(header) },
+        "main.bean",
+        [4, 5, 6].map(engineRefusal),
+      );
+      expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+        `4:12 syntax error, unexpected ${token}: ${DATED}`,
+      ]);
+      expect(errors.every(restatesEngineParseError)).toBe(true);
+      // Stock says nothing more of the entry: the engine's errors on its
+      // posting lines give way.
+      expect([...linesRestated(errors)]).toEqual([
+        "main.bean\u00005",
+        "main.bean\u00006",
+      ]);
+    },
+  );
+
+  it.each([
+    ['Ptxn "Cafe" "Latte"', "Invalid token: 'Ptxn'"],
+    ['Xtxn "Cafe" "Latte"', "Invalid token: 'Xtxn'"],
+    ['\'M "Cafe" "Latte"', "Invalid token: ''M'"],
+  ])("reads stock's lexer error where the flag goes: %s", (header, message) => {
+    expect(scan(entry(header), 5, 6)).toEqual([`4:12 ${message}`]);
+    expect([
+      ...linesRestated(
+        stockSyntaxErrors({ "main.bean": entry(header) }, "main.bean", [
+          engineRefusal(5),
+          engineRefusal(6),
+        ]),
+      ),
+    ]).toEqual(["main.bean\u00005", "main.bean\u00006"]);
+  });
+
+  it("leaves a statement's keyword after a date to the engine", () => {
+    expect(scan(entry('pushtag "Cafe" "Latte"'), 4, 5, 6)).toEqual([]);
+    expect(scan(entry('option "Cafe" "Latte"'), 4, 5, 6)).toEqual([]);
+  });
+
+  it("is quiet straight below a refused directive, as stock's parser is, and the engine's error gives way", () => {
+    const source = [
+      ...OPENS,
+      '2026-02-01 @ "Cafe" "Latte"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash",
+      '2026-02-02 @ "Cafe" "Latte"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    const errors = stockSyntaxErrors(
+      { "main.bean": source },
+      "main.bean",
+      [4, 5, 6, 7, 8, 9].map(engineRefusal),
+    );
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual([
+      `4:12 syntax error, unexpected AT: ${DATED}`,
+    ]);
+    expect([...linesRestated(errors)].sort()).toEqual(
+      [5, 6, 7, 8, 9].map((line) => `main.bean\u0000${line}`),
+    );
+    // Its lexer's error is heard there all the same.
+    expect(
+      scan(source.replace('2026-02-02 @ "Cafe"', '2026-02-02 Ptxn "Cafe"')),
+    ).toEqual([
+      `4:12 syntax error, unexpected AT: ${DATED}`,
+      "7:12 Invalid token: 'Ptxn'",
+    ]);
+  });
+});
+
+/**
+ * w31/274: the dated directives stock's parser drops at an error the scan
+ * finds, which `ledgerFromFiles` hands the engine blank, whoever reports the
+ * error: each is the 0-based `[start, end)` lines of its block.
+ */
+describe("the directives stock drops", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "2026-01-01 open Assets:Broker",
+    "",
+  ];
+  const ledger = (...lines: string[]) => [...OPENS, ...lines, ""].join("\n");
+  const drops = (source: string) => [
+    ...directivesStockDrops({ "main.bean": source }, "main.bean"),
+  ];
+  const CAFE = '2026-02-01 * "Cafe" "Latte"';
+  const FOOD = "  Expenses:Food  5.00 USD";
+  const CASH = "  Assets:Cash";
+
+  it.each<[string, string[]]>([
+    // Part A of the note: a token after the flag.
+    ["**", ['2026-02-01 ** "Cafe" "Latte"', FOOD, CASH]],
+    ["* !", ['2026-02-01 * ! "Cafe" "Latte"', FOOD, CASH]],
+    ["txn *", ['2026-02-01 txn * "Cafe" "Latte"', FOOD, CASH]],
+    ["*txn", ['2026-02-01 *txn "Cafe" "Latte"', FOOD, CASH]],
+    ["* #", ['2026-02-01 * # "Cafe" "Latte"', FOOD, CASH]],
+    ["* X", ['2026-02-01 * X "Cafe" "Latte"', FOOD, CASH]],
+    // Part B: a line only the scan refuses.
+    ["a | after the tags", ['2026-02-01 * "Cafe" "Latte" #t |', FOOD, CASH]],
+    ["Expenses:Food:", [CAFE, "  Expenses:Food:  5.00 USD", CASH]],
+    ["5.00 USD,", [CAFE, "  Expenses:Food  5.00 USD,", CASH]],
+    ["{1 USD}}", [CAFE, FOOD, "  Assets:Broker  1 QAB {1 USD}}", CASH]],
+    ["ref: (1", [CAFE, "  ref: (1", FOOD, CASH]],
+    ["P*", ['2026-02-01 P* "Cafe" "Latte"', FOOD, CASH]],
+    // And the others the scan reads.
+    ["a flagless header", ['2026-02-01 "Cafe" "Latte"', FOOD, CASH]],
+    [".50", [CAFE, "  Expenses:Food  .50 USD", CASH]],
+    ["USD.", [CAFE, "  Expenses:Food  5.00 USD.", CASH]],
+    ["ref: 1 +", [CAFE, "  ref: 1 +", FOOD, CASH]],
+    ["close …USD", ["2026-02-01 close Assets:Cash USD"]],
+    ["open … STRICT", ["2026-02-01 open Assets:Stock QAB STRICT"]],
+  ])("drops the whole directive: %s", (_, lines) => {
+    expect(drops(ledger(...lines))).toEqual([
+      ["main.bean", [[4, 4 + lines.length]]],
+    ]);
+  });
+
+  it("drops a flagless header stock reads straight below an error without a word", () => {
+    const source = ledger(
+      '2026-02-01 ** "Cafe" "Latte"',
+      FOOD,
+      CASH,
+      '2026-02-02 "Cafe" "Latte"',
+      FOOD,
+      CASH,
+    );
+    expect(scan(source)).toHaveLength(1);
+    expect(drops(source)).toEqual([
+      [
+        "main.bean",
+        [
+          [4, 7],
+          [7, 10],
+        ],
+      ],
+    ]);
+  });
+
+  it.each<[string, string[]]>([
+    ["a clean entry", [CAFE, FOOD, CASH]],
+    ["a negative price", [CAFE, "  Expenses:Food  5.00 USD @ -1 USD", CASH]],
+    ["a repeated key", [CAFE, '  k: "a"', '  k: "b"', FOOD, CASH]],
+    ["a tags line after a posting", [CAFE, FOOD, "  #late", CASH]],
+    [
+      "a pipe between the strings",
+      ['2026-02-01 * "Cafe" | "Latte"', FOOD, CASH],
+    ],
+  ])("keeps a directive stock keeps: %s", (_, lines) => {
+    expect(drops(ledger(...lines))).toEqual([]);
+  });
+
+  const scan = (source: string) =>
+    stockSyntaxErrors({ "main.bean": source }, "main.bean");
 });

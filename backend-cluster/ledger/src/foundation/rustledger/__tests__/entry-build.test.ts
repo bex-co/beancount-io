@@ -1,5 +1,9 @@
 import { entryInputToText } from "@/foundation/rustledger/entry-build";
 import type { LedgerEntryInput } from "@/foundation/ledger-api-types/ledger-entry-input";
+import {
+  directivesStockDrops,
+  stockSyntaxErrors,
+} from "@/foundation/rustledger/stock-syntax-errors";
 import golden from "./entry-build.golden.json";
 
 /**
@@ -808,5 +812,55 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
       },
     });
     expect(out).toContain("pad Assets:Cash Equity:Opening-Balances");
+  });
+});
+
+/**
+ * w31/274: stock refuses a token after a transaction's flag (`**`, `* txn`,
+ * `* X`), and the ledger now drops such a transaction. Every flag the entry
+ * tokens accept (`entry-tokens.ts`: one of `*!&#?%`, a capital, or `txn`)
+ * renders a header stock reads, with or without a payee, a narration, tags
+ * and links.
+ */
+describe("entryInputToText — headers stock reads", () => {
+  const FLAGS = [..."*!&#?%", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "txn"];
+  const HEADERS: Array<{
+    payee?: string;
+    narration?: string;
+    tags?: string[];
+    links?: string[];
+  }> = [
+    { payee: "Cafe", narration: "Latte" },
+    { narration: "Latte" },
+    { payee: "Cafe", narration: "" },
+    { narration: "" },
+    { narration: "", tags: ["trip"], links: ["receipt"] },
+    { payee: "Cafe", narration: "Latte", tags: ["a", "b"] },
+  ];
+
+  it.each(FLAGS)("renders flag %s with every header shape", (flag) => {
+    for (const header of HEADERS) {
+      const text = entryInputToText({
+        type: "transaction",
+        entry: {
+          date: "2026-02-01",
+          flag,
+          ...header,
+          postings: [
+            {
+              units: { number: "5.00", currency: "USD" },
+              account: "Expenses:Food",
+            },
+            {
+              units: { number: "-5.00", currency: "USD" },
+              account: "Assets:Cash",
+            },
+          ],
+        },
+      });
+      const files = { "main.bean": text };
+      expect([text, stockSyntaxErrors(files, "main.bean")]).toEqual([text, []]);
+      expect(directivesStockDrops(files, "main.bean").size).toBe(0);
+    }
   });
 });

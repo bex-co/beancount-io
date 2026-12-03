@@ -5,9 +5,11 @@ import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
  * located, and the engine is handed each dated directive it refused a line of
  * blank, so the snapshot and BQL read the ledger without it, as stock's parser
  * drops it. The snapshot keeps the engine's located error, with stock's words
- * standing in for it. The live check against stock is `verify:rustledger`;
- * here the engine is stubbed: it refuses a `source: bank` line and keeps the
- * transaction, as rustledger 0.24.0 does.
+ * standing in for it. So is a directive only stock's scan refuses, which the
+ * engine reads clean (w31/274). The live check against stock is
+ * `verify:rustledger`; here the engine is stubbed: it refuses a `source: bank`
+ * line and keeps the transaction, as rustledger 0.24.0 does, and books the
+ * probe under any header.
  */
 const built: string[] = [];
 const located: string[] = [];
@@ -56,7 +58,9 @@ jest.mock("@/foundation/rustledger/loader", () => ({
         const text = files["main.bean"]!;
         built.push(text);
         const refused = text.includes("source: bank");
-        const directives = refused
+        // The probe books wherever it is handed over, as the engine reads
+        // `**` (w31/274).
+        const directives = text.includes('"probe"')
           ? [transaction("fund", "1.00"), transaction("probe", "10.00")]
           : [transaction("fund", "1.00")];
         return {
@@ -156,6 +160,46 @@ describe("a directive the engine refuses a line of (w31/255)", () => {
   it("is not in what BQL reads", async () => {
     const result = await queryLedgerFilesResultInProcess(
       { "main.bean": ledger("source: bank") },
+      "main.bean",
+      "SELECT narration",
+    );
+    expect(result.rows).toEqual([["fund"]]);
+  });
+
+  it("is handed to the engine blank when only stock's scan refuses it, the engine reading it clean (w31/274)", async () => {
+    const source = ledger('source: "bank"').replace(
+      '2026-02-01 * "probe"',
+      '2026-02-01 ** "probe"',
+    );
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": source },
+      "main.bean",
+    );
+    expect(
+      snapshot.directives.map(
+        (directive) => (directive as { narration: string }).narration,
+      ),
+    ).toEqual(["fund"]);
+    expect(
+      snapshot.errors.map((error) => [error.line, error.column, error.message]),
+    ).toEqual([
+      [
+        4,
+        13,
+        "syntax error, unexpected ASTERISK, expecting end of file or EOL or TAG or LINK: a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links",
+      ],
+    ]);
+    expect(snapshot.valid).toBe(false);
+    expect(built).toContain(
+      source
+        .split("\n")
+        .map((line, at) => (at >= 3 && at <= 6 ? "" : line))
+        .join("\n"),
+    );
+    // The engine raised nothing, so nothing was located.
+    expect(located).toEqual([]);
+    const result = await queryLedgerFilesResultInProcess(
+      { "main.bean": source },
       "main.bean",
       "SELECT narration",
     );
