@@ -116,7 +116,9 @@ export default function LedgerBudgetPage() {
   const [selectedInterval, setSelectedInterval] = useState<string>("ALL");
   const [selectedTimeSpan, setSelectedTimeSpan] = useState<string>("all");
   const conversion: ConversionOption = "units";
-  const { primaryCurrency } = useLedger();
+  const { primaryCurrency, ledgerData } = useLedger();
+  // A budget under the ledger's own income root is a target to earn (w1/455).
+  const incomeRoot = ledgerData.options.nameIncome;
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const headerAddRef = useRef<HTMLButtonElement | null>(null);
   const addReturnFocusRef = useRef<HTMLElement | null>(null);
@@ -513,6 +515,7 @@ export default function LedgerBudgetPage() {
                   ledgerId={ledgerId}
                   conversion={conversion}
                   primaryCurrency={primaryCurrency}
+                  incomeRoot={incomeRoot}
                   time={timeFilter}
                   asOf={asOf}
                 />
@@ -533,6 +536,7 @@ export default function LedgerBudgetPage() {
                 ledgerId={ledgerId}
                 conversion={conversion}
                 primaryCurrency={primaryCurrency}
+                incomeRoot={incomeRoot}
                 time={timeFilter}
                 asOf={asOf}
                 onDelete={openDeleteBudget}

@@ -73,6 +73,7 @@ function renderLastYear(target: string, actual: string) {
       ledgerId="l1"
       conversion="AT_COST"
       primaryCurrency="USD"
+      incomeRoot="Income"
       time="year-1"
       onDelete={vi.fn()}
     />,

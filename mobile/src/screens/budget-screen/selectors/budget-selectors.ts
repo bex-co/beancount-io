@@ -72,6 +72,12 @@ export interface BudgetGroup {
   entry_hash: string;
   /** Every entry for this account+currency, sorted by date ascending. */
   budgetHistory: BudgetHistoryEntry[];
+  /**
+   * On the ledger's income root: a target to earn whatever sign its lines were
+   * written with, every amount above signed negative as Add Budget stores it
+   * (w1/455). Unset when the root is unknown, and the sign decides.
+   */
+  income?: boolean;
 }
 
 interface ParsedBudgetAmount {
@@ -215,7 +221,22 @@ function parseBudgetAmount(amount: string): ParsedBudgetAmount {
   return { value: Number(exact), exact, currency };
 }
 
-function getBudgetFields(entry: BudgetEntry): BudgetFields | null {
+/** Whether `account` is `root` or beneath it; `IncomeTax` is not `Income`. */
+function isUnderRoot(account: string, root: string): boolean {
+  return Boolean(root) && (account === root || account.startsWith(`${root}:`));
+}
+
+/** A target on the income root as Add Budget stores it: negative, a zero unsigned. */
+function asIncomeTarget(number: string): string {
+  const magnitude = number.trim().replace(/^[+-]/u, "");
+  const exact = parseDecimal(magnitude);
+  return exact === null || isZeroDecimal(exact) ? magnitude : `-${magnitude}`;
+}
+
+function getBudgetFields(
+  entry: BudgetEntry,
+  incomeRoot: string,
+): BudgetFields | null {
   const values = entry.values ?? [];
   const account = typeof values[0] === "string" ? values[0] : "";
   const interval = typeof values[1] === "string" ? values[1] : "";
@@ -231,7 +252,14 @@ function getBudgetFields(entry: BudgetEntry): BudgetFields | null {
     return null;
   }
 
-  const exact = parseDecimal(String(amountRaw.number));
+  // A budget on the income root is a target to earn whatever sign it was
+  // written with. By hand or by `bea` before w1/454 it is positive; read by
+  // its sign, a 4,000 month showed a green "Below target" beside a 5,000
+  // salary target (w1/455).
+  const number = isUnderRoot(account, incomeRoot)
+    ? asIncomeTarget(String(amountRaw.number))
+    : String(amountRaw.number);
+  const exact = parseDecimal(number);
   const currency = String(amountRaw.currency ?? "");
   if (exact === null || !currency) {
     return null;
@@ -243,17 +271,20 @@ function getBudgetFields(entry: BudgetEntry): BudgetFields | null {
     value: Number(exact),
     exact,
     currency,
-    amount: `${amountRaw.number} ${currency}`,
+    amount: `${number} ${currency}`,
   };
 }
 
 /**
  * Group raw budget directives into one history per account+currency, resolving
  * which entry is in effect on `activeDate`. Malformed directives are dropped.
+ * A group under `incomeRoot`, the ledger's `name_income`, is an income target
+ * (see `BudgetGroup.income`); with no root given the signs decide.
  */
 export function groupBudgetEntries(
   entries: BudgetEntry[],
   activeDate: string = getFormatDate(new Date()),
+  incomeRoot = "",
 ): BudgetGroup[] {
   const groups = new Map<
     string,
@@ -266,7 +297,7 @@ export function groupBudgetEntries(
   // the same day — becomes the current target, the last history step and the
   // chart's basis (w21/040; the dashboard's w4/232).
   for (const entry of [...(entries ?? [])].reverse()) {
-    const fields = entry && getBudgetFields(entry);
+    const fields = entry && getBudgetFields(entry, incomeRoot);
     if (!fields) {
       continue;
     }
@@ -303,6 +334,9 @@ export function groupBudgetEntries(
           amount: fields.amount,
           entry_hash: entry.entry_hash,
         })),
+        ...(isUnderRoot(current.fields.account, incomeRoot)
+          ? { income: true }
+          : {}),
       };
     })
     .sort(
@@ -721,14 +755,17 @@ export function budgetDirection(budgetValue: number): 1 | -1 {
 }
 
 /**
- * The direction of a budget, from its history rather than from the amount in
- * effect today. Zeroing an income target (the natural way to stop tracking it,
- * since Delete rewrites history) is stored as "0", whose sign says nothing, and
- * the whole card then ran on expense rules: income drawn as negative bars and a
- * missed month green (w21/394). The newest entry that has a sign decides; a
- * budget that was only ever zero is an expense cap.
+ * The direction of a budget. One on the ledger's income root is an income
+ * target whatever its sign (`BudgetGroup.income`, w1/455). Any other takes it
+ * from its history rather than from the amount in effect today. Zeroing an
+ * income target (the natural way to stop tracking it, since Delete rewrites
+ * history) is stored as "0", whose sign says nothing, and the whole card then
+ * ran on expense rules: income drawn as negative bars and a missed month green
+ * (w21/394). The newest entry that has a sign decides; a budget that was only
+ * ever zero is an expense cap.
  */
 export function groupDirection(group: BudgetGroup): 1 | -1 {
+  if (group.income) return -1;
   for (let i = group.budgetHistory.length - 1; i >= 0; i -= 1) {
     const { exact } = parseBudgetAmount(group.budgetHistory[i].amount);
     if (!isZeroDecimal(exact)) return exact.startsWith("-") ? -1 : 1;

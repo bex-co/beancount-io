@@ -85,6 +85,7 @@ async function mountCard(account: string) {
           ledgerId="alice/books"
           conversion="AT_COST"
           primaryCurrency="USD"
+          incomeRoot="Income"
           onDelete={vi.fn()}
         />
       </LedgerProvider>

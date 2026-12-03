@@ -51,18 +51,25 @@ export function parseBudgetAmount(amount: string): ParsedBudgetAmount {
 }
 
 /**
- * The direction of a budget, from its history rather than from the amount in
- * effect today: `-1` for an income target (written as a negative amount), `1`
- * for an expense cap. Zeroing an income target (Delete rewrites history, so
- * "0" is the natural way to stop tracking one) stores a sign-less "0", and the
- * chart then ran on expense rules: income drawn as negative bars and a missed
- * month on the favourable side (w21/475, as mobile's `groupDirection`). The
- * newest entry that has a sign decides; a budget that was only ever zero is an
- * expense cap.
+ * The direction of a budget: `-1` for an income target, `1` for an expense
+ * cap. A budget on the ledger's income root (`name_income`) is an income
+ * target whatever its sign. Add Budget stores one negative, but a line written
+ * by hand or by `bea` before w1/454 is positive; read by its sign, a 4,000
+ * month showed a green "Below target" beside a 5,000 target (w1/455).
+ *
+ * Any other budget takes its direction from its history rather than from the
+ * amount in effect today, a negative amount marking an income target. Zeroing
+ * an income target (Delete rewrites history, so "0" is the natural way to stop
+ * tracking one) stores a sign-less "0", and the chart then ran on expense
+ * rules: income drawn as negative bars and a missed month on the favourable
+ * side (w21/475, as mobile's `groupDirection`). The newest entry that has a
+ * sign decides; a budget that was only ever zero is an expense cap.
  */
 export function budgetGroupDirection(
-  group: Pick<BudgetGroup, "amount" | "budgetHistory">,
+  group: Pick<BudgetGroup, "account" | "amount" | "budgetHistory">,
+  incomeRoot: string,
 ): 1 | -1 {
+  if (isUnderAccountRoot(group.account, incomeRoot)) return -1;
   for (let i = group.budgetHistory.length - 1; i >= 0; i -= 1) {
     const { exact } = parseBudgetAmount(group.budgetHistory[i]!.amount);
     if (exact.startsWith("-")) return -1;
@@ -93,6 +100,32 @@ export function budgetAmountForAccount(
   const magnitude = number.trim().replace(/^[+-]/, "");
   if (!isPositiveDecimalNumber(magnitude)) return magnitude;
   return isUnderAccountRoot(account, incomeRoot) ? `-${magnitude}` : magnitude;
+}
+
+/**
+ * A budget's history as the card reads it. On the ledger's income root every
+ * amount is the target Add Budget would store, negative whatever sign the line
+ * was written with (`budgetAmountForAccount`), so a positive line and a later
+ * negative one prorate as one target instead of cancelling out (w1/455). Any
+ * other budget is read as written.
+ */
+export function budgetHistoryAsRead(
+  group: Pick<BudgetGroup, "account" | "budgetHistory">,
+  incomeRoot: string,
+): BudgetHistoryEntry[] {
+  if (!isUnderAccountRoot(group.account, incomeRoot)) {
+    return group.budgetHistory;
+  }
+  return group.budgetHistory.map((entry) => {
+    const [number = "", ...currency] = entry.amount.trim().split(/\s+/);
+    return {
+      ...entry,
+      amount: [
+        budgetAmountForAccount(number, group.account, incomeRoot),
+        ...currency,
+      ].join(" "),
+    };
+  });
 }
 
 function getBudgetFields(entry: BudgetEntry): BudgetFields | null {

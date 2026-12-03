@@ -28,6 +28,8 @@ type SummaryContext = {
   ledgerId: string;
   conversion: ConversionOption;
   primaryCurrency: string;
+  /** The ledger's income root (`name_income`): a budget under it is a target to earn. */
+  incomeRoot: string;
   time?: string;
   asOf: string;
 };

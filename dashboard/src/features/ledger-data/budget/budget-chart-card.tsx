@@ -59,6 +59,8 @@ interface BudgetChartCardProps {
   ledgerId: string;
   conversion: ConversionOption;
   primaryCurrency: string;
+  /** The ledger's income root (`name_income`): a budget under it is a target to earn. */
+  incomeRoot: string;
   time?: string;
   /** The day the budget is summarised for (see `budgetSummaryDay`); today by default. */
   asOf?: string;
@@ -84,6 +86,7 @@ export function BudgetChartCard({
   ledgerId,
   conversion,
   primaryCurrency,
+  incomeRoot,
   time,
   asOf,
   anchorId,
@@ -142,6 +145,7 @@ export function BudgetChartCard({
     ledgerId,
     conversion,
     primaryCurrency,
+    incomeRoot,
     time,
     asOf,
   });

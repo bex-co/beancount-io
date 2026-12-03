@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   budgetGroupDirection,
+  budgetHistoryAsRead,
   calculateBudgetForInterval,
   groupBudgetEntries,
   readSparseBalanceAmount,
@@ -237,35 +238,99 @@ describe("readSparseBalanceAmount", () => {
 // w21/475: a zeroed income target stores "0", whose sign says nothing, and the
 // chart ran on expense rules.
 describe("budgetGroupDirection", () => {
-  const group = (amounts: string[]) => ({
-    amount: amounts[amounts.length - 1]!,
-    budgetHistory: amounts.map((amount, index) =>
-      historyEntry(`2026-0${index + 1}-01`, "monthly", amount),
-    ),
-  });
+  // The ledger's roots unknown (not loaded): the sign decides.
+  const direction = (
+    amounts: string[],
+    account = "Income:Salary",
+    incomeRoot = "",
+  ) =>
+    budgetGroupDirection(
+      {
+        account,
+        amount: amounts[amounts.length - 1]!,
+        budgetHistory: amounts.map((amount, index) =>
+          historyEntry(`2026-0${index + 1}-01`, "monthly", amount),
+        ),
+      },
+      incomeRoot,
+    );
 
   it("is income for a negative target and expense for a positive one", () => {
-    expect(budgetGroupDirection(group(["-3000 USD"]))).toBe(-1);
-    expect(budgetGroupDirection(group(["300 USD"]))).toBe(1);
+    expect(direction(["-3000 USD"])).toBe(-1);
+    expect(direction(["300 USD"])).toBe(1);
   });
 
   it("keeps an income target's direction after it is zeroed", () => {
-    expect(budgetGroupDirection(group(["-3000 USD", "0 USD"]))).toBe(-1);
-    expect(
-      budgetGroupDirection(group(["-3000 USD", "-3500 USD", "0 USD", "0 USD"])),
-    ).toBe(-1);
+    expect(direction(["-3000 USD", "0 USD"])).toBe(-1);
+    expect(direction(["-3000 USD", "-3500 USD", "0 USD", "0 USD"])).toBe(-1);
   });
 
   it("lets the newest entry with a sign decide", () => {
-    expect(budgetGroupDirection(group(["-3000 USD", "200 USD"]))).toBe(1);
-    expect(budgetGroupDirection(group(["200 USD", "-3000 USD", "0 USD"]))).toBe(
-      -1,
-    );
+    expect(direction(["-3000 USD", "200 USD"])).toBe(1);
+    expect(direction(["200 USD", "-3000 USD", "0 USD"])).toBe(-1);
   });
 
   it("reads a budget that was only ever zero as an expense cap", () => {
-    expect(budgetGroupDirection(group(["0 USD"]))).toBe(1);
-    expect(budgetGroupDirection(group(["0 USD", "0 USD"]))).toBe(1);
+    expect(direction(["0 USD"])).toBe(1);
+    expect(direction(["0 USD", "0 USD"])).toBe(1);
+  });
+
+  // w1/455: a positive line on the income root, written by hand or by `bea`
+  // before w1/454, read as a spending cap.
+  it("reads any budget on the income root as an income target", () => {
+    const income = (amounts: string[], account = "Income:Salary") =>
+      direction(amounts, account, "Income");
+    expect(income(["5000 USD"])).toBe(-1);
+    expect(income(["-5000 USD"])).toBe(-1);
+    expect(income(["-5000 USD", "5000 USD"])).toBe(-1);
+    expect(income(["0 USD"])).toBe(-1);
+    expect(income(["5000 USD"], "Income")).toBe(-1);
+    expect(income(["5000 USD"], "IncomeTax:Refund")).toBe(1);
+    expect(income(["300 USD"], "Expenses:Food")).toBe(1);
+  });
+
+  it("reads the ledger's own income root, not the literal Income", () => {
+    expect(direction(["5000 USD"], "Revenue:Salary", "Revenue")).toBe(-1);
+    expect(direction(["5000 USD"], "Income:Salary", "Revenue")).toBe(1);
+  });
+});
+
+describe("budgetHistoryAsRead", () => {
+  const history = [
+    historyEntry("2026-01-01", "monthly", "5000.00 USD"),
+    historyEntry("2026-02-01", "monthly", "-5500 USD"),
+    historyEntry("2026-03-01", "monthly", "0 USD"),
+  ];
+
+  it("reads every target on the income root as Add Budget stores it", () => {
+    expect(
+      budgetHistoryAsRead(
+        { account: "Income:Salary", budgetHistory: history },
+        "Income",
+      ).map((entry) => entry.amount),
+    ).toEqual(["-5000.00 USD", "-5500 USD", "0 USD"]);
+  });
+
+  it("reads any other budget as written", () => {
+    const expenses = { account: "Expenses:Food", budgetHistory: history };
+    expect(budgetHistoryAsRead(expenses, "Income")).toBe(history);
+  });
+
+  it("prorates a positive line and a negative one as one target", () => {
+    // 5000 a month through January 15, then -5000 written by Add Budget.
+    const mixed = budgetHistoryAsRead(
+      {
+        account: "Income:Salary",
+        budgetHistory: [
+          historyEntry("2026-01-01", "monthly", "5000 USD"),
+          historyEntry("2026-01-16", "monthly", "-5000 USD"),
+        ],
+      },
+      "Income",
+    );
+    expect(calculateBudgetForInterval("2026-01-31", "monthly", mixed, 2)).toBe(
+      "-5000.00",
+    );
   });
 });
 

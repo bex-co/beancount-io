@@ -82,6 +82,7 @@ function diningCard(time?: string, ledgerId = "l1") {
       ledgerId={ledgerId}
       conversion="AT_COST"
       primaryCurrency="USD"
+      incomeRoot="Income"
       onDelete={vi.fn()}
     />
   );
@@ -209,6 +210,7 @@ describe("budget period data", () => {
         ledgerId="l1"
         conversion="AT_COST"
         primaryCurrency="USD"
+        incomeRoot="Income"
         onDelete={vi.fn()}
       />,
     );

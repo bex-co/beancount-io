@@ -170,6 +170,7 @@ function renderCard(time: string | undefined, bucketEnds: string[]) {
       ledgerId="l1"
       conversion="AT_COST"
       primaryCurrency="USD"
+      incomeRoot="Income"
       onDelete={vi.fn()}
     />,
   );
@@ -265,6 +266,7 @@ describe("Budget periods that ended before the first target", () => {
       const context = {
         ledgerId: "l1",
         primaryCurrency: "USD",
+        incomeRoot: "Income",
         conversion: "AT_COST" as const,
         time,
         asOf,
@@ -355,6 +357,7 @@ describe("Budget card with two targets on the same date", () => {
         ledgerId="l1"
         conversion="AT_COST"
         primaryCurrency="USD"
+        incomeRoot="Income"
         onDelete={vi.fn()}
       />,
     );
@@ -418,6 +421,7 @@ describe("Budget card variance at large amounts", () => {
         ledgerId="l1"
         conversion="AT_COST"
         primaryCurrency="USD"
+        incomeRoot="Income"
         onDelete={vi.fn()}
       />,
     );

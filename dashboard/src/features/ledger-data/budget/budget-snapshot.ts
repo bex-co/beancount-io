@@ -16,6 +16,7 @@ import type { ChartInterval, ConversionOption } from "@/common/types/chart";
 import {
   budgetGroupDirection,
   budgetHeadlinePeriod,
+  budgetHistoryAsRead,
   budgetVariance,
   calculateBudgetForInterval,
   getIntervalStart,
@@ -47,12 +48,15 @@ export function useBudgetSnapshot({
   primaryCurrency,
   time,
   asOf: asOfDay,
+  incomeRoot,
 }: {
   group: BudgetGroup;
   ledgerId: string;
   conversion: ConversionOption;
   primaryCurrency: string;
   time?: string;
+  /** The ledger's income root (`name_income`): a budget under it is a target to earn. */
+  incomeRoot: string;
   /** Defaults to today. */
   asOf?: string;
 }) {
@@ -65,8 +69,14 @@ export function useBudgetSnapshot({
     [group.amount],
   );
   const displayCurrency = budgetCurrency || group.currency || primaryCurrency;
-  const displayDirection = budgetGroupDirection(group);
+  const displayDirection = budgetGroupDirection(group, incomeRoot);
   const displayBudgetValue = absDecimalNumber(currentBudgetValue);
+  // The targets the card prorates; on the income root every one is a target
+  // to earn, whichever sign its line was written with (w1/455).
+  const budgetHistory = useMemo(
+    () => budgetHistoryAsRead(group, incomeRoot),
+    [group, incomeRoot],
+  );
 
   const { data, loading, error } = useQuery(GetLedgerIntervalTotalsDocument, {
     variables: {
@@ -94,7 +104,7 @@ export function useBudgetSnapshot({
   // budget's targets and actuals, so 0.0004 BTC is not read as 0 BTC (w4/m45).
   // ISO currencies keep their minor units.
   const quantityDigits = Math.max(
-    ...group.budgetHistory.map((entry) =>
+    ...budgetHistory.map((entry) =>
       fractionDigitsOf(entry.amount.trim().split(/\s+/)[0]),
     ),
     ...chartData.map((item) =>
@@ -113,12 +123,12 @@ export function useBudgetSnapshot({
   // is drawn as a gap, not as a target of zero.
   const firstTargetDate = useMemo(
     () =>
-      group.budgetHistory.reduce(
+      budgetHistory.reduce(
         (first, entry) =>
           first === "" || entry.date < first ? entry.date : first,
         "",
       ),
-    [group.budgetHistory],
+    [budgetHistory],
   );
 
   /**
@@ -132,7 +142,7 @@ export function useBudgetSnapshot({
         const budget = calculateBudgetForInterval(
           item.date,
           group.interval,
-          group.budgetHistory,
+          budgetHistory,
           amountDigits,
         );
         return {
@@ -155,7 +165,7 @@ export function useBudgetSnapshot({
       chartData,
       displayCurrency,
       displayDirection,
-      group.budgetHistory,
+      budgetHistory,
       group.interval,
       amountDigits,
       firstTargetDate,
@@ -223,7 +233,7 @@ export function useBudgetSnapshot({
       calculateBudgetForInterval(
         headline.end,
         group.interval,
-        group.budgetHistory,
+        budgetHistory,
         amountDigits,
       ),
     );
@@ -232,7 +242,7 @@ export function useBudgetSnapshot({
     firstTargetAfterPeriod,
     displayBudgetValue,
     group.interval,
-    group.budgetHistory,
+    budgetHistory,
     amountDigits,
     spanEnded,
     loading,

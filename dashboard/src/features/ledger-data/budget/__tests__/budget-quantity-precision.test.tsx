@@ -78,6 +78,7 @@ function renderCard(
       ledgerId="l1"
       conversion="AT_COST"
       primaryCurrency={primaryCurrency}
+      incomeRoot="Income"
       onDelete={vi.fn()}
     />,
   );

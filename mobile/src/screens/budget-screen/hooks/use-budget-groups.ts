@@ -3,6 +3,7 @@ import { useApolloClient, useReactiveVar } from "@apollo/client";
 import {
   GetLedgerJournalDocument,
   useGetLedgerJournalQuery,
+  useLedgerReadContextQuery,
   type GetLedgerJournalQuery,
 } from "@/generated-graphql/graphql";
 import { useToday } from "@/common/hooks/use-today";
@@ -24,6 +25,9 @@ import {
  * oldest directives would compare against the wrong targets and drop a card.
  */
 const BUDGET_DIRECTIVE_LIMIT = 500;
+
+/** Beancount's own name for the income root, until the ledger's options arrive. */
+const DEFAULT_INCOME_ROOT = "Income";
 
 function budgetQuery(offset = 0) {
   return {
@@ -108,6 +112,16 @@ export function useBudgetGroups(ledgerId?: string, refreshSignal = 0) {
     !!firstPage && (!needsMore || (!!restForPage && !restForPage.error));
   const restError = restForPage?.error;
 
+  // A budget under the ledger's income root is a target to earn whatever its
+  // sign: one written positive by hand or by `bea` read as a spending cap
+  // (w1/455). A renamed root ("Revenue") counts once the options arrive.
+  const { data: readContext } = useLedgerReadContextQuery({
+    variables: { ledgerId: ledgerId! },
+    skip: !ledgerId,
+  });
+  const incomeRoot =
+    readContext?.getLedger.options.nameIncome || DEFAULT_INCOME_ROOT;
+
   // Which directive is in effect depends on the day: a change scheduled for
   // 1 November must take over on a Home or Budget screen left open across it,
   // where Apollo hands back the same `data` (w21/078).
@@ -119,8 +133,9 @@ export function useBudgetGroups(ledgerId?: string, refreshSignal = 0) {
           ? [...firstPage.data, ...(restForPage?.data ?? [])]
           : []) as unknown as BudgetEntry[],
         today,
+        incomeRoot,
       ),
-    [complete, firstPage, restForPage, today],
+    [complete, firstPage, incomeRoot, restForPage, today],
   );
 
   const reload = useCallback(
