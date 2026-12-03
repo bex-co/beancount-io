@@ -1,6 +1,7 @@
 import { BadUserInputError } from "@/shared/errors";
 import type { LineEdit } from "./bean-check-errors";
 import { splitByteOrderMark } from "./byte-order-mark";
+import { isRefusedDate, refusesLineStart } from "./refused-line-start";
 import { isSkippedLine } from "./skipped-line";
 import { withStrayQuotesMasked } from "./stray-quotes";
 
@@ -94,29 +95,6 @@ const VALUE_TOKEN =
 const VALUE_CURRENCY = /^\/?[A-Z][A-Z0-9'._-]*$/;
 /** A bool spelled otherwise than `TRUE` or `FALSE`; not a key's or an account's colon. */
 const LOWERCASE_BOOL = /^(?:[tT]rue|[fF]alse)(?![A-Za-z0-9_-]*:)/;
-/** A date as Beancount's lexer reads one, its year, month and day captured. */
-const VALUE_DATE = /^(\d{4,})[-/](\d+)[-/](\d+)$/;
-
-/**
- * Whether `value` is a date Beancount's lexer refuses: it builds each date
- * with Python's `datetime.date`, each part read as a C `int` (its low 32
- * bits), so `2026-02-30`, `0000-00-00`, `2026-13-01` and `10000-01-01` are
- * its `ValueError`, and it drops the statement that holds one (w31/259).
- */
-function isRefusedDate(value: string): boolean {
-  const parts = VALUE_DATE.exec(value);
-  if (!parts) return false;
-  const [year, month, day] = parts
-    .slice(1)
-    .map((digits) => Number(BigInt.asIntN(32, BigInt(digits))));
-  if (year < 1 || year > 9999 || month < 1 || month > 12 || day < 1) {
-    return true;
-  }
-  // Day 0 of the next month is the last of this one.
-  const last = new Date(0);
-  last.setUTCFullYear(year, month, 0);
-  return day > last.getUTCDate();
-}
 type ValueToken = { kind: "value" | "number" | "op" | "word"; text: string };
 
 /**
@@ -670,20 +648,33 @@ export function insertDirectives(
     const lines = directive.text.split("\n");
     const first = lines.findIndex((line) => !isBlank(line));
     const block = first > 0 ? lines.slice(first) : lines;
-    const startsInString = lineStartsInString(working);
-    const { at, open, stepped } = outsideScopes(
-      working,
-      sorted
-        ? placeUnderHeading(working, directive, startsInString)
-        : working.length,
-      startsInString,
-    );
+    const { read, startsInString } = readLines(working);
+    const placed = sorted
+      ? placeUnderHeading(working, directive, startsInString)
+      : working.length;
+    const past = pastRefusedLines(read, placed, startsInString, eol);
+    // Past a `"` no later one closes, which Beancount's lexer reads as an
+    // invalid token (w31/266), the directive's own quotes would close it, and
+    // the string would take the directive in. It stays above the refused
+    // lines then, a blank line between, which keeps it, though it gives back
+    // the entry above them.
+    const below =
+      past > placed &&
+      takenIntoString(working, past, block) &&
+      !takenIntoString(working, placed, block)
+        ? placed
+        : past;
+    const { at, open, stepped } = outsideScopes(working, below, startsInString);
     // `at > 0` already implies the file is non-empty and that `working[at-1]`
     // exists, so this is the whole condition.
     const prefix = at > 0 && !isBlank(working[at - 1]) ? [""] : [];
-    // Stepped back, the directive sits just above the pushes it stepped over.
+    // Stepped back, the directive sits just above the pushes it stepped over;
+    // moved past a refused line, just above whatever follows it, and kept
+    // above one, a blank line before it.
     const suffix =
-      stepped && at < working.length && !isBlank(working[at]) ? [""] : [];
+      (stepped || past > placed) && at < working.length && !isBlank(working[at])
+        ? [""]
+        : [];
     const written = [
       ...prefix,
       ...open.map((push) => push.pop).reverse(),
@@ -706,24 +697,32 @@ export function insertDirectives(
 }
 
 /**
- * Whether each line in `lines` begins inside a quoted string opened on an
- * earlier line (w31/098). Outside strings, a line Beancount skips whole
- * (`isSkippedLine`: a `*` org-mode heading, a `#` line, and the rest, w31/099)
- * opens no string, nor does a `"` Beancount's lexer reads inside an invalid
- * token (`"Dell 27" Monitor"`, `withStrayQuotesMasked`, w31/266), and `;`
- * starts a comment via `scanLine`.
+ * `lines` as Beancount's lexer reads them, each `"` it reads inside an
+ * invalid token written as `'` (`"Dell 27" Monitor"`, a `"` that never
+ * closes, `withStrayQuotesMasked`, w31/266), and whether each begins inside a
+ * quoted string opened on an earlier line (w31/098). Outside strings, a line
+ * Beancount skips whole (`isSkippedLine`: a `*` org-mode heading, a `#` line,
+ * and the rest, w31/099) opens no string, and `;` starts a comment via
+ * `scanLine`.
  */
-function lineStartsInString(lines: readonly string[]): boolean[] {
+function readLines(lines: readonly string[]): {
+  read: string[];
+  startsInString: boolean[];
+} {
   const read = withStrayQuotesMasked(lines.join("\n")).split("\n");
-  const starts: boolean[] = new Array(read.length);
+  const startsInString: boolean[] = new Array(read.length);
   let inString = false;
   for (let i = 0; i < read.length; i += 1) {
-    starts[i] = inString;
+    startsInString[i] = inString;
     if (!inString && isSkippedLine(read[i])) continue;
     inString = scanLine(read[i], inString).inString;
   }
-  return starts;
+  return { read, startsInString };
 }
+
+/** Whether each line in `lines` begins inside a quoted string ({@link readLines}). */
+const lineStartsInString = (lines: readonly string[]): boolean[] =>
+  readLines(lines).startsInString;
 
 /**
  * The line each directive in a whole ledger file starts on, 1-based, with
@@ -781,6 +780,12 @@ function insertionPoint(
     const head = directiveHead(line);
     if (!head) continue;
     if (head.date !== null && head.date > date) {
+      // A header whose date is no calendar day is no entry to Beancount: its
+      // lexer refuses the date (w31/259), so the header ends no run of
+      // entries and the scan reads on past it. A directive placed straight
+      // above it goes below it instead ({@link pastRefusedLines}), where a
+      // later one of this call finds it and follows it (w31/271).
+      if (isRefusedDate(head.date)) continue;
       return last
         ? { at: last.end, after: last.kind }
         : { at: index, after: null };
@@ -818,6 +823,48 @@ function placeUnderHeading(
   }
   return end;
 }
+
+/**
+ * Where a directive placed at `at` goes so that no column-0 line Beancount's
+ * lexer refuses the start of ({@link refusesLineStart}: `remember to ask for
+ * a receipt`, `1,00 coffee`, a `2026-13-45` header) stands straight below it
+ * (w31/271): past each such line, with the indented lines and string that go
+ * on from it.
+ *
+ * Stock's parser drops the dated directive straight above such a line, and
+ * since w31/270 the ledger service does too. A directive placed by date right
+ * after the entry above the line was committed, reported as added, and in no
+ * balance. A blank line between the two would keep the new directive but
+ * bring back the entry above, which the file has left out all along; below
+ * the line, every entry already in the file reads as it did. `read` is the
+ * file as {@link readLines} reads it, written with `eol` line breaks. A file
+ * with no such line at `at` is placed as before.
+ */
+function pastRefusedLines(
+  read: readonly string[],
+  at: number,
+  startsInString: readonly boolean[],
+  eol: "\r\n" | "\n",
+): number {
+  const cr = eol === "\r\n" ? "\r" : "";
+  let end = at;
+  while (
+    end < read.length &&
+    !startsInString[end] &&
+    refusesLineStart(`${read[end]}${cr}`)
+  ) {
+    end = endOfBlock(read, end, startsInString);
+  }
+  return end;
+}
+
+/** Whether `block`, written below line `at` after a blank line, starts inside a string a line above it opens. */
+const takenIntoString = (
+  lines: readonly string[],
+  at: number,
+  block: readonly string[],
+): boolean =>
+  readLines([...lines.slice(0, at), "", ...block]).startsInString[at + 1];
 
 /** One past the last line belonging to the directive starting at `start`. */
 function endOfBlock(

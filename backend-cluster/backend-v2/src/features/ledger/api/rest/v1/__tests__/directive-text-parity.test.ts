@@ -3141,3 +3141,85 @@ describe.each(["rest", "gql", "mcp"] as const)(
     );
   },
 );
+
+// w31/271: stock's parser drops the dated directive straight above a column-0
+// line whose first token its lexer refuses, and since w31/270 the ledger
+// service does too. An entry placed by date straight above such a line was
+// previewed and committed as added, and in no balance. It goes below the
+// line, on every surface, and the preview checks the file the commit writes.
+describe.each(["rest", "gql", "mcp"] as const)(
+  "appending above a line Beancount's lexer refuses the start of via %s (w31/271)",
+  (surface) => {
+    const coffee = [
+      '2026-08-30 * "Cafe" "Coffee"',
+      "  Expenses:Food:Coffee   4.50 USD",
+      "  Assets:Cash           -4.50 USD",
+    ].join("\n");
+    const tea = [
+      '2026-08-31 * "Cafe" "Tea"',
+      "  Expenses:Food:Coffee   1.00 USD",
+      "  Assets:Cash           -1.00 USD",
+    ].join("\n");
+    const balance = "2026-09-01 balance Assets:Cash  45.25 USD";
+    const file = [
+      'option "title" "T"',
+      "",
+      coffee,
+      "remember to ask for a receipt",
+      "",
+      balance,
+      "",
+    ].join("\n");
+    const written = [
+      'option "title" "T"',
+      "",
+      coffee,
+      "remember to ask for a receipt",
+      "",
+      tea,
+      "",
+      balance,
+      "",
+    ].join("\n");
+
+    it("previews and commits the entry below the line", async () => {
+      const f = await fixture();
+      f.state.files.set("main.bean", file);
+      try {
+        const dry = await f.call(surface, { text: tea, dryRun: true });
+        expect(dry.ok).toBe(true);
+        const preview = dry.ok ? (dry.data as Record<string, never>) : {};
+        expect(preview.appendedUnsorted).toEqual([]);
+        const [{ diff }] = preview.diff as { path: string; diff: string }[];
+        expect(diff.indexOf(" remember to ask for a receipt")).toBeGreaterThan(
+          -1,
+        );
+        expect(diff.indexOf(" remember to ask for a receipt")).toBeLessThan(
+          diff.indexOf('+2026-08-31 * "Cafe" "Tea"'),
+        );
+        // What the ledger service checked is what the commit writes.
+        const checked = f.checkProjectedErrors.mock.calls.flatMap(
+          ([, , body]) =>
+            body.files
+              .filter(({ path }) => path === "main.bean")
+              .map(({ content }) =>
+                Buffer.from(content, "base64").toString("utf8"),
+              ),
+        );
+        expect(checked).toEqual([written]);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+
+        const res = await f.call(surface, { text: tea });
+        expect(res.ok).toBe(true);
+        const data = res.ok ? (res.data as Record<string, never>) : {};
+        expect(f.state.files.get("main.bean")).toBe(written);
+        const lines = written.split("\n");
+        expect(
+          (data.wrote as { line: number }[]).map(({ line }) => lines[line - 1]),
+        ).toEqual(['2026-08-31 * "Cafe" "Tea"']);
+      } finally {
+        await f.close();
+      }
+    });
+  },
+);

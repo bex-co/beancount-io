@@ -1288,11 +1288,12 @@ describe("insertDirectives with multiline strings in the existing file", () => {
 
     // A quote no later one closes opens no string to Beancount, whose lexer
     // reads `"unclosed` as an invalid token (w31/266): the note's line is a
-    // dated line, and `line two` is no directive, so the entry goes by date.
+    // dated line, and `line two` is no directive, so the entry goes by date,
+    // below `line two`, whose first word stock's lexer refuses (w31/271).
     const unclosed = '2026-08-30 note Assets:Cash "unclosed\nline two\n';
     const appended = insertDirectives(unclosed, parseDirectiveText(coffeeTxn));
     expect(appended.content).toBe(
-      `2026-08-30 note Assets:Cash "unclosed\n\n${coffeeTxn}\nline two\n`,
+      `2026-08-30 note Assets:Cash "unclosed\nline two\n\n${coffeeTxn}\n`,
     );
   });
 });
@@ -1587,6 +1588,194 @@ describe("insertDirectives among dates the file spells otherwise (w31/109)", () 
   );
 });
 
+// w31/271: stock's parser drops the dated directive straight above a column-0
+// line whose first token its lexer refuses, and since w31/270 the ledger
+// service does too. A new entry placed by date straight above such a line was
+// committed and reported as added, and in no balance; it goes below the line,
+// which leaves the entry above it as the file had it.
+describe("insertDirectives past a line Beancount's lexer refuses the start of (w31/271)", () => {
+  const coffee = txn("2026-08-30", "Coffee");
+  const tea = txn("2026-08-31", "Tea");
+  const last = txn("2026-09-05", "Last");
+  const insert = (file: string, text = tea) =>
+    insertDirectives(file, parseDirectiveText(text));
+
+  it.each([
+    "remember to ask for a receipt",
+    "1,00 coffee",
+    "Amex card",
+    "Paid",
+    "$4.50 paid",
+    "café receipt",
+    "= x",
+    "true story",
+    "^",
+    "remember ; this",
+  ])("puts the entry below %j, not straight above it", (line) => {
+    const file = [coffee, line, "", last, ""].join("\n");
+    const result = insert(file);
+    expect(result.appended).toBe(false);
+    expect(result.content).toBe(
+      [coffee, line, "", tea, "", last, ""].join("\n"),
+    );
+    expect(result.content.split("\n")[result.inserted[0]!.line - 1]).toBe(
+      '2026-08-31 * "Tea" "note"',
+    );
+  });
+
+  it("goes past a header whose date is no calendar day, with its postings", () => {
+    const typo = txn("2026-13-45", "Typo");
+    const file = [coffee, typo, "", txn("2027-01-05", "Next year"), ""].join(
+      "\n",
+    );
+    expect(insert(file).content).toBe(
+      [coffee, typo, "", tea, "", txn("2027-01-05", "Next year"), ""].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("keeps a call's entries in date order past such a header", () => {
+    const typo = txn("2026-13-45", "Typo");
+    const file = [coffee, typo, "", txn("2027-01-05", "Next year"), ""].join(
+      "\n",
+    );
+    const sept = txn("2026-09-01", "Sept");
+    const result = insert(file, `${tea}\n\n${sept}`);
+    expect(result.content).toBe(
+      [
+        coffee,
+        typo,
+        "",
+        tea,
+        "",
+        sept,
+        "",
+        txn("2027-01-05", "Next year"),
+        "",
+      ].join("\n"),
+    );
+    expect(result.inserted.map(({ line }) => line)).toEqual([8, 12]);
+  });
+
+  it("goes past every such line in a row, and the lines indented under one", () => {
+    const file = [
+      coffee,
+      "remember to ask",
+      "  for the receipt",
+      "and to file it",
+      last,
+      "",
+    ].join("\n");
+    // Straight above the next entry it gets a blank line after it, too.
+    expect(insert(file).content).toBe(
+      [
+        coffee,
+        "remember to ask",
+        "  for the receipt",
+        "and to file it",
+        "",
+        tea,
+        "",
+        last,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("goes past such a line under the heading it starts a section below", () => {
+    const file = [
+      "1970-01-01 open Assets:Cash",
+      "",
+      "* Transactions",
+      "remember to reconcile",
+      last,
+      "",
+    ].join("\n");
+    expect(insert(file).content).toBe(
+      [
+        "1970-01-01 open Assets:Cash",
+        "",
+        "* Transactions",
+        "remember to reconcile",
+        "",
+        tea,
+        "",
+        last,
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("goes past a quote no later one closes, which stock reads as an invalid token", () => {
+    const file = [coffee, '"remember', ""].join("\n");
+    expect(insert(file, "2026-08-31 open Assets:Wallet").content).toBe(
+      [coffee, '"remember', "", "2026-08-31 open Assets:Wallet", ""].join("\n"),
+    );
+    // A quote inside an invalid token opens no string, whatever follows it.
+    const dell = [coffee, 'remember the Dell" monitor', ""].join("\n");
+    expect(insert(dell).content).toBe(
+      [coffee, 'remember the Dell" monitor', "", tea, ""].join("\n"),
+    );
+  });
+
+  // Below it, the entry's own quotes would close that string, and stock would
+  // read the entry as its text. Above it, a blank line between, the entry is
+  // kept, and so is the coffee: the one way the new entry is booked.
+  it("stays above a quote no later one closes when the entry would close it", () => {
+    const file = [coffee, '"remember', ""].join("\n");
+    for (const line of ['"remember', 'remember the 27" monitor']) {
+      expect(insert([coffee, line, ""].join("\n")).content).toBe(
+        [coffee, "", tea, "", line, ""].join("\n"),
+      );
+    }
+    expect(insert(file).inserted).toEqual([{ line: 5 }]);
+  });
+
+  it("goes past a capital alone on a CRLF line, and stays above one on an LF line", () => {
+    const file = [coffee, "X", "", last, ""].join("\n");
+    expect(insert(file.replace(/\n/g, "\r\n")).content).toBe(
+      [coffee, "X", "", tea, "", last, ""].join("\n").replace(/\n/g, "\r\n"),
+    );
+    expect(insert(file).content).toBe(
+      [coffee, "", tea, "X", "", last, ""].join("\n"),
+    );
+  });
+
+  // Stock keeps the entry above each of these, so the new one goes where it
+  // always went: straight after the entry it follows.
+  it.each([
+    "TODO check this",
+    "12 coffees",
+    "- reimbursable",
+    "notes about x",
+    "Assets:Cash",
+    "#tag",
+    "https://example.com",
+  ])("stays straight above %j, a first token stock reads", (line) => {
+    const file = [coffee, line, "", last, ""].join("\n");
+    expect(insert(file).content).toBe(
+      [coffee, "", tea, line, "", last, ""].join("\n"),
+    );
+  });
+
+  it.each([
+    ["a blank line", ""],
+    ["a column-0 comment", "; receipts"],
+    ["a skipped line", "* Receipts"],
+  ])("stays above %s between the entry and such a line", (_name, between) => {
+    const file = [coffee, between, "remember to ask", "", last, ""].join("\n");
+    const result = insert(file);
+    expect(result.content).toBe(
+      between === ""
+        ? [coffee, "", tea, "", "remember to ask", "", last, ""].join("\n")
+        : [coffee, "", tea, between, "remember to ask", "", last, ""].join(
+            "\n",
+          ),
+    );
+  });
+});
+
 // w31/116: the insertions map an error below them back to its line in the
 // file as it stands, so taking them out again, last first, must give back
 // exactly the file the write started from.
@@ -1638,6 +1827,13 @@ describe("where insertDirectives says it wrote", () => {
       txn("2026-09-03", "New"),
     ],
     ["a CRLF file", existing.replace(/\n/g, "\r\n"), txn("2026-02-05", "Feb")],
+    [
+      "an entry past a line Beancount's lexer refuses the start of (w31/271)",
+      [txn("2026-01-05", "Jan"), "remember", txn("2026-03-05", "Mar"), ""].join(
+        "\n",
+      ),
+      txn("2026-02-05", "Feb"),
+    ],
     ["an empty file", "", txn("2026-02-05", "Feb")],
   ])("%s", (_name, file, text) => {
     const result = insertDirectives(file, parseDirectiveText(text));

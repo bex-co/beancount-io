@@ -89,6 +89,14 @@ const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
  * file), a number not grouped in threes (`1,00`) or a date that is no
  * calendar day (`2026-13-45`). A blank line, an indented one, a `;` comment, a
  * line Beancount skips and a string start with none.
+ *
+ * backend-v2 restates the rule, so that `appendLedgerText` places no new
+ * directive straight above such a line (`refusesLineStart` in
+ * `backend-cluster/backend-v2/src/features/ledger/utils/refused-line-start.ts`,
+ * w31/271); packages share no code. Each package's tests keep an identical
+ * table of lines and stock's verdicts (`__tests__/refused-line-starts.ts`)
+ * and run it through their own copy, so a rule added to one copy belongs in
+ * the other.
  */
 export function refusesLineStart(line: string, endsFile: boolean): boolean {
   const first = line[0];

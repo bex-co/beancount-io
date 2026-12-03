@@ -5,6 +5,7 @@ import {
   withoutDirectivesAboveRefusedLines,
   withoutParseRefusedDirectives,
 } from "../parse-refused-directives";
+import { REFUSED_LINE_STARTS } from "./refused-line-starts";
 
 /**
  * w31/255: a dated directive the engine raised a parse error on a line of is
@@ -359,4 +360,13 @@ describe("withoutDirectivesAboveRefusedLines", () => {
     expect(refusesLineStart("#remember", false)).toBe(false);
     expect(refusesLineStart('"remember', false)).toBe(false);
   });
+
+  // backend-v2 runs an identical copy of the table through its own copy of
+  // the rule (w31/271).
+  it.each(REFUSED_LINE_STARTS)(
+    "reads %j as stock's lexer does (refused: %s)",
+    (line, refused) => {
+      expect(refusesLineStart(line, false)).toBe(refused);
+    },
+  );
 });
