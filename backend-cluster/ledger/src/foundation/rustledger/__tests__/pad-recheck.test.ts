@@ -760,4 +760,151 @@ describe("errorsHiddenByUnusedPads", () => {
       expect(reparse).not.toHaveBeenCalled();
     });
   });
+
+  // w31/273: rustledger checks balances in a pass of its own, which reads pads
+  // otherwise than the padding it books. bean-check 3.2.3 checks every balance
+  // against the padding it served, as the second run does.
+  describe("the second run's balance verdicts", () => {
+    const balance = (
+      date: string,
+      number: string,
+      currency = "USD",
+    ): DirectiveJson => ({
+      type: "balance",
+      date,
+      account: "Assets:Cash",
+      amount: { number, currency },
+    });
+    const at = (line: number, expected: string, got: string) => ({
+      ...failed,
+      line,
+      message: `Balance failed for Assets:Cash: expected ${expected}, got ${got}`,
+    });
+
+    // The engine went on padding after the unused pad, so the 02-04 balance
+    // read 50.00 USD; without the pad it reads 0, as in stock.
+    it("replaces a failure the first run read with padding it never booked", async () => {
+      const source = `2026-01-01 open Assets:Cash
+2026-02-01 pad Assets:Cash Equity:Open
+2026-02-02 balance Assets:Cash  0.00 USD
+2026-02-03 balance Assets:Cash  50.00 USD
+2026-02-04 balance Assets:Cash  30.00 USD
+`;
+      const firstRun = at(5, "30.00 USD", "50.00 USD");
+      const result = await errorsHiddenByUnusedPads(
+        [
+          pad,
+          balance("2026-02-02", "0.00"),
+          balance("2026-02-03", "50.00"),
+          balance("2026-02-04", "30.00"),
+        ],
+        [],
+        { "main.bean": source },
+        [firstRun],
+        async () => [at(4, "50.00 USD", "0 USD"), at(5, "30.00 USD", "0 USD")],
+      );
+      expect(result.added.map((e) => [e.code, e.line, e.message])).toEqual([
+        ["E2003", 2, "Unused Pad entry"],
+        ["E2001", 4, at(4, "50.00 USD", "0 USD").message],
+        ["E2001", 5, at(5, "30.00 USD", "0 USD").message],
+      ]);
+      expect(result.cleared).toEqual([firstRun]);
+    });
+
+    // The engine's checks closed the pad at the second USD balance; its
+    // padding, as stock's, fills the first EUR balance after it.
+    it("re-checks a pad whose padding fills two currencies with that padding in place", async () => {
+      const source = `2026-01-01 open Assets:Cash
+2026-02-01 pad Assets:Cash Equity:Open
+2026-02-02 balance Assets:Cash  10.00 USD
+2026-02-03 balance Assets:Cash  10.00 USD
+2026-02-04 balance Assets:Cash  50.00 EUR
+`;
+      const eurPadding: DirectiveJson = {
+        ...padding,
+        postings: [
+          {
+            account: "Assets:Cash",
+            units: { number: "50.00", currency: "EUR" },
+          },
+          {
+            account: "Equity:Open",
+            units: { number: "-50.00", currency: "EUR" },
+          },
+        ],
+      };
+      const firstRun = at(5, "50.00 EUR", "0 EUR");
+      const seen: { removed: unknown; standIns: unknown }[] = [];
+      const result = await errorsHiddenByUnusedPads(
+        [
+          pad,
+          balance("2026-02-02", "10.00"),
+          balance("2026-02-03", "10.00"),
+          balance("2026-02-04", "50.00", "EUR"),
+        ],
+        [padding, eurPadding],
+        { "main.bean": source },
+        [firstRun],
+        async (_files, removed, standIns) => {
+          seen.push({ removed, standIns });
+          return [];
+        },
+      );
+      expect(seen).toEqual([
+        { removed: [pad], standIns: [padding, eurPadding] },
+      ]);
+      expect(result).toEqual({ added: [], cleared: [firstRun] });
+    });
+
+    it("keeps a failure the second run repeats", async () => {
+      const result = await errorsHiddenByUnusedPads(
+        [pad],
+        [],
+        { "main.bean": MAIN },
+        [failed],
+        async () => [{ ...failed }],
+      );
+      expect(result.cleared).toEqual([]);
+    });
+
+    it("keeps the first run's verdicts when the second run cannot run", async () => {
+      const multiple: BeancountError = {
+        ...failed,
+        code: "E2004",
+        message:
+          "Multiple pad directives for Assets:Cash USD before balance assertion",
+        line: 3,
+      };
+      const result = await errorsHiddenByUnusedPads(
+        [pad],
+        [],
+        { "main.bean": MAIN },
+        [failed, multiple],
+        async () => null,
+      );
+      expect(result.added.map((e) => [e.code, e.line])).toEqual([["E2003", 2]]);
+      expect(result.cleared).toEqual([]);
+    });
+
+    // The engine reported the pad that filled the 02-02 balance unused; its
+    // padding is served, so it was used.
+    it("clears the engine's Unused Pad entry on a pad whose padding is served", async () => {
+      const engineUnused: BeancountError = {
+        ...failed,
+        code: "E2003",
+        message: "Unused Pad entry",
+        line: 2,
+      };
+      const reparse = jest.fn(async () => []);
+      const result = await errorsHiddenByUnusedPads(
+        [pad, balance("2026-02-02", "100.00")],
+        [padding],
+        { "main.bean": MAIN },
+        [engineUnused],
+        reparse,
+      );
+      expect(result).toEqual({ added: [], cleared: [engineUnused] });
+      expect(reparse).not.toHaveBeenCalled();
+    });
+  });
 });

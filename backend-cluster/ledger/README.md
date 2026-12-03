@@ -841,6 +841,27 @@ does not (w31/014 waits on the engine for it). Checked against stock 3.2.3 on
 sales and no child-account balance: the padding and every account's balance
 match stock's.
 
+The engine checks balances in a pass of its own, which reads pads otherwise
+than the padding it books and the ledger serves (w31/273). That pass closes a
+pad at the second balance in a currency it padded, so the first balance in a
+later currency failed beside its own padding. It also goes on padding after an
+unused pad, twin pads or two pads on one account, so a later balance failed at
+an amount nothing served, beside the failure the re-check reported. When a pad
+padded nothing (w21/675) or has a twin (w31/272), fills one currency where its
+account asserts another (w21/705), fills two (w31/273), or its padding moves a
+balance checked before it (w31/014), the balances are checked again with the
+unused pads blanked and the other pads in question written as their padding,
+and the balance errors are that run's (`pad-recheck.ts`). An `Unused Pad entry`
+on a pad whose padding is served is dropped. Checked against stock 3.2.3 on
+20,500 random ledgers with pads, twins, two or three currencies, tolerances,
+child accounts, pads between asset accounts and two files: 1,132 differed
+before and 727 differ now, and each of those 727 pads differently from stock.
+710 are the engine's padding w31/014 waits on (a balance on a child account,
+pads between two accounts). 16 hold two pads on one account and day, from two
+sources, in two files: stock pads from the one on the later line, whatever the
+file, and the engine by its own file order. One sizes a second pad with an
+earlier padding counted that was dropped as within tolerance (w21/135).
+
 The engine books a zero-unit posting at cost as an empty lot (`0 VTI {5 USD,
 2026-09-01}` in BQL) and raises only the sibling rule, `E4005` "Cost is
 negative". Stock keeps that entry and its posting too, so the rule adds the

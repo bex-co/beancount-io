@@ -18,7 +18,7 @@ import { restoreEntrySortOrder } from "./entry-sort-order";
 import { dropPaddingWithinTolerance } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
 import { padAtCostErrors } from "./pad-at-cost";
-import { errorsHiddenByUnusedPads } from "./pad-recheck";
+import { errorKey, errorsHiddenByUnusedPads } from "./pad-recheck";
 import { countsRefused, withBalanceVerdictsOf } from "./unbooked-checks";
 import { withBalanceErrorDates } from "./balance-error-dates";
 import { loadRustledger, type RustledgerModule } from "./loader";
@@ -1595,9 +1595,12 @@ async function parseLedgerFilesUncached(
     engineFiles,
     scanToleranceMultiplier([files[entryPoint] ?? ""]),
   );
+  // The engine reports an earlier twin unused itself, beside the padding of
+  // the last it pads within tolerance; once is enough (w31/273).
+  const reported = new Set(errors.map(errorKey));
   errors = [
     ...errors,
-    ...padding.errors,
+    ...padding.errors.filter((error) => !reported.has(errorKey(error))),
     // The engine never checks its padding against an `open` (w31/014).
     ...paddingCurrencyErrors(
       directives,
@@ -1627,7 +1630,8 @@ async function parseLedgerFilesUncached(
               ),
           );
         }
-        // Every used pad can be removed (w31/014): look each up once.
+        // Every used pad can be removed (w31/014): look each up once. A
+        // stream that does not render (null) leaves the first run's verdicts.
         const gone = new Set<DirectiveJson>([...removed, ...uncounted]);
         return transformedValidationErrors(
           [
@@ -1635,7 +1639,7 @@ async function parseLedgerFilesUncached(
             ...standIns,
           ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
           files[entryPoint],
-        ).then((found) => found ?? []);
+        );
       },
     );
     const cleared = new Set(hidden.cleared);
