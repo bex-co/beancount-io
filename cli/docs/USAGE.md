@@ -1755,7 +1755,15 @@ so (`The existing assertion at main.bean:8 held at 1000.00 USD before this
 write`) and names each entry the write adds or rewrites that moves the account
 or one of its subaccounts before that day, with the amount: if it is already
 recorded, leave it out; if it happened after the statement, date it on the
-assertion's day or later. A pad of the asserted account itself keeps the
+assertion's day or later. A rewritten entry is described by what the edit
+changes there, in the assertion's currency: its posting to the account after
+the edit minus its posting before, which the assertion already counted, so
+retargeting a payroll's 500.00 leg onto a checking account it already paid
+2500.00 into moves it by `+500.00 USD`, and an edit that changes nothing there
+is not named. Its remedy is to leave the change out or, when the edit brings a
+leg onto the account, to retarget that leg to an account outside it; never to
+re-date the entry, which `bea update` cannot do and which would move the legs
+the assertion counted too. A pad of the asserted account itself keeps the
 advice to review or edit that assertion. For an opening adjustment, prefer an
 explicit atomic pad and balance:
 

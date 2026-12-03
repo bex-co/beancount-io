@@ -1946,15 +1946,20 @@ def _write_transactions(
     filenames: dict[Path, Path],
     original_lines: dict[Path, list[bytes]],
     written: dict[Path, list[bytes]],
-) -> list[tuple[Any, bool]]:
-    """The transactions a write adds or rewrites, each with whether it is appended.
+) -> list[tuple[Any, bool, Any]]:
+    """The transactions a write adds or rewrites, each with whether it is appended and what it replaces.
 
     In a file the write only appends to, a transaction past the original lines
     is the write's own, a pad's padding included: it carries the pad's line.
     A file whose original lines do not stand unchanged at its start was
     rewritten in place (an update), which can move the lines after the edit,
     so there a transaction is the write's when no transaction the file held
-    before reads the same.
+    before reads the same. An update edits entries in place and never adds,
+    drops or reorders one, so in line order each rewritten transaction
+    replaces the next one of its file that no longer reads the same: what a
+    hint subtracts to report the change rather than the whole entry (w1/464).
+    Appended transactions, and any file where the two counts differ, replace
+    nothing (None).
     """
     from beancount.core.data import Transaction
     from beancount.core.flags import FLAG_PADDING
@@ -1969,31 +1974,53 @@ def _write_transactions(
 
     rewritten = set()
     for path, lines in written.items():
-        before = original_lines.get(path, [])
-        if lines[: len(before)] != before:
+        kept = original_lines.get(path, [])
+        if lines[: len(kept)] != kept:
             rewritten.add(path)
-    unchanged = Counter(
-        content(entry)
-        for entry in before_entries
-        if isinstance(entry, Transaction) and entry.flag != FLAG_PADDING and original(entry) in rewritten
-    )
-    found: list[tuple[Any, bool]] = []
+
+    def in_place(load: list[Any]) -> list[Any]:
+        return [
+            entry
+            for entry in load
+            if isinstance(entry, Transaction) and entry.flag != FLAG_PADDING and original(entry) in rewritten
+        ]
+
+    def unmatched(load: list[Any], other: list[Any]) -> list[Any]:
+        # The transactions of `load` no transaction of `other` reads the same as, in load order.
+        left = Counter(content(entry) for entry in other)
+        missing = []
+        for entry in load:
+            if left[key := content(entry)]:
+                left[key] -= 1
+            else:
+                missing.append(entry)
+        return missing
+
+    after, before = in_place(entries), in_place(before_entries)
+    news, olds = unmatched(after, before), unmatched(before, after)
+    replaced: dict[int, Any] = {}
+    for path in rewritten:
+        new, old = (
+            sorted((entry for entry in load if original(entry) == path), key=lambda entry: entry.meta.get("lineno", 0))
+            for load in (news, olds)
+        )
+        if len(new) == len(old):
+            replaced.update(zip(map(id, new), old, strict=True))
+    changed = {id(entry) for entry in news}
+    found: list[tuple[Any, bool, Any]] = []
     for entry in entries:
         if not isinstance(entry, Transaction):
             continue
         if original(entry) not in rewritten:
             if _proposed_entry(entry, filenames, original_lines):
-                found.append((entry, True))
-        elif entry.flag != FLAG_PADDING:
-            if unchanged[key := content(entry)]:
-                unchanged[key] -= 1
-            else:
-                found.append((entry, False))
+                found.append((entry, True, None))
+        elif id(entry) in changed:
+            found.append((entry, False, replaced.get(id(entry))))
     return found
 
 
 def _broken_assertion_hint(
-    balance: Any, location: str, changes: list[tuple[Any, bool]], filenames: dict[Path, Path]
+    balance: Any, location: str, changes: list[tuple[Any, bool, Any]], filenames: dict[Path, Path]
 ) -> str | None:
     """What moves an assertion that held before the write, from the write's own `changes`, or None.
 
@@ -2003,29 +2030,52 @@ def _broken_assertion_hint(
     likely duplicated or misdated (w1/456). None where a pad of the asserted
     account itself moves it: an `add balance --pad-from` that disagrees with
     the assertion is answered by the advice it was written for.
+
+    A rewritten entry moves the account by what the edit changes there: the
+    legs it posted before were already counted by the assertion. Its whole
+    posting read "+3000.00 USD" under a "500.00 too much" error, and its
+    remedy said to re-date an entry `bea update` cannot re-date, which would
+    have moved those counted legs too (w1/464).
     """
     from beancount.core.flags import FLAG_PADDING
 
     subaccount = f"{balance.account}:"
     currency = balance.amount.currency
-    moves: list[tuple[Any, bool, Decimal]] = []
-    for entry, appended in changes:
+
+    def legs(entry: Any) -> list[Decimal]:
+        # The entry's postings to the asserted subtree and currency before the assertion's day.
         if entry.date >= balance.date:
-            continue
+            return []
+        return [
+            posting.units.number
+            for posting in entry.postings
+            if (posting.account == balance.account or posting.account.startswith(subaccount))
+            and posting.units is not None
+            and posting.units.currency == currency
+            and posting.units.number is not None
+        ]
+
+    def total(numbers: list[Decimal]) -> Decimal | None:
+        # The first amount as written: `0 + x` rounds a 29-digit one (w5/1075).
         net: Decimal | None = None
-        for posting in entry.postings:
-            if (
-                (posting.account == balance.account or posting.account.startswith(subaccount))
-                and posting.units is not None
-                and posting.units.currency == currency
-                and posting.units.number is not None
-            ):
-                # The first amount as written: `0 + x` rounds a 29-digit one (w5/1075).
-                net = posting.units.number if net is None else net + posting.units.number
+        for number in numbers:
+            net = number if net is None else net + number
+        return net
+
+    moves: list[tuple[Any, bool, Decimal]] = []
+    # Whether a rewrite brings a leg into the subtree, which it can then retarget elsewhere.
+    onto = False
+    for entry, appended, replaced in changes:
+        posted = legs(entry)
+        net = total(posted)
+        counted = legs(replaced) if replaced is not None else []
+        if (was := total(counted)) is not None:
+            net = was.copy_negate() if net is None else net - was
         if not net:
             continue
         if entry.flag == FLAG_PADDING and entry.postings[0].account == balance.account:
             return None
+        onto = onto or (not appended and len(posted) > len(counted))
         moves.append((entry, appended, net))
     held = f"The existing assertion at {location} held at {balance.amount.number:f} {currency} before this write"
     if not moves:
@@ -2042,23 +2092,27 @@ def _broken_assertion_hint(
         kind = "the proposed transaction" if appended else f"the transaction rewritten at {_location(entry, filenames)}"
         return f"{kind}{title} dated {entry.date}"
 
-    rewrites = not all(appended for _, appended, _ in moves)
-    if len(moves) == 1:
+    many = len(moves) > 1
+    if not many:
         entry, appended, net = moves[0]
-        pronoun, verb, change = "it", "is", "the change" if rewrites else "it"
         cause = f"{described(entry, appended)} moves {balance.account} by {net:+f} {currency} before it"
     else:
         shown = "; ".join(f"{described(entry, appended)} ({net:+f} {currency})" for entry, appended, net in moves[:5])
         more = f"; and {len(moves) - 5} more" if len(moves) > 5 else ""
-        total = sum((net for _, _, net in moves), Decimal(0))
-        pronoun, verb, change = "they", "are", "the changes" if rewrites else "them"
+        moved = sum((net for _, _, net in moves), Decimal(0))
         cause = (
-            f"{len(moves)} entries this write adds or changes move {balance.account} by {total:+f} {currency} "
+            f"{len(moves)} entries this write adds or changes move {balance.account} by {moved:+f} {currency} "
             f"before it: {shown}{more}"
         )
-    target = "them" if pronoun == "they" else "it"
+    if not all(appended for _, appended, _ in moves):
+        remedy = "Leave the changes out" if many else "Leave the change out"
+        if onto:
+            legs_to = "the legs to accounts" if many else "the leg to an account"
+            remedy += f", or retarget {legs_to} outside {balance.account}"
+        return f"{held}; {cause}. {remedy}."
+    pronoun, verb, target = ("they", "are", "them") if many else ("it", "is", "it")
     return (
-        f"{held}; {cause}. If {pronoun} {verb} already recorded, leave {change} out; "
+        f"{held}; {cause}. If {pronoun} {verb} already recorded, leave {target} out; "
         f"if {pronoun} happened after that statement, date {target} {balance.date} or later."
     )
 
@@ -3646,7 +3700,7 @@ def validate_candidate(
     # write adds or rewrites: what an assertion the write itself breaks is
     # told instead of advice for writing a new one (w1/456).
     held_assertions: set[tuple[Any, ...]] | None = None
-    changed_transactions: list[tuple[Any, bool]] | None = None
+    changed_transactions: list[tuple[Any, bool, Any]] | None = None
 
     def _breaks_held(balance: Any, location: str) -> str | None:
         nonlocal held_assertions, changed_transactions

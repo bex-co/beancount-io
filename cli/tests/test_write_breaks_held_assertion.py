@@ -18,6 +18,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from bea_engine import protocol
+from bea_engine.ledger import write as ledger_write
 from cli.main import app
 
 runner = CliRunner()
@@ -49,6 +51,39 @@ option "operating_currency" "USD"
 2026-02-01 balance Assets:Bank 1000.00 USD
 """
 
+# The payroll's 500.00 leg already sat beside a 2500.00 leg on the account (w1/464).
+PAYROLL = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Checking USD
+2026-01-01 open Income:Salary USD
+2026-01-01 open Expenses:Uncategorized USD
+2026-01-01 open Equity:Opening-Balances USD
+2026-01-02 * "Opening"
+  Assets:Checking  1000.00 USD
+  Equity:Opening-Balances
+2026-01-15 ! "Employer" "Payroll"
+  Income:Salary  -3000.00 USD
+  Assets:Checking  2500.00 USD
+  Expenses:Uncategorized  500.00 USD
+2026-02-01 balance Assets:Checking 3500.00 USD
+"""
+
+SPLIT = """\
+option "operating_currency" "USD"
+2026-01-01 open Assets:Checking USD
+2026-01-01 open Expenses:Food USD
+2026-01-01 open Expenses:Rent USD
+2026-01-01 open Equity:Opening-Balances USD
+2026-01-02 * "Opening"
+  Assets:Checking  1000.00 USD
+  Equity:Opening-Balances
+2026-01-10 * "Split"
+  Expenses:Food  60.00 USD
+  Expenses:Rent  40.00 USD
+  Assets:Checking  -100.00 USD
+2026-02-01 balance Assets:Checking 900.00 USD
+"""
+
 COFFEE = ["add", "transaction", "Coffee", "-p", "Expenses:Food 5.00 USD", "-p", "Assets:Checking"]
 DATE_HINT = "For a statement closing balance, use the following day's date."
 DUPLICATE_HINT = "adding another balance would duplicate it"
@@ -76,6 +111,15 @@ def _remedy(pronoun: str = "it", verb: str = "is", change: str = "it", target: s
     return (
         f"If {pronoun} {verb} already recorded, leave {change} out; "
         f"if {pronoun} happened after that statement, date {target} 2026-02-01 or later."
+    )
+
+
+def _rewrite_remedy(retarget: bool = True) -> str:
+    # `bea update` cannot re-date an entry, so a rewrite is never told to (w1/464).
+    return (
+        "Leave the change out, or retarget the leg to an account outside Assets:Checking."
+        if retarget
+        else "Leave the change out."
     )
 
 
@@ -172,8 +216,9 @@ def test_an_update_names_the_transaction_it_rewrites(tmp_path: Path) -> None:
     assert (
         f"The existing assertion at {ledger}:12 held at 1000.00 USD before this write; the transaction rewritten "
         f'at {ledger}:9 "Lunch" dated 2026-01-10 moves Assets:Checking by -7.00 USD before it. '
-        f"{_remedy(change='the change')}"
+        f"{_rewrite_remedy()}"
     ) in flat
+    assert "date it" not in flat
     assert DATE_HINT not in flat
     assert DUPLICATE_HINT not in flat
 
@@ -188,14 +233,16 @@ def test_a_batch_update_names_the_row_it_rewrites(tmp_path: Path) -> None:
     assert ledger.read_text() == LEDGER
     flat = _flat(result.output)
     assert (
-        f'the transaction rewritten at {ledger}:9 "Lunch" dated 2026-01-10 moves Assets:Checking by -7.00 USD' in flat
-    )
+        f'the transaction rewritten at {ledger}:9 "Lunch" dated 2026-01-10 moves Assets:Checking by -7.00 USD '
+        f"before it. {_rewrite_remedy()}"
+    ) in flat
     assert DUPLICATE_HINT not in flat
 
 
-def test_an_update_moving_a_leg_off_the_account_says_the_assertion_held(tmp_path: Path) -> None:
-    # The rewritten entry no longer posts to the account, so there is no
-    # proposed entry to name; the assertion still held before the write.
+def test_an_update_moving_a_leg_off_the_account_names_what_it_takes_off(tmp_path: Path) -> None:
+    # The rewritten entry no longer posts to the account: the change is the
+    # leg it took off, and with no leg left there is nothing to retarget out
+    # of the account (w1/464).
     ledger = _books(tmp_path)
     flat = _refused(
         ledger,
@@ -207,11 +254,112 @@ def test_an_update_moving_a_leg_off_the_account_says_the_assertion_held(tmp_path
         "Assets:Checking=Assets:Savings",
         "--apply",
     )
+    assert f"{ledger}:12: Balance failed for 'Assets:Checking'" in flat
+    assert "(1000.00 too little)" in flat
     assert (
-        f"The existing assertion at {ledger}:12 held at 1000.00 USD before this write; the write changes what "
-        "Assets:Checking holds before 2026-02-01. Review what it changes there rather than editing that assertion."
+        f"The existing assertion at {ledger}:12 held at 1000.00 USD before this write; the transaction rewritten "
+        f'at {ledger}:6 "Opening" dated 2026-01-02 moves Assets:Checking by -1000.00 USD before it. '
+        f"{_rewrite_remedy(retarget=False)}"
     ) in flat
     assert DUPLICATE_HINT not in flat
+
+
+def test_an_update_to_an_entry_already_on_the_account_names_only_the_change(tmp_path: Path) -> None:
+    # The payroll posted 2500.00 to the account before the edit; the
+    # assertion counted it, so only the retargeted 500.00 leg moves it.
+    ledger = _books(tmp_path, PAYROLL)
+    flat = _refused(
+        ledger,
+        *("update", "transaction", "--id", f"{ledger}:9", "--account", "Expenses:Uncategorized=Assets:Checking"),
+        "--apply",
+    )
+    assert "expected 3500.00 USD != accumulated 4000.00 USD (500.00 too much)" in flat
+    assert (
+        f"The existing assertion at {ledger}:13 held at 3500.00 USD before this write; the transaction rewritten "
+        f'at {ledger}:9 "Employer" "Payroll" dated 2026-01-15 moves Assets:Checking by +500.00 USD before it. '
+        f"{_rewrite_remedy()}"
+    ) in flat
+    assert "+3000.00" not in flat
+    assert "date it" not in flat
+
+
+def test_the_json_update_refusal_names_only_the_change(tmp_path: Path) -> None:
+    ledger = _books(tmp_path, PAYROLL)
+    result = runner.invoke(
+        app,
+        [
+            *("--json", "--file", str(ledger), "update", "transaction", "--id", f"{ledger}:9"),
+            *("--account", "Expenses:Uncategorized=Assets:Checking", "--apply"),
+        ],
+    )
+    assert result.exit_code == 1, result.output
+    assert ledger.read_text() == PAYROLL
+    assert json.loads(result.output)["error"]["details"] == [
+        f"{ledger}:13: Balance failed for 'Assets:Checking': expected 3500.00 USD != accumulated 4000.00 USD "
+        "(500.00 too much)",
+        f"The existing assertion at {ledger}:13 held at 3500.00 USD before this write; the transaction rewritten "
+        f'at {ledger}:9 "Employer" "Payroll" dated 2026-01-15 moves Assets:Checking by +500.00 USD before it. '
+        f"{_rewrite_remedy()}",
+    ]
+
+
+def test_a_json_batch_update_names_only_the_change(tmp_path: Path) -> None:
+    ledger = _books(tmp_path, PAYROLL)
+    mapping = tmp_path / "rows.json"
+    mapping.write_text(json.dumps([{"id": f"{ledger}:9", "account": "Expenses:Uncategorized=Assets:Checking"}]))
+
+    result = runner.invoke(
+        app, ["--json", "--file", str(ledger), "update", "transactions", "--from", str(mapping), "--apply"]
+    )
+    assert result.exit_code == 1, result.output
+    assert ledger.read_text() == PAYROLL
+    error = json.loads(result.output)["error"]
+    hint = (
+        f"The existing assertion at {ledger}:13 held at 3500.00 USD before this write; the transaction rewritten "
+        f'at {ledger}:9 "Employer" "Payroll" dated 2026-01-15 moves Assets:Checking by +500.00 USD before it. '
+        f"{_rewrite_remedy()}"
+    )
+    assert hint in error["details"]
+    assert hint in error["result"]["rows"][0]["details"]
+
+
+def test_a_retarget_within_a_split_names_the_leg_it_moves(tmp_path: Path) -> None:
+    # Checking paid -100.00 before the edit; the Rent leg retargeted onto it
+    # leaves -60.00, so the edit moves it by +40.00, not by -60.00.
+    ledger = _books(tmp_path, SPLIT)
+    flat = _refused(
+        ledger,
+        *("update", "transaction", "--id", f"{ledger}:9", "--account", "Expenses:Rent=Assets:Checking", "--apply"),
+    )
+    assert "(40.00 too much)" in flat
+    assert (
+        f'the transaction rewritten at {ledger}:9 "Split" dated 2026-01-10 moves Assets:Checking by +40.00 USD '
+        f"before it. {_rewrite_remedy()}"
+    ) in flat
+
+
+def test_a_rewrite_is_paired_with_its_entry_after_lines_move(tmp_path: Path) -> None:
+    # One rewrite of the file deletes a line above another, as a batch that
+    # collapses a two-line narration does: each is compared with the entry
+    # it replaces, and the one whose change leaves the account alone is not
+    # named. The assertion sits above both, so its own line stays put.
+    assertion = "2026-02-01 balance Assets:Checking 3500.00 USD\n"
+    text = PAYROLL.replace(assertion, "").replace('* "Opening"\n', '* "Opening\nbalance"\n')
+    ledger = _books(tmp_path, text.replace("2026-01-02 *", assertion + "2026-01-02 *"))
+    candidate_text = (
+        ledger.read_text()
+        .replace('"Opening\nbalance"\n', '"Opening"\n')
+        .replace("Expenses:Uncategorized  500.00", "Assets:Checking  500.00")
+    )
+    with ledger_write.candidate_file(ledger, candidate_text) as candidate:
+        with pytest.raises(protocol.LedgerError) as raised:
+            ledger_write.validate_candidate(candidate, ledger)
+    hints = [line for line in raised.value.details if line.startswith("The existing assertion")]
+    assert hints == [
+        f"The existing assertion at {ledger}:6 held at 3500.00 USD before this write; the transaction rewritten "
+        f'at {ledger}:10 "Employer" "Payroll" dated 2026-01-15 moves Assets:Checking by +500.00 USD before it. '
+        f"{_rewrite_remedy()}"
+    ]
 
 
 def test_a_childs_pad_is_named_as_what_moves_the_parent_assertion(tmp_path: Path) -> None:
