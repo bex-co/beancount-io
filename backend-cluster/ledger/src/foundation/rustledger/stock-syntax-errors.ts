@@ -24,6 +24,7 @@ import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import {
   endsInsideString,
   loadedFiles,
+  type SourceBlock,
   strayQuoteLineRanges,
 } from "./source-slice";
 import { refusesLineStart } from "./parse-refused-directives";
@@ -37,7 +38,8 @@ import { stockLexerErrors, withStrayQuotesMasked } from "./stray-quotes";
 import {
   datedLineError,
   datedLineStop,
-  indentedDeclarationStop,
+  indentedLineError,
+  indentedLineRecovery,
   refusedLineStop,
   statementTrailerStop,
   tagLineStop,
@@ -170,7 +172,10 @@ import {
  *    dated directive that starts one (`  include "x"`, `  2026-08-30 * …`)
  *    is `syntax error, unexpected INCLUDE, expecting end of file or EOL or
  *    TAG or LINK` (`… or KEY` outside a transaction), where stock drops the
- *    directive, which the engine is handed blank;
+ *    directive, which the engine is handed blank. One run onto a posting's,
+ *    a metadata line's or a tags line's fields (`  Assets:Cash -5.00 USD
+ *    2026-08-30 * …`, w31/289) is stock's error at the first token it
+ *    refuses on the line, the same way;
  *  - a bool spelled `true`, `True`, `false` or `False` (w31/248, see
  *    `lowercase-bools.ts`): stock's bools are `TRUE` and `FALSE`, so its
  *    lexer reads `Invalid token: 'true'` (to the next whitespace: `true,`,
@@ -692,6 +697,31 @@ function unreadTagsLine(
     }
   }
   return undefined;
+}
+
+/**
+ * Stock's syntax error on `line`, a transaction's body line that starts with
+ * a tag or a link and holds more ({@link unreadTagsLine}), at the line's
+ * `index` in its block: the first token after its tags and links. `undefined`
+ * where stock's lexer refuses that token, which is the lexer's error.
+ */
+function tagsLineError(
+  line: string,
+  index: number,
+): StockSyntaxError | undefined {
+  const refused = indentedLineError(line, true);
+  if (refused?.name === undefined) return undefined;
+  return {
+    index,
+    column: refused.column,
+    code: "P0012",
+    message: strayMessage(
+      refused.name,
+      refused.expecting,
+      "a line that starts with a tag or a link holds only tags and links",
+    ),
+    flagless: false,
+  };
 }
 
 /** The duplicate keys a transaction block's own lines repeat, with their owner. */
@@ -1853,43 +1883,77 @@ function refusedLineErrors(
   };
 }
 
-/** An indented line that may start a declaration: a date, or a statement's keyword. */
-const INDENTED_DECLARATION_START =
-  /^[ \t]+(?:\d{4,}[-/]\d+[-/]\d|(?:option|plugin|include|pushtag|poptag|pushmeta|popmeta)(?:[ \t\r;]|$))/mu;
-const END_OF_LINE_OR_KEY = "end of file or EOL or KEY";
+/**
+ * An indented line with a statement's keyword, or a date and what may be a
+ * flag or a keyword, on it, first or later (w31/285, w31/289): the cheap test
+ * before one is read for a declaration.
+ */
+const MAY_INDENT_DECLARATION =
+  /^[ \t]+(?:[^ \t\r\n;][^\n]*?)?(?:\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]|option|plugin|include|pushtag|poptag|pushmeta|popmeta)/mu;
+/** The tokens a statement starts with, as stock's grammar names them. */
+const STATEMENT_TOKENS: ReadonlySet<string> = new Set([
+  "OPTION",
+  "PLUGIN",
+  "INCLUDE",
+  "PUSHTAG",
+  "POPTAG",
+  "PUSHMETA",
+  "POPMETA",
+]);
 /** What to do about an indented line that starts a declaration (w31/285). */
 const INDENTED_DECLARATION =
   "an indented line continues the entry above it, and none starts with a date or a statement's keyword, so Beancount drops that entry here and reads this line as an entry or statement of its own; start it at column 1, after a blank line";
+/** What to do about an indented line with a declaration run onto it (w31/289). */
+const RUN_ON_DECLARATION =
+  "a line holds one entry or statement, so Beancount drops the entry this line is in here and reads the one after it on its own; start that one at column 1, on a line of its own";
 
 /**
  * The first of a dated directive's body `lines` (from `firstBodyLine`, outside
- * a string) that starts a declaration (`  include "x"`, `  2026-08-30 *
- * "Coffee"`, see `indentedDeclarationStop`), with stock's token there and
- * whether the declaration is a dated directive; `undefined` when none does.
+ * a string) on which stock's parser recovers to a declaration (`  include
+ * "x"`, `  2026-08-30 * "Coffee"`, `  Assets:Cash -5.00 USD 2026-08-30 *
+ * "Coffee"`, see `indentedLineRecovery`), at the token it refuses there, with
+ * its syntax error (`undefined` where its lexer refuses the token, which is
+ * the lexer's error) and the declaration read; `undefined` when none does.
  */
 function indentedDeclarationAt(
   lines: readonly string[],
   firstBodyLine: number,
-): (Place & { token: string; dated: boolean }) | undefined {
+  transaction: boolean,
+):
+  (Place & { message: string | undefined; read: DeclarationRead }) | undefined {
   let inString = false;
   for (let at = 0; at < lines.length; at += 1) {
     const line = lines[at]!;
     const startsInString = inString;
     inString = endsInsideString(line, inString);
     if (startsInString || at < firstBodyLine) continue;
-    if (!INDENTED_DECLARATION_START.test(line)) continue;
-    const read = declarationRead(line, indentedDeclarationStop(line));
+    if (!MAY_INDENT_DECLARATION.test(line)) continue;
+    const recovery = indentedLineRecovery(line, transaction);
+    const read = declarationRead(line, recovery?.stop);
     if (read === undefined) continue;
-    const column = /^[ \t]+/u.exec(line)![0].length;
+    const { column, name, expecting } = recovery!.refused;
+    const first = column === /^[ \t]+/u.exec(line)![0].length;
     return {
       index: at,
       column,
-      token: stockTokenAt(line, column, false)!.name,
-      dated: read.dated,
+      message:
+        name === undefined
+          ? undefined
+          : strayMessage(
+              name,
+              expecting,
+              first && (name === "DATE" || STATEMENT_TOKENS.has(name))
+                ? INDENTED_DECLARATION
+                : RUN_ON_DECLARATION,
+            ),
+      read,
     };
   }
   return undefined;
 }
+
+/** A block of a file, or a dated directive stock's parser reads from an indented line of one, its declaration `recovered` (w31/289). */
+type RecoveredBlock = SourceBlock & { recovered?: DeclarationRead };
 
 /** What to do about a dated line stock reads a declaration later on (w31/287). */
 const RECOVERED_LINE_HINT =
@@ -2237,8 +2301,8 @@ function scan(
     const masked = withStrayQuotesMasked(source);
     const readLines = masked === source ? sourceLines : masked.split("\n");
     const strayRanges = strayQuoteLineRanges(source);
-    // Whether any indented line may start a declaration (w31/285).
-    const mayIndentDeclaration = INDENTED_DECLARATION_START.test(masked);
+    // Whether any indented line may hold a declaration (w31/285, w31/289).
+    const mayIndentDeclaration = MAY_INDENT_DECLARATION.test(masked);
     const invalid = invalidTokens(source, masked, strayRanges);
     const fileErrors = invalid.map(({ line, column, message, hint }) =>
       error(message, "P0012", "parse", file, line + 1, column + 1, hint),
@@ -2391,7 +2455,22 @@ function scan(
     let allowPipe = false;
     /** The first of `strayRanges` that does not end before the block read. */
     let strayAt = 0;
-    for (const block of index.blocks(file)) {
+    /**
+     * The dated directive stock's parser reads from an indented line of the
+     * block read last (w31/289), read as a block of its own next.
+     */
+    let pending: RecoveredBlock | undefined;
+    function* blocksOf(): Generator<RecoveredBlock> {
+      for (const block of index.blocks(file)) {
+        yield block;
+        while (pending !== undefined) {
+          const next = pending;
+          pending = undefined;
+          yield next;
+        }
+      }
+    }
+    for (const block of blocksOf()) {
       let blockText =
         masked === source
           ? block.text
@@ -2522,9 +2601,15 @@ function scan(
       // declaration, which the engine is handed (`withDeclarationsRecovered`).
       // A statement leaves the indented lines below it stray; a dated
       // directive is read in the dropped one's place, as the engine reads it,
-      // with stock's parser quiet as it starts.
-      const trailer = declarationRead(lines[0]!, datedLineStop(lines[0]!));
-      if (trailer !== undefined) {
+      // with stock's parser quiet as it starts. One read from an indented
+      // line (w31/289) is read the same way: the directive it is indented in
+      // reported the line's error and each token stock's lexer refuses
+      // before it.
+      const trailer =
+        block.recovered ?? declarationRead(lines[0]!, datedLineStop(lines[0]!));
+      if (block.recovered !== undefined) {
+        report(block.startLine, passedDeclarationErrors(block.recovered));
+      } else if (trailer !== undefined) {
         const refused = recoveredLineError(lines[0]!, endsFile(0));
         // Its error, each token stock's lexer refuses before the declaration
         // read, and the errors of those read in turn before it.
@@ -2546,6 +2631,8 @@ function scan(
           outer.read(end, engineRefused(block.startLine, end), false);
           continue;
         }
+      }
+      if (trailer !== undefined) {
         lines[0] = trailer.line;
         blockText = lines.join("\n");
         // A token stock's lexer refuses before the declaration is the dropped
@@ -2573,22 +2660,70 @@ function scan(
       const transaction =
         flag?.name !== undefined && FLAG_TOKENS.has(flag.name);
 
-      const syntax = firstSyntaxError(
+      const read = !transaction
+        ? null
+        : readHeader(lines.slice(0, firstBodyLine).join("\n"), flag!.end);
+      // An indented line that starts a declaration (`  include "x"`, `  2026-08-30 *
+      // …`, w31/285), or has one run onto its fields (`  Assets:Cash -5.00 USD
+      // 2026-08-30 * …`, w31/289): stock's parser errs there, drops the
+      // directive, and reads the declaration, which the engine is handed with
+      // every line after it; the directive is what comes before.
+      const recovered = mayIndentDeclaration
+        ? indentedDeclarationAt(lines, firstBodyLine, transaction)
+        : undefined;
+      /**
+       * Whether the engine raises nothing at `place`: it is handed the lines
+       * of a directive an indented declaration drops blank, and the line the
+       * declaration is on rewritten (w31/289), so an error the scan leaves to
+       * the engine there is stock's to report here.
+       */
+      const engineBlind = (place: Place) =>
+        recovered !== undefined && place.index <= recovered.index;
+      // A dated directive it reads there is read as a block of its own next,
+      // from its line to this block's end, its header written first.
+      if (recovered?.read.dated === true) {
+        const start = block.startLine + recovered.index;
+        let headerEnd = start;
+        let open = endsInsideString(recovered.read.line, false);
+        while (open && headerEnd + 1 < block.endLine) {
+          headerEnd += 1;
+          open = endsInsideString(readLines[headerEnd]!, open);
+        }
+        pending = {
+          startLine: start,
+          endLine: block.endLine,
+          text: sourceLines.slice(start, block.endLine).join("\n"),
+          isDated: true,
+          headerEndLine: open ? start : headerEnd,
+          recovered: recovered.read,
+        };
+      }
+      const found = firstSyntaxError(
         blockText,
         lines,
         firstBodyLine,
         transaction,
         endsFile,
       );
-      const read = !transaction
-        ? null
-        : readHeader(lines.slice(0, firstBodyLine).join("\n"), flag!.end);
+      // One the engine raises itself on the line a declaration is recovered
+      // from gives way to stock's error there (`{1 USD 2026-08-30 * …`, which
+      // the scan reads as a cost that never closes).
+      const syntax =
+        found?.silent === true && found.index === recovered?.index
+          ? undefined
+          : found;
       // Syntax errors that end what stock reads of the directive. The engine
       // raises most itself; a `|` after the header's tags, and a token after
       // the flag it reads past (w31/274), are reported below.
-      const unread = transaction
-        ? (read?.unread ?? unreadTagsLine(lines, firstBodyLine))
-        : undefined;
+      const tagsLine =
+        transaction && read?.unread === undefined
+          ? unreadTagsLine(lines, firstBodyLine)
+          : undefined;
+      const unread =
+        read?.unread ??
+        (tagsLine === undefined || engineBlind(tagsLine)
+          ? undefined
+          : tagsLine);
       // A directive stock's parser drops at a column-0 line straight below
       // it whose first token its lexer refuses (w31/270), which the engine
       // is handed blank: none of its lines is one the engine refuses then.
@@ -2599,13 +2734,6 @@ function scan(
       ) {
         strayAt += 1;
       }
-      // An indented line that starts a declaration (`  include "x"`, `  2026-08-30 *
-      // …`, w31/285): stock's parser errs there, drops the directive, and
-      // reads the declaration, which the engine is handed with every line
-      // after it; the directive is what comes before.
-      const recovered = mayIndentDeclaration
-        ? indentedDeclarationAt(lines, firstBodyLine)
-        : undefined;
       const ownEnd = recovered === undefined ? lines.length : recovered.index;
       const droppedBelow =
         recovered === undefined &&
@@ -2660,19 +2788,44 @@ function scan(
           };
         }
       }
-      if (recovered !== undefined) {
+      // Its error stands where no other does first. A token stock's lexer
+      // refuses there is the scan's above, which ends the directive too.
+      if (recovered?.message !== undefined) {
         opening ??= {
-          ...recovered,
-          message: strayMessage(
-            recovered.token,
-            transaction ? END_OF_LINE_OR_TAG_LINK : END_OF_LINE_OR_KEY,
-            INDENTED_DECLARATION,
-          ),
+          index: recovered.index,
+          column: recovered.column,
+          message: recovered.message,
           code: "P0012",
           flagless: false,
         };
       }
-      lexed = earlier(lexed, restated[0]);
+      if (recovered !== undefined) {
+        // Each token stock's lexer refuses on the line before the declaration,
+        // which the engine is handed rewritten (w31/289).
+        const at = block.startLine + recovered.index;
+        report(
+          at,
+          strayTokenErrors(
+            sourceLines[at]!.slice(0, recovered.read.at),
+            0,
+            false,
+            undefined,
+            true,
+          ),
+        );
+      }
+      // A tags line above it with more on it, which the engine is handed
+      // blank (w31/289).
+      if (tagsLine !== undefined && unread === undefined) {
+        opening = earlier(
+          opening,
+          tagsLineError(lines[tagsLine.index]!, tagsLine.index),
+        );
+      }
+      lexed = earlier(
+        earlier(lexed, restated[0]),
+        recovered?.message === undefined ? recovered : undefined,
+      );
       /** Whether the engine's parse error on the block's line at `index` gives way to stock's lexer errors there. */
       const restatesLine = (index: number) =>
         restated.some((found) => found.index === index) ||
@@ -2746,7 +2899,7 @@ function scan(
         syntax !== undefined &&
         failed === syntax &&
         !quiet &&
-        syntax.silent !== true &&
+        (syntax.silent !== true || engineBlind(syntax)) &&
         !engineOwns
       ) {
         reported = true;
@@ -2818,7 +2971,7 @@ function scan(
               short !== undefined ||
               engineRefused(block.startLine, block.endLine)
           : engineRefused(block.startLine + recovered.index, block.endLine),
-        recovered === undefined || recovered.dated,
+        recovered === undefined || recovered.read.dated,
       );
       if (failed !== undefined || short !== undefined) {
         // Stock's parser drops the directive here (w31/274): the engine is

@@ -109,6 +109,26 @@ describe("collectLedgerPlugins", () => {
       collectLedgerPlugins(`${line}\n2020-01-01 open Assets:Cash\n`),
     ).toEqual(plugins);
   });
+
+  // w31/289: and run onto an indented line of a dated directive.
+  it.each<[string, string[]]>([
+    [
+      '  Assets:Cash -5 USD plugin "beancount.plugins.auto_accounts"',
+      ["beancount.plugins.auto_accounts"],
+    ],
+    [
+      '  ref: "x" plugin "beancount.plugins.auto_accounts"',
+      ["beancount.plugins.auto_accounts"],
+    ],
+    ['  Assets:Cash -5 USD plugin "beancount.plugins.auto_accounts" junk', []],
+    ['  memo: "plugin beancount.plugins.auto_accounts"', []],
+  ])("reads the plugins stock runs on indented %j", (line, plugins) => {
+    expect(
+      collectLedgerPlugins(
+        `2019-12-31 * "a"\n${line}\n2020-01-01 open Assets:Cash\n`,
+      ),
+    ).toEqual(plugins);
+  });
 });
 
 /**

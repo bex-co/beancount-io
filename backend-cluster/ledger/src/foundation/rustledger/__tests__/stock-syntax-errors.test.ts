@@ -4972,3 +4972,226 @@ describe("a dated line stock's parser refuses partway", () => {
     expect(directivesStockDrops(files, "main.bean").size).toBe(1);
   });
 });
+
+// w31/289: a declaration run onto an indented line of a dated directive (a
+// lost line break between a posting and the next header) is read on from the
+// first token stock's grammar refuses on the line: stock reports its error
+// there, drops the directive the line is in, and reads the declaration with
+// the lines under it, which the engine is now handed. Each expectation is
+// stock 3.2.3's `bean-check` on the same text, at its lines.
+describe("a declaration run onto an indented line", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  const BREAD = ['2026-08-29 * "Bakery" "Bread"', "  Expenses:Food  5.00 USD"];
+  const COFFEE = ["  Expenses:Food  3.00 USD", "  Assets:Cash  -3.00 USD"];
+  const HEADER = '2026-08-30 * "CAFE" "Coffee"';
+  const source = (...lines: string[]) => [...OPENS, ...lines, ""].join("\n");
+  /** Each error as `line:column message`, a syntax error's hint cut. */
+  const read = (errors: ReturnType<typeof stockSyntaxErrors>) =>
+    errors.map(
+      (e) => `${e.line}:${e.column} ${e.message.replace(/: [a-z].*$/u, "")}`,
+    );
+  const AFTER_UNITS = "expecting end of file or EOL or ATAT or AT";
+
+  it.each<[string, string]>([
+    // The note's rows.
+    [
+      `  Assets:Cash -5.00 USD ${HEADER}`,
+      `6:25 syntax error, unexpected DATE, ${AFTER_UNITS}`,
+    ],
+    [
+      `  Assets:Cash -5.00 USD {1 USD} ${HEADER}`,
+      `6:33 syntax error, unexpected DATE, ${AFTER_UNITS}`,
+    ],
+    [
+      `  Assets:Cash -5.00 USD @ 1 USD ${HEADER}`,
+      "6:33 syntax error, unexpected DATE, expecting end of file or EOL",
+    ],
+    [
+      `  ! Assets:Cash -5.00 USD ${HEADER}`,
+      `6:27 syntax error, unexpected DATE, ${AFTER_UNITS}`,
+    ],
+    [
+      `  Assets:Cash ${HEADER}`,
+      `6:15 syntax error, unexpected DATE, ${AFTER_UNITS}`,
+    ],
+    [
+      `  ref: "x" ${HEADER}`,
+      "6:12 syntax error, unexpected DATE, expecting end of file or EOL",
+    ],
+    // Where the scan reads a posting's own error otherwise, or none.
+    [
+      `  Assets:Cash -5.00 ${HEADER}`,
+      `6:21 syntax error, unexpected DATE, ${AFTER_UNITS}`,
+    ],
+    [
+      `  Assets:Cash -5.00 + ${HEADER}`,
+      "6:23 syntax error, unexpected DATE, expecting PLUS or MINUS or LPAREN or NUMBER",
+    ],
+    [
+      `  Assets:Cash -5.00 USD {1 USD ${HEADER}`,
+      "6:32 syntax error, unexpected DATE, expecting RCURL or COMMA",
+    ],
+    [`  ! ${HEADER}`, "6:5 syntax error, unexpected DATE, expecting ACCOUNT"],
+    // A tags line, and a line whose first token stock refuses.
+    [
+      `  #t ^l ${HEADER}`,
+      "6:9 syntax error, unexpected DATE, expecting end of file or EOL or TAG or LINK",
+    ],
+    [
+      `  USD ${HEADER}`,
+      "6:3 syntax error, unexpected CURRENCY, expecting end of file or EOL or TAG or LINK",
+    ],
+    // A token stock's lexer refuses is its lexer's error alone.
+    [`  x ${HEADER}`, "6:3 Invalid token: 'x'"],
+    [`  Assets:Cash -5.00 USD junk ${HEADER}`, "6:25 Invalid token: 'junk'"],
+  ])(
+    "reports stock's error, and drops only the directive the line is in: %j",
+    (line, error) => {
+      const files = { "main.bean": source(...BREAD, line, ...COFFEE) };
+      expect(read(stockSyntaxErrors(files, "main.bean"))).toEqual([error]);
+      expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+        ["main.bean", [[3, 5]]],
+      ]);
+    },
+  );
+
+  it.each<[string, string]>([
+    [
+      "  Assets:Cash -5.00 USD pushtag #trip",
+      `6:25 syntax error, unexpected PUSHTAG, ${AFTER_UNITS}`,
+    ],
+    [
+      '  ref: "x" pushtag #trip',
+      "6:12 syntax error, unexpected PUSHTAG, expecting end of file or EOL",
+    ],
+    [
+      '  Assets:Cash -5.00 USD include "sub.bean"',
+      `6:25 syntax error, unexpected INCLUDE, ${AFTER_UNITS}`,
+    ],
+  ])("reports stock's error before a statement: %j", (line, error) => {
+    const files = { "main.bean": source(...BREAD, line) };
+    expect(read(stockSyntaxErrors(files, "main.bean"))).toEqual([error]);
+    expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+      ["main.bean", [[3, 5]]],
+    ]);
+  });
+
+  it("reads a metadata line of any other dated directive", () => {
+    const files = {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        '  ref: "x" 2026-01-02 open Expenses:Food USD',
+        "",
+      ].join("\n"),
+    };
+    expect(read(stockSyntaxErrors(files, "main.bean"))).toEqual([
+      "2:12 syntax error, unexpected DATE, expecting end of file or EOL",
+    ]);
+    expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+      ["main.bean", [[0, 1]]],
+    ]);
+    // A posting is no line of a balance: stock refuses its account.
+    expect(
+      read(
+        stockSyntaxErrors(
+          {
+            "main.bean": source(
+              "2026-08-29 balance Assets:Cash 0 USD",
+              `  Assets:Cash -5 USD ${HEADER}`,
+              ...COFFEE,
+            ),
+          },
+          "main.bean",
+        ),
+      ),
+    ).toEqual([
+      "5:3 syntax error, unexpected ACCOUNT, expecting end of file or EOL or KEY",
+    ]);
+  });
+
+  it("reads the directive it recovers to as any other, and drops it at its own error", () => {
+    const files = {
+      "main.bean": source(
+        ...BREAD,
+        `  Assets:Cash -5.00 USD ${HEADER}`,
+        "  Expenses:Food  3.00 USD,",
+        "  Assets:Cash",
+      ),
+    };
+    expect(read(stockSyntaxErrors(files, "main.bean"))).toEqual([
+      `6:25 syntax error, unexpected DATE, ${AFTER_UNITS}`,
+      `7:26 syntax error, unexpected COMMA, ${AFTER_UNITS}`,
+    ]);
+    expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+      [
+        "main.bean",
+        [
+          [3, 5],
+          [5, 8],
+        ],
+      ],
+    ]);
+  });
+
+  it("restates the engine's error on a header it reads, refused for a token after it", () => {
+    const files = {
+      "main.bean": source(
+        ...BREAD,
+        `  Assets:Cash -5.00 USD ${HEADER} junk`,
+        ...COFFEE,
+      ),
+    };
+    const errors = stockSyntaxErrors(files, "main.bean", [engineRefusal(6)]);
+    expect(read(errors)).toEqual([
+      `6:25 syntax error, unexpected DATE, ${AFTER_UNITS}`,
+      "6:54 Invalid token: 'junk'",
+    ]);
+    // Its lexer's error stands for the engine's parse error on the line.
+    expect(
+      errors.filter(restatesEngineParseError).map((e) => e.message),
+    ).toEqual(["Invalid token: 'junk'"]);
+  });
+
+  it("reports an error above the line that the engine is handed blank", () => {
+    // The engine raises these itself on a line it reads: a tags line with
+    // more on it, and a currency after a posting's units.
+    for (const [above, error] of [
+      [
+        "  #t Assets:Cash 5 USD",
+        "5:6 syntax error, unexpected ACCOUNT, expecting end of file or EOL or TAG or LINK",
+      ],
+      [
+        "  Assets:Cash 5 USD USD",
+        `5:21 syntax error, unexpected CURRENCY, ${AFTER_UNITS}`,
+      ],
+    ]) {
+      const files = {
+        "main.bean": source(
+          BREAD[0]!,
+          above!,
+          `  Expenses:Food 5 USD ${HEADER}`,
+          ...COFFEE,
+        ),
+      };
+      expect(read(stockSyntaxErrors(files, "main.bean"))).toEqual([error]);
+      expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+        ["main.bean", [[3, 5]]],
+      ]);
+    }
+  });
+
+  it.each([
+    // A date is a metadata value, or a cost's, so no declaration starts there.
+    '  due: 2026-08-31 * "y"',
+    '  Assets:Cash 1 USD {5 USD, 2026-08-30 * "y"',
+  ])("drops the directive whole where stock reads nothing on: %j", (line) => {
+    const files = { "main.bean": source(...BREAD, line, ...COFFEE) };
+    expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+      ["main.bean", [[3, 8]]],
+    ]);
+  });
+});

@@ -26,7 +26,8 @@ import { withoutUnreadableCurrencies } from "./unreadable-currencies";
 import { declarationRead, stockRefusesStatement } from "./stock-statements";
 import {
   columnZeroStop,
-  indentedDeclarationStop,
+  indentedLineRecovery,
+  opensTransaction,
   SKIPPED_LINE,
   type TagLineStop,
 } from "./tag-lines";
@@ -85,11 +86,12 @@ const STOCK_DATE_START = String.raw`\d{4,}[-/]\d+[-/]\d`;
  * a blank, `;`, skipped line or byte-order mark starts with, or with a tag;
  * a statement's line with another keyword or a date later on it; a dated
  * line with a keyword or another date later on it (w31/287); or an indented
- * line that starts with a date or a statement's keyword. The cheap test
- * before a file's lines are read (w31/285).
+ * line with a statement's keyword, or a date and what may be a flag or a
+ * keyword, on it, first or later (w31/289). The cheap test before a file's
+ * lines are read (w31/285).
  */
 const MAY_RECOVER_RE = new RegExp(
-  String.raw`^(?:(?!(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$))[^\d \t\r\n;*:!&?%#\uFEFF]|#[A-Za-z0-9_/.-]|\d(?!${STOCK_DATE_START})|(?:${STATEMENT_KEYWORDS})[ \t][^\n;]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|${STOCK_DATE_START}[^\n]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|[ \t]+(?:${STOCK_DATE_START}|(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$)))`,
+  String.raw`^(?:(?!(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$))[^\d \t\r\n;*:!&?%#\uFEFF]|#[A-Za-z0-9_/.-]|\d(?!${STOCK_DATE_START})|(?:${STATEMENT_KEYWORDS})[ \t][^\n;]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|${STOCK_DATE_START}[^\n]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|[ \t]+(?:[^ \t\r\n;][^\n]*?)?(?:${STATEMENT_KEYWORDS}|\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]))`,
   "mu",
 );
 const TAG_LINE_START_RE = /^#[A-Za-z0-9_/.-]/u;
@@ -106,7 +108,9 @@ const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
  * `#review 2026-08-30 * "Coffee"`, `// 2026-08-30 * "Coffee"` or `old
  * 2026-08-30 * "Coffee"`, loads the file of `// include "2024.bean"` and
  * `option "title" "x" include "2024.bean"`, and applies `TODO: pushtag
- * #trip`; an indented `include` or date in a dated directive drops the
+ * #trip`; an indented `include` or date in a dated directive, first on its
+ * line or after a posting's or a metadata line's fields (`  Assets:Cash
+ * -5.00 USD 2026-08-30 * "Coffee"`, a lost line break, w31/289), drops the
  * directive, which the engine is then handed as spaces. A statement stock
  * refuses in turn (`// include "x" junk`) is read as no declaration. Every
  * line and every offset stays where it was. rustledger 0.24 refuses
@@ -122,6 +126,8 @@ export function withDeclarationsRecovered(source: string): string {
   let changed = false;
   /** The first line of the dated directive the line read goes on, or -1. */
   let dated = -1;
+  /** Whether that directive is a transaction, whose lines may be postings or tags. */
+  let transaction = false;
   lines.forEach((line, index) => {
     if (inString) {
       inString = endsInsideString(line, true);
@@ -134,7 +140,10 @@ export function withDeclarationsRecovered(source: string): string {
     }
     let stop: TagLineStop | undefined;
     if (indented) {
-      stop = dated === -1 ? undefined : indentedDeclarationStop(line);
+      stop =
+        dated === -1
+          ? undefined
+          : indentedLineRecovery(line, transaction)?.stop;
     } else {
       stop = columnZeroStop(line);
     }
@@ -144,6 +153,7 @@ export function withDeclarationsRecovered(source: string): string {
         // A dated line whose declaration stock refuses in turn (`2026-08-30
         // * "a" include "x" junk`) still holds the lines indented under it.
         dated = DATED_LINE_RE.test(line) ? index : -1;
+        transaction = dated !== -1 && opensTransaction(line);
       }
       if (stop !== undefined && TAG_LINE_START_RE.test(line)) {
         lines[index] = `;${line.slice(1)}`;
@@ -163,6 +173,7 @@ export function withDeclarationsRecovered(source: string): string {
     changed = true;
     lines[index] = read.line;
     dated = read.dated ? index : -1;
+    transaction = read.dated && opensTransaction(read.line);
     inString = endsInsideString(read.line, false);
   });
   return changed ? lines.join("\n") : source;

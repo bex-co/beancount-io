@@ -1,5 +1,5 @@
 import { stockTokenAt } from "./posting-syntax-errors";
-import { stockTokens, type TokenWalk } from "./stock-token-walk";
+import { END_OF_LINE, stockTokens, type TokenWalk } from "./stock-token-walk";
 
 /**
  * Where stock's parser reads on past a syntax error on a line (w31/244,
@@ -17,12 +17,13 @@ import { stockTokens, type TokenWalk } from "./stock-token-walk";
  * coffee, with its postings, `// include "2024.bean"` loads its file, and
  * `#NOTE bought a 27" monitor` opens a string at the quote that runs to the
  * next `"` in the file, dropping the entry it runs into. A statement refused
- * for what follows its fields (`option "title" "x" include "2024.bean"`) and
- * a dated directive's indented line that starts a declaration (`  include
- * "2024.bean"` under a posting) are read on from the same way, and so is a
- * dated line whose directive stock refuses for a token on it (`2026-08-30
- * 2026-08-31 * "Coffee"`, `… balance Assets:Cash 49.75 USD 2026-08-30 *
- * "Coffee"`, w31/287).
+ * for what follows its fields (`option "title" "x" include "2024.bean"`) is
+ * read on from the same way, and so is a dated line whose directive stock
+ * refuses for a token on it (`2026-08-30 2026-08-31 * "Coffee"`, `… balance
+ * Assets:Cash 49.75 USD 2026-08-30 * "Coffee"`, w31/287), and a dated
+ * directive's indented line that starts a declaration (`  include
+ * "2024.bean"` under a posting) or has one run onto it (`  Assets:Cash -5.00
+ * USD 2026-08-30 * "Coffee"`, w31/289).
  */
 
 /** A column-0 line that starts with a tag, which stock's lexer reads as tokens. */
@@ -209,35 +210,181 @@ export function statementTrailerStop(
   return declarationOf(stopFrom(line, at));
 }
 
-const INDENT = /^[ \t]+/u;
-
-/**
- * The declaration an indented `line` starts with (`  include "sub.bean"`,
- * `  2026-08-30 * "Coffee"`), or `undefined` (w31/285). Inside a dated
- * directive stock's parser errs at it (`unexpected INCLUDE, expecting end of
- * file or EOL or TAG or LINK`; `… or KEY` outside a transaction), drops the
- * directive, and reads the declaration that starts there.
- */
-export function indentedDeclarationStop(
-  line: string,
-): DeclarationStop | undefined {
-  const indent = INDENT.exec(line)?.[0].length;
-  if (indent === undefined) return undefined;
-  const token = stockTokenAt(line, indent, false);
-  if (
-    token === undefined ||
-    (token.name !== "DATE" && !STATEMENT_STARTS.has(token.name))
-  ) {
-    return undefined;
-  }
-  return declarationOf(stopFrom(line, indent));
-}
-
 const tagsAndLinks = (walk: TokenWalk) => {
   while (walk.take("TAG", "LINK"));
   return true;
 };
 const currency = (walk: TokenWalk) => walk.take("CURRENCY", "CAPITAL");
+
+/** The tokens a posting's flag is: a flag, `*`, `#` or a lone capital. */
+const POSTING_FLAGS = ["FLAG", "ASTERISK", "HASH", "CAPITAL"];
+/** The tokens a transaction's flag is, after its date: a posting's, or `txn`. */
+const TRANSACTION_FLAGS: ReadonlySet<string> = new Set([
+  "TXN",
+  ...POSTING_FLAGS,
+]);
+/** The tokens a posting starts with: its flag, or its account. */
+const POSTING_STARTS: ReadonlySet<string> = new Set([
+  "ACCOUNT",
+  ...POSTING_FLAGS,
+]);
+
+/** Whether `line`, a column-0 line, starts a transaction: a date, then its flag. */
+export function opensTransaction(line: string): boolean {
+  const date = stockTokenAt(line, 0, false);
+  if (date?.name !== "DATE") return false;
+  SPACE.lastIndex = date.end;
+  const at = date.end + SPACE.exec(line)![0].length;
+  const flag = stockTokenAt(line, at, false);
+  return flag !== undefined && TRANSACTION_FLAGS.has(flag.name);
+}
+
+/** What stock expects where an indented line's first token goes in a transaction, and in any other dated directive. */
+const BODY_LINE_START = "end of file or EOL or TAG or LINK";
+const KEY_LINE_START = "end of file or EOL or KEY";
+/** What stock expects after a posting's account, units or cost. */
+const AFTER_UNITS = "end of file or EOL or ATAT or AT";
+const NUMBER_STARTS = ["NUMBER", "PLUS", "MINUS", "LPAREN"];
+
+/** A posting's units or price (`incomplete_amount`): a number expression and a currency, each of which may be left out. */
+const incompleteAmount = (walk: TokenWalk) => {
+  if (walk.sees(...NUMBER_STARTS) && !walk.expression()) return false;
+  currency(walk);
+  return true;
+};
+
+/**
+ * One of a cost's components (`cost_comp`): a date, a string, `*`, or an
+ * amount whose number or currency may be left out, with a `#` and a total
+ * before its currency.
+ */
+function costComponent(walk: TokenWalk): boolean {
+  if (walk.take("DATE", "STRING", "ASTERISK")) return true;
+  const number = walk.sees(...NUMBER_STARTS);
+  if (number && !walk.expression()) return false;
+  if (walk.take("HASH")) {
+    if (walk.sees(...NUMBER_STARTS) && !walk.expression()) return false;
+    return currency(walk) || walk.expect("CAPITAL or CURRENCY");
+  }
+  return currency(walk) || number || walk.expect("HASH or CAPITAL or CURRENCY");
+}
+
+/** A posting's cost (`cost_spec`), which may be left out: its components between `{` and `}`, or `{{` and `}}`. */
+function costSpec(walk: TokenWalk): boolean {
+  const close = walk.take("LCURL")
+    ? "RCURL"
+    : walk.take("LCURLCURL")
+      ? "RCURLCURL"
+      : undefined;
+  if (close === undefined || walk.take(close)) return true;
+  do {
+    if (!costComponent(walk)) return false;
+  } while (walk.take("COMMA"));
+  return walk.take(close) || walk.expect(`${close} or COMMA`);
+}
+
+/**
+ * A posting (`posting`), after its indent: an optional flag, its account, its
+ * units, its cost and, after `@` or `@@`, its price. Its units and price may
+ * each be a number or a currency alone, or neither.
+ */
+function posting(walk: TokenWalk): void {
+  walk.take(...POSTING_FLAGS);
+  if (!walk.take("ACCOUNT")) {
+    walk.expect("ACCOUNT");
+    return;
+  }
+  if (!incompleteAmount(walk) || !costSpec(walk)) return;
+  if (walk.take("AT", "ATAT")) {
+    if (incompleteAmount(walk)) walk.expect(END_OF_LINE);
+    return;
+  }
+  walk.expect(AFTER_UNITS);
+}
+
+/** The token stock's grammar refuses on an indented line, and the tokens it expected there (`null`: too many to list). */
+export interface IndentedLineError {
+  /** Its column from 0. */
+  column: number;
+  /** Its grammar name; `undefined` for one stock's lexer refuses. */
+  name: string | undefined;
+  expecting: string | null;
+}
+
+/**
+ * The first token stock's grammar refuses on `line`, an indented line of a
+ * dated directive's body, before the line's end (w31/289). A transaction's
+ * line is a posting, a key and its value, or tags and links; any other
+ * directive's is a key and its value. `undefined` for a line that reads to
+ * its end, one that ends wanting more (`{1 USD`), and one that stops at a
+ * string going on past the line.
+ */
+export function indentedLineError(
+  line: string,
+  transaction: boolean,
+): IndentedLineError | undefined {
+  const walk = stockTokens(line, false);
+  const first = walk.tokens[0]?.name;
+  if (first === "KEY") {
+    if (walk.take("KEY") && walk.take("COLON") && walk.value()) {
+      walk.expect(END_OF_LINE);
+    }
+  } else if (transaction && (first === "TAG" || first === "LINK")) {
+    tagsAndLinks(walk);
+    walk.expect(BODY_LINE_START);
+  } else if (transaction && first !== undefined && POSTING_STARTS.has(first)) {
+    posting(walk);
+  } else {
+    walk.expect(transaction ? BODY_LINE_START : KEY_LINE_START);
+  }
+  const at = walk.unexpected?.at ?? walk.at;
+  const refused = walk.tokens[at];
+  if (refused !== undefined) {
+    return {
+      column: refused.start,
+      name: refused.name,
+      expecting: walk.unexpected?.expecting ?? END_OF_LINE,
+    };
+  }
+  return walk.stop?.end === false
+    ? { column: walk.stop.at, name: undefined, expecting: null }
+    : undefined;
+}
+
+/**
+ * A statement's keyword, or a date with what may be a flag or a keyword after
+ * it, somewhere on a line: the cheap test before an indented line is read for
+ * a declaration, which passes a metadata date (`date: 2026-01-02`) and a
+ * cost's (`{5 USD, 2026-01-01}`) by.
+ */
+const DECLARATION_START =
+  /option|plugin|include|pushtag|poptag|pushmeta|popmeta|\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]/u;
+
+/**
+ * The declaration stock's parser recovers to on `line`, an indented line of
+ * a dated directive's body (a `transaction`'s or another's), and the token it
+ * refused there, or `undefined` (w31/285, w31/289). From the first token its
+ * grammar refuses on the line ({@link indentedLineError}) it drops each up to
+ * one a declaration starts with, as on any line it errs on, and drops the
+ * directive. So an indented declaration (`  include "sub.bean"`,
+ * `  2026-08-30 * "Coffee"`) is read, and so is one run onto a posting or a
+ * metadata line, a lost line break (`  Assets:Cash -5.00 USD 2026-08-30 *
+ * "Coffee"`, `  ref: "x" pushtag #trip`); a metadata value that is a date
+ * (`  due: 2026-08-31 * "y"`) is its value, so that line reads nothing.
+ */
+export function indentedLineRecovery(
+  line: string,
+  transaction: boolean,
+): { refused: IndentedLineError; stop: DeclarationStop } | undefined {
+  // Only a statement's keyword or a date and a flag or keyword start one: the
+  // cheap test before the line's tokens are read.
+  if (!DECLARATION_START.test(line)) return undefined;
+  const refused = indentedLineError(line, transaction);
+  if (refused === undefined) return undefined;
+  const stop = declarationOf(stopFrom(line, refused.column));
+  return stop === undefined ? undefined : { refused, stop };
+}
+
 const transactionFields = (walk: TokenWalk) => {
   while (walk.take("STRING", "PIPE"));
   tagsAndLinks(walk);

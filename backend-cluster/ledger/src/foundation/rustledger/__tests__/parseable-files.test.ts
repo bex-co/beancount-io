@@ -1213,6 +1213,204 @@ describe("a dated line stock's parser refuses partway", () => {
   });
 });
 
+// w31/289: a declaration run onto an indented line of a dated directive (the
+// line break between a posting and the next header lost) is read on from the
+// first token stock's grammar refuses on the line: stock drops the directive
+// the line is in and reads the declaration with the lines under it. Each
+// reading is stock 3.2.3's `bean-check` on the same text.
+describe("a declaration run onto an indented line", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  const BREAD = ['2026-08-29 * "Bakery" "Bread"', "  Expenses:Food  5.00 USD"];
+  const COFFEE = ["  Expenses:Food  3.00 USD", "  Assets:Cash  -3.00 USD"];
+  const engine = (lines: string[]) =>
+    parseableFiles({ "main.bean": lines.join("\n") }, "main.bean")[
+      "main.bean"
+    ]!.split("\n");
+  const blank = (line: string) => " ".repeat(line.length);
+  const read = (date: string, column: number, rest: string) =>
+    `${date}${" ".repeat(column)}${rest}`;
+  const HEADER = ' * "CAFE" "Coffee"';
+
+  it.each<[string, string]>([
+    // The note's rows: a posting's amount, cost, price, flag, or none.
+    [
+      '  Assets:Cash -5.00 USD 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 24, HEADER),
+    ],
+    [
+      '  Assets:Cash -5.00 USD {1 USD} 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 32, HEADER),
+    ],
+    [
+      '  Assets:Cash -5.00 USD @ 1 USD 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 32, HEADER),
+    ],
+    [
+      '  Assets:Cash -5.00 USD @@ 5 USD 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 33, HEADER),
+    ],
+    [
+      '  ! Assets:Cash -5.00 USD 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 26, HEADER),
+    ],
+    [
+      '  Assets:Cash 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 14, HEADER),
+    ],
+    [
+      '  Assets:Cash -5.00 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 20, HEADER),
+    ],
+    [
+      '\tAssets:Cash\t-5.00 USD\t2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 23, HEADER),
+    ],
+    // A metadata line, whatever its value.
+    ['  ref: "x" 2026-08-30 * "CAFE" "Coffee"', read("2026-08-30", 11, HEADER)],
+    [
+      '  ref: 12 USD 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 14, HEADER),
+    ],
+    [
+      '  ref: TRUE 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 12, HEADER),
+    ],
+    [
+      '  due: 2026-08-31 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 18, HEADER),
+    ],
+    // A tags line, and a line whose first token stock refuses.
+    ['  #t ^l 2026-08-30 * "CAFE" "Coffee"', read("2026-08-30", 8, HEADER)],
+    ['  x 2026-08-30 * "CAFE" "Coffee"', read("2026-08-30", 4, HEADER)],
+    ['  USD 2026-08-30 * "CAFE" "Coffee"', read("2026-08-30", 6, HEADER)],
+    // A token refused before the date, which stock drops up to it.
+    [
+      '  Assets:Cash -5.00 USD junk 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 29, HEADER),
+    ],
+    [
+      '  Assets:Cash -5.00 USD {1 USD 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 31, HEADER),
+    ],
+    [
+      '  Assets:Cash -5.00 USD {2026-01-01 2026-08-30 * "CAFE" "Coffee"',
+      read("2026-08-30", 36, HEADER),
+    ],
+  ])(
+    "drops the transaction it is in and hands the engine the one after it: %j",
+    (line, recovered) => {
+      expect(engine([...OPENS, ...BREAD, line, ...COFFEE, ""])).toEqual([
+        ...OPENS,
+        ...BREAD.map(blank),
+        recovered,
+        ...COFFEE,
+        "",
+      ]);
+      expect(recovered).toHaveLength(line.length);
+    },
+  );
+
+  it.each<[string, string]>([
+    ["  Assets:Cash -5.00 USD pushtag #trip", read("pushtag", 24, " #trip")],
+    ['  ref: "x" pushtag #trip', read("pushtag", 11, " #trip")],
+    [
+      '  Assets:Cash -5.00 USD include "sub.bean"',
+      read("include", 24, ' "sub.bean"'),
+    ],
+    [
+      '  Assets:Cash -5.00 USD option "title" "x"',
+      read("option", 24, ' "title" "x"'),
+    ],
+    [
+      "  Assets:Cash -5.00 USD 2026-08-30 open Assets:Bank USD",
+      read("2026-08-30", 24, " open Assets:Bank USD"),
+    ],
+  ])(
+    "hands the engine the declaration stock reads on: %j",
+    (line, recovered) => {
+      expect(engine([...OPENS, ...BREAD, line, ""])).toEqual([
+        ...OPENS,
+        ...BREAD.map(blank),
+        recovered,
+        "",
+      ]);
+    },
+  );
+
+  it("reads a metadata line of any other dated directive", () => {
+    expect(
+      engine([
+        "2026-01-01 open Assets:Cash USD",
+        '  ref: "x" 2026-01-02 open Expenses:Food USD',
+        "",
+      ]),
+    ).toEqual([
+      blank("2026-01-01 open Assets:Cash USD"),
+      read("2026-01-02", 11, " open Expenses:Food USD"),
+      "",
+    ]);
+    // A posting is no line of a balance: stock refuses its account.
+    expect(
+      engine([
+        "2026-08-29 balance Assets:Cash 0 USD",
+        '  Assets:Cash -5 USD 2026-08-30 * "CAFE" "Coffee"',
+        ...COFFEE,
+        "",
+      ]),
+    ).toEqual([
+      blank("2026-08-29 balance Assets:Cash 0 USD"),
+      read("2026-08-30", 21, HEADER),
+      ...COFFEE,
+      "",
+    ]);
+  });
+
+  it("reads a declaration run onto a line of the one read before it", () => {
+    expect(
+      engine([
+        ...OPENS,
+        ...BREAD,
+        '  Assets:Cash -5.00 USD 2026-08-30 * "CAFE" "Coffee"',
+        '  Expenses:Food  3.00 USD 2026-08-31 * "TEA" "Tea"',
+        ...COFFEE,
+        "",
+      ]),
+    ).toEqual([
+      ...OPENS,
+      ...BREAD.map(blank),
+      blank('  Assets:Cash -5.00 USD 2026-08-30 * "CAFE" "Coffee"'),
+      read("2026-08-31", 26, ' * "TEA" "Tea"'),
+      ...COFFEE,
+      "",
+    ]);
+  });
+
+  it.each([
+    // A date is a metadata value, or a cost's, so the token after it is the
+    // error, and no declaration starts there.
+    '  due: 2026-08-31 * "y"',
+    '  Assets:Cash 1 USD {5 USD, 2026-08-30} * "y"',
+    '  Assets:Cash 1 USD {5 USD, 2026-08-30 * "y"',
+    // A posting, a key or a tags line that reads to its end.
+    "  Assets:Cash -5.00 USD",
+    "  due: 2026-08-31",
+    "  Assets:Cash 1 HOOL {5 USD, 2026-08-30}",
+    // A date in a string or a comment, and a keyword inside a word.
+    '  memo: "paid 2026-08-30 * x"',
+    '  Assets:Cash -5.00 USD ; 2026-08-30 * "CAFE"',
+    "  Assets:Options -5.00 USD",
+    // A statement stock refuses in turn.
+    '  Assets:Cash -5.00 USD include "sub.bean" junk',
+  ])("leaves any other indented line as it is: %j", (line) => {
+    const lines = [...OPENS, ...BREAD, line, ...COFFEE, ""];
+    expect(withDeclarationsRecovered(lines.join("\n"))).toBe(lines.join("\n"));
+  });
+});
+
 // w31/243, w31/286: stock drops an `include`, `plugin` or stack statement at
 // its syntax error or at a token its lexer cannot read, so it loads, runs,
 // pushes or pops nothing; the engine loaded the file, ran the plugin and

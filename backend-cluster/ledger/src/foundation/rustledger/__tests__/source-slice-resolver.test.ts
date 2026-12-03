@@ -135,4 +135,27 @@ describe("an entry read past a dated line's error", () => {
       findEntrySliceWithFullLedger(files, "main.bean", "coffee-id"),
     ).resolves.toMatchObject({ file: "main.bean", startLine: 0 });
   });
+
+  // w31/289: and one read from an indented line, a header run onto a
+  // posting's line: its line's block is the transaction stock dropped.
+  it("resolves an entry read from an indented line to no block", async () => {
+    const files: FileMap = {
+      "main.bean": [
+        '2024-01-31 * "Bread"',
+        '  Assets:Cash  -5 USD 2024-02-01 * "Coffee"',
+        "  Assets:Cash  -5 USD",
+        "  Expenses:Food",
+        "",
+      ].join("\n"),
+    };
+    mockParseLedgerFilesInProcess.mockResolvedValue({
+      sourceDetails: { "coffee-id": { filename: "main.bean", lineno: 2 } },
+    });
+    mockCreateBookedBlockParser.mockClear();
+
+    await expect(
+      findEntrySliceWithFullLedger(files, "main.bean", "coffee-id"),
+    ).resolves.toBeNull();
+    expect(mockCreateBookedBlockParser).not.toHaveBeenCalled();
+  });
 });

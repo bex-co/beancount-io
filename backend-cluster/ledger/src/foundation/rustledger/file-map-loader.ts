@@ -14,8 +14,16 @@ import {
   type GiteaTextContents,
 } from "@/features/gitea/utils/gitea-file-content";
 import { SOURCE_DATE } from "./source-date";
-import { declarationRead, stockRefusesStatement } from "./stock-statements";
-import { columnZeroStop } from "./tag-lines";
+import {
+  type DeclarationRead,
+  declarationRead,
+  stockRefusesStatement,
+} from "./stock-statements";
+import {
+  columnZeroStop,
+  indentedLineRecovery,
+  opensTransaction,
+} from "./tag-lines";
 
 /**
  * A ledger source file that is not UTF-8 text (w23/011).
@@ -77,6 +85,13 @@ const INCLUDE_RE = /^[^\S\r\n]*include[^\S\r\n]+"([^"]*)"/gmu;
  * include "x"`, `option "title" "t" include "x"`, w31/285).
  */
 const LATER_INCLUDE_RE = /^[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu;
+/**
+ * An indented line with an `include` and a quote after its first character:
+ * one stock's parser may read an include on past an error in a dated
+ * directive (`  Assets:Cash -5.00 USD include "x"`, w31/289).
+ */
+const INDENTED_LATER_INCLUDE_RE =
+  /^[ \t]+[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu;
 /** What may follow an include's path: spaces, then a comment or the line's end. */
 const NOTHING_AFTER_RE = /^[ \t\r]*(?:;|$)/u;
 /** An include read past an error, written from its line's start. */
@@ -93,19 +108,24 @@ function lineAt(content: string, start: number): string {
 }
 
 /**
- * Whether the indented line that starts at `start` in `content` goes on a
- * dated directive: the nearest line above it that is blank or starts at
- * column 0 starts with a date.
+ * The first line of the dated directive the indented line that starts at
+ * `start` in `content` goes on, or `undefined`: the nearest line above it that
+ * is blank or starts at column 0, where that one starts with a date.
  */
-function continuesDatedDirective(content: string, start: number): boolean {
+function datedDirectiveAbove(
+  content: string,
+  start: number,
+): string | undefined {
   for (let end = start - 1; end > 0;) {
     const lineStart = content.lastIndexOf("\n", end - 1) + 1;
     const line = content.slice(lineStart, end);
-    if (line.trim() === "") return false;
-    if (line[0] !== " " && line[0] !== "\t") return DATED_LINE_RE.test(line);
+    if (line.trim() === "") return undefined;
+    if (line[0] !== " " && line[0] !== "\t") {
+      return DATED_LINE_RE.test(line) ? line : undefined;
+    }
     end = lineStart - 1;
   }
-  return false;
+  return undefined;
 }
 
 /**
@@ -118,7 +138,9 @@ function continuesDatedDirective(content: string, start: number): boolean {
  * `include "a" archived`, w31/286), or with a declaration there (`include "a"
  * include "b"`), which is read in its place. An indented one is refused so
  * only where it goes on a dated directive (w31/285): the engine loads one
- * written alone indented whatever follows its path.
+ * written alone indented whatever follows its path. One run onto an indented
+ * line of a dated directive (`  Assets:Cash -5.00 USD include "x"`, w31/289,
+ * see `indentedLineRecovery`) is read too.
  */
 function includeMatches(
   content: string,
@@ -130,7 +152,7 @@ function includeMatches(
     const line = lineAt(content, index);
     if (
       !NOTHING_AFTER_RE.test(line.slice(match[0].length)) &&
-      (indent === 0 || continuesDatedDirective(content, index)) &&
+      (indent === 0 || datedDirectiveAbove(content, index) !== undefined) &&
       stockRefusesStatement(line.slice(indent))
     ) {
       continue;
@@ -138,15 +160,27 @@ function includeMatches(
     found.push({ target: match[1]!, index });
   }
   let recovered = false;
+  const recover = (index: number, read: DeclarationRead | undefined) => {
+    const target =
+      read === undefined
+        ? undefined
+        : RECOVERED_INCLUDE_RE.exec(read.line)?.[1];
+    if (target === undefined) return;
+    found.push({ target, index });
+    recovered = true;
+  };
   for (const match of content.matchAll(LATER_INCLUDE_RE)) {
     const index = match.index ?? 0;
     const line = lineAt(content, index);
-    const read = declarationRead(line, columnZeroStop(line));
-    if (read === undefined) continue;
-    const target = RECOVERED_INCLUDE_RE.exec(read.line)?.[1];
-    if (target === undefined) continue;
-    found.push({ target, index });
-    recovered = true;
+    recover(index, declarationRead(line, columnZeroStop(line)));
+  }
+  for (const match of content.matchAll(INDENTED_LATER_INCLUDE_RE)) {
+    const index = match.index ?? 0;
+    const header = datedDirectiveAbove(content, index);
+    if (header === undefined) continue;
+    const line = lineAt(content, index);
+    const stop = indentedLineRecovery(line, opensTransaction(header))?.stop;
+    recover(index, declarationRead(line, stop));
   }
   return recovered ? found.sort((a, b) => a.index - b.index) : found;
 }

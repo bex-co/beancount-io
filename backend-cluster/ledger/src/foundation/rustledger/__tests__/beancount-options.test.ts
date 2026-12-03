@@ -65,6 +65,28 @@ describe("deriveBeancountOptions", () => {
     });
   });
 
+  // w31/289: and run onto an indented line of a dated directive.
+  it("applies an option run onto a posting's or a metadata line", () => {
+    expect(
+      deriveBeancountOptions({
+        title: null,
+        operatingCurrencies: [],
+        source: [
+          '2026-02-01 * "a"',
+          '  Assets:Cash -5.00 USD option "name_assets" "Activos"',
+          "",
+          "2026-02-02 open Assets:Q",
+          '  ref: "x" option "render_commas" "FALSE"',
+          "",
+        ].join("\n"),
+      }),
+    ).toEqual({
+      ...DEFAULT_OPTIONS,
+      name_assets: "Activos",
+      render_commas: false,
+    });
+  });
+
   it.each(["constructor", "valueOf", "hasOwnProperty", "__proto__"])(
     "ignores unknown Object.prototype option %s",
     (name) => {
