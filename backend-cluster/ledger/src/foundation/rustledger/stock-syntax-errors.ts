@@ -159,6 +159,13 @@ import {
  *    engine read past the operator, and the scan handed it the transaction
  *    blank without a word. Where it refuses the line itself (`- (`,
  *    `-5.00 + USD`), its error stands (`unlessEngineRefuses`);
+ *  - a token after a posting's number that has no currency, in its units or
+ *    its price (w31/297, `posting-syntax-errors.ts`): `-3.00 #food`,
+ *    `-3.00 ,`, `@ 1 ~`, `syntax error, unexpected TAG, expecting end of file
+ *    or EOL or ATAT or AT`, as after a currency. Stock drops the transaction;
+ *    the engine skipped the token and booked the leg with its currency
+ *    inferred. Where it refuses the line itself (`-3.00 7`, `4.50 , USD`),
+ *    its error stands (`unlessEngineRefuses`);
  *  - a token where stock's grammar needs another (w31/243): after an `open`
  *    currency list's comma (`USD,`, `USD,,EUR`, `USD, "FIFO"`), between a
  *    `balance` or `price` amount's number and its currency (`49.75 ~ 0.01,
@@ -1295,10 +1302,11 @@ const PLAIN_COST_COMPONENTS = String.raw`[ \t]*(?:(?:${PLAIN_COST_COMPONENT})(?:
 const PLAIN_ACCOUNT = String.raw`[A-Z][A-Za-z0-9-]*(?::[A-Z0-9][A-Za-z0-9-]*)+(?![A-Za-z0-9:-]|[^\x00-\x7f])`;
 /**
  * A posting of an account, an optional plain amount, a plain cost and a plain
- * price: the cheap test before the line is read.
+ * price: the cheap test before the line is read. A number that runs into a
+ * comma (`-3.00,`) is read: stock's ends before it (w31/297).
  */
 const SIMPLE_POSTING = new RegExp(
-  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?${PLAIN_ACCOUNT}(?:[ \t]+-?\d[\d.,]*)?(?:[ \t]*${PLAIN_CURRENCY})?(?:[ \t]*\{${PLAIN_COST_COMPONENTS}\}|[ \t]*\{\{${PLAIN_COST_COMPONENTS}\}\})?(?:[ \t]*@@?[ \t]*${PLAIN_AMOUNT})?[ \t\r]*(?:;.*)?$`,
+  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?${PLAIN_ACCOUNT}(?:[ \t]+${PLAIN_NUMBER})?(?:[ \t]*${PLAIN_CURRENCY})?(?:[ \t]*\{${PLAIN_COST_COMPONENTS}\}|[ \t]*\{\{${PLAIN_COST_COMPONENTS}\}\})?(?:[ \t]*@@?[ \t]*${PLAIN_AMOUNT})?[ \t\r]*(?:;.*)?$`,
   "u",
 );
 /** A `close`, `commodity`, `price`, `balance`, `note` or `open` line as most are written: the cheap test before the header is read. */

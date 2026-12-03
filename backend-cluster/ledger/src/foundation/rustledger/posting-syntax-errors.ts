@@ -51,7 +51,9 @@ import { utcDate } from "./utc-date";
  *    currency; the engine reads one currency named `TRUE-`. See
  *    {@link postingKeywordCurrency};
  *  - a token after a posting's amount, cost or price (`1 QAB -`, `1 QAB ,`,
- *    w31/157), which the engine skips. See {@link postingStrayToken};
+ *    w31/157), and after a number with no currency (`-3.00 #food`,
+ *    `@ 1 ~`, w31/297), which the engine skips. See
+ *    {@link postingStrayToken};
  *  - a cost the engine reads short (w31/242): a second number in one of its
  *    amounts (`{1 500.00 USD}`, a thousands group written with a space), which
  *    the engine skips, keeping the first, and a second cost or one after the
@@ -1535,7 +1537,8 @@ function numberAfterNumber(
  * cost's grammar refuses before its close ({@link costRefusal}, w31/291), and
  * the token or the line's end (`atLineEnd`) where it gives up on the units'
  * or the price's number expression (`-5.00 +`, `@ 1.10 *`, `5 - @ 1 USD`,
- * w31/292).
+ * w31/292). A token after units or a price with no currency is the stray
+ * too, reported unlessEngineRefuses (`-3.00 #food`, `@ 1 ~`, w31/297).
  */
 export function postingStrayToken(line: string): PostingStray | undefined {
   const account = POSTING.exec(line);
@@ -1614,15 +1617,13 @@ function strayAfterAmount(
   const units = new Reader(tokens);
   const number = units.numberExpression();
   if (number === null) return malformed(units, 0);
-  // A number alone is followed by an operator or a currency that goes on with
-  // it, or by its cost or price (w31/292).
-  if (
-    units.currency() === undefined &&
-    number !== undefined &&
-    !isOp(tokens[units.position], "{", "{{", "@", "@@")
-  ) {
-    return undefined;
-  }
+  // Units with no currency go on to their cost and price (w31/292), and a
+  // token after them is the stray as after a currency (w31/297). The engine
+  // refuses some such lines itself (`4.50 , USD`, `-3.00 7`) and reads past
+  // others (`-3.00 #food`), so the error is reported unlessEngineRefuses; so
+  // is one after a price with no currency (`@ 1 #food`) or none at all
+  // (`@ ,`).
+  let currencyLess = units.currency() === undefined && number !== undefined;
   let next = units.position;
   let expecting = AFTER_UNITS;
   if (isOp(tokens[next], "{", "{{")) {
@@ -1666,12 +1667,12 @@ function strayAfterAmount(
       };
     }
     next = end + 1;
+    currencyLess = false;
   }
   if (isOp(tokens[next], "@", "@@")) {
     const price = new Reader(tokens.slice(next + 1));
-    const priced = price.numberExpression();
-    if (priced === null) return malformed(price, next + 1);
-    if (price.currency() === undefined) return undefined;
+    if (price.numberExpression() === null) return malformed(price, next + 1);
+    currencyLess = price.currency() === undefined;
     next += 1 + price.position;
     expecting = AFTER_PRICE;
   }
@@ -1699,7 +1700,9 @@ function strayAfterAmount(
     column: at,
     unexpected: token.name,
     expecting,
-    engineRefuses,
+    ...(currencyLess
+      ? { engineRefuses: false, unlessEngineRefuses: true }
+      : { engineRefuses }),
     noAmount: next === 0,
     // Only a cost or a price stands before a `{` here: after the units it
     // opens the cost.

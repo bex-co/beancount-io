@@ -1233,8 +1233,6 @@ describe("a currency that runs into a minus", () => {
     // that goes on past its `-`; the comment gets each past the cheap test.
     "2026-08-30 commodity QAZ\n  ref: AB-:Cash ; QAB-\n  rel: X-:Cash",
     "2026-08-30 commodity QAB-.X ; QAB-",
-    // Stock's error is an earlier one, which the engine raises itself.
-    posting("1 2 QAB-"),
     '2026-08-30 custom "qa" 2026-01-01 QAB-',
     // A minus apart from the currency is no part of it, and the engine
     // refuses the posting itself.
@@ -1245,6 +1243,9 @@ describe("a currency that runs into a minus", () => {
 
   it("leaves a cost's earlier error to the engine where it raises it itself", () => {
     expect(checkRefused(posting("1 HOO {2026-01-01 1 QAB-}"), 2)).toEqual([]);
+    // Stock's error is an earlier one, the number after the units' number,
+    // which the engine raises itself (w31/297).
+    expect(checkRefused(posting("1 2 QAB-"), 2)).toEqual([]);
   });
 });
 
@@ -2408,8 +2409,10 @@ describe("a cost the engine reads short", () => {
   });
 
   it("leaves a space before units and a price to the engine, which refuses them", () => {
-    expect(check(posting("2 500 QAB {1 USD}"))).toEqual([]);
-    expect(check(posting("2 QAB {1 USD} @ 1 600 USD"))).toEqual([]);
+    // The number after a number with no currency is reported only where the
+    // engine reads past it (w31/297).
+    expect(checkRefused(posting("2 500 QAB {1 USD}"), 2)).toEqual([]);
+    expect(checkRefused(posting("2 QAB {1 USD} @ 1 600 USD"), 2)).toEqual([]);
   });
 
   it("reports the posting's error only once stock reads it, after an earlier one", () => {
@@ -2899,6 +2902,158 @@ describe("a number expression stock's grammar gives up on in a posting", () => {
     "10 EUR @ 1 / 0 USD",
     // Text that is no posting's amount.
     "1 QAB ; -5.00 +",
+  ])("leaves %s alone", (rest) => {
+    expect(check(posting(rest))).toEqual([]);
+    expect(
+      directivesStockDrops({ "main.bean": posting(rest) }, "main.bean"),
+    ).toEqual(new Map());
+  });
+});
+
+/**
+ * w31/297: a token after a posting's number that has no currency, in its
+ * units or its price. Stock's grammar takes only the line's end there (or a
+ * cost or a price after the units), as after a currency (w31/157), and drops
+ * the transaction. rustledger 0.24.0 skipped most such tokens and booked the
+ * leg with its currency inferred. Each expectation is stock 3.2.3's loader on
+ * the same text; the hint after the colon is the service's.
+ */
+describe("a token after a number with no currency", () => {
+  it.each<[string, string]>([
+    // The note's table: the units' number, then the token.
+    ["-3.00 #food", "TAG"],
+    ["-3.00 ^r-1", "LINK"],
+    ['-3.00 "memo"', "STRING"],
+    ["-3.00 Assets:Bank", "ACCOUNT"],
+    ["-3.00 2026-08-30", "DATE"],
+    ["-3.00 ,", "COMMA"],
+    ["-3.00 :", "COLON"],
+    ["-3.00 |", "PIPE"],
+    ["-3.00 ~", "TILDE"],
+    ["-3.00 !", "FLAG"],
+    ["-3.00 )", "RPAREN"],
+    ["-3.00 }", "RCURL"],
+    // More of stock's tokens, and the token written against the number.
+    ["-3.00 }}", "RCURLCURL"],
+    ["-3.00 #", "HASH"],
+    ["-3.00 txn", "TXN"],
+    ["-3.00 open", "OPEN"],
+    ["-3.00 Assets:Bank:", "ACCOUNT"],
+    ["-3.00 #food ; a comment", "TAG"],
+    ["-3.00\t#food", "TAG"],
+    ["-3.00#food", "TAG"],
+    ["-3.00|", "PIPE"],
+    // Other spellings of a number: an integer, a trailing dot, thousands and
+    // an expression. A comma after a number is no part of it.
+    ["-3 #food", "TAG"],
+    ["-3. #food", "TAG"],
+    ["-1,003.00 ~", "TILDE"],
+    ["(-1.50 * 2) #food", "TAG"],
+    ["-3.00,", "COMMA"],
+    ["-3,", "COMMA"],
+    ["-3.,", "COMMA"],
+    // A number the engine reads past where stock's grammar stops.
+    ["5 / 8.0 3. * 2 EUR", "NUMBER"],
+  ])("is stock's error at the token after the units: %s", (rest, token) => {
+    expect(check(posting(rest))).toEqual([
+      strayError(2, token, AFTER_UNITS, ENDS.posting),
+    ]);
+  });
+
+  it.each<[string, string]>([
+    // A price's number with no currency, and a price with no number either.
+    ["-3.00 USD @ 1 #food", "TAG"],
+    ["-3.00 USD @@ 3 ,", "COMMA"],
+    ["-3.00 USD @ (1 + 0) ^r-1", "LINK"],
+    ["-3.00 @ 1 ~", "TILDE"],
+    ["-3.00 USD @ #food", "TAG"],
+    ["@ #food", "TAG"],
+    ["@@ ~", "TILDE"],
+  ])("is stock's error at the token after the price: %s", (rest, token) => {
+    expect(check(posting(rest))).toEqual([
+      strayError(2, token, AT_EOL, ENDS.posting),
+    ]);
+  });
+
+  it("reports the token's column, and the file's last line too", () => {
+    const [found] = stockSyntaxErrors(
+      { "main.bean": posting("-3.00 #food") },
+      "main.bean",
+    );
+    expect(found?.column).toBe("  Assets:QaCur  -3.00 ".length + 1);
+    expect(
+      check('2026-08-30 * "qa"\n  Equity:Open\n  Assets:QaCur  -3.00 #food'),
+    ).toEqual([strayError(3, "TAG", AFTER_UNITS, ENDS.posting)]);
+    expect(check(posting("-3.00 #food").replace(/\n/gu, "\r\n"))).toEqual([
+      strayError(2, "TAG", AFTER_UNITS, ENDS.posting),
+    ]);
+  });
+
+  it("drops the transaction stock drops", () => {
+    const files = { "main.bean": posting("-3.00 #food") };
+    expect(directivesStockDrops(files, "main.bean")).toEqual(
+      new Map([["main.bean", [[0, 3]]]]),
+    );
+  });
+
+  it.each([
+    // Where the engine refuses the line itself, its own error stands alone,
+    // and the transaction is still handed to it blank.
+    "-3.00 7",
+    "-3.00 (",
+    "4.50 , USD",
+    "-3.00, USD",
+    '100.00 "s" USD',
+    "@ ,",
+  ])("leaves %s to the engine where it refuses it itself", (rest) => {
+    expect(checkRefused(posting(rest), 2)).toEqual([]);
+    expect(
+      directivesStockDrops({ "main.bean": posting(rest) }, "main.bean", [
+        engineRefusal(2),
+      ]),
+    ).toEqual(new Map([["main.bean", [[0, 3]]]]));
+  });
+
+  it("is the directive's one error, and stock's first", () => {
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  -3.00 #food",
+          "  Assets:QaCur  1 QAB ,",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(2, "TAG", AFTER_UNITS, ENDS.posting)]);
+    expect(
+      check(
+        [
+          '2026-08-30 * "qa"',
+          "  Assets:QaCur  1 QAB ,",
+          "  Assets:QaCur  -3.00 #food",
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(2, "COMMA", AFTER_UNITS, ENDS.posting)]);
+  });
+
+  it.each([
+    // What stock reads as the posting's fields: the note's controls.
+    "-3.00",
+    "-3.00 ; #food",
+    "-3.00 USD",
+    "-3",
+    "-3.",
+    "-1,003.00",
+    "(-1.50 * 2)",
+    "-3.00 + 1 USD",
+    "-3.00 @ 1 USD",
+    "-3.00 USD @ 1",
+    "-3.00 USD @@ 3 ; #food",
+    "3 {1 USD}",
+    "3 {1 USD} @ 2",
+    "1 QAB @",
+    "@",
   ])("leaves %s alone", (rest) => {
     expect(check(posting(rest))).toEqual([]);
     expect(
