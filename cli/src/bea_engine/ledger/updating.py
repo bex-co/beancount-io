@@ -715,18 +715,36 @@ def _named_posting(entry: Any, changes: _Changes) -> Any | None:
     )
 
 
-def _doubled_holding(entry: Any, holding: str) -> protocol.UsageError:
-    """The refusal for a bare account on an entry that holds several review legs.
+def _doubled_legs(
+    entry: Any, account: str, *, holding: bool = True, claimed: Mapping[int, int] | None = None
+) -> protocol.UsageError:
+    """The refusal for an id naming the whole of an entry that posts to the account to retarget more than once.
 
     It advised `OLD=NEW`, which with OLD the holding account moved every leg
-    at once, so a split receipt's two categories became one (w1/476).
+    at once, so a split receipt's two categories became one (w1/476). In a
+    batch, `claimed` maps the posting lines earlier rows name to those rows'
+    0-based indexes: the refusal lists only the legs no row names, since a
+    row naming the entry whole beside them was told to "merge them into one
+    row", which no one row can do for a split (w1/478).
     """
-    legs = _legs(entry, holding)
+    claimed = claimed or {}
+    legs = _legs(entry, account)
     times = "twice" if len(legs) == 2 else f"{len(legs)} times"
-    named = ", ".join(f"{_where(posting)} for {posting.units}" for posting in legs)
+    what = f"the holding account {account}" if holding else account
+    lines: list[Any] = [(posting.meta or {}).get("lineno") for posting in legs]
+    taken = "".join(
+        f" and row {claimed[line] + 1} already names {_where(posting)}"
+        for posting, line in zip(legs, lines, strict=True)
+        if line in claimed
+    )
+    named = ", ".join(
+        f"{_where(posting)} for {posting.units}"
+        for posting, line in zip(legs, lines, strict=True)
+        if line not in claimed
+    )
     return protocol.UsageError(
-        f"The entry at {_where(entry)} posts to the holding account {holding} {times}; name the leg to retarget "
-        f"by its own line as the id ({named}), since {holding}=NEW moves every posting to {holding}. "
+        f"The entry at {_where(entry)} posts to {what} {times}{taken}; name the leg to retarget "
+        f"by its own line as the id ({named}), since {account}=NEW moves every posting to {account}. "
         "Nothing was written."
     )
 
@@ -782,7 +800,7 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
         return _Retarget(new, new, None)
     if len(candidates) > 1:
         if named is None or named.account != holding:
-            raise _doubled_holding(entry, holding)
+            raise _doubled_legs(entry, holding)
         return _Retarget(holding, new, changes.leg)
     raise protocol.UsageError(
         f"The entry at {_where(entry)} posts to {', '.join(held)}, so {new} alone does not say which leg to "
@@ -1026,10 +1044,16 @@ class _RowPlan:
 
 
 class _Rejection(NamedTuple):
-    """A rejected row's `Row N` reason and the located ledger errors behind it."""
+    """A rejected row's `Row N` reason, the located ledger errors behind it, and the entry it resolved to.
+
+    `entry` is the file and header line a row named before it was refused,
+    or None when it named none: the summary counts rows, not transactions,
+    once two rows name one entry, whether or not they planned (w1/478).
+    """
 
     reason: str
     details: list[str]
+    entry: tuple[Path, int] | None = None
 
 
 _NOTHING_WRITTEN = re.compile(r";\s*nothing was written(?=[.;])|\s*\bNothing was written\.")
@@ -1090,6 +1114,40 @@ def _clash(
     return None
 
 
+def _split_beside_legs(
+    entry: Any, options: dict[str, Any], changes: _Changes, claims: Mapping[int | None, _RowPlan]
+) -> protocol.UsageError | None:
+    """The split refusal for a row naming the whole entry beside rows that name its legs, or None.
+
+    Rows naming different posting lines of one entry write together (w1/476).
+    A row naming that entry whole — its import-id, header, metadata, or a
+    posting not at the account it retargets — beside them was refused as
+    already targeted and told to "merge them into one row", which no row can
+    do when the entry posts to that account more than once (w1/478). It gets
+    the refusal it gets alone, listing only the legs no earlier row names.
+    """
+    if changes.account is None or not claims or None in claims:
+        return None
+    holding = holding_account(options)
+    try:
+        if "=" in changes.account:
+            old, _, new = changes.account.partition("=")
+            old, new = parse_account(old.strip()), parse_account(new.strip())
+        else:
+            old, new = holding, parse_account(changes.account)
+    except protocol.UsageError:
+        # The row's own plan names the bad account.
+        return None
+    named = _named_posting(entry, changes)
+    legs = _legs(entry, old)
+    if old == new or len(legs) < 2 or (named is not None and named.account in (old, new)):
+        return None
+    claimed = {line: plan.index for line, plan in claims.items() if line is not None}
+    if all((leg.meta or {}).get("lineno") in claimed for leg in legs):
+        return None
+    return _doubled_legs(entry, old, holding=old == holding, claimed=claimed)
+
+
 def _plan_rows(
     ledger: EntryIndex,
     options: dict[str, Any],
@@ -1118,8 +1176,8 @@ def _plan_rows(
     # One per file, so a file is measured for alignment once per batch.
     columns = {path: PostingColumns(lines) for path, lines in file_lines.items()}
 
-    def refuse(index: int, reason: str, *, schema: bool = False) -> None:
-        reasons[index] = _Rejection(reason, [])
+    def refuse(index: int, reason: str, *, schema: bool = False, entry: tuple[Path, int] | None = None) -> None:
+        reasons[index] = _Rejection(reason, [], entry)
         nonlocal schema_rejects
         schema_rejects = schema_rejects or schema
 
@@ -1139,13 +1197,19 @@ def _plan_rows(
             continue
         target = _entry_file((entry.meta or {})["filename"])
         key = (str(target), int((entry.meta or {})["lineno"]))
+        located = (target, key[1])
         claims = seen.get(key, {})
+        split = _split_beside_legs(entry, options, changes, claims)
+        if split is not None:
+            refuse(index, _row_reason(index, split), entry=located)
+            continue
         rival = next(iter(claims.values()), None) if changes.leg is None else claims.get(changes.leg, claims.get(None))
         if rival is not None:
             refuse(
                 index,
                 f"Row {index + 1} targets {key[0]}:{key[1]}, already targeted by row {rival.index + 1}; "
                 "merge them into one row.",
+                entry=located,
             )
             continue
         try:
@@ -1154,11 +1218,11 @@ def _plan_rows(
             span = ledger.span(entry, len(file_lines[target]))
             edits = plan_lines(file_lines[target], span, options, entry, changes, columns[target])
         except protocol.UsageError as exc:
-            refuse(index, _row_reason(index, exc))
+            refuse(index, _row_reason(index, exc), entry=located)
             continue
         clash = _clash(index, changes, edits, claims.values(), f"{key[0]}:{key[1]}")
         if clash is not None:
-            refuse(index, clash)
+            refuse(index, clash, entry=located)
             continue
         plan = _RowPlan(
             index=index,
@@ -1183,15 +1247,20 @@ def _rejection_lines(reasons: dict[int, _Rejection]) -> list[str]:
     return [line for index in sorted(reasons) for line in (reasons[index].reason, *reasons[index].details)]
 
 
-def _updated(total: int, plans: Sequence[_RowPlan], written_rows: Sequence[int]) -> str:
+def _updated(
+    total: int, plans: Sequence[_RowPlan], reasons: Mapping[int, _Rejection], written_rows: Sequence[int]
+) -> str:
     """The batch summary's count: `N of M transactions`, or rows and the transactions they wrote.
 
     Rows retargeting two legs of one entry are one transaction (w1/476), so
     counting rows as transactions claimed one that never changed. When rows
     share an entry, the count stays in rows, as `written` is, says so, and
-    names how many transactions the written rows changed (w1/477).
+    names how many transactions the written rows changed (w1/477). A row
+    refused after it named its entry shares it too: one planned row and one
+    "already targeted" read as two transactions, though one was there (w1/478).
     """
     entries = {plan.index: (plan.target, plan.lineno) for plan in plans}
+    entries.update((index, rejection.entry) for index, rejection in reasons.items() if rejection.entry is not None)
     if len(set(entries.values())) == len(entries):
         return f"{len(written_rows)} of {total} transactions"
     transactions = len({entries[index] for index in written_rows})
@@ -1565,22 +1634,23 @@ def _transactions(
 
     def refuse_partial(
         row_payload: list[dict[str, Any]],
-        rejected: list[str],
+        reasons: dict[int, _Rejection],
         *,
         plans: list[_RowPlan],
         written: int,
         written_rows: list[int],
-        rejected_rows: list[int],
         unchanged_rows: list[int],
         schema_rejects: bool,
     ) -> protocol.LedgerError:
+        rejected_rows = sorted(reasons)
         count = len(rejected_rows)
         noun = "row was" if count == 1 else "rows were"
-        message = f"Updated {_updated(len(rows), plans, written_rows)}; {count} {noun} rejected."
+        message = f"Updated {_updated(len(rows), plans, reasons, written_rows)}; {count} {noun} rejected."
         if unchanged_rows:
             alone = "was" if len(unchanged_rows) == 1 else "were"
             message += f" {len(unchanged_rows)} {alone} already up to date."
-        details = list(rejected)
+        # Listed in row order, as the rows are, whichever check refused each one.
+        details = _rejection_lines(reasons)
         if schema_rejects:
             # The example follows the mapping's form: a JSON object was no
             # row a user editing a CSV could paste (w1/381).
@@ -1726,15 +1796,12 @@ def _transactions(
             if all(plan.index in written_rows for plan in valid[target])
         )
         if reasons:
-            # Listed in row order, as the rows are, whichever check refused
-            # each one.
             raise refuse_partial(
                 row_payload,
-                _rejection_lines(reasons),
+                reasons,
                 plans=plans,
                 written=len(written_rows),
                 written_rows=written_rows,
-                rejected_rows=sorted(reasons),
                 unchanged_rows=unchanged_rows,
                 schema_rejects=schema_rejects,
             )

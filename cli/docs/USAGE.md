@@ -2499,10 +2499,13 @@ a split entry's legs: rows whose ids are different posting lines of one
 entry each retarget their own leg and write together, so
 `main.bean:10,Expenses:Food,*` and `main.bean:11,Expenses:Dining,*` split a
 receipt's two `Expenses:Uncategorized` legs, as long as at most one of the
-rows asks for a flag (or tags or narration) or they all ask the same. The
-summary line then counts rows and names the transactions they changed,
-`Updated 2 of 2 rows (1 transaction)`, where it otherwise reads `Updated 2 of
-2 transactions`; under `--json`, `written` and the other counts are always rows.
+rows asks for a flag (or tags or narration) or they all ask the same. A row
+naming that entry whole, by its import-id for example, beside such rows is
+refused with the legs no row names yet, each by the line to use as its id.
+Whenever two rows name one entry, even when one of them is rejected, the
+summary line counts rows and names the transactions they changed, `Updated 2
+of 2 rows (1 transaction)`, where it otherwise reads `Updated 2 of 2
+transactions`; under `--json`, `written` and the other counts are always rows.
 
 JSON rows use the single-row fields; pass `--from -` to read either form from
 stdin. A JSON mapping is an array even for one row, and its `id` may be a whole

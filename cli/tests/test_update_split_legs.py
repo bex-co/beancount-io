@@ -150,6 +150,74 @@ def test_a_partial_apply_names_rows_when_two_share_an_entry(tmp_path: Path, ledg
     assert _postings(ledger) == SPLIT
 
 
+# A plain entry after the split receipt, its header on line 13.
+CAFE = '\n2024-01-07 ! "Cafe" "Coffee"\n  import-id: "c2"\n  Expenses:Uncategorized   4.00 USD\n  Assets:Bank\n'
+
+
+@pytest.mark.parametrize(
+    ("mapping", "summary"),
+    [
+        ("c2,Expenses:Food,*\nc2,Expenses:Dining,*", "Updated 1 of 2 rows (1 transaction); 1 row was rejected."),
+        ("c1,Expenses:Food,*\nc1,Expenses:Dining,*", "Updated 0 of 2 rows (0 transactions); 2 rows were rejected."),
+        (
+            f"main.bean:{FIRST},Expenses:Food,*\nc1,Expenses:Dining,*",
+            "Updated 1 of 2 rows (1 transaction); 1 row was rejected.",
+        ),
+    ],
+    ids=["plain-entry-twice", "split-entry-twice", "leg-and-entry"],
+)
+@pytest.mark.parametrize("json_output", [False, True], ids=["text", "json"])
+def test_a_row_refused_on_an_entry_another_row_names_counts_as_a_row(
+    tmp_path: Path, ledger: Path, mapping: str, summary: str, json_output: bool
+) -> None:
+    # Only planned rows were compared, so one planned row beside one refused
+    # as already targeted, or two refused by the split, read as transactions
+    # though the ledger held one (w1/478).
+    ledger.write_text(LEDGER + CAFE)
+    (tmp_path / "map.csv").write_text(f"id,account,flag\n{mapping}\n")
+    argv = ["--no-input", "--offline", "--file", "main.bean", "update", "transactions", "--from", "map.csv", "--apply"]
+
+    completed = bea(["--json", *argv] if json_output else argv, tmp_path)
+
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    if json_output:
+        assert json.loads(completed.stderr)["error"]["message"] == summary
+    else:
+        assert f"Error: {summary}" in completed.stderr
+
+
+@pytest.mark.parametrize(
+    ("leg", "whole", "account"),
+    [
+        (FIRST, "c1", "Expenses:Dining"),
+        (SECOND, "c1", "Expenses:Dining"),
+        (FIRST, HEADER, "Expenses:Dining"),
+        (FIRST, META, "Expenses:Dining"),
+        (FIRST, BANK, "Expenses:Dining"),
+        (FIRST, "c1", "Expenses:Uncategorized=Expenses:Dining"),
+    ],
+    ids=["import-id", "import-id-after-second-leg", "header", "metadata", "bank-leg", "old=new"],
+)
+def test_a_row_naming_the_entry_beside_a_leg_row_is_told_the_leg_left(
+    ledger: Path, leg: int, whole: int | str, account: str
+) -> None:
+    # It was told to "merge them into one row", which no row can do for a
+    # split; the bank leg's line listed the leg row 1 already names (w1/478).
+    left = SECOND if leg == FIRST else FIRST
+    whole_id = whole if isinstance(whole, str) else f"{ledger}:{whole}"
+    rows = _rows([(f"{ledger}:{leg}", "Expenses:Food", "*"), (whole_id, account, "*")])
+
+    answer = updating.answer(ledger, "transactions", rows)
+
+    assert [row["status"] for row in answer["rows"]] == ["ok", "rejected"]
+    assert answer["rows"][1]["reason"] == (
+        f"Row 2: The entry at {ledger}:{HEADER} posts to the holding account Expenses:Uncategorized twice and row 1 "
+        f"already names {ledger}:{leg}; name the leg to retarget by its own line as the id ({ledger}:{left} for "
+        f"{'7.00' if left == SECOND else '6.00'} USD), since Expenses:Uncategorized=NEW moves every posting to "
+        "Expenses:Uncategorized."
+    )
+
+
 @pytest.mark.parametrize("line", ["import-id", HEADER, META, BANK])
 def test_an_id_naming_no_review_leg_lists_each_legs_line(ledger: Path, line: int | str) -> None:
     before = ledger.read_bytes()
@@ -277,9 +345,7 @@ def test_two_rows_retargeting_one_posting_are_refused(tmp_path: Path) -> None:
     )
 
 
-@pytest.mark.parametrize(
-    "ids", [("c1", f"{{ledger}}:{SECOND}"), (f"{{ledger}}:{SECOND}", "c1"), (f"{{ledger}}:{FIRST}",) * 2]
-)
+@pytest.mark.parametrize("ids", [("c1", f"{{ledger}}:{SECOND}"), (f"{{ledger}}:{FIRST}",) * 2])
 def test_a_row_naming_the_entry_or_the_same_leg_is_still_already_targeted(ledger: Path, ids: tuple[str, str]) -> None:
     first, second = (entry_id.format(ledger=ledger) for entry_id in ids)
     rows = _rows([(first, "Expenses:Uncategorized=Expenses:Food", "*"), (second, "Expenses:Dining", "*")])

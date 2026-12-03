@@ -218,9 +218,11 @@ where a row is `ok` (with its `target`, `lineno`, `changes`, and own `diff`),
 takes one row, except that rows whose `id`s name different posting lines of
 one entry each retarget their own leg and write together, as long as at most
 one of them asks for a flag, tags or narration, or they all ask the same.
-Such rows share the entry's `target` and `lineno`. `ready`, `unchanged`,
-`rejected` and `written` count rows, so when rows share an entry a refused
-apply's message counts rows too and names the transactions written:
+Such rows share the entry's `target` and `lineno`; a row naming the entry
+whole beside them is rejected with the legs no row names yet. `ready`,
+`unchanged`, `rejected` and `written` count rows, so when two rows name one
+entry, a rejected one included, a refused apply's message counts rows too and
+names the transactions written:
 `Updated 2 of 3 rows (1 transaction); 1 row was rejected.`
 Unlike `add
 transactions`, there is no `--partial`: valid rows always write and rejected
