@@ -564,5 +564,15 @@
       ".pm/w31/done/268.md"
     ],
     "note": "Stock names the BALANCES column after the SELECT it expands to (SUM((position))); the engine names it balance. The rows, their order and their values agree: the query path sorts the engine's rows by stock's account_sortkey and keeps the engine's column name (w31/268)."
+  },
+  {
+    "id": "between-select-item",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/298.md"
+    ],
+    "note": "The engine refuses BETWEEN once its operand reads NULL on a row, so the query path runs it as the ordering pair (x >= low AND x <= high). In WHERE, HAVING and FROM the rows are stock's. Selected, the pair reads false where stock's BETWEEN reads NULL: the engine's AND reads NULL as false and it has no CASE to keep the NULL (w31/298)."
   }
 ]

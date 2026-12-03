@@ -5393,6 +5393,30 @@ async function main(): Promise<void> {
       pipelinedBetween.rows.length === 1,
     "pipelined string BETWEEN returns the ordering pair's rows",
   );
+  // w31/298: number and date bounds too, over a column that reads NULL on a
+  // posting held without a cost. Stock answers no row; the raw engine
+  // refuses the whole query. Once it answers, the rewrite can go.
+  for (const nullBetween of [
+    "SELECT count(*) FROM postings WHERE cost_number BETWEEN 1 AND 1000000",
+    "SELECT count(*) FROM postings WHERE cost_date BETWEEN 2020-01-01 AND 2030-12-31",
+  ]) {
+    const raw = await withLedger(betweenFiles, "main.beancount", (ledger) =>
+      ledger.query(nullBetween),
+    );
+    assert(
+      raw.errors.some((e) => e.severity === "error"),
+      `raw engine still refuses BETWEEN over a NULL (normalization is load-bearing): ${nullBetween}`,
+    );
+    const pipelined = await queryLedgerFiles(
+      betweenFiles,
+      "main.beancount",
+      normalizeBqlQueryForEngine(nullBetween),
+    );
+    assert(
+      JSON.stringify(pipelined.rows) === JSON.stringify([{ "count(*)": 0 }]),
+      `pipelined BETWEEN over a NULL counts no row: ${nullBetween} read ${JSON.stringify(pipelined.rows)}`,
+    );
+  }
   // w23/197: the engine's grammar also accepts the stock-invalid mid-currency
   // tolerance, so the snapshot reports it at its line while the valid
   // spelling stays clean.

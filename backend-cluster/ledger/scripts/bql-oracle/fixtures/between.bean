@@ -1,0 +1,30 @@
+; Offline fixture for the BQL oracle (w31/298): BETWEEN over columns that
+; read NULL on some rows. Postings held with and without a cost, with and
+; without a price, and a transaction without a payee.
+option "operating_currency" "USD"
+
+2025-01-01 open Assets:Bank:Checking   USD
+2025-01-01 open Assets:Bank:EUR        EUR
+2025-01-01 open Assets:Broker:QVTI     QVTI "FIFO"
+2025-01-01 open Equity:Opening         USD
+2025-01-01 open Expenses:Fees          USD
+
+2025-01-02 * "Opening" "opening balances"
+  Assets:Bank:Checking   5000.00 USD
+  Equity:Opening        -5000.00 USD
+
+2025-03-02 * "Broker" "buy QVTI"
+  Assets:Broker:QVTI       10 QVTI {100.00 USD}
+  Assets:Bank:Checking  -1000.00 USD
+
+2025-04-02 * "FX" "buy euros"
+  Assets:Bank:EUR         100 EUR @ 1.5 USD
+  Assets:Bank:Checking   -150.00 USD
+
+2025-05-02 * "bank fee"
+  Expenses:Fees            10.00 USD
+  Assets:Bank:Checking    -10.00 USD
+
+2026-02-10 * "Broker" "buy more QVTI"
+  Assets:Broker:QVTI        5 QVTI {120.00 USD}
+  Assets:Bank:Checking   -600.00 USD

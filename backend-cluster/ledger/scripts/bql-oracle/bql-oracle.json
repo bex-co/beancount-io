@@ -284,6 +284,314 @@
       ],
       "source": "w31/268"
     },
+    "between-and": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "date",
+          "name": "cost_date"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, cost_date WHERE cost_date BETWEEN 2025-01-01 AND 2026-12-31 AND cost_number BETWEEN 110 AND 130",
+      "rows": [
+        [
+          "Assets:Broker:QVTI",
+          "2026-02-10"
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-cost-date": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT count(*) WHERE cost_date BETWEEN 2025-01-01 AND 2025-12-31",
+      "rows": [
+        [
+          1
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-cost-number": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "cost_number"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, cost_number WHERE cost_number BETWEEN 100 AND 105",
+      "rows": [
+        [
+          "Assets:Broker:QVTI",
+          "100.00"
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-date": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT count(*) WHERE date BETWEEN 2025-03-01 AND 2025-12-31",
+      "rows": [
+        [
+          6
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-from-year": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT count(*) FROM year BETWEEN 2025 AND 2025",
+      "rows": [
+        [
+          8
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-having": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "n"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, sum(number) AS n GROUP BY account HAVING sum(number) BETWEEN 0 AND 100 ORDER BY account",
+      "rows": [
+        [
+          "Assets:Bank:EUR",
+          "100"
+        ],
+        [
+          "Assets:Broker:QVTI",
+          "15"
+        ],
+        [
+          "Expenses:Fees",
+          "10.00"
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-not": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, number WHERE NOT cost_number BETWEEN 100 AND 105",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          "5000.00"
+        ],
+        [
+          "Equity:Opening",
+          "-5000.00"
+        ],
+        [
+          "Assets:Bank:Checking",
+          "-1000.00"
+        ],
+        [
+          "Assets:Bank:EUR",
+          "100"
+        ],
+        [
+          "Assets:Bank:Checking",
+          "-150.00"
+        ],
+        [
+          "Expenses:Fees",
+          "10.00"
+        ],
+        [
+          "Assets:Bank:Checking",
+          "-10.00"
+        ],
+        [
+          "Assets:Broker:QVTI",
+          "5"
+        ],
+        [
+          "Assets:Bank:Checking",
+          "-600.00"
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-payee": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT count(*) WHERE payee BETWEEN 'A' AND 'M'",
+      "rows": [
+        [
+          6
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-price-call": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "p"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, number(price) AS p WHERE number(price) BETWEEN 1 AND 2",
+      "rows": [
+        [
+          "Assets:Bank:EUR",
+          "1.5"
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-select-item": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "bool",
+          "name": "held"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, cost_number BETWEEN 100 AND 105 AS held",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          null
+        ],
+        [
+          "Equity:Opening",
+          null
+        ],
+        [
+          "Assets:Broker:QVTI",
+          true
+        ],
+        [
+          "Assets:Bank:Checking",
+          null
+        ],
+        [
+          "Assets:Bank:EUR",
+          null
+        ],
+        [
+          "Assets:Bank:Checking",
+          null
+        ],
+        [
+          "Expenses:Fees",
+          null
+        ],
+        [
+          "Assets:Bank:Checking",
+          null
+        ],
+        [
+          "Assets:Broker:QVTI",
+          false
+        ],
+        [
+          "Assets:Bank:Checking",
+          null
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-signed-bounds": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "cost_number"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, cost_number WHERE cost_number BETWEEN -1 AND 105.50",
+      "rows": [
+        [
+          "Assets:Broker:QVTI",
+          "100.00"
+        ]
+      ],
+      "source": "w31/298"
+    },
+    "between-year-call": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "cost_number"
+        }
+      ],
+      "ledger": "between.bean",
+      "query": "SELECT account, cost_number WHERE year(cost_date) BETWEEN 2026 AND 2026",
+      "rows": [
+        [
+          "Assets:Broker:QVTI",
+          "120.00"
+        ]
+      ],
+      "source": "w31/298"
+    },
     "composite-equal-other-accounts": {
       "error": "compile",
       "ledger": "main.bean",
@@ -8263,5 +8571,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "50be690221addb41b451d8b1730ecaeab656fe6c8d2c1c48c157eb3bc6b795ba"
+  "sourceHash": "af8bc66eb99d72de5ffc079d811a2ebfd8decd6256ae50f6e8bd372d567c958c"
 }

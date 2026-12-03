@@ -2058,6 +2058,16 @@ The engine itself read NULL, and the query path fills the zero in every clause.
 An inventory that is itself NULL, such as a `sum()` over no rows, reads a zero
 too. See the [ledger notes](../../ledger/README.md#bql-only).
 
+`x BETWEEN low AND high` drops the rows where `x` is NULL, as stock does, so
+`WHERE cost_number BETWEEN 100 AND 200`, `WHERE cost_date BETWEEN 2025-01-01
+AND 2025-12-31` and `WHERE number(price) BETWEEN 1 AND 2` answer on a ledger
+that holds postings without a cost or a price. The engine itself refuses such
+a query (`cannot compare values`), and the query path runs a column or a call
+between two literals as `(x >= low AND x <= high)`. Selected, that reads
+`false` where stock reads NULL. An operand or bound inside a larger
+expression (`2 * x BETWEEN …`) is left as written; spell out the pair. See the
+[ledger notes](../../ledger/README.md#bql-between).
+
 `BALANCES` lists the accounts as stock, Fava and `bea query` do: by account
 type (Assets, Liabilities, Equity, Income, Expenses), then by name, with or
 without `AT`, `FROM` and `WHERE`. Renamed roots (`option "name_income"

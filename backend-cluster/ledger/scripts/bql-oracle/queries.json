@@ -1479,5 +1479,77 @@
     "ledger": "group-by-id.bean",
     "source": "w31/283",
     "query": "SELECT date, sum(number) AS n FROM payee GROUP BY id, date"
+  },
+  {
+    "id": "between-cost-number",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, cost_number WHERE cost_number BETWEEN 100 AND 105"
+  },
+  {
+    "id": "between-cost-date",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT count(*) WHERE cost_date BETWEEN 2025-01-01 AND 2025-12-31"
+  },
+  {
+    "id": "between-price-call",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, number(price) AS p WHERE number(price) BETWEEN 1 AND 2"
+  },
+  {
+    "id": "between-year-call",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, cost_number WHERE year(cost_date) BETWEEN 2026 AND 2026"
+  },
+  {
+    "id": "between-signed-bounds",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, cost_number WHERE cost_number BETWEEN -1 AND 105.50"
+  },
+  {
+    "id": "between-and",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, cost_date WHERE cost_date BETWEEN 2025-01-01 AND 2026-12-31 AND cost_number BETWEEN 110 AND 130"
+  },
+  {
+    "id": "between-not",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, number WHERE NOT cost_number BETWEEN 100 AND 105"
+  },
+  {
+    "id": "between-select-item",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, cost_number BETWEEN 100 AND 105 AS held"
+  },
+  {
+    "id": "between-having",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT account, sum(number) AS n GROUP BY account HAVING sum(number) BETWEEN 0 AND 100 ORDER BY account"
+  },
+  {
+    "id": "between-payee",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT count(*) WHERE payee BETWEEN 'A' AND 'M'"
+  },
+  {
+    "id": "between-from-year",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT count(*) FROM year BETWEEN 2025 AND 2025"
+  },
+  {
+    "id": "between-date",
+    "ledger": "between.bean",
+    "source": "w31/298",
+    "query": "SELECT count(*) WHERE date BETWEEN 2025-03-01 AND 2025-12-31"
   }
 ]

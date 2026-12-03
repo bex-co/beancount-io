@@ -30,7 +30,7 @@ import { routeIntegerLiterals } from "./bql-int-literals";
 import { unquoteBqlFromTables } from "./bql-from-quotes";
 import { stripBqlStatementTerminator } from "./bql-terminator";
 import { unquoteBqlAliases } from "./bql-alias-quotes";
-import { rewriteBqlStringBetween } from "./bql-string-between";
+import { rewriteBqlBetween } from "./bql-between";
 import { foldBqlIdentifierCase } from "./bql-identifier-case";
 import { foldBqlWhitespace } from "./bql-whitespace";
 import {
@@ -46,8 +46,8 @@ import {
  * own ASCII-only tokenizer — sees plain gaps), then comments (a `;` or `FROM`
  * inside one is not syntax), then quoted aliases (`AS "p"` is `AS p`), then
  * identifier case (columns and aliases resolve exactly in the engine,
- * case-insensitively in stock), then string BETWEEN (the engine refuses it
- * where it accepts the ordering pair), then unquote (quoted names classify as their
+ * case-insensitively in stock), then BETWEEN (the engine refuses it over a
+ * NULL where it accepts the ordering pair), then unquote (quoted names classify as their
  * bare selves), then the window rescue (a top-level window over `FROM
  * postings` drops to the bare form the engine numbers, before any stage reads
  * the FROM), then the terminator (a trailing `;` breaks bare-table
@@ -64,7 +64,7 @@ export function normalizeBqlQueryForEngine(query: string): string {
         stripBqlStatementTerminator(
           dropPostingsFromForWindows(
             unquoteBqlFromTables(
-              rewriteBqlStringBetween(
+              rewriteBqlBetween(
                 foldBqlIdentifierCase(
                   unquoteBqlAliases(
                     stripBqlBlockComments(foldBqlWhitespace(query)),

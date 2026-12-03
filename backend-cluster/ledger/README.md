@@ -609,6 +609,48 @@ column, a NULL currency, a subquery and a `WHERE` over one.
 sum as NULL" check once an engine bump reads the zero itself. The rewrite and
 the `only()` column rule can go then.
 
+## BQL `BETWEEN`
+
+Stock reads `x BETWEEN low AND high` as NULL when `x` is NULL, so the row
+drops out of a `WHERE`. The pinned engine refuses the whole query
+(`type error: cannot compare values`) as soon as the operand is NULL on one
+row: `payee` on a transaction without one (w23/191), `cost_number` or
+`cost_date` on a posting held without a cost, and `number(price)` on one
+without a price (w31/298). Every real ledger has such rows, so
+`WHERE cost_number BETWEEN 100 AND 200` failed where stock and `bea query`
+answer. Its `>=` and `<=` read a NULL as not matching.
+
+The query path runs the ordering pair instead (`bql-between.ts`):
+
+```sql
+-- WHERE cost_number BETWEEN 100 AND 200
+WHERE (cost_number >= 100 AND cost_number <= 200)
+```
+
+BETWEEN is inclusive on both ends, so this is the same predicate, and the
+parentheses keep the surrounding `AND`, `OR` and `NOT`. In `WHERE`, `HAVING`
+and a `FROM` filter the rows are stock's, and `NOT x BETWEEN …` keeps the rows
+where `x` is NULL, as stock's `NOT` does. The rewrite applies to a bare or
+dotted column or a function call (`number(price)`, `year(cost_date)`,
+`getprice('EUR', 'USD', date)`) between two literals: strings, numbers with an
+optional minus sign, or dates. Anything else is left as written:
+
+- An operand or a bound that an operator takes into a larger expression
+  (`2 * x BETWEEN 1 AND 5`, `x BETWEEN 1 AND 100 + 5`), a parenthesized
+  operand, or a bound that is a column or a call. These still meet the
+  engine's refusal on a NULL row. Write the pair yourself.
+- A number or date `BETWEEN` right after `FROM`. That filter reads entries,
+  whose number and date columns are never NULL.
+
+Selected or sorted, the pair reads `false` where stock reads NULL:
+`SELECT account, cost_number BETWEEN 100 AND 105 AS held` shows `false` on a
+cash posting. The engine has no `CASE`, and its `AND` reads NULL as false,
+so there is no spelling that keeps the NULL. The oracle queries `between-*`
+(fixture `between.bean`) pin the answers against stock, and allowlist the
+selected one. `yarn verify:rustledger` fails its "raw engine still refuses
+BETWEEN over a NULL" checks once an engine bump answers it. The rewrite can go
+then.
+
 ## BQL `BALANCES` order
 
 Stock's `BALANCES` is not unordered. Beanquery expands
