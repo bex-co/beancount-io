@@ -304,6 +304,76 @@ describe("filterDirectives — AccountFilter parity", () => {
   });
 });
 
+/**
+ * w31/281: an `account` value Python's `re` cannot compile is refused, as
+ * `bea report` refuses it. Fava compares it as plain text, which no account
+ * name is, so `*Food*` answered every statement and journal with nothing.
+ */
+describe("filterDirectives — an account pattern Python cannot compile", () => {
+  const food = {
+    type: "transaction",
+    date: "2026-01-02",
+    flag: "*",
+    payee: null,
+    narration: "*Food*",
+    tags: [],
+    links: [],
+    postings: [
+      { account: "Expenses:Food", units: { number: "5", currency: "USD" } },
+      { account: "Assets:Cash", units: { number: "-5", currency: "USD" } },
+    ],
+  } as unknown as DirectiveJson;
+  const truck = {
+    ...food,
+    date: "2026-01-03",
+    narration: "taco",
+    postings: [
+      {
+        account: "Expenses:FoodTruck",
+        units: { number: "7", currency: "USD" },
+      },
+      { account: "Assets:Cash", units: { number: "-7", currency: "USD" } },
+    ],
+  } as unknown as DirectiveJson;
+  const ledger = [food, truck];
+
+  it.each([
+    ["*Food*", "nothing to repeat"],
+    ["Fo)(od", "unbalanced parenthesis"],
+    ["\\1", "invalid group reference 1"],
+    ["[", "unterminated character set"],
+  ])("refuses account=%j with Python's reason", (account, reason) => {
+    expect(() => filterDirectives(ledger, { account })).toThrow(
+      AdvancedFilterParseError,
+    );
+    expect(() => filterDirectives(ledger, { account })).toThrow(
+      `Invalid account filter '${account}': ${reason}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`,
+    );
+  });
+
+  it("refuses before any entry is searched", () => {
+    expect(() => filterDirectives([], { account: "*Food*" })).toThrow(
+      AdvancedFilterParseError,
+    );
+  });
+
+  it.each([
+    [".*Food.*", [food, truck]],
+    ["Food", [food]],
+    ["Expenses:Food", [food]],
+    ["^Expenses:Food", [food, truck]],
+  ])("still selects with account=%j", (account, expected) => {
+    expect(filterDirectives(ledger, { account })).toEqual(expected);
+  });
+
+  it("keeps Fava's plain-text reading inside the filter expression", () => {
+    expect(filterDirectives(ledger, { filter: 'account:"*Food*"' })).toEqual(
+      [],
+    );
+    expect(filterDirectives(ledger, { filter: '"*Food*"' })).toEqual([food]);
+  });
+});
+
 describe("filterDirectives — AdvancedFilter parity", () => {
   for (const value of Object.keys(GOLDEN.filter)) {
     const expected = GOLDEN.filter[value];

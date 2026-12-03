@@ -26,10 +26,11 @@
  *    as that character; `\x`, `\u`, `\U` and octal escapes as code points.
  *
  * A pattern Python refuses throws {@link PythonPatternError}: Fava then matches
- * a filter value as plain text, and so does the ledger's filter, while
- * backend-v2 refuses an `account` value, as `bea report` does. A construct
- * JavaScript cannot match as Python does throws {@link UnsupportedPatternError},
- * which the caller answers as bad input instead of matching other text:
+ * a filter value as plain text, and so does the ledger's `filter` expression,
+ * while both packages refuse an `account` value, as `bea report` does
+ * (w31/280, w31/281). A construct JavaScript cannot match as Python does
+ * throws {@link UnsupportedPatternError}, which the caller answers as bad input
+ * instead of matching other text:
  * ASCII mode `(?a)`, a case-sensitive group `(?-i:…)` (Node 22 has no pattern
  * modifiers), `\N{…}` (no Unicode name table here), a conditional group, an
  * atomic group, a possessive repeat, a repeat count Python overflows on, and a

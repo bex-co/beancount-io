@@ -90,10 +90,10 @@ export interface FilterOptions {
 
 /**
  * Thrown when `time` cannot be parsed to a range — mirrors Fava's
- * `TimeFilterParseError`. AccountFilter never raises (an invalid account regex
- * degrades to exact-string comparison, Fava `Match`); an unparseable
- * advanced-filter expression raises {@link AdvancedFilterParseError}, mirroring
- * Fava's `FilterParseError`. Both are mapped to a `BadUserInputError` (400) by
+ * `TimeFilterParseError`. An unparseable advanced-filter expression, and an
+ * `account` pattern Python's `re` cannot compile, raise
+ * {@link AdvancedFilterParseError}, mirroring Fava's `FilterParseError` and
+ * `bea report`'s refusal. Both are mapped to a `BadUserInputError` (400) by
  * the consuming services.
  */
 export class TimeFilterParseError extends Error {
@@ -194,10 +194,24 @@ function escapeRegExp(value: string): string {
 
 /**
  * Fava `Match`: compile the search string as a case-insensitive regex whose
- * `.search()` (substring, not anchored) decides the match; on an invalid regex
- * fall back to exact string equality.
+ * `.search()` (substring, not anchored) decides the match.
  */
 type FilterValueMatcher = (value: unknown) => boolean;
+
+/**
+ * What a search Python's `re` cannot compile does instead: given the search as
+ * compared and Python's reason, a matcher, or a refusal.
+ */
+type UncompilableSearch = (
+  search: string,
+  error: PythonPatternError,
+) => FilterValueMatcher;
+
+/** Fava's fallback inside the `filter` expression: the search as plain text. */
+const plainTextSearch: UncompilableSearch =
+  (search) =>
+  (value): boolean =>
+    foldForSearch(stringifyFilterValue(value)) === search;
 
 /**
  * The Turkish dotted capital İ (U+0130) and dotless ı (U+0131), and the "i" +
@@ -285,10 +299,14 @@ function foldForSearch(text: string): string {
 /**
  * Fava's `Match` on the search as Python's `re` reads it (`python-pattern.ts`,
  * w31/278): `\b`, `\w` and `\d` know every script, `\A` and `\Z` are the
- * text's ends. A pattern Python cannot compile is compared as plain text, as
- * Fava does; one JavaScript cannot match as Python does is refused by name.
+ * text's ends. A pattern Python cannot compile goes to `uncompilable`, which
+ * compares it as plain text unless told otherwise, as Fava does; one
+ * JavaScript cannot match as Python does is refused by name.
  */
-function makeMatcher(rawSearch: string): FilterValueMatcher {
+function makeMatcher(
+  rawSearch: string,
+  uncompilable: UncompilableSearch = plainTextSearch,
+): FilterValueMatcher {
   if (rawSearch.length > MAX_PATTERN_LENGTH) {
     throw new AdvancedFilterParseError(
       `Filter pattern exceeds ${MAX_PATTERN_LENGTH} characters`,
@@ -300,8 +318,7 @@ function makeMatcher(rawSearch: string): FilterValueMatcher {
     source = translatePythonPattern(search);
   } catch (error) {
     if (error instanceof PythonPatternError) {
-      return (value): boolean =>
-        foldForSearch(stringifyFilterValue(value)) === search;
+      return uncompilable(search, error);
     }
     if (error instanceof UnsupportedPatternError) {
       throw new AdvancedFilterParseError(`Filter pattern ${error.message}`);
@@ -338,8 +355,9 @@ const REGEX_SYNTAX = /[.*+?^${}()|[\]\\]/;
  * unanchored search made `Assets:Cash` also return `Assets:CashApp`, and
  * `Assets:Cas` match at all, under a picker that names one account (w21/113;
  * the CLI's w5/292). A value with regex syntax keeps Fava's search, so a
- * pattern such as `^Expenses:(Food|Rent)` still works. One rule for REST,
- * GraphQL and MCP, which all filter here.
+ * pattern such as `^Expenses:(Food|Rent)` still works; one Python's `re`
+ * cannot compile is refused (see {@link refuseAccountPattern}). One rule for
+ * REST, GraphQL and MCP, which all filter here.
  */
 function applyAccountFilter(
   directives: DirectiveJson[],
@@ -361,9 +379,25 @@ export function makeAccountNameMatcher(
   value: string,
 ): (accountName: string) => boolean {
   const matches = REGEX_SYNTAX.test(value)
-    ? makeMatcher(value)
+    ? makeMatcher(value, refuseAccountPattern(value))
     : makeComponentRunMatcher(value);
   return (accountName) => matches(accountName);
+}
+
+/**
+ * An `account` value Python's `re` cannot compile is the caller's bad input,
+ * in `bea report`'s words (`_invalid_pattern`) and backend-v2's for the
+ * register, holdings and capital gains. Fava compares it as plain text, which
+ * no account name is, so a shell-glob habit such as `*Food*` answered every
+ * statement, trial balance and journal with nothing and no error (w31/281).
+ * The `filter` expression keeps Fava's plain-text reading.
+ */
+function refuseAccountPattern(value: string): UncompilableSearch {
+  return (_search, error) => {
+    throw new AdvancedFilterParseError(
+      `Invalid account filter '${value}': ${error.message}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`,
+    );
+  };
 }
 
 /**

@@ -191,14 +191,20 @@ describe("runLegacyJournal", () => {
     expect(out[0].meta).toEqual({ note: "keep" });
   });
 
-  it("matches an invalid account regex as a literal, and does not crash", () => {
-    const out = runLegacyJournal(
-      ds,
-      { accountFilter: "[expenses" },
-      idsOf(ds),
-      noLocations,
+  // w31/281: compared as text, "[expenses" matched no account and answered
+  // an empty journal, where `bea report` refuses the pattern.
+  it("refuses an account pattern Python's re cannot compile", () => {
+    const run = () =>
+      runLegacyJournal(
+        ds,
+        { accountFilter: "[expenses" },
+        idsOf(ds),
+        noLocations,
+      );
+    expect(run).toThrow(BadUserInputError);
+    expect(run).toThrow(
+      "Invalid account filter '[expenses': unterminated character set.",
     );
-    expect(out).toHaveLength(0); // the literal "[expenses" matches no account
   });
 
   // w21/328: w21/113 fixed the main journal's account filter only; this endpoint
