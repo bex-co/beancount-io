@@ -1665,5 +1665,77 @@
     "ledger": "posting-order.bean",
     "source": "w31/324",
     "query": "SELECT date, account, number, currency FROM #postings"
+  },
+  {
+    "id": "parse-date-two-digit-years",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT parse_date('12/31/25') AS a, parse_date('4/7/26') AS b, parse_date('04-07-26') AS c, parse_date('1/2/3') AS d, parse_date('12/31/2025') AS ctl LIMIT 1"
+  },
+  {
+    "id": "parse-date-unaliased",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT parse_date('12/31/25'), PARSE_DATE( \"1/1/16\" ) LIMIT 1"
+  },
+  {
+    "id": "parse-date-filter-from",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT count(*) WHERE date >= parse_date('1/1/16')"
+  },
+  {
+    "id": "parse-date-filter-before",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT count(*) WHERE date < parse_date('12/31/15')"
+  },
+  {
+    "id": "parse-date-field-order",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT parse_date('13/12/25') AS day_first, parse_date('26/07/04') AS day_first_short, parse_date('32/12/25') AS year_first, parse_date('7/4/99') AS last_century, parse_date('12/31/0') AS y2k LIMIT 1"
+  },
+  {
+    "id": "parse-date-month-names",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT parse_date('Jul 4 26') AS a, parse_date('4 Jul 26') AS b, parse_date('JULY 4 26') AS c, parse_date('4Jul26') AS d, parse_date('Sept 4 26') AS e, parse_date('Jul 26 4') AS f LIMIT 1"
+  },
+  {
+    "id": "parse-date-four-digit-years",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT parse_date('04/07/2026') AS a, parse_date('07-04-2026') AS b, parse_date('01/13/2026') AS c, parse_date('2026/7/4') AS d, parse_date('20260704') AS e, parse_date('4 July 2026') AS f, parse_date('Jul 4 2026') AS g, parse_date('2026-07-04 10:00') AS h LIMIT 1"
+  },
+  {
+    "id": "parse-date-two-argument",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT parse_date('4/7/26', '%d/%m/%y') AS a, parse_date('12/31/25', '%m/%d/%y') AS b, parse_date('Jul 4, 2026', '%b %d, %Y') AS c LIMIT 1"
+  },
+  {
+    "id": "parse-date-no-such-day",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT parse_date('31/4/26') AS d LIMIT 1"
+  },
+  {
+    "id": "parse-date-column-four-digit",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT date, parse_date(narration) AS d WHERE narration ~ '^[0-9]{4}-'"
+  },
+  {
+    "id": "parse-date-column-two-digit",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT date, parse_date(narration) AS d WHERE narration ~ '/'"
+  },
+  {
+    "id": "parse-date-meta-two-digit",
+    "ledger": "parse-date.bean",
+    "source": "w31/327",
+    "query": "SELECT date, parse_date(str(entry_meta('statement'))) AS d WHERE entry_meta('statement') IS NOT NULL"
   }
 ]

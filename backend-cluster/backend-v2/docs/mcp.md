@@ -2093,6 +2093,17 @@ between two literals as `(x >= low AND x <= high)`. Selected, that reads
 expression (`2 * x BETWEEN …`) is left as written; spell out the pair. See the
 [ledger notes](../../ledger/README.md#bql-between).
 
+`parse_date(text)` with one argument reads a short year as stock does, in the
+century within 50 years of today: `parse_date('12/31/25')` is `2025-12-31`,
+`'4/7/26'` is `2026-04-07`, and `WHERE date >= parse_date('1/1/16')` keeps the
+rows from 2016 on. The engine itself read a year before 100 (`0025-12-31`),
+with no error. A string literal written `M/D/YY`, `Mon D YY`, `D Mon YY` or
+`July 2026` reads as stock; a column or `meta()` value the engine would read
+before the year 100 is refused with `BAD_USER_INPUT` naming the two-argument
+form, `parse_date(x, '%m/%d/%y')`, which reads as stock. Day-first and dotted
+four-digit forms (`13/01/2026`, `2026.07.04`) stay refused; name their format.
+See the [ledger notes](../../ledger/README.md#bql-parse_date-with-one-argument).
+
 `BALANCES` lists the accounts as stock, Fava and `bea query` do: by account
 type (Assets, Liabilities, Equity, Income, Expenses), then by name, with or
 without `AT`, `FROM` and `WHERE`. Renamed roots (`option "name_income"

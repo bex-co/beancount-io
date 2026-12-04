@@ -748,6 +748,51 @@ selected one. `yarn verify:rustledger` fails its "raw engine still refuses
 BETWEEN over a NULL" checks once an engine bump answers it. The rewrite can go
 then.
 
+## BQL `parse_date()` with one argument
+
+Stock reads `parse_date(text)` with `dateutil`. A one- or two-digit year goes
+in the century within 50 years of today, and three short numbers read month
+first unless the first one cannot be a month. The pinned engine tries a fixed
+list of formats whose year takes any width. So `parse_date('12/31/25')` read
+`0025-12-31`, `'4/7/26'` read `0004-07-26` (year first), `'July 2026'` read
+`0026-07-20`, and `WHERE date >= parse_date('1/1/16')` kept every row, with no
+error (w31/327).
+
+The query path reads these as stock does (`stock-parse-date.ts`):
+
+- **A string literal** written `M/D/Y` or `M-D-Y` with one- or two-digit
+  numbers, `Mon D YY`, `D Mon YY`, or a month and a year (`July 2026`) runs as
+  stock's date: `'12/31/25'` is `2025-12-31`, `'4/7/26'` is `2026-04-07`,
+  `'1/2/3'` is `2003-01-02`, `'13/12/25'` is day first (`2025-12-13`) and
+  `'32/12/25'` year first (`2032-12-25`), as in stock. A month and a year takes
+  today's day, clamped to the month, as stock does. A literal stock reads as
+  no date (`'31/4/26'`, the 31st of April) is refused before the query runs,
+  as stock refuses it.
+- **Any other argument**, such as a column, a `meta()` value or a literal in
+  another form, answers as before unless the engine reads it before the year
+  100. That value is refused with `BAD_USER_INPUT`, naming the two-argument
+  form: `parse_date(meta('statement'), '%m/%d/%y')` reads `12/31/25` as stock
+  does. A column value that spells such a year in full (`0025-12-31`) is
+  refused too, where stock answers it.
+
+A four-digit year reads as before in every form the engine takes
+(`04/07/2026`, `2026/7/4`, `20260704`, `Jul 4 2026`, `4 July 2026`,
+`2026-07-04 10:00`), and so does the two-argument form. The engine still
+refuses some forms stock reads, loudly: day first with a four-digit year
+(`13/01/2026`, `31-12-2025`), dotted (`2026.07.04`, `4.7.2026`), a month or
+day alone (`2026-07`, `July`, `07/04`), a comma (`Jul 4, 2026`), an ordinal
+(`4th July 2026`), a weekday (`Thu Jul 4 2026`), a time after any date but
+an ISO one, and a space inside a numeric date (`12 / 31 / 25`) or after a
+four-digit year. Write those with the two-argument form, as in
+`parse_date('13/01/2026', '%d/%m/%Y')` or
+`parse_date('Jul 4, 2026', '%b %d, %Y')`.
+
+The oracle queries `parse-date-*` (fixture `parse-date.bean`) pin the answers
+against stock, and allowlist the refused column and `meta()` values.
+`yarn verify:rustledger` fails its "raw engine no longer reads a short year
+before the year 100" check once an engine bump reads it as stock does. The
+rewrite can go then.
+
 ## BQL `BALANCES` order
 
 Stock's `BALANCES` is not unordered. Beanquery expands

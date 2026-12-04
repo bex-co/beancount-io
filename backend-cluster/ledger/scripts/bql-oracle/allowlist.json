@@ -584,5 +584,25 @@
       ".pm/w31/done/304.md"
     ],
     "note": "On a ledger where a transaction names one account on two postings, the engine leaves that account out of other_accounts and lists the others once per posting. The query path answers a membership test, length() and a plain other_accounts column as stock, and refuses every other read, joinstr() included, naming those forms; stock answers 'Assets:Broker,Expenses:Fees'. The refusal goes when the engine fills the column as stock does (upstream)."
+  },
+  {
+    "id": "parse-date-column-two-digit",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/327.md"
+    ],
+    "note": "One-argument parse_date() over a column or meta() value refuses a value the engine reads in a year before 100, which is how it reads a two-digit year ('12/30/15' as 0015-12-30, '1/1/16' as 0001-01-16); stock reads them in the century within 50 years of today. A string literal in those forms reads as stock does, and the refusal names the two-argument form, parse_date(x, '%m/%d/%y'), which answers as stock. It goes when the engine reads a short year as stock does (w31/327)."
+  },
+  {
+    "id": "parse-date-meta-two-digit",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/327.md"
+    ],
+    "note": "One-argument parse_date() over a column or meta() value refuses a value the engine reads in a year before 100, which is how it reads a two-digit year ('12/30/15' as 0015-12-30, '1/1/16' as 0001-01-16); stock reads them in the century within 50 years of today. A string literal in those forms reads as stock does, and the refusal names the two-argument form, parse_date(x, '%m/%d/%y'), which answers as stock. It goes when the engine reads a short year as stock does (w31/327)."
   }
 ]

@@ -7839,6 +7839,362 @@
       ],
       "source": "w31/164"
     },
+    "parse-date-column-four-digit": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "date",
+          "name": "d"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT date, parse_date(narration) AS d WHERE narration ~ '^[0-9]{4}-'",
+      "rows": [
+        [
+          "2015-01-02",
+          "2015-01-02"
+        ],
+        [
+          "2015-01-02",
+          "2015-01-02"
+        ],
+        [
+          "2016-01-01",
+          "2016-01-01"
+        ],
+        [
+          "2016-01-01",
+          "2016-01-01"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-column-two-digit": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "date",
+          "name": "d"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT date, parse_date(narration) AS d WHERE narration ~ '/'",
+      "rows": [
+        [
+          "2015-12-30",
+          "2015-12-30"
+        ],
+        [
+          "2015-12-30",
+          "2015-12-30"
+        ],
+        [
+          "2025-12-31",
+          "2025-12-31"
+        ],
+        [
+          "2025-12-31",
+          "2025-12-31"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-field-order": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "day_first"
+        },
+        {
+          "dtype": "date",
+          "name": "day_first_short"
+        },
+        {
+          "dtype": "date",
+          "name": "year_first"
+        },
+        {
+          "dtype": "date",
+          "name": "last_century"
+        },
+        {
+          "dtype": "date",
+          "name": "y2k"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT parse_date('13/12/25') AS day_first, parse_date('26/07/04') AS day_first_short, parse_date('32/12/25') AS year_first, parse_date('7/4/99') AS last_century, parse_date('12/31/0') AS y2k LIMIT 1",
+      "rows": [
+        [
+          "2025-12-13",
+          "2004-07-26",
+          "2032-12-25",
+          "1999-07-04",
+          "2000-12-31"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-filter-before": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT count(*) WHERE date < parse_date('12/31/15')",
+      "rows": [
+        [
+          4
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-filter-from": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT count(*) WHERE date >= parse_date('1/1/16')",
+      "rows": [
+        [
+          4
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-four-digit-years": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "a"
+        },
+        {
+          "dtype": "date",
+          "name": "b"
+        },
+        {
+          "dtype": "date",
+          "name": "c"
+        },
+        {
+          "dtype": "date",
+          "name": "d"
+        },
+        {
+          "dtype": "date",
+          "name": "e"
+        },
+        {
+          "dtype": "date",
+          "name": "f"
+        },
+        {
+          "dtype": "date",
+          "name": "g"
+        },
+        {
+          "dtype": "date",
+          "name": "h"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT parse_date('04/07/2026') AS a, parse_date('07-04-2026') AS b, parse_date('01/13/2026') AS c, parse_date('2026/7/4') AS d, parse_date('20260704') AS e, parse_date('4 July 2026') AS f, parse_date('Jul 4 2026') AS g, parse_date('2026-07-04 10:00') AS h LIMIT 1",
+      "rows": [
+        [
+          "2026-04-07",
+          "2026-07-04",
+          "2026-01-13",
+          "2026-07-04",
+          "2026-07-04",
+          "2026-07-04",
+          "2026-07-04",
+          "2026-07-04"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-meta-two-digit": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "date",
+          "name": "d"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT date, parse_date(str(entry_meta('statement'))) AS d WHERE entry_meta('statement') IS NOT NULL",
+      "rows": [
+        [
+          "2015-12-30",
+          "2015-12-31"
+        ],
+        [
+          "2015-12-30",
+          "2015-12-31"
+        ],
+        [
+          "2016-01-01",
+          "2016-01-01"
+        ],
+        [
+          "2016-01-01",
+          "2016-01-01"
+        ],
+        [
+          "2025-12-31",
+          "2026-04-07"
+        ],
+        [
+          "2025-12-31",
+          "2026-04-07"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-month-names": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "a"
+        },
+        {
+          "dtype": "date",
+          "name": "b"
+        },
+        {
+          "dtype": "date",
+          "name": "c"
+        },
+        {
+          "dtype": "date",
+          "name": "d"
+        },
+        {
+          "dtype": "date",
+          "name": "e"
+        },
+        {
+          "dtype": "date",
+          "name": "f"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT parse_date('Jul 4 26') AS a, parse_date('4 Jul 26') AS b, parse_date('JULY 4 26') AS c, parse_date('4Jul26') AS d, parse_date('Sept 4 26') AS e, parse_date('Jul 26 4') AS f LIMIT 1",
+      "rows": [
+        [
+          "2026-07-04",
+          "2026-07-04",
+          "2026-07-04",
+          "2026-07-04",
+          "2026-09-04",
+          "2004-07-26"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-no-such-day": {
+      "error": "other",
+      "ledger": "parse-date.bean",
+      "query": "SELECT parse_date('31/4/26') AS d LIMIT 1",
+      "source": "w31/327"
+    },
+    "parse-date-two-argument": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "a"
+        },
+        {
+          "dtype": "date",
+          "name": "b"
+        },
+        {
+          "dtype": "date",
+          "name": "c"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT parse_date('4/7/26', '%d/%m/%y') AS a, parse_date('12/31/25', '%m/%d/%y') AS b, parse_date('Jul 4, 2026', '%b %d, %Y') AS c LIMIT 1",
+      "rows": [
+        [
+          "2026-07-04",
+          "2025-12-31",
+          "2026-07-04"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-two-digit-years": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "a"
+        },
+        {
+          "dtype": "date",
+          "name": "b"
+        },
+        {
+          "dtype": "date",
+          "name": "c"
+        },
+        {
+          "dtype": "date",
+          "name": "d"
+        },
+        {
+          "dtype": "date",
+          "name": "ctl"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT parse_date('12/31/25') AS a, parse_date('4/7/26') AS b, parse_date('04-07-26') AS c, parse_date('1/2/3') AS d, parse_date('12/31/2025') AS ctl LIMIT 1",
+      "rows": [
+        [
+          "2025-12-31",
+          "2026-04-07",
+          "2026-04-07",
+          "2003-01-02",
+          "2025-12-31"
+        ]
+      ],
+      "source": "w31/327"
+    },
+    "parse-date-unaliased": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "parse_date('12/31/25')"
+        },
+        {
+          "dtype": "date",
+          "name": "PARSE_DATE( \"1/1/16\" )"
+        }
+      ],
+      "ledger": "parse-date.bean",
+      "query": "SELECT parse_date('12/31/25'), PARSE_DATE( \"1/1/16\" ) LIMIT 1",
+      "rows": [
+        [
+          "2025-12-31",
+          "2016-01-01"
+        ]
+      ],
+      "source": "w31/327"
+    },
     "pivot-three-values": {
       "columns": [
         {
@@ -10339,5 +10695,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "aaa839640ea96cf3c2850c6ed8f97fbec6287eefb4cfb93e061438f61819b071"
+  "sourceHash": "ccc9d60598b82c8b97034c592b36808878175c554369cb429e0f482c8ee49c57"
 }

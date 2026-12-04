@@ -1539,6 +1539,63 @@ async function verifyStockFindfirst(): Promise<void> {
 }
 
 /**
+ * The engine's one-argument `parse_date()` reads a short year as a year
+ * before 100 (`12/31/25` is `0025-12-31`, `4/7/26` `0004-07-26`), where
+ * stock's dateutil puts it in the century within 50 years of today, so the
+ * query path reads a short-year literal as stock and refuses a column value
+ * the engine reads before the year 100 (`stock-parse-date.ts`, w31/327). The
+ * BQL oracle pins the answers against stock. This raw check turns red once
+ * the engine reads a short year itself, and the rewrite can go then.
+ */
+async function verifyStockParseDate(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2025-01-01 open Assets:Cash USD",
+      "2025-01-01 open Expenses:Food USD",
+      '2025-12-31 * "Grocer" "12/31/25"',
+      "  Expenses:Food  30 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const literals =
+    "SELECT parse_date('12/31/25') AS a, parse_date('4/7/26') AS b, parse_date('July 2026') AS e LIMIT 1";
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    ledger.query(literals),
+  );
+  deepStrictEqual(
+    JSON.stringify(raw.rows),
+    JSON.stringify([["0025-12-31", "0004-07-26", "0026-07-20"]]),
+    "the raw engine no longer reads a short year before the year 100, so the parse_date() rewrite may be removable",
+  );
+  const piped = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT parse_date('12/31/25') AS a, parse_date('4/7/26') AS b LIMIT 1",
+  );
+  deepStrictEqual(
+    JSON.stringify(piped.rows),
+    JSON.stringify([["2025-12-31", "2026-04-07"]]),
+    "the query path reads a short-year parse_date() literal as stock",
+  );
+  const column = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT parse_date(narration) AS d LIMIT 1",
+  );
+  deepStrictEqual(
+    column.errors.map((error) =>
+      error.message.includes("a value reads as 0025-12-31, a year before 100"),
+    ),
+    [true],
+    "the query path refuses a column value the engine reads before the year 100",
+  );
+  console.log(
+    "✓ parse_date() reads a short-year literal as stock and refuses one from a column (w31/327)",
+  );
+}
+
+/**
  * The engine reads `only(c, x)` NULL when the inventory holds none of `c`
  * (w6/033), where stock reads `0 c`: a paid-off card and an account that
  * never held the currency alike. The query path fills the zero
@@ -11264,6 +11321,8 @@ poptag #qa-pushed
   await verifyStockFindfirst();
   // w31/254: the engine reads only() of a zero sum as NULL.
   await verifyStockOnly();
+  // w31/327: the engine reads a short year in parse_date() before the year 100.
+  await verifyStockParseDate();
   // w31/268: the engine lists BALANCES by name, stock by account type.
   await verifyStockBalancesOrder();
   // w23/m20: replay the stock beanquery oracle through the shell service.

@@ -1,0 +1,28 @@
+; Offline fixture for the BQL oracle (w31/327): one-argument parse_date() of a
+; short year, the form bank CSVs and receipts write. Narrations and entry
+; metadata hold dates for parse_date() to read from a column; the transactions
+; fall on both sides of 2016-01-01 and 2015-12-31.
+option "operating_currency" "USD"
+
+2015-01-01 open Assets:Bank:Checking   USD
+2015-01-01 open Equity:Opening         USD
+2015-01-01 open Expenses:Food          USD
+
+2015-01-02 * "Opening" "2015-01-02"
+  Assets:Bank:Checking   1000.00 USD
+  Equity:Opening        -1000.00 USD
+
+2015-12-30 * "Diner" "12/30/15"
+  statement: "12/31/15"
+  Expenses:Food            10.00 USD
+  Assets:Bank:Checking    -10.00 USD
+
+2016-01-01 * "Diner" "2016-01-01"
+  statement: "1/1/16"
+  Expenses:Food            12.00 USD
+  Assets:Bank:Checking    -12.00 USD
+
+2025-12-31 * "Grocer" "12/31/25"
+  statement: "4/7/26"
+  Expenses:Food            30.00 USD
+  Assets:Bank:Checking    -30.00 USD

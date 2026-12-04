@@ -219,6 +219,7 @@ import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockFindfirst } from "./stock-findfirst";
 import { withStockGroupKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
+import { parseDateLiteralError, withStockParseDate } from "./stock-parse-date";
 import { withStockBalancesOrder } from "./stock-balances-order";
 import {
   otherAccountsError,
@@ -2077,6 +2078,7 @@ export async function queryLedgerFilesResultInProcess(
         // An impossible date stops stock's parser before anything else does.
         const refused =
           dateLiteralError(query) ??
+          parseDateLiteralError(query, localTodayStr()) ??
           integerOverflowError(query) ??
           ordinalRangeError(query) ??
           windowFromError(query) ??
@@ -2134,10 +2136,12 @@ export async function queryLedgerFilesResultInProcess(
  * differently read as stock reads them: `GROUP BY` and `DISTINCT` keys
  * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210),
  * `accounts` on `#entries` (w31/249), the `findfirst()` match (w31/253), the
- * zero `only()` reads (w31/254), and `other_accounts` of a transaction that
- * names an account twice (w31/304). If the rewritten query fails, the query
- * runs again as written, so the error reads the user's spelling. If it
- * succeeds, it keeps the column names the engine gives the query as written.
+ * zero `only()` reads (w31/254), `other_accounts` of a transaction that
+ * names an account twice (w31/304), and a short year in a one-argument
+ * `parse_date()` (w31/327). If the rewritten query fails, the query runs
+ * again as written but for `parse_date()`, so the error reads the user's
+ * spelling and no year comes out before 100. If it succeeds, it keeps the
+ * column names the engine gives the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
  * ledger, which evaluates no row. Only a PIVOT BY takes columns from the
@@ -2149,11 +2153,17 @@ function queryAsStock(
   ledger: Ledger,
   query: string,
 ): QueryResult {
-  const entries = withStockEntryAccounts(query, () => entryAccountsIn(ledger));
+  // Kept by the retry as written: the engine's own reading of a short year
+  // is a wrong date, not the user's spelling (w31/327).
+  const dates = withStockParseDate(query, localTodayStr());
+  const entries = withStockEntryAccounts(dates.query, () =>
+    entryAccountsIn(ledger),
+  );
   const others = withStockOtherAccounts(entries.query, () =>
     repeatedAccountsIn(ledger),
   );
-  const finish = (result: QueryResult) => entries.finish(others.finish(result));
+  const finish = (result: QueryResult) =>
+    dates.finish(entries.finish(others.finish(result)));
   const rewritten = withStockOnly(
     withStockFindfirst(
       withStockParentLeaf(withStockCostLabel(withStockGroupKeys(others.query))),
@@ -2162,7 +2172,8 @@ function queryAsStock(
   if (rewritten === query) return finish(ledger.query(query));
   const result = ledger.query(rewritten);
   if (result.errors.some((error) => error.severity === "error")) {
-    return ledger.query(query);
+    if (rewritten === dates.query) return dates.finish(result);
+    return dates.finish(ledger.query(dates.query));
   }
   const { columns } = mod.query("", query) as QueryResult;
   if (columns.length > result.columns.length) return finish(result);
