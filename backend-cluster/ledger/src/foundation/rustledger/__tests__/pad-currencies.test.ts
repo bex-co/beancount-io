@@ -173,6 +173,24 @@ ${twin}
         ["other.bean", 7],
       ]);
     });
+
+    // w31/331: on one line of two files, the twin stock's loader reads later
+    // pads, whatever order the file map lists the files in.
+    it("places them on the file loaded later when both sit on one line", () => {
+      const errors = paddingCurrencyErrors(
+        [...opens, { ...pad }, { ...pad }],
+        [padding("250.00", "EUR")],
+        {
+          "other.bean": `;\n;\n${twin}\n`,
+          "main.bean": `include "other.bean"\n2026-09-01 open Assets:EurBank USD\n${twin}\n`,
+        },
+        "main.bean",
+      );
+      expect(errors.map((error) => [error.file, error.line])).toEqual([
+        ["other.bean", 3],
+        ["other.bean", 3],
+      ]);
+    });
   });
 
   it("finds nothing to check without padding", () => {

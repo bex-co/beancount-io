@@ -2645,6 +2645,28 @@ answers for both two-file layouts and three-deep includes, and fails its "raw
 engine still books … in load order" check once an engine bump books as stock
 does, the cue to delete `cross-file-lots.ts` and this section.
 
+Same-day pads in two files are padded the same way (w31/331). Stock's pad
+plugin keeps the last pad it meets on an account active, by date and then
+line number whatever the file, and pads from it. The engine pads from the pad
+it loads last. With `b.bean` (included from `main.bean`) padding `Assets:Cash`
+from `Equity:Other` on line 1, and `main.bean` from `Equity:Open` on line 8,
+both on one day, stock books the padding to `Equity:Open` and reports the
+`b.bean` pad unused; the engine booked it to `Equity:Other`, so both equity
+balances were wrong in the journal, the statements and BQL, in either file map
+order. A ledger is now booked from the stock-ordered file whenever two files
+pad one account on one day and the last pad in load order has another source
+account than the last in stock's order. Looking for such days costs one
+regular expression pass over each file that holds a `pad`: a 2.1 MB ledger
+with 5,000 pads parsed in 0.88 s with it and 0.86 s without (in process,
+Node 22). A ledger that has such a day pays one more engine run, as one with
+same-day lots does. Twin pads of one source already pad from the right
+account, and w31/330 names the twin they come from; of twins on the same line
+of two files, the one loaded later is reported used, whatever order the file
+map lists the files in. `verifyCrossFilePadSource` pins stock's padding,
+unused pad, Entry Context and BQL for both file orders, and fails its "raw
+engine still pads from the pad it loads last" check once a bump pads as stock
+does.
+
 Same-day prices in two files are read the same way. The engine lists a day's
 `price` lines in load order too, and of two quotes of one pair on one day
 Beancount keeps the later line. With `prices.bean` quoting `QAPX 300 USD` on

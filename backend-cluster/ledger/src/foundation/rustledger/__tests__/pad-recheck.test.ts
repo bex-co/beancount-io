@@ -509,6 +509,28 @@ describe("errorsHiddenByUnusedPads", () => {
       expect(blanked["main.bean"]).toBe(files["main.bean"]);
     });
 
+    // w31/331: of twins on the same line of two files stock pads from the
+    // one its loader reads later, so the entry point's is unused. The files
+    // are read in the engine's load order, not as the file map lists them.
+    it("leaves the entry point's twin unused when both sit on one line", async () => {
+      const files = {
+        "other.bean": ";\n;\n2026-02-01 pad Assets:Cash Equity:Open\n",
+        "main.bean": `include "other.bean"\n2026-01-01 open Assets:Cash\n2026-02-01 pad Assets:Cash Equity:Open\n2026-02-02 balance Assets:Cash  100.00 USD\n`,
+      };
+      const result = await errorsHiddenByUnusedPads(
+        [first, second],
+        [padding],
+        files,
+        [],
+        async () => [],
+        new Set(),
+        "main.bean",
+      );
+      expect(result.added.map((e) => [e.code, e.file, e.line])).toEqual([
+        ["E2003", "main.bean", 3],
+      ]);
+    });
+
     it("stands the padding in once, for the last twin", async () => {
       const source = `${twins}2026-02-06 balance Assets:Cash  5.00 EUR\n`;
       const standing: (readonly DirectiveJson[])[] = [];

@@ -66,8 +66,11 @@ export function unusedPadError(
   };
 }
 
-/** A pad's header; its date any spelling the lexer reads (w31/107). */
-const PAD_HEADER = new RegExp(
+/**
+ * A pad's header, its date, account and source account; its date any
+ * spelling the lexer reads (w31/107).
+ */
+export const PAD_HEADER = new RegExp(
   String.raw`^(${SOURCE_DATE})\s+pad\s+(\S+)\s+(\S+)(\s|$)`,
   "u",
 );

@@ -6,7 +6,7 @@ import type {
 import {
   rebookInStockOrder,
   STOCK_ORDER_ENTRY_POINT,
-  stockOrderedLots,
+  stockOrderedSource,
 } from "../cross-file-lots";
 
 /**
@@ -49,9 +49,9 @@ const FILES = { "main.bean": MAIN, "lots.bean": LOTS };
 
 /** Whether the ledger is booked a second time, in stock's order. */
 const rebooks = (files: Record<string, string>) =>
-  stockOrderedLots(files, "main.bean") !== undefined;
+  stockOrderedSource(files, "main.bean") !== undefined;
 
-describe("stockOrderedLots: when a ledger is booked again", () => {
+describe("stockOrderedSource: when a ledger is booked again", () => {
   it("finds an included file's same-day lot on a lower line", () => {
     expect(rebooks(FILES)).toBe(true);
   });
@@ -128,9 +128,100 @@ describe("stockOrderedLots: when a ledger is booked again", () => {
   });
 });
 
-describe("stockOrderedLots", () => {
+/**
+ * w31/331: of two pads of one account on one day, stock's pad plugin pads from
+ * the one on the later line, whatever the file, and the engine from the one it
+ * loads last. With `b.bean` padding from `Equity:Other` on line 1 and
+ * `main.bean` from `Equity:Open` on line 8, stock books the padding to
+ * `Equity:Open` and the engine to `Equity:Other`. The live engine checks are
+ * `verifyCrossFilePadSource` in `scripts/verify-rustledger.ts`.
+ */
+describe("stockOrderedSource: when two files pad one account on one day", () => {
+  const pad = (source: string, date = "2026-01-04") =>
+    `${date} pad Assets:Cash ${source}`;
+  const main = (...pads: string[]) =>
+    [
+      'include "b.bean"',
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Equity:Open",
+      "2026-01-01 open Equity:Other",
+      "",
+      ...pads,
+      "2026-01-11 balance Assets:Cash  -3.80 USD",
+      "",
+    ].join("\n");
+  const later = { "main.bean": main("", "", pad("Equity:Open")) };
+
+  it("finds the file loaded later padding on a lower line from another source", () => {
+    expect(rebooks({ ...later, "b.bean": `${pad("Equity:Other")}\n` })).toBe(
+      true,
+    );
+  });
+
+  it("finds it whatever order the file map lists the files in", () => {
+    expect(rebooks({ "b.bean": `${pad("Equity:Other")}\n`, ...later })).toBe(
+      true,
+    );
+  });
+
+  // The lexer reads `2026/01/04` and `2026-1-4` as the same day (w31/107).
+  it.each(["2026/01/04", "2026-1-4", "﻿2026-01-04"])(
+    "sees an included pad dated %j as the same day",
+    (date) => {
+      expect(
+        rebooks({ ...later, "b.bean": `${pad("Equity:Other", date)}\n` }),
+      ).toBe(true);
+    },
+  );
+
+  it("sees a pad written with tabs and a comment", () => {
+    expect(
+      rebooks({
+        ...later,
+        "b.bean": "2026-01-04\tpad\tAssets:Cash\tEquity:Other ; moved\n",
+      }),
+    ).toBe(true);
+  });
+
+  it.each([
+    [
+      "twin pads, whose padding names the twin stock pads from (w31/330)",
+      { ...later, "b.bean": `${pad("Equity:Open")}\n` },
+    ],
+    [
+      "an included pad on a higher line, where load order is line order",
+      { ...later, "b.bean": `\n\n\n\n\n\n\n\n\n${pad("Equity:Other")}\n` },
+    ],
+    [
+      "pads on two days",
+      { ...later, "b.bean": `${pad("Equity:Other", "2026-01-05")}\n` },
+    ],
+    [
+      "pads of two accounts",
+      {
+        ...later,
+        "b.bean": `${pad("Equity:Other").replace("Cash", "Bank")}\n`,
+      },
+    ],
+    [
+      "two last pads, stock's and the engine's, from one source",
+      {
+        "main.bean": main(pad("Equity:Other")),
+        "b.bean": `${pad("Equity:Open")}\n${pad("Equity:Other")}\n`,
+      },
+    ],
+    [
+      "one file",
+      { "main.bean": main(pad("Equity:Other"), pad("Equity:Open")) },
+    ],
+  ])("leaves the engine's padding for %s", (_name, files) => {
+    expect(rebooks(files)).toBe(false);
+  });
+});
+
+describe("stockOrderedSource", () => {
   it("writes the loaded entries as one file in stock's order", () => {
-    const lots = stockOrderedLots(FILES, "main.bean")!;
+    const lots = stockOrderedSource(FILES, "main.bean")!;
     const source = lots.files[STOCK_ORDER_ENTRY_POINT]!;
     const lines = source.split("\n");
     const at = (text: string) => lines.indexOf(text) + 1;
@@ -178,7 +269,7 @@ describe("stockOrderedLots", () => {
   });
 
   it("writes each entry inside the pushes open at its place, and no other", () => {
-    const lots = stockOrderedLots(
+    const lots = stockOrderedSource(
       {
         "main.bean": MAIN,
         "lots.bean": `pushtag #trip\npushmeta src: "lots"\n${buy(200)}\npopmeta src:\npoptag #trip\n${OPENS}\n`,
@@ -197,13 +288,16 @@ describe("stockOrderedLots", () => {
 
   it("is not needed where the engine's order is stock's", () => {
     expect(
-      stockOrderedLots({ "main.bean": `${OPENS}\n${buy(200)}\n` }, "main.bean"),
+      stockOrderedSource(
+        { "main.bean": `${OPENS}\n${buy(200)}\n` },
+        "main.bean",
+      ),
     ).toBeUndefined();
   });
 });
 
 describe("rebookInStockOrder", () => {
-  const lots = stockOrderedLots(FILES, "main.bean")!;
+  const lots = stockOrderedSource(FILES, "main.bean")!;
   const usd = (number: string) => ({ number, currency: "USD" });
   const lot = (units: string, cost: string): PostingJson => ({
     account: "Assets:Broker",

@@ -300,7 +300,10 @@ export const errorKey = (error: BeancountError) =>
  *
  * Twin pads share their key and its padding, so neither read as unused: the
  * E2004 stayed and a later failing balance went unchecked. Every twin but the
- * last is unused, as in Beancount (`padTwins`, w31/272).
+ * last is unused, as in Beancount (`padTwins`, w31/272). Given `entryPoint`,
+ * the files are read in the order the engine loads them, so of twins on one
+ * line of two files the one loaded later is the last, as in stock's loader,
+ * whatever order the file map lists them in (w31/331).
  *
  * rustledger's checks also close a pad at the second balance in a currency it
  * padded, while its padding, as Beancount's, fills each currency's first
@@ -339,6 +342,7 @@ export async function errorsHiddenByUnusedPads(
     standIns: readonly DirectiveJson[],
   ) => Promise<readonly BeancountError[] | null>,
   unchecked: ReadonlySet<string> = new Set(),
+  entryPoint?: string,
 ): Promise<{ added: BeancountError[]; cleared: BeancountError[] }> {
   const padding = paddingByPad(paddingTransactions);
   const lastBalance = lastBalanceDates(directives);
@@ -346,7 +350,7 @@ export async function errorsHiddenByUnusedPads(
     (directive): directive is Pad => directive.type === "pad",
   );
   const index = indexBlocks(files);
-  const twins = padTwins(pads, padding, padLocator(files, index));
+  const twins = padTwins(pads, padding, padLocator(files, index, entryPoint));
   const unused = pads.filter(
     (pad) => !padding.has(keyOf(pad)) || twins.before.has(pad),
   );

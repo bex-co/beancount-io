@@ -153,7 +153,7 @@ import {
 import {
   rebookInStockOrder,
   STOCK_ORDER_ENTRY_POINT,
-  stockOrderedLots,
+  stockOrderedSource,
 } from "./cross-file-lots";
 import { reconcileNounusedErrors } from "./nounused";
 import { reconcileOneCommodityErrors } from "./one-commodity";
@@ -474,24 +474,26 @@ function snapshotOf(
 }
 
 /**
- * The engine's snapshot of `files` with each transaction booked in stock's
- * order, when two files hold one day's lots and the engine would book them in
- * another (w31/178); `undefined` when its own booking already is stock's. A
- * stock-ordered file the snapshot cannot be matched with leaves the engine's.
+ * The engine's snapshot of `files` with each transaction booked and each pad
+ * padded in stock's order, when two files hold one day's lots and the engine
+ * would book them in another (w31/178), or pad one account on one day and the
+ * engine would pad it from another source (w31/331); `undefined` when its own
+ * booking already is stock's. A stock-ordered file the snapshot cannot be
+ * matched with leaves the engine's.
  */
 async function snapshotBookedInStockOrder(
   files: FileMap,
   entryPoint: string,
 ): Promise<ParsedLedgerSnapshot | undefined> {
-  const lots = stockOrderedLots(files, entryPoint);
-  if (lots === undefined) return undefined;
+  const ordered = stockOrderedSource(files, entryPoint);
+  if (ordered === undefined) return undefined;
   const raw = await withLedger(files, entryPoint, snapshotOf);
   const stock = await withLedger(
-    lots.files,
+    ordered.files,
     STOCK_ORDER_ENTRY_POINT,
     snapshotOf,
   );
-  const booked = rebookInStockOrder(raw, stock, lots);
+  const booked = rebookInStockOrder(raw, stock, ordered);
   if (booked === undefined) return raw;
   return {
     ...booked,
@@ -1744,6 +1746,7 @@ async function parseLedgerFilesUncached(
       directives,
       padding.paddingTransactions,
       engineFiles,
+      entryPoint,
     ),
     // Nor against the lots the account holds at cost (w31/194).
     ...padAtCostErrors(directives, padding.balances, errors, files, entryPoint),
@@ -1780,6 +1783,7 @@ async function parseLedgerFilesUncached(
         );
       },
       currencyAccounts.unchecked,
+      entryPoint,
     );
     const cleared = new Set(hidden.cleared);
     errors = [
