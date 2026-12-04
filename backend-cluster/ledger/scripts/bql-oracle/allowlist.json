@@ -604,5 +604,55 @@
       ".pm/w31/done/327.md"
     ],
     "note": "One-argument parse_date() over a column or meta() value refuses a value the engine reads in a year before 100, which is how it reads a two-digit year ('12/30/15' as 0015-12-30, '1/1/16' as 0001-01-16); stock reads them in the century within 50 years of today. A string literal in those forms reads as stock does, and the refusal names the two-argument form, parse_date(x, '%m/%d/%y'), which answers as stock. It goes when the engine reads a short year as stock does (w31/327)."
+  },
+  {
+    "id": "getitem-open-meta",
+    "differences": [
+      "dtype"
+    ],
+    "references": [
+      ".pm/w31/done/328.md"
+    ],
+    "note": "getitem(open_meta(account), key) runs as open_meta(account, key) and answers stock's values. The column is typed by its value (str) where stock types every metadata value object, as the engine's open_meta(account, key), commodity_meta(currency, key) and getitem(dict, key) already are (w31/328)."
+  },
+  {
+    "id": "getitem-default",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/328.md"
+    ],
+    "note": "The engine's getitem() takes two arguments. The refusal names coalesce(getitem(dict, key), default), which reads the default where the key is missing, as stock does, and also where the dict itself is NULL (a currency with no commodity directive), where stock reads NULL; the engine has no CASE to tell the two apart (w31/328)."
+  },
+  {
+    "id": "open-meta-dict",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/328.md"
+    ],
+    "note": "The engine has no dict value to return an open directive's metadata as. The refusal names open_meta(account, 'key') for one value; getitem(open_meta(account), 'key') runs as that and answers stock's value (w31/328)."
+  },
+  {
+    "id": "repr-narration",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/328.md"
+    ],
+    "note": "The engine cannot build Python's repr() text of a value (it has no string concatenation). The refusal names str(x), or the value itself (w31/328)."
+  },
+  {
+    "id": "has-account-entries-column",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/328.md"
+    ],
+    "note": "has_account() on #entries answers as stock for a string-literal pattern. A pattern read from a column is left to the engine, which has no has_account on #entries: stock's '(?i)' + pattern needs string concatenation the engine lacks. Filter the default postings table, where the engine's has_account(narration) agrees with stock (w31/328)."
   }
 ]

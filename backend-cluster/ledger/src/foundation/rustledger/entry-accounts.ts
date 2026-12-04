@@ -295,7 +295,8 @@ function planEntryAccounts(query: string): Plan {
   return { kind: "answer", members, fill };
 }
 
-function rowsOf(own: Own[]): Scope["rows"] {
+/** Whether a SELECT reads `#entries` rows, a subquery's, or another table's. */
+export function rowsOf(own: Own[]): Scope["rows"] {
   const from = fromAt(own);
   if (from === -1) return "other";
   const first = own[from + 1]?.token;
@@ -310,7 +311,7 @@ function rowsOf(own: Own[]): Scope["rows"] {
  * Whether a top-level `AND` term of the WHERE keeps only entry kinds whose
  * `accounts` the engine reads as stock does.
  */
-function keepsAgreeingKinds(own: Own[]): boolean {
+export function keepsAgreeingKinds(own: Own[]): boolean {
   const where = own.filter(
     ({ token, clause }) => clause === "where" && lower(token) !== "where",
   );

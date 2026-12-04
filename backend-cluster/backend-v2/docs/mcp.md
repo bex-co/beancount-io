@@ -2104,6 +2104,17 @@ form, `parse_date(x, '%m/%d/%y')`, which reads as stock. Day-first and dotted
 four-digit forms (`13/01/2026`, `2026.07.04`) stay refused; name their format.
 See the [ledger notes](../../ledger/README.md#bql-parse_date-with-one-argument).
 
+Stock's other `date_part` fields (`isodow`, `isoweekday`, `isoyear`, `epoch`,
+`decade`, `century`, `millennium`) and `date_trunc` units (`decade`,
+`century`, `millennium`) answer as stock, and so do `has_account('pattern')`
+on `#entries` and `getitem(open_meta(account), 'key')`. Three stock forms are
+refused with `BAD_USER_INPUT` naming what to write instead: `repr(x)` (write
+`str(x)`), `getitem(dict, key, default)` (write
+`coalesce(getitem(dict, key), default)`, which also reads the default where
+the dict is NULL) and `open_meta(account)` with no key (write
+`open_meta(account, 'key')`). See the
+[ledger notes](../../ledger/README.md#bql-functions-the-engine-lacks).
+
 `BALANCES` lists the accounts as stock, Fava and `bea query` do: by account
 type (Assets, Liabilities, Equity, Income, Expenses), then by name, with or
 without `AT`, `FROM` and `WHERE`. Renamed roots (`option "name_income"

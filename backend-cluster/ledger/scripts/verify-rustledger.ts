@@ -1596,6 +1596,100 @@ async function verifyStockParseDate(): Promise<void> {
 }
 
 /**
+ * The stock beanquery forms the engine has no function or field for
+ * (w31/328): the `date_part` fields and `date_trunc` units built from the
+ * engine's parts (`stock-date-fields.ts`), `has_account()` on `#entries`
+ * (`stock-has-account.ts`), and `getitem(open_meta(account), key)`, `repr()`,
+ * a three-argument `getitem()` and a one-argument `open_meta()`
+ * (`stock-function-gaps.ts`). The BQL oracle pins the answers against stock.
+ * Each raw check turns red once the engine reads that form itself, and its
+ * rewrite or refusal can go then.
+ */
+async function verifyStockFunctionGaps(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2025-01-01 open Assets:Bank:Checking USD",
+      '  institution: "First Bank"',
+      "2025-01-01 open Assets:Cash USD",
+      "2025-01-01 open Expenses:Food USD",
+      '2025-03-05 * "Diner" "lunch"',
+      "  Expenses:Food  10 USD",
+      "  Assets:Cash",
+      "2025-03-06 balance Assets:Cash  -10 USD",
+      "",
+    ].join("\n"),
+  };
+  const raw = (query: string) =>
+    withLedger(files, "main.bean", (ledger) => ledger.query(query));
+  const refused = [
+    ...[
+      "isodow",
+      "isoweekday",
+      "isoyear",
+      "epoch",
+      "decade",
+      "century",
+      "millennium",
+    ].map((field) => `SELECT date_part('${field}', date) LIMIT 1`),
+    ...["decade", "century", "millennium"].map(
+      (unit) => `SELECT date_trunc('${unit}', date) LIMIT 1`,
+    ),
+    "SELECT has_account('Cash') FROM #entries",
+    "SELECT getitem(open_meta(account), 'institution') LIMIT 1",
+    "SELECT getitem(open_meta(account, 'institution'), 'x', 'y') LIMIT 1",
+    "SELECT repr(narration) LIMIT 1",
+  ];
+  for (const query of refused) {
+    const result = await raw(query);
+    deepStrictEqual(
+      result.errors.some((error) => error.severity === "error"),
+      true,
+      `the raw engine now answers ${query}, so its w31/328 rewrite or refusal may be removable`,
+    );
+  }
+  const piped = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT date_part('isodow', date) AS a, date_part('isoyear', date) AS b, date_part('epoch', date) AS c, date_part('decade', date) AS d, date_part('century', date) AS e, date_part('millennium', date) AS f, date_trunc('decade', date) AS g, date_trunc('century', date) AS h, getitem(open_meta('Assets:Bank:Checking'), 'institution') AS i LIMIT 1",
+  );
+  deepStrictEqual(
+    JSON.stringify(piped.rows),
+    JSON.stringify([
+      [3, 2025, 1741132800, 202, 21, 3, "2020-01-01", "2001-01-01", "First Bank"],
+    ]),
+    "the query path answers the stock date_part fields, date_trunc units and getitem(open_meta())",
+  );
+  const entries = await queryLedgerFilesResult(
+    files,
+    "main.bean",
+    "SELECT type FROM #entries WHERE has_account('cash')",
+  );
+  deepStrictEqual(
+    JSON.stringify(entries.rows),
+    JSON.stringify([["open"], ["transaction"], ["balance"]]),
+    "the query path answers has_account() on #entries, the open and balance included",
+  );
+  for (const [query, words] of [
+    ["SELECT repr(narration) LIMIT 1", "Use str(x)"],
+    [
+      "SELECT getitem(commodity_meta(currency), 'name', 'none') LIMIT 1",
+      "coalesce(getitem(dict, key), default)",
+    ],
+    ["SELECT open_meta(account) LIMIT 1", "open_meta(account, 'key')"],
+  ] as const) {
+    const result = await queryLedgerFilesResult(files, "main.bean", query);
+    deepStrictEqual(
+      result.errors.map((error) => error.message.includes(words)),
+      [true],
+      `the query path refuses ${query} naming ${words}`,
+    );
+  }
+  console.log(
+    "✓ date_part/date_trunc fields, has_account() on #entries and getitem(open_meta()) answer as stock; repr(), getitem() with a default and open_meta() with no key name their spelling (w31/328)",
+  );
+}
+
+/**
  * The engine reads `only(c, x)` NULL when the inventory holds none of `c`
  * (w6/033), where stock reads `0 c`: a paid-off card and an account that
  * never held the currency alike. The query path fills the zero
@@ -11323,6 +11417,9 @@ poptag #qa-pushed
   await verifyStockOnly();
   // w31/327: the engine reads a short year in parse_date() before the year 100.
   await verifyStockParseDate();
+  // w31/328: the engine refuses stock date_part fields, has_account() on
+  // #entries, getitem(open_meta()), repr() and getitem() with a default.
+  await verifyStockFunctionGaps();
   // w31/268: the engine lists BALANCES by name, stock by account type.
   await verifyStockBalancesOrder();
   // w23/m20: replay the stock beanquery oracle through the shell service.

@@ -1485,6 +1485,215 @@
       ],
       "source": "w23/165"
     },
+    "date-part-epoch-decade": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('epoch', date)"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('decade', date)"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('century', date)"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('millennium', date)"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, date_part('epoch', date), date_part('decade', date), date_part('century', date), date_part('millennium', date) WHERE number > 0",
+      "rows": [
+        [
+          "1999-12-31",
+          946598400,
+          199,
+          20,
+          2
+        ],
+        [
+          "2000-01-01",
+          946684800,
+          200,
+          20,
+          2
+        ],
+        [
+          "2024-12-30",
+          1735516800,
+          202,
+          21,
+          3
+        ],
+        [
+          "2025-03-05",
+          1741132800,
+          202,
+          21,
+          3
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "date-part-iso": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('isodow', date)"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('isoweekday', date)"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('isoyear', date)"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, date_part('isodow', date), date_part('isoweekday', date), date_part('isoyear', date) WHERE number > 0",
+      "rows": [
+        [
+          "1999-12-31",
+          5,
+          5,
+          1999
+        ],
+        [
+          "2000-01-01",
+          6,
+          6,
+          1999
+        ],
+        [
+          "2024-12-30",
+          1,
+          1,
+          2025
+        ],
+        [
+          "2025-03-05",
+          3,
+          3,
+          2025
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "date-part-nested": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "d"
+        },
+        {
+          "dtype": "date",
+          "name": "t"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date_part('decade', date_trunc('century', date)) AS d, date_trunc('decade', date_trunc('millennium', date)) AS t WHERE number > 0",
+      "rows": [
+        [
+          190,
+          "1000-01-01"
+        ],
+        [
+          190,
+          "1000-01-01"
+        ],
+        [
+          200,
+          "2000-01-01"
+        ],
+        [
+          200,
+          "2000-01-01"
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "date-part-null-date": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('decade', cost_date)"
+        },
+        {
+          "dtype": "int",
+          "name": "date_part('millennium', cost_date)"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT account, date_part('decade', cost_date), date_part('millennium', cost_date) WHERE number > 0",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          null,
+          null
+        ],
+        [
+          "Expenses:Food",
+          null,
+          null
+        ],
+        [
+          "Expenses:Food",
+          null,
+          null
+        ],
+        [
+          "Expenses:Food",
+          null,
+          null
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "date-part-where-group": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "decade"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date_part('decade', date) AS decade, count(*) AS n WHERE date_part('isodow', date) != 7 GROUP BY decade ORDER BY decade",
+      "rows": [
+        [
+          199,
+          2
+        ],
+        [
+          200,
+          2
+        ],
+        [
+          202,
+          4
+        ]
+      ],
+      "source": "w31/328"
+    },
     "date-plus-int": {
       "columns": [
         {
@@ -1500,6 +1709,55 @@
         ]
       ],
       "source": "w23/165"
+    },
+    "date-trunc-decade": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "date",
+          "name": "date_trunc('decade', date)"
+        },
+        {
+          "dtype": "date",
+          "name": "date_trunc('century', date)"
+        },
+        {
+          "dtype": "date",
+          "name": "date_trunc('millennium', date)"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, date_trunc('decade', date), date_trunc('century', date), date_trunc('millennium', date) WHERE number > 0",
+      "rows": [
+        [
+          "1999-12-31",
+          "1990-01-01",
+          "1901-01-01",
+          "1001-01-01"
+        ],
+        [
+          "2000-01-01",
+          "2000-01-01",
+          "1901-01-01",
+          "1001-01-01"
+        ],
+        [
+          "2024-12-30",
+          "2020-01-01",
+          "2001-01-01",
+          "2001-01-01"
+        ],
+        [
+          "2025-03-05",
+          "2020-01-01",
+          "2001-01-01",
+          "2001-01-01"
+        ]
+      ],
+      "source": "w31/328"
     },
     "decimal-context-chained": {
       "columns": [
@@ -3458,6 +3716,93 @@
       "rows": [],
       "source": "w23/212"
     },
+    "getitem-default": {
+      "columns": [
+        {
+          "dtype": "object",
+          "name": "getitem(commodity_meta(currency), 'name', 'none')"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT getitem(commodity_meta(currency), 'name', 'none') WHERE number > 0",
+      "rows": [
+        [
+          "US Dollar"
+        ],
+        [
+          "US Dollar"
+        ],
+        [
+          "US Dollar"
+        ],
+        [
+          "US Dollar"
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "getitem-open-meta": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "object",
+          "name": "getitem(open_meta(account), 'institution')"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT account, getitem(open_meta(account), 'institution') WHERE number > 0",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          "First Bank"
+        ],
+        [
+          "Expenses:Food",
+          null
+        ],
+        [
+          "Expenses:Food",
+          null
+        ],
+        [
+          "Expenses:Food",
+          null
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "getitem-open-meta-where": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, account WHERE getitem(open_meta(account), 'institution') = 'First Bank'",
+      "rows": [
+        [
+          "1999-12-31",
+          "Assets:Bank:Checking"
+        ],
+        [
+          "2000-01-01",
+          "Assets:Bank:Checking"
+        ],
+        [
+          "2025-03-05",
+          "Assets:Bank:Checking"
+        ]
+      ],
+      "source": "w31/328"
+    },
     "group-by-id-anomalies": {
       "columns": [
         {
@@ -4647,6 +4992,263 @@
         ]
       ],
       "source": "w31/235"
+    },
+    "has-account-entries": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        },
+        {
+          "dtype": "bool",
+          "name": "has_account('cash')"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, type, has_account('cash') FROM #entries",
+      "rows": [
+        [
+          "1990-01-01",
+          "open",
+          false
+        ],
+        [
+          "1990-01-01",
+          "open",
+          true
+        ],
+        [
+          "1990-01-01",
+          "open",
+          false
+        ],
+        [
+          "1990-01-01",
+          "open",
+          false
+        ],
+        [
+          "1990-01-01",
+          "commodity",
+          false
+        ],
+        [
+          "1999-12-31",
+          "transaction",
+          false
+        ],
+        [
+          "2000-01-01",
+          "transaction",
+          false
+        ],
+        [
+          "2000-01-02",
+          "balance",
+          false
+        ],
+        [
+          "2024-12-30",
+          "transaction",
+          true
+        ],
+        [
+          "2025-03-05",
+          "transaction",
+          false
+        ],
+        [
+          "2025-03-06",
+          "note",
+          true
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "has-account-entries-column": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "bool",
+          "name": "has_account(narration)"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, has_account(narration) FROM #entries WHERE type = 'transaction'",
+      "rows": [
+        [
+          "1999-12-31",
+          true
+        ],
+        [
+          "2000-01-01",
+          false
+        ],
+        [
+          "2024-12-30",
+          false
+        ],
+        [
+          "2025-03-05",
+          false
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "has-account-entries-not": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, type FROM #entries WHERE NOT has_account('food|cash')",
+      "rows": [
+        [
+          "1990-01-01",
+          "open"
+        ],
+        [
+          "1990-01-01",
+          "open"
+        ],
+        [
+          "1990-01-01",
+          "commodity"
+        ],
+        [
+          "1999-12-31",
+          "transaction"
+        ],
+        [
+          "2000-01-02",
+          "balance"
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "has-account-entries-transactions": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "bool",
+          "name": "has_account('Cash')"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, has_account('Cash') FROM #entries WHERE type = 'transaction'",
+      "rows": [
+        [
+          "1999-12-31",
+          false
+        ],
+        [
+          "2000-01-01",
+          false
+        ],
+        [
+          "2024-12-30",
+          true
+        ],
+        [
+          "2025-03-05",
+          false
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "has-account-entries-where": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, type FROM #entries WHERE has_account('^assets:bank')",
+      "rows": [
+        [
+          "1990-01-01",
+          "open"
+        ],
+        [
+          "1999-12-31",
+          "transaction"
+        ],
+        [
+          "2000-01-01",
+          "transaction"
+        ],
+        [
+          "2000-01-02",
+          "balance"
+        ],
+        [
+          "2025-03-05",
+          "transaction"
+        ]
+      ],
+      "source": "w31/328"
+    },
+    "has-account-postings": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "bool",
+          "name": "has_account('cash')"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, account, has_account('cash') WHERE number > 0",
+      "rows": [
+        [
+          "1999-12-31",
+          "Assets:Bank:Checking",
+          false
+        ],
+        [
+          "2000-01-01",
+          "Expenses:Food",
+          false
+        ],
+        [
+          "2024-12-30",
+          "Expenses:Food",
+          true
+        ],
+        [
+          "2025-03-05",
+          "Expenses:Food",
+          false
+        ]
+      ],
+      "source": "w31/328"
     },
     "header-alias-wins": {
       "columns": [
@@ -6359,6 +6961,52 @@
         ]
       ],
       "source": "w31/254"
+    },
+    "open-meta-dict": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "dict",
+          "name": "open_meta(account)"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT account, open_meta(account) WHERE number > 0",
+      "rows": [
+        [
+          "Assets:Bank:Checking",
+          {
+            "filename": "function-gaps.bean",
+            "institution": "First Bank",
+            "lineno": 11
+          }
+        ],
+        [
+          "Expenses:Food",
+          {
+            "filename": "function-gaps.bean",
+            "lineno": 15
+          }
+        ],
+        [
+          "Expenses:Food",
+          {
+            "filename": "function-gaps.bean",
+            "lineno": 15
+          }
+        ],
+        [
+          "Expenses:Food",
+          {
+            "filename": "function-gaps.bean",
+            "lineno": 15
+          }
+        ]
+      ],
+      "source": "w31/328"
     },
     "open-on-balances": {
       "columns": [
@@ -10522,6 +11170,39 @@
       ],
       "source": "w23/m41"
     },
+    "repr-narration": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "repr(narration)"
+        }
+      ],
+      "ledger": "function-gaps.bean",
+      "query": "SELECT date, repr(narration) WHERE number > 0",
+      "rows": [
+        [
+          "1999-12-31",
+          "'opening'"
+        ],
+        [
+          "2000-01-01",
+          "'party'"
+        ],
+        [
+          "2024-12-30",
+          "'groceries'"
+        ],
+        [
+          "2025-03-05",
+          "'lunch'"
+        ]
+      ],
+      "source": "w31/328"
+    },
     "row-number-over": {
       "error": "parse",
       "ledger": "main.bean",
@@ -10695,5 +11376,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "ccc9d60598b82c8b97034c592b36808878175c554369cb429e0f482c8ee49c57"
+  "sourceHash": "4b1f08d7250f765aeff44fb66f8daf0b5d24eb5251f2c9089a3d7fc89de67c11"
 }

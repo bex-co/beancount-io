@@ -219,6 +219,9 @@ import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockFindfirst } from "./stock-findfirst";
 import { withStockGroupKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
+import { withStockDateFields } from "./stock-date-fields";
+import { functionGapError, withStockOpenMeta } from "./stock-function-gaps";
+import { hasAccountIds, withStockHasAccount } from "./stock-has-account";
 import { parseDateLiteralError, withStockParseDate } from "./stock-parse-date";
 import { withStockBalancesOrder } from "./stock-balances-order";
 import {
@@ -2095,6 +2098,7 @@ export async function queryLedgerFilesResultInProcess(
             ledgerCommodities(ledger, files, entryPoint),
           ) ??
           joinstrArityError(query) ??
+          functionGapError(query) ??
           stringConcatError(query) ??
           dateArithmeticError(query) ??
           mixedComparisonError(query) ??
@@ -2137,11 +2141,13 @@ export async function queryLedgerFilesResultInProcess(
  * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210),
  * `accounts` on `#entries` (w31/249), the `findfirst()` match (w31/253), the
  * zero `only()` reads (w31/254), `other_accounts` of a transaction that
- * names an account twice (w31/304), and a short year in a one-argument
- * `parse_date()` (w31/327). If the rewritten query fails, the query runs
- * again as written but for `parse_date()`, so the error reads the user's
- * spelling and no year comes out before 100. If it succeeds, it keeps the
- * column names the engine gives the query as written.
+ * names an account twice (w31/304), a short year in a one-argument
+ * `parse_date()` (w31/327), and the `date_part` fields, `date_trunc` units,
+ * `getitem(open_meta(account), key)` and `#entries` `has_account()` stock
+ * reads and the engine refuses (w31/328). If the rewritten query fails, the
+ * query runs again as written but for `parse_date()`, so the error reads the
+ * user's spelling and no year comes out before 100. If it succeeds, it keeps
+ * the column names the engine gives the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
  * ledger, which evaluates no row. Only a PIVOT BY takes columns from the
@@ -2164,10 +2170,23 @@ function queryAsStock(
   );
   const finish = (result: QueryResult) =>
     dates.finish(entries.finish(others.finish(result)));
-  const rewritten = withStockOnly(
-    withStockFindfirst(
-      withStockParentLeaf(withStockCostLabel(withStockGroupKeys(others.query))),
+  const rewritten = withStockHasAccount(
+    withStockOnly(
+      withStockFindfirst(
+        withStockParentLeaf(
+          withStockCostLabel(
+            withStockGroupKeys(
+              withStockOpenMeta(withStockDateFields(others.query)),
+            ),
+          ),
+        ),
+      ),
     ),
+    // After findfirst(), whose anchoring is for the calls the user wrote.
+    (pattern) =>
+      hasAccountIds(entryAccountsIn(ledger), pattern, (text) =>
+        ledger.query(text),
+      ),
   );
   if (rewritten === query) return finish(ledger.query(query));
   const result = ledger.query(rewritten);

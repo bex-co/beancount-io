@@ -1,0 +1,35 @@
+; Offline fixture for the BQL oracle (w31/328): the date_part fields and
+; date_trunc units stock reads beyond the engine's own, has_account() on
+; #entries, and open_meta() read through getitem(). The dates straddle an ISO
+; year (2024-12-30 is in ISO 2025), a century and a millennium (2000-01-01),
+; and the open, balance and note entries name accounts has_account() matches.
+option "operating_currency" "USD"
+
+1990-01-01 commodity USD
+  name: "US Dollar"
+
+1990-01-01 open Assets:Bank:Checking   USD
+  institution: "First Bank"
+1990-01-01 open Assets:Cash            USD
+1990-01-01 open Equity:Opening         USD
+1990-01-01 open Expenses:Food          USD
+
+1999-12-31 * "Bank" "opening"
+  Assets:Bank:Checking   1000.00 USD
+  Equity:Opening        -1000.00 USD
+
+2000-01-01 * "Y2K" "party"
+  Expenses:Food            1.00 USD
+  Assets:Bank:Checking    -1.00 USD
+
+2000-01-02 balance Assets:Bank:Checking  999.00 USD
+
+2024-12-30 * "Grocer" "groceries"
+  Expenses:Food           20.00 USD
+  Assets:Cash            -20.00 USD
+
+2025-03-05 * "Diner" "lunch"
+  Expenses:Food           10.00 USD
+  Assets:Bank:Checking   -10.00 USD
+
+2025-03-06 note Assets:Cash "counted the cash"

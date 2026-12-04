@@ -1737,5 +1737,107 @@
     "ledger": "parse-date.bean",
     "source": "w31/327",
     "query": "SELECT date, parse_date(str(entry_meta('statement'))) AS d WHERE entry_meta('statement') IS NOT NULL"
+  },
+  {
+    "id": "date-part-iso",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, date_part('isodow', date), date_part('isoweekday', date), date_part('isoyear', date) WHERE number > 0"
+  },
+  {
+    "id": "date-part-epoch-decade",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, date_part('epoch', date), date_part('decade', date), date_part('century', date), date_part('millennium', date) WHERE number > 0"
+  },
+  {
+    "id": "date-trunc-decade",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, date_trunc('decade', date), date_trunc('century', date), date_trunc('millennium', date) WHERE number > 0"
+  },
+  {
+    "id": "date-part-where-group",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date_part('decade', date) AS decade, count(*) AS n WHERE date_part('isodow', date) != 7 GROUP BY decade ORDER BY decade"
+  },
+  {
+    "id": "date-part-null-date",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT account, date_part('decade', cost_date), date_part('millennium', cost_date) WHERE number > 0"
+  },
+  {
+    "id": "date-part-nested",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date_part('decade', date_trunc('century', date)) AS d, date_trunc('decade', date_trunc('millennium', date)) AS t WHERE number > 0"
+  },
+  {
+    "id": "has-account-entries",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, type, has_account('cash') FROM #entries"
+  },
+  {
+    "id": "has-account-entries-where",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, type FROM #entries WHERE has_account('^assets:bank')"
+  },
+  {
+    "id": "has-account-entries-transactions",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, has_account('Cash') FROM #entries WHERE type = 'transaction'"
+  },
+  {
+    "id": "has-account-entries-not",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, type FROM #entries WHERE NOT has_account('food|cash')"
+  },
+  {
+    "id": "has-account-postings",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, account, has_account('cash') WHERE number > 0"
+  },
+  {
+    "id": "has-account-entries-column",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, has_account(narration) FROM #entries WHERE type = 'transaction'"
+  },
+  {
+    "id": "getitem-open-meta",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT account, getitem(open_meta(account), 'institution') WHERE number > 0"
+  },
+  {
+    "id": "getitem-open-meta-where",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, account WHERE getitem(open_meta(account), 'institution') = 'First Bank'"
+  },
+  {
+    "id": "getitem-default",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT getitem(commodity_meta(currency), 'name', 'none') WHERE number > 0"
+  },
+  {
+    "id": "open-meta-dict",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT account, open_meta(account) WHERE number > 0"
+  },
+  {
+    "id": "repr-narration",
+    "ledger": "function-gaps.bean",
+    "source": "w31/328",
+    "query": "SELECT date, repr(narration) WHERE number > 0"
   }
 ]
