@@ -275,6 +275,9 @@ def _native_env(ledger: Path | str | None = None) -> dict[str, str]:
     # Importing a local plugin during a read must not add __pycache__ beside
     # the ledger, including through an upstream executable (w5/655).
     env["PYTHONDONTWRITEBYTECODE"] = "1"
+    # Upstream reads its own docstrings: under an inherited `-OO` `treeify`
+    # died on `__doc__.strip()` (w1/502).
+    env.pop("PYTHONOPTIMIZE", None)
     return env
 
 
@@ -1105,6 +1108,11 @@ def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     # engine probe read gibberish and called a healthy engine damaged
     # (w5/724), as upstream output already is (w5/404).
     env["PYTHONIOENCODING"] = "utf-8"
+    # The engine's correctness must not hang on the caller's interpreter flags:
+    # under an inherited `PYTHONOPTIMIZE=2` the docstrings PLY builds Fava's
+    # filter grammar from were gone, and `balance` and every report failed
+    # with an IndexError (w1/502).
+    env.pop("PYTHONOPTIMIZE", None)
     current = context.current()
     if current.offline:
         env["MANAGED_PRICE_OFFLINE"] = "1"
