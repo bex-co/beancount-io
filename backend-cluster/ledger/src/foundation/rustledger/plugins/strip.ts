@@ -210,11 +210,13 @@ function rewritePluginLines(
  * Neutralize every `option` and `plugin` directive in the ledger's INCLUDED
  * (non-entry-point) files, so the WASM does not apply them.
  *
- * Beancount reads `option`/`plugin` directives ONLY from the top-level
- * entry-point file — the same ones in `include`d files are silently ignored
- * (verified live; see {@link "./collect-plugins".collectLedgerPlugins}), with
- * one exception: its loader adds each included file's `operating_currency` to
- * the entry file's. The parse adds those itself, in stock's order (see
+ * Beancount applies `option`/`plugin` directives ONLY from the top-level
+ * entry-point file — the same ones in `include`d files take no effect beyond
+ * their own file (verified live; see
+ * {@link "./collect-plugins".collectLedgerPlugins}), with one exception: its
+ * loader adds each included file's `operating_currency` to the entry file's.
+ * It still checks each included `option` line as it reads it; the parse
+ * reports those errors itself (`included-option-errors.ts`, w31/335). The parse adds those itself, in stock's order (see
  * `aggregateOperatingCurrencies`, w31/182). The rustledger WASM instead applies
  * every option from every file, which can invalidate an otherwise-valid
  * ledger: e.g. an included `option "name_assets" "Actif"` renames the Assets

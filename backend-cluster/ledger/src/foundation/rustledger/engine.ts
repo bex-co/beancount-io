@@ -144,6 +144,7 @@ import { dateNoneBookedLots } from "./none-lot-dates";
 import { unreadableAccountErrors } from "./unreadable-accounts";
 import { unreadableCurrencyErrors } from "./unreadable-currencies";
 import { withStockAccountNameErrors } from "./stock-account-names";
+import { withIncludedOptionErrors } from "./included-option-errors";
 import { SOURCE_DATE } from "./source-date";
 import { sourceListsADayOutOfOrder } from "./cross-file-order";
 import {
@@ -1220,11 +1221,12 @@ async function parseLedgerFilesUncached(
   const hasHandledPlugin =
     applyTs && declared.some((name) => HANDLED_PLUGIN_NAMES.has(name));
 
-  // Beancount reads option/plugin ONLY from the entry point, save the operating
-  // currencies added below; the WASM applies them from included files too,
-  // which can invalidate an otherwise-valid ledger (e.g. an included `option
-  // "name_assets"` renames a root so entry-point postings fail E1005). Blank
-  // those included directives (line-preserving) first.
+  // Beancount applies option/plugin ONLY from the entry point, save the
+  // operating currencies added below; the WASM applies them from included
+  // files too, which can invalidate an otherwise-valid ledger (e.g. an
+  // included `option "name_assets"` renames a root so entry-point postings
+  // fail E1005). Blank those included directives (line-preserving) first;
+  // stock's errors for their option lines are reported below (w31/335).
   const { strippedFiles: scoped, errors: unavailablePlugins } =
     stripUnavailablePlugins(
       neutralizeIncludedOptionsAndPlugins(files, entryPoint),
@@ -1633,12 +1635,18 @@ async function parseLedgerFilesUncached(
   // titlecase letter (`Expenses:食物`) or whose root no option names, on
   // every line, and a root or leaf option value its account rules refuse;
   // the engine read them clean, and applied any root, which the parse now
-  // hands it as stock keeps it (w31/251).
+  // hands it as stock keeps it (w31/251). The engine's E1005 on an `open`
+  // gives way where the file's own roots at that line take the account
+  // (w31/335).
   errors = withStockAccountNameErrors(errors, files, entryPoint);
   // Stock reads a booking method only by its exact name. The engine is
   // handed each as stock applies it, and stock's errors for the rest stand
   // in for the engine's, but where stock's parser drops the `open` (w31/246).
   errors = withStockBookingMethodErrors(errors, files, entryPoint);
+  // Stock checks each included file's option lines as it reads them, though
+  // it applies none beyond the file; the engine is handed none of them, so
+  // it checked none (w31/335).
+  errors = withIncludedOptionErrors(errors, files, entryPoint);
   // Beancount's coherent_cost refuses any uncosted use of a currency held at
   // cost, on its line; the engine's only a priced one, unlocated (w31/129).
   errors = reconcileCoherentCostErrors(errors, directives, files, entryPoint);

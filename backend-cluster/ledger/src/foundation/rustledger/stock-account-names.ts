@@ -269,6 +269,31 @@ function stockFindings(source: string): Finding[] {
   return findings;
 }
 
+/**
+ * Whether stock's `valid_account_regexp` takes `account` at `line` (from 0)
+ * of the file whose `name_*` and leaf options are `options`: under
+ * Beancount's roots and the ones each valid `name_*` option above that line
+ * sets, with a first part that starts with an uppercase letter or a digit.
+ */
+function stockTakesAccountAt(
+  options: readonly AccountOption[],
+  line: number,
+  account: string,
+): boolean {
+  const colon = account.indexOf(":");
+  if (colon < 0 || !FIRST_PART_START_RE.test(account.slice(colon + 1))) {
+    return false;
+  }
+  const roots = { ...DEFAULT_ROOTS };
+  for (const option of options) {
+    if (option.line >= line) break;
+    if (option.valid && Object.hasOwn(roots, option.name)) {
+      roots[option.name] = option.value;
+    }
+  }
+  return Object.values(roots).includes(account.slice(0, colon));
+}
+
 /** The engine's E1005 on an `open` of an account no root names. */
 const ENGINE_INVALID_ACCOUNT_RE = /^Invalid account name "([^"]*)"/u;
 /** The engine's leaf check, its value quoted. */
@@ -282,20 +307,40 @@ const ENGINE_INVALID_LEAF_RE = /^Invalid leaf account name: '([\s\S]*)'$/u;
  * `Error for option 'name_expenses': Invalid root account name: '支出'` or
  * `… Invalid leaf account name: '收益'` at the option's line, in place of the
  * engine's leaf error for the same value.
+ *
+ * The engine checks every `open` against the entry point's roots, wherever
+ * it stands, so its E1005 is dropped where stock's roots for that file and
+ * line take the account (w31/335): an included file that renames a root for
+ * itself, or one that keeps Beancount's root where `main.bean` renames it,
+ * and a line above the entry point's own `name_*` option.
  */
 export function withStockAccountNameErrors(
   errors: readonly BeancountError[],
   files: FileMap,
   entryPoint: string,
 ): BeancountError[] {
+  const loaded = loadedFiles(files, entryPoint);
+  const loadedSet = new Set(loaded);
+  const optionsOf = new Map<string, AccountOption[]>();
+  const engine = errors.filter(({ code, file, line, message }) => {
+    const account =
+      code === "E1005" ? ENGINE_INVALID_ACCOUNT_RE.exec(message)?.[1] : null;
+    if (!account || !file || !line || !loadedSet.has(file)) return true;
+    let options = optionsOf.get(file);
+    if (options === undefined) {
+      options = accountOptions(files[file]!);
+      optionsOf.set(file, options);
+    }
+    return !stockTakesAccountAt(options, line - 1, account);
+  });
   const found: BeancountError[] = [];
   const leaves = new Set<string>();
   let engineReported: Set<string> | undefined;
-  for (const file of loadedFiles(files, entryPoint)) {
+  for (const file of loaded) {
     for (const finding of stockFindings(files[file]!)) {
       if (finding.account !== undefined) {
         engineReported ??= new Set(
-          errors.flatMap(({ code, file: at, line, message }) => {
+          engine.flatMap(({ code, file: at, line, message }) => {
             const named = ENGINE_INVALID_ACCOUNT_RE.exec(message)?.[1];
             return code === "E1005" && named !== undefined
               ? [`${at}\n${line}\n${named}`]
@@ -323,11 +368,11 @@ export function withStockAccountNameErrors(
       });
     }
   }
-  if (found.length === 0) return [...errors];
+  if (found.length === 0) return [...engine];
   const kept =
     leaves.size === 0
-      ? errors
-      : errors.filter(({ code, message }) => {
+      ? engine
+      : engine.filter(({ code, message }) => {
           const leaf = ENGINE_INVALID_LEAF_RE.exec(message)?.[1];
           return code !== "E7002" || leaf === undefined || !leaves.has(leaf);
         });

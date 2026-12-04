@@ -179,6 +179,114 @@ describe("an account stock refuses and the engine reads", () => {
   });
 });
 
+/**
+ * w31/335: the engine checks every `open` against the entry point's roots,
+ * wherever the `open` and the option stand (its E1005), where stock checks
+ * an account against the roots its own file has set by that line. Stock
+ * `bean-check` 3.2.3 reads each ledger below as the test expects.
+ */
+describe("the engine's E1005 on an open", () => {
+  const e1005 = (account: string, roots: string, file: string, line: number) =>
+    engineError(
+      `Invalid account name "${account}": account must start with one of: ${roots}. To use a different root name, rename a type via an option, e.g. \`option "name_income" "Revenue"\``,
+      "E1005",
+      file,
+      line,
+    );
+  const DEFAULT = "Assets, Liabilities, Equity, Income, Expenses";
+  const AKTIVA = "Aktiva, Liabilities, Equity, Income, Expenses";
+
+  it.each([
+    [
+      "an included file's own root",
+      'include "b.bean"\n',
+      'option "name_assets" "Aktiva"\n\n2026-01-01 open Aktiva:Bank EUR\n',
+      [e1005("Aktiva:Bank", DEFAULT, "b.bean", 3)],
+    ],
+    [
+      "Beancount's root, in an included file that does not rename it",
+      'option "name_assets" "Aktiva"\noption "name_expenses" "Ausgaben"\ninclude "b.bean"\n',
+      "2026-01-01 open Assets:Bank\n2026-01-01 open Expenses:Food\n",
+      [
+        e1005(
+          "Assets:Bank",
+          "Aktiva, Liabilities, Equity, Income, Ausgaben",
+          "b.bean",
+          1,
+        ),
+        e1005(
+          "Expenses:Food",
+          "Aktiva, Liabilities, Equity, Income, Ausgaben",
+          "b.bean",
+          2,
+        ),
+      ],
+    ],
+    [
+      "a root an included file renames back",
+      'include "b.bean"\n',
+      'option "name_assets" "Aktiva"\n2026-01-01 open Aktiva:Bank\noption "name_assets" "Assets"\n2026-01-01 open Assets:Other\n',
+      [e1005("Aktiva:Bank", DEFAULT, "b.bean", 2)],
+    ],
+  ])("gives way to %s", (_label, main, included, engine) => {
+    expect(errorsOf(main, { "b.bean": included }, engine)).toEqual([]);
+  });
+
+  it("gives way above the entry point's own option, which renames from its line on", () => {
+    const main = [
+      "2026-01-01 open Assets:Kasse",
+      '2026-01-02 * "x"',
+      "  Assets:Kasse  10 EUR",
+      "  Equity:Opening",
+      'option "name_assets" "Aktiva"',
+    ].join("\n");
+    expect(
+      errorsOf(`${main}\n`, undefined, [
+        e1005("Assets:Kasse", AKTIVA, "main.bean", 1),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("stands where stock refuses the account too", () => {
+    const engine = [
+      e1005("Foo:Bar", DEFAULT, "main.bean", 1),
+      // A root the included file renames below the line.
+      e1005("Aktiva:Bank", DEFAULT, "b.bean", 1),
+      // Not in a file the entry point loads, nor placed.
+      e1005("Aktiva:Draft", DEFAULT, "draft.bean", 2),
+      e1005("Aktiva:Nowhere", DEFAULT, "main.bean", 0),
+    ];
+    expect(
+      errorsOf(
+        '2026-01-01 open Foo:Bar\ninclude "b.bean"\n',
+        {
+          "b.bean":
+            '2026-01-01 open Aktiva:Bank\noption "name_assets" "Aktiva"\n',
+          "draft.bean":
+            'option "name_assets" "Aktiva"\n2026-01-01 open Aktiva:Draft\n',
+        },
+        engine,
+      ),
+    ).toEqual(
+      engine.map((e) => `${e.file}:${e.line}:${e.column} E1005 ${e.message}`),
+    );
+  });
+
+  it("stands where the file's options name the root but stock refuses the first part", () => {
+    const engine = [e1005("Aktiva:银行", DEFAULT, "b.bean", 2)];
+    expect(
+      errorsOf(
+        'include "b.bean"\n',
+        {
+          "b.bean":
+            'option "name_assets" "Aktiva"\n2026-01-01 open Aktiva:银行\n',
+        },
+        engine,
+      ),
+    ).toEqual([`b.bean:2:1 E1005 ${engine[0]!.message}`]);
+  });
+});
+
 const optionError = (name: string, kind: "root" | "leaf", repr: string) =>
   `E7002 Error for option '${name}': Invalid ${kind} account name: ${repr}`;
 

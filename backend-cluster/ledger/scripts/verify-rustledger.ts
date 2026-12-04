@@ -3955,6 +3955,126 @@ async function verifyOptionTrailersAndIncludedValueTargets(): Promise<void> {
 }
 
 /**
+ * w31/335, with stock Beancount 3.2.3's `bean-check` answers for the same
+ * files: stock checks each file's `option` lines, and each `open` there,
+ * against the options that file has set by that line, though it applies an
+ * included file's options nowhere else. The raw engine checks every `open`
+ * against the entry point's roots, wherever it stands; once it reads an
+ * included file's own roots, the E1005 half of `withStockAccountNameErrors`
+ * can go.
+ */
+async function verifyIncludedFileOptions(): Promise<void> {
+  const errorsOf = async (files: FileMap) =>
+    (await parseLedgerFiles(files, "main.bean")).errors
+      .filter((error) => error.severity === "error")
+      .map((error) => `${error.file}:${error.line} ${error.message}`);
+
+  const renamedInMain: FileMap = {
+    "main.bean":
+      'option "name_assets" "Aktiva"\noption "name_expenses" "Ausgaben"\ninclude "sub/b.bean"\n',
+    "sub/b.bean": [
+      "2026-01-01 open Assets:Bank",
+      "2026-01-01 open Expenses:Food",
+      '2026-01-02 * "x"',
+      "  Assets:Bank  -10 EUR",
+      "  Expenses:Food",
+      "",
+    ].join("\n"),
+  };
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles(renamedInMain, "main.bean");
+  const rawErrors = raw.getErrors().map((error) => error.code);
+  raw.free();
+  assert(
+    rawErrors.filter((code) => code === "E1005").length === 2,
+    `the raw engine still checks an included file's open against the entry point's roots (got ${JSON.stringify(rawErrors)}); once it does not, drop the E1005 half of withStockAccountNameErrors`,
+  );
+
+  const clean: Record<string, FileMap> = {
+    "Beancount's roots, in a file that does not rename them": renamedInMain,
+    "an included file's own root": {
+      "main.bean": 'include "b.bean"\n',
+      "b.bean": [
+        'option "name_assets" "Aktiva"',
+        "",
+        "2026-01-01 open Aktiva:Bank EUR",
+        "2026-01-01 open Equity:Opening",
+        '2026-01-02 * "x"',
+        "  Aktiva:Bank  10 EUR",
+        "  Equity:Opening",
+        "",
+      ].join("\n"),
+    },
+    "a root renamed below the line": {
+      "main.bean": [
+        "2026-01-01 open Assets:Kasse",
+        "2026-01-01 open Equity:Opening",
+        '2026-01-02 * "x"',
+        "  Assets:Kasse  10 EUR",
+        "  Equity:Opening",
+        'option "name_assets" "Aktiva"',
+        "",
+      ].join("\n"),
+    },
+    "a root an included file renames back": {
+      "main.bean": 'include "b.bean"\n',
+      "b.bean": [
+        'option "name_assets" "Aktiva"',
+        "2026-01-01 open Aktiva:Bank",
+        'option "name_assets" "Assets"',
+        "2026-01-01 open Assets:Other",
+        "",
+      ].join("\n"),
+    },
+  };
+  for (const [label, files] of Object.entries(clean)) {
+    deepStrictEqual(await errorsOf(files), [], `${label} reads clean`);
+  }
+  deepStrictEqual(
+    await errorsOf({
+      "main.bean": 'option "name_assets" "Aktiva"\ninclude "b.bean"\n',
+      "b.bean": "2026-01-01 open Aktiva:Bank\n",
+    }),
+    ["b.bean:1 Invalid account name: Aktiva:Bank"],
+    "a root only the entry point renames is refused in an included file",
+  );
+
+  deepStrictEqual(
+    await errorsOf({
+      "main.bean": [
+        'option "operating_currency" "EUR"',
+        'include "b.bean"',
+        "2026-01-01 open Assets:Kasse",
+        "",
+      ].join("\n"),
+      "b.bean": [
+        'option "bogus_option" "x"',
+        'option "filename" "x"',
+        'option "inferred_tolerance_default" "USD"',
+        'option "display_precision" "bad"',
+        'option "tolerance_multiplier" "abc"',
+        'option "plugin_processing_mode" "weird"',
+        'option "inferred_tolerance_multiplier" "0.6"',
+        'option "allow_deprecated_none_for_tags_and_links" "TRUE"',
+        'option "tolerance_multiplier" "Infinity"',
+        "",
+      ].join("\n"),
+    }),
+    [
+      "b.bean:1 Invalid option: 'bogus_option'",
+      "b.bean:2 Option 'filename' may not be set",
+      "b.bean:3 Error for option 'inferred_tolerance_default': Invalid value 'USD'",
+      "b.bean:4 Error for option 'display_precision': Invalid value 'bad'",
+      "b.bean:5 Error for option 'tolerance_multiplier': Impossible to create Decimal instance from abc: [<class 'decimal.ConversionSyntax'>]",
+      "b.bean:6 Error for option 'plugin_processing_mode': Invalid value 'weird'",
+      "b.bean:7 Renamed to 'tolerance_multiplier'.",
+      "b.bean:8 Allowing None for tags and link will go away eventually.",
+    ],
+    "an included file's option lines are checked as stock checks them",
+  );
+}
+
+/**
  * w31/139: stock bean-check 3.2.3 keeps the last value of a scalar option set
  * twice, and reads any value of `render_commas` and
  * `infer_tolerance_from_cost` (`on` turns the second one on), all without a
@@ -10677,6 +10797,7 @@ async function main(): Promise<void> {
   await verifyStockOptionSpellings();
   await verifyIncludedOperatingCurrencies();
   await verifyOptionTrailersAndIncludedValueTargets();
+  await verifyIncludedFileOptions();
   await verifyZeroUnitsAtCost();
   await verifyTotalRounding();
   await verifyUnreadableAccountParts();

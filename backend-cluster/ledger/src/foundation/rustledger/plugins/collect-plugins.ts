@@ -135,8 +135,17 @@ interface PluginDirective {
   text: string;
 }
 
+/** An `option` directive as Beancount reads it, its strings decoded. */
+interface OptionDirective {
+  name: string;
+  value: string;
+  /** 1-based line of the `option` keyword. */
+  line: number;
+}
+
 interface DirectiveScan {
   plugins: PluginDirective[];
+  options: OptionDirective[];
   /** The lines of every `option` and `plugin` directive, in source order. */
   ranges: { line: number; endLine: number }[];
   /** Whether a quote opens a string that never closes. */
@@ -167,6 +176,7 @@ export function scanDirectives(source: string): DirectiveScan {
   if (lastScan?.source === source) return lastScan.scan;
   const scan: DirectiveScan = {
     plugins: [],
+    options: [],
     ranges: [],
     unclosedQuote: strayQuoteTokens(source).some(
       ({ start, runaway }) => runaway !== true && source[start] === '"',
@@ -193,7 +203,8 @@ export function scanDirectives(source: string): DirectiveScan {
       PLUGIN_DIRECTIVE_RE.lastIndex = at;
       const plugin = PLUGIN_DIRECTIVE_RE.exec(read);
       OPTION_DIRECTIVE_RE.lastIndex = at;
-      const directive = plugin ?? OPTION_DIRECTIVE_RE.exec(read);
+      const option = plugin === null ? OPTION_DIRECTIVE_RE.exec(read) : null;
+      const directive = plugin ?? option;
       if (directive !== null) {
         const range = { line, endLine: line + lineBreaks(directive[0]) };
         scan.ranges.push(range);
@@ -205,6 +216,12 @@ export function scanDirectives(source: string): DirectiveScan {
             rawConfig: plugin[2],
             ...range,
             text: source.slice(at, at + plugin[0].length),
+          });
+        } else if (option !== null) {
+          scan.options.push({
+            name: decodeStringLiteral(option[1]!),
+            value: decodeStringLiteral(option[2]!),
+            line,
           });
         }
         at += directive[0].length;
