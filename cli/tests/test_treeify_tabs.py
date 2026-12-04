@@ -22,8 +22,7 @@ from tests.test_treeify_unicode_accounts import _bea, _env
 # `du -a . | sort -k2` from the note: sizes of one and three digits.
 DU = "408\t.\n400\t./docs\n400\t./docs/2026\n8\t./docs/2026/a.txt\n392\t./docs/2026/big.bin\n8\t./note.txt\n"
 DU_TREE = (
-    "408     .\n"
-    "        `-- .\n"
+    "408     `-- .\n"
     "400         |-- docs\n"
     "400         |   `-- 2026\n"
     "8           |       |-- a.txt\n"
@@ -62,8 +61,7 @@ def test_a_size_wider_than_a_tab_stop_still_lines_up(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert result.stdout == (
-        "12345678        .\n"
-        "                `-- .\n"
+        "12345678        `-- .\n"
         "12345670            `-- docs\n"
         "8                       |-- a.txt\n"
         "392                     `-- big.bin\n"
@@ -118,15 +116,14 @@ def test_a_tabbed_row_still_out_of_line_is_refused_and_nothing_is_written(tmp_pa
     assert not (tmp_path / "tree.txt").exists()
 
 
-def test_an_unsorted_tabbed_listing_is_refused_with_the_sort_that_fixes_it(tmp_path: Path) -> None:
-    """`du -a .` lists each folder after its files; the refusal still names the rows as written."""
+def test_an_unsorted_tabbed_listing_lines_up_and_draws_one_tree(tmp_path: Path) -> None:
+    """`du -a .` lists each folder after its files; bea puts each folder above them (w1/516)."""
     unsorted = "8\t./docs/2026/a.txt\n392\t./docs/2026/big.bin\n400\t./docs/2026\n400\t./docs\n8\t./note.txt\n408\t.\n"
 
     result = _bea(tmp_path, "treeify", "-F", stdin=unsorted)
 
-    assert result.returncode == 2, result.stderr
-    assert "line 3 './docs/2026' comes after line 1 './docs/2026/a.txt'" in result.stderr, result.stderr
-    assert "as 'sort -k2' does for du output" in result.stderr
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == DU_TREE
 
 
 @pytest.mark.skipif(shutil.which("du") is None or shutil.which("sort") is None, reason="needs du and sort")
@@ -149,8 +146,8 @@ def test_real_du_output_sorted_as_documented_draws_every_path_in_the_tree(tmp_pa
 
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
-    assert [line.split()[-1] for line in lines] == [".", ".", "docs", "2026", "a.txt", "big.bin", "note.txt"]
+    assert [line.split()[-1] for line in lines] == [".", "docs", "2026", "a.txt", "big.bin", "note.txt"]
     assert "./" not in result.stdout
-    assert all("-- " in line for line in lines[1:]), result.stdout
-    # The bare `.` branch line sits where the rows under it show, one level left of `docs`.
-    assert lines[1].index("`-- .") == lines[2].index("|-- docs") - 4, result.stdout
+    assert all("-- " in line for line in lines), result.stdout
+    # The `.` row is the root, where the rows under it show, one level left of `docs`.
+    assert lines[0].index("`-- .") == lines[1].index("|-- docs") - 4, result.stdout

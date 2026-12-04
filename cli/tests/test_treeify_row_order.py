@@ -1,10 +1,11 @@
 """`bea treeify` refuses a row that comes after a row under it (w1/514).
 
 Upstream draws its tree depth first and expects that order to be the input's.
-A parent account after its child — a ranked `ORDER BY total DESC`, a
-`GROUP BY` with no `ORDER BY`, a listing with each folder after its files —
-printed the child flat outside the tree with exit 0 (and `-o` saved it), or
-died on a bare `AssertionError` when any row followed.
+A parent account after its child — a ranked `ORDER BY total DESC` or a
+`GROUP BY` with no `ORDER BY` — printed the child flat outside the tree with
+exit 0 (and `-o` saved it), or died on a bare `AssertionError` when any row
+followed. A `-F` listing with each folder after its files is put in tree
+order instead (w1/516).
 """
 
 from __future__ import annotations
@@ -70,11 +71,11 @@ DU = (
 )
 
 
-def _refused(result: subprocess.CompletedProcess[str], names: str, remedy: str = SORT_BY_ACCOUNT) -> None:
+def _refused(result: subprocess.CompletedProcess[str], names: str) -> None:
     assert result.returncode == 2, result.stderr
     assert result.stdout == ""
     assert names in result.stderr, result.stderr
-    assert remedy in result.stderr, result.stderr
+    assert SORT_BY_ACCOUNT in result.stderr, result.stderr
     assert "AssertionError" not in result.stderr
     assert "Traceback" not in result.stderr
 
@@ -129,11 +130,18 @@ def test_the_same_account_again_after_its_child_is_refused(tmp_path: Path) -> No
     _refused(result, "line 3 'Assets:Bank' comes after line 2 'Assets:Bank:Checking'")
 
 
-def test_a_folder_after_its_files_is_refused_with_the_listing_sort(tmp_path: Path) -> None:
+def test_a_folder_after_its_files_is_drawn_above_them(tmp_path: Path) -> None:
+    """`-F` paths are put in tree order, keeping files in the order they first appear (w1/516)."""
     result = _bea(tmp_path, "treeify", "-F", stdin=DU)
 
-    _refused(
-        result, "line 3 './docs/2026' comes after line 1 './docs/2026/jan.pdf'", "as 'sort -k2' does for du output"
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        "        `-- .\n"
+        "14          `-- docs\n"
+        "12              |-- 2026\n"
+        "8               |   |-- jan.pdf\n"
+        "4               |   `-- feb.pdf\n"
+        "2               `-- readme.txt\n"
     )
 
 

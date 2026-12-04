@@ -300,20 +300,65 @@ def _line_up_tabs(text: str, parsed: argparse.Namespace, marks: dict[str, str]) 
     return best
 
 
+def _group_paths(text: str, parsed: argparse.Namespace) -> str:
+    """`-F` input as one tree: a top folder's own row is its root, and each folder's rows sit under it (w1/516).
+
+    Upstream's filename pattern needs a `/`, so `du -a .`'s `.` row printed raw
+    above the tree beside a second, bare `.` root. Upstream therefore gets
+    that pattern plus the rows' top folder names at the column it decided,
+    kept only when its `find_column` still picks that column, now holding
+    those rows too. Upstream also draws a folder again whenever another row
+    comes between its rows, as `sort -k2` puts `./docs-old` between `./docs`
+    and `./docs/2026`, and cannot draw a folder after its files, as `du`
+    lists them. The path rows are therefore put in tree order: each folder
+    above its own rows, siblings in the order they first appear, so a listing
+    already in tree order is passed on unchanged.
+    """
+    if not parsed.filenames or _grammar(parsed) is None:
+        return text
+    pattern, split = _PRESETS["filenames"]
+    delimiter = parsed.delimiter if parsed.delimiter is not None else _DEFAULT_DELIMITER
+    try:
+        left, rows = _upstream_column(text, pattern, delimiter)
+        tops = sorted({re.split(split, name)[0] for _, name in rows} - {""})
+        if tops:
+            with_tops = rf"{pattern}|(?<=^.{{{left}}})(?:{'|'.join(map(re.escape, tops))})"
+            shown, taken = _upstream_column(text, with_tops, delimiter)
+            if shown == left and set(rows) < set(taken):
+                parsed.filenames, parsed.pattern, parsed.split = False, with_tops, split
+                rows = taken
+    except re.error:
+        return text  # Upstream reports a delimiter it cannot use itself.
+    ranks: dict[tuple[str, ...], int] = {}
+    keys = []
+    for _, name in rows:
+        parts = tuple(re.split(split, name))
+        keys.append(tuple(ranks.setdefault(parts[:depth], len(ranks)) for depth in range(1, len(parts) + 1)))
+    order = sorted(range(len(rows)), key=keys.__getitem__)
+    if order == list(range(len(rows))):
+        return text
+    lines = list(io.StringIO(text, newline=None))
+    moved = [lines[rows[index][0]] for index in order]
+    for (number, _), line in zip(rows, moved, strict=True):
+        lines[number] = line if line.endswith("\n") else line + "\n"
+    return "".join(lines)
+
+
 def _check_row_order(text: str, parsed: argparse.Namespace, marks: dict[str, str]) -> None:
     """Refuse a row upstream cannot draw where it stands: one that comes after a row under it (w1/514).
 
     Upstream builds its tree in input order, joining a name to a branch only
     when it continues the last one at that level, then draws the tree depth
     first and expects that order to be the input's. A row naming a branch that
-    already has rows under it breaks that, as a ranked `ORDER BY total DESC`,
-    a `GROUP BY` with no `ORDER BY` or a listing with each folder after its
-    files does: the earlier row was echoed flat outside the tree with exit 0,
-    or, with any row after it, the run died on `AssertionError`. Exactly those
-    rows are refused, before anything is drawn or written; a root drawn twice
-    for unsorted roots still renders. Upstream after 3.2.3 (beancount#1075)
-    draws such a row as a new occurrence of its branch instead;
-    `test_treeify_row_order` notices when the pinned engine gains that.
+    already has rows under it breaks that, as a ranked `ORDER BY total DESC`
+    or a `GROUP BY` with no `ORDER BY` does: the earlier row was echoed flat
+    outside the tree with exit 0, or, with any row after it, the run died on
+    `AssertionError`. Exactly those rows are refused, before anything is drawn
+    or written; a root drawn twice for unsorted roots still renders. `-F`
+    input never gets here: `_group_paths` has put it in tree order. Upstream
+    after 3.2.3 (beancount#1075) draws such a row as a new occurrence of its
+    branch instead; `test_treeify_row_order` notices when the pinned engine
+    gains that.
     """
     grammar = _grammar(parsed)
     if grammar is None:
@@ -329,11 +374,10 @@ def _check_row_order(text: str, parsed: argparse.Namespace, marks: dict[str, str
     if found is None:
         return
     (line, name), (earlier, child) = found
-    remedy = "as 'sort -k2' does for du output" if parsed.filenames else "as ORDER BY account does in a bea query"
     raise UsageError(
         f"treeify input line {line + 1} '{_restore_cells(name, marks)}' comes after line {earlier + 1} "
         f"'{_restore_cells(child, marks)}', which belongs under it; a tree draws each row above the rows "
-        f"under it. Sort the rows by that column first, {remedy}."
+        "under it. Sort the rows by that column first, as ORDER BY account does in a bea query."
     )
 
 
@@ -593,6 +637,10 @@ def treeify(ctx: typer.Context) -> None:
             text, cell_marks = aligned
     if text is not None and parsed is not None and not parsed.help:
         text = _line_up_tabs(text, parsed, cell_marks)
+        if parsed.filenames:
+            text = _group_paths(text, parsed)
+            if not parsed.filenames:  # The top folders' rows joined the pattern, so it is no longer `-F`.
+                forwarded = _without_output(parsed)
     if decide and parsed is not None:
         # On `parsed` too: dropping the input at dispatch rebuilds the
         # arguments from it, which would otherwise lose this pattern and
