@@ -1839,5 +1839,65 @@
     "ledger": "function-gaps.bean",
     "source": "w31/328",
     "query": "SELECT date, repr(narration) WHERE number > 0"
+  },
+  {
+    "id": "inner-hash-postings",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) AS n FROM (SELECT date FROM #postings)"
+  },
+  {
+    "id": "inner-hash-transactions",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT * FROM (SELECT date, narration FROM #transactions) ORDER BY date DESC LIMIT 2"
+  },
+  {
+    "id": "inner-hash-entries",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT type, count(*) AS n FROM (SELECT type FROM #entries) GROUP BY type"
+  },
+  {
+    "id": "inner-hash-terminated",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) FROM (SELECT date FROM #postings);"
+  },
+  {
+    "id": "inner-hash-space",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) FROM (SELECT date FROM #postings )"
+  },
+  {
+    "id": "inner-hash-newline",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) FROM (SELECT date FROM #postings\n)"
+  },
+  {
+    "id": "inner-hash-nested",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings))"
+  },
+  {
+    "id": "inner-hash-balances",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) FROM (SELECT * FROM #balances)"
+  },
+  {
+    "id": "inner-hash-accounts",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) FROM (SELECT * FROM #accounts)"
+  },
+  {
+    "id": "inner-hash-unknown",
+    "ledger": "main.bean",
+    "source": "w31/329",
+    "query": "SELECT count(*) FROM (SELECT * FROM #nosuch)"
   }
 ]

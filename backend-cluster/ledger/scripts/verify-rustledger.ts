@@ -7013,6 +7013,31 @@ async function main(): Promise<void> {
     ),
     "pipelined inner unknown table names the table problem, not a column",
   );
+  // Stock's `#` table spelling joins the rescue (w31/329): raw, the engine
+  // refuses `#postings)` with a syntax error at the subquery's `(`. The
+  // answers themselves are pinned against stock by the oracle's
+  // `inner-hash-*` rows.
+  const rawInnerHashTable = await queryLedgerFilesResult(
+    FILES,
+    "main.beancount",
+    "SELECT count(*) FROM (SELECT * FROM #postings)",
+  );
+  assert(
+    rawInnerHashTable.errors.some(
+      (e) => e.severity === "error" && /syntax error/.test(e.message),
+    ),
+    "engine still refuses an inner `#postings)` (the # rescue is load-bearing)",
+  );
+  const pipelinedInnerHashTable = await queryLedgerFiles(
+    FILES,
+    "main.beancount",
+    normalizeBqlQueryForEngine("SELECT count(*) FROM (SELECT * FROM #postings)"),
+  );
+  assert(
+    JSON.stringify(pipelinedInnerHashTable.rows) ===
+      JSON.stringify(nativeTableCount.rows),
+    "pipelined inner #postings returns the top-level table rows",
+  );
 
   // Star alias (w23/127): the raw engine accepts `SELECT * AS x` and answers
   // it mismatched — one declared column over star-width rows — while stock

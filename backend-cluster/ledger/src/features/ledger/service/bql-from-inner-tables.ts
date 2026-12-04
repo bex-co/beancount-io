@@ -21,6 +21,9 @@ import { matchFromKeyword } from "./bql-scan";
  *
  * - Fold columns pass through: the engine's `)`-fold is the native fold
  *   the whole w23/116 wrap relies on.
+ * - Stock's `#` table spelling (`FROM #postings)`) is rescued like the
+ *   bare name (w31/329): raw, the engine refuses it with a syntax error at
+ *   the subquery's `(`. A `#` name is never a fold column.
  * - The dual `accounts` is rescued like any table: the owner chose
  *   table-first everywhere (w23/124, 2026-10-30), so inner `FROM accounts)`
  *   agrees with the outer forms and with `bea`. This deliberately differs from
@@ -78,8 +81,11 @@ export function rescueInnerTableFrom(query: string): string {
 /**
  * If a rescuable bare table name follows the `FROM` ending at `fromEnd`,
  * the index just past the name; else undefined. Rescuable means a bare
- * identifier closed directly by `)` that is not a fold column (the native
- * `)`-fold is correct).
+ * identifier, optionally sigilled with stock's table `#` (`#postings`),
+ * closed directly by `)` and not a fold column (the native `)`-fold is
+ * correct). A `#` name is always a table, so it is rescued even when the
+ * rest spells a fold column: the engine then reports the unknown table
+ * instead of a syntax error at the subquery's `(` (w31/329).
  */
 function matchInnerBareTable(
   chars: string[],
@@ -87,12 +93,14 @@ function matchInnerBareTable(
 ): number | undefined {
   let j = fromEnd;
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
+  const sigilled = chars[j] === "#";
+  if (sigilled) j += 1;
   const nameStart = j;
   while (j < chars.length && /[A-Za-z0-9_]/.test(chars[j] as string)) j += 1;
   if (j === nameStart) return undefined;
   if (/[0-9]/.test(chars[nameStart] as string)) return undefined;
   const name = chars.slice(nameStart, j).join("");
-  if (FOLD_COLUMNS.has(name)) return undefined;
+  if (!sigilled && FOLD_COLUMNS.has(name)) return undefined;
   const nameEnd = j;
   while (j < chars.length && /\s/.test(chars[j] as string)) j += 1;
   if (chars[j] !== ")") return undefined;

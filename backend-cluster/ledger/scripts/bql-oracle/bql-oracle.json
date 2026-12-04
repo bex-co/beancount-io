@@ -5551,6 +5551,186 @@
       ],
       "source": "w23/130"
     },
+    "inner-hash-accounts": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) FROM (SELECT * FROM #accounts)",
+      "rows": [
+        [
+          7
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-balances": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) FROM (SELECT * FROM #balances)",
+      "rows": [
+        [
+          1
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-entries": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "type"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT type, count(*) AS n FROM (SELECT type FROM #entries) GROUP BY type",
+      "rows": [
+        [
+          "open",
+          7
+        ],
+        [
+          "price",
+          4
+        ],
+        [
+          "transaction",
+          11
+        ],
+        [
+          "balance",
+          1
+        ],
+        [
+          "close",
+          1
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-nested": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings))",
+      "rows": [
+        [
+          22
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-newline": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) FROM (SELECT date FROM #postings\n)",
+      "rows": [
+        [
+          22
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-postings": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) AS n FROM (SELECT date FROM #postings)",
+      "rows": [
+        [
+          22
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-space": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) FROM (SELECT date FROM #postings )",
+      "rows": [
+        [
+          22
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-terminated": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "count(*)"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT count(*) FROM (SELECT date FROM #postings);",
+      "rows": [
+        [
+          22
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-transactions": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "narration"
+        }
+      ],
+      "ledger": "main.bean",
+      "query": "SELECT * FROM (SELECT date, narration FROM #transactions) ORDER BY date DESC LIMIT 2",
+      "rows": [
+        [
+          "2026-08-01",
+          "no payee"
+        ],
+        [
+          "2026-07-04",
+          "metadata probe"
+        ]
+      ],
+      "source": "w31/329"
+    },
+    "inner-hash-unknown": {
+      "error": "compile",
+      "ledger": "main.bean",
+      "query": "SELECT count(*) FROM (SELECT * FROM #nosuch)",
+      "source": "w31/329"
+    },
     "inner-postings": {
       "columns": [
         {
@@ -11376,5 +11556,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "4b1f08d7250f765aeff44fb66f8daf0b5d24eb5251f2c9089a3d7fc89de67c11"
+  "sourceHash": "b41f7b6169ba34294164767d0ce256a0bd4fd38a67aa7433cf8f96e05f0984ed"
 }

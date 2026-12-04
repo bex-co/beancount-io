@@ -15,6 +15,54 @@ describe("rescueInnerTableFrom", () => {
     ).toBe(`SELECT count(*) FROM (SELECT * FROM ${name} WHERE true)`);
   });
 
+  // Stock's `#` table spelling (w31/329): raw, the engine refuses
+  // `#<table>)` with a syntax error at the subquery's `(`.
+  it.each(["#postings", "#transactions", "#entries", "#balances", "#nosuch"])(
+    "inserts WHERE true after inner %s",
+    (name) => {
+      expect(
+        rescueInnerTableFrom(`SELECT count(*) FROM (SELECT date FROM ${name})`),
+      ).toBe(`SELECT count(*) FROM (SELECT date FROM ${name} WHERE true)`);
+    },
+  );
+
+  it("rescues an inner # table past whitespace before the paren", () => {
+    expect(
+      rescueInnerTableFrom(
+        "SELECT count(*) FROM (SELECT date FROM #postings )",
+      ),
+    ).toBe("SELECT count(*) FROM (SELECT date FROM #postings WHERE true )");
+  });
+
+  it("rescues an inner # table at nesting depth 2", () => {
+    expect(
+      rescueInnerTableFrom(
+        "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings))",
+      ),
+    ).toBe(
+      "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings WHERE true))",
+    );
+  });
+
+  // A `#` name is always a table: the engine reports the unknown table
+  // rather than folding it as a column.
+  it("rescues a # name that spells a fold column", () => {
+    expect(
+      rescueInnerTableFrom("SELECT count(*) FROM (SELECT * FROM #payee)"),
+    ).toBe("SELECT count(*) FROM (SELECT * FROM #payee WHERE true)");
+  });
+
+  it.each([
+    // Stock refuses a detached sigil too.
+    "SELECT count(*) FROM (SELECT * FROM # postings)",
+    "SELECT count(*) FROM (SELECT * FROM #)",
+    "SELECT count(*) FROM (SELECT * FROM #1)",
+    "SELECT count(*) FROM (SELECT * FROM #postings WHERE date > 2020-01-01)",
+    "SELECT count(*) FROM #postings",
+  ])("leaves %s alone", (query) => {
+    expect(rescueInnerTableFrom(query)).toBe(query);
+  });
+
   it("rescues at nesting depth 2", () => {
     expect(
       rescueInnerTableFrom(
