@@ -34,15 +34,34 @@ export function closeTreeKeeps(
   index?: BlockIndex,
 ): (account: string) => boolean {
   const plugins = collectLedgerPlugins(files[entryPoint]);
-  const at = plugins.indexOf("beancount.plugins.close_tree");
   if (
-    at === -1 ||
-    plugins.slice(0, at).some((name) => OPENS_EVERY_ACCOUNT.has(name))
+    !plugins.includes("beancount.plugins.close_tree") ||
+    seesAutoOpens(plugins)
   ) {
     return () => true;
   }
   const opened = openLocations(files, entryPoint, index);
   return (account) => opened.has(account);
+}
+
+/** Whether close_tree runs after auto_accounts (or `auto`) among `plugins`. */
+function seesAutoOpens(plugins: readonly string[]): boolean {
+  const at = plugins.indexOf("beancount.plugins.close_tree");
+  return (
+    at !== -1 &&
+    plugins.slice(0, at).some((name) => OPENS_EVERY_ACCOUNT.has(name))
+  );
+}
+
+/**
+ * Whether close_tree runs after auto_accounts (or `auto`), so it sees every
+ * account that plugin opens and closes each one under a closed parent.
+ */
+export function closeTreeSeesAutoOpens(
+  files: FileMap,
+  entryPoint: string,
+): boolean {
+  return seesAutoOpens(collectLedgerPlugins(files[entryPoint]));
 }
 
 /**

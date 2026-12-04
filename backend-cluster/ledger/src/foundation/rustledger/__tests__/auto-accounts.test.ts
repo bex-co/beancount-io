@@ -367,3 +367,208 @@ describe("openAutoAccounts on an account the engine opens late", () => {
     expect(noted.errors).toEqual([]);
   });
 });
+
+// w31/311: declared after auto_accounts, Beancount's close_tree sees every
+// account it opened, and closes each one under a closed parent. The engine's
+// closes only the accounts its own run opened, none named only by a note or a
+// document, so the snapshot listed such a child open after its parent's close.
+describe("openAutoAccounts before close_tree", () => {
+  const CLOSE_TREE = 'plugin "beancount.plugins.close_tree"';
+  const note = (date: string, account: string): DirectiveJson => ({
+    type: "note",
+    date,
+    account,
+    comment: "x",
+  });
+  const close = (date: string, account: string): DirectiveJson => ({
+    type: "close",
+    date,
+    account,
+  });
+  const closes = (directives: DirectiveJson[]) =>
+    directives.flatMap((directive) =>
+      directive.type === "close" ? [[directive.date, directive.account]] : [],
+    );
+
+  it("closes a child only a note names with its parent", () => {
+    const { directives, errors } = run(
+      [
+        AUTO,
+        CLOSE_TREE,
+        "2024-01-01 open Assets:Broker",
+        '2024-02-01 note Assets:Broker:VTI "x"',
+        '2024-02-01 note Assets:Broker:VTI:Lot "x"',
+        "2024-04-01 close Assets:Broker",
+      ],
+      [
+        open("2024-01-01", "Assets:Broker"),
+        note("2024-02-01", "Assets:Broker:VTI"),
+        note("2024-02-01", "Assets:Broker:VTI:Lot"),
+        close("2024-04-01", "Assets:Broker"),
+      ],
+      [unknown("Assets:Broker:VTI", 4), unknown("Assets:Broker:VTI:Lot", 5)],
+    );
+    expect(opens(directives)).toEqual([
+      ["2024-01-01", "Assets:Broker"],
+      ["2024-02-01", "Assets:Broker:VTI"],
+      ["2024-02-01", "Assets:Broker:VTI:Lot"],
+    ]);
+    // After the parent's close, a grandchild too.
+    expect(closes(directives)).toEqual([
+      ["2024-04-01", "Assets:Broker"],
+      ["2024-04-01", "Assets:Broker:VTI"],
+      ["2024-04-01", "Assets:Broker:VTI:Lot"],
+    ]);
+    expect(errors).toEqual([]);
+  });
+
+  it("adds it after the closes the engine's close_tree made", () => {
+    const { directives } = run(
+      [
+        AUTO,
+        CLOSE_TREE,
+        '2024-02-01 note Assets:Broker:VTI "x"',
+        '2024-02-01 * "Salary"',
+        "  Assets:Broker:AAPL  100.00 USD",
+        "  Income:Salary",
+        "2024-04-01 close Assets:Broker",
+        '2024-05-01 note Assets:Broker "x"',
+      ],
+      [
+        open("2024-02-01", "Assets:Broker:AAPL"),
+        open("2024-02-01", "Income:Salary"),
+        note("2024-02-01", "Assets:Broker:VTI"),
+        salary("Assets:Broker:AAPL", "2024-02-01"),
+        close("2024-04-01", "Assets:Broker"),
+        close("2024-04-01", "Assets:Broker:AAPL"),
+        note("2024-05-01", "Assets:Broker"),
+      ],
+      [
+        unknown("Assets:Broker:VTI", 3),
+        engineError("Account Assets:Broker was never opened", 7),
+      ],
+    );
+    expect(
+      directives.map((directive) =>
+        "account" in directive
+          ? `${directive.type} ${directive.account}`
+          : directive.type,
+      ),
+    ).toEqual([
+      // Each open auto_accounts makes leads its day (w31/309).
+      "open Assets:Broker:VTI",
+      "open Assets:Broker:AAPL",
+      "open Income:Salary",
+      "note Assets:Broker:VTI",
+      "transaction",
+      "open Assets:Broker",
+      "close Assets:Broker",
+      "close Assets:Broker:AAPL",
+      "close Assets:Broker:VTI",
+      "note Assets:Broker",
+    ]);
+  });
+
+  it("closes it on the first close of a parent, and not one it closes itself", () => {
+    const { directives } = run(
+      [
+        AUTO,
+        CLOSE_TREE,
+        "2024-01-01 open Assets:Broker",
+        "2024-01-01 open Assets:Broker:VTI",
+        '2024-02-01 note Assets:Broker:VTI:Lot "x"',
+        '2024-02-01 note Assets:Broker:Cash "x"',
+        "2024-03-01 close Assets:Broker:VTI",
+        "2024-04-01 close Assets:Broker",
+        "2024-04-01 close Assets:Broker:Cash",
+      ],
+      [
+        open("2024-01-01", "Assets:Broker"),
+        open("2024-01-01", "Assets:Broker:VTI"),
+        note("2024-02-01", "Assets:Broker:VTI:Lot"),
+        note("2024-02-01", "Assets:Broker:Cash"),
+        close("2024-03-01", "Assets:Broker:VTI"),
+        close("2024-04-01", "Assets:Broker"),
+        close("2024-04-01", "Assets:Broker:Cash"),
+      ],
+      [unknown("Assets:Broker:VTI:Lot", 5), unknown("Assets:Broker:Cash", 6)],
+    );
+    expect(closes(directives)).toEqual([
+      ["2024-03-01", "Assets:Broker:VTI"],
+      ["2024-03-01", "Assets:Broker:VTI:Lot"],
+      ["2024-04-01", "Assets:Broker"],
+      ["2024-04-01", "Assets:Broker:Cash"],
+    ]);
+  });
+
+  it("closes none declared after close_tree, which never sees the open", () => {
+    const { directives } = run(
+      [
+        CLOSE_TREE,
+        AUTO,
+        "2024-01-01 open Assets:Broker",
+        '2024-02-01 note Assets:Broker:VTI "x"',
+        "2024-04-01 close Assets:Broker",
+      ],
+      [
+        open("2024-01-01", "Assets:Broker"),
+        note("2024-02-01", "Assets:Broker:VTI"),
+        close("2024-04-01", "Assets:Broker"),
+      ],
+      [unknown("Assets:Broker:VTI", 4)],
+    );
+    expect(opens(directives)).toEqual([
+      ["2024-01-01", "Assets:Broker"],
+      ["2024-02-01", "Assets:Broker:VTI"],
+    ]);
+    expect(closes(directives)).toEqual([["2024-04-01", "Assets:Broker"]]);
+  });
+
+  // Stock's check_drained never makes a zero balance after a close
+  // close_tree dropped before it ran, so auto_accounts never reads one.
+  it("opens nothing on an entry stock's plugins never make", () => {
+    const drained: DirectiveJson = {
+      type: "balance",
+      date: "2024-04-02",
+      account: "Assets:Broker",
+      amount: { number: "0", currency: "USD" },
+    };
+    const lines = [
+      CLOSE_TREE,
+      AUTO,
+      'plugin "beancount.plugins.check_drained"',
+      "2024-01-01 open Assets:Broker:VTI",
+      "2024-04-01 close Assets:Broker",
+      ...salaryLines.map((line) =>
+        line.replace("2025-01-05", "2024-05-01").replace("Cash", "Broker"),
+      ),
+    ];
+    const stream = [
+      open("2024-01-01", "Assets:Broker:VTI"),
+      close("2024-04-01", "Assets:Broker"),
+      close("2024-04-01", "Assets:Broker:VTI"),
+      drained,
+      open("2024-05-01", "Assets:Broker"),
+      open("2024-05-01", "Income:Salary"),
+      salary("Assets:Broker", "2024-05-01"),
+    ];
+    const errors = [engineError("Account Assets:Broker was never opened", 5)];
+    const engineOpens = (noUse: Set<DirectiveJson>) =>
+      opens(
+        openAutoAccounts(
+          stream,
+          errors,
+          { "main.bean": lines.join("\n") },
+          "main.bean",
+          noUse,
+        ).directives,
+      );
+    expect(engineOpens(new Set([drained]))).toEqual([
+      ["2024-01-01", "Assets:Broker:VTI"],
+      ["2024-05-01", "Assets:Broker"],
+      ["2024-05-01", "Income:Salary"],
+    ]);
+    // Read as a use, the balance opened it the day after its dropped close.
+    expect(engineOpens(new Set())[1]).toEqual(["2024-04-02", "Assets:Broker"]);
+  });
+});

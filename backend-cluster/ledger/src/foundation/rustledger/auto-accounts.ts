@@ -1,6 +1,10 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { closeLocations, indexBlocks, openLocations } from "./block-index";
-import { closeTreeKeeps, postingsAfterCloses } from "./generated-closes";
+import {
+  closeTreeKeeps,
+  closeTreeSeesAutoOpens,
+  postingsAfterCloses,
+} from "./generated-closes";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 
 /** The engine's two ways of saying an account was never opened. */
@@ -31,6 +35,48 @@ export function directiveAccounts(directive: DirectiveJson): string[] {
 }
 
 /**
+ * The stream with a close of each of `accounts` the source does not close,
+ * as Beancount's close_tree adds it: on the date of the first close the
+ * source writes of a parent, after that close and the closes the engine's
+ * close_tree made with it. One dated before the account's open is the
+ * "being closed" error `inactiveAfterGeneratedCloses` reports.
+ */
+function withTreeCloses(
+  directives: readonly DirectiveJson[],
+  accounts: readonly string[],
+  writtenCloses: ReadonlyMap<string, unknown>,
+): DirectiveJson[] {
+  const unclosed = new Set(
+    accounts.filter((account) => !writtenCloses.has(account)),
+  );
+  if (unclosed.size === 0) return [...directives];
+  const stream: DirectiveJson[] = [];
+  let pending: DirectiveJson[] = [];
+  for (const directive of directives) {
+    const written =
+      directive.type === "close" && writtenCloses.has(directive.account);
+    if (
+      pending.length > 0 &&
+      (directive.type !== "close" ||
+        written ||
+        directive.date !== pending[0]!.date)
+    ) {
+      stream.push(...pending);
+      pending = [];
+    }
+    stream.push(directive);
+    if (directive.type !== "close" || !written) continue;
+    const parent = `${directive.account}:`;
+    for (const account of [...unclosed].sort()) {
+      if (!account.startsWith(parent)) continue;
+      unclosed.delete(account);
+      pending.push({ type: "close", date: directive.date, account });
+    }
+  }
+  return [...stream, ...pending];
+}
+
+/**
  * Beancount's `auto_accounts` opens every account no `open` names, on the
  * date of the first directive that names it, of any kind. The engine's opens
  * none named only by a note or a close (a parent `close_tree` closes, say),
@@ -41,13 +87,16 @@ export function directiveAccounts(directive: DirectiveJson): string[] {
  * on its first use, as Beancount does, in place of the engine's later open,
  * and the engine's errors about it are dropped. A close the engine read
  * before its own open closed nothing to it: each posting after it gets the
- * error a close raises. `auto` runs it too (w31/155).
+ * error a close raises. `auto` runs it too (w31/155). `noUse` holds the
+ * entries stock's plugin never sees: the zero balances the engine drained
+ * after a close close_tree drops (w31/311).
  */
 export function openAutoAccounts(
   directives: readonly DirectiveJson[],
   errors: readonly BeancountError[],
   files: FileMap,
   entryPoint: string,
+  noUse: ReadonlySet<DirectiveJson> = new Set(),
 ): { directives: DirectiveJson[]; errors: BeancountError[] } {
   const unopened = (error: BeancountError) =>
     error.code === "E1001"
@@ -88,7 +137,8 @@ export function openAutoAccounts(
   const seen = (account: string) =>
     writtenCloses.has(account) && keeps(account);
   const names = (directive: DirectiveJson) =>
-    directive.type === "close" && !seen(directive.account)
+    (directive.type === "close" && !seen(directive.account)) ||
+    noUse.has(directive)
       ? []
       : directiveAccounts(directive);
   const firstUse = new Map<string, string>();
@@ -111,7 +161,7 @@ export function openAutoAccounts(
       account,
       currencies: [],
     }));
-  const withOpens: DirectiveJson[] = [];
+  let withOpens: DirectiveJson[] = [];
   let next = 0;
   for (const directive of directives) {
     while (next < opens.length && opens[next]!.date <= directive.date) {
@@ -119,6 +169,16 @@ export function openAutoAccounts(
     }
     if (directive.type === "open" && firstUse.has(directive.account)) continue;
     withOpens.push(directive);
+  }
+  // Declared after auto_accounts, close_tree closes each account it opened
+  // under a parent the source closes. The engine's closes only the accounts
+  // its own run opened, none named only by a note or a document (w31/311).
+  if (closeTreeSeesAutoOpens(files, entryPoint)) {
+    withOpens = withTreeCloses(
+      withOpens,
+      [...firstUse.keys()].filter((account) => !engineOpened.has(account)),
+      writtenCloses,
+    );
   }
   const closedEarly = new Map<string, string>();
   for (const directive of directives) {

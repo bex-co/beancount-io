@@ -959,6 +959,31 @@ errors bean-check does not report went (30). `yarn verify:rustledger`
 (`scripts/close-tree-dropped-closes.ts`) pins each read over the docstring's
 ledger.
 
+Two leftovers of that rule follow stock too (w31/311). Stock's
+`check_drained` runs over the entries the plugins before it left, so declared
+after `close_tree` it never sees a close `close_tree` dropped, a parent's or a
+child's, and writes no zero balance there; the engine's drains it whatever
+the order, and once per run. Those balances leave the stream with the
+engine's failure of each (`drainsOfDroppedCloses` in `check-runs.ts`,
+`withoutDroppedCloseDrains` in `check-drained.ts`), so the journal, entry
+counts and BQL list no balance check on an account the ledger never opened,
+and money left in it is no error; declared before `close_tree`, the run's
+balance stays, as in stock. `auto_accounts` declared after `close_tree` reads
+none of them as a use. And declared after `auto_accounts`, `close_tree` sees
+every account it opened, so it closes a child only a note or document names
+with its parent; the engine's closes only the accounts its own run opened.
+The snapshot adds that close after the parent's (`withTreeCloses` in
+`auto-accounts.ts`), and BQL reads the snapshot's stream for such a ledger.
+Against stock 3.2.3 on 1,400 random `close_tree` ledgers with `check_drained`,
+`auto_accounts`, `auto`, `pedantic` and checks in random order, the opens,
+closes and notes differed on 101 and now on none, BQL's `#entries` on 865 and
+now on 618, and none that matched differs; the errors that went (100) are ones
+bean-check does not report, and the 39 added are its `Unopened account … is
+being closed`, on the parent's close line. The zero balances still off are the
+engine's `check_drained` on a close stock keeps: a currency only a balance
+names, or one posted only after the close. `yarn verify:rustledger`
+(`scripts/close-tree-drains-and-notes.ts`) pins both over the live engine.
+
 `sellgains` reads stock's figures where the engine's stream loses them
 (w31/207, `sell-gains.ts`). Stock infers the plugin's tolerance only from the
 postings the ledger wrote: booking marks an interpolated one `__automatic__`

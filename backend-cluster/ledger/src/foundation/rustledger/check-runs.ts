@@ -149,8 +149,13 @@ function stockDrained(
   return made;
 }
 
-/** The stream at plugin step `step`, as stock hands it on. */
-type View = (step: number) => Omit<CheckRun, "config">;
+/** The streams of a parse among its plugins. */
+interface Views {
+  /** The stream at plugin step `step`, as stock hands it on. */
+  at: (step: number) => Omit<CheckRun, "config">;
+  /** The zero balances the engine's `check_drained` put in the stream. */
+  engineMade: ReadonlySet<DirectiveJson>;
+}
 
 /**
  * Every check of a parse reads the same stream and source: the views are
@@ -159,7 +164,7 @@ type View = (step: number) => Omit<CheckRun, "config">;
  */
 const views = new WeakMap<
   readonly DirectiveJson[],
-  { files: FileMap; entryPoint: string; view: View | null }
+  { files: FileMap; entryPoint: string; view: Views | null }
 >();
 
 /** The stream at each plugin step, or `null` when no step changes it. */
@@ -167,7 +172,8 @@ function viewsOf(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
-): View | null {
+  split?: BlockIndex,
+): Views | null {
   const cached = views.get(directives);
   if (cached?.files === files && cached.entryPoint === entryPoint) {
     return cached.view;
@@ -179,10 +185,10 @@ function viewsOf(
     );
   const treeAt = at("close_tree")[0] ?? -1;
   const drainSteps = at("check_drained");
-  let view: View | null = null;
+  let view: Views | null = null;
   if (treeAt !== -1 || drainSteps.length > 0) {
     // One split of the source for all three.
-    const index = indexBlocks(files);
+    const index = split ?? indexBlocks(files);
     const closes = closeLocations(files, entryPoint, index);
     const keeps = closeTreeKeeps(files, entryPoint, index);
     const engineMade =
@@ -192,17 +198,18 @@ function viewsOf(
     // Each check_drained run's balances; a second run makes them again.
     const made: { step: number; balances: Map<Balance, MadeAt> }[] = [];
     const seen = new Map<number, Omit<CheckRun, "config">>();
-    const stepView: View = (step) => {
+    const stepView: Views["at"] = (step) => {
       const known = seen.get(step);
       if (known !== undefined) return known;
       const treeRan = treeAt !== -1 && treeAt < step;
       const written = directives.filter((directive) => {
         if (directive.type === "close" && treeAt !== -1) {
           // A close the source does not write is close_tree's; one it
-          // writes of an account close_tree does not see opened, it drops.
+          // writes of an account close_tree does not see opened, it drops,
+          // and it makes none of a child it does not see opened (w31/311).
           return closes.has(directive.account)
             ? !treeRan || keeps(directive.account)
-            : treeRan;
+            : treeRan && keeps(directive.account);
         }
         return !engineMade.has(directive);
       });
@@ -228,10 +235,84 @@ function viewsOf(
         ),
       });
     }
-    view = stepView;
+    view = { at: stepView, engineMade };
   }
   views.set(directives, { files, entryPoint, view });
   return view;
+}
+
+/**
+ * The engine's `check_drained` zero balances after a close `close_tree`
+ * drops that stock's runs never make: a parent's written close, or a child's
+ * close the engine's close_tree made where stock's makes none. Stock's
+ * check_drained runs over the entries the plugins before it left, so
+ * declared after close_tree it never sees such a close and drains nothing
+ * there; the engine's drains it whatever the order, and once per run
+ * (w31/311). Each account, day and currency keeps as many of the engine's as
+ * stock's runs make.
+ */
+export function drainsOfDroppedCloses(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): Set<DirectiveJson> {
+  const steps = beancountPluginSteps(files[entryPoint]);
+  const declares = (plugin: string) =>
+    steps.some((step) => step.name === `beancount.plugins.${plugin}`);
+  if (
+    !declares("check_drained") ||
+    !declares("close_tree") ||
+    !directives.some((directive) => directive.type === "close")
+  ) {
+    return new Set();
+  }
+  const index = indexBlocks(files);
+  const keeps = closeTreeKeeps(files, entryPoint, index);
+  // Written or the engine's close_tree's, as withoutDroppedCloses drops them.
+  const dropped = new Set(
+    directives.flatMap((directive) =>
+      directive.type === "close" && !keeps(directive.account)
+        ? [directive.account]
+        : [],
+    ),
+  );
+  // Any balance the day after such a close, before the source is read.
+  const after = new Set(
+    directives.flatMap((directive) =>
+      directive.type === "close" && dropped.has(directive.account)
+        ? [key(directive.account, shiftIsoDate(directive.date, 1))]
+        : [],
+    ),
+  );
+  if (
+    !directives.some(
+      (directive) =>
+        directive.type === "balance" &&
+        after.has(key(directive.account, directive.date)),
+    )
+  ) {
+    return new Set();
+  }
+  // close_tree and check_drained are declared: there are views.
+  const view = viewsOf(directives, files, entryPoint, index)!;
+  const engineMade = [...view.engineMade].filter(
+    (balance): balance is Balance =>
+      balance.type === "balance" && dropped.has(balance.account),
+  );
+  if (engineMade.length === 0) return new Set();
+  const at = ({ account, date, amount }: Balance) =>
+    key(account, date, amount.currency);
+  const stockMade = new Map<string, number>();
+  for (const balance of view.at(steps.length).drained.keys()) {
+    stockMade.set(at(balance), (stockMade.get(at(balance)) ?? 0) + 1);
+  }
+  const extra = new Set<DirectiveJson>();
+  for (const balance of engineMade) {
+    const left = stockMade.get(at(balance)) ?? 0;
+    if (left > 0) stockMade.set(at(balance), left - 1);
+    else extra.add(balance);
+  }
+  return extra;
 }
 
 /**
@@ -259,6 +340,6 @@ export function checkRuns(
   return runs.map(({ config, step }) =>
     view === null
       ? { config, entries: directives, drained: new Map() }
-      : { config, ...view(step) },
+      : { config, ...view.at(step) },
   );
 }

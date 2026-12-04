@@ -15,6 +15,44 @@ const key = (...parts: string[]) => parts.join("\u0000");
 const scaleOf = (number: string) => (number.split(".")[1] ?? "").length;
 
 /**
+ * The stream and errors without `extra`, the zero balances the engine's
+ * `check_drained` made after a close `close_tree` drops where stock's makes
+ * none (`drainsOfDroppedCloses`): the journal, entry counts and BQL listed a
+ * balance check stock does not have, and one the account failed was an
+ * error bean-check does not report (w31/311). The engine's failure of each
+ * such balance goes with it.
+ */
+export function withoutDroppedCloseDrains(
+  directives: readonly DirectiveJson[],
+  errors: readonly BeancountError[],
+  extra: ReadonlySet<DirectiveJson>,
+): { directives: DirectiveJson[]; errors: BeancountError[] } {
+  if (extra.size === 0) {
+    return { directives: [...directives], errors: [...errors] };
+  }
+  // The engine's errors carry no date: one per account and currency removed.
+  const failed = new Map<string, number>();
+  for (const balance of extra) {
+    if (balance.type !== "balance") continue;
+    const at = key(balance.account, balance.amount.currency);
+    failed.set(at, (failed.get(at) ?? 0) + 1);
+  }
+  return {
+    directives: directives.filter((directive) => !extra.has(directive)),
+    errors: errors.filter((error) => {
+      if (error.code !== "E2001" || error.file) return true;
+      const match = ENGINE.exec(error.message);
+      if (match === null || !new BigNumber(match[2]!).isZero()) return true;
+      const at = key(match[1]!, match[3]!);
+      const left = failed.get(at) ?? 0;
+      if (left === 0) return true;
+      failed.set(at, left - 1);
+      return false;
+    }),
+  };
+}
+
+/**
  * Beancount's `check_drained` (or `pedantic`) adds a zero balance the day
  * after each close, for each currency the account used, with the close's
  * metadata, so bean-check reports a closed account that still holds money on

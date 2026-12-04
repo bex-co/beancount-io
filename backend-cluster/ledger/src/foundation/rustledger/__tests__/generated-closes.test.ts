@@ -2,6 +2,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { openAutoAccounts } from "../auto-accounts";
 import {
   closeTreeDropsCloses,
+  closeTreeSeesAutoOpens,
   inactiveAfterGeneratedCloses,
   inactivePads,
   withoutDroppedCloseErrors,
@@ -621,6 +622,29 @@ describe("closeTreeDropsCloses", () => {
     expect(
       drops(CLOSE_TREE, AUTO, "2025-01-01 open Assets:Brokerage:AAPL"),
     ).toBe(false);
+  });
+});
+
+// w31/311: declared after auto_accounts, close_tree closes every account it
+// opened under a closed parent, one only a note names too; BQL then reads
+// the snapshot's stream, which holds those closes.
+describe("closeTreeSeesAutoOpens", () => {
+  const sees = (...plugins: string[]) =>
+    closeTreeSeesAutoOpens(
+      {
+        "main.bean": plugins
+          .map((plugin) => `plugin "beancount.plugins.${plugin}"`)
+          .join("\n"),
+      },
+      "main.bean",
+    );
+
+  it("reads auto_accounts or auto declared before close_tree", () => {
+    expect(sees("auto_accounts", "close_tree")).toBe(true);
+    expect(sees("auto", "check_drained", "close_tree")).toBe(true);
+    expect(sees("close_tree", "auto_accounts")).toBe(false);
+    expect(sees("auto_accounts")).toBe(false);
+    expect(sees("close_tree")).toBe(false);
   });
 });
 

@@ -101,6 +101,7 @@ import {
 } from "./document-discovery";
 import {
   closeTreeDropsCloses,
+  closeTreeSeesAutoOpens,
   inactiveAfterGeneratedCloses,
   inactivePads,
   withoutDroppedCloseErrors,
@@ -108,7 +109,11 @@ import {
   withoutGeneratedCloseErrors,
 } from "./generated-closes";
 import { reconcileCheckCommodityErrors } from "./check-commodity";
-import { reconcileCheckDrainedErrors } from "./check-drained";
+import {
+  reconcileCheckDrainedErrors,
+  withoutDroppedCloseDrains,
+} from "./check-drained";
+import { drainsOfDroppedCloses } from "./check-runs";
 import {
   dropClosingMarkers,
   marksClosingPostings,
@@ -933,6 +938,11 @@ const NOTE_OR_DOCUMENT = new RegExp(
   "gu",
 );
 const NOTE = new RegExp(String.raw`${SOURCE_DATE}[ \t\r]*note`, "u");
+/** A note's or document's date and keyword: an account it alone may name. */
+const NAMED_BY_NOTE = new RegExp(
+  String.raw`${SOURCE_DATE}[ \t\r]*(?:note|document)`,
+  "u",
+);
 /**
  * A `pushtag`, its tag written against the keyword too (`pushtag#trip`,
  * w31/294), wherever it is on its line: stock's parser reads one indented or
@@ -1586,6 +1596,11 @@ async function parseLedgerFilesUncached(
   if (validatedTransformed) {
     errors = withoutGeneratedCloseErrors(errors, directives, files, entryPoint);
   }
+  // The zero balances the engine's check_drained made after a close
+  // close_tree drops, where stock's makes none (w31/311): no use to
+  // auto_accounts, and out of the stream once the pads are checked. Read
+  // without the padding, as stock pads after its plugins run.
+  const droppedDrains = drainsOfDroppedCloses(directives, files, entryPoint);
   // Each account auto_accounts opens, on its first use of any kind: the
   // closes below are read against those opens (w31/309).
   ({ directives, errors } = openAutoAccounts(
@@ -1593,6 +1608,7 @@ async function parseLedgerFilesUncached(
     errors,
     files,
     entryPoint,
+    droppedDrains,
   ));
   errors = [
     ...errors,
@@ -1721,7 +1737,13 @@ async function parseLedgerFilesUncached(
     directives,
     padding.paddingTransactions,
   );
-  // After the pad recheck, whose second run reports the engine's words again.
+  // After the pad recheck, whose second run reports the engine's words again:
+  // the balances stock never drains leave with their failures (w31/311).
+  ({ directives, errors } = withoutDroppedCloseDrains(
+    directives,
+    errors,
+    droppedDrains,
+  ));
   errors = reconcileCheckDrainedErrors(errors, directives, files, entryPoint);
   // Stock allows one balance figure per account, currency and day, counting
   // the plugins' zero balances, raw mode too (w31/193).
@@ -1917,8 +1939,12 @@ export async function queryLedgerFilesResultInProcess(
     // The snapshot reads every true `closing` marker and takes the key off
     // the posting, as check_closing does (w31/191).
     marksClosingPostings(files, entryPoint) ||
-    // And leaves out the closes close_tree drops (w31/310).
-    closeTreeDropsCloses(files, entryPoint);
+    // And leaves out the closes close_tree drops (w31/310), and closes with
+    // its parent an account only a note or document names, as close_tree
+    // does after auto_accounts (w31/311).
+    closeTreeDropsCloses(files, entryPoint) ||
+    (closeTreeSeesAutoOpens(files, entryPoint) &&
+      Object.values(files).some((source) => NAMED_BY_NOTE.test(source)));
   const streamOf = async () =>
     queryStreamOf(
       await parseLedgerFilesInProcess(files, entryPoint),

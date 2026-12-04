@@ -1,5 +1,6 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { checkRuns } from "../check-runs";
+import { withoutDroppedCloseDrains } from "../check-drained";
+import { checkRuns, drainsOfDroppedCloses } from "../check-runs";
 import { reconcileLeafOnlyErrors } from "../leafonly";
 import { duplicateEntryErrors } from "../noduplicates";
 import { reconcileNounusedErrors } from "../nounused";
@@ -402,5 +403,154 @@ describe("checkRuns", () => {
     expect(runs.map((run) => balances(run.entries))).toEqual([
       ["Assets:Cash USD"],
     ]);
+  });
+});
+
+// w31/311: stock's close_tree drops the close of a parent it does not see
+// opened before its check_drained runs, so declared after close_tree, that
+// plugin drains nothing there. The engine's drains it whatever the order.
+// The expected streams and errors are bean-check 3.2.3's on the same text.
+describe("drainsOfDroppedCloses", () => {
+  /** A deposit into the parent nothing opens, auto_accounts' to open. */
+  const source = (...order: string[]) =>
+    files([
+      ...plugins(...order),
+      "2026-11-01 open Assets:Bank:Checking",
+      "2026-11-01 open Equity:Opening",
+      '2026-11-02 * "deposit"',
+      "  Assets:Bank  5 USD",
+      "  Equity:Opening",
+      "2026-11-30 close Assets:Bank",
+    ]);
+  const deposit = transaction("2026-11-02", "deposit", [
+    ["Assets:Bank", "5", "USD"],
+    ["Equity:Opening", "-5", "USD"],
+  ]);
+  /** The engine's stream: its check_drained drains the parent once a run. */
+  const stream = (runs = 1) => [
+    open("Assets:Bank:Checking"),
+    open("Equity:Opening"),
+    deposit,
+    close("Assets:Bank"),
+    close("Assets:Bank:Checking"),
+    ...Array.from({ length: runs }, () => drained("Assets:Bank", "USD")),
+  ];
+  const extra = (directives: DirectiveJson[], ...order: string[]) =>
+    [...drainsOfDroppedCloses(directives, source(...order), "main.bean")].map(
+      (balance) => directives.indexOf(balance),
+    );
+
+  it("finds the parent's balance when check_drained runs after close_tree", () => {
+    expect(
+      extra(stream(), "close_tree", "auto_accounts", "check_drained"),
+    ).toEqual([5]);
+    expect(
+      extra(stream(), "close_tree", "check_drained", "auto_accounts"),
+    ).toEqual([5]);
+    // pedantic drains too.
+    expect(extra(stream(), "close_tree", "auto_accounts", "pedantic")).toEqual([
+      5,
+    ]);
+  });
+
+  it("keeps the balance a run before close_tree makes", () => {
+    expect(
+      extra(stream(), "check_drained", "close_tree", "auto_accounts"),
+    ).toEqual([]);
+    // Declared on both sides: the earlier run's balance alone.
+    expect(
+      extra(
+        stream(2),
+        "check_drained",
+        "close_tree",
+        "auto_accounts",
+        "check_drained",
+      ),
+    ).toEqual([6]);
+  });
+
+  it("finds none where close_tree keeps every close", () => {
+    // auto_accounts first opens the parent on its first use.
+    expect(
+      extra(stream(), "auto_accounts", "close_tree", "check_drained"),
+    ).toEqual([]);
+    expect(extra(stream(), "auto", "close_tree", "check_drained")).toEqual([]);
+    // No close_tree: the written close stands.
+    expect(extra(stream(), "auto_accounts", "check_drained")).toEqual([]);
+    // No check_drained: the engine made no balance.
+    expect(extra(stream(0), "close_tree", "auto_accounts")).toEqual([]);
+  });
+
+  it("finds the balance of a child's close close_tree never makes", () => {
+    // The engine's close_tree closed a child no `open` names; stock's does
+    // not see it opened, so neither closes nor drains it.
+    const child = (...order: string[]) =>
+      files([
+        ...plugins(...order),
+        "2026-11-01 open Assets:Bank",
+        "2026-11-01 open Equity:Opening",
+        '2026-11-02 * "deposit"',
+        "  Assets:Bank:Savings  5 USD",
+        "  Equity:Opening",
+        "2026-11-30 close Assets:Bank",
+      ]);
+    const directives = [
+      open("Assets:Bank"),
+      open("Equity:Opening"),
+      transaction("2026-11-02", "deposit", [
+        ["Assets:Bank:Savings", "5", "USD"],
+        ["Equity:Opening", "-5", "USD"],
+      ]),
+      close("Assets:Bank"),
+      close("Assets:Bank:Savings"),
+      drained("Assets:Bank:Savings", "USD"),
+    ];
+    expect([
+      ...drainsOfDroppedCloses(
+        directives,
+        child("close_tree", "check_drained"),
+        "main.bean",
+      ),
+    ]).toEqual([directives[5]]);
+    // A check after close_tree reads no such close, nor a balance on it.
+    const [run] = checkRuns(
+      "nounused",
+      directives,
+      child("close_tree", "check_drained", "nounused"),
+      "main.bean",
+    );
+    expect(
+      run!.entries.flatMap((entry) =>
+        entry.type === "close" || entry.type === "balance"
+          ? [`${entry.type} ${entry.account}`]
+          : [],
+      ),
+    ).toEqual(["close Assets:Bank"]);
+  });
+
+  it("leaves the stream and errors without them, and the engine's failure of each", () => {
+    const directives = stream(2);
+    const failed = (account: string, line: number | null = null) => ({
+      message: `Balance failed for ${account}: expected 0 USD, got 5 USD`,
+      code: "E2001",
+      phase: "validate",
+      hint: null,
+      file: line === null ? null : "main.bean",
+      line,
+      column: line === null ? null : 1,
+      end_line: null,
+      end_column: null,
+      severity: "error" as const,
+    });
+    const written = failed("Assets:Bank", 9);
+    const other = failed("Assets:Cash");
+    const result = withoutDroppedCloseDrains(
+      directives,
+      [failed("Assets:Bank"), written, other, failed("Assets:Bank")],
+      new Set([directives[6]!]),
+    );
+    expect(result.directives).toEqual(directives.slice(0, 6));
+    // One failure per balance taken out; a written balance's stays.
+    expect(result.errors).toEqual([written, other, failed("Assets:Bank")]);
   });
 });
