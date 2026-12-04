@@ -311,6 +311,9 @@ def _refuse_load_failures(op: str, ledger: str) -> None:
     except EngineError:
         raise
     except BeaError as exc:
+        if output.is_undecryptable(str(exc)):
+            # Upstream's loader answers it with a traceback naming no file (w1/504).
+            raise
         failures = [line for line in exc.details if any(mark in line for mark in _LOAD_FAILURES)]
         if failures:
             raise LedgerError(f"doctor {op} cannot load {ledger}: {failures[0]}", details=failures[1:]) from None

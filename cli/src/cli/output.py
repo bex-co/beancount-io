@@ -546,6 +546,21 @@ def is_encrypted(path: Path) -> bool:
     return False
 
 
+_UNDECRYPTABLE = re.compile(
+    r"(?:Included file '.+' \(included from '.+'\)|Ledger file '.+') cannot be decrypted: ", re.DOTALL
+)
+
+
+def is_undecryptable(message: str) -> bool:
+    """Whether the helper refused an encrypted member gpg cannot decrypt (w1/504).
+
+    Upstream's loader answers it with a traceback naming no file, so a command
+    that would hand the ledger to `bean-check` or `bean-doctor` stops at the
+    helper's one line instead, which names the member and its includer.
+    """
+    return _UNDECRYPTABLE.match(message) is not None
+
+
 def walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude]]:
     """The roots plus every reachable file, with the includes that resolve nowhere."""
     members, missing, _, _, _ = _walk_closure(*roots)

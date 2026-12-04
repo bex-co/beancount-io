@@ -185,6 +185,9 @@ class LedgerSnapshot:
     folder name on the includer's path holds `*`, `?` or `[` (w1/423). They
     are left out of `patterns` and of the closure: a load reports each one
     at its include line instead of reading another folder's files.
+
+    `includers` maps each included member to the first file found including
+    it, which a refusal of that member names (w5/120, w1/504).
     """
 
     root: Path
@@ -192,6 +195,7 @@ class LedgerSnapshot:
     stats: dict[Path, os.stat_result | None] = field(default_factory=dict)
     patterns: dict[str, tuple[Path, ...]] = field(default_factory=dict)
     strays: dict[str, tuple[Path, ...]] = field(default_factory=dict)
+    includers: dict[Path, Path] = field(default_factory=dict)
 
     @classmethod
     def capture(cls, root: Path, *, discovery: _IncluderBudget | None = None) -> LedgerSnapshot:
@@ -203,7 +207,7 @@ class LedgerSnapshot:
 
         snapshot = cls(Path(os.path.abspath(root)))
         pending = [snapshot.root]
-        includers: dict[Path, Path] = {}
+        includers = snapshot.includers
         while pending:
             path = pending.pop(0)
             if path in snapshot.contents:
@@ -265,6 +269,32 @@ class LedgerSnapshot:
                     includers.setdefault(match, path)
                 pending.extend(matches)
         return snapshot
+
+    def refuse_undecryptable(self) -> None:
+        """Refuse a load gpg cannot finish, naming the encrypted member and its includer (w1/504).
+
+        Beancount raises `Could not decrypt file (2): <gpg's stderr>`, naming
+        no file, or lets the missing `gpg` program's FileNotFoundError escape:
+        every read and write failed with a Python class name and a `--debug`
+        hint, and native `check` printed a traceback. Called once a load has
+        raised, so a ledger the load cache answers still loads without the key.
+        """
+        from bea_engine.ledger.reader import decryption_failure
+
+        for path in self.contents:
+            reason = decryption_failure(str(path)) if is_encrypted_member(path) else None
+            if reason is None:
+                continue
+            advice = (
+                "Make gpg and the key that encrypted it available "
+                "(gpg on PATH, the key in gpg-agent or in the keyring GNUPGHOME names)"
+            )
+            if path not in self.includers:
+                raise UsageError(f"Ledger file '{path}' cannot be decrypted: {reason}. {advice}.")
+            raise UsageError(
+                f"Included file '{path}' (included from '{self.includers[path]}') cannot be decrypted: {reason}. "
+                f"{advice}, or remove the include."
+            )
 
     def require_target(self, target: Path, *, into: Path | None = None) -> bytes:
         """Register an included destination without creating it; return its frozen bytes."""
@@ -3645,7 +3675,13 @@ def validate_candidate(
             original_lines = {file.resolve(): lexer_lines(file.read_bytes())} if file.exists() else {}
         else:
             with snapshot.staged(candidate, file, also) as (root, filenames):
-                entries, errors, options = managed_load.load_file(root)
+                try:
+                    entries, errors, options = managed_load.load_file(root)
+                except UsageError:
+                    # An encrypted member gpg cannot decrypt, named with the
+                    # file that includes it rather than its staged copy (w1/504).
+                    snapshot.refuse_undecryptable()
+                    raise
             errors = [*errors, *snapshot.staged_include_errors(file)]
             original_lines = {
                 path.resolve(): _member_lines(path, content) for path, content in snapshot.contents.items()

@@ -144,10 +144,12 @@ def check(ctx: typer.Context) -> None:
                 if as_json:
                     _emit_json_errors(file, error.details, error.exit_code)
                 raise
-            if str(error).startswith(_UNDECODABLE):
+            if str(error).startswith(_UNDECODABLE) or output.is_undecryptable(str(error)):
                 # bean-check reports a file that is not UTF-8 as a codec message
                 # at a line; the helper names the file, the byte and the remedy,
                 # and no bean-check option makes those bytes decode (w5/278).
+                # An encrypted member gpg cannot decrypt is a traceback naming
+                # no file there; the helper names it and its includer (w1/504).
                 if as_json:
                     _emit_json_errors(file, [str(error), *error.details], error.exit_code)
                 raise
@@ -234,6 +236,8 @@ def _json_error(file: Path, detail: str) -> dict[str, object]:
     for pattern in (
         r"Cannot decode '(?P<filename>.+)' as UTF-8:",
         r"Included file '(?P<filename>.+)' \(included from '.+'\) is not readable:",
+        r"Included file '(?P<filename>.+)' \(included from '.+'\) cannot be decrypted:",
+        r"Ledger file '(?P<filename>.+)' cannot be decrypted:",
     ):
         if found := re.match(pattern, detail):
             return {"message": detail, "filename": found["filename"], "lineno": 0}

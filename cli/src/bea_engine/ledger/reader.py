@@ -141,7 +141,6 @@ def _source_lines(filename: str) -> tuple[str, ...] | None:
         return None
 
 
-@cache
 def decrypted_text(filename: str) -> str | None:
     """An encrypted member's plaintext, decrypted as the loader decrypts it; None when gpg cannot.
 
@@ -155,12 +154,39 @@ def decrypted_text(filename: str) -> str | None:
     does. bea never writes an encrypted member, so no write in this process
     makes it stale, and `forget_source_lines` keeps it.
     """
+    return _decrypted(filename)[0]
+
+
+def decryption_failure(filename: str) -> str | None:
+    """Why gpg cannot decrypt an encrypted member, in its own last words; None when it can (w1/504)."""
+    return _decrypted(filename)[1]
+
+
+@cache
+def _decrypted(filename: str) -> tuple[str | None, str | None]:
+    """`(plaintext, None)`, or `(None, why gpg failed)`; `(None, None)` for plaintext that is not UTF-8.
+
+    The loader raises `Could not decrypt file (2): <gpg's stderr>`, which
+    names no file, or lets the missing `gpg` program's FileNotFoundError
+    escape. gpg's last line is its verdict: `gpg: decryption failed: No
+    secret key`.
+    """
     from beancount.utils.encryption import read_encrypted_file
 
     try:
-        return read_encrypted_file(filename).removeprefix("\ufeff")
-    except (OSError, ValueError):  # no gpg, no key, or plaintext that is not UTF-8
-        return None
+        return read_encrypted_file(filename).removeprefix("\ufeff"), None
+    except OSError as exc:
+        if exc.filename == "gpg":  # `Popen` could not start the program itself
+            if isinstance(exc, FileNotFoundError):
+                return None, "gpg is not installed or not on PATH"
+            return None, f"gpg could not be run ({exc.strerror or type(exc).__name__})"
+        failed = re.fullmatch(r"Could not decrypt file \((-?\d+)\): (.*)", str(exc), re.DOTALL)
+        if failed is None:
+            return None, str(exc) or type(exc).__name__
+        said = [line.strip() for line in failed[2].splitlines() if line.strip()]
+        return None, said[-1].rstrip(".") if said else f"gpg exited with status {failed[1]}"
+    except ValueError:  # decrypted, but not UTF-8: the loader's own decoding fails, not gpg
+        return None, None
 
 
 def member_text(path: str | os.PathLike[str], content: bytes) -> str | None:

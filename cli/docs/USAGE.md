@@ -236,8 +236,12 @@ Encrypted ledger members hide their own include patterns from these preflight
 checks. Output and explicitly configured load-cache paths beneath an encrypted member's directory
 are therefore refused as well; choose a destination outside that directory.
 Encrypted files are left to Beancount's loader to decrypt and are skipped by
-text scans. `doctor context` cannot inspect a location inside an encrypted
-member; use a location in a plaintext ledger file instead.
+text scans. When gpg cannot decrypt one (no `gpg` on `PATH`, or its key in
+neither `gpg-agent` nor the keyring `GNUPGHOME` names), every command that
+loads the ledger, `bea check` and `doctor` included, exits **2** in one line
+naming the encrypted file, the file that includes it, and gpg's own reason,
+instead of upstream's traceback. `doctor context` cannot inspect a location
+inside an encrypted member; use a location in a plaintext ledger file instead.
 An entry the loader read from an encrypted member is still written ledger
 content: to tell it from a plugin's copy, bea decrypts the member in memory the
 way the loader does (`gpg --batch --decrypt`, never to disk). So `bea import`

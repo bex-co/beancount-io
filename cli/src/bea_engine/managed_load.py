@@ -331,6 +331,20 @@ def load_with_sources(
     return loaded
 
 
+@contextmanager
+def _naming_undecryptable(snapshot: LedgerSnapshot) -> Iterator[None]:
+    """A load that gpg could not finish refused by the encrypted member it failed on (w1/504).
+
+    Any other OSError, or one raised while every encrypted member decrypts,
+    is the load's own and passes through unchanged.
+    """
+    try:
+        yield
+    except OSError:
+        snapshot.refuse_undecryptable()
+        raise
+
+
 def _resolve_feeds(
     sources: list[_PendingSource],
     *,
@@ -406,7 +420,8 @@ def _load_with_sources(
         and not snapshot.strays
         and all(state is not None for state in snapshot.stats.values())
     ):
-        entries, errors, options = _load_fresh(entry, snapshot)
+        with _naming_undecryptable(snapshot):
+            entries, errors, options = _load_fresh(entry, snapshot)
         _refuse_undecodable(errors, snapshot)
         return LoadedLedger(list(entries), list(errors), dict(options), ())
 
@@ -518,7 +533,8 @@ def _load_with_sources(
                     raise StagingFailed(
                         _staging_refused(entry, path.parent, managed, _cause(exc), "Free space there")
                     ) from exc
-            entries, errors, options = loader.load_file(str(staged[snapshot.root]))
+            with _naming_undecryptable(snapshot):
+                entries, errors, options = loader.load_file(str(staged[snapshot.root]))
             back = {str(staged_path): str(original) for original, staged_path in staged.items()}
             back.update(staged_feeds)
             entries = [_remap_entry(entry, back) for entry in entries]
