@@ -100,6 +100,29 @@ export function isUncategorizedDirective(directive: DirectiveJson): boolean {
   return uncategorizedDirectives.has(directive);
 }
 
+/**
+ * The entries as stock keeps them, for a report: a transaction it refuses
+ * before booking is gone, and one whose booking fails stays with no postings.
+ * Such a sale is in no balance or posting count, but it is still an entry and
+ * still dates the report's span (w31/312). The copy keeps the marks.
+ */
+export function stockKeptEntries(
+  directives: readonly DirectiveJson[],
+): DirectiveJson[] {
+  const kept: DirectiveJson[] = [];
+  for (const directive of directives) {
+    if (directive.type !== "transaction" || !isUnbookedDirective(directive)) {
+      kept.push(directive);
+    } else if (!isUncategorizedDirective(directive)) {
+      const empty: DirectiveJson = { ...directive, postings: [] };
+      inheritDirectiveSourceId(directive, empty);
+      unbookedDirectives.add(empty);
+      kept.push(empty);
+    }
+  }
+  return kept;
+}
+
 /** Serialize which transactions stock cannot categorize, parallel to the input. */
 export function captureUncategorizedDirectives(
   directives: readonly DirectiveJson[],

@@ -2,9 +2,12 @@ import type { DirectiveJson } from "@rustledger/wasm";
 import type { SerializableTreeNodePublic } from "@/foundation/ledger-api-types";
 import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
 import {
+  markUncategorizedDirective,
   markUnbookedDirective,
   parseLedgerFiles,
 } from "@/foundation/rustledger";
+import { LedgerAccountService } from "../ledger-account-service";
+import { LedgerDataService } from "../ledger-data-service";
 import { LedgerFinanceService } from "../ledger-finance-service";
 import { LedgerJournalService } from "../ledger-journal-service";
 
@@ -53,7 +56,12 @@ const units = (account: string, number: string, currency: string): Posting => ({
   units: { number, currency },
 });
 
-function fixture(): DirectiveJson[] {
+/**
+ * `fee` adds an `Expenses:Fees 10.00 USD` leg to the sale. `lunch` adds a
+ * transaction with two postings and no amount, which stock refuses before it
+ * books anything and keeps no entry for (w31/215).
+ */
+function fixture({ fee = false, lunch = false } = {}): DirectiveJson[] {
   const sell = txn("2026-03-01", "QA Sell", [
     {
       ...units("Assets:Broker", "-5", "VTI"),
@@ -61,13 +69,24 @@ function fixture(): DirectiveJson[] {
       price: { number: "120.00", currency: "USD" },
     },
     units("Assets:BrCash", "600.00", "USD"),
+    ...(fee ? [units("Expenses:Fees", "10.00", "USD")] : []),
     { account: "Income:Gains" },
   ]);
   markUnbookedDirective(sell);
+  const refused = txn("2026-03-05", "QA Lunch", [
+    { account: "Expenses:Fees" },
+    { account: "Assets:BrCash" },
+  ]);
+  markUnbookedDirective(refused);
+  markUncategorizedDirective(refused);
   return [
-    ...["Assets:Broker", "Assets:BrCash", "Equity:Opening", "Income:Gains"].map(
-      open,
-    ),
+    ...[
+      "Assets:Broker",
+      "Assets:BrCash",
+      "Equity:Opening",
+      "Income:Gains",
+      "Expenses:Fees",
+    ].map(open),
     txn("2026-01-02", "QA Fund", [
       units("Assets:BrCash", "5000.00", "USD"),
       units("Equity:Opening", "-5000.00", "USD"),
@@ -84,6 +103,7 @@ function fixture(): DirectiveJson[] {
       units("Assets:BrCash", "-1000.00", "USD"),
     ]),
     sell,
+    ...(lunch ? [refused] : []),
   ];
 }
 
@@ -137,6 +157,22 @@ describe("a ledger with a sale that failed booking", () => {
     );
   });
 
+  it("still reports the month of the sale, empty, as Fava does", async () => {
+    configure(fixture({ fee: true }));
+    const report = await finance().getIncomeStatement({
+      ...params,
+      interval: "month",
+    });
+    expect(report.expenses_data.map((row) => [row.date, row.balance])).toEqual([
+      ["2026-01-31", {}],
+      ["2026-02-28", {}],
+      ["2026-03-31", {}],
+    ]);
+    expect(
+      find(report.expenses_hierarchy_data, "Expenses:Fees")?.balance,
+    ).toEqual({});
+  });
+
   it("still holds the 10 VTI in units", async () => {
     const report = await finance().getTrialBalance({
       ...params,
@@ -180,5 +216,142 @@ describe("the account journal of a ledger with a sale that failed booking", () =
     // Newest first: the sale shows the balance as it stood, 4000.
     expect(rows[0].balance).toEqual({ USD: "4000.00" });
     expect(rows[1].balance).toEqual({ USD: "4000.00" });
+  });
+});
+
+/**
+ * w31/312: the account page, Cash Flow, Budget, Statistics and Accounts read
+ * through `LedgerDataService` and `LedgerAccountService`, which still counted
+ * the sale. Every expected value is Fava 1.31's on the same ledger: stock
+ * keeps the sale with no postings, so it is in no balance or posting count,
+ * but it is still an entry, and its month is still in the report's span.
+ */
+describe("the account and statistics reads of a ledger with a sale that failed booking", () => {
+  beforeEach(() => configure(fixture()));
+  const data = () => new LedgerDataService(factory as never, {} as never);
+  const accounts = () =>
+    new LedgerAccountService(factory as never, {} as never);
+
+  it("charts the account page without the sale", async () => {
+    const report = await data().getAccountReport({
+      ...params,
+      accountName: "Assets:BrCash",
+      interval: "month",
+    });
+    expect(report.linechart_data).toEqual([
+      { date: "2026-01-02", balance: { USD: "5000.00" } },
+      { date: "2026-02-01", balance: { USD: "4000.00" } },
+    ]);
+    expect(report.interval_totals_data).toEqual([
+      { date: "2026-01-31", balance: { USD: "5000.00" } },
+      { date: "2026-02-28", balance: { USD: "-1000.00" } },
+      { date: "2026-03-31", balance: {} },
+    ]);
+    expect(report.account_balance_data.at(-1)).toEqual({
+      date: "2026-03-31",
+      balance: { USD: "4000.00" },
+    });
+  });
+
+  it("gives no interval total for a leg of the sale", async () => {
+    configure(fixture({ fee: true }));
+    const totals = await data().getIntervalTotals({
+      ...params,
+      accountName: "Expenses",
+      interval: "month",
+    });
+    expect(totals.map((row) => [row.date, row.balance])).toEqual([
+      ["2026-01-31", {}],
+      ["2026-02-28", {}],
+      ["2026-03-31", {}],
+    ]);
+  });
+
+  it("keeps the sale out of the last entries and their balances", async () => {
+    const entries = await data().getAccountLastEntries(params);
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        {
+          account: "Assets:BrCash",
+          date: "2026-02-01",
+          balance: { USD: "4000.00" },
+        },
+        {
+          account: "Assets:Broker",
+          date: "2026-02-01",
+          balance: { VTI: "10" },
+        },
+      ]),
+    );
+    expect(entries).toHaveLength(2);
+  });
+
+  it("keeps the sale out of a balance summarized before a time window", async () => {
+    const entries = await data().getAccountLastEntries({
+      ...params,
+      time: "2026-04",
+    });
+    expect(
+      entries.find((entry) => entry.account === "Assets:BrCash")?.balance,
+    ).toEqual({ USD: "4000.00" });
+  });
+
+  it("counts no posting of the sale per account", async () => {
+    expect(await data().getPostingsPerAccount(params)).toEqual([
+      { account: "Assets:BrCash", count: 2 },
+      { account: "Assets:Broker", count: 1 },
+      { account: "Equity:Opening", count: 1 },
+    ]);
+  });
+
+  it("still counts the sale as a transaction", async () => {
+    const counts = await data().getEntriesCountPerType(params);
+    expect(counts.find((row) => row.type === "Transaction")?.number).toBe(3);
+  });
+
+  it("gives account directives the booked balances and posting counts", async () => {
+    const items = await accounts().getAccountDirectives("synthetic", "qa");
+    const row = (account: string) =>
+      items.find((item) => item.account === account);
+    expect(row("Assets:BrCash")).toMatchObject({
+      balance: { USD: "4000.00" },
+      entryCount: 2,
+      // The sale still names the account, so it still guards its deletion.
+      referenceCount: 3,
+    });
+    expect(row("Assets:Broker")).toMatchObject({
+      balance: { VTI: "10" },
+      entryCount: 1,
+      referenceCount: 2,
+    });
+    expect(row("Income:Gains")).toMatchObject({
+      entryCount: 0,
+      referenceCount: 1,
+    });
+  });
+
+  it("dates an account's last entry by what stock keeps of the sale", async () => {
+    const items = await accounts().getAccountsDetail("synthetic", "qa");
+    const lastEntry = (account: string) =>
+      items.find((item) => item.account === account)?.lastEntry?.date;
+    expect(lastEntry("Assets:BrCash")).toBe("2026-02-01");
+    expect(lastEntry("Income:Gains")).toBe("2026-01-01");
+  });
+});
+
+describe("a ledger with a transaction stock refuses before booking", () => {
+  beforeEach(() => configure(fixture({ lunch: true })));
+  const data = () => new LedgerDataService(factory as never, {} as never);
+
+  it("counts it as no entry, as stock keeps none", async () => {
+    const counts = await data().getEntriesCountPerType(params);
+    expect(counts.find((row) => row.type === "Transaction")?.number).toBe(3);
+  });
+
+  it("dates no last entry by it", async () => {
+    const entries = await data().getAccountLastEntries(params);
+    expect(
+      entries.find((entry) => entry.account === "Assets:BrCash")?.date,
+    ).toBe("2026-02-01");
   });
 });

@@ -171,6 +171,7 @@ import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { verifyStockPerUnit } from "./stock-per-unit";
 import { verifyWildcardTolerance } from "./wildcard-tolerance";
 import { verifyUnbookedAttributes } from "./unbooked-attributes";
+import { verifyUnbookedReads } from "./unbooked-reads";
 import {
   verifyAutoPostings,
   verifyPricedUnfilledGroups,
@@ -11053,6 +11054,7 @@ poptag #qa-pushed
   await verifyStockPerUnit();
   await verifyWildcardTolerance();
   await verifyUnbookedAttributes();
+  await verifyUnbookedReads();
   await verifyAutoPostings();
   await verifyUnfilledGroups();
   await verifyPriceAtCost();

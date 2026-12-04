@@ -49,6 +49,7 @@ import {
   resolveConversion,
   resolveEntryIdsAtSources,
   shownPrice,
+  stockKeptEntries,
   TimeFilterParseError,
   AdvancedFilterParseError,
   type IntervalKey,
@@ -298,7 +299,8 @@ export class LedgerDataService implements ILedgerDataService {
    * {@link clampDirectives} (beancount `summarize.clamp_opt`). Returns the
    * clamped stream plus the `[begin, end)` window (so the chart series use
    * `complete=false` interval boundaries). Mirrors
-   * `LedgerFinanceService.loadReportDirectives`.
+   * `LedgerFinanceService.loadReportDirectives`, including its reading of a
+   * transaction the ledger did not book as stock keeps it (w31/312).
    */
   private async clampReportDirectives(
     directives: DirectiveJson[],
@@ -311,10 +313,10 @@ export class LedgerDataService implements ILedgerDataService {
     },
   ): Promise<{ directives: DirectiveJson[]; window?: IntervalWindow }> {
     try {
-      const filtered = await filterDirectivesAsync(directives, {
-        account: opts.account,
-        filter: opts.filter,
-      });
+      const filtered = await filterDirectivesAsync(
+        stockKeptEntries(directives),
+        { account: opts.account, filter: opts.filter },
+      );
       // Empty string (dashboard's "no time filter") is treated as no filter,
       // matching Fava's `if time:`.
       if (!opts.time) return { directives: filtered };
@@ -806,7 +808,8 @@ export class LedgerDataService implements ILedgerDataService {
     // Fava counts over `get_filtered(account, filter, time)`. A `time` filter
     // counts the CLAMPED stream (the summarize/transfer synthetic transactions
     // replace the pre-period entries), so the clamp is required — this is not a
-    // plain truncate.
+    // plain truncate. A sale that failed booking is still counted, as stock
+    // keeps it; a transaction stock refuses before booking is not (w31/312).
     const snapshot = await this.loadSnapshot(ledgerId, userId);
     const { directives } = await this.clampReportDirectives(
       snapshot.directives,

@@ -1,5 +1,6 @@
 import type { DirectiveJson, MetaValueJson } from "@rustledger/wasm";
 import { getEntryAccounts } from "./directive-filter";
+import { isUnbookedDirective } from "./plugins/provenance";
 
 /**
  * The per-account data the `getLedgerAccounts` endpoint returns — a port of
@@ -190,10 +191,12 @@ function accountLastReferencingDirective(
 ): Map<string, { date: string; isClose: boolean }> {
   const last = new Map<string, { date: string; isClose: boolean }>();
   directives.forEach((directive) => {
-    // `get_last_entry` passes over an unrealized transaction's postings.
+    // `get_last_entry` passes over an unrealized transaction's postings. A
+    // transaction the ledger did not book names no account either: stock
+    // keeps it with no postings, or not at all (w31/312).
     if (
       directive.type === "transaction" &&
-      directive.flag === FLAG_UNREALIZED
+      (directive.flag === FLAG_UNREALIZED || isUnbookedDirective(directive))
     ) {
       return;
     }

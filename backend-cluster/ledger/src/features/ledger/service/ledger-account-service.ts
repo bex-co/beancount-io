@@ -12,6 +12,7 @@ import {
   collectLedgerAccounts,
   deriveReportAccounts,
   parseLedgerFiles,
+  stockKeptEntries,
 } from "@/foundation/rustledger";
 import {
   loadCachedFileMapForRepo,
@@ -171,11 +172,15 @@ export class LedgerAccountService implements ILedgerAccountService {
 
     const openItems = collectOpenEntries(directives);
     const closeItems = collectCloseEntries(directives);
-    const balanceMap = accountBalances(directives, [
+    // A transaction the ledger did not book moves no balance and posts to no
+    // account, as stock keeps it. Its text still names each account, so it
+    // still counts as a reference that guards a deletion (w31/312).
+    const entries = stockKeptEntries(directives);
+    const balanceMap = accountBalances(entries, [
       reportAccounts.roots.assets,
       reportAccounts.roots.liabilities,
     ]);
-    const countMap = accountEntryCounts(directives);
+    const countMap = accountEntryCounts(entries);
     const referenceCounts = accountReferenceCounts(directives);
 
     const closeMap = new Map<string, { date: string; entry_hash: string }>(

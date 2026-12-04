@@ -30,6 +30,7 @@ export {
   restoreUncategorizedDirectives,
   restoreUnbookedDirectives,
   seedDirectiveSourceIds,
+  stockKeptEntries,
   type DirectiveSourceLocation,
 } from "./provenance";
 
