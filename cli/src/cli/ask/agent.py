@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import threading
 import warnings
@@ -561,6 +562,24 @@ class _ProxyChatModel(OpenAIChatModel):
         raise AssertionError("unreachable: the loop returns, raises, or retries")
 
 
+@contextmanager
+def _openai_environment_hidden() -> Iterator[None]:
+    """Hide the shell's `OPENAI_*` variables while the proxy's client is built (w1/493).
+
+    The OpenAI SDK reads each setting left unset from them: `OPENAI_ORG_ID` and
+    `OPENAI_PROJECT_ID` went to the Beancount.io proxy as headers, and so did
+    every line of `OPENAI_CUSTOM_HEADERS`, after bea's own, so an
+    `Authorization:` line replaced the bea login. They are meant for the
+    user's own OpenAI account or gateway. Hiding the whole prefix keeps the
+    client to what `make_agent` passes, whatever names an SDK release reads.
+    """
+    hidden = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith("OPENAI_")}
+    try:
+        yield
+    finally:
+        os.environ.update(hidden)
+
+
 def make_agent(
     model_name: str,
     base_url: str,
@@ -570,22 +589,15 @@ def make_agent(
     from openai import AsyncOpenAI
     from pydantic_ai.models import create_async_http_client
 
-    model = _ProxyChatModel(
-        model_name,
+    http_client = create_async_http_client()
+    with _openai_environment_hidden():
         # The client's own retries are off: `_ProxyChatModel.request` retries
         # transient failures itself, so a body in the wrong encoding is
         # reported after one request instead of billed three times (w5/745).
         # The transport stays the provider's own, which never follows a
         # redirect (w5/679): only the retry count changes.
-        provider=OpenAIProvider(
-            openai_client=AsyncOpenAI(
-                base_url=base_url,
-                api_key=api_key,
-                max_retries=0,
-                http_client=create_async_http_client(),
-            )
-        ),
-    )
+        client = AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0, http_client=http_client)
+    model = _ProxyChatModel(model_name, provider=OpenAIProvider(openai_client=client))
     system_prompt = _SYSTEM_PROMPT
     if skills:
         system_prompt = system_prompt + build_skills_index_prompt(skills)

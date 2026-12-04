@@ -3434,6 +3434,12 @@ bea ask "what did I spend on groceries last month?" --print
 
 Without the extra the command exits **2** with the install command. It also needs hosted credentials: the model runs through the Beancount.io AI proxy, so a local ledger still requires `bea cloud login`. `bea ask` has no `--json` mode; use `bea query` for machine-readable results. Ledger queries and validation run locally, while questions, supplied skill context, and tool results are sent to the hosted service. The current command uses `gpt-4o` and has no model-selection flag.
 
+`bea ask` sends the proxy bea's credential and headers only. It ignores the
+OpenAI SDK's `OPENAI_*` environment variables (`OPENAI_API_KEY`,
+`OPENAI_BASE_URL`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`,
+`OPENAI_CUSTOM_HEADERS` and the rest): they belong to your own OpenAI account
+or gateway, so none of them reaches Beancount.io or replaces your bea login.
+
 Print mode and noninteractive use require a nonblank question: empty or
 whitespace-only input exits **2** before constructing the agent or making a
 request. A blank starting question in an interactive session leaves the prompt
