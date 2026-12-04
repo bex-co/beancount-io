@@ -102,10 +102,10 @@
 
 - [650](./done/650.md) — Saving a file shows "Out of date — click to refresh" for the user's own write (≤1h) ← user report 2026-11-01 — **done** 2026-11-01 (`2ef426039`)
 - [648](./done/648.md) — Fix the web Starter copy promising an example transaction and rename the create button from Save (≤1h) ← `/pm-brainstorm w3` 2026-10-20 candidate 7, from ADR021 — **done** 2026-10-20 (`2f11faa72`)
-- [666](./666.md) — Triage: ledger-card initials on profile pages fall just under 4.5:1 contrast (≤1h) ← routine `dashboard-qa` follow-up 2026-12-04
 
 ## Dropped
 
+- ~~**666**~~ — Triage: ledger-card initials on profile pages fall just under 4.5:1 contrast — dropped 2026-12-04: the initials are decorative, so the text-contrast rule does not apply (WCAG 1.4.3 exempts pure decoration). Their badge is `aria-hidden="true"` in `dashboard/src/features/user-profile/components/repository-list-item.tsx` (since `5855c32a6`, so the deployed build has it too), and the same card shows the ledger name as its heading text, which also names the link.
 - ~~**665**~~ — Triage: the Events search does not match the dates it shows — dropped 2026-12-04: matching dates is not the dashboard's search convention. No other list search matches its displayed date: Journal has no local text search (its topbar filter takes tags and payees, dates go in the separate Time field), Documents filters by account only, there is no Notes page, and the Plaid review and import mapping tables show a date column but match only name/merchant or description/payee. Events already takes the topbar Time filter (`events` in `dashboard/src/common/components/ledger-layout/ledger-filter-pages.ts`), which narrows the list to a year such as `2016`.
 - ~~**m58**~~ — Reconciliation exception register in `beancount-reconcile`, summarized by `beancount-close` — dropped 2026-11-14: the owner cleared every pending w3 milestone; ADR020's exception register is unscheduled again.
 - ~~**m63**~~ — List the local `bea mcp` server on the official MCP Registry — dropped 2026-11-14: the owner removed `bea mcp` from the CLI (no evidence of use; coding agents call `bea` directly).
