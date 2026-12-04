@@ -116,6 +116,8 @@ newest first.
 
 ### Skipped
 
+- 2026-12-04 dashboard `parseAmount` vs cli `csv_mapper` exponent twin — dashboard pins acceptance (`+2.5e1`→25, `1e-8` valid) while the engine refuses via `require_decimal_notation`; both sides deliberate, conflicting intent — needs an intent call before either side changes, not landed.
+- 2026-12-04 dashboard import-duplicates survey (`findLikelyDuplicates` + `useImportDuplicates` vs submit path + ledger `time` window) — `first - last` window is inclusive both ends (periodRange end-exclusive), source-posting sign matches what submit books, not_booked skip + one-for-one counting hold; no divergence.
 - 2026-12-04 dashboard `export/reporting-period.ts` + `fava-options/fiscal-year.ts` survey — read the range-split regex, `isoWeekStart`, `fiscalPeriod` year-0/FY0001 paths and `intervalStart`/`implicitThroughDate` against the reporting-period and early-year tests; every branch pins a past w-fix; no new edge derived, no divergence.
 - 2026-12-04 dashboard cash-flow `model.ts` reconciliation gate + `mergeIntervalAccountChanges` — modeled `withinBalancingTolerance` scale/bound/count edges, `invertBalanceRecord`/`sumBalanceRecords` exactness and `postingsInUnit` string-only counting; shallow date-group merge over root-disjoint series; no divergence.
 - 2026-12-04 cli zero-divisor scans vs stock C-parser crash oracle (`bea_engine/amounts.py` + `cli/amounts.py` twins) — 418-case differential fuzz over comma/grouped/paren/unary divisors incl. 3000-deep nesting: zero missed crashes, nothing stock parses cleanly is refused; misgrouped commas (`0,5`) get the zero-divisor message where stock reports "Invalid number format" (message-only, both refuse); twins identical.
