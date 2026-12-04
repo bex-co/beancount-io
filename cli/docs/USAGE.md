@@ -1450,7 +1450,7 @@ never format or commit them automatically.
 | `--currency / -c` | Exact symbol, case-insensitive (`price`, `commodity`); `eur` matches `EUR` |
 | `--type / -t` | Exact type, case-insensitive (`event`, `custom`); `Location` matches `location` |
 | `--allow-errors` | Return data even though the ledger has loader errors (they still print on stderr) |
-| `--on-disk` | Only directives written in a ledger file, as `grep` finds them: hide rows a plugin synthesized, and list written ones a plugin held back |
+| `--on-disk` | Only directives written in a ledger file, as `grep` finds them and as their lines write them: hide rows a plugin synthesized, list written ones a plugin held back, and read a row a plugin edited as written |
 
 A `document` row's `filename` is relative to the file that wrote the directive
 (the form `add document --into` takes back), so each row also names that file:
@@ -1508,6 +1508,20 @@ directive succeeds and says so in its warnings (JSON `warnings`), naming the
 line, the plugin, and a date after today when the entry has one, so checking
 the write with a plain `list` does not lead to adding it twice.
 `bea add transactions` ignores `held_back_by` on input, like `generated`.
+
+A plugin can also edit a written directive in place, keeping its line:
+`fava.plugins.amortize_over` turns a transaction into its first month (`"Annual
+policy (1/3)"`, a third of the amount), `fava.plugins.link_documents` adds a
+`^dok-…` link, and a local categorizer or `rename_accounts` renames an account,
+a payee or a tag. Plain `list`, `query` and reports show the edited entry.
+`--on-disk` reads every row as its lines write it, before the ledger's plugins
+run: the accounts, payee, narration, flag, tags, links, metadata and amounts
+that the table, the JSON, `--details` and every filter (`--account`,
+`--search`, `--tag`, `--link`, `--flag`) use are the written ones. So an
+amortized line lists as `"Annual policy"` with its full amount, like the same
+text dated after today, and `--on-disk --account Expenses:Uncategorized` finds
+the leg a categorizer reads as another account, the name `bea update`
+retargets.
 
 The transaction table shows signed amounts by account and currency, with the
 cost basis and price that tell one lot from another — `5 HOOL {50.00 USD,

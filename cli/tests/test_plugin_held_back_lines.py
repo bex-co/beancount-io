@@ -203,7 +203,8 @@ def test_a_line_the_plugin_keeps_reads_as_before(tmp_path: Path, ledger: Path) -
     assert out["data"]["warnings"] == []
 
     [row] = _bea(tmp_path, "list", "transaction", "--on-disk", "--flag", "!")[1]["data"]
-    assert row["narration"] == "Amortize insurance (1/12)"
+    # As its line writes it, not as the plugin's first part reads (w1/509).
+    assert row["narration"] == "Amortize insurance"
     assert "held_back_by" not in row
 
     code, out, err = _bea(tmp_path, "update", "transaction", "--id", "amort-1", "--account", "Expenses:Insurance")

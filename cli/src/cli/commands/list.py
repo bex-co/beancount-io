@@ -56,8 +56,8 @@ OnDiskOpt = Annotated[
     bool,
     typer.Option(
         "--on-disk",
-        help="Only directives written in a ledger file, as grep finds them: hide plugin-synthesized rows, "
-        "and list written ones a plugin held back",
+        help="Only directives written in a ledger file, as grep finds them and as their lines write them: "
+        "hide plugin-synthesized rows, list written ones a plugin held back, and read a row a plugin edited as written",
     ),
 ]
 

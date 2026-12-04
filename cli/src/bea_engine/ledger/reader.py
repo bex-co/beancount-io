@@ -74,6 +74,13 @@ def held_back(options: Mapping[str, Any] | None) -> list[tuple[str, Any]]:
     return [(str(plugin), entry) for plugin, entry in (options or {}).get(HELD_BACK_KEY) or ()]
 
 
+def rewritten(options: Mapping[str, Any] | None) -> dict[Any, Any]:
+    """The written form of each directive the load's plugins edited in place, by file, line, date and kind (w1/509)."""
+    from bea_engine.managed_load import REWRITTEN_KEY, written_at
+
+    return {key: entry for entry in (options or {}).get(REWRITTEN_KEY) or () if (key := written_at(entry)) is not None}
+
+
 def held_back_reason(plugin: str, entry: Any) -> str:
     """Why no read shows a written directive, as a clause: the plugin, and a date after today when it has one."""
     when = getattr(entry, "date", None)

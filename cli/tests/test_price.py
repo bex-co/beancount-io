@@ -1211,6 +1211,22 @@ class TestManagedLoad:
         assert plugin == "beancount.plugins.close_tree"
         assert (entry.account, entry.meta["filename"]) == ("Assets:Parent", str((tmp_path / "main.bean").resolve()))
 
+    def test_rewritten_lines_map_back_to_originals(self, feed_server: str, tmp_path: Path) -> None:
+        # The written form of a directive a plugin edited in place names the customer's file too (w1/509).
+        from bea_engine.ledger.reader import rewritten
+
+        text = (
+            _managed_ledger(feed_server).replace("include", 'plugin "fava.plugins.amortize_over"\ninclude', 1)
+            + '2024-01-10 * "Policy"\n  amortize_months: 2\n  Expenses:Food  20.00 USD\n  Assets:Broker\n'
+        )
+
+        loaded = _load(feed_server, tmp_path, text)
+
+        assert loaded.errors == []
+        [(key, entry)] = rewritten(loaded.options).items()
+        assert key[:2] == (str((tmp_path / "main.bean").resolve()), 6)
+        assert (entry.narration, entry.meta["filename"]) == ("Policy", key[0])
+
     def test_nested_include_resolves(self, feed_server: str, tmp_path: Path) -> None:
         (tmp_path / "prices.bean").write_text(f'include "{feed_server}/prices/BTC-USD"\n')
         text = """option "operating_currency" "USD"

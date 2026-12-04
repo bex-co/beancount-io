@@ -167,6 +167,19 @@ def answer(
         # Before the limit: truncation must count answerable rows, not rows
         # the filter is about to drop.
         entries = [entry for entry in entries if not reader.entry_generated(entry, directive_type, shared)]
+        # A written row a plugin replaced in place (an amortized first month,
+        # a categorized leg, a linked document) reads as its lines write it,
+        # filters included, as grep finds it (w1/509). It takes the loaded
+        # row's place in the booking-order walk too, which dates lots (w1/406).
+        if rewritten := reader.rewritten(options):
+            from bea_engine.managed_load import written_at
+
+            as_written = {
+                id(entry): written for entry in entries if (written := rewritten.get(written_at(entry))) is not None
+            }
+            entries = [as_written.get(id(entry), entry) for entry in entries]
+            if "ledger" in filters:
+                filters["ledger"] = [as_written.get(id(entry), entry) for entry in filters["ledger"]]
         # A written line a plugin consumed is on disk too, though no loaded
         # entry holds it: grep finds it, so this answer lists it (w1/479).
         for plugin, entry in reader.held_back(options):

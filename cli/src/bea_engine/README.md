@@ -346,4 +346,8 @@ A load of a ledger that declares a plugin records, under the internal
 `bea_held_back` option, the written directives its plugins dropped, each with
 the plugin that dropped it (`managed_load._HeldBack`). It travels in the load
 cache, so `list --on-disk`, `update --id` and write validation name a line no
-loaded entry holds instead of losing it.
+loaded entry holds instead of losing it. The same load records, under `bea_rewritten`, the
+written form of each directive a plugin replaced in place at its own location
+and date (an amortized first month, a categorized leg, a linked document), as
+booking handed it to the plugins, and `list --on-disk` answers those rows and
+filters them in that form.

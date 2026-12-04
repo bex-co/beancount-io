@@ -563,6 +563,10 @@ def _load_with_sources(
                 remapped_options[HELD_BACK_KEY] = [
                     (plugin, _remap_entry(entry, back)) for plugin, entry in remapped_options[HELD_BACK_KEY]
                 ]
+            if remapped_options.get(REWRITTEN_KEY):
+                remapped_options[REWRITTEN_KEY] = [
+                    _remap_entry(entry, back) for entry in remapped_options[REWRITTEN_KEY]
+                ]
             if load_cache is not None and time.time() - started >= loader.PICKLE_CACHE_THRESHOLD:
                 _store_managed_load(load_cache, fingerprint, snapshot, entries, errors, remapped_options, day)
 
@@ -612,8 +616,9 @@ def _load_with_sources(
 #: Bumped when what a managed load returns or records changes shape, so no older
 #: cache answers: one recorded no files its plugins read (w1/497), one no day
 #: (w1/498), one no plugin code outside the ledger's folder and no Python file a
-#: plugin read by path (w1/499, w1/500).
-_MANAGED_CACHE_FORMAT = 8
+#: plugin read by path (w1/499, w1/500), one no written form of the directives
+#: its plugins rewrote in place (w1/509).
+_MANAGED_CACHE_FORMAT = 9
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -909,8 +914,13 @@ def _record_plugin_configs(loader: Any) -> None:
 #: as booking handed it to the plugins (w1/479).
 HELD_BACK_KEY = "bea_held_back"
 
+#: Options key listing the written directives a load's plugins replaced in
+#: place, each as booking handed it to the plugins: a copy keeping the line's
+#: location and date, but not what the line writes (w1/509).
+REWRITTEN_KEY = "bea_rewritten"
 
-def _written_at(entry: Any) -> tuple[str, int, Any, str] | None:
+
+def written_at(entry: Any) -> tuple[str, int, Any, str] | None:
     """A directive's file, line, date and kind; None for one no ledger line wrote."""
     meta = getattr(entry, "meta", None) or {}
     filename, lineno = meta.get("filename"), meta.get("lineno")
@@ -919,6 +929,24 @@ def _written_at(entry: Any) -> tuple[str, int, Any, str] | None:
     if not isinstance(lineno, int) or isinstance(lineno, bool) or lineno < 1:
         return None
     return filename, lineno, getattr(entry, "date", None), type(entry).__name__
+
+
+def _unchanged(loaded: Any, written: Any) -> bool:
+    """Whether a loaded directive is the written one its plugins were handed, unedited.
+
+    Beancount's own balance check replaces a failing assertion with a copy
+    carrying the difference it found, which says nothing about the line. A
+    value a plugin put in the metadata that cannot be compared counts as an
+    edit, never as a failed load.
+    """
+    if loaded is written:
+        return True
+    if getattr(loaded, "diff_amount", None) is not None:
+        loaded = loaded._replace(diff_amount=written.diff_amount)
+    try:
+        return bool(loaded == written)
+    except Exception:
+        return False
 
 
 class _HeldBack:
@@ -936,6 +964,10 @@ class _HeldBack:
     the one call it makes between plugins, so a dropped line is put down to
     the plugin after which it went missing. A ledger that declares no plugin
     runs only Beancount's own, which drop nothing written, and pays nothing.
+
+    The same watch keeps the written form of a directive a plugin replaced
+    with an edited copy at its own location and date (w1/509), so `list
+    --on-disk` can answer with what the line writes.
     """
 
     def __init__(self, code: Any, bound: Any) -> None:
@@ -977,12 +1009,25 @@ class _HeldBack:
             self.passthrough(message)
 
     def finish(self, entries: list[Any]) -> None:
-        written = {key: entry for entry in self.inputs if (key := _written_at(entry)) is not None}
-        kept = {_written_at(entry) for entry in entries}
+        written = {key: entry for entry in self.inputs if (key := written_at(entry)) is not None}
+        kept: dict[Any, list[Any]] = {}
+        for entry in entries:
+            kept.setdefault(written_at(entry), []).append(entry)
+        # A written directive a plugin replaced with an edited copy at its own
+        # location and date: the amortized first month, a categorized leg, a
+        # linked document. Reads show the copy; `list --on-disk` answers with
+        # what the line writes (w1/509).
+        rewritten = [
+            entry
+            for key, entry in written.items()
+            if key in kept and not any(_unchanged(copy, entry) for copy in kept[key])
+        ]
+        if rewritten:
+            self.options[REWRITTEN_KEY] = rewritten
         dropped = [key for key in written if key not in kept]
         if not dropped:
             return
-        stages = [(name, {_written_at(entry) for entry in output}) for name, output in self.stages]
+        stages = [(name, {written_at(entry) for entry in output}) for name, output in self.stages]
         # Unattributed only if the loader stopped logging per plugin: then it
         # is one of the plugins the ledger declares.
         declared = " or ".join(dict.fromkeys(str(name) for name, _config in self.options.get("plugin") or ()))
@@ -1616,8 +1661,9 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: unlocated pad failure (w1/299), one no record of the written lines its
 #: plugins dropped (w1/479), one no record of the files its plugins read (w1/497),
 #: one no plugin code outside the ledger's folder and no Python file a plugin
-#: read by path (w1/499, w1/500).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 6\n"
+#: read by path (w1/499, w1/500), one no written form of the directives its
+#: plugins rewrote in place (w1/509).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 7\n"
 
 
 def _engine_wrote(cache: Path) -> bool:
