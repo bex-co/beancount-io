@@ -164,6 +164,15 @@ describe("formatNumber with more than 20 source places (w4/1001)", () => {
   it("still caps a double at 20 places", () => {
     expect(formatNumber(1e-24, true, "en", "NEAR", 24)).toBe("0");
   });
+
+  // The same dust through the real entry point: an exponent-notation decimal
+  // string is exact, so it stays nonzero like any other tiny string (w4/1001).
+  it("keeps a dust balance in exponent notation nonzero", () => {
+    const dust = "5e-7";
+    expect(formatNumber(dust, true, "en", "NEAR", fractionDigitsOf(dust))).toBe(
+      "0.0000005",
+    );
+  });
 });
 
 // w21/993: CLDR's cash digits rounded HUF, COP, IDR and PKR to whole units.
