@@ -125,8 +125,10 @@ import {
  *    `price`, `balance` or `open` line, a metadata value or a posting's
  *    amount, cost or price; the engine skips the token. These lines are read
  *    as stock's lexer reads them, token by token (`stockTokenAt`), and a token
- *    the engine refuses itself there (a tag on a `close`, a number after a
- *    posting's amount) is left alone;
+ *    the engine refuses itself there (a tag on a `close`, a link after a
+ *    metadata value, a number after a posting's amount) is left alone. A tag
+ *    after a metadata value the engine reads clean, so it is reported
+ *    (w31/305);
  *  - text after an `option` line's value (`option "operating_currency" "EUR"
  *    "USD"`, `… "EUR" extra`, w31/184): `syntax error, unexpected STRING,
  *    expecting end of file or EOL` at its first token, or `Invalid token:
@@ -948,6 +950,8 @@ function customCurrencyMinus(
  * A line's fields as stock's grammar reads them, what it expects after the
  * last (`null`: too many to list), what the message says ends there, and the
  * tokens after it that the engine refuses itself, so they are left alone.
+ * Each reading names its own: the engine refuses a tag after a `close`, but
+ * reads one after a metadata value clean (w31/305).
  */
 interface LineReading {
   read: (walk: TokenWalk) => boolean;
@@ -956,6 +960,11 @@ interface LineReading {
   refused?: readonly string[];
 }
 const CURRENCY_LIST_ITEM = "CAPITAL or CURRENCY";
+/**
+ * A tag or a link after a dated directive's fields, which the engine refuses
+ * itself ("the close directive does not take a tag").
+ */
+const HEADER_REFUSED: readonly string[] = ["TAG", "LINK"];
 const END_OF_LINE_OR_TAG_LINK = "end of file or EOL or TAG or LINK";
 const tagsAndLinks = (walk: TokenWalk) => {
   while (walk.take("TAG", "LINK"));
@@ -1021,17 +1030,20 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
     read: (walk) => field(walk, "ACCOUNT", FIELDS.close),
     expecting: END_OF_LINE,
     ends: "nothing may follow a close directive's account",
+    refused: HEADER_REFUSED,
   },
   COMMODITY: {
     read: (walk) => field(walk, CURRENCY_LIST_ITEM, FIELDS.commodity),
     expecting: END_OF_LINE,
     ends: "nothing may follow a commodity directive's currency",
+    refused: HEADER_REFUSED,
   },
   PAD: {
     read: (walk) =>
       field(walk, "ACCOUNT", FIELDS.pad) && field(walk, "ACCOUNT", FIELDS.pad),
     expecting: END_OF_LINE,
     ends: "nothing may follow a pad directive's two accounts",
+    refused: HEADER_REFUSED,
   },
   EVENT: {
     read: (walk) =>
@@ -1039,6 +1051,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
       field(walk, "STRING", FIELDS.event),
     expecting: END_OF_LINE,
     ends: "nothing may follow an event directive's type and description",
+    refused: HEADER_REFUSED,
   },
   QUERY: {
     read: (walk) =>
@@ -1046,6 +1059,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
       field(walk, "STRING", FIELDS.query),
     expecting: END_OF_LINE,
     ends: "nothing may follow a query directive's name and query",
+    refused: HEADER_REFUSED,
   },
   NOTE: {
     read: (walk) =>
@@ -1074,7 +1088,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
       ),
     expecting: END_OF_LINE,
     ends: "nothing may follow a price directive's amount",
-    refused: ["TILDE"],
+    refused: [...HEADER_REFUSED, "TILDE"],
   },
   BALANCE: {
     read: (walk) =>
@@ -1087,7 +1101,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
       ),
     expecting: END_OF_LINE,
     ends: "nothing may follow a balance directive's amount",
-    refused: ["TILDE"],
+    refused: [...HEADER_REFUSED, "TILDE"],
   },
   // Stock's currency list may start empty (`open Assets:X ,USD`), and each
   // comma takes a currency after it (w31/243): `USD,`, `USD,,EUR` and `USD,
@@ -1113,6 +1127,7 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
     },
     expecting: END_OF_LINE,
     ends: "nothing may follow an open directive's currencies and booking method",
+    refused: HEADER_REFUSED,
   },
   // A custom value is a string, a date, a bool, an account, or a number
   // expression with an optional currency; after the number, `NULL` is the
@@ -1133,20 +1148,22 @@ const DIRECTIVE_READINGS: Readonly<Record<string, LineReading>> = {
     },
     expecting: null,
     ends: "a custom directive's values are strings, dates, bools, accounts and amounts",
-    refused: ["CURRENCY", "CAPITAL"],
+    refused: [...HEADER_REFUSED, "CURRENCY", "CAPITAL"],
   },
 };
-/** A metadata line: its key, its colon and its value ({@link TokenWalk.value}). */
+/**
+ * A metadata line: its key, its colon and its value ({@link TokenWalk.value}).
+ * The engine refuses a link after the value itself ("a link (^l) is not a
+ * valid metadata value"), but reads a tag there clean and keeps the directive
+ * (`invoice: "INV-1" #reimbursable`), so that one is stock's error here
+ * (w31/305).
+ */
 const KEY_VALUE_READING: LineReading = {
   read: (walk) => walk.take("KEY") && walk.take("COLON") && walk.value(),
   expecting: END_OF_LINE,
   ends: "nothing may follow a metadata value",
+  refused: ["LINK"],
 };
-/** A tag or a link after a directive's fields or a metadata value, which the engine refuses itself. */
-const ENGINE_REFUSES_AFTER_FIELDS: ReadonlySet<string> = new Set([
-  "TAG",
-  "LINK",
-]);
 const KEYWORD_WRITTEN = /^[A-Z]+[-'._]*/u;
 const keywordMessage = (
   unexpected: string,
@@ -1245,15 +1262,18 @@ function readingSyntaxError(
   }
   const next = walk.tokens[walk.at];
   if (next === undefined) return stopped(true);
+  const silent =
+    reading.refused?.includes(next.name) === true ||
+    accountColon(line, walk.tokens[walk.at - 1], next);
   return {
     column: next.start,
     code: "P0012",
     message: strayMessage(next.name, reading.expecting, reading.ends),
     flagless: false,
-    silent:
-      ENGINE_REFUSES_AFTER_FIELDS.has(next.name) ||
-      reading.refused?.includes(next.name) === true ||
-      accountColon(line, walk.tokens[walk.at - 1], next),
+    silent,
+    // Stock stops at the token, so what the engine refuses further on the
+    // line (`ref: "x" #t ^l`) is not heard.
+    restates: !silent,
   };
 }
 

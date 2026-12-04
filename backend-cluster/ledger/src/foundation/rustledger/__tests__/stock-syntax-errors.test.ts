@@ -1801,6 +1801,190 @@ describe("a token after a line's last field", () => {
   );
 });
 
+// w31/305: stock's grammar ends a metadata line at its value, so a tag after
+// it (`invoice: "INV-1" #reimbursable`) is `syntax error, unexpected TAG`, and
+// stock drops the directive the line belongs to. rustledger 0.24.0 reads the
+// tag clean and keeps the directive. The scan dropped the directive but left
+// the error to the engine, as it does a tag after a `close`, so a failing
+// balance under such a line was gone without a word. Every expectation is
+// stock 3.2.3's `bean-check` on the same line.
+describe("a tag after a metadata value", () => {
+  const TAG_AFTER_VALUE = strayError(2, "TAG", AT_EOL, ENDS.value);
+  /**
+   * `line` in each kind of directive, on line 2 but for a posting's (line 3),
+   * with the lines of the block it drops.
+   */
+  const holders: Array<[string, (line: string) => string, number]> = [
+    [
+      "a transaction",
+      (line) =>
+        `2026-08-30 * "qa"\n  ${line}\n  Assets:QaCur  1 QAB\n  Equity:Open\n`,
+      4,
+    ],
+    [
+      "a posting",
+      (line) =>
+        `2026-08-30 * "qa"\n  Assets:QaCur  1 QAB\n    ${line}\n  Equity:Open\n`,
+      4,
+    ],
+    [
+      "a balance",
+      (line) => `2026-08-30 balance Assets:Cash 999.00 USD\n  ${line}\n`,
+      2,
+    ],
+    ["an open", (line) => `2026-08-30 open Expenses:Food\n  ${line}\n`, 2],
+    [
+      "a note",
+      (line) => `2026-08-30 note Assets:Cash "called"\n  ${line}\n`,
+      2,
+    ],
+    ["a price", (line) => `2026-08-30 price QAB 1.00 USD\n  ${line}\n`, 2],
+    ["an event", (line) => `2026-08-30 event "a" "b"\n  ${line}\n`, 2],
+    ["a custom", (line) => `2026-08-30 custom "a" "b"\n  ${line}\n`, 2],
+    ["a commodity", (line) => `2026-08-30 commodity QAZ\n  ${line}\n`, 2],
+  ];
+  const values = [
+    '"INV-1"',
+    "12",
+    "1 + 2",
+    "5 USD",
+    "2 * 3 USD",
+    "2026-01-01",
+    "Assets:Cash",
+    "USD",
+    "TRUE",
+    "NULL",
+    "#a",
+  ];
+  const cases = holders.flatMap(([holder, text, lines]) =>
+    [...values.map((value) => `ref: ${value} #t`), 'ref: "x"#t'].map(
+      (line) => [holder, line, text(line), lines] as const,
+    ),
+  );
+
+  it.each(cases)(
+    "is stock's syntax error at the tag, and drops the directive: %s, %j",
+    (_holder, line, text, lines) => {
+      const files = { "main.bean": text };
+      const found = stockSyntaxErrors(files, "main.bean");
+      const at = text.split("\n").findIndex((l) => l.includes("ref:"));
+      expect(
+        found.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+      ).toEqual([strayError(at + 1, "TAG", AT_EOL, ENDS.value)]);
+      // At the tag's column.
+      const indent = text.split("\n")[at]!.indexOf("ref:");
+      expect(found[0]?.column).toBe(indent + line.lastIndexOf("#t") + 1);
+      expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+        ["main.bean", [[0, lines]]],
+      ]);
+    },
+  );
+
+  it("reports the note's repros at stock's lines", () => {
+    const opens = [
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Expenses:Food",
+    ];
+    const shop = [
+      '2026-02-01 * "Shop" "Food"',
+      "  Expenses:Food  5.00 USD",
+      "  Assets:Cash   -5.00 USD",
+    ];
+    expect(
+      check(
+        [
+          ...opens,
+          ...shop,
+          "2026-02-28 balance Assets:Cash 999.00 USD",
+          '  statement: "2026-02" #reconciled',
+          "",
+        ].join("\n"),
+      ),
+    ).toEqual([strayError(7, "TAG", AT_EOL, ENDS.value)]);
+    const files = {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash",
+        "2026-01-01 open Expenses:Food",
+        '  category: "groceries" #household',
+        ...shop,
+        "",
+      ].join("\n"),
+    };
+    expect(check(files["main.bean"])).toEqual([
+      strayError(3, "TAG", AT_EOL, ENDS.value),
+    ]);
+    // The `open` is dropped, so the posting to its account is the engine's
+    // unknown account, as stock's is.
+    expect([...directivesStockDrops(files, "main.bean")]).toEqual([
+      ["main.bean", [[1, 3]]],
+    ]);
+  });
+
+  it.each([
+    // A tag is a metadata value of its own.
+    "ref: #t",
+    "ref: #t ; #u",
+    // A tag in a comment after the value.
+    'ref: "x" ;#t',
+    'ref: "x" ; #t',
+  ])("leaves what stock reads clean alone: %j", (line) => {
+    const files = { "main.bean": holders[0]![1](line) };
+    expect(check(files["main.bean"])).toEqual([]);
+    expect(directivesStockDrops(files, "main.bean").size).toBe(0);
+  });
+
+  it("leaves a link after a value to the engine, which refuses it itself", () => {
+    const text = holders[0]![1]('ref: "x" ^l');
+    expect(checkRefused(text, 2)).toEqual([]);
+    expect(check(text)).toEqual([]);
+    // Stock drops the transaction all the same.
+    expect([
+      ...directivesStockDrops({ "main.bean": text }, "main.bean"),
+    ]).toEqual([["main.bean", [[0, 4]]]]);
+  });
+
+  it("reports a lone # after a value as stock's HASH, as before", () => {
+    expect(check(holders[0]![1]('ref: "x" # t'))).toEqual([
+      strayError(2, "HASH", AT_EOL, ENDS.value),
+    ]);
+  });
+
+  it.each<[string, string]>([
+    [holders[0]![1]('ref: "x" #t ^l'), TAG_AFTER_VALUE],
+    // Any token after a line's last field (w31/157).
+    [
+      holders[0]![1]('ref: "x" , ^l'),
+      strayError(2, "COMMA", AT_EOL, ENDS.value),
+    ],
+    [
+      "2026-08-30 commodity QAZ\n2026-08-30 close Assets:Cash USD ^l\n",
+      strayError(2, "CURRENCY", AT_EOL, ENDS.close),
+    ],
+  ])(
+    "reports only the token where a link the engine refuses follows it: %j",
+    (text, expected) => {
+      // Stock stops at the token; the engine's error on the link gives way.
+      const found = stockSyntaxErrors({ "main.bean": text }, "main.bean", [
+        engineRefusal(2),
+      ]);
+      expect(
+        found.map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`),
+      ).toEqual([expected]);
+      expect(found.every(restatesEngineParseError)).toBe(true);
+    },
+  );
+
+  it("still leaves a tag after a directive's fields to the engine", () => {
+    for (const header of [
+      "2026-08-30 close Assets:Cash #t",
+      "2026-08-30 balance Assets:Cash 0 USD #t",
+      '2026-08-30 custom "a" "b" #t',
+    ]) {
+      expect(checkRefused(`${header}\n`, 1)).toEqual([]);
+    }
+  });
+});
+
 // w31/288: stock's grammar takes a `custom` directive's values as strings,
 // dates, bools, accounts and amounts. `NULL` is its lexer's `NONE`, which only
 // a metadata value may be, so stock refuses one anywhere among the values and

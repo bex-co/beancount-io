@@ -6383,6 +6383,23 @@ async function main(): Promise<void> {
           "nothing may follow a posting's amount, cost and price",
         ),
       ],
+      // w31/305: the engine refuses a tag after a `close` itself, but reads
+      // one after a metadata value clean and keeps the transaction.
+      [
+        "a tag after a metadata value",
+        currencyLedger(
+          '2026-08-30 * "qa"',
+          '  invoice: "INV-1" #reimbursable',
+          "  Assets:QaCur  1 QAB",
+          "  Assets:QaCur  -1 QAB",
+        ),
+        5,
+        strayMessage(
+          "TAG",
+          "end of file or EOL",
+          "nothing may follow a metadata value",
+        ),
+      ],
     ];
   for (const [label, files, line, message] of strayRefused) {
     const raw = await rawValidate(files, "main.beancount");
@@ -6403,11 +6420,40 @@ async function main(): Promise<void> {
       `${label} is reported at line ${line}, as stock refuses it (got ${JSON.stringify(reported.errors.map((e) => `${e.line} ${e.message}`))})`,
     );
   }
+  // w31/305: stock drops a failing balance with a tag after its metadata
+  // value, at the tag's syntax error. The engine keeps the balance, so its
+  // failure stands raw; the service reports the tag alone, as stock does.
+  const taggedBalance = currencyLedger(
+    '2026-08-30 * "qa"',
+    "  Assets:QaCur  -5.00 USD",
+    "  Assets:Broker  5.00 USD",
+    "2026-08-31 balance Assets:QaCur 999.00 USD",
+    '  statement: "2026-08" #reconciled',
+  );
+  const taggedBalanceRaw = await rawValidate(taggedBalance, "main.beancount");
+  assert(
+    taggedBalanceRaw.errors.length === 1 &&
+      taggedBalanceRaw.errors[0]!.message.startsWith("Balance failed"),
+    `the raw engine keeps a balance with a tag after its metadata value (got ${JSON.stringify(taggedBalanceRaw.errors.map((e) => `${e.line} ${e.message}`))})`,
+  );
+  const taggedBalanceReported = await parseLedgerFiles(
+    taggedBalance,
+    "main.beancount",
+  );
+  deepStrictEqual(
+    taggedBalanceReported.errors.map((e) => `${e.line} ${e.code} ${e.message}`),
+    [
+      `8 P0012 ${strayMessage("TAG", "end of file or EOL", "nothing may follow a metadata value")}`,
+    ],
+    "a failing balance with a tag after its metadata value is the tag's syntax error alone, as stock drops the balance (w31/305)",
+  );
   const strayAccepted = await parseLedgerFiles(
     currencyLedger(
       '2026-08-30 * "controls" #t',
       "  ref: TRUE",
       "  amt: 1,000.00 USD",
+      "  inv: #t",
+      '  memo: "x" ;#t',
       "  Assets:QaCur  1 X ; X}",
       "  Assets:QaCur  1 TRUE-1",
       "  Assets:QaCur  -1 X",
@@ -6423,7 +6469,7 @@ async function main(): Promise<void> {
   );
   assert(
     strayAccepted.valid,
-    `what stock accepts stays clean: a bool value, a grouped number, a lone capital before a comment, TRUE-1, custom values, a note's tags, a capital in an open list, a tolerance, a price expression, a comment after a close (got ${JSON.stringify(strayAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
+    `what stock accepts stays clean: a bool value, a grouped number, a tag value, a tag in a comment after a value, a lone capital before a comment, TRUE-1, custom values, a note's tags, a capital in an open list, a tolerance, a price expression, a comment after a close (got ${JSON.stringify(strayAccepted.errors.map((e) => `${e.line} ${e.message}`))})`,
   );
   // w23/199: a run of trailing terminators is empty statements stock
   // tolerates; every `;` has to go or the bare `FROM postings` tail resolves
