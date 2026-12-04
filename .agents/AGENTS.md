@@ -33,6 +33,7 @@ Customer-facing `beancount-*` ledger skills belong in [`skills/<name>/`](../skil
 | `rt-flaky-test-fixer` | Reproduce and fix nondeterministic CI tests. |
 | `rt-abstraction-improver` | Flatten unnecessary indirection. |
 | `rt-abstraction-police` | Fix imports that violate documented architectural boundaries. |
+| `prune-agent-docs` | Audit agent-facing prose, enforce what is enforceable, and prove what text earns its context window. |
 
 The `rt-shared/` and `qa-shared/` directories contain shared contracts and helpers; they have no `SKILL.md` and are not independently invokable skills. Each routine reads [its shared contract](skills/rt-shared/contract.md) first; each QA skill reads [the QA contract](skills/qa-shared/contract.md).
 
