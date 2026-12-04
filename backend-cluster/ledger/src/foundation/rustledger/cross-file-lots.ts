@@ -184,17 +184,6 @@ function reorderedEntries(
   return reordered ? { blocks, loadOrder } : undefined;
 }
 
-/**
- * Whether the engine books a day's lots from two files in another order than
- * stock (w31/178), so BQL has to read the snapshot booked in stock's order.
- */
-export function sourceBooksLotsOutOfOrder(
-  files: FileMap,
-  entryPoint: string,
-): boolean {
-  return reorderedEntries(files, entryPoint) !== undefined;
-}
-
 /** A line of the stock-ordered file: where it came from. */
 interface Origin {
   file: string;

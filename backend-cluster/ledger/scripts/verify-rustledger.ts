@@ -106,6 +106,7 @@ import {
 import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyProjectedIncludes } from "./projected-includes";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
+import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
@@ -11034,6 +11035,8 @@ poptag #qa-pushed
   await verifyHoldingsPriceOrder();
   // w31/176, w31/178: and same-day lots across files, booked as stock does.
   await verifyCrossFileLotOrder();
+  // w31/318: and a day's rows from two files, in stock's line order.
+  await verifyCrossFileDayOrder();
 
   // w23/m41: replay the reports against the same stock answers.
   await verifyReportOracle();

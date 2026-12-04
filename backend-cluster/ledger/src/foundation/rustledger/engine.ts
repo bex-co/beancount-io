@@ -140,10 +140,9 @@ import { unreadableAccountErrors } from "./unreadable-accounts";
 import { unreadableCurrencyErrors } from "./unreadable-currencies";
 import { withStockAccountNameErrors } from "./stock-account-names";
 import { SOURCE_DATE } from "./source-date";
-import { sourceQuotesOneDayInTwoFiles } from "./cross-file-prices";
+import { sourceListsADayOutOfOrder } from "./cross-file-order";
 import {
   rebookInStockOrder,
-  sourceBooksLotsOutOfOrder,
   STOCK_ORDER_ENTRY_POINT,
   stockOrderedLots,
 } from "./cross-file-lots";
@@ -1954,11 +1953,11 @@ export async function queryLedgerFilesResultInProcess(
     sourceHasPad(files) ||
     // The engine's `entry_meta` lets a push override the entry's key (w31/028).
     sourceMayShadowPushedMeta(files) ||
-    // The engine lists a day's prices in load order, stock by line (w31/177).
-    sourceQuotesOneDayInTwoFiles(files) ||
-    // And books a day's lots in that order; the snapshot books them as stock
-    // does (w31/178).
-    sourceBooksLotsOutOfOrder(files, entryPoint) ||
+    // The engine lists a day's entries from two files in load order, stock by
+    // line: its rows and running balance (w31/318), a day's last quote
+    // (w31/177), and the lots it books, which the snapshot books as stock does
+    // (w31/178).
+    sourceListsADayOutOfOrder(files, entryPoint) ||
     // The snapshot reads every true `closing` marker and takes the key off
     // the posting, as check_closing does (w31/191).
     marksClosingPostings(files, entryPoint) ||

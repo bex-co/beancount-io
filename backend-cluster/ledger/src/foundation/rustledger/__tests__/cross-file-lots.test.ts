@@ -5,7 +5,6 @@ import type {
 } from "@rustledger/wasm";
 import {
   rebookInStockOrder,
-  sourceBooksLotsOutOfOrder,
   STOCK_ORDER_ENTRY_POINT,
   stockOrderedLots,
 } from "../cross-file-lots";
@@ -16,8 +15,9 @@ import {
  * include's). `lots.bean` buys at 200 USD on line 1 and `main.bean` at 100 USD
  * on line 4, both on 2026-03-02, so stock's FIFO sale takes the 200 USD lot and
  * the engine's the 100 USD one. The live engine checks are
- * `verifyCrossFileLotOrder` in `scripts/verify-rustledger.ts`; these pin the
- * order check, the stock-ordered file and the matching without WASM.
+ * `verifyCrossFileLotOrder` in `scripts/verify-rustledger.ts`; these pin when
+ * the ledger is booked again, the stock-ordered file and the matching without
+ * WASM.
  */
 const OPENS = [
   '2026-01-01 open Assets:Broker QAVTI "FIFO"',
@@ -47,21 +47,22 @@ const MAIN = [
 const LOTS = `${buy(200)}\n${OPENS}\n`;
 const FILES = { "main.bean": MAIN, "lots.bean": LOTS };
 
-describe("sourceBooksLotsOutOfOrder", () => {
+/** Whether the ledger is booked a second time, in stock's order. */
+const rebooks = (files: Record<string, string>) =>
+  stockOrderedLots(files, "main.bean") !== undefined;
+
+describe("stockOrderedLots: when a ledger is booked again", () => {
   it("finds an included file's same-day lot on a lower line", () => {
-    expect(sourceBooksLotsOutOfOrder(FILES, "main.bean")).toBe(true);
+    expect(rebooks(FILES)).toBe(true);
   });
 
   it("finds two included files' lots against include order", () => {
     expect(
-      sourceBooksLotsOutOfOrder(
-        {
-          "main.bean": `include "z.bean"\ninclude "y.bean"\n${OPENS}\n${SALE}\n`,
-          "z.bean": `;\n;\n;\n${buy(100)}\n`,
-          "y.bean": `${buy(200)}\n`,
-        },
-        "main.bean",
-      ),
+      rebooks({
+        "main.bean": `include "z.bean"\ninclude "y.bean"\n${OPENS}\n${SALE}\n`,
+        "z.bean": `;\n;\n;\n${buy(100)}\n`,
+        "y.bean": `${buy(200)}\n`,
+      }),
     ).toBe(true);
   });
 
@@ -70,13 +71,10 @@ describe("sourceBooksLotsOutOfOrder", () => {
     "sees an included lot dated %j as the same day",
     (date) => {
       expect(
-        sourceBooksLotsOutOfOrder(
-          {
-            "main.bean": MAIN,
-            "lots.bean": `${buy(200).replace("2026-03-02", date)}\n${OPENS}\n`,
-          },
-          "main.bean",
-        ),
+        rebooks({
+          "main.bean": MAIN,
+          "lots.bean": `${buy(200).replace("2026-03-02", date)}\n${OPENS}\n`,
+        }),
       ).toBe(true);
     },
   );
@@ -126,7 +124,7 @@ describe("sourceBooksLotsOutOfOrder", () => {
       },
     ],
   ])("leaves the engine's booking for %s", (_name, files) => {
-    expect(sourceBooksLotsOutOfOrder(files, "main.bean")).toBe(false);
+    expect(rebooks(files)).toBe(false);
   });
 });
 

@@ -753,8 +753,8 @@ A ledger with a `pad` is not queried as written. Its parsed entries, with the
 padding the statements show, are written out again as one file, and the query
 runs over that file (w21/323). The same happens for a ledger with a handled
 Fava plugin, a tagged document, a pushed key that an entry also writes
-(w31/028), one commodity quoted on one day in two files (w31/177), or
-same-day lots in two files out of stock's order (w31/178).
+(w31/028), or a day's entries in two files out of stock's order (see the next
+section).
 
 The engine's parse turns a number or a date in metadata into text, so writing
 the entry out again cannot tell `ref: "00123"` from `ref: 00123`. The service
@@ -780,6 +780,51 @@ otherwise pad a second time. So `FROM entries` has no `pad` row where stock
 has one. The padding transaction (`flag = 'P'`) is there. The BQL oracle's
 `meta-literals` pair of fixtures pins both behaviors, and allowlists the
 missing row.
+
+## BQL: a day's entries in two files
+
+Stock sorts a day's entries by type and then by line number alone, with no
+file name in the key (`entry_sortkey`). The engine lists them in load order:
+the entry point's first, then each included file's, depth first, each file's
+lines ascending. With a grocery on line 10 of `main.bean` and a refund on
+line 1 of a file it includes, both on one day, BQL over the files as written
+read the grocery first. Its rows, the running `balance` column, `JOURNAL`,
+`first()`/`last()`, a tie under `ORDER BY date` and `LIMIT` then disagreed
+with `bean-query`, and with the hosted journal and register, which read the
+directives in stock's order (w21/843). An account's register could show an
+overdraft that never happened (w31/318).
+
+So a ledger whose files list a day's entries of one kind out of stock's order
+runs its queries over the materialized stream, which is in stock's order
+(`cross-file-order.ts`). The kinds are those whose order a query shows:
+transactions, balances, notes, events, documents, commodities, and one
+commodity's prices, which also covers `getprice`, `value` and `convert`
+(w31/177) and the lots a day books (w31/178). The engine lists `#accounts` by
+name, and no table of its own lists a `custom` or a `query`, so opens, closes,
+customs and queries do not count. Files that already load in stock's order,
+which every one-file ledger does, are queried as written. Two entries on the
+same line of two files keep load order, as in the journal, where stock keeps
+its loader's breadth-first order.
+
+Checking costs about 5 ms a query on a 3.7 MB ledger of 145 files and 36,288
+transactions with no day in two files, and about 19 ms when every day has
+entries in two files that already load in order, which needs the include walk
+(in process, Node 22). A cached query on the first ledger took about 76 ms
+instead of 74 ms. On a 4.0 MB ledger of 40,320 transactions with every day in
+two files out of order, the first query took 2.2 s instead of 0.8 s, since it
+parses the snapshot and writes its stream, and a cached query took 127 ms
+instead of 81 ms: the cost a ledger with a `pad` already pays.
+
+Two orders the stream does not change, because the engine sorts them itself:
+`#prices` lists a day by base currency, and `#entries` lists a day kind by
+kind (opens, commodities, balances, transactions, notes, events, prices,
+customs), in one file as in two.
+
+`verifyCrossFileDayOrder` (`scripts/cross-file-day-order.ts`) pins stock's
+rows with the include written after and before the entries, with three files,
+and with files already in order, and fails its "raw engine still lists a
+day's transactions from two files in load order" check once an engine bump
+sorts as stock does, the cue to delete the check and this section.
 
 ## Validation: stock errors the engine does not raise
 
@@ -2395,12 +2440,13 @@ Same-day prices in two files are read the same way. The engine lists a day's
 Beancount keeps the later line. With `prices.bean` quoting `QAPX 300 USD` on
 line 1 and `main.bean` quoting `QAPX 150 USD` on a later line, both on one day,
 BQL's `getprice`, `value` and `convert`, and the holdings that read its
-`prices` table, took 300 USD where stock takes 150. A ledger that quotes one
-commodity on one day in two files runs its queries over its directives
-re-rendered as one file in stock's order, the stream a ledger with a `pad` is
-already queried over (w21/323). Every surface then reads 150 USD, as the statements and the
-`commodities` history always did (w31/177). `verifyHoldingsPriceOrder` pins
-both layouts.
+`prices` table, took 300 USD where stock takes 150. A ledger whose files quote
+one commodity on one day out of stock's line order runs its queries over its
+directives re-rendered as one file in stock's order, the stream a ledger with a
+`pad` is already queried over (w21/323), as any day in two files out of order
+now does ("BQL: a day's entries in two files"). Every surface then reads
+150 USD, as the statements and the `commodities` history always did (w31/177).
+`verifyHoldingsPriceOrder` pins both layouts.
 
 ## Parsing: a `custom` directive's string values
 
