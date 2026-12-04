@@ -1319,8 +1319,11 @@ and a zero prints without a sign: the cash leg of `3 HOOL {{100.00 USD}}` reads
 recipes that work — `SELECT DISTINCT joinstr(tags)` for distinct combinations,
 `SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)` for counts, and
 `WHERE 'grocery' IN tags` for one tag at a time. `joinstr` returns a string,
-which behaves like any other column; the order of the tags inside that string is
-not stable, so compare sets by membership rather than by the joined text.
+which behaves like any other column, with a set's members in sorted order: an
+entry tagged `#car #bike` and one tagged `#bike #car` both read `bike,car`, so
+each combination is one row and one count in every run. `bean-query` joins
+them in the set's own order, which can list one combination twice. A list such
+as `other_accounts` joins in its own order.
 A column selected beside an aggregate with no `GROUP BY` is grouped by
 implicitly, so one BQL cannot hash — `other_accounts`, `balance`, `meta` — is
 the same usage error (exit **2**), named with its type:

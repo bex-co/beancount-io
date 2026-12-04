@@ -25,8 +25,10 @@ LEDGER = """option "operating_currency" "USD"
 """
 
 
-def _bea(tmp_path: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _bea(tmp_path: Path, *args: str, hash_seed: str | None = None) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("BEA_")}
+    if hash_seed is not None:
+        env["PYTHONHASHSEED"] = hash_seed
     env.update(
         BEA_CONFIG_DIR=str(tmp_path / "config"),
         XDG_CACHE_HOME=str(tmp_path / "cache"),
@@ -77,17 +79,40 @@ def test_json_callers_get_the_recipes_in_details(tmp_path: Path) -> None:
     assert any("joinstr(tags)" in detail for detail in error["details"])
 
 
-def test_the_recommended_recipes_actually_work(tmp_path: Path) -> None:
-    ledger = str(_ledger(tmp_path))
-    combinations = _bea(tmp_path, "--json", "--file", ledger, "query", "SELECT DISTINCT joinstr(tags)")
-    assert combinations.returncode == 0, combinations.stderr
-    # joinstr orders set members unstably across runs, so compare by membership.
-    rows = {frozenset(row[0].split(",")) for row in json.loads(combinations.stdout)["data"]["rows"]}
-    assert rows == {frozenset({"grocery"}), frozenset({"grocery", "travel"})}
+#: One tag set and one link set, each written in both orders.
+SAME_SET_LEDGER = """2026-01-01 open Assets:Cash USD
+2026-01-01 open Expenses:Food USD
 
-    one_tag = _bea(tmp_path, "--json", "--file", ledger, "query", "SELECT count(*) WHERE 'travel' IN tags")
-    assert one_tag.returncode == 0, one_tag.stderr
-    assert json.loads(one_tag.stdout)["data"]["rows"] == [[2]]
+2026-01-05 * "Bakery" "Bread" #car #bike ^car ^bike
+  Expenses:Food  4.00 USD
+  Assets:Cash
+
+2026-01-06 * "Bakery" "Rolls" #bike #car ^bike ^car
+  Expenses:Food  3.00 USD
+  Assets:Cash
+"""
+
+
+# Under seeds 1 and 3, `car` and `bike` share a hash slot, so upstream's
+# joinstr read each set in its written order and split the combination in two;
+# seed 2 is the control that never split (w1/501).
+@pytest.mark.parametrize("seed", ["1", "2", "3"])
+def test_the_recommended_recipes_actually_work(tmp_path: Path, seed: str) -> None:
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(SAME_SET_LEDGER)
+
+    def rows(query: str) -> list[list[object]]:
+        result = _bea(tmp_path, "--json", "--file", str(ledger), "query", query, hash_seed=seed)
+        assert result.returncode == 0, result.stderr
+        return json.loads(result.stdout)["data"]["rows"]
+
+    assert rows("SELECT DISTINCT joinstr(tags)") == [["bike,car"]]
+    assert rows("SELECT DISTINCT joinstr(links)") == [["bike,car"]]
+    assert rows(
+        "SELECT joinstr(tags) AS combo, count(*) AS n, sum(number) AS total "
+        "WHERE account = 'Expenses:Food' GROUP BY combo"
+    ) == [["bike,car", 2, "7.00"]]
+    assert rows("SELECT count(*) WHERE 'car' IN tags") == [[4]]
 
 
 def test_distinct_on_an_ordinary_column_is_unchanged(tmp_path: Path) -> None:

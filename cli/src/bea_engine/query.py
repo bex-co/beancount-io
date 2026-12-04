@@ -205,7 +205,7 @@ def connect(file: Path) -> Any:
     """A beanquery connection on the exact ledger file, includes and load errors intact."""
     import beanquery
 
-    _null_safe_ordering()
+    _patch_beanquery()
     connection = beanquery.connect(LEDGER_DSN, **load(file))
     _settle_price_map(connection)
     return connection
@@ -410,6 +410,34 @@ def _null_safe_ordering() -> None:
         aggregate.finalize = _pick_extreme(pick)
     nullitemgetter._bea_null_safe = True  # type: ignore[attr-defined]
     query_execute.nullitemgetter = nullitemgetter
+
+
+def _joinstr(self: Any, row: Any) -> str | None:
+    """Upstream `joinstr`, with a set's members in sorted order (w1/501).
+
+    Upstream joins a set in its iteration order, which for two tags on one
+    hash slot is the order they were written in: `#car #bike` and `#bike #car`
+    joined as two strings in one run, so `SELECT DISTINCT joinstr(tags)` listed
+    one combination twice and `GROUP BY joinstr(tags)` split its count, with
+    the seed deciding which. A set has no written order, so its members join
+    sorted, as the bare `tags` cell prints them (w5/105) and upstream's
+    `findfirst()` reads them. A list (`other_accounts`) keeps its own order.
+    """
+    values = self.operands[0](row)
+    if values is None:
+        return None
+    if isinstance(values, (set, frozenset)):
+        values = sorted(values)
+    return ",".join(values)
+
+
+def _patch_beanquery() -> None:
+    """bea's corrections to upstream's evaluation, in place before a query compiles."""
+    from beanquery import query_compile, query_env  # noqa: F401 - importing query_env registers joinstr
+
+    _null_safe_ordering()
+    for joinstr in query_compile.FUNCTIONS["joinstr"]:
+        joinstr.__call__ = _joinstr
 
 
 #: The command a printed `.tables` or `.help` remedy runs: the ledger and mode
@@ -699,7 +727,7 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
 
     from beanquery.shell import BQLShell
 
-    _null_safe_ordering()
+    _patch_beanquery()
     dsn = source if re.match("[a-z]{2,}:", source) else "beancount:" + source
     parts = urlparse(dsn)
     file = Path(parts.path) if parts.scheme in {"beancount", "csv"} and parts.path else None
@@ -1570,7 +1598,7 @@ def build_shell(
     from beanquery.shell import FORMATS, BQLShell
     from beanquery.sources.beancount import Metadata
 
-    _null_safe_ordering()
+    _patch_beanquery()
 
     class PreciseShell(BQLShell):  # type: ignore[misc]  # beanquery does not ship type annotations
         outfile: TextIO
@@ -3204,7 +3232,7 @@ _SET_COLUMNS_PLUS_ACCOUNTS = ("tags", "links", "accounts")
 
 _SET_COLUMN_ADVICE = [
     "`tags` and `links` hold a whole set per entry, so BQL cannot hash them.",
-    "Distinct combinations: SELECT DISTINCT joinstr(tags) — one string per row; the order inside it is not stable.",
+    "Distinct combinations: SELECT DISTINCT joinstr(tags) — one row per combination, its tags in sorted order.",
     "Counts per combination: SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)",
     "One tag at a time: SELECT date, narration WHERE 'grocery' IN tags",
 ]

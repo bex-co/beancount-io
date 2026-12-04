@@ -68,8 +68,9 @@ Use SELECT DISTINCT to deduplicate (e.g. one row per account or per transaction)
 `count(DISTINCT x)` is not valid in this dialect — count a subquery instead.
 tags and links hold a whole set per entry, so DISTINCT and GROUP BY cannot take
 them. Wrap them first: joinstr(tags) is a string and behaves like any other
-column, and 'grocery' IN tags tests one tag. Do not rely on the order of tags
-inside a joinstr result.
+column, and 'grocery' IN tags tests one tag. joinstr sorts the tags, so a
+combination reads the same on every row, whatever order its entries wrote them
+in.
 
 Common examples:
   List all open accounts:
