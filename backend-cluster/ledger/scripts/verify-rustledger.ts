@@ -9870,6 +9870,88 @@ async function main(): Promise<void> {
     `a write adding a refused amortize_months previews it at main.bean:7 (got ${JSON.stringify(amortizePreview.newErrors)})`,
   );
 
+  // amortize_months and forecast markers read the values `bea` reads
+  // (w31/320): an Amount (`3 USD`) and non-ASCII digits are refused, and
+  // Python's whitespace (U+0085 here) counts, as it does under stock Beancount.
+  const amortizeValues = await parseLedgerFiles(
+    {
+      "main.bean": [
+        'option "operating_currency" "USD"',
+        'plugin "fava.plugins.forecast"',
+        'plugin "fava.plugins.amortize_over"',
+        "2026-01-01 open Assets:Prepaid USD",
+        "2026-01-01 open Expenses:Insurance USD",
+        '2026-02-15 * "Amount"',
+        "  amortize_months: 3 USD",
+        "  Assets:Prepaid  -600.00 USD",
+        "  Expenses:Insurance",
+        '2026-02-15 * "Arabic"',
+        '  amortize_months: "\u0663"',
+        "  Assets:Prepaid  -600.00 USD",
+        "  Expenses:Insurance",
+        '2026-02-15 * "Spaced"',
+        '  amortize_months: "\x853"',
+        "  Assets:Prepaid  -600.00 USD",
+        "  Expenses:Insurance",
+        '2026-02-15 # "Ten [MONTHLY REPEAT 1\u0660 TIMES]"',
+        "  Expenses:Insurance  10.00 USD",
+        "  Assets:Prepaid",
+        '2026-02-15 # "Two [MONTHLY\x85REPEAT 2 TIMES]"',
+        "  Expenses:Insurance  10.00 USD",
+        "  Assets:Prepaid",
+      ].join("\n"),
+    },
+    "main.bean",
+    { today: "2026-12-04" },
+  );
+  const valueNarrations = amortizeValues.directives
+    .flatMap((directive) =>
+      directive.type === "transaction" ? [directive.narration ?? ""] : [],
+    )
+    .sort();
+  assert(
+    JSON.stringify(refusedPlugin(amortizeValues.errors)) ===
+      JSON.stringify([
+        "main.bean:10 amortize_months must be a positive integer.",
+        "main.bean:6 amortize_months must be a positive integer.",
+      ]) &&
+      JSON.stringify(valueNarrations) ===
+        JSON.stringify([
+          "Amount",
+          "Arabic",
+          "Spaced (1/3)",
+          "Spaced (2/3)",
+          "Spaced (3/3)",
+          "Ten [MONTHLY REPEAT 1\u0660 TIMES]",
+          "Two",
+          "Two",
+        ]),
+    `amortize_months and forecast markers read what bea reads (got ${JSON.stringify(refusedPlugin(amortizeValues.errors))}, ${JSON.stringify(valueNarrations)})`,
+  );
+  const amountPreview = await projectNewLedgerErrors(
+    await amortizeService.checkProjectedErrors({
+      ...amortizeParams,
+      overlays: [
+        {
+          path: "main.bean",
+          content: Buffer.from(
+            amortizeEdited.replace("amortize_months: 0", "amortize_months: 3 USD"),
+          ).toString("base64"),
+        },
+      ],
+    }),
+    () => amortizeService.getErrors(amortizeParams),
+  );
+  assert(
+    amountPreview.errorsBefore === 0 &&
+      amountPreview.errorsAfter === 1 &&
+      amountPreview.newErrors.length === 1 &&
+      amountPreview.newErrors[0]?.message ===
+        "amortize_months must be a positive integer." &&
+      amountPreview.newErrors[0]?.source?.lineno === 7,
+    `a write adding amortize_months: 3 USD previews it refused at main.bean:7, as bea check does (got ${JSON.stringify(amountPreview)})`,
+  );
+
   // link_documents path parity: path-valued metadata must resolve relative to
   // the referencing entry's source file, not broaden to every same-basename,
   // same-account Document in the ledger.

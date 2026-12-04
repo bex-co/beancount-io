@@ -1,5 +1,9 @@
 import BigNumber from "bignumber.js";
-import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
+import type {
+  DirectiveJson,
+  LedgerOptions,
+  MetaValueJson,
+} from "@rustledger/wasm";
 import { buildEntryIdMap } from "../../entry-hash";
 import {
   AMORTIZE_REFUSED_CODE,
@@ -15,7 +19,7 @@ const FAR_FUTURE = "2099-01-01";
 function amortizeTxn(over: {
   date?: string;
   narration?: string;
-  months?: string;
+  months?: MetaValueJson;
   first?: { account: string; number: string; currency?: string };
   second?: { account: string; number?: string; currency?: string };
 }): DirectiveJson {
@@ -244,6 +248,62 @@ describe("amortizeOver", () => {
     });
     expect(errors).toEqual([]);
     expect(directives).toHaveLength(3);
+  });
+
+  // `bea` reads amortize_months as a number or ASCII digits, between the
+  // whitespace Python's str.strip() removes; the port reads the same (w31/320).
+  it.each<[string, MetaValueJson]>([
+    ["an Amount (3 USD)", { number: "3", currency: "USD" }],
+    ["an Amount in another currency (2 EUR)", { number: "2", currency: "EUR" }],
+    ["an Amount past the cap (1201 USD)", { number: "1201", currency: "USD" }],
+    ["an Arabic-Indic three", "\u0663"],
+    ["a one and an Arabic-Indic zero", "1\u0660"],
+    ["a fullwidth one", "\uff11"],
+    ["a mathematical bold three", "\u{1d7d1}"],
+    ["a three after U+FEFF, which Python does not strip", "\ufeff3"],
+  ])("refuses %s and keeps the transaction whole", (_label, months) => {
+    const txn = amortizeTxn({ months });
+    const { directives, errors } = amortizeOver([txn], OPTS, {
+      today: FAR_FUTURE,
+    });
+    expect(directives).toEqual([txn]);
+    expect(errors.map((error) => error.message)).toEqual([
+      "amortize_months must be a positive integer.",
+    ]);
+  });
+
+  it.each(["\x1c3", "3\x1f", "\x853", "\u30003\t", " +03.00 "])(
+    "splits %j in three, as Python's strip and Decimal read it",
+    (months) => {
+      const { directives, errors } = amortizeOver(
+        [amortizeTxn({ months })],
+        OPTS,
+        { today: FAR_FUTURE },
+      );
+      expect(errors).toEqual([]);
+      expect(
+        directives.map((d) => (d.type === "transaction" ? d.narration : null)),
+      ).toEqual([
+        "Amortize car insurance (1/3)",
+        "Amortize car insurance (2/3)",
+        "Amortize car insurance (3/3)",
+      ]);
+    },
+  );
+
+  it.each([
+    ["12345678901234567890", "12345678901234567890"],
+    ["9007199254740993", "9007199254740993"],
+    ["+01201.00", "1201"],
+  ])("names a count of %s past the cap as %s, as bea does", (months, named) => {
+    const txn = amortizeTxn({ months });
+    const { directives, errors } = amortizeOver([txn], OPTS, {
+      today: FAR_FUTURE,
+    });
+    expect(directives).toEqual([txn]);
+    expect(errors.map((error) => error.message)).toEqual([
+      `amortize_months is ${named}, which exceeds the maximum of ${MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.`,
+    ]);
   });
 
   describe("split exactness (banker's rounding parts sum EXACTLY to the original)", () => {

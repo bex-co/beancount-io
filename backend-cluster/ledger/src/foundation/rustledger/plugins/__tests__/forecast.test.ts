@@ -180,6 +180,44 @@ describe("fava.plugins.forecast — marker and field semantics", () => {
     expect(run([template])).toEqual([template]);
   });
 
+  // `bea`'s marker reads what this one reads (w31/320): ASCII digits only, and
+  // Python's whitespace, which counts U+001C-U+001F and U+0085 but not U+FEFF.
+  it.each([
+    "Bill [MONTHLY REPEAT 1\u0660 TIMES]",
+    "Bill [MONTHLY SKIP 1\u0660 TIMES REPEAT 2 TIMES]",
+    "Bill [MONTHLY UNTIL 2014-0\u0665-01]",
+    "Bill [MONTHLY\ufeffREPEAT 2 TIMES]",
+  ])("passes a marker bea does not read through unchanged: %j", (narration) => {
+    const template = transaction("2014-03-08", narration);
+    expect(run([template])).toEqual([template]);
+  });
+
+  it.each(["\x1c", "\x1f", "\x85", "\u3000"])(
+    "reads %j between the marker's words as Python's \\s does",
+    (space) => {
+      const result = run([
+        transaction(
+          "2014-03-08",
+          `${space}Bill${space}[MONTHLY${space}REPEAT${space}2${space}TIMES]`,
+        ),
+      ]);
+      expect(dates(result)).toEqual(["2014-03-08", "2014-04-08"]);
+      expect(transactions(result).map((item) => item.narration)).toEqual([
+        "Bill",
+        "Bill",
+      ]);
+    },
+  );
+
+  it("keeps a U+FEFF around the narration, as Python's strip does", () => {
+    const result = run([
+      transaction("2014-03-08", "\ufeffBill \ufeff[MONTHLY REPEAT 1 TIME]"),
+    ]);
+    expect(transactions(result).map((item) => item.narration)).toEqual([
+      "\ufeffBill \ufeff",
+    ]);
+  });
+
   it("rejects an invalid UNTIL date", () => {
     const template = transaction(
       "2014-03-08",

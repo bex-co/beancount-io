@@ -10,6 +10,7 @@ import {
   inheritDirectiveSourceId,
   markGeneratedDirective,
 } from "./provenance";
+import { pythonStrip } from "./python-whitespace";
 import { utcDate } from "../utc-date";
 
 /**
@@ -28,7 +29,11 @@ import { utcDate } from "../utc-date";
  * refused transactions can be told apart (w31/319).
  *
  * Fidelity notes vs. the Python original:
- * - `amortize_months` serializes from the WASM as a plain string (`"3"`).
+ * - `amortize_months` is read as `bea`'s copy reads it (`_whole_months`): a
+ *   whole number written as a number or as ASCII digits in a string. An
+ *   Amount (`3 USD`, which the WASM hands over as `{number, currency}`) and a
+ *   string of other digits (an Arabic-Indic three) are refused in both
+ *   (w31/320). The WASM serializes a number as a plain string (`3` as `"3"`).
  * - Python interpolates the elided balancing posting before the plugin runs;
  *   rustledger does NOT (it emits the posting without `units`). We therefore
  *   derive either elided leg from the specified leg (a 2-posting amortized
@@ -127,17 +132,18 @@ function amortizeTransaction(
       "At least one posting of an amortized transaction must have units specified.",
     );
   }
-  const periods = metaToInt(txn.meta?.[META_KEY]);
-  if (periods === null || periods < 1) {
+  const months = wholeMonths(txn.meta?.[META_KEY]);
+  if (months === null || months.isLessThan(1)) {
     return refuse("amortize_months must be a positive integer.");
   }
-  if (periods > MAX_AMORTIZE_MONTHS) {
+  if (months.isGreaterThan(MAX_AMORTIZE_MONTHS)) {
     // Passed through untransformed, as for other invalid period values, so the
     // books stay balanced and every report still renders.
     return refuse(
-      `amortize_months is ${periods}, which exceeds the maximum of ${MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.`,
+      `amortize_months is ${months.toFixed()}, which exceeds the maximum of ${MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.`,
     );
   }
+  const periods = months.toNumber();
 
   const dp = decimalPlacesOf(specifiedUnits.number);
   const currency = specifiedUnits.currency;
@@ -223,26 +229,18 @@ function decimalPlacesOf(numStr: string): number {
   return dot === -1 ? 0 : numStr.length - dot - 1;
 }
 
-/** Coerce an integral `amortize_months` metadata value to a number, or null. */
-function metaToInt(value: unknown): number | null {
-  let raw: string | null = null;
-  if (typeof value === "string") raw = value;
-  else if (typeof value === "number") raw = String(value);
-  else if (
-    value !== null &&
-    typeof value === "object" &&
-    "number" in value &&
-    typeof (value as { number: unknown }).number === "string"
-  ) {
-    raw = (value as { number: string }).number;
-  }
-  if (raw === null) return null;
-  const normalized = raw.trim();
-  if (!/^[+-]?\d+(?:\.\d+)?$/u.test(normalized)) return null;
-  const parsed = new Amount(normalized);
-  if (!parsed.isFinite() || !parsed.isInteger()) return null;
-  const number = parsed.toNumber();
-  return Number.isSafeInteger(number) ? number : null;
+/**
+ * Read `amortize_months` as `bea`'s `_whole_months` does, or null when it is
+ * not a whole number: ASCII digits with an optional sign and fraction, between
+ * whitespace Python's `str.strip()` removes. The value is exact, so a count
+ * past the cap is named in full, as `bea` names it (w31/320).
+ */
+function wholeMonths(value: unknown): BigNumber | null {
+  if (typeof value !== "string") return null;
+  const text = pythonStrip(value);
+  if (!/^[+-]?[0-9]+(?:\.[0-9]+)?$/u.test(text)) return null;
+  const parsed = new Amount(text);
+  return parsed.isInteger() ? parsed : null;
 }
 
 /**

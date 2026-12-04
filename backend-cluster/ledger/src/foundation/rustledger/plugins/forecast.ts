@@ -4,6 +4,7 @@ import {
   inheritDirectiveSourceId,
   markGeneratedDirective,
 } from "./provenance";
+import { PYTHON_WHITESPACE, pythonStrip } from "./python-whitespace";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 
 /**
@@ -52,9 +53,14 @@ const FORECAST_FLAG = "#";
 // Python's `re.search` with `(?P<narration>^.*)`. The expression deliberately
 // is not end-anchored: text after the marker is discarded by the old plugin.
 // The `s` flag mirrors the donor's `re.DOTALL`: a multiline narration is
-// valid input and its marker still counts.
-const MARKER_RE =
-  /^(.*)\[(DAILY|WEEKLY|MONTHLY|YEARLY)(?:\s+SKIP\s+([1-9]\d*)\s+TIMES?)?(?:\s+REPEAT\s+([1-9]\d*)\s+TIMES?)?(?:\s+UNTIL\s+([\d-]+))?\]/us;
+// valid input and its marker still counts. The characters are the ones `bea`'s
+// marker reads (w31/320): ASCII digits, as JavaScript's `\d` reads them, and
+// Python's whitespace for `\s`, which JavaScript's `\s` is not.
+const SPACE = `[${PYTHON_WHITESPACE}]+`;
+const MARKER_RE = new RegExp(
+  String.raw`^(.*)\[(DAILY|WEEKLY|MONTHLY|YEARLY)(?:${SPACE}SKIP${SPACE}([1-9]\d*)${SPACE}TIMES?)?(?:${SPACE}REPEAT${SPACE}([1-9]\d*)${SPACE}TIMES?)?(?:${SPACE}UNTIL${SPACE}([\d-]+))?\]`,
+  "su",
+);
 
 /** Absolute expansion ceiling, sized for roughly a century of daily entries. */
 export const MAX_FORECAST_OCCURRENCES = 40_000;
@@ -180,7 +186,7 @@ function parseMarker(narration: string, today: string): Recurrence | undefined {
   }
 
   return {
-    narration: match[1].trim(),
+    narration: pythonStrip(match[1]),
     frequency,
     interval: skip + 1,
     ...(count === undefined ? {} : { count }),
