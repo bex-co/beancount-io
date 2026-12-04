@@ -160,13 +160,14 @@ def _searchable(directory: Path) -> bool:
         return False
 
 
-def load_credentials(server: str | None = None) -> Credentials | None:
+def load_credentials(server: str | None = None, *, environment: bool = True) -> Credentials | None:
     """Return the active credential: `$BEA_TOKEN` if set, otherwise the stored one.
 
     An unattended job exports `BEA_TOKEN` and never touches the disk, so a CI
     runner needs no browser ceremony and leaves no credential behind. The
     shell supplies that token and `BEA_API_URL` together, so it goes wherever
-    the shell points.
+    the shell points, and nowhere else: a caller sending to another server
+    than `BEA_API_URL` names passes `environment=False` to skip it (w1/492).
 
     A stored login goes only to the server that issued it. `server` is the one
     it is about to be sent to, by default the server `BEA_API_URL` names; a
@@ -174,7 +175,7 @@ def load_credentials(server: str | None = None) -> Credentials | None:
     built. Every user of a credential asks here, so none can send a
     beancount.io login to a self-hosted server, or the reverse (w1/487).
     """
-    token = os.environ.get("BEA_TOKEN")
+    token = os.environ.get("BEA_TOKEN") if environment else None
     # Empty BEA_TOKEN= is the same as unset: fall through to the stored file
     # (or "Not logged in"), rather than a whitespace-oriented auth error.
     if token:

@@ -300,7 +300,7 @@ Local commands use `--file`, then `BEA_FILE`, then `main.bean` or `main.beancoun
 
 `BEA_API_URL` defaults to `https://api.v3.beancount.io`; `BEA_DASHBOARD_URL` defaults to `https://beancount.io`. The two name one deployment: `bea cloud login` refuses one set to another server while the other is left at the managed service. Named server profiles do not exist. [Settings](../src/cli/settings.py), [configuration](../src/cli/config.py).
 
-`bea cloud login` runs the browser device flow and stores `credentials.json` under `$BEA_CONFIG_DIR`, by default `~/.config/bea`, recording the server that issued it; bea sends the stored login to no other server. `BEA_TOKEN`, when set, is used instead of the stored login. `bea cloud logout` revokes the token and clears the stored credential, and exits nonzero when it cannot revoke. [Device flow](../src/cli/auth/device_flow.py), [credential storage](../src/cli/auth/credentials.py), [cloud commands](../src/cli/commands/cloud/app.py).
+`bea cloud login` runs the browser device flow and stores `credentials.json` under `$BEA_CONFIG_DIR`, by default `~/.config/bea`, recording the server that issued it; bea sends the stored login to no other server. `BEA_TOKEN`, when set, is used instead of the stored login and goes only to the server `BEA_API_URL` names, so a managed price include carries it only when that is the managed service. `bea cloud logout` revokes the token and clears the stored credential, and exits nonzero when it cannot revoke. [Device flow](../src/cli/auth/device_flow.py), [credential storage](../src/cli/auth/credentials.py), [cloud commands](../src/cli/commands/cloud/app.py).
 
 **What is the current write contract?**
 

@@ -1,13 +1,15 @@
 """Which server an address names, however it is spelled.
 
 A stored login and Git's sign-in each belong to the server that issued them,
-and are sent nowhere else. Kept out of the cloud commands and `cli.settings`
+and are sent nowhere else; `BEA_TOKEN` belongs to the server the shell's
+`BEA_API_URL` names. Kept out of the cloud commands and `cli.settings`
 so that `cli.auth.credentials` can make that comparison at every engine launch
 without loading the API client or `pydantic_settings`.
 """
 
 from __future__ import annotations
 
+import os
 from urllib.parse import urlsplit
 
 #: The managed service's API: `BEA_API_URL`'s default, and the server a login
@@ -50,3 +52,24 @@ def same_server(url: str, other: str) -> bool:
     """Whether two addresses name one server, however each is spelled."""
     identity = server_identity(url)
     return identity is not None and identity == server_identity(other)
+
+
+def shell_names_managed_api() -> bool:
+    """Whether `BEA_API_URL` leaves bea on the managed service's API, which is where `BEA_TOKEN` goes.
+
+    Read as `cli.config.settings()` reads it, but straight from the
+    environment, since every engine launch asks: the name in any letter case
+    counts, and an empty value means the default. A value `settings()` refuses
+    names no server, so it is not the managed API either, and asking never
+    fails a local command (w5/589, w1/492).
+    """
+    for name, value in os.environ.items():
+        if name.lower() != "bea_api_url" or not value:
+            continue
+        try:
+            parts = urlsplit(value)
+        except ValueError:
+            return False
+        if parts.query or parts.fragment or not same_server(value, DEFAULT_API_URL):
+            return False
+    return True

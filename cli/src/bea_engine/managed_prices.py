@@ -289,6 +289,23 @@ def _is_login_redirect(location: str, url: str) -> bool:
 _MALFORMED_REPLY = "the price service sent a malformed HTTP response"
 
 
+#: Set by the frontend when the shell's `BEA_API_URL` names another server
+#: than the managed service: that server's `BEA_TOKEN` and login are not sent
+#: to beancount.io, so neither is the remedy for a refused price fetch (w1/492).
+_OTHER_SERVER_ENV = "BEA_MANAGED_PRICE_OTHER_SERVER"
+
+
+def _login_remedy(usual: str) -> str:
+    """How to bring beancount.io a credential it accepts, from the shell this load runs in."""
+    if os.environ.get(_OTHER_SERVER_ENV) != "1":
+        return usual
+    return (
+        "BEA_API_URL names another server, whose BEA_TOKEN or login is not sent here: run bea cloud login "
+        "with BEA_API_URL, BEA_DASHBOARD_URL and BEA_TOKEN unset, or keep these prices in a local file "
+        "with bea price export."
+    )
+
+
 def _relayed_credential(url: str) -> tuple[bool, str, str | None]:
     """Whether `url` may carry the frontend's credential, then the bearer and login problem it carries."""
     if not isinstance(parse_managed_price_url(url, DEFAULT_ORIGINS), AllowedUrl):
@@ -369,7 +386,8 @@ def _exchange(
         token and (not token.isascii() or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in token))
     ):
         return FetchFailed(
-            reason="auth", message="Login expired or invalid. Run bea cloud login, or replace BEA_TOKEN."
+            reason="auth",
+            message="Login expired or invalid. " + _login_remedy("Run bea cloud login, or replace BEA_TOKEN."),
         )
     if token:
         request.add_header("Authorization", f"Bearer {token}")
@@ -387,7 +405,8 @@ def _exchange(
             or (300 <= error.code < 400 and _is_login_redirect(error.headers.get("Location", ""), url))
         ):
             message = "Credential rejected" if token else "Not logged in"
-            return FetchFailed(reason="auth", message=f"{message}. Run bea cloud login, or set/replace BEA_TOKEN.")
+            remedy = _login_remedy("Run bea cloud login, or set/replace BEA_TOKEN.")
+            return FetchFailed(reason="auth", message=f"{message}. {remedy}")
         if error.code == 403:
             return FetchFailed(
                 reason="forbidden",

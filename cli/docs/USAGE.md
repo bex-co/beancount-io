@@ -3257,7 +3257,11 @@ carries no ledger name or ledger content. Sign in with `bea cloud login` or
 set `BEA_TOKEN` before fetching Beancount.io prices. The frontend relays the
 credential to the helper in its environment; only the exact HTTPS
 `beancount.io/prices/<ALIAS>` endpoint receives a bearer header. Additional
-allowlisted origins and redirects never receive it. Offline reads and ordinary
+allowlisted origins and redirects never receive it. `BEA_TOKEN` is relayed
+only while `BEA_API_URL` names the managed service (unset, or
+`https://api.v3.beancount.io` however it is spelled): a token minted for a
+self-hosted server stays with it, and the fetch carries a stored login the
+managed service issued, or no bearer. Offline reads and ordinary
 ledgers do not require login. Select supported pairs at
 [Live Prices](https://beancount.io/live-prices).
 
@@ -3313,7 +3317,11 @@ and failed refreshes. JSON includes `price_sources` with the revision,
 latest price date, freshness and error from the same load that calculated
 the report. Freshness does not change the separate missing-price valuation
 rules; use `--strict-prices` to reject stale sources.
-Missing/rejected login points to `bea cloud login` or `BEA_TOKEN`; 403 means
+Missing/rejected login points to `bea cloud login` or `BEA_TOKEN`; under a
+`BEA_API_URL` that names another server, whose login and `BEA_TOKEN` are not
+sent, it says to run `bea cloud login` with `BEA_API_URL`, `BEA_DASHBOARD_URL`
+and `BEA_TOKEN` unset, or to keep the prices in a local file with
+`bea price export`. 403 means
 account access is denied, 404 means an unknown source, and 5xx means the service
 is unavailable. A failed fetch waits a minute before the next load tries again,
 except that a login failure is retried at once by a run with a different
@@ -3558,8 +3566,10 @@ one of those, run `bea cloud login` once more with `BEA_API_URL` set.
 server it says so, and that session is not revoked, so revoke it from that
 server's dashboard if you no longer need it. Managed price includes are fetched
 from `https://beancount.io` alone, so they carry the stored login only when the
-managed service issued it. `BEA_TOKEN` is tied to no server: the shell that
-sets it chooses `BEA_API_URL` too, and every command sends it there.
+managed service issued it. `BEA_TOKEN` belongs to the server the shell's
+`BEA_API_URL` names, and every command sends it there; a price include carries
+it only when that is the managed service, and otherwise carries a stored login
+the managed service issued, or none.
 
 `cloud logout` revokes the stored session and deletes the credential file
 after an attempted revocation, including when that attempt fails. It first

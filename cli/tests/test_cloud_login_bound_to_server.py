@@ -321,19 +321,28 @@ def test_status_names_the_server_in_text_and_json(issuer: Stub, monkeypatch: pyt
 def test_bea_token_goes_wherever_the_shell_points(
     issuer: Stub, other: Stub, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The shell supplies the token and the server together, and the stored login is not read."""
+    """The shell supplies the token and the server together, and the stored login is not read.
+
+    Withholding it from beancount.io's price feeds (w1/492) changes nothing here.
+    """
     save_credentials(TOKEN, "2099-01-01T00:00:00Z", api_url=issuer.url)
     other.accepts = True
     monkeypatch.setenv("BEA_API_URL", other.url)
     monkeypatch.setenv("BEA_TOKEN", "synthetic-environment-token")
+    runner = CliRunner()
 
-    result = CliRunner().invoke(app, ["--json", "cloud", "status"])
+    result = runner.invoke(app, ["--json", "cloud", "status"])
+    listed = runner.invoke(app, ["--json", "cloud", "ledger", "list"])
 
     assert result.exit_code == 0, result.output
+    assert listed.exit_code == 0, listed.output
     data = json.loads(result.stdout)["data"]
     assert data["source"] == "environment"
     assert data["server"] == other.url
-    assert other.requests == [("GET", "/api-gateway/v1/user-profile", "Bearer synthetic-environment-token")]
+    assert [(method, path.split("?")[0], auth) for method, path, auth in other.requests] == [
+        ("GET", "/api-gateway/v1/user-profile", "Bearer synthetic-environment-token"),
+        ("GET", "/api-gateway/v1/ledgers", "Bearer synthetic-environment-token"),
+    ]
     assert issuer.requests == []
 
 
@@ -629,3 +638,130 @@ def test_the_price_relay_still_hands_over_a_legacy_login(bea_config_dir: Path, m
 
     assert child is not None
     assert child["BEA_MANAGED_PRICE_TOKEN"] == TOKEN
+
+
+# ── BEA_TOKEN rides along only when the shell names the managed API (w1/492) ─
+
+SELF_HOSTED = "https://books.example"
+ENV_TOKEN = "synthetic-environment-token"
+
+
+def _shell(monkeypatch: pytest.MonkeyPatch, bea_api_url: str | None, stored_by: str | None) -> None:
+    monkeypatch.delenv("MANAGED_PRICE_OFFLINE", raising=False)
+    monkeypatch.setenv("BEA_TOKEN", ENV_TOKEN)
+    if bea_api_url is None:
+        monkeypatch.delenv("BEA_API_URL", raising=False)
+    else:
+        monkeypatch.setenv("BEA_API_URL", bea_api_url)
+    if stored_by is not None:
+        save_credentials(TOKEN, "2099-01-01T00:00:00Z", api_url=stored_by)
+
+
+@pytest.mark.parametrize(
+    ("bea_api_url", "stored_by", "relayed", "managed_shell"),
+    [
+        pytest.param(None, None, ENV_TOKEN, True, id="default-shell"),
+        pytest.param("", None, ENV_TOKEN, True, id="empty-is-the-default"),
+        pytest.param("HTTPS://API.v3.beancount.io:443/", None, ENV_TOKEN, True, id="managed-respelled"),
+        pytest.param(None, DEFAULT_API_URL, ENV_TOKEN, True, id="default-shell-env-over-stored"),
+        pytest.param(SELF_HOSTED, None, None, False, id="self-hosted"),
+        pytest.param(SELF_HOSTED, DEFAULT_API_URL, TOKEN, False, id="self-hosted-with-managed-login"),
+        pytest.param(SELF_HOSTED, SELF_HOSTED, None, False, id="self-hosted-with-its-own-login"),
+        pytest.param("http://[bad", None, None, False, id="malformed"),
+        pytest.param(f"{DEFAULT_API_URL}/?x=1", None, None, False, id="managed-with-a-query-settings-refuses"),
+    ],
+)
+def test_the_price_relay_hands_the_engine_bea_token_only_under_the_managed_api(
+    monkeypatch: pytest.MonkeyPatch,
+    bea_api_url: str | None,
+    stored_by: str | None,
+    relayed: str | None,
+    managed_shell: bool,
+) -> None:
+    """A token minted for a self-hosted server must not reach beancount.io, nor hide its login there."""
+    from cli.engine.launch import _helper_env
+
+    _shell(monkeypatch, bea_api_url, stored_by)
+
+    child = _helper_env(Path("/nonexistent-source-root"))
+
+    assert child is not None
+    assert child.get("BEA_MANAGED_PRICE_TOKEN") == relayed
+    assert "BEA_MANAGED_PRICE_AUTH_ERROR" not in child
+    assert child.get("BEA_MANAGED_PRICE_OTHER_SERVER") == (None if managed_shell else "1")
+
+
+def test_the_price_relay_reads_bea_api_url_in_any_case_as_settings_does(monkeypatch: pytest.MonkeyPatch) -> None:
+    from cli.config import settings
+    from cli.engine.launch import _helper_env
+
+    _shell(monkeypatch, None, None)
+    monkeypatch.setenv("bea_api_url", SELF_HOSTED)
+
+    child = _helper_env(Path("/nonexistent-source-root"))
+
+    assert settings().api_url == SELF_HOSTED, "hosted commands send BEA_TOKEN there"
+    assert child is not None
+    assert "BEA_MANAGED_PRICE_TOKEN" not in child
+
+
+def test_a_self_hosted_shell_relays_no_auth_problem_of_a_bea_token_it_keeps(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A malformed or expired credential that is not beancount.io's is not beancount.io's problem."""
+    from cli.engine.launch import _helper_env
+
+    _shell(monkeypatch, SELF_HOSTED, None)
+    monkeypatch.setenv("BEA_TOKEN", "synthetic token with spaces")
+
+    child = _helper_env(Path("/nonexistent-source-root"))
+
+    assert child is not None
+    assert "BEA_MANAGED_PRICE_TOKEN" not in child
+    assert "BEA_MANAGED_PRICE_AUTH_ERROR" not in child
+
+
+@pytest.mark.parametrize(
+    ("bea_api_url", "stored_by", "bearer"),
+    [
+        pytest.param(None, None, ENV_TOKEN, id="default-shell"),
+        pytest.param(SELF_HOSTED, None, None, id="self-hosted"),
+        pytest.param(SELF_HOSTED, DEFAULT_API_URL, TOKEN, id="self-hosted-with-managed-login"),
+    ],
+)
+def test_a_price_fetch_carries_what_the_relay_hands_over_and_names_the_way_to_a_login(
+    monkeypatch: pytest.MonkeyPatch, bea_api_url: str | None, stored_by: str | None, bearer: str | None
+) -> None:
+    """The frontend's child environment, then the engine's request and its advice when beancount.io refuses it."""
+    from email.message import Message
+    from unittest.mock import Mock
+    from urllib.error import HTTPError
+
+    from bea_engine.managed_prices import FetchFailed, fetch_managed_price_feed
+    from cli.engine.launch import _helper_env
+
+    _shell(monkeypatch, bea_api_url, stored_by)
+    child = _helper_env(Path("/nonexistent-source-root"))
+    assert child is not None
+    for name in ("BEA_MANAGED_PRICE_TOKEN", "BEA_MANAGED_PRICE_AUTH_ERROR", "BEA_MANAGED_PRICE_OTHER_SERVER"):
+        if name in child:
+            monkeypatch.setenv(name, child[name])
+        else:
+            monkeypatch.delenv(name, raising=False)
+    url = "https://beancount.io/prices/BTC-USD"
+    opener = Mock()
+    opener.open.side_effect = HTTPError(url, 401, "", Message(), None)
+
+    result = fetch_managed_price_feed(url, opener=opener)
+
+    request = opener.open.call_args.args[0]
+    assert request.get_header("Authorization") == (f"Bearer {bearer}" if bearer else None)
+    assert isinstance(result, FetchFailed)
+    assert result.reason == "auth"
+    assert ENV_TOKEN not in result.message
+    if bea_api_url is None:
+        assert result.message == "Credential rejected. Run bea cloud login, or set/replace BEA_TOKEN."
+    else:
+        # `bea cloud login` there logs in to the self-hosted server, and its BEA_TOKEN is right for it.
+        assert "set/replace BEA_TOKEN" not in result.message
+        assert "BEA_API_URL names another server" in result.message
+        assert "run bea cloud login with BEA_API_URL, BEA_DASHBOARD_URL and BEA_TOKEN unset" in result.message
+        assert "bea price export" in result.message

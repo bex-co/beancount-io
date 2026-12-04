@@ -2229,6 +2229,42 @@ class TestAuthenticatedPrices:
         assert "BEA_TOKEN" in result.message
 
     @pytest.mark.parametrize(
+        ("relayed", "answer", "opening"),
+        [
+            pytest.param({"BEA_MANAGED_PRICE_AUTH_ERROR": "expired"}, None, "Login expired or invalid.", id="expired"),
+            pytest.param({}, 401, "Not logged in.", id="signed-out"),
+            pytest.param({"BEA_MANAGED_PRICE_TOKEN": "synthetic-managed"}, 401, "Credential rejected.", id="rejected"),
+        ],
+    )
+    def test_a_shell_pointed_at_another_server_is_told_how_to_reach_a_beancount_io_login(
+        self, monkeypatch: pytest.MonkeyPatch, relayed: dict[str, str], answer: int | None, opening: str
+    ) -> None:
+        """`bea cloud login` there logs in to that server, and its BEA_TOKEN is right for it (w1/492)."""
+        from email.message import Message
+        from unittest.mock import Mock
+        from urllib.error import HTTPError
+
+        for name in ("BEA_MANAGED_PRICE_TOKEN", "BEA_MANAGED_PRICE_AUTH_ERROR"):
+            monkeypatch.delenv(name, raising=False)
+        for name, value in relayed.items():
+            monkeypatch.setenv(name, value)
+        monkeypatch.setenv("BEA_MANAGED_PRICE_OTHER_SERVER", "1")
+        url = "https://beancount.io/prices/BTC-USD"
+        opener = Mock()
+        opener.open.side_effect = HTTPError(url, answer or 500, "", Message(), None)
+
+        result = fetch_managed_price_feed(url, opener=opener)
+
+        assert isinstance(result, FetchFailed)
+        assert result.reason == "auth"
+        assert result.message == (
+            f"{opening} BEA_API_URL names another server, whose BEA_TOKEN or login is not sent here: run bea cloud "
+            "login with BEA_API_URL, BEA_DASHBOARD_URL and BEA_TOKEN unset, or keep these prices in a local file "
+            "with bea price export."
+        )
+        assert opener.open.call_count == (0 if answer is None else 1)
+
+    @pytest.mark.parametrize(
         "location",
         [
             pytest.param("https://elsewhere.example.com/auth/login", id="login-path-on-another-host"),

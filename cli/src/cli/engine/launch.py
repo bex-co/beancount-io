@@ -70,7 +70,7 @@ from cli.amounts import crashing_divisor_line
 from cli.auth.credentials import ForeignCredentials, load_credentials
 from cli.engine import paths, provision
 from cli.errors import BY_CATEGORY, BeaError, ConflictError, EngineError, SignalError, UsageError
-from cli.servers import DEFAULT_API_URL
+from cli.servers import DEFAULT_API_URL, shell_names_managed_api
 
 
 def run_engine_argv(argv: Sequence[str], *, interactive: bool = False, ledger: Path | str | None = None) -> int:
@@ -1115,12 +1115,19 @@ def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     # no failure reading the credential, of any kind, stops a local command (w5/589).
     env.pop("BEA_MANAGED_PRICE_TOKEN", None)
     env.pop("BEA_MANAGED_PRICE_AUTH_ERROR", None)
+    env.pop("BEA_MANAGED_PRICE_OTHER_SERVER", None)
     if env.get("MANAGED_PRICE_OFFLINE", "").strip().lower() not in {"1", "true", "yes", "on"}:
+        # The engine sends it only to beancount.io's price feeds, so a stored
+        # login is relayed only when the managed service issued it, whatever
+        # BEA_API_URL says (w1/487), and BEA_TOKEN only when BEA_API_URL names
+        # the managed API, the server the shell minted it for (w1/492). Under
+        # another server it stays home as a self-hosted login does, and the
+        # engine's login advice names the way to a beancount.io login.
+        managed_shell = shell_names_managed_api()
+        if not managed_shell:
+            env["BEA_MANAGED_PRICE_OTHER_SERVER"] = "1"
         try:
-            # The engine sends it only to beancount.io's price feeds, so a stored
-            # login is relayed only when the managed service issued it, whatever
-            # BEA_API_URL says; a self-hosted login stays home (w1/487).
-            credential = load_credentials(server=DEFAULT_API_URL)
+            credential = load_credentials(server=DEFAULT_API_URL, environment=managed_shell)
             if credential is not None and credential.is_expired():
                 env["BEA_MANAGED_PRICE_AUTH_ERROR"] = "expired"
             elif credential is not None:

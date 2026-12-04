@@ -320,7 +320,11 @@ deliberately absent from the engine's dependencies.
 ## Managed price context
 
 The frontend reads cloud credentials and passes `BEA_MANAGED_PRICE_TOKEN` or
-a token-free `BEA_MANAGED_PRICE_AUTH_ERROR` state in the child environment.
+a token-free `BEA_MANAGED_PRICE_AUTH_ERROR` state in the child environment:
+`BEA_TOKEN` only while `BEA_API_URL` names the managed API, otherwise a stored
+login the managed service issued. Under another server it also sets
+`BEA_MANAGED_PRICE_OTHER_SERVER=1`, and a refused fetch's login advice then
+points to a beancount.io login instead of that server's credentials.
 The helper does not import frontend credentials or settings. The fetcher sends
 the bearer only to exact HTTPS `beancount.io/prices/<ALIAS>` requests and
 refuses redirects; custom allowlisted origins receive no bearer. Offline loads
