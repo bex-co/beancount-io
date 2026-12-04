@@ -42,17 +42,42 @@ class Settings(BaseSettings):
             # remove a credential after a request-preparation failure (w5/700).
             parsed = URL(value)
             valid = parts.scheme in {"http", "https"} and bool(parts.hostname) and bool(parsed.host)
+            # httpx sends a URL's user info as Basic auth, which replaced bea's
+            # bearer on every request, and bea printed the password (w1/495).
+            signed = "@" in parts.netloc
             # Both are bases bea appends paths to: httpx put the API's paths
             # after a query, and the device page landed inside a dashboard
             # URL's fragment, which the browser never requests (w1/488).
             bare = not (parts.query or parts.fragment)
         except (ValueError, InvalidURL):
-            valid = bare = False
-        if valid and bare:
+            valid = signed = bare = False
+        if valid and bare and not signed:
             return value
         from cli.errors import UsageError
 
         variable = f"BEA_{(info.field_name or '').upper()}"
         if not valid:
-            raise UsageError(f"{variable} must be an http(s) URL with a host, got {value!r}.")
-        raise UsageError(f"{variable} must be an http(s) URL without a query or fragment, got {value!r}.")
+            raise UsageError(f"{variable} must be an http(s) URL with a host, got {_without_userinfo(value)!r}.")
+        if signed:
+            raise UsageError(
+                f"{variable} must be an http(s) URL without a user name or password: bea signs in with its own "
+                "login ('bea cloud login' or BEA_TOKEN), which a password in the address would replace. Remove the "
+                "'user:password@' part."
+            )
+        raise UsageError(
+            f"{variable} must be an http(s) URL without a query or fragment, got {_without_userinfo(value)!r}."
+        )
+
+
+def _without_userinfo(value: str) -> str:
+    """`value` with everything between its scheme and its last `@` removed, so a refusal never quotes a password.
+
+    Up to the last `@` anywhere, not the authority's: a malformed value may
+    hold a password with a `/`, `?` or `#` in it, which ends the authority early.
+    """
+    if "@" not in value:
+        return value
+    scheme, separator, rest = value.partition("://")
+    if not separator:
+        scheme, rest = "", value
+    return f"{scheme}{separator}{rest.rpartition('@')[2]}"

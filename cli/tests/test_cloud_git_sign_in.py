@@ -793,13 +793,20 @@ def test_setup_accepts_a_registration_stored_under_another_spelling(
         ("https://api.example", "https://api.example:8443"),
         ("https://api.example", "http://api.example"),
         ("https://api.example/v1", "https://api.example/v2"),
-        ("https://api.example", "https://alice@api.example"),
         ("https://api.example", "not a url"),
         ("not a url", "not a url"),
     ],
 )
-def test_another_host_port_scheme_path_or_user_stays_another_server(url: str, other: str) -> None:
+def test_another_host_port_scheme_or_path_stays_another_server(url: str, other: str) -> None:
     assert not same_server(url, other)
+
+
+def test_user_info_is_a_password_not_a_server() -> None:
+    """Only a login an older bea stored still carries it; it is never spelled back out (w1/495)."""
+    from cli.servers import server_identity
+
+    assert same_server("https://api.example", "https://alice@api.example")
+    assert server_identity("https://alice:fake-password@API.example:443/v1/") == "https://api.example/v1"
 
 
 def test_a_ledgers_git_address_is_stored_lower_case_without_its_default_port() -> None:

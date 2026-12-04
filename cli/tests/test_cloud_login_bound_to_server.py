@@ -669,6 +669,13 @@ def _shell(monkeypatch: pytest.MonkeyPatch, bea_api_url: str | None, stored_by: 
         pytest.param(SELF_HOSTED, SELF_HOSTED, None, False, id="self-hosted-with-its-own-login"),
         pytest.param("http://[bad", None, None, False, id="malformed"),
         pytest.param(f"{DEFAULT_API_URL}/?x=1", None, None, False, id="managed-with-a-query-settings-refuses"),
+        pytest.param(
+            "https://alice:fake-password@api.v3.beancount.io",
+            None,
+            None,
+            False,
+            id="managed-with-user-info-settings-refuses",
+        ),
     ],
 )
 def test_the_price_relay_hands_the_engine_bea_token_only_under_the_managed_api(

@@ -31,7 +31,9 @@ def server_identity(url: str) -> str | None:
     Compared raw, each of those got Git no password and let `cloud logout`
     leave the Git token alive without a word (w1/294). So the scheme and host
     are lowercased, the scheme's default port dropped and the path's trailing
-    `/` stripped; another host, port, path or user stays another server.
+    `/` stripped; another host, port or path stays another server. User info
+    is dropped: it is a password, not a server, `settings()` refuses it, and
+    only a login stored by an older bea still carries it (w1/495).
     """
     try:
         parts = urlsplit(url)
@@ -44,8 +46,7 @@ def server_identity(url: str) -> str | None:
     host = f"[{hostname}]" if ":" in hostname else hostname
     if port is not None and port != _DEFAULT_PORTS[scheme]:
         host += f":{port}"
-    user, at, _ = parts.netloc.rpartition("@")
-    return f"{scheme}://{user}{at}{host}{parts.path.rstrip('/')}"
+    return f"{scheme}://{host}{parts.path.rstrip('/')}"
 
 
 def same_server(url: str, other: str) -> bool:
@@ -70,6 +71,6 @@ def shell_names_managed_api() -> bool:
             parts = urlsplit(value)
         except ValueError:
             return False
-        if parts.query or parts.fragment or not same_server(value, DEFAULT_API_URL):
+        if parts.query or parts.fragment or "@" in parts.netloc or not same_server(value, DEFAULT_API_URL):
             return False
     return True
