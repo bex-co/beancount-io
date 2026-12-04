@@ -1,0 +1,72 @@
+name: CI (cli) runner retry
+
+# Re-runs a failed `CI (cli)` push run on main once when every job that did not
+# pass is one GitHub never gave a runner: cancelled after about 15 minutes with
+# no runner and no steps, annotated "The job was not acquired by Runner of type
+# hosted even after multiple attempts". Hosted macOS arm64 capacity does this
+# to the `installation` legs (w1/400, w1/510); no code change can clear it.
+#
+# A job that started and failed is never retried, so a real failure, on macOS
+# or anywhere else, keeps the run red without delay. The macOS legs stay in the
+# matrix: if the one re-run is starved again, the run stays red, because a
+# macOS install nobody ran is not a pass.
+#
+# The re-run is skipped when a newer `CI (cli)` run on main exists. main shares
+# one concurrency group, so re-running an older run could cancel the newer
+# run's pending slot, and the newer run checks a commit that contains this one.
+
+on:
+  workflow_run:
+    workflows: ["CI (cli)"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+
+jobs:
+  rerun-unassigned:
+    name: Re-run jobs that never got a runner
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Re-run when every failure is an unassigned job
+        run: |
+          set -euo pipefail
+          gh api --paginate \
+            "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | {name, conclusion, steps: ((.steps // []) | length), runner: (.runner_name // "")}' \
+            > jobs.jsonl
+          failed=$(jq -sc '[.[] | select(.conclusion != "success" and .conclusion != "skipped")]' jobs.jsonl)
+          unassigned=$(jq -c '[.[] | select(.conclusion == "cancelled" and .steps == 0 and .runner == "")]' <<<"$failed")
+          n_failed=$(jq length <<<"$failed")
+          n_unassigned=$(jq length <<<"$unassigned")
+          names=$(jq -r '[.[].name] | join(", ")' <<<"$unassigned")
+          note() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+
+          if [ "$n_failed" -eq 0 ]; then
+            note "Not re-running $RUN_URL: no job failed."
+            exit 0
+          fi
+          if [ "$n_unassigned" -ne "$n_failed" ]; then
+            note "Not re-running $RUN_URL: $((n_failed - n_unassigned)) of $n_failed failed jobs started, so the failure is real."
+            exit 0
+          fi
+          newest=$(gh run list --workflow ci-cli.yml --branch main --event push --limit 1 \
+            --json databaseId --jq '.[0].databaseId')
+          if [ "$newest" != "$RUN_ID" ]; then
+            note "Not re-running $RUN_URL: newer CI (cli) run $newest on main covers it. Unassigned: $names"
+            exit 0
+          fi
+          note "Re-running $n_unassigned job(s) of $RUN_URL that never got a runner: $names"
+          gh run rerun "$RUN_ID" --failed
