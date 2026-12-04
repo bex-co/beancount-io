@@ -18,8 +18,13 @@ import {
   gateFileWrite,
   unloadedLedgerFiles,
 } from "@/features/ledger/utils/file-write-gate";
-import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
-import { ledgerIdOf, ledgerPathSchema, removeIncludesBody } from "./schemas";
+import {
+  dryRunBody,
+  ledgerIdOf,
+  ledgerPathSchema,
+  nullToUndefined,
+  removeIncludesBody,
+} from "./schemas";
 import { json } from "@/server/rest/v1-schemas";
 import { v1Route } from "@/server/rest/v1-route";
 import { COMMIT_SHA_DESCRIPTION } from "@/features/ledger/utils/commit-revert";
@@ -41,27 +46,16 @@ const listQuerySchema = z
   })
   .strict();
 
-const dryRunBody = {
-  dryRun: z.boolean().optional().openapi({
-    description: PREVIEW_FLAG_DESCRIPTION,
-  }),
-  // Twin (w23/m9/t002): MCP spells it dry_run.
-  dry_run: z
-    .boolean()
-    .optional()
-    .openapi({ description: "Alias of dryRun, as MCP spells it." }),
-};
-
 // File writes refuse new bean-check errors like entry writes (w23/m15);
-// `allowInvalid` commits deliberately.
+// `allowInvalid` commits deliberately. The preview twins live in
+// ./schemas so every write normalizes an explicit null alike.
 const allowInvalidBody = {
-  allowInvalid: z.boolean().optional().openapi({
+  allowInvalid: nullToUndefined(z.boolean()).optional().openapi({
     description:
       "Commit even when the change adds bean-check errors (VALIDATION_FAILED), instead of refusing.",
   }),
   // Twin: MCP spells it allow_invalid.
-  allow_invalid: z
-    .boolean()
+  allow_invalid: nullToUndefined(z.boolean())
     .optional()
     .openapi({ description: "Alias of allowInvalid, as MCP spells it." }),
 };

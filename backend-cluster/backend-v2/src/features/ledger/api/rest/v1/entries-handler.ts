@@ -1,5 +1,10 @@
 import { z } from "@/shared/zod-openapi-setup";
-import { ledgerPathSchema, writeProjectionShape } from "./schemas";
+import {
+  dryRunBody,
+  ledgerPathSchema,
+  nullToUndefined,
+  writeProjectionShape,
+} from "./schemas";
 import { json } from "@/server/rest/v1-schemas";
 import { v1Route } from "@/server/rest/v1-route";
 import {
@@ -14,7 +19,6 @@ import {
   POSTING_TAGS_DESCRIPTION,
   POSTING_TOTAL_PRICE_DESCRIPTION,
 } from "@/features/ledger/utils/entry-field-descriptions";
-import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { MAX_BULK_ENTRIES } from "@/features/ledger/utils/bulk-entries-cap";
 import { requestIdBody } from "./request-id-body";
 import {
@@ -23,13 +27,6 @@ import {
   resolveFlagAlias,
 } from "@/features/ledger/utils/flag-alias";
 import { COMMIT_SHA_DESCRIPTION } from "@/features/ledger/utils/commit-revert";
-
-/**
- * REST/MCP null tolerance: an explicit null on an optional field means the
- * same as omitting it, normalized once here so every field spells it alike.
- */
-const nullToUndefined = <Schema extends z.ZodTypeAny>(schema: Schema) =>
-  schema.nullish().transform((value) => value ?? undefined);
 
 const amountSchema = z.strictObject({
   number: z
@@ -270,13 +267,7 @@ export const entriesBodySchema = z
     allow_invalid: nullToUndefined(z.boolean()).optional().openapi({
       description: "Alias of allowInvalid.",
     }),
-    dryRun: nullToUndefined(z.boolean()).optional().openapi({
-      description: PREVIEW_FLAG_DESCRIPTION,
-    }),
-    // Twin (w23/m9/t002): MCP spells it `dry_run`.
-    dry_run: nullToUndefined(z.boolean()).optional().openapi({
-      description: "Alias of dryRun, as MCP spells it.",
-    }),
+    ...dryRunBody,
     requestId: requestIdBody,
   })
   .openapi("EntriesRequest", {
@@ -302,14 +293,7 @@ const directiveTextBodySchema = z
       description:
         "Target file. Omitted, each directive routes to the file the ledger's own options assign it.",
     }),
-    dryRun: nullToUndefined(z.boolean()).optional().openapi({
-      description:
-        "Run every check and return the diff and projected errors without committing",
-    }),
-    // Twin (w23/m9/t002): MCP spells it `dry_run`.
-    dry_run: nullToUndefined(z.boolean()).optional().openapi({
-      description: "Alias of dryRun, as MCP spells it.",
-    }),
+    ...dryRunBody,
     allowInvalid: nullToUndefined(z.boolean()).optional().openapi({
       description:
         "Commit even when the text introduces new bean-check errors, instead of refusing with UNBALANCED or VALIDATION_FAILED",
@@ -338,18 +322,7 @@ const directiveTextResultSchema = z.strictObject({
   wrote: z.array(z.strictObject({ path: z.string(), line: z.number().int() })),
   entryHashes: entryHashesSchema,
   diff: z.array(z.strictObject({ path: z.string(), diff: z.string() })),
-  errorsBefore: z.number().int(),
-  errorsAfter: z.number().int(),
-  newErrors: z.array(
-    z.strictObject({
-      message: z.string(),
-      source: z.string().optional(),
-    }),
-  ),
-  valid: z.boolean().openapi({
-    description:
-      "True only when the write adds no bean-check error. A dry run returns the new errors instead of refusing, so gate on this, not on the status.",
-  }),
+  ...writeProjectionShape,
   appendedUnsorted: z.array(z.string()),
   commit: z.string().optional().describe(COMMIT_SHA_DESCRIPTION),
 });

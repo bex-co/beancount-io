@@ -767,9 +767,14 @@ export class AuthService implements IAuthService {
     return session.id;
   };
 
-  public finishSignupSession = async (
+  /**
+   * The signup-completion prologue both verification paths share: rate
+   * limits, session lookup, OTP comparison, then registration. One copy so
+   * a later check cannot land on one path and miss the other.
+   */
+  private registerFromVerifiedSignupSession = async (
     params: FinishSignupSessionParams,
-  ): Promise<AuthResponse> => {
+  ): Promise<{ result: AuthResponse; session: SignupOtpSession }> => {
     const { sessionId, otp } = params;
     await enforceSignupOtpIpLimits(params.ip || UNKNOWN_CLIENT_ADDRESS);
 
@@ -793,6 +798,15 @@ export class AuthService implements IAuthService {
       username: session.username ?? null,
       ip: session.ip,
     });
+
+    return { result, session };
+  };
+
+  public finishSignupSession = async (
+    params: FinishSignupSessionParams,
+  ): Promise<AuthResponse> => {
+    const { sessionId } = params;
+    const { result } = await this.registerFromVerifiedSignupSession(params);
 
     // Delete session ONLY after successful registration so user can retry on failure
     await this.models.signupOtpSession.deleteSessionById(sessionId);
@@ -819,29 +833,9 @@ export class AuthService implements IAuthService {
   public verifySignUpOtp = async (
     params: FinishSignupSessionParams,
   ): Promise<AuthResponse> => {
-    const { sessionId, otp } = params;
-    await enforceSignupOtpIpLimits(params.ip || UNKNOWN_CLIENT_ADDRESS);
-
-    const session =
-      await this.models.signupOtpSession.getSessionById(sessionId);
-    if (!session) {
-      throw new BadUserInputError("Invalid or expired session");
-    }
-
-    await enforceSignupOtpAccountLimits(session.email, sessionId);
-
-    if (!secureStringEqual(session.otp, otp)) {
-      throw new BadUserInputError("Invalid OTP code");
-    }
-
-    const result = await this.registerUser({
-      email: session.email,
-      password: session.password,
-      firstName: session.firstName,
-      lastName: session.lastName,
-      username: session.username ?? null,
-      ip: session.ip,
-    });
+    const { sessionId } = params;
+    const { result, session } =
+      await this.registerFromVerifiedSignupSession(params);
 
     if (session.withDefaultLedger) {
       await this.createDefaultLedger(result.token);

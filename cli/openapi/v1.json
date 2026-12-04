@@ -419,18 +419,22 @@
           },
           "dryRun": {
             "type": "boolean",
+            "nullable": true,
             "description": "Run every check and return the preview without committing"
           },
           "dry_run": {
             "type": "boolean",
+            "nullable": true,
             "description": "Alias of dryRun, as MCP spells it."
           },
           "allowInvalid": {
             "type": "boolean",
+            "nullable": true,
             "description": "Commit even when the change adds bean-check errors (VALIDATION_FAILED), instead of refusing."
           },
           "allow_invalid": {
             "type": "boolean",
+            "nullable": true,
             "description": "Alias of allowInvalid, as MCP spells it."
           }
         },
@@ -466,18 +470,22 @@
           },
           "dryRun": {
             "type": "boolean",
+            "nullable": true,
             "description": "Run every check and return the preview without committing"
           },
           "dry_run": {
             "type": "boolean",
+            "nullable": true,
             "description": "Alias of dryRun, as MCP spells it."
           },
           "allowInvalid": {
             "type": "boolean",
+            "nullable": true,
             "description": "Commit even when the change adds bean-check errors (VALIDATION_FAILED), instead of refusing."
           },
           "allow_invalid": {
             "type": "boolean",
+            "nullable": true,
             "description": "Alias of allowInvalid, as MCP spells it."
           }
         },
@@ -1292,7 +1300,7 @@
           "dryRun": {
             "type": "boolean",
             "nullable": true,
-            "description": "Run every check and return the diff and projected errors without committing"
+            "description": "Run every check and return the preview without committing"
           },
           "dry_run": {
             "type": "boolean",

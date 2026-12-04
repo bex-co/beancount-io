@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import { BadUserInputError, echoValue } from "@/shared/errors";
+import { toCalendarDate } from "./directive-date";
 import { accountPredicate } from "./account-matcher";
 import {
   inPythonContext,
@@ -93,18 +94,9 @@ function parseBound(value: string, name: "from-date" | "to-date"): string {
     const year = Number(match[1]);
     const month = Number(match[2]);
     const day = Number(match[3]);
-    // `Date.UTC` maps years 0–99 to 1900–1999, which refused every valid
-    // 0001–0099 date (w31/060); `setUTCFullYear` keeps the year, while
-    // round-tripping rejects rollovers (`2024-13-01`, `2024-02-30`) and
-    // year `0000` (not a Beancount date).
-    const date = new Date(0);
-    date.setUTCFullYear(year, month - 1, day);
-    if (
-      year >= 1 &&
-      date.getUTCFullYear() === year &&
-      date.getUTCMonth() === month - 1 &&
-      date.getUTCDate() === day
-    ) {
+    // The round-trip core lives in directive-date: the same `Date.UTC`
+    // years 0–99 fix already had to land here separately (w31/060).
+    if (toCalendarDate(year, month, day)) {
       return value;
     }
   }

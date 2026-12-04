@@ -44,7 +44,7 @@ export const ledgerIdOf = (params: LedgerPath): string =>
  * REST null tolerance: an explicit null on an optional field means the
  * same as omitting it, normalized once here so every field spells it alike.
  */
-const nullToUndefined = <Schema extends z.ZodTypeAny>(schema: Schema) =>
+export const nullToUndefined = <Schema extends z.ZodTypeAny>(schema: Schema) =>
   schema.nullish().transform((value) => value ?? undefined);
 
 /**
