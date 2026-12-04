@@ -253,3 +253,46 @@ describe("fiscal intervals (w31/222)", () => {
     expect(rows(totals)).toEqual([["2026-12-31", { USD: "4091.49" }]]);
   });
 });
+
+/**
+ * w31/307. The refusal above came only once a transaction matched: with a
+ * filter matching nothing or an account that does not exist, every report
+ * answered an unknown or fiscal interval with an empty 200.
+ */
+describe("an interval over an empty selection (w31/307)", () => {
+  const READS = [
+    [
+      "income statement",
+      (q: object) => finance().getIncomeStatement(q as never),
+    ],
+    ["balance sheet", (q: object) => finance().getBalanceSheet(q as never)],
+    ["overview", (q: object) => finance().getOverview(q as never)],
+    [
+      "interval totals",
+      (q: object) =>
+        data().getIntervalTotals({ ...q, accountName: "Expenses" } as never),
+    ],
+    [
+      "account report",
+      (q: object) =>
+        data().getAccountReport({ ...q, accountName: "Expenses" } as never),
+    ],
+  ] as const;
+  const EMPTY = [{ filter: "nomatchxyz" }, { account: "Nope" }];
+
+  it.each(READS)("refuses bogus and fiscal_year on the %s", async (_, read) => {
+    configure(FIXTURE);
+    for (const selector of EMPTY) {
+      for (const interval of ["bogus", "fiscal_year"]) {
+        const result = read({ ...params, ...selector, interval });
+        await expect(result).rejects.toThrow(BadUserInputError);
+        await expect(result).rejects.toThrow(
+          `Unsupported interval "${interval}"`,
+        );
+      }
+      await expect(
+        read({ ...params, ...selector, interval: "month" }),
+      ).resolves.toBeDefined();
+    }
+  });
+});

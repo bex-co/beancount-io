@@ -996,3 +996,74 @@ describe("fiscal intervals", () => {
     ]);
   });
 });
+
+/**
+ * w31/307. The key was validated only once there was something to bucket: a
+ * selection without a transaction returned `[]` before the interval was
+ * resolved, so `interval=bogus` with a filter matching nothing (or on a ledger
+ * with no transaction yet) answered an empty 200 instead of the refusal.
+ */
+describe("an empty selection still validates the interval (w31/307)", () => {
+  const opens: DirectiveJson[] = ["Assets:Cash", "Expenses:Food"].map(
+    (account) => ({
+      type: "open",
+      date: "2026-01-01",
+      account,
+      currencies: ["USD"],
+    }),
+  );
+  const series = {
+    intervalTotals: (key: string, window?: { begin: string; end: string }) =>
+      intervalTotals(
+        opens,
+        key as IntervalKey,
+        ["Expenses"],
+        "USD",
+        usdMap,
+        window,
+      ),
+    accountBalanceSeries: (
+      key: string,
+      window?: { begin: string; end: string },
+    ) =>
+      accountBalanceSeries(
+        opens,
+        key as IntervalKey,
+        ["Assets"],
+        "USD",
+        usdMap,
+        window,
+        { today: "2026-12-01" },
+      ),
+  };
+
+  it.each(Object.keys(series) as Array<keyof typeof series>)(
+    "%s refuses an unknown name and a fiscal one without the option",
+    (name) => {
+      const read = series[name];
+      expect(() => read("bogus")).toThrow(
+        'Unsupported interval "bogus": pass day, week, month, quarter, or year',
+      );
+      for (const key of ["fiscal_year", "fiscal_quarter"]) {
+        expect(() => read(key)).toThrow(
+          `Unsupported interval "${key}": this ledger's fiscal year is the calendar year.`,
+        );
+      }
+    },
+  );
+
+  it.each(Object.keys(series) as Array<keyof typeof series>)(
+    "%s still answers month and the unset spelling with no rows",
+    (name) => {
+      expect(series[name]("month")).toEqual([]);
+      expect(series[name]("")).toEqual([]);
+    },
+  );
+
+  it("refuses an unknown name over a backwards range", () => {
+    expect(() =>
+      intervalRanges("2026-02-01", "2026-01-01", "bogus" as IntervalKey),
+    ).toThrow('Unsupported interval "bogus"');
+    expect(intervalRanges("2026-02-01", "2026-01-01", "month")).toEqual([]);
+  });
+});

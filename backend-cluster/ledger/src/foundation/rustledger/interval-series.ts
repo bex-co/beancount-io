@@ -253,8 +253,26 @@ export function intervalRanges(
   complete = true,
   fiscalYearEnd?: string,
 ): DateRange[] {
+  return rangesBetween(
+    firstDate,
+    lastDate,
+    resolveInterval(key, fiscalYearEnd),
+    complete,
+  );
+}
+
+/**
+ * {@link intervalRanges} for an interval already resolved. Callers resolve the
+ * key before any early return, so an unknown name refuses even when the span
+ * is empty (w31/307).
+ */
+function rangesBetween(
+  firstDate: string,
+  lastDate: string,
+  interval: Interval,
+  complete: boolean,
+): DateRange[] {
   if (firstDate >= lastDate && firstDate !== lastDate) return [];
-  const interval = resolveInterval(key, fiscalYearEnd);
   const ends: string[] = [];
   // `interval_ends`: current = get_prev(begin) if complete else begin.
   let current = complete ? interval.getPrev(firstDate) : firstDate;
@@ -366,12 +384,16 @@ function seriesRanges(
     fiscalYearEnd,
   }: SeriesOptions & { withPrices?: boolean },
 ): DateRange[] {
+  // Resolve first: a selection with no transaction has no span, and returning
+  // `[]` before the key was read let `interval=bogus` (or a fiscal interval on
+  // a calendar-year ledger) through as an empty report (w31/307).
+  const interval = resolveInterval(key, fiscalYearEnd);
   if (window) {
-    return intervalRanges(window.begin, window.end, key, false, fiscalYearEnd);
+    return rangesBetween(window.begin, window.end, interval, false);
   }
   const span = firstAndLastDate(directives, withPrices);
   if (!span) return [];
-  return intervalRanges(span[0], span[1], key, true, fiscalYearEnd);
+  return rangesBetween(span[0], span[1], interval, true);
 }
 
 /**
