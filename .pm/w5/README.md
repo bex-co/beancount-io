@@ -29,6 +29,8 @@
 
 - [ ] **m15** — [Open a document that `option "documents"` found](./m15/README.md) (7 tasks, ~2¾h) ← routine dashboard-qa 2026-12-03; follow-up to [w21/738](../w21/done/738.md)
 
+- [ ] **m16** — [Capitalize the dashboard the way each language does, not in English Title Case](./m16/README.md) (8 tasks, ~3¾h) ← routine dashboard-qa 2026-12-04; shares the es, nl, ca and de catalogs with m14
+
 ## Dropped
 
 - ~~**032**~~ — Catalog search `private` filter validated but inert — dropped 2026-10-02: the finding reads an include flag as an only filter. The upstream search takes `private` (include private ledgers the caller can see, on by default) and `is_private` (only private ones) as separate parameters, and the three transcripts — `private=true`, `private=false`, no filter — are each consistent with that. Mapping `private` onto `is_private`, or rejecting it, would break a working parameter. Re-file as a documentation note if the two names prove confusing in practice.
