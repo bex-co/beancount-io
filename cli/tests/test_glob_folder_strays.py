@@ -162,7 +162,9 @@ def test_the_sibling_entries_are_left_out_of_every_read(tmp_path: Path) -> None:
     assert _told(books, tmp_path / "Books-old") in _flat(refused.stderr)
     assert allowed.returncode == 0, allowed.stderr
     assert "Assets:Old" not in allowed.stdout
-    assert "99" not in allowed.stdout
+    # The rows, not the whole answer: its errors name the scratch folder,
+    # whose `pytest-1995` holds a 99 of its own.
+    assert "99" not in json.dumps(json.loads(allowed.stdout)["data"]["rows"])
 
 
 def test_a_ledger_named_from_inside_the_folder_and_doctor_fail_too(tmp_path: Path) -> None:
