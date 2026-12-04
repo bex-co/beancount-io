@@ -2066,6 +2066,25 @@ class TestBeaRecipes(unittest.TestCase):
         self.assertEqual((self.books / "CLAUDE.md").read_text(), "@AGENTS.md\n")
         self.assertEqual(self.recipe("init-existing")["agent_files"], {"AGENTS.md": "kept", "CLAUDE.md": "skipped"})
 
+    def test_existing_ledger_recipe_names_a_dangling_link_or_folder_the_skill_handles(self):
+        # w1/485: a dangling AGENTS.md link or a CLAUDE.md folder is reported as
+        # such, never followed or replaced, and beancount-init names the state.
+        if self.published:
+            self.skipTest("0.3.1 has no --existing; the describe test covers its refusal")
+        skill = (SUITE / "beancount-init" / "SKILL.md").read_text(encoding="utf-8")
+        agents, claude = self.books / "AGENTS.md", self.books / "CLAUDE.md"
+        agents.symlink_to("../shared/AGENTS.md")
+        claude.mkdir()
+        data = self.recipe("init-existing")
+        self.assertEqual(data["agent_files"], {"AGENTS.md": "broken-link", "CLAUDE.md": "skipped"})
+        self.assertFalse((self.root / "shared").exists(), "the dangling link was followed")
+        agents.unlink()
+        data = self.recipe("init-existing")
+        self.assertEqual(data["agent_files"], {"AGENTS.md": "created", "CLAUDE.md": "not-a-file"})
+        self.assertEqual(list(claude.iterdir()), [])
+        unnamed = [state for state in ("broken-link", "not-a-file", "skipped") if f"`{state}`" not in skill]
+        self.assertEqual(unnamed, [], "beancount-init/SKILL.md does not name these agent_files states")
+
     def test_historical_init_open_batch_and_assertion_need_no_date_rewrite(self):
         directory = self.root / "migration"
         self.values.update(directory=str(directory), currency="USD", open_date="2022-12-31")

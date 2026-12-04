@@ -264,15 +264,34 @@ its output: never edit them afterwards. If `bea` fails at any step, follow
    from loading the ledger.
 3. **Run it** from the ledger's folder, with the root bound to `ledger`
    (the recipe below). It changes no ledger file. It writes `AGENTS.md` and
-   the `@AGENTS.md` `CLAUDE.md` only when each is absent (`data.agent_files`
-   says `created`, `kept` or `skipped`) and exits 0 even when the ledger has
-   errors.
+   the `@AGENTS.md` `CLAUDE.md` only when each name is free, and exits 0
+   even when the ledger has errors. `data.agent_files` gives each file one
+   state: `created`; `kept` (a file was already there, left byte for byte);
+   `skipped` (`CLAUDE.md` whenever `AGENTS.md` was not created, whatever
+   stands there); `broken-link` (a symbolic link whose target is missing);
+   or `not-a-file` (a folder, a link to one, or another non-file). `bea`
+   never follows, replaces or removes a `broken-link` or `not-a-file` entry,
+   and neither do you. When the folder refuses the write, nothing is written
+   and it exits 1 with `Cannot write PATH (reason); nothing was written.` (a
+   full disk, a file-size limit), or 3 with the same sentence when
+   permission is denied. That exit 3 (`category` `auth`) is the folder's
+   permission, not a sign-in: show the message, say no agent file was
+   written, and stop until the user has fixed it.
 4. **Report.** Show the user the root and file count, which agent files were
    written or kept, and each `data.attention` item as its `location`,
    `message` and `next`. Do not act on those next steps; removing a plugin or
    an option is the user's decision. When an item is `plugin-beside-ledger`,
    run later `bea` commands from the ledger's folder with `PYTHONPATH=.`, as
-   the written `AGENTS.md` says.
+   the written `AGENTS.md` says. A `broken-link` or `not-a-file` entry means
+   the setup is not finished: say what stands at that name and do not report
+   the agent files as set up. For `AGENTS.md`, no agent file was written: the
+   user restores the link's target, or removes or renames the entry, and then
+   this step runs again. For `CLAUDE.md`, `AGENTS.md` was written but Claude
+   Code does not read it until the user restores the target, or removes or
+   renames the entry and adds a `CLAUDE.md` containing exactly `@AGENTS.md`.
+   When `AGENTS.md` is `kept`, `bea doctor guidance "$ledger"` (text only;
+   it writes nothing) says whether Claude Code reads it: pass its warnings
+   on.
 5. **Git.** Report whether the folder is a Git repository (`git rev-parse
    --is-inside-work-tree`). Never run `git init` in it and never stage.
 
