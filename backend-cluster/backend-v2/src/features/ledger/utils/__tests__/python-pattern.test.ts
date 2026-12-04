@@ -7,7 +7,9 @@ import {
   UnsupportedPatternError,
 } from "../python-pattern";
 import {
+  CASE_UNSUPPORTED,
   PYTHON_ANSWERS,
+  PYTHON_CASE_ANSWERS,
   PYTHON_REFUSES,
   UNSET_REFERENCES,
   UNSUPPORTED,
@@ -50,6 +52,28 @@ describe("translatePythonPattern", () => {
       expect(() => translatePythonPattern(pattern)).toThrow("refers back");
     },
   );
+});
+
+/**
+ * w31/317: the ledger service reads Beancount's `onecommodity` and
+ * `check_commodity` patterns where case counts; this copy answers that table
+ * as the ledger's copy does.
+ */
+describe("translatePythonPattern where case counts", () => {
+  const caseSensitive = (pattern: string) =>
+    translatePythonPattern(pattern, { ignoreCase: false });
+
+  it.each(PYTHON_CASE_ANSWERS)(
+    "searches %j in %j as Python's re does",
+    (pattern, text, expected) => {
+      expect(new RegExp(caseSensitive(pattern), "u").test(text)).toBe(expected);
+    },
+  );
+
+  it.each(CASE_UNSUPPORTED)("refuses %j, naming %j", (pattern, name) => {
+    expect(() => caseSensitive(pattern)).toThrow(UnsupportedPatternError);
+    expect(() => caseSensitive(pattern)).toThrow(name);
+  });
 });
 
 /**
