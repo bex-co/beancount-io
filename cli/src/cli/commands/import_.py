@@ -23,6 +23,7 @@ from typing import Annotated, Any
 import typer
 
 from cli import context, output
+from cli.completion import fixed_values
 from cli.config import config_dir
 from cli.errors import BeaError, UsageError
 from cli.paths import expand_path, held_descriptor, is_descriptor_path
@@ -1054,6 +1055,9 @@ def import_entries(
         typer.Option(
             "--delimiter",
             help="CSV field delimiter for --csv: ',', ';', '|', or 'tab' (detected from the header when omitted)",
+            # Each one's name, which `parse_delimiter` takes too: a bare `;` or
+            # `|` completed into a command line would end it (w1/483).
+            autocompletion=fixed_values(_SEPARATOR_NAMES.values()),
         ),
     ] = None,
     rules_file: Annotated[

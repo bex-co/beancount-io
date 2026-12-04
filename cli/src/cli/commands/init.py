@@ -29,6 +29,7 @@ from cli.agent_guidance import (
     write_existing_agent_files,
 )
 from cli.amounts import parse_decimal_number, ungrouped
+from cli.completion import fixed_values
 from cli.errors import AuthError, ConflictError, UsageError
 from cli.paths import expand_path
 from cli.utils import inert_text, parse_date, shell_path
@@ -132,6 +133,26 @@ def _setup_catalog() -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))  # type: ignore[no-any-return]
 
 
+@functools.cache
+def _supported_currencies() -> tuple[str, ...]:
+    """The operating currencies a preset ledger takes, from the engine's copy of the catalog's list."""
+    import json
+
+    from cli.engine.paths import helper_source_root
+
+    path = helper_source_root() / "bea_engine" / "setup_currencies.json"
+    return tuple(json.loads(path.read_text(encoding="utf-8"))["supportedCurrencies"])
+
+
+# `--preset`, `--module` and `--currency` on `bea init` and `bea cloud ledger
+# create` offer the catalog's ids and currencies, read from the files their
+# validators read, and only when a shell asks; they completed as file names
+# (w1/483). Without a preset, `init --currency` still takes any symbol typed.
+complete_preset = fixed_values(lambda: [entry["id"] for entry in _setup_catalog()["presets"]])
+complete_module = fixed_values(lambda: [entry["id"] for entry in _setup_catalog()["modules"]])
+complete_currency = fixed_values(_supported_currencies)
+
+
 def _preset_accounts(preset: str) -> tuple[str, ...]:
     """Account names of a setup-catalog preset, from the engine's catalog copy.
 
@@ -213,13 +234,8 @@ def preset_currency(value: str) -> str:
     grammar let `BTC` through to a refusal after every question was answered.
     Shared by `bea init` and `bea cloud ledger create`.
     """
-    import json
-
-    from cli.engine.paths import helper_source_root
-
     currency = _currency(value)
-    path = helper_source_root() / "bea_engine" / "setup_currencies.json"
-    if currency not in json.loads(path.read_text(encoding="utf-8"))["supportedCurrencies"]:
+    if currency not in _supported_currencies():
         raise typer.BadParameter(f"Unsupported operating currency {currency!r} for a preset ledger.")
     return currency
 
@@ -551,7 +567,8 @@ def _report_agent_files(result: dict[str, str], folder: Path) -> None:
 def init(
     directory: Annotated[Path, typer.Argument(help="New ledger directory, or a .bean/.beancount file")] = Path("."),
     currency: Annotated[
-        str | None, typer.Option("--currency", "-c", help="Operating currency, e.g. USD or EUR")
+        str | None,
+        typer.Option("--currency", "-c", help="Operating currency, e.g. USD or EUR", autocompletion=complete_currency),
     ] = None,
     date: Annotated[
         str | None,
@@ -563,7 +580,11 @@ def init(
     ] = None,
     preset: Annotated[
         str | None,
-        typer.Option("--preset", help="Setup-catalog preset id, e.g. personal@1 (ADR026); replaces the fixed chart"),
+        typer.Option(
+            "--preset",
+            help="Setup-catalog preset id, e.g. personal@1 (ADR026); replaces the fixed chart",
+            autocompletion=complete_preset,
+        ),
     ] = None,
     title: Annotated[str | None, typer.Option("--title", help="Ledger title; only with --preset")] = None,
     module: Annotated[
@@ -572,6 +593,7 @@ def init(
             "--module",
             help="Also track investments@1, rental-property@1, or side-business@1 in a --preset personal@1 ledger; "
             "repeat for each",
+            autocompletion=complete_module,
         ),
     ] = None,
     property_name: Annotated[

@@ -7,6 +7,7 @@ import typer
 
 from cli import context, output
 from cli.commands.cloud.generated.ledger import register_ledger_commands
+from cli.commands.init import complete_currency, complete_module, complete_preset
 from cli.errors import GatewayTimeout, LedgerError, UnreadableSuccess, UsageError, unknown_write_outcome
 from cli.single_value import SingleValueCommand
 from cli.utils import single_line
@@ -67,11 +68,17 @@ def ledger_create(
     clone: Annotated[bool, typer.Option("--clone", help="Clone the new ledger to disk after creating it")] = False,
     directory: DirOpt = None,
     preset: Annotated[
-        str | None, typer.Option("--preset", help="Setup-catalog preset id, e.g. personal@1 (ADR026)")
+        str | None,
+        typer.Option(
+            "--preset", help="Setup-catalog preset id, e.g. personal@1 (ADR026)", autocompletion=complete_preset
+        ),
     ] = None,
     title: Annotated[str | None, typer.Option("--title", help="Ledger title; only with --preset")] = None,
     currency: Annotated[
-        str | None, typer.Option("--currency", help="Operating currency for the preset, e.g. EUR")
+        str | None,
+        typer.Option(
+            "--currency", help="Operating currency for the preset, e.g. EUR", autocompletion=complete_currency
+        ),
     ] = None,
     date: Annotated[
         str | None,
@@ -86,6 +93,7 @@ def ledger_create(
             "--module",
             help="Also track investments@1, rental-property@1, or side-business@1 in a --preset personal@1 ledger; "
             "repeat for each",
+            autocompletion=complete_module,
         ),
     ] = None,
     property_name: Annotated[

@@ -20,6 +20,7 @@ from typing import Annotated, Any
 import typer
 
 from cli import context, output, report_csv
+from cli.completion import fixed_values
 from cli.engine import launch
 from cli.errors import UsageError
 from cli.paths import expand_path
@@ -61,12 +62,16 @@ class HoldingsGrouping(StrEnum):
     commodity = "commodity"
 
 
+#: The engine's `CONVERSIONS`, the words `--conversion` takes besides a
+#: currency. Completion offers them, and a currency still types freely (w1/483).
+CONVERSIONS = ("units", "at_cost", "at_value")
 ConversionOpt = Annotated[
     str | None,
     typer.Option(
         "--conversion",
         "-x",
         help="Currency or units/at_cost/at_value; defaults to the single operating currency, otherwise units",
+        autocompletion=fixed_values(CONVERSIONS),
     ),
 ]
 TimeOpt = Annotated[
