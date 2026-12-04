@@ -2037,6 +2037,20 @@ on `#entries` with `BAD_USER_INPUT` naming the forms that work, unless the
 `WHERE` keeps only transactions (`type = 'transaction'`). See the
 [ledger notes](../../ledger/README.md#bql-accounts-on-entries).
 
+`other_accounts` reads as it does in stock when a transaction names one account
+on two or more postings (a buy and its cash in one brokerage account, a sale
+booked against two lots, a charge and its fee on one card): each posting lists
+every other account once, and its own account too when another posting names
+it. So `WHERE 'Assets:Broker' IN other_accounts` finds both legs of a buy
+written in `Assets:Broker`, and the fee leg reads `Assets:Broker` once. The
+engine itself left that account out and repeated the others. On a ledger with
+such a transaction the query path answers a membership test with a string
+literal, `length(other_accounts)` and a plain `other_accounts` column, and
+refuses any other read of the column (`joinstr()`, `findfirst()`, `GROUP BY`,
+`ORDER BY`, a subquery's column) with `BAD_USER_INPUT` naming the forms that
+work. See the
+[ledger notes](../../ledger/README.md#bql-other_accounts-of-a-transaction-that-names-an-account-twice).
+
 `findfirst(pattern, values)` matches as stock's `re.match` does: at the start
 of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL,
 where the engine itself matched `Assets:Bank:Checking`, and on a payroll

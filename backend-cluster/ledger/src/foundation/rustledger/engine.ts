@@ -208,6 +208,12 @@ import { withStockGroupKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
 import { withStockBalancesOrder } from "./stock-balances-order";
 import {
+  otherAccountsError,
+  repeatedAccountsOf,
+  type RepeatedAccounts,
+  withStockOtherAccounts,
+} from "./stock-other-accounts";
+import {
   entryAccountsError,
   entryAccountsOf,
   type EntryAccounts,
@@ -1990,7 +1996,8 @@ export async function queryLedgerFilesResultInProcess(
           dateArithmeticError(query) ??
           mixedComparisonError(query) ??
           // Last: a guard above names a composite comparison more exactly.
-          entryAccountsError(query);
+          entryAccountsError(query) ??
+          otherAccountsError(query, () => repeatedAccountsIn(ledger));
         if (refused !== undefined) return refused;
         // After the guards, which read the user's spelling (w31/209).
         const run = (text: string) => queryAsStock(mod, ledger, text);
@@ -2025,8 +2032,9 @@ export async function queryLedgerFilesResultInProcess(
  * `ledger.query(query)` with the columns and functions the engine reads
  * differently read as stock reads them: `GROUP BY` and `DISTINCT` keys
  * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210),
- * `accounts` on `#entries` (w31/249), the `findfirst()` match (w31/253), and
- * the zero `only()` reads (w31/254). If the rewritten query fails, the query
+ * `accounts` on `#entries` (w31/249), the `findfirst()` match (w31/253), the
+ * zero `only()` reads (w31/254), and `other_accounts` of a transaction that
+ * names an account twice (w31/304). If the rewritten query fails, the query
  * runs again as written, so the error reads the user's spelling. If it
  * succeeds, it keeps the column names the engine gives the query as written.
  * The engine names an unaliased column after its expression, and the user
@@ -2041,21 +2049,23 @@ function queryAsStock(
   query: string,
 ): QueryResult {
   const entries = withStockEntryAccounts(query, () => entryAccountsIn(ledger));
+  const others = withStockOtherAccounts(entries.query, () =>
+    repeatedAccountsIn(ledger),
+  );
+  const finish = (result: QueryResult) => entries.finish(others.finish(result));
   const rewritten = withStockOnly(
     withStockFindfirst(
-      withStockParentLeaf(
-        withStockCostLabel(withStockGroupKeys(entries.query)),
-      ),
+      withStockParentLeaf(withStockCostLabel(withStockGroupKeys(others.query))),
     ),
   );
-  if (rewritten === query) return entries.finish(ledger.query(query));
+  if (rewritten === query) return finish(ledger.query(query));
   const result = ledger.query(rewritten);
   if (result.errors.some((error) => error.severity === "error")) {
     return ledger.query(query);
   }
   const { columns } = mod.query("", query) as QueryResult;
-  if (columns.length > result.columns.length) return entries.finish(result);
-  return entries.finish({
+  if (columns.length > result.columns.length) return finish(result);
+  return finish({
     ...result,
     columns: [...columns, ...result.columns.slice(columns.length)],
   });
@@ -2090,6 +2100,21 @@ function entryAccountsIn(ledger: Ledger): EntryAccounts {
     entryAccountsByLedger.set(ledger, accounts);
   }
   return accounts;
+}
+
+/**
+ * The transactions that name an account on two or more postings, read once
+ * for each parsed ledger the query cache holds (w31/304).
+ */
+const repeatedAccountsByLedger = new WeakMap<Ledger, RepeatedAccounts>();
+
+function repeatedAccountsIn(ledger: Ledger): RepeatedAccounts {
+  let repeats = repeatedAccountsByLedger.get(ledger);
+  if (repeats === undefined) {
+    repeats = repeatedAccountsOf(ledger.getDirectives());
+    repeatedAccountsByLedger.set(ledger, repeats);
+  }
+  return repeats;
 }
 
 /**

@@ -310,6 +310,9 @@ expression over it (`upper(joinstr(tags))`, `length(joinstr(tags))`).
 `WHERE joinstr(other_accounts) = 'Assets:Cash,Income:Salary'` matches nothing,
 because the engine compares `Assets:Cash, Income:Salary`. Test membership
 instead (`WHERE 'Assets:Cash' IN other_accounts`), which agrees with stock.
+On a ledger where a transaction names one account on two postings,
+`joinstr(other_accounts)` is refused (see "BQL `other_accounts` of a
+transaction that names an account twice" below).
 
 The members keep the engine's order. Stock sorts `other_accounts` by name,
 and the engine joins it in posting order. In a transaction whose postings are
@@ -498,6 +501,64 @@ accounts set on a close" check once an engine bump fills the column, and its
 id check if `#entries` ids stop matching the parsed ledger's order. The
 rewrite and the refusal can go with the bump.
 
+## BQL `other_accounts` of a transaction that names an account twice
+
+Stock beanquery defines `other_accounts` as the other accounts of the
+transaction, excluding this posting's: `sorted({p.account for p in
+entry.postings if p is not posting})`. It leaves out this one posting and
+lists each account once. The pinned engine leaves out every posting whose
+account is this posting's account, and on the default table (no `FROM`, or a
+`FROM` filter) keeps one member per posting. So whenever a transaction names
+one account on two or more postings, the column is wrong for every posting of
+it: a buy written in one brokerage account (`Assets:Broker  10 VTI {150.00
+USD}`, `Assets:Broker  -1500.00 USD`) read an empty set on both legs, the fee
+leg of `Assets:Broker`, `Expenses:Fees`, `Assets:Broker` read `Assets:Broker`
+twice, and `WHERE 'Assets:Broker' IN other_accounts` silently left out the
+broker legs. The same holds for a sale booked against two lots (booking
+splits it into two postings to one account), a card charge and its fee on
+one card, and an itemized receipt with two lines to one expense. A
+transaction that names each account once reads as stock.
+
+The engine's postings `id` is the transaction's index in the parsed ledger,
+whose postings are the booked ones, so the service counts each transaction's
+accounts there (`stock-other-accounts.ts`, w31/304). On a ledger where some
+transaction names an account twice, after the guards, in a SELECT over
+postings:
+
+- `'Assets:Broker' IN other_accounts` also matches the postings to
+  `Assets:Broker` of the transactions that name it twice, and `NOT IN` is its
+  `NOT`. The left side is one string literal. This works in every clause and
+  in a subquery.
+- `length(other_accounts)` reads stock's length, on the default table and on
+  `FROM #postings`, in every clause.
+- A plain `other_accounts` column of the outer SELECT, aliased or not, with no
+  `DISTINCT`, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, reads stock's
+  set: `id` and `account` are added as hidden last columns and each cell is
+  filled from them. `SELECT * FROM #postings` is filled from its own columns.
+  A subquery's plain column passes through when the outer query neither reads
+  it nor selects `*`.
+- Any other read is refused before the query runs, because the engine would
+  evaluate it over its own set: `joinstr()`, `findfirst()`, `GROUP BY`,
+  `ORDER BY` or `DISTINCT` on the column, its alias or ordinal read elsewhere,
+  the column read through a `FROM (SELECT …)`, or a membership test whose left
+  side is not a literal. The error names the forms above. Stock itself
+  refuses `GROUP BY other_accounts` and `DISTINCT` on it.
+
+A ledger whose transactions name each account once is queried as written, so
+nothing is refused there. The engine evaluates every member of an `id IN (…)`
+list on every row, so the membership test is spelled to cost little: it reads
+the id only on postings to the account, through `coalesce()` and a division
+by zero the engine reads as NULL, and it matches the ids with one regex over
+`str(id)`. Over 100,000 postings with 4,000 such transactions in one account,
+the membership test took 0.12 s and a `length()` over 8,000 of them 0.7 s (in
+process, Node 22), where an `id IN` list took 7 s. The oracle queries
+`other-accounts-*` (fixture `other-accounts.bean`) pin the answers against
+stock and allowlist the `joinstr()` refusal. `yarn verify:rustledger` fails
+its "raw engine no longer leaves a repeated account out" check once an engine
+bump fills the column as stock does, and its id check if the postings ids or
+booked postings stop matching the parsed ledger. The rewrite and the refusal
+can go with the bump.
+
 ## BQL `findfirst()`
 
 Stock's `findfirst(pattern, values)` returns the first of `sorted(values)` for
@@ -532,6 +593,10 @@ keeps its column name. Three things stay as the engine reads them:
   and in any case.
 - A pattern with a `)` that closes a group it did not open (`'a)|(b'`). The
   wrapper would close it and answer a pattern both engines refuse.
+- On a ledger where a transaction names one account on two postings,
+  `findfirst(…, other_accounts)` is refused, because the engine's set is
+  wrong for that transaction (see "BQL `other_accounts` of a transaction that
+  names an account twice" below).
 - The order of `other_accounts` without a `FROM`. The engine hands the set to
   the function in posting order, and `FROM #postings` hands it over in name
   order, as stock does. On a lunch written `Expenses:Food`,

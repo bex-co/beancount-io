@@ -574,5 +574,15 @@
       ".pm/w31/done/298.md"
     ],
     "note": "The engine refuses BETWEEN once its operand reads NULL on a row, so the query path runs it as the ordering pair (x >= low AND x <= high). In WHERE, HAVING and FROM the rows are stock's. Selected, the pair reads false where stock's BETWEEN reads NULL: the engine's AND reads NULL as false and it has no CASE to keep the NULL (w31/298)."
+  },
+  {
+    "id": "other-accounts-joinstr",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/304.md"
+    ],
+    "note": "On a ledger where a transaction names one account on two postings, the engine leaves that account out of other_accounts and lists the others once per posting. The query path answers a membership test, length() and a plain other_accounts column as stock, and refuses every other read, joinstr() included, naming those forms; stock answers 'Assets:Broker,Expenses:Fees'. The refusal goes when the engine fills the column as stock does (upstream)."
   }
 ]

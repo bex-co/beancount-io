@@ -1563,5 +1563,83 @@
     "ledger": "bare-price-at-cost.bean",
     "source": "w31/300",
     "query": "SELECT date, weight, number(price) AS price_number, currency(price) AS price_currency WHERE account = 'Assets:Broker' ORDER BY date"
+  },
+  {
+    "id": "other-accounts-column",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account, other_accounts"
+  },
+  {
+    "id": "other-accounts-postings",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account, other_accounts FROM #postings"
+  },
+  {
+    "id": "other-accounts-member",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account WHERE 'Assets:Broker' IN other_accounts"
+  },
+  {
+    "id": "other-accounts-not-member",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account WHERE 'Assets:Broker' NOT IN other_accounts"
+  },
+  {
+    "id": "other-accounts-member-split",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT account, other_accounts WHERE narration = 'Split shop' AND 'Assets:Cash' IN other_accounts"
+  },
+  {
+    "id": "other-accounts-member-lots",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT account, position FROM #postings WHERE 'Assets:Fifo' IN other_accounts AND date = 2026-01-10"
+  },
+  {
+    "id": "other-accounts-member-subquery",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT count(*) AS n FROM (SELECT * FROM #postings WHERE 'Assets:Broker' IN other_accounts)"
+  },
+  {
+    "id": "other-accounts-length",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account, length(other_accounts) AS n"
+  },
+  {
+    "id": "other-accounts-length-postings",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account, length(other_accounts) AS n FROM #postings"
+  },
+  {
+    "id": "other-accounts-length-filter",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account WHERE account = 'Assets:Broker' AND length(other_accounts) = 0"
+  },
+  {
+    "id": "other-accounts-length-grouped",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT length(other_accounts) AS n, count(*) AS c GROUP BY n ORDER BY n"
+  },
+  {
+    "id": "other-accounts-group-by",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT other_accounts, count(*) GROUP BY other_accounts"
+  },
+  {
+    "id": "other-accounts-joinstr",
+    "ledger": "other-accounts.bean",
+    "source": "w31/304",
+    "query": "SELECT date, account, joinstr(other_accounts) AS o WHERE date = 2026-01-06"
   }
 ]

@@ -1,0 +1,41 @@
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Assets:Broker
+2026-01-01 open Assets:Cash USD
+2026-01-01 open Assets:Fifo "FIFO"
+2026-01-01 open Expenses:Fees USD
+2026-01-01 open Expenses:Food:Groceries USD
+2026-01-01 open Income:Gains USD
+
+2026-01-02 * "Fund" "Transfer to broker"
+  Assets:Broker  2000.00 USD
+  Assets:Bank
+
+2026-01-05 * "Broker" "Buy VTI"
+  Assets:Broker  10 VTI {150.00 USD}
+  Assets:Broker  -1500.00 USD
+
+2026-01-06 * "Broker" "Buy QQQ with fee"
+  Assets:Broker  1 QQQ {400.00 USD}
+  Expenses:Fees  1.00 USD
+  Assets:Broker  -401.00 USD
+
+2026-01-07 * "Shop" "Split shop"
+  Expenses:Food:Groceries  20.00 USD
+  Expenses:Food:Groceries  -20.00 USD
+  Assets:Cash  5.00 USD
+  Assets:Cash  -5.00 USD
+
+2026-01-08 * "Broker" "Buy lot 1"
+  Assets:Fifo  5 VTI {100.00 USD}
+  Assets:Bank  -500.00 USD
+
+2026-01-09 * "Broker" "Buy lot 2"
+  Assets:Fifo  5 VTI {110.00 USD}
+  Assets:Bank  -550.00 USD
+
+2026-01-10 * "Broker" "Sell across both lots"
+  Assets:Fifo  -8 VTI {}
+  Assets:Bank  1000.00 USD
+  Income:Gains

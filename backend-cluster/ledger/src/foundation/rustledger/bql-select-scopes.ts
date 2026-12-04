@@ -1,0 +1,306 @@
+import type { Token } from "./bql-tokens";
+
+/**
+ * A query read one SELECT at a time, for the rewrites that answer a set
+ * column the engine reads differently from stock (`entry-accounts.ts`,
+ * `stock-other-accounts.ts`): which SELECT a token belongs to, which clause
+ * it sits in, and the item shapes those rewrites can answer.
+ */
+
+type Clause =
+  | "select"
+  | "from"
+  | "where"
+  | "group"
+  | "having"
+  | "order"
+  | "pivot"
+  | "limit";
+
+export const CLAUSES: ReadonlySet<string> = new Set<Clause>([
+  "from",
+  "where",
+  "group",
+  "having",
+  "order",
+  "pivot",
+  "limit",
+]);
+
+const AGGREGATES: ReadonlySet<string> = new Set([
+  "sum",
+  "count",
+  "min",
+  "max",
+  "avg",
+  "first",
+  "last",
+  "only",
+  "any_value",
+  "every",
+]);
+
+/** Words a membership test's literal may follow. */
+const BEFORE_MEMBER: ReadonlySet<string> = new Set([
+  "select",
+  "distinct",
+  "all",
+  "where",
+  "and",
+  "or",
+  "not",
+  "by",
+  "having",
+]);
+
+/** Words that may follow a membership test. */
+const AFTER_MEMBER: ReadonlySet<string> = new Set([
+  ...CLAUSES,
+  "and",
+  "or",
+  "as",
+  "asc",
+  "desc",
+]);
+
+/** A token of one SELECT, with its parenthesis depth inside that SELECT. */
+export type Own = { token: Token; rel: number; clause: Clause };
+
+/** One SELECT: whether it is the outermost, and its own tokens. */
+export type SelectScope = { top: boolean; own: Own[] };
+
+/**
+ * Each SELECT's own tokens: a subquery's tokens belong to its SELECT, the
+ * parentheses around it to the enclosing one.
+ */
+export function selectScopes(significant: Token[]): SelectScope[] {
+  const open: { depth: number; top: boolean; own: Own[] }[] = [];
+  const closed: { depth: number; top: boolean; own: Own[] }[] = [];
+  let depth = 0;
+  for (const token of significant) {
+    if (token.text === ")") {
+      depth -= 1;
+      while ((open[open.length - 1]?.depth ?? -1) > depth) {
+        closed.push(open.pop() as (typeof open)[number]);
+      }
+    }
+    if (lower(token) === "select") {
+      open.push({
+        depth,
+        top: open.length === 0 && closed.length === 0,
+        own: [],
+      });
+    }
+    const scope = open[open.length - 1];
+    if (scope !== undefined) {
+      const rel = depth - scope.depth;
+      const word = lower(token);
+      const previous = scope.own[scope.own.length - 1];
+      const clause =
+        rel === 0 && CLAUSES.has(word)
+          ? (word as Clause)
+          : (previous?.clause ?? "select");
+      scope.own.push({ token, rel, clause });
+    }
+    if (token.text === "(") depth += 1;
+  }
+  return [...closed, ...open].map(({ top, own }) => ({ top, own }));
+}
+
+/** The index of the SELECT's own `FROM`, or -1. */
+export function fromAt(own: Own[]): number {
+  return own.findIndex(
+    ({ token, rel }) => rel === 0 && lower(token) === "from",
+  );
+}
+
+/** Whether `own[at]` reads the column `name` (not a call, alias or field). */
+export function isMention(own: Own[], at: number, name: string): boolean {
+  const token = own[at]?.token;
+  if (token?.kind !== "word" || lower(token) !== name) return false;
+  const previous = own[at - 1]?.token;
+  const next = own[at + 1]?.token;
+  if (previous?.text === "." || next?.text === "(" || next?.text === ".") {
+    return false;
+  }
+  return !(previous !== undefined && lower(previous) === "as");
+}
+
+/** A `<literal> [NOT] IN <column>` span. */
+export type Member = {
+  start: number;
+  end: number;
+  /** The literal's text, quotes included. */
+  source: string;
+  /** The value it names. */
+  literal: string;
+  negated: boolean;
+};
+
+/** The `<literal> [NOT] IN <column>` that ends at `own[at]`, if it is one. */
+export function memberAt(own: Own[], at: number): Member | undefined {
+  const column = own[at]?.token as Token;
+  if (lower(own[at - 1]?.token) !== "in") return undefined;
+  let literalAt = at - 2;
+  const negated = lower(own[literalAt]?.token) === "not";
+  if (negated) literalAt -= 1;
+  const literal = own[literalAt]?.token;
+  if (literal?.kind !== "string") return undefined;
+  const before = own[literalAt - 1]?.token;
+  if (
+    before !== undefined &&
+    before.text !== "(" &&
+    before.text !== "," &&
+    !(before.kind === "word" && BEFORE_MEMBER.has(lower(before)))
+  ) {
+    return undefined;
+  }
+  const after = own[at + 1]?.token;
+  if (
+    after !== undefined &&
+    after.text !== ")" &&
+    after.text !== "," &&
+    after.text !== ";" &&
+    !(after.kind === "word" && AFTER_MEMBER.has(lower(after)))
+  ) {
+    return undefined;
+  }
+  return {
+    start: literal.start,
+    end: column.end,
+    source: literal.text,
+    literal: literal.text.slice(1, -1),
+    negated,
+  };
+}
+
+/** The position and alias of a plain SELECT item at `own[at]`. */
+export function plainItemAt(
+  own: Own[],
+  at: number,
+): { item: number; alias: string | undefined } | undefined {
+  const { rel, clause } = own[at] as Own;
+  if (rel !== 0 || clause !== "select") return undefined;
+  if (!startsItem(own[at - 1]?.token)) return undefined;
+  let alias: string | undefined;
+  if (lower(own[at + 1]?.token) === "as") {
+    const name = own[at + 2]?.token;
+    if (name?.kind !== "word" || !endsItem(own[at + 3]?.token)) {
+      return undefined;
+    }
+    alias = lower(name);
+  } else if (!endsItem(own[at + 1]?.token)) {
+    return undefined;
+  }
+  const item = own
+    .slice(0, at)
+    .filter(
+      (o) => o.rel === 0 && o.clause === "select" && o.token.text === ",",
+    ).length;
+  return { item, alias };
+}
+
+/** Whether the SELECT answers row by row, so a cell can be filled by its id. */
+export function answersItems(own: Own[]): boolean {
+  if (lower(own[1]?.token) === "distinct" || starItem(own)) return false;
+  return !own.some(
+    ({ token, rel, clause }, at) =>
+      (rel === 0 &&
+        (clause === "group" || clause === "having" || clause === "pivot")) ||
+      (clause === "select" &&
+        AGGREGATES.has(lower(token)) &&
+        own[at + 1]?.token.text === "("),
+  );
+}
+
+/** Whether the SELECT list holds a bare `*`. */
+export function starItem(own: Own[]): boolean {
+  return own.some(
+    ({ token, rel, clause }, at) =>
+      rel === 0 &&
+      clause === "select" &&
+      token.text === "*" &&
+      startsItem(own[at - 1]?.token) &&
+      endsItem(own[at + 1]?.token),
+  );
+}
+
+/** Whether `alias` is read anywhere in the query but its own declaration. */
+export function readsAlias(significant: Token[], alias: string): boolean {
+  return (
+    significant.filter(
+      (token, at) =>
+        token.kind === "word" &&
+        lower(token) === alias &&
+        significant[at - 1]?.text !== ".",
+    ).length > 1
+  );
+}
+
+/**
+ * Whether an `ORDER BY` ordinal reads one of `items` by position, or would
+ * read a hidden column a fill appends. Stock resolves an ordinal against the
+ * visible items and refuses one past the end (`invalid ORDER-BY column
+ * index`); an appended column would rescue exactly that ordinal and sort by
+ * it instead, answering where stock refuses.
+ */
+export function ordersByOrdinal(own: Own[], items: number[]): boolean {
+  // The visible SELECT width: its own commas plus one. Only explicit lists
+  // reach here (a star refuses in answersItems before this runs).
+  const width =
+    own.filter(
+      ({ token, rel, clause }) =>
+        rel === 0 && clause === "select" && token.text === ",",
+    ).length + 1;
+  return own.some(({ token, rel, clause }, at) => {
+    if (rel !== 0 || clause !== "order" || !/^\d+$/.test(token.text)) {
+      return false;
+    }
+    const previous = lower(own[at - 1]?.token);
+    if (previous !== "by" && previous !== ",") return false;
+    const index = Number(token.text) - 1;
+    return index >= width || items.includes(index);
+  });
+}
+
+/** Whether a SELECT list item starts after `token`. */
+function startsItem(token: Token | undefined): boolean {
+  if (token === undefined) return false;
+  if (token.text === ",") return true;
+  const word = lower(token);
+  return word === "select" || word === "distinct" || word === "all";
+}
+
+/** Whether a SELECT list item ends before `token`. */
+function endsItem(token: Token | undefined): boolean {
+  if (token === undefined) return true;
+  if (token.text === "," || token.text === ")" || token.text === ";") {
+    return true;
+  }
+  return token.kind === "word" && CLAUSES.has(lower(token));
+}
+
+/** The index of `name` in `columns` when it occurs exactly once, else -1. */
+export function onlyIndex(columns: readonly string[], name: string): number {
+  const at = columns.indexOf(name);
+  return at !== -1 && columns.indexOf(name, at + 1) === -1 ? at : -1;
+}
+
+export type Edit = { start: number; end: number; text: string };
+
+/** `query` with each edit's span replaced by its text. */
+export function applyEdits(query: string, edits: Edit[]): string {
+  if (edits.length === 0) return query;
+  edits.sort((a, b) => a.start - b.start);
+  let out = "";
+  let cursor = 0;
+  for (const edit of edits) {
+    out += query.slice(cursor, edit.start) + edit.text;
+    cursor = edit.end;
+  }
+  return out + query.slice(cursor);
+}
+
+export function lower(token: Token | undefined): string {
+  return token?.kind === "word" ? token.text.toLowerCase() : "";
+}

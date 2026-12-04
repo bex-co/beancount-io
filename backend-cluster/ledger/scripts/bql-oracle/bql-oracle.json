@@ -6479,6 +6479,895 @@
       ],
       "source": "w23/166"
     },
+    "other-accounts-column": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "set",
+          "name": "other_accounts"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account, other_accounts",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Broker",
+          [
+            "Assets:Bank"
+          ]
+        ],
+        [
+          "2026-01-02",
+          "Assets:Bank",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          [
+            "Assets:Broker",
+            "Expenses:Fees"
+          ]
+        ],
+        [
+          "2026-01-06",
+          "Expenses:Fees",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          [
+            "Assets:Broker",
+            "Expenses:Fees"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-08",
+          "Assets:Fifo",
+          [
+            "Assets:Bank"
+          ]
+        ],
+        [
+          "2026-01-08",
+          "Assets:Bank",
+          [
+            "Assets:Fifo"
+          ]
+        ],
+        [
+          "2026-01-09",
+          "Assets:Fifo",
+          [
+            "Assets:Bank"
+          ]
+        ],
+        [
+          "2026-01-09",
+          "Assets:Bank",
+          [
+            "Assets:Fifo"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          [
+            "Assets:Bank",
+            "Assets:Fifo",
+            "Income:Gains"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          [
+            "Assets:Bank",
+            "Assets:Fifo",
+            "Income:Gains"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Assets:Bank",
+          [
+            "Assets:Fifo",
+            "Income:Gains"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Income:Gains",
+          [
+            "Assets:Bank",
+            "Assets:Fifo"
+          ]
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-group-by": {
+      "error": "compile",
+      "ledger": "other-accounts.bean",
+      "query": "SELECT other_accounts, count(*) GROUP BY other_accounts",
+      "source": "w31/304"
+    },
+    "other-accounts-joinstr": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "str",
+          "name": "o"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account, joinstr(other_accounts) AS o WHERE date = 2026-01-06",
+      "rows": [
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          "Assets:Broker,Expenses:Fees"
+        ],
+        [
+          "2026-01-06",
+          "Expenses:Fees",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          "Assets:Broker,Expenses:Fees"
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-length": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account, length(other_accounts) AS n",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Broker",
+          1
+        ],
+        [
+          "2026-01-02",
+          "Assets:Bank",
+          1
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          1
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          1
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          2
+        ],
+        [
+          "2026-01-06",
+          "Expenses:Fees",
+          1
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          2
+        ],
+        [
+          "2026-01-08",
+          "Assets:Fifo",
+          1
+        ],
+        [
+          "2026-01-08",
+          "Assets:Bank",
+          1
+        ],
+        [
+          "2026-01-09",
+          "Assets:Fifo",
+          1
+        ],
+        [
+          "2026-01-09",
+          "Assets:Bank",
+          1
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          3
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          3
+        ],
+        [
+          "2026-01-10",
+          "Assets:Bank",
+          2
+        ],
+        [
+          "2026-01-10",
+          "Income:Gains",
+          2
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-length-filter": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account WHERE account = 'Assets:Broker' AND length(other_accounts) = 0",
+      "rows": [],
+      "source": "w31/304"
+    },
+    "other-accounts-length-grouped": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        },
+        {
+          "dtype": "int",
+          "name": "c"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT length(other_accounts) AS n, count(*) AS c GROUP BY n ORDER BY n",
+      "rows": [
+        [
+          1,
+          9
+        ],
+        [
+          2,
+          8
+        ],
+        [
+          3,
+          2
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-length-postings": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account, length(other_accounts) AS n FROM #postings",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Broker",
+          1
+        ],
+        [
+          "2026-01-02",
+          "Assets:Bank",
+          1
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          1
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          1
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          2
+        ],
+        [
+          "2026-01-06",
+          "Expenses:Fees",
+          1
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          2
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          2
+        ],
+        [
+          "2026-01-08",
+          "Assets:Fifo",
+          1
+        ],
+        [
+          "2026-01-08",
+          "Assets:Bank",
+          1
+        ],
+        [
+          "2026-01-09",
+          "Assets:Fifo",
+          1
+        ],
+        [
+          "2026-01-09",
+          "Assets:Bank",
+          1
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          3
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          3
+        ],
+        [
+          "2026-01-10",
+          "Assets:Bank",
+          2
+        ],
+        [
+          "2026-01-10",
+          "Income:Gains",
+          2
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-member": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account WHERE 'Assets:Broker' IN other_accounts",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Bank"
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-06",
+          "Expenses:Fees"
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker"
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-member-lots": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT account, position FROM #postings WHERE 'Assets:Fifo' IN other_accounts AND date = 2026-01-10",
+      "rows": [
+        [
+          "Assets:Fifo",
+          [
+            [
+              "-5",
+              "VTI"
+            ],
+            [
+              "100.00",
+              "USD",
+              "2026-01-08",
+              null
+            ]
+          ]
+        ],
+        [
+          "Assets:Fifo",
+          [
+            [
+              "-3",
+              "VTI"
+            ],
+            [
+              "110.00",
+              "USD",
+              "2026-01-09",
+              null
+            ]
+          ]
+        ],
+        [
+          "Assets:Bank",
+          [
+            [
+              "1000.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "Income:Gains",
+          [
+            [
+              "-170.00",
+              "USD"
+            ],
+            null
+          ]
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-member-split": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "set",
+          "name": "other_accounts"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT account, other_accounts WHERE narration = 'Split shop' AND 'Assets:Cash' IN other_accounts",
+      "rows": [
+        [
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-member-subquery": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT count(*) AS n FROM (SELECT * FROM #postings WHERE 'Assets:Broker' IN other_accounts)",
+      "rows": [
+        [
+          6
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-not-member": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account WHERE 'Assets:Broker' NOT IN other_accounts",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Broker"
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries"
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries"
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash"
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash"
+        ],
+        [
+          "2026-01-08",
+          "Assets:Fifo"
+        ],
+        [
+          "2026-01-08",
+          "Assets:Bank"
+        ],
+        [
+          "2026-01-09",
+          "Assets:Fifo"
+        ],
+        [
+          "2026-01-09",
+          "Assets:Bank"
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo"
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo"
+        ],
+        [
+          "2026-01-10",
+          "Assets:Bank"
+        ],
+        [
+          "2026-01-10",
+          "Income:Gains"
+        ]
+      ],
+      "source": "w31/304"
+    },
+    "other-accounts-postings": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "set",
+          "name": "other_accounts"
+        }
+      ],
+      "ledger": "other-accounts.bean",
+      "query": "SELECT date, account, other_accounts FROM #postings",
+      "rows": [
+        [
+          "2026-01-02",
+          "Assets:Broker",
+          [
+            "Assets:Bank"
+          ]
+        ],
+        [
+          "2026-01-02",
+          "Assets:Bank",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-05",
+          "Assets:Broker",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          [
+            "Assets:Broker",
+            "Expenses:Fees"
+          ]
+        ],
+        [
+          "2026-01-06",
+          "Expenses:Fees",
+          [
+            "Assets:Broker"
+          ]
+        ],
+        [
+          "2026-01-06",
+          "Assets:Broker",
+          [
+            "Assets:Broker",
+            "Expenses:Fees"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Expenses:Food:Groceries",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-07",
+          "Assets:Cash",
+          [
+            "Assets:Cash",
+            "Expenses:Food:Groceries"
+          ]
+        ],
+        [
+          "2026-01-08",
+          "Assets:Fifo",
+          [
+            "Assets:Bank"
+          ]
+        ],
+        [
+          "2026-01-08",
+          "Assets:Bank",
+          [
+            "Assets:Fifo"
+          ]
+        ],
+        [
+          "2026-01-09",
+          "Assets:Fifo",
+          [
+            "Assets:Bank"
+          ]
+        ],
+        [
+          "2026-01-09",
+          "Assets:Bank",
+          [
+            "Assets:Fifo"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          [
+            "Assets:Bank",
+            "Assets:Fifo",
+            "Income:Gains"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Assets:Fifo",
+          [
+            "Assets:Bank",
+            "Assets:Fifo",
+            "Income:Gains"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Assets:Bank",
+          [
+            "Assets:Fifo",
+            "Income:Gains"
+          ]
+        ],
+        [
+          "2026-01-10",
+          "Income:Gains",
+          [
+            "Assets:Bank",
+            "Assets:Fifo"
+          ]
+        ]
+      ],
+      "source": "w31/304"
+    },
     "parent-chain-in-expression": {
       "columns": [
         {
@@ -8778,5 +9667,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "70293e02e22f060047c685c87d28c2cf444baab3cf19965d4aa828aeac6b3b23"
+  "sourceHash": "f2a498f9aee1dffc35a53ce0ced1725a0849349ff4a0c97bc6c338f42ac26ddf"
 }

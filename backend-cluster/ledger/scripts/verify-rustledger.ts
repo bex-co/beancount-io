@@ -1283,6 +1283,135 @@ async function verifyStockEntryAccounts(): Promise<void> {
 }
 
 /**
+ * The engine builds a posting's `other_accounts` from the postings whose
+ * account differs from its own, and on the default table keeps one member
+ * per posting (w31/304), where stock leaves out this posting only and lists
+ * each account once. The query path counts each transaction's booked accounts
+ * in `getDirectives()` and reads the postings `id` as its index
+ * (`stock-other-accounts.ts`), and the BQL oracle pins the answers against
+ * stock. The id check turns red if the postings ids or booked postings stop
+ * matching the parsed ledger; the raw check turns red once the engine fills
+ * the column as stock does, and the rewrite and its refusal can go then.
+ */
+async function verifyStockOtherAccounts(): Promise<void> {
+  const files = {
+    "main.bean": [
+      '2026-01-01 open Assets:Broker "FIFO"',
+      "2026-01-01 open Assets:Bank USD",
+      "2026-01-01 open Expenses:Fees USD",
+      "2026-01-01 open Income:Gains USD",
+      '2026-01-02 * "Buy lot 1"',
+      "  Assets:Broker  5 VTI {100.00 USD}",
+      "  Assets:Broker  -500.00 USD",
+      '2026-01-03 * "Buy lot 2 with fee"',
+      "  Assets:Broker  5 VTI {110.00 USD}",
+      "  Expenses:Fees  1.00 USD",
+      "  Assets:Bank  -551.00 USD",
+      '2026-01-04 * "Sell across both lots"',
+      "  Assets:Broker  -8 VTI {}",
+      "  Assets:Bank  1000.00 USD",
+      "  Income:Gains",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    postings: ledger.query("SELECT id, account FROM #postings").rows,
+    directives: ledger
+      .getDirectives()
+      .flatMap((directive, index) =>
+        directive.type === "transaction"
+          ? directive.postings.map(({ account }) => [index, account])
+          : [],
+      ),
+    column: ledger.query(
+      "SELECT date, account, other_accounts WHERE date != 2026-01-03",
+    ).rows,
+  }));
+  deepStrictEqual(
+    raw.postings,
+    raw.directives,
+    "the engine's postings id and booked postings no longer match getDirectives(), which stock-other-accounts.ts counts each transaction's accounts by",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.column)),
+    [
+      ["2026-01-02", "Assets:Broker", []],
+      ["2026-01-02", "Assets:Broker", []],
+      ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Income:Gains"]],
+      ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Income:Gains"]],
+      ["2026-01-04", "Assets:Bank", ["Assets:Broker", "Assets:Broker", "Income:Gains"]],
+      ["2026-01-04", "Income:Gains", ["Assets:Broker", "Assets:Broker", "Assets:Bank"]],
+    ],
+    "the raw engine no longer leaves a repeated account out of other_accounts or repeats the others, so the other_accounts rewrite may be removable",
+  );
+  const piped = {
+    column: (
+      await queryLedgerFilesResult(
+        files,
+        "main.bean",
+        "SELECT date, account, other_accounts WHERE date != 2026-01-03",
+      )
+    ).rows,
+    member: (
+      await queryLedgerFilesResult(
+        files,
+        "main.bean",
+        "SELECT date, account, length(other_accounts) WHERE 'Assets:Broker' IN other_accounts",
+      )
+    ).rows,
+  };
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(piped)),
+    {
+      column: [
+        ["2026-01-02", "Assets:Broker", ["Assets:Broker"]],
+        ["2026-01-02", "Assets:Broker", ["Assets:Broker"]],
+        ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Assets:Broker", "Income:Gains"]],
+        ["2026-01-04", "Assets:Broker", ["Assets:Bank", "Assets:Broker", "Income:Gains"]],
+        ["2026-01-04", "Assets:Bank", ["Assets:Broker", "Income:Gains"]],
+        ["2026-01-04", "Income:Gains", ["Assets:Bank", "Assets:Broker"]],
+      ],
+      member: [
+        ["2026-01-02", "Assets:Broker", 1],
+        ["2026-01-02", "Assets:Broker", 1],
+        ["2026-01-03", "Expenses:Fees", 2],
+        ["2026-01-03", "Assets:Bank", 2],
+        ["2026-01-04", "Assets:Broker", 3],
+        ["2026-01-04", "Assets:Broker", 3],
+        ["2026-01-04", "Assets:Bank", 2],
+        ["2026-01-04", "Income:Gains", 2],
+      ],
+    },
+    "the query path reads other_accounts of a transaction that names an account twice as stock",
+  );
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(files["main.bean"]) as never,
+    {} as never,
+  );
+  const { text } = await shell.queryShellText({
+    ledgerId: "synthetic/other-accounts",
+    userId: undefined,
+    query: "SELECT account, other_accounts WHERE date = 2026-01-04",
+  });
+  deepStrictEqual(
+    text
+      .split("\n")
+      .slice(2, 6)
+      .map((line) => line.trimEnd()),
+    [
+      "Assets:Broker  Assets:Bank  Assets:Broker  Income:Gains",
+      "Assets:Broker  Assets:Bank  Assets:Broker  Income:Gains",
+      "Assets:Bank    Assets:Broker  Income:Gains",
+      "Income:Gains   Assets:Bank  Assets:Broker",
+    ],
+    "the text table prints stock's other_accounts of a transaction that names an account twice",
+  );
+  console.log(
+    "✓ other_accounts keeps a repeated account and lists each other account once, as stock (w31/304)",
+  );
+}
+
+/**
  * The engine reads `parent()` of a one-component name as NULL and `leaf('')`
  * as `''` (w31/164), where stock reads `''` and NULL, so the query path runs
  * both through `parent-leaf-functions.ts` (w31/210). The BQL oracle pins the
@@ -10770,6 +10899,8 @@ poptag #qa-pushed
   await verifyStockGroupKeys();
   // w31/249: the engine reads accounts on #entries for a transaction only.
   await verifyStockEntryAccounts();
+  // w31/304: the engine leaves a repeated account out of other_accounts.
+  await verifyStockOtherAccounts();
   // w31/253: the engine's findfirst() matches anywhere and ignores case.
   await verifyStockFindfirst();
   // w31/254: the engine reads only() of a zero sum as NULL.
