@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import re
 import sys
@@ -43,6 +44,11 @@ _ACCOUNT_PATTERN = (
     rf"|{_ENGLISH_ROOT}(?::{_COMPONENT})*)"
 )
 _DEFAULT_DELIMITER = r"[ \t]+"
+# Upstream's `-F` and `-A` presets, which replace both the pattern and the split.
+_PRESETS = {
+    "filenames": (r"([^ \t]*)(/[^ \t]*)+", "/"),
+    "loose_accounts": (r"\b([A-Za-z0-9-_']+)(:[A-Za-z0-9-_']+)+\b", ":"),
+}
 
 
 _FIRST_MARK = 0xE000
@@ -170,6 +176,97 @@ def _decide_pattern(text: str, delimiter: str | None) -> str:
         # reaches its no-column report.
         return _ACCOUNT_ANY
     return rf"(?<=^.{{{winner}}}){_ACCOUNT_ANY}"
+
+
+class _Branch:
+    """One node of upstream's tree: its name, its children in order, and the first row drawn under it."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+        self.children: list[_Branch] = []
+        self.first_below: tuple[int, str] | None = None
+
+
+def _upstream_rows(text: str, pattern: str, delimiter: str) -> list[tuple[int, str]]:
+    """The (line index, name) rows upstream's `find_column` treeifies; none when it finds no column.
+
+    Upstream's own expression and its leftmost-valid-column rule, over the
+    lines as its text-mode stdin reads them.
+    """
+    spliced = re.compile(rf"({pattern})(?P<ws>{delimiter}.|$)")
+    beginnings: dict[int, list[tuple[int, re.Match[str]]]] = {}
+    for number, line in enumerate(io.StringIO(text, newline=None)):
+        for match in spliced.finditer(line):
+            beginnings.setdefault(match.start(), []).append((number, match))
+    for left in sorted(beginnings):
+        column = beginnings[left]
+        rightmost = max(match.end(1) for _, match in column)
+        following = min(match.end() if match.group("ws") else 10000 for _, match in column)
+        if rightmost < following:
+            return [(number, match.group(1).rstrip()) for number, match in column]
+    return []
+
+
+def _check_row_order(text: str, parsed: argparse.Namespace, marks: dict[str, str]) -> None:
+    """Refuse a row upstream cannot draw where it stands: one that comes after a row under it (w1/514).
+
+    Upstream builds its tree in input order, joining a name to a branch only
+    when it continues the last one at that level, then draws the tree depth
+    first and expects that order to be the input's. A row naming a branch that
+    already has rows under it breaks that, as a ranked `ORDER BY total DESC`,
+    a `GROUP BY` with no `ORDER BY` or a listing with each folder after its
+    files does: the earlier row was echoed flat outside the tree with exit 0,
+    or, with any row after it, the run died on `AssertionError`. Exactly those
+    rows are refused, before anything is drawn or written; a root drawn twice
+    for unsorted roots still renders. Upstream after 3.2.3 (beancount#1075)
+    draws such a row as a new occurrence of its branch instead;
+    `test_treeify_row_order` notices when the pinned engine gains that.
+    """
+    chosen = [name for name in ("filenames", "loose_accounts") if getattr(parsed, name)]
+    if len(chosen) + bool(parsed.pattern) != 1:
+        return  # Conflicting pattern options: upstream refuses them in its own words.
+    if chosen:
+        pattern, split = _PRESETS[chosen[0]]
+    else:
+        pattern, split = parsed.pattern, parsed.split if parsed.split is not None else ":"
+    delimiter = parsed.delimiter if parsed.delimiter is not None else _DEFAULT_DELIMITER
+    try:
+        found = _row_after_its_child(_upstream_rows(text, pattern, delimiter), split)
+    except re.error:
+        return  # Upstream reports an expression it cannot use itself.
+    if found is None:
+        return
+    (line, name), (earlier, child) = found
+    remedy = "as 'sort -k2' does for du output" if parsed.filenames else "as ORDER BY account does in a bea query"
+    raise UsageError(
+        f"treeify input line {line + 1} '{_restore_cells(name, marks)}' comes after line {earlier + 1} "
+        f"'{_restore_cells(child, marks)}', which belongs under it; a tree draws each row above the rows "
+        f"under it. Sort the rows by that column first, {remedy}."
+    )
+
+
+def _row_after_its_child(rows: list[tuple[int, str]], split: str) -> tuple[tuple[int, str], tuple[int, str]] | None:
+    """The first row naming a branch that already has a row under it, and that earlier row.
+
+    Upstream's `create_tree`, replayed: a name joins only the last branch at
+    each level, so this is exactly where its depth-first order leaves the
+    input's.
+    """
+    root = _Branch("")
+    for row in rows:
+        path = [root]
+        for part in re.split(split, row[1]):
+            level = path[-1].children
+            if not level or level[-1].name != part:
+                level.append(_Branch(part))
+            path.append(level[-1])
+        earlier = path[-1].first_below
+        if earlier is not None:
+            return row, earlier
+        for branch in path[:-1]:
+            if branch.first_below is None:
+                branch.first_below = row
+    return None
 
 
 class _Unparsed(Exception):
@@ -409,6 +506,8 @@ def treeify(ctx: typer.Context) -> None:
                 text, cell_marks = aligned
         parsed.pattern = _decide_pattern(text, parsed.delimiter) if text is not None else _ACCOUNT_PATTERN
         forwarded = [f"--pattern={parsed.pattern}", *forwarded]
+    if text is not None and parsed is not None and not parsed.help:
+        _check_row_order(text, parsed, cell_marks)
     if text is None:
         completed = launch.capture_native("treeify", forwarded)
     else:
