@@ -232,13 +232,17 @@ that include it: `format txns/2026.bean -o txns/backup.bean` cannot add a
 copy to a root's `include "txns/*.bean"`. Formatting stdin checks the working
 ledger selected by `--file`, `BEA_FILE`, or the usual `main.bean` discovery.
 
-Encrypted ledger members hide their own include patterns from these preflight
-checks. Output and explicitly configured load-cache paths beneath an encrypted member's directory
-are therefore refused as well; choose a destination outside that directory.
+bea reads the include lines of an encrypted ledger member (`.gpg`, or an
+armored `.asc`) from its plaintext, decrypted in memory as described below, so
+the files it includes count as ledger files in these preflight checks as
+everywhere else. Output and explicitly configured load-cache paths beneath an
+encrypted member's directory are still refused, since some of these checks run
+before anything is decrypted; choose a destination outside that directory.
 Encrypted files are left to Beancount's loader to decrypt and are skipped by
 text scans. The loader decrypts them in place, also beside a managed price
 include, a refused URL include, or a file the ledger includes twice, whose
-loads otherwise read staged copies of the ledger's files. When gpg cannot decrypt one (no `gpg` on `PATH`, or its key in
+loads otherwise read staged copies of the ledger's files; such a load points
+the member's own include lines at those copies in memory only. When gpg cannot decrypt one (no `gpg` on `PATH`, or its key in
 neither `gpg-agent` nor the keyring `GNUPGHOME` names), every command that
 loads the ledger, `bea check` and `doctor` included, exits **2** in one line
 naming the encrypted file, the file that includes it, and gpg's own reason,
@@ -254,7 +258,12 @@ neither marks its entries `generated` nor drops them under `--on-disk`. bea
 never writes into an encrypted member: `update` of an entry there and
 `add`/`import --into` the file exit **2** naming it, and leave every file
 byte-identical. Decrypt it, make the change, and encrypt it again, or write to a
-plaintext file.
+plaintext file. A plaintext file an encrypted member includes, or an encrypted
+root (`--file main.bean.gpg`) includes, is written like any other: `update` of
+an entry there and `add`/`import --into` it are validated against the whole
+ledger, the member included. A URL include inside an encrypted member is
+refused at its line, naming the member, and `price status` lists it as
+refused: move it to a plaintext ledger file.
 
 A destination with a name longer than the filesystem allows is refused the
 same way, exit **2** naming the flag, and so is such a `--file` or `--into`
@@ -3436,7 +3445,11 @@ package travels whole — its data files, such as a `settings.json` read through
 its modules — leaving only bytecode caches behind; a package entry that cannot be copied as a plain file (a linked
 directory, a named pipe, a file this user cannot read) refuses the export
 naming it. A plugin installed elsewhere is not copied, while a module or
-package file outside the ledger tree refuses the export naming it. An
+package file outside the ledger tree refuses the export naming it. An encrypted ledger member (`.gpg`, or an armored `.asc`) is copied as it is,
+never decrypted to disk, so its include lines travel unchanged: the export
+copies every file they reach, and refuses, naming the include, one whose copy
+would not find the same files, such as a URL, an absolute path, or a file
+outside the root's directory that would land in `_shared/`. An
 unavailable source refuses the export unless `--allow-errors` carries its
 marker alone, and a URL include the load refused (an origin that is not
 allowlisted) refuses it unless `--allow-errors` writes it as a

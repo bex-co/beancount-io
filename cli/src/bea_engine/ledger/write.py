@@ -201,8 +201,6 @@ class LedgerSnapshot:
     def capture(cls, root: Path, *, discovery: _IncluderBudget | None = None) -> LedgerSnapshot:
         # Lexical, like Beancount's loader: a symlinked root's includes sit
         # beside the link, not beside its target (w1/056).
-        from beancount.utils.encryption import is_encrypted_file
-
         from bea_engine.managed_prices import is_url_include_target
 
         snapshot = cls(Path(os.path.abspath(root)))
@@ -225,7 +223,7 @@ class LedgerSnapshot:
                         f"Included file '{path}' (included from '{includers[path]}') is not readable: {special}. "
                         "Correct the file, or remove the include."
                     )
-                content = snapshot.contents[path] = discovery.read(path) if discovery else path.read_bytes()
+                snapshot.contents[path] = discovery.read(path) if discovery else path.read_bytes()
             except OSError as exc:
                 if path not in includers:
                     # The root: the frontend names it and the source that selected it.
@@ -243,11 +241,10 @@ class LedgerSnapshot:
                     f"Included file '{path}' (included from '{includers[path]}') is not readable: {reason}. "
                     "Correct the file or its permissions, or remove the include."
                 ) from None
-            if is_encrypted_file(str(path)):
-                # Retain ciphertext for conflict checks and staged loads, but
-                # never interpret it as source text (w5/671).
-                continue
-            for _, _, name in _includes(content):
+            # An encrypted member keeps its ciphertext for conflict checks and
+            # staged loads, and is never read as source text (w5/671); its
+            # includes are read from its plaintext, held in memory (w1/512).
+            for _, _, name in _includes(snapshot.source(path)):
                 if is_url_include_target(name):
                     # A URL is a managed price request or a refusal the load
                     # reports, never a local file glob: `https://example.com/x`
@@ -269,6 +266,26 @@ class LedgerSnapshot:
                     includers.setdefault(match, path)
                 pending.extend(matches)
         return snapshot
+
+    def source(self, path: Path) -> bytes:
+        """The text the loader parses for a closure file: its bytes, or an encrypted member's plaintext (w1/512).
+
+        Beancount decrypts a `.gpg` or armored `.asc` member and follows the
+        includes inside it, so a file only such a member includes is a ledger
+        file. Read from the ciphertext, those includes were not there: a
+        write into the file was refused as not included, with advice that
+        broke the ledger once followed, and `price export` left it out. The
+        plaintext is decrypted as the loader decrypts it and held in memory
+        only (w1/506). A member gpg cannot decrypt reads as empty; its load
+        is refused naming it (w1/504).
+        """
+        content = self.contents[path]
+        if not is_encrypted_member(path):
+            return content
+        from bea_engine.ledger.reader import loaded_text
+
+        text = loaded_text(path)
+        return b"" if text is None else text.encode("utf-8")
 
     def refuse_undecryptable(self) -> None:
         """Refuse a load gpg cannot finish, naming the encrypted member and its includer (w1/504).
@@ -356,6 +373,9 @@ class LedgerSnapshot:
                 f"or Unicode form, and the include pattern matches only that spelling. "
                 f"{self._respelling(claimed, resolved)} Nothing was written."
             )
+        # An encrypted member gpg cannot decrypt may be what includes it: the
+        # advice to add an include would load the file twice (w1/512).
+        self.refuse_undecryptable()
         base = f"A relative --into path is based on {self.root.parent}, the root ledger's directory."
         correction = self._cwd_into_hint(into)
         if correction is not None:
@@ -401,10 +421,10 @@ class LedgerSnapshot:
         """
         from bea_engine.ledger.text import iter_includes
 
-        for path, content in self.contents.items():
+        for path in self.contents:
             if not glob.has_magic(str(path.parent)):
                 continue
-            for span in iter_includes(content):
+            for span in iter_includes(self.source(path)):
                 if not os.path.isabs(span.target):
                     literal = os.path.join(glob.escape(str(path.parent)), span.target)
                     yield path, span, str(path.parent / span.target), literal
@@ -596,8 +616,8 @@ class LedgerSnapshot:
     def _includers(self, target: Path) -> set[Path]:
         """The files whose load reads `target`: itself and everything that includes it, transitively."""
         included_by: dict[Path, set[Path]] = {}
-        for path, content in self.contents.items():
-            for _, _, name in _includes(content):
+        for path in self.contents:
+            for _, _, name in _includes(self.source(path)):
                 for match in self.patterns.get(str(path.parent / name), ()):
                     included_by.setdefault(match, set()).add(path)
         # Every name the file goes by, a case variant or a link as much as its
@@ -639,6 +659,11 @@ class LedgerSnapshot:
         `also` maps other files to the candidates standing in for them, so a
         later file of a multi-file write is judged beside the earlier files'
         edits, as the sequential apply sees it (w5/1081).
+
+        An encrypted includer gets no copy, which would hold its plaintext on
+        disk: the load reads it where it is, its include lines rewritten in
+        memory (`staged_plaintext`, w1/512). An encrypted root is therefore
+        the root the staged load starts from.
         """
         from bea_engine.managed_load import _duplicate_members
 
@@ -646,12 +671,14 @@ class LedgerSnapshot:
         replaced = {target: candidate, **(also or {})}
         with ExitStack() as stack:
             members = set().union(*(self._includers(path) for path in replaced))
-            paths = {path: stack.enter_context(candidate_file(path, "")) for path in members}
-            for path, staged in paths.items():
+            encrypted = {path for path in members if is_encrypted_member(path)}
+            paths = {path: stack.enter_context(candidate_file(path, "")) for path in members - encrypted}
+            held: dict[Path, str] = {}
+            for path in [*paths, *encrypted]:
                 stand_in = next(
                     (stood for original, stood in replaced.items() if self._stands_for(path, original)), None
                 )
-                content = stand_in.read_bytes() if stand_in is not None else self.contents[path]
+                content = stand_in.read_bytes() if stand_in is not None else self.source(path)
                 for start, end, name in reversed(list(_includes(content))):
                     pattern = str(path.parent / name)
                     matches = self.patterns.get(pattern, ())
@@ -659,8 +686,17 @@ class LedgerSnapshot:
                         kept = [paths.get(p, p) for p in matches if p not in duplicates]
                         replacement = staged_include(stack, path, kept)
                         content = content[:start] + replacement.encode() + content[end:]
-                staged.write_bytes(content)
-            yield paths[self.root], {staged: original for original, staged in paths.items()}
+                if path in encrypted:
+                    held[path] = content.decode("utf-8")
+                else:
+                    paths[path].write_bytes(content)
+            if held:
+                # Imported only here: its models pull in pydantic's plugins,
+                # which fail in a deleted working directory (w5/248).
+                from bea_engine.ledger.reader import staged_plaintext
+
+                stack.enter_context(staged_plaintext(held))
+            yield paths.get(self.root, self.root), {staged: original for original, staged in paths.items()}
 
     def _stands_for(self, path: Path, target: Path) -> bool:
         """Whether a closure file is the write's target under one of its names."""
@@ -685,7 +721,7 @@ class LedgerSnapshot:
             return []
         found = []
         for path in sorted(self._includers(target)):
-            for span in iter_includes(self.contents[path]):
+            for span in iter_includes(self.source(path)):
                 where = {"filename": str(path), "lineno": span.line}
                 pattern = str(path.parent / span.target)
                 for again in self.patterns.get(pattern, ()):
@@ -3163,8 +3199,12 @@ def _scan_includers(file: Path) -> Iterator[Path]:
                     text = budget.read(candidate, probe=True)
                 except OSError:
                     continue
+                # A glob, or an encrypted member whose own includes only its
+                # plaintext names (w1/512), may reach the file under no name.
                 if b"include" not in text or (
-                    name not in text.lower() and not any(c in text for c in (b"*", b"?", b"["))
+                    name not in text.lower()
+                    and not any(c in text for c in (b"*", b"?", b"["))
+                    and not any(suffix in text.lower() for suffix in (b".gpg", b".asc"))
                 ):
                     continue
                 resolved = candidate.resolve()

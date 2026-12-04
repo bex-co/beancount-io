@@ -1068,7 +1068,12 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     from beancount.core.data import Document
 
     from bea_engine.compat import is_reserved_location
-    from bea_engine.managed_load import data_type_errors, is_booking_failure, is_valueless_custom
+    from bea_engine.managed_load import (
+        data_type_errors,
+        is_booking_failure,
+        is_encrypted_url_include,
+        is_valueless_custom,
+    )
     from bea_engine.query import (
         closing_assertion,
         documents_error,
@@ -1108,7 +1113,10 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
     reserved = [format_error(error, ledger_file=file) for error in errors if is_reserved_location(error)]
     # bean-check reports an include that matches nothing (w1/269), or that
     # loads a file a second time (w1/273), at `<load>:0`: no file or line.
-    includes = format_errors([error for error in errors if is_unlocated_include(error)], file)
+    # So it does a URL include inside an encrypted member (w1/512).
+    includes = format_errors(
+        [error for error in errors if is_unlocated_include(error) or is_encrypted_url_include(error)], file
+    )
     # A `custom` with no values fails bean-check's pad plugin at `<load>:0`,
     # and every balance a pad covers with it (w1/299).
     customs = [format_error(error, ledger_file=file) for error in errors if is_valueless_custom(error)]

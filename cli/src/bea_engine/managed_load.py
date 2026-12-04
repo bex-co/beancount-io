@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import glob
 import io
 import json
 import os
@@ -506,17 +507,23 @@ def _load_with_sources(
             day = date.today().isoformat()
             # An encrypted member stays where it is: Beancount decrypts a file
             # by its name, so a `.bea-*.tmp` copy of it was parsed as
-            # ciphertext and its entries were lost (w1/505). Its own includes
-            # are outside the closure (w5/671), so it has nothing to rewrite.
+            # ciphertext and its entries were lost (w1/505). Its includes are
+            # rewritten in memory instead (w1/512).
             staged = {
                 path: stack.enter_context(_shadow(path, "", entry, managed))
                 for path in snapshot.contents
                 if not is_encrypted_member(path)
             }
+            held: dict[Path, str] = {}
             unavailable: list[Any] = []
             for path, original in snapshot.contents.items():
                 if path not in staged:
-                    continue
+                    from bea_engine.ledger.reader import loaded_text
+
+                    if loaded_text(path) is None:
+                        # gpg cannot decrypt it: the load is refused naming it (w1/504).
+                        continue
+                    original = snapshot.source(path)
                 content = _rewrite_includes(
                     original,
                     path,
@@ -535,6 +542,9 @@ def _load_with_sources(
                     duplicates,
                     snapshot.strays,
                 )
+                if path not in staged:
+                    held[path] = content.decode("utf-8")
+                    continue
                 try:
                     staged[path].write_bytes(content)
                 except OSError as exc:
@@ -546,6 +556,10 @@ def _load_with_sources(
                     raise StagingFailed(
                         _staging_refused(entry, path.parent, managed, _cause(exc), "Free space there")
                     ) from exc
+            if held:
+                from bea_engine.ledger.reader import staged_plaintext
+
+                stack.enter_context(staged_plaintext(held))
             with _naming_undecryptable(snapshot), _uncached(entry) if encrypted else contextlib.nullcontext():
                 entries, errors, options = loader.load_file(str(staged.get(snapshot.root, snapshot.root)))
             back = {str(staged_path): str(original) for original, staged_path in staged.items()}
@@ -1942,6 +1956,29 @@ class _PendingSource:
     includes: list[IncludeRef]
 
 
+_INCLUDE_ERROR = re.compile(r'include "((?:[^"\\]|\\.)*)": ')
+
+
+def is_encrypted_url_include(error: Any) -> bool:
+    """Whether a load error is a URL include inside an encrypted member, which bean-check reports at `<load>:0`.
+
+    The frontend cannot read the include to route the ledger past native
+    bean-check, whose `File glob "…" does not match any files` names
+    neither the file nor its line; bea's load locates it (w1/512).
+    """
+    from bea_engine.ledger.text import is_encrypted_member
+
+    message = getattr(error, "message", None)
+    filename = (getattr(error, "source", None) or {}).get("filename")
+    match = _INCLUDE_ERROR.match(message) if isinstance(message, str) else None
+    return (
+        match is not None
+        and is_url_include_target(match[1])
+        and isinstance(filename, str)
+        and is_encrypted_member(filename)
+    )
+
+
 def refused_includes(snapshot: LedgerSnapshot, origins: tuple[str, ...] | None = None) -> dict[str, str]:
     """Each URL include the origin policy refuses, with why.
 
@@ -1965,13 +2002,27 @@ def _collect_managed(
     Nested includes, globs, and cycles are already handled by the snapshot's
     closure walk. The per-load cap applies later, when the budget claims;
     a source past it stays in the list and resolves as unavailable.
+
+    A URL include inside an encrypted member is refused, naming the member:
+    the export copies that file as ciphertext and cannot point the include
+    at a price file, and a feed's precedence would be judged from the
+    member's plaintext into the price cache on disk (w1/506). Left alone,
+    Beancount read it as a file glob matching nothing at `<load>:0`, and
+    `price status` said the ledger had no managed include (w1/512). The
+    same URL included from a plaintext file as well is that file's source,
+    and the encrypted line a repeat of it.
     """
-    from bea_engine.ledger.text import iter_includes
+    from bea_engine.ledger.text import is_encrypted_member, iter_includes
 
     by_url: dict[str, _PendingSource] = {}
-    for path, content in snapshot.contents.items():
-        for span in iter_includes(content):
+    hidden: dict[str, Path] = {}
+    for path in snapshot.contents:
+        encrypted = is_encrypted_member(path)
+        for span in iter_includes(snapshot.source(path)):
             if not is_url_include_target(span.target):
+                continue
+            if encrypted:
+                hidden.setdefault(span.target, path)
                 continue
             decision = parse_managed_price_url(span.target, origins)
             if not isinstance(decision, AllowedUrl):
@@ -1984,6 +2035,13 @@ def _collect_managed(
                 existing.includes.append(include)
             else:
                 by_url[decision.url] = _PendingSource(url=decision.url, alias=decision.alias, includes=[include])
+    sourced = {include.target for source in by_url.values() for include in source.includes}
+    for target, path in hidden.items():
+        if refused is not None and target not in sourced and target not in refused:
+            refused[target] = (
+                f"it is inside the encrypted file {path}, where bea does not resolve a URL include; "
+                "move the include to a plaintext ledger file"
+            )
     return list(by_url.values())
 
 
@@ -2405,6 +2463,19 @@ def export_portable(
     stem = re.sub(r"[][*?]", "", entry.stem).strip() or "ledger"
     target = expand_path(output or entry.parent / f"{stem}-export", "--output")
     snapshot = LedgerSnapshot.capture(entry)
+    # An encrypted file is copied as it is, so a URL include inside it cannot
+    # be pointed at a price file nor commented out (w1/512).
+    hidden = [
+        f'{path}:{span.line} include "{span.target}"'
+        for path, span in _encrypted_includes(snapshot)
+        if is_url_include_target(span.target)
+    ]
+    if hidden:
+        raise UsageError(
+            f"Cannot export: {'; '.join(hidden)} is inside an encrypted file, which the export copies as it is, so "
+            "the copy would keep the URL instead of a price file. Move the include to a plaintext ledger file. "
+            "Nothing was written."
+        )
     # A refused URL include is no source, so the check above never saw it, and
     # the "self-contained" snapshot kept the URL for stock tools to fail on
     # (w5/479). Refused alike; `--allow-errors` comments it out as the load does.
@@ -2592,19 +2663,31 @@ def export_portable(
             "whatever an earlier export left at that path instead. Restore the file or remove the include. "
             "Nothing was written."
         )
+    # An encrypted file's include lines travel as they are: each must find in
+    # the copy exactly the copies of what it finds in the ledger (w1/512).
+    stuck = _stuck_encrypted_includes(snapshot, destinations, duplicates, planned)
+    if stuck:
+        raise UsageError(
+            f"Cannot export: {'; '.join(stuck)}. The export copies an encrypted file as it is and cannot rewrite "
+            "its includes; move the include to a plaintext ledger file. Nothing was written."
+        )
     # Nor may the copy land where its own includes cannot match: in a folder
     # whose name the loader reads as a glob, every relative include the copy
     # carries matches nothing, and the "self-contained" snapshot loaded in
     # neither bea nor bean-check while the export reported success (w1/421).
     from bea_engine.include_glob import unmatchable_folder_cause
-    from bea_engine.ledger.text import iter_includes
+    from bea_engine.ledger.text import is_encrypted_member, iter_includes
 
     for path, original in snapshot.contents.items():
         cause = None if path in duplicates else unmatchable_folder_cause(os.path.abspath(destinations[path].parent))
         if cause is None:
             continue
-        content = _rewrite_export_includes(
-            original, path, snapshot.patterns, destinations, by_target, repeats, duplicates, refused
+        content = (
+            snapshot.source(path)
+            if is_encrypted_member(path)
+            else _rewrite_export_includes(
+                original, path, snapshot.patterns, destinations, by_target, repeats, duplicates, refused
+            )
         )
         if any(not os.path.isabs(span.target) for span in iter_includes(content)):
             raise UsageError(
@@ -2920,12 +3003,62 @@ def _unresolved_includes(snapshot: LedgerSnapshot) -> list[tuple[str, str | None
     if not empty:
         return []
     found = []
-    for path, content in snapshot.contents.items():
-        for span in iter_includes(content):
+    for path in snapshot.contents:
+        for span in iter_includes(snapshot.source(path)):
             if "://" not in span.target and str(path.parent / span.target) in empty:
                 cause = unmatchable_include_cause(str(path), span.target)
                 found.append((f'{path}:{span.line} include "{span.target}"', cause))
     return found
+
+
+def _encrypted_includes(snapshot: LedgerSnapshot) -> Iterator[tuple[Path, Any]]:
+    """Each include span inside an encrypted member of the closure, read from its plaintext in memory."""
+    from bea_engine.ledger.text import is_encrypted_member, iter_includes
+
+    for path in snapshot.contents:
+        if is_encrypted_member(path):
+            for span in iter_includes(snapshot.source(path)):
+                yield path, span
+
+
+def _stuck_encrypted_includes(
+    snapshot: LedgerSnapshot, destinations: dict[Path, Path], duplicates: dict[Path, Path], planned: list[Path]
+) -> list[str]:
+    """Each local include inside an encrypted member that its unchanged copy would not keep, with why (w1/512).
+
+    The copy reads a relative include beside itself, so it finds the same
+    files only when each lands where the include points from the copy, and
+    nothing else the export writes or the destination holds matches it. An
+    absolute include keeps reading the source ledger.
+    """
+    from bea_engine.ledger.write import include_claims
+
+    stuck = []
+    landing = [(dest, dest.resolve()) for dest in planned]
+    for path, span in _encrypted_includes(snapshot):
+        if path in duplicates or is_url_include_target(span.target):
+            continue
+        where = f'{path}:{span.line} include "{span.target}"'
+        if os.path.isabs(span.target):
+            stuck.append(f"{where} is an absolute path, which the copy would still read from the source ledger")
+            continue
+        matches = snapshot.patterns.get(str(path.parent / span.target), ())
+        home = destinations[path].parent
+        expected = {_name_key(destinations[match]) for match in matches if match in destinations}
+        for match in matches:
+            spot = Path(os.path.normpath(home / os.path.relpath(match, path.parent)))
+            if match in duplicates:
+                stuck.append(f"{where} reaches {match}, which the ledger already includes under another name")
+            elif _name_key(spot) != _name_key(destinations[match]):
+                stuck.append(f"{where} reaches {match}, which the snapshot places at {destinations[match]}")
+        relocated = str(home / span.target)
+        claim = include_claims([relocated])
+        found = {Path(os.path.normpath(other)) for other in glob.glob(relocated, recursive=True)}
+        found |= {dest for dest, real in landing if claim(real) is not None}
+        extra = sorted(other for other in found if _name_key(other) not in expected)
+        if extra:
+            stuck.append(f"{where} would also read {extra[0]} in the snapshot")
+    return stuck
 
 
 def _export_plugin_modules(

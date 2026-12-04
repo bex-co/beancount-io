@@ -4296,11 +4296,13 @@ def _include_walk(root: Path) -> _IncludeWalk:
     queued, and a file already read is reported instead of read again. The
     first include to load a file is the one it keeps; a later one is a
     repeat, and a cycle when the file is the includer or one of the files
-    that led to it. Unreadable or unlexable files contribute nothing.
+    that led to it. Unreadable or unlexable files contribute nothing. An
+    encrypted member's includes are read from its plaintext, held in memory,
+    as the loader follows them (w1/512).
     """
     import glob
 
-    from bea_engine.ledger.text import iter_includes
+    from bea_engine.ledger.text import is_encrypted_member, iter_includes
 
     misses: list[tuple[str, int, str, str]] = []
     repeats: list[tuple[str, int, str, str]] = []
@@ -4317,7 +4319,12 @@ def _include_walk(root: Path) -> _IncludeWalk:
             continue
         loaded[current] = origin[:2] if origin is not None else None
         try:
-            spans = list(iter_includes(Path(current).read_bytes()))
+            raw = Path(current).read_bytes()
+            if is_encrypted_member(current):
+                from bea_engine.ledger.reader import member_text
+
+                raw = (member_text(current, raw) or "").encode("utf-8")
+            spans = list(iter_includes(raw))
         except Exception:  # noqa: BLE001 - a file the walk cannot read just adds no includes
             continue
         for span in spans:

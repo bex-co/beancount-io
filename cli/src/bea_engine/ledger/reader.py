@@ -6,7 +6,8 @@ import datetime
 import os
 import re
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from decimal import Decimal
 from functools import cache
 from pathlib import Path
@@ -178,8 +179,10 @@ def _decrypted(filename: str) -> tuple[str | None, str | None]:
     escape. gpg's last line is its verdict: `gpg: decryption failed: No
     secret key`.
     """
-    from beancount.utils.encryption import read_encrypted_file
+    from beancount.utils import encryption
 
+    # Upstream's own decryption, never a staged load's stand-in (`staged_plaintext`).
+    read_encrypted_file = getattr(encryption.read_encrypted_file, "__wrapped__", encryption.read_encrypted_file)
     try:
         return read_encrypted_file(filename).removeprefix("\ufeff"), None
     except OSError as exc:
@@ -194,6 +197,50 @@ def _decrypted(filename: str) -> tuple[str | None, str | None]:
         return None, said[-1].rstrip(".") if said else f"gpg exited with status {failed[1]}"
     except ValueError:  # decrypted, but not UTF-8: the loader's own decoding fails, not gpg
         return None, None
+
+
+#: Each encrypted member a staged load reads as rewritten text, by the name the loader gives it.
+_STAGED_PLAINTEXT: dict[str, str] = {}
+
+
+def loaded_text(filename: str | os.PathLike[str]) -> str | None:
+    """The text the loader parses for an encrypted member: a staged load's stand-in, else its plaintext."""
+    name = os.path.normpath(os.fspath(filename))
+    staged = _STAGED_PLAINTEXT.get(name)
+    return staged if staged is not None else decrypted_text(name)
+
+
+@contextmanager
+def staged_plaintext(texts: Mapping[Path, str]) -> Iterator[None]:
+    """Have the loader parse each encrypted member named here as the given text, held in memory (w1/512).
+
+    A staged load points every include at a staged copy, so that a write is
+    validated beside its candidate and a managed include at its feed. An
+    encrypted member's includes could not be pointed anywhere: a copy of it
+    would hold its plaintext on disk (w1/505, w1/506), so a file it includes
+    was never staged and no write could reach one. Inside, the loader's own
+    decryption of such a member answers the member's text with its include
+    lines rewritten instead; its entries keep the member's name, and nothing
+    of it is written anywhere.
+    """
+    from beancount.utils import encryption
+
+    original = encryption.read_encrypted_file
+
+    def read_encrypted_file(filename: str | Path) -> str:
+        staged = _STAGED_PLAINTEXT.get(os.path.normpath(filename))
+        return staged if staged is not None else original(filename)
+
+    read_encrypted_file.__wrapped__ = getattr(original, "__wrapped__", original)  # type: ignore[attr-defined]
+    before = dict(_STAGED_PLAINTEXT)
+    _STAGED_PLAINTEXT.update({os.path.normpath(path): text for path, text in texts.items()})
+    encryption.read_encrypted_file = read_encrypted_file
+    try:
+        yield
+    finally:
+        encryption.read_encrypted_file = original
+        _STAGED_PLAINTEXT.clear()
+        _STAGED_PLAINTEXT.update(before)
 
 
 def member_text(path: str | os.PathLike[str], content: bytes) -> str | None:
