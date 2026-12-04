@@ -491,7 +491,9 @@ def _load_with_sources(
         # The load itself is the slow part, and its staged root is a fresh
         # random name every time, so Beancount's own cache never answered a
         # ledger with a managed include: every read re-parsed it (w5/576).
-        load_cache = None if is_candidate_file(entry) else _managed_cache_file(entry)
+        # Decrypted entries are cached by neither (w1/506).
+        encrypted = _holds_encrypted_member(snapshot)
+        load_cache = None if is_candidate_file(entry) or encrypted else _managed_cache_file(entry)
         fingerprint = (
             _managed_fingerprint(snapshot, resolved, effective, staged_feeds, refused, primary) if load_cache else ""
         )
@@ -544,7 +546,7 @@ def _load_with_sources(
                     raise StagingFailed(
                         _staging_refused(entry, path.parent, managed, _cause(exc), "Free space there")
                     ) from exc
-            with _naming_undecryptable(snapshot):
+            with _naming_undecryptable(snapshot), _uncached(entry) if encrypted else contextlib.nullcontext():
                 entries, errors, options = loader.load_file(str(staged.get(snapshot.root, snapshot.root)))
             back = {str(staged_path): str(original) for original, staged_path in staged.items()}
             back.update(staged_feeds)
@@ -622,7 +624,7 @@ def _managed_cache_file(entry: Path) -> Path | None:
 
     if not loader.PICKLE_CACHE_FILENAME:
         return None
-    path = Path(f"{pickle_cache_of(entry)}.managed")
+    path = _managed_cache_path(pickle_cache_of(entry))
     if os.getenv("BEANCOUNT_DISABLE_LOAD_CACHE") is not None:
         # Mirror the loader's delete_cache_function: bypass the cache and
         # remove the stale file, so the next read cannot serve it (w5/776).
@@ -632,6 +634,11 @@ def _managed_cache_file(entry: Path) -> Path | None:
             pass
         return None
     return path
+
+
+def _managed_cache_path(cache: Path) -> Path:
+    """The managed-load cache that sits beside the ledger's own load cache `cache`."""
+    return Path(f"{cache}.managed")
 
 
 def _managed_fingerprint(
@@ -1492,11 +1499,17 @@ def _load_fresh(entry: Path, snapshot: LedgerSnapshot) -> tuple[Any, Any, Any]:
     parts dated on or before today, so a cache written yesterday hides
     today's amortization row until a ledger file changes (w5/782). The mark
     carries the load's local day, and a cache from an earlier day loads again.
+
+    A ledger with an encrypted member is not cached at all (w1/506).
     """
     from beancount import loader
 
     from bea_engine.ledger.write import pickle_cache_of
 
+    if _holds_encrypted_member(snapshot):
+        with _uncached(entry):
+            entries, errors, options = loader.load_file(str(entry))
+        return _without_unbookable(entries, errors), errors, options
     cache = pickle_cache_of(entry)
     # `os.path` probes: the cache is an optimisation, and `Path.is_file`
     # raised EACCES from an untraversable `load-cache` directory, failing
@@ -1523,6 +1536,60 @@ def _drop(cache: Path) -> None:
         cache.unlink(missing_ok=True)
     except OSError:
         pass
+
+
+def _holds_encrypted_member(snapshot: LedgerSnapshot) -> bool:
+    """Whether the loader decrypts any file of the snapshot's closure, the root included."""
+    from bea_engine.ledger.text import is_encrypted_member
+
+    return any(is_encrypted_member(path) for path in snapshot.contents)
+
+
+@contextmanager
+def _uncached(entry: Path) -> Iterator[None]:
+    """Beancount's loads inside read and write no load cache, and none is left of `entry`'s (w1/506).
+
+    A cache is a pickle of every entry the load returned, so for a ledger with
+    an encrypted member it held that member's decrypted narrations, payees and
+    amounts in plaintext. Upstream caches no encrypted root ("Caching is not
+    supported for encrypted files") but caches the closure of a plaintext root
+    whatever it includes. Inside, the loader's cache path is the null device,
+    under which nothing can be read or created, wherever
+    `BEANCOUNT_LOAD_CACHE_FILENAME` would put it. The caches an earlier load
+    kept for `entry` are removed: never served again, they should not stay on
+    disk either. Restored as `keep_load_cache_private` set it up.
+    """
+    from beancount import loader
+
+    from bea_engine.ledger.write import pickle_cache_of
+
+    cache = pickle_cache_of(entry)
+    _drop(cache)
+    _drop(_managed_cache_path(cache))
+    loader.initialize(True, os.path.join(os.devnull, "{filename}"))
+    try:
+        yield
+    finally:
+        loader.initialize(os.getenv("BEANCOUNT_DISABLE_LOAD_CACHE") is None)
+
+
+@contextmanager
+def uncached_if_encrypted(entry: Path) -> Iterator[None]:
+    """Upstream's own loads of `entry` inside, cached only when no member of its closure is encrypted (w1/506).
+
+    For a caller that lets upstream code load the ledger itself: `doctor`'s
+    operations and a native `query --source`. A closure that cannot be read
+    loads uncached, since what it holds is unknown; the load reports why.
+    """
+    from bea_engine.ledger.write import LedgerSnapshot
+    from bea_engine.protocol import EngineError
+
+    try:
+        encrypted = _holds_encrypted_member(LedgerSnapshot.capture(entry))
+    except (OSError, EngineError):
+        encrypted = True
+    with _uncached(entry) if encrypted else contextlib.nullcontext():
+        yield
 
 
 def _changed_since(snapshot: LedgerSnapshot) -> bool:

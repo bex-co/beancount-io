@@ -59,7 +59,7 @@ import sys
 import unicodedata
 import warnings
 from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from decimal import ConversionSyntax, Decimal, DecimalException, InvalidOperation, localcontext
 from functools import cache, lru_cache, partial
@@ -831,11 +831,17 @@ def _native_shell(source: str, *, interactive: bool, format: str, numberify: boo
                     raise protocol.LedgerError(f"Cannot load --source '{source}': {failed[0]}", details=failed[1:])
                 return result
 
+            from bea_engine.managed_load import uncached_if_encrypted
+
             if parts.scheme == "beancount":
                 self.context.attach = checked_attach
             try:
-                # Upstream loads the source itself; a Ctrl-C mid-parse waits for it.
-                with stopping.deferring_interrupt():
+                # Upstream loads the source itself; a Ctrl-C mid-parse waits for
+                # it, and its cache never holds what it decrypted (w1/506).
+                with (
+                    stopping.deferring_interrupt(),
+                    uncached_if_encrypted(file) if file is not None and parts.scheme == "beancount" else nullcontext(),
+                ):
                     super().do_reload(arg)
             finally:
                 self.context.attach = attach

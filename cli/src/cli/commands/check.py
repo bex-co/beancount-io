@@ -106,14 +106,21 @@ def check(ctx: typer.Context) -> None:
     # without bean-check's data-type checks, made bean-check pass a ledger it
     # rejects once a load took over a second (w5/564). bean-check runs here
     # only for a ledger the helper found errors in or for bean-check's own
-    # options, so it loads afresh unless the user named a cache file.
-    fresh = _enables_auto(args) or not _names_cache_file(args)
+    # options, so it loads afresh unless the user named a cache file. Not even
+    # then for a ledger with an encrypted member: the file would hold its
+    # entries decrypted (w1/506).
+    encrypted = _names_cache_file(args) and output.has_encrypted_member(file)
+    fresh = encrypted or _enables_auto(args) or not _names_cache_file(args)
     isolate = ["--no-cache"] if fresh and not _disables_cache(args) else []
     if isolate and _names_cache_file(args):
         # bea's own `--no-cache`: `--auto` loads with its own plugins, so a
         # named cache file would be ignored with a raw `WARNING:root:` line,
         # as under a typed `--no-cache` (w5/761).
-        output.note("--auto turns the shared load cache off, so --cache-filename is ignored.")
+        output.note(
+            "A ledger with an encrypted member is never cached, so --cache-filename is ignored."
+            if encrypted
+            else "--auto turns the shared load cache off, so --cache-filename is ignored."
+        )
         args = _without_cache_file(args)
     # bean-check does not cover document paths that resolve outside the ledger tree;
     # the helper check does, so copies that still resolve against another tree fail.

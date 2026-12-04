@@ -567,6 +567,17 @@ def walk_closure(*roots: Path) -> tuple[list[Path], list[MissingInclude]]:
     return members, missing
 
 
+def has_encrypted_member(root: Path) -> bool:
+    """Whether the loader decrypts a file of the root's closure, the root included (w1/506).
+
+    A closure that cannot be walked answers yes: what it holds is unknown.
+    """
+    try:
+        return any(is_encrypted(member) for member in ledger_closure(root))
+    except (OSError, ValueError, BeaError):
+        return True
+
+
 def has_unreadable_include(root: Path) -> bool:
     """Whether an `include` reaches something the loader cannot read (w5/120).
 

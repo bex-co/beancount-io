@@ -115,7 +115,9 @@ class _ManagedLoader:
         filename = _as_named(filename, self._argv)
         entry = Path(filename)
         if not managed_load.names_managed_source(entry):
-            return self._plain.load_file(filename, *args, **kwargs)
+            # Upstream would cache an encrypted member's entries in plaintext (w1/506).
+            with managed_load.uncached_if_encrypted(entry):
+                return self._plain.load_file(filename, *args, **kwargs)
         loaded = managed_load.load_with_sources(entry)
         return loaded.entries, loaded.errors, loaded.options
 

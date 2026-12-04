@@ -246,7 +246,8 @@ instead of upstream's traceback. `doctor context` cannot inspect a location
 inside an encrypted member; use a location in a plaintext ledger file instead.
 An entry the loader read from an encrypted member is still written ledger
 content: to tell it from a plugin's copy, bea decrypts the member in memory the
-way the loader does (`gpg --batch --decrypt`, never to disk). So `bea import`
+way the loader does (`gpg --batch --decrypt`, never to disk; nor does a load
+cache keep its entries, see below). So `bea import`
 skips a row whose ID the encrypted file holds, `add balance`, `add price` and
 `add close` answer "already recorded" for a directive it holds, and `list`
 neither marks its entries `generated` nor drops them under `--on-disk`. bea
@@ -319,6 +320,12 @@ That cache is a full copy of the ledger, written once a load has taken a second.
 A ledger with a managed price include keeps one too, beside it with a
 `.managed` suffix, answered only while the ledger's files and the feed
 revisions in use are unchanged.
+A ledger with an encrypted member (`.gpg`, or an armored `.asc`) is never
+cached, since the copy would hold that member's entries decrypted: every
+load of it parses its files afresh, `bean-check`'s and `bean-doctor`'s under
+`bea` included, wherever `BEANCOUNT_LOAD_CACHE_FILENAME` or
+`bea check --cache-filename` point, and the next read removes the caches an
+earlier version kept for it.
 `bea` keeps it out of the ledger's directory: under `$XDG_CACHE_HOME/bea/load-cache`
 (default `~/.cache/bea/load-cache`), a directory only its owner can enter
 (`0700` on POSIX), one file per ledger file. So no read — `list`, `query`,
@@ -327,7 +334,8 @@ the umask, and a `.<name>.picklecache` already beside one (left by an earlier
 version or by Beancount's own tools) is neither read nor removed; delete it
 when you no longer run those tools there. A `BEANCOUNT_LOAD_CACHE_FILENAME` or
 `bea check --cache-filename` you set is used exactly as Beancount defines it,
-relative paths beside the ledger included. The optional `bea price` and
+relative paths beside the ledger included, except for a ledger with an
+encrypted member, which is not cached there either. The optional `bea price` and
 `bea ingest` forwarders run upstream programs that place their own cache.
 `price export` also plans the directories it needs: a file standing where the
 export needs a directory (or a directory where it needs a file) is refused the

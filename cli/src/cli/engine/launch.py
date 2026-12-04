@@ -206,7 +206,14 @@ def load_cache_pattern(ledger: Path | str) -> str:
     resolves that default under the cache home instead, in a directory only
     its owner can enter; this is the same path as a pattern, which is all
     `bean-check` and `bean-doctor` can be told. A pattern the user set wins.
+
+    Except for a ledger with an encrypted member: upstream would cache the
+    entries it decrypted, in plaintext, so its cache path is the null device,
+    where nothing can be read or created, as the helper's own loads of it
+    (w1/506).
     """
+    if output.has_encrypted_member(Path(ledger)):
+        return os.path.join(os.devnull, "{filename}")
     chosen = os.environ.get(LOAD_CACHE_ENV)
     if chosen:
         return chosen
