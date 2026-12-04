@@ -1594,7 +1594,12 @@ balance tolerances included), typed metadata, import row amounts, query JSON
 and CSV, and balance and report JSON — spells amounts in fixed-point decimal notation
 (`0.00000001`, never `1E-8`) so tiny values can be fed back into input without
 losing precision. Native posting
-arithmetic such as `84/2 EUR` works and is written evaluated (`42 EUR`). A
+arithmetic such as `84/2 EUR` works and is written evaluated (`42 EUR`), as the
+number Beancount books for that expression, decimal places included:
+`45.60*0.5 USD` is written `22.800 USD` and `45.60/0.5 USD` `91.2 USD`. Those
+digits set the report precision and the balance tolerance just as the typed
+expression would (a `balance` of `45.60/0.5 USD` accepts `91.24 USD`), so type
+the result, such as `22.80 USD`, to keep a ledger in cents. A
 quotient that does not terminate, such as `100/3 USD` in a `--posting`, a bulk
 `amount`, or `add balance --amount`, is refused and nothing is written:
 Beancount would store it rounded to 28 digits, and every report in that
