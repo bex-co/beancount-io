@@ -677,6 +677,12 @@ export interface DirectiveTextOptions {
    * engine then reads the payee as NULL instead of `""` (w31/179).
    */
   readonly keepEmptyPayee?: boolean;
+  /**
+   * Write the per-unit cost and price stock holds for a posting written with
+   * a total, as the journal shows them (w31/265), for text no engine reads
+   * back: BQL `PRINT` (w31/322). The stream the engine reads keeps its own.
+   */
+  readonly stockFigures?: boolean;
 }
 
 /** Port of beancount `EntryPrinter.write_metadata` (excluding filename/lineno/dunder). */
@@ -713,28 +719,31 @@ function renderMetadata(
 
 /**
  * Render a posting's position string (`units [{cost}] [@ price]`), at the
- * engine's figures: the parse reads this text back, and a lot it writes
- * at stock's per-unit cost would not match the sales booked from it at the
- * engine's (w31/265).
+ * engine's figures unless `stockFigures` says otherwise: the parse reads this
+ * text back, and a lot it writes at stock's per-unit cost would not match the
+ * sales booked from it at the engine's (w31/265).
  */
-function renderPositionString(posting: PostingJson): string {
+function renderPositionString(
+  posting: PostingJson,
+  stockFigures: boolean,
+): string {
   if (!posting.units) return "";
   let str = `${posting.units.number} ${posting.units.currency}`;
   if (posting.cost) {
     const parts: string[] = [];
     if (posting.cost.number) {
-      const perUnit = costNumberToPerUnit(
-        posting.cost.number,
-        posting.units.number,
-      );
+      const perUnit = stockFigures
+        ? shownPerUnitCost(posting, posting.cost.number)
+        : costNumberToPerUnit(posting.cost.number, posting.units.number);
       parts.push(`${perUnit} ${posting.cost.currency ?? ""}`.trim());
     }
     if (posting.cost.date) parts.push(posting.cost.date);
     if (posting.cost.label) parts.push(`"${escapeString(posting.cost.label)}"`);
     str = `${str} {${parts.join(", ")}}`;
   }
-  if (posting.price) {
-    str += ` @ ${posting.price.number} ${posting.price.currency}`;
+  const price = stockFigures ? shownPrice(posting) : posting.price;
+  if (price) {
+    str += ` @ ${price.number} ${price.currency}`;
   }
   // Total price rides a render-side extension like posting tags (w23/m6/t010).
   // Both set renders both, which the engine bean-check refuses — the typed
@@ -828,7 +837,9 @@ function renderTransaction(
     accounts.length > 0
       ? Math.max(...accounts.map((account) => account.length))
       : 1;
-  const positions = directive.postings.map(renderPositionString);
+  const positions = directive.postings.map((posting) =>
+    renderPositionString(posting, options.stockFigures === true),
+  );
   const { aligned, width } = alignPositionStrings(positions);
   const widthPosition = Math.max(1, width);
 
@@ -957,8 +968,13 @@ export function directiveToText(
   return stripAndAlign(raw);
 }
 
-/** Render one custom value for plaintext — parity for `EntryPrinter.Custom`. */
+/**
+ * Render one custom value for plaintext — parity for `EntryPrinter.Custom`.
+ * The engine types a whole number `int`, which its typings leave out: it was
+ * written as nothing, and `custom "c" 12` lost its value (w31/322).
+ */
 function renderCustomValueText(value: TypedValueJson): string {
+  if ((value.type as string) === "int") return String(value.value);
   switch (value.type) {
     case "account":
     case "currency":

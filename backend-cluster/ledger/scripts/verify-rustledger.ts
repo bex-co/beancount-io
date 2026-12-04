@@ -172,6 +172,7 @@ import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
 import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { verifyStockPerUnit } from "./stock-per-unit";
+import { verifyStockPrint } from "./stock-print";
 import { verifyWildcardTolerance } from "./wildcard-tolerance";
 import { verifyUnbookedAttributes } from "./unbooked-attributes";
 import { verifyUnbookedReads } from "./unbooked-reads";
@@ -230,20 +231,25 @@ async function verifyFilteredPrint(): Promise<void> {
       predicateError,
     );
   }
-  const files = { "main.bean": source };
+  // The engine prints the whole ledger for a window (w31/322).
+  const windowError = {
+    name: BadUserInputError.name,
+    message: /does not apply PRINT FROM (OPEN ON|CLOSE ON).*plain PRINT/,
+  };
   for (const query of [
-    "PRINT",
     "PRINT FROM OPEN ON 2026-01-01",
     "PRINT FROM CLOSE ON 2027-01-01",
     "PRINT FROM OPEN ON 2026-01-01 CLOSE ON 2027-01-01",
   ]) {
-    const raw = await withLedger(files, "main.bean", (ledger) =>
-      ledger.query(query),
-    );
-    const hosted = await shell.queryShellText({ ...params, query });
-    deepStrictEqual(hosted.rowCount, raw.rows.length);
-    deepStrictEqual(raw.errors, []);
+    await rejects(() => shell.queryShell({ ...params, query }), windowError);
+    await rejects(() => shell.queryShellText({ ...params, query }), windowError);
   }
+  const raw = await withLedger({ "main.bean": source }, "main.bean", (ledger) =>
+    ledger.query("PRINT"),
+  );
+  const hosted = await shell.queryShellText({ ...params, query: "PRINT" });
+  deepStrictEqual(hosted.rowCount, raw.rows.length);
+  deepStrictEqual(raw.errors, []);
   await rejects(
     () => shell.queryShell({ ...params, query: "PRINT FROM CLEAR" }),
     /FROM … CLEAR is not supported/,
@@ -254,7 +260,7 @@ async function verifyFilteredPrint(): Promise<void> {
   });
   deepStrictEqual(alternative.table?.rows, [["2026-07-20", "BLUE BOTTLE"]]);
   console.log(
-    "✓ hosted PRINT rejects predicates and preserves plain PRINT and its scope forms",
+    "✓ hosted PRINT rejects predicates and windows and prints every directive",
   );
 }
 
@@ -11259,6 +11265,8 @@ poptag #qa-pushed
   await verifyStockBalancesOrder();
   // w23/m20: replay the stock beanquery oracle through the shell service.
   await verifyFilteredPrint();
+  // w31/322: the engine's PRINT drops costs, prices and metadata, and windows.
+  await verifyStockPrint();
   await verifyBqlOracle();
   // w31/117: and the text table rounds BQL arithmetic like stock.
   await verifyDecimalContextText();

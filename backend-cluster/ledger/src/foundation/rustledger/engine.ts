@@ -193,6 +193,7 @@ import { windowFromError } from "./window-from-guard";
 import { atValueError } from "./at-value-guard";
 import { clearScopeError } from "./clear-scope-guard";
 import { printFromError } from "./print-from-guard";
+import { isPlainPrint, stockPrintResult } from "./stock-print";
 import { starAliasError } from "./star-alias-guard";
 import { idColumnError } from "./id-column-guard";
 import { costColumnError } from "./cost-column-guard";
@@ -1934,6 +1935,12 @@ export async function queryLedgerFilesResultInProcess(
   entryPoint: string,
   query: string,
 ): Promise<QueryResult> {
+  // The engine's PRINT loses costs, prices and metadata: print the entries
+  // stock keeps from the snapshot instead (w31/322).
+  if (isPlainPrint(query)) {
+    const { directives } = await parseLedgerFilesInProcess(files, entryPoint);
+    return stockPrintResult(directives, files, entryPoint);
+  }
   const { strippedFiles: scoped } = stripUnavailablePlugins(
     neutralizeIncludedOptionsAndPlugins(files, entryPoint),
     entryPoint,

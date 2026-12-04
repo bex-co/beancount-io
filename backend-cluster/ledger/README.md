@@ -191,6 +191,38 @@ The refusal goes once the engine books the transfer; `yarn verify:rustledger`
 fails its "raw engine still ignores FROM … CLEAR" check when it does. Engine
 gaps are tracked upstream (w23/blocked/022).
 
+## BQL `PRINT`
+
+The pinned engine's `PRINT` writes a posting's account and units and a few
+header fields of each other directive, and escapes no string. It dropped lot
+costs, prices, metadata, posting flags, booking methods, balance tolerances,
+custom values and `pad` lines, and wrote `"Cafe "Q""` for a payee with a quote
+in it: on the example ledger, the printed text reloaded in stock with 212
+`Transaction does not balance` errors (w31/322). Plain `PRINT` is now answered
+from the parse's snapshot, the stream BQL itself reads (`stock-print.ts`): the
+entries stock keeps (a failed sale with no postings, a transaction stock
+refuses before booking left out), one row per directive in stock's order,
+written by the plaintext export's printer. A number or date the source quoted
+in metadata stays quoted (w31/257), and a total cost or price reads stock's
+per-unit figure (w31/265). On the example ledger, the 2,053 rows reload clean
+and equal stock's `PRINT` entry for entry, whitespace aside.
+
+Where it still differs from stock: a document's path is the ledger's own
+relative path, not the absolute one stock resolves; a note or event string is
+escaped, where stock writes it as it stands and its own output fails to reload;
+and an elided leg keeps the engine's interpolation (see "Booking: an elided
+posting's rounding"). Like stock's, the text of a ledger with a `pad` holds the
+`pad` and its `P` transaction, so reloading it reports `Unused Pad entry`.
+
+`PRINT FROM <predicate>` is refused, since the engine applies the filter to
+transactions only (w5/1201), and so are `PRINT FROM OPEN ON …` and
+`FROM CLOSE ON …`: the engine ignores the window and prints the whole ledger.
+The refusal names the clause and points to plain `PRINT`, or to
+`SELECT … FROM entries WHERE date …` for the entries in a date range. Both go
+once the engine's `PRINT` keeps what stock prints and applies its `FROM`
+(w6/016, blocked on its upstream release): `yarn verify:rustledger`
+(`scripts/stock-print.ts`) fails its raw-engine checks when it does.
+
 ## BQL `cost` column is refused
 
 Stock beanquery has no `cost` column. The pinned engine has one, and on a sale
