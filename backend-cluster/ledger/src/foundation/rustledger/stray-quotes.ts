@@ -42,6 +42,7 @@
  * packages share no code. `verify:rustledger` fails once the raw engine reads
  * `Monitor"` as stock does, which is the cue to delete it.
  */
+import { stockReadsCommas } from "./posting-syntax-errors";
 import { refusedLineStop, statementTrailerStop } from "./tag-lines";
 
 /** A token stock's lexer cannot read, from `start` up to `end`. */
@@ -111,8 +112,6 @@ const PLAIN_RUN = /[^ \t\r\n";]+/y;
 const SKIPPED_LINE_START = /[*#:!&?%]/u;
 /** A character a tag goes on with: `#` and one is a tag, not a line Beancount skips. */
 const TAG_CHARACTER = /[A-Za-z0-9_/.-]/u;
-/** A number whose commas group thousands, which stock reads; it refuses others. */
-const GROUPED_NUMBER = /^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]*)?$/u;
 
 /**
  * Where the token stock's lexer reads at `at` ends, and whether it is a
@@ -144,7 +143,7 @@ function stringEnd(source: string, at: number): number | undefined {
   return STRING.test(source) ? STRING.lastIndex : undefined;
 }
 
-/** What {@link readTokens} hands on: an invalid token, a number whose commas do not group thousands, or a runaway string. */
+/** What {@link readTokens} hands on: an invalid token, a number with a comma in it, or a runaway string. */
 type Found = "invalid" | "number" | "runaway";
 
 /** A date as stock's lexer reads one, at a line's start (a file's after its byte-order mark): a dated directive's line. */
@@ -169,21 +168,22 @@ function droppedStringAt(
 /**
  * Reads `source` from `from` (a line's start, outside any string) up to `to`
  * as stock's lexer does, handing `found` each invalid token, each number
- * whose commas do not group thousands, and each string stock's parser drops
+ * with a comma in it (`1,000`, `1,00`), and each string stock's parser drops
  * that goes on past its line (`runaway`). Such a string opens on a line whose
  * first token its parser refuses, before any declaration it recovers to there:
  * a column-0 tag line (`#NOTE bought a 27" monitor`, w31/269), line of text
  * (`Returned the 27" monitor`, `27" monitor`, `"Returned`), or indented line
  * that goes on no dated directive (after a blank line, a comment, a statement
- * or such a line; w31/299). With `every` unset, a run of characters that runs
- * into no `"` or `;` is skipped unread: it holds no string, no comment and no
- * quote.
+ * or such a line; w31/299). Where `every` is unset, a run of characters that
+ * runs into no `"` or `;` is skipped unread: it holds no string, no comment
+ * and no quote. As a function, it says for an offset whether the tokens there
+ * are read, and is asked in order.
  */
-function readTokens(
+export function readTokens(
   source: string,
   from: number,
   to: number,
-  every: boolean,
+  every: boolean | ((at: number) => boolean),
   found: (token: TokenSpan, kind: Found) => void,
 ): void {
   let at = from;
@@ -242,7 +242,7 @@ function readTokens(
       at = lineEnd === -1 ? source.length : lineEnd;
       continue;
     }
-    if (!every && char !== '"') {
+    if (char !== '"' && !(every === true || (every !== false && every(at)))) {
       PLAIN_RUN.lastIndex = at;
       PLAIN_RUN.test(source);
       const next = source[PLAIN_RUN.lastIndex];
@@ -263,7 +263,7 @@ function readTokens(
     } else {
       const token = tokenAt(source, at);
       if (token !== undefined) {
-        if (token.number && !GROUPED_NUMBER.test(source.slice(at, token.end))) {
+        if (token.number && source.slice(at, token.end).includes(",")) {
           found({ start: at, end: token.end }, "number");
         }
         at = token.end;
@@ -397,8 +397,8 @@ export function withStrayQuotesMasked(source: string): string {
 /**
  * Stock's lexer errors from `from` (a line's start, outside any string) up to
  * `to`, in order: `Invalid token` at each token it cannot read, and
- * `ValueError: Invalid number format` at each number whose commas do not
- * group thousands (`1,00`).
+ * `ValueError: Invalid number format` at each number whose commas it refuses
+ * (`1,00`).
  */
 export function stockLexerErrors(
   source: string,
@@ -409,6 +409,7 @@ export function stockLexerErrors(
   readTokens(source, from, to, true, (token, kind) => {
     if (kind === "runaway") return;
     const text = source.slice(token.start, token.end);
+    if (kind === "number" && stockReadsCommas(text)) return;
     errors.push({
       ...token,
       message:

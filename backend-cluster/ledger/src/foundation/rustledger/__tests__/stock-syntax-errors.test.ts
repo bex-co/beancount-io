@@ -6482,7 +6482,15 @@ describe("a token in place of a directive's field", () => {
     ['2026-01-01 open "x" Assets:Bank USD', []],
     ["2026-03-01 balance 1 Assets:Cash 5 USD", []],
     ["2026-03-01 price ~ EUR 1 USD", []],
-    ["2026-09-01 event Assets:Cash: x", ["4:31 Invalid token: 'x'"]],
+    // The engine's error gives way to the lexer's after the token, so the
+    // syntax error it stood in for is stock's to report (w31/321).
+    [
+      "2026-09-01 event Assets:Cash: x",
+      [
+        "4:18 syntax error, unexpected ACCOUNT, expecting STRING",
+        "4:31 Invalid token: 'x'",
+      ],
+    ],
   ])(
     "leaves it to the engine where it refuses the line: %j",
     (line, errors) => {

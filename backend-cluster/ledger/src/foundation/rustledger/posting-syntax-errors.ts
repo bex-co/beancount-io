@@ -1096,9 +1096,35 @@ const STOCK_CURRENCY_TOKEN = /[A-Z][A-Z0-9'._-]*[A-Z0-9]/y;
 const FUTURES_CURRENCY = /\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?/y;
 const STOCK_BOOL = /TRUE|FALSE|NULL/y;
 const STOCK_TAG = /[#^][A-Za-z0-9_/.-]+/y;
-/** A number as stock's lexer takes one, then refuses unless its commas group thousands (`1,000`, not `1,00`). */
+/** A number as stock's lexer takes one, then refuses unless it reads its commas ({@link stockReadsCommas}). */
 const STOCK_NUMBER = /(?:\d[\d,]+\d|\d+)(?:\.\d*)?/y;
-const GROUPED_NUMBER = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/u;
+
+/**
+ * Whether stock reads the commas in `number`, a number its lexer took
+ * (`1,234.56`), or refuses it: `ValueError: Invalid number format` (w31/321).
+ * Its `pydecimal_from_cstring` (beancount 3.2.3) checks no comma among the
+ * first three characters, wants three digits before each later one since the
+ * comma before it, and three after the last before the `.` or the end. So
+ * `1,234`, `123,456` and `1,,234` read, and `1,2`, `1,00`, `12,34.5`,
+ * `1234,567` and `12,,345` do not.
+ */
+export function stockReadsCommas(number: string): boolean {
+  let digits = 0;
+  let comma = false;
+  for (let at = 0; at < number.length; at += 1) {
+    const char = number[at];
+    if (char === ".") break;
+    if (char !== ",") {
+      digits += 1;
+    } else if (at > 2 && digits !== 3) {
+      return false;
+    } else {
+      comma = true;
+      digits = 0;
+    }
+  }
+  return !comma || digits === 3;
+}
 const PUNCTUATION: ReadonlyArray<readonly [string, string]> = [
   ["@@", "ATAT"],
   ["@", "AT"],
@@ -1150,7 +1176,7 @@ export function stockTokenAt(
     const date = sticky(DATE);
     if (date !== null) return token("DATE", date.length);
     const number = sticky(STOCK_NUMBER)!;
-    return GROUPED_NUMBER.test(number)
+    return stockReadsCommas(number)
       ? token("NUMBER", number.length)
       : undefined;
   }

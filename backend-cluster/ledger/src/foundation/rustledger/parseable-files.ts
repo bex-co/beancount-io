@@ -21,6 +21,7 @@ import {
 import { DATE_TOKEN_START, engineSpelling, SOURCE_DATE } from "./source-date";
 import { withStockRootOptions } from "./stock-account-names";
 import { withStockBookingMethods } from "./stock-booking-methods";
+import { withDoubleCommasRead } from "./stock-numbers";
 import { withStockCustomValues, withStockQuotients } from "./stock-quotients";
 import { withoutUnreadableAccounts } from "./unreadable-accounts";
 import { withoutUnreadableCurrencies } from "./unreadable-currencies";
@@ -990,6 +991,7 @@ export function withTotalCostsRead(
  * (`2026-01-005`) written as one it reads ({@link withStockDates}), an option with text after its value
  * read as a blank line, a `name_*` option whose value stock refuses read as a blank line, so the
  * root stays the one stock keeps ({@link withStockRootOptions}), a number without its leading zero given one,
+ * a number with two commas after its first digit written as the number stock reads ({@link withDoubleCommasRead}),
  * a run of signs written as the one sign it comes to ({@link withCollapsedSigns}),
  * a number expression that divides written as the number stock gives it
  * ({@link withStockQuotients}), a `custom` value written as an expression
@@ -1058,11 +1060,13 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                           withStockCustomValues(
                             withCollapsedSigns(
                               withLeadingZeros(
-                                withStockRootOptions(
-                                  withoutOptionsWithTrailers(
-                                    standIn === undefined
-                                      ? commented
-                                      : withPercentFlags(commented, standIn),
+                                withDoubleCommasRead(
+                                  withStockRootOptions(
+                                    withoutOptionsWithTrailers(
+                                      standIn === undefined
+                                        ? commented
+                                        : withPercentFlags(commented, standIn),
+                                    ),
                                   ),
                                 ),
                               ),

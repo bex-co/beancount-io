@@ -39,9 +39,34 @@ const CAPITALS =
 /** A metadata key, or one of stock's keywords read as far as it goes (`notes` is `note`, then an invalid `s`). */
 const LOWERCASE =
   /^(?:[a-z][A-Za-z0-9_-]+:|txn|balance|open|close|commodity|pad|event|query|custom|price|note|document|pushtag|poptag|pushmeta|popmeta|option|plugin|include)/;
-/** A number as stock's lexer takes one; it refuses it unless its commas group thousands (`1,000`, not `1,00`). */
+/** A number as stock's lexer takes one; it refuses it unless it reads its commas ({@link readsCommas}). */
 const NUMBER = /^(?:\d[\d,]+\d|\d+)(?:\.\d*)?/;
-const GROUPED_NUMBER = /^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d*)?$/;
+
+/**
+ * Whether stock reads the commas in `number`, a number its lexer took, or
+ * refuses it (w31/321). Its `pydecimal_from_cstring` (beancount 3.2.3) checks
+ * no comma among the first three characters, wants three digits before each
+ * later one since the comma before it, and three after the last before the
+ * `.` or the end: `1,234` and `1,,234` read, `1,00` and `12,,345` do not. The
+ * ledger service's `stockReadsCommas` is the same rule.
+ */
+function readsCommas(number: string): boolean {
+  let digits = 0;
+  let comma = false;
+  for (let at = 0; at < number.length; at += 1) {
+    const char = number[at];
+    if (char === ".") break;
+    if (char !== ",") {
+      digits += 1;
+    } else if (at > 2 && digits !== 3) {
+      return false;
+    } else {
+      comma = true;
+      digits = 0;
+    }
+  }
+  return !comma || digits === 3;
+}
 /** A link, or punctuation stock's lexer reads as a token (`-`, `(`, `@`, `{`, `,`, `|`, `~`, a tag's `#`, `/`). */
 const PUNCTUATION = /^(?:\^[A-Za-z0-9_/.-]|[@{},~+\-/()*:|#!&?%])/;
 
@@ -51,8 +76,8 @@ const PUNCTUATION = /^(?:\^[A-Za-z0-9_/.-]|[@{},~+\-/()*:|#!&?%])/;
  * (`withStrayQuotesMasked`), and with the `\r` of a CRLF line break: an
  * invalid token (`remember`, `Amex`, `Paid`, `café`, `$4.50`, `=`, `.50`,
  * `^`, a `'` a never-closing `"` was masked to, a capital alone before a
- * `\r`), a number not grouped in threes (`1,00`) or a date that is no
- * calendar day (`2026-13-45`). A blank line, an indented one, a `;` comment,
+ * `\r`), a number whose commas stock refuses (`1,00`, `12,,345`) or a date
+ * that is no calendar day (`2026-13-45`). A blank line, an indented one, a `;` comment,
  * a line Beancount skips and a string start with none; nor does a token stock
  * reads (`TODO`, `12`, `- x`, `Assets:Cash`, `notes`, `https:`, `#tag`, a
  * capital alone before a space or an LF line break).
@@ -87,7 +112,7 @@ export function refusesLineStart(line: string): boolean {
   if (/\d/.test(first)) {
     const date = STOCK_DATE.exec(line)?.[0];
     if (date !== undefined) return isRefusedDate(date);
-    return !GROUPED_NUMBER.test(NUMBER.exec(line)![0]);
+    return !readsCommas(NUMBER.exec(line)![0]);
   }
   if (/[A-Z]/.test(first) || first.charCodeAt(0) > 0x7f) {
     return !ACCOUNT.test(line) && !CAPITALS.test(line);

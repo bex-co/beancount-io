@@ -122,8 +122,8 @@ const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
  * Whether stock's lexer refuses the token `line` starts with (w31/270), read
  * as a column-0 line outside a string with its stray quotes masked: an
  * invalid token (`remember`, `Amex`, `café`, `$4.50`, `=`, `X` ending the
- * file), a number not grouped in threes (`1,00`) or a date that is no
- * calendar day (`2026-13-45`). A blank line, an indented one, a `;` comment, a
+ * file), a number whose commas stock refuses (`1,00`, `12,,345`, see
+ * `stockReadsCommas`) or a date that is no calendar day (`2026-13-45`). A blank line, an indented one, a `;` comment, a
  * line Beancount skips and a string start with none.
  *
  * backend-v2 restates the rule, so that `appendLedgerText` places no new

@@ -19,8 +19,8 @@
 export const REFUSED_LINE_STARTS: ReadonlyArray<
   readonly [line: string, refused: boolean]
 > = [
-  // An invalid token, a number not grouped in threes, a date that is no
-  // calendar day.
+  // An invalid token, a number whose commas stock refuses, a date that is
+  // no calendar day.
   ["remember to ask for a receipt", true],
   ["Paid", true],
   ["Amex card", true],
@@ -30,6 +30,8 @@ export const REFUSED_LINE_STARTS: ReadonlyArray<
   ["= x", true],
   ["1,00 coffee", true],
   ["1,000,0 x", true],
+  // Stock checks no comma among a number's first three characters (w31/321).
+  ["12,,345 x", true],
   ['2026-13-45 * "x"', true],
   ['2026-02-30 * "x"', true],
   ["0000-01-01 x", true],
@@ -56,6 +58,7 @@ export const REFUSED_LINE_STARTS: ReadonlyArray<
   ["PAID with amex", false],
   ["12 coffees", false],
   ["1,000 coffees", false],
+  ["1,,234 x", false],
   ["1.5 x", false],
   ["- reimbursable", false],
   ["(reimbursable)", false],

@@ -39,6 +39,7 @@ import {
   statementHint,
   statementSyntaxError,
 } from "./stock-statements";
+import { misgroupedNumbers } from "./stock-numbers";
 import {
   stockLexerErrors,
   strayQuoteTokens,
@@ -1623,9 +1624,11 @@ const refusedDateHint = ({ date, nearest }: RefusedDate) =>
  * is `.}`, `true,` is `true,`), and the lexer skips all of it, so a dot, a
  * currency or a date inside one starts no other. On the lines a stray quote
  * keeps from the engine (w31/266), every token the lexer refuses
- * ({@link strayQuoteLexerErrors}). `read` is `source` with its stray quotes
- * masked, which the scans read; the tokens are quoted as written. Lines are
- * counted from 0.
+ * ({@link strayQuoteLexerErrors}). A number whose commas stock refuses
+ * (`1,2`, a `ValueError`, w31/321) on a dated directive's line or an indented
+ * one: the scans of statements and of column-0 lines read the rest. `read` is `source` with its stray quotes masked, which the scans
+ * read; the tokens are quoted as written. Lines are counted from 0, and
+ * `dated` holds the dated directives' `[start, end)` line ranges, in order.
  */
 function invalidTokens(
   source: string,
@@ -1633,6 +1636,7 @@ function invalidTokens(
   strayRanges: ReadonlyArray<readonly [number, number]>,
   runaways: readonly RunawayString[],
   recovered: ReadonlyMap<number, number>,
+  dated: ReadonlyArray<readonly [number, number]>,
 ): InvalidToken[] {
   const text = commentSkippedLines(read);
   const found: InvalidToken[] = [];
@@ -1640,6 +1644,7 @@ function invalidTokens(
   const dots = leadingDotOffsets(text);
   const bools = lowercaseBoolOffsets(text);
   const dates = refusedDates(text);
+  const numbers = misgroupedNumbers(source);
   const strayLines = strayQuoteLexerErrors(
     source,
     strayRanges,
@@ -1650,6 +1655,7 @@ function invalidTokens(
     tails.length === 0 &&
     bools.length === 0 &&
     dates.length === 0 &&
+    numbers.length === 0 &&
     strayLines.size === 0
       ? dots
       : [
@@ -1657,14 +1663,31 @@ function invalidTokens(
           ...tails,
           ...bools,
           ...dates.map(({ offset }) => offset),
+          ...numbers.map(({ start }) => start),
           ...strayLines.keys(),
         ].sort((a, b) => a - b);
   const boolAt = new Set(bools);
   const dateAt = new Map(dates.map((date) => [date.offset, date]));
+  const numberEnd = new Map(numbers.map(({ start, end }) => [start, end]));
   const scanned = new Set([...dots, ...tails, ...bools, ...dateAt.keys()]);
   let line = 0;
   let lineStart = 0;
   let tokenEnd = 0;
+  let datedAt = 0;
+  let strayAt = 0;
+  /** Whether a number on `line` is this scan's: see above. Asked in order. */
+  const readsNumberOn = (line: number) => {
+    while (strayAt < strayRanges.length && strayRanges[strayAt]![1] <= line) {
+      strayAt += 1;
+    }
+    if ((strayRanges[strayAt]?.[0] ?? Infinity) <= line) return false;
+    while (datedAt < dated.length && dated[datedAt]![1] <= line) datedAt += 1;
+    return (
+      (dated[datedAt]?.[0] ?? Infinity) <= line ||
+      text[lineStart] === " " ||
+      text[lineStart] === "\t"
+    );
+  };
   for (const offset of offsets) {
     if (offset < tokenEnd) continue;
     for (
@@ -1674,6 +1697,25 @@ function invalidTokens(
     ) {
       line += 1;
       lineStart = newline + 1;
+    }
+    const number = numberEnd.get(offset);
+    if (number !== undefined && readsNumberOn(line)) {
+      tokenEnd = number;
+      found.push({
+        line,
+        column: offset - lineStart,
+        message: `ValueError: Invalid number format: '${source.slice(offset, number)}'`,
+        hint: NUMBER_FORMAT_HINT,
+      });
+      continue;
+    }
+    // One the scans of statements, of column-0 lines or of stray quotes read.
+    if (
+      number !== undefined &&
+      !scanned.has(offset) &&
+      !strayLines.has(offset)
+    ) {
+      continue;
     }
     const date = dateAt.get(offset);
     if (date !== undefined) {
@@ -2071,6 +2113,20 @@ export const linesRestated = (
   scanned: readonly BeancountError[],
 ): ReadonlySet<string> => restatedLinesOf.get(scanned) ?? NO_LINES;
 
+/** What to write instead of a number whose commas stock refuses (w31/321). */
+const NUMBER_FORMAT_HINT =
+  'Beancount reads a comma in a number only between groups of three digits (1,234.56), so it drops the whole entry and none of its postings count; write a decimal with a dot (10.50), or quote a text value ("1,2")';
+/** A string's rest on a line that starts inside it, then blanks: what comes before the first token after it. */
+const STRING_REST = /^(?:[^"\\]|\\.)*"[ \t]*/u;
+
+/** The column of the first token after the string `line` starts inside, if one follows on the line. */
+function firstTokenAfterString(line: string): number | undefined {
+  const rest = STRING_REST.exec(line)?.[0].length;
+  return rest === undefined || rest === line.length || line[rest] === ";"
+    ? undefined
+    : rest;
+}
+
 /** What to do about a token stock's lexer cannot read (w31/255). */
 const UNREADABLE_TOKEN_HINT =
   'Beancount cannot read this token, so it drops the whole entry and none of its postings count; quote a text value ("bank"), write a currency in capitals (USD) and a decimal with a dot (10.00)';
@@ -2306,6 +2362,8 @@ function outerLines(
   strayRanges: ReadonlyArray<readonly [number, number]>,
   on: {
     indent: (line: number) => void;
+    /** An indented line stock's parser, quiet, reports no INDENT on. */
+    quietIndent: (line: number) => void;
     /** A line a string stock's parser drops starts, which runs on past it (w31/299), if its parser is not quiet. */
     string: (line: number) => void;
     unskipped: (
@@ -2422,7 +2480,9 @@ function outerLines(
         // The engine refuses an indented one itself, unless it skips it or
         // is handed it blank.
         if (INDENTED.test(line)) {
-          if (quiet === 0 && (INDENTED_SKIPPED.test(line) || blanked(next))) {
+          if (quiet > 0) {
+            on.quietIndent(next);
+          } else if (INDENTED_SKIPPED.test(line) || blanked(next)) {
             on.indent(next);
           }
         } else {
@@ -2573,6 +2633,9 @@ function scan(
       strayRanges,
       runaways,
       recovered,
+      [...index.blocks(file)]
+        .filter(({ isDated }) => isDated)
+        .map(({ startLine, endLine }) => [startLine, endLine] as const),
     );
     const fileErrors = invalid.map(({ line, column, message, hint }) =>
       error(message, "P0012", "parse", file, line + 1, column + 1, hint),
@@ -2642,6 +2705,14 @@ function scan(
         fileErrors.push(
           error(UNEXPECTED_INDENT, "P0012", "parse", file, line + 1),
         ),
+      // The engine's error there stands in for stock's INDENT, which its
+      // quiet parser does not report: its lexer's errors on the line, which
+      // the scan above reports, are all stock says (w31/321).
+      quietIndent: (line) => {
+        if (engineRefusedLine(line) && invalidColumn.has(line)) {
+          restatedLines.add(`${file}\u0000${line + 1}`);
+        }
+      },
       string: (line) => {
         // Indented, the INDENT before the quote is what stock's parser
         // refuses; at column 0, the string, which stock reports on the line
@@ -3086,6 +3157,16 @@ function scan(
         const startsInString = inString;
         inString = endsInsideString(text, inString);
         const fileLine = block.startLine + at;
+        if (
+          startsInString &&
+          refusedSet.has(fileLine) &&
+          invalidColumn.get(fileLine) === firstTokenAfterString(text)
+        ) {
+          // A token the scan above reports first after the string's end
+          // (`"a⏎b" 1,2`, w31/321): stock's parser is quiet from there, and
+          // the engine's error on the line gives way to the lexer's.
+          restatedLines.add(`${file}\u0000${fileLine + 1}`);
+        }
         if (startsInString || !(dropped || refusedSet.has(fileLine))) {
           continue;
         }
@@ -3214,10 +3295,18 @@ function scan(
           ),
         );
       }
+      // The engine's error on the line gives way to stock's lexer errors
+      // further on it, so one the engine raises itself before them is
+      // stock's to report here (`-5, USD {1,2 USD}`, w31/321).
+      const restatedOn =
+        syntax !== undefined &&
+        syntax.nextLine !== true &&
+        restatesLine(syntax.index);
       // A token the reading needed another in place of, which the engine
       // refused itself on the line it was read from (w31/243).
       const engineOwns =
         syntax?.unlessEngineRefuses === true &&
+        !restatedOn &&
         engineRefusedLine(
           block.startLine + syntax.index - (syntax.nextLine === true ? 1 : 0),
         );
@@ -3225,7 +3314,7 @@ function scan(
         syntax !== undefined &&
         failed === syntax &&
         !quiet &&
-        (syntax.silent !== true || engineBlind(syntax)) &&
+        (syntax.silent !== true || engineBlind(syntax) || restatedOn) &&
         !engineOwns
       ) {
         reported = true;

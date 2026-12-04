@@ -114,6 +114,7 @@ import { verifyCostReadShort } from "./cost-read-short";
 import { verifyStockStatements } from "./stock-statements";
 import { verifyLowercaseBools } from "./lowercase-bools";
 import { verifyParseRefusedDirectives } from "./parse-refused-directives";
+import { verifyMisgroupedNumbers } from "./misgrouped-numbers";
 import { verifyDirectivesAboveRefusedLines } from "./refused-line-starts";
 import { verifyHeaderFlagTokens } from "./header-flag-tokens";
 import { verifyTagLines, verifyUnskippedLines } from "./unskipped-lines";
@@ -11301,6 +11302,7 @@ poptag #qa-pushed
   await verifyStockStatements();
   await verifyLowercaseBools();
   await verifyParseRefusedDirectives();
+  await verifyMisgroupedNumbers();
   await verifyDirectivesAboveRefusedLines();
   await verifyHeaderFlagTokens();
   await verifyUnskippedLines();
