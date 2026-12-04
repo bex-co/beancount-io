@@ -195,7 +195,7 @@ def _configure(
     if operation == "logout":
         credential = tmp_path / "config" / "credentials.json"
         credential.parent.mkdir()
-        credential.write_text(json.dumps({"token": TOKEN, "expireAt": "2099-01-01T00:00:00+00:00"}))
+        credential.write_text(json.dumps({"token": TOKEN, "expireAt": "2099-01-01T00:00:00+00:00", "apiUrl": API_URL}))
         credential.chmod(0o600)
 
 

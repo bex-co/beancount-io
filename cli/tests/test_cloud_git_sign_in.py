@@ -29,6 +29,7 @@ from typer.testing import CliRunner
 from cli.auth.credentials import save_credentials
 from cli.commands.cloud.git import helper
 from cli.main import app
+from cli.servers import same_server
 
 ROOT = Path(__file__).resolve().parents[1]
 _API = "https://api.example"
@@ -51,7 +52,7 @@ def git_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def signed_in() -> None:
-    save_credentials("session-token", "2099-01-01T00:00:00+00:00")
+    save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=_API)
 
 
 def _git(*arguments: str) -> str:
@@ -798,7 +799,7 @@ def test_setup_accepts_a_registration_stored_under_another_spelling(
     ],
 )
 def test_another_host_port_scheme_path_or_user_stays_another_server(url: str, other: str) -> None:
-    assert not helper.same_server(url, other)
+    assert not same_server(url, other)
 
 
 def test_a_ledgers_git_address_is_stored_lower_case_without_its_default_port() -> None:

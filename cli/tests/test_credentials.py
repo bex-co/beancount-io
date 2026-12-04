@@ -17,6 +17,7 @@ from cli.auth.credentials import (
     save_credentials,
 )
 from cli.errors import AuthError, error_from_status
+from cli.servers import DEFAULT_API_URL
 
 
 class TestCredentials:
@@ -145,7 +146,7 @@ class TestSaveLoadClear:
         original = path.read_bytes()
 
         with pytest.raises(AuthError) as caught:
-            save_credentials(token, "2099-01-01T00:00:00Z")
+            save_credentials(token, "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
 
         assert "Invalid stored credential" in str(caught.value)
         assert "bea cloud login" in str(caught.value)
@@ -154,7 +155,7 @@ class TestSaveLoadClear:
         assert not path.with_name(path.name + ".tmp").exists()
 
     def test_save_and_load(self, bea_config_dir: Path) -> None:
-        save_credentials("my-token", "2099-01-01T00:00:00Z")
+        save_credentials("my-token", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
 
         cred_path = bea_config_dir / "credentials.json"
         assert cred_path.exists()
@@ -169,7 +170,7 @@ class TestSaveLoadClear:
     def test_save_is_0600_under_permissive_umask(self, bea_config_dir: Path) -> None:
         old_umask = os.umask(0o022)
         try:
-            save_credentials("my-token", "2099-01-01T00:00:00Z")
+            save_credentials("my-token", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
         finally:
             os.umask(old_umask)
 
@@ -182,7 +183,7 @@ class TestSaveLoadClear:
         cred_path = _write_stored(bea_config_dir, "old-token", "2099-01-01T00:00:00Z")
         cred_path.chmod(0o644)
 
-        save_credentials("new-token", "2099-01-01T00:00:00Z")
+        save_credentials("new-token", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
 
         assert stat.S_IMODE(cred_path.stat().st_mode) == stat.S_IRUSR | stat.S_IWUSR
         loaded = load_credentials()

@@ -98,7 +98,7 @@ Today the target resolves as `--file`, then `BEA_FILE`, then `main.bean` or `mai
 
 JSON output carries the resolved file. Still proposed: show the resolved server and ledger in previews, `context show`, and diagnostics, and bind every prepared change to that target so switching context cannot redirect its application. Credentials stay in per-user storage; project configuration would contain references, not tokens.
 
-The diagnostics proposed here as one `doctor` command shipped under other names. `bea doctor` is upstream `bean-doctor`: twelve ledger-debugging subcommands, such as `lex`, `parse`, `roundtrip`, `context`, and `missing-open`, forwarded to the engine. `bea engine status` reports the engine version and location, whether it is provisioned, any interpreter override, and the optional features. `bea cloud status` reports who is logged in, where the credential came from, and when it expires; it asks the server. `bea price status` reports managed price sources. No single command reports the resolved target, and there is no `auth status` name. [Reference](REFERENCE.md).
+The diagnostics proposed here as one `doctor` command shipped under other names. `bea doctor` is upstream `bean-doctor`: twelve ledger-debugging subcommands, such as `lex`, `parse`, `roundtrip`, `context`, and `missing-open`, forwarded to the engine. `bea engine status` reports the engine version and location, whether it is provisioned, any interpreter override, and the optional features. `bea cloud status` reports who is logged in, where the credential came from, which server it is for, and when it expires; it asks the server. `bea price status` reports managed price sources. No single command reports the resolved target, and there is no `auth status` name. [Reference](REFERENCE.md).
 
 **5. How should we use the REST API?**
 
@@ -300,7 +300,7 @@ Local commands use `--file`, then `BEA_FILE`, then `main.bean` or `main.beancoun
 
 `BEA_API_URL` defaults to `https://api.v3.beancount.io`; `BEA_DASHBOARD_URL` defaults to `https://beancount.io`. Named server profiles do not exist. [Settings](../src/cli/settings.py), [configuration](../src/cli/config.py).
 
-`bea cloud login` runs the browser device flow and stores `credentials.json` under `$BEA_CONFIG_DIR`, by default `~/.config/bea`. `BEA_TOKEN`, when set, is used instead of the stored login. `bea cloud logout` revokes the token and clears the stored credential, and exits nonzero when it cannot revoke. [Device flow](../src/cli/auth/device_flow.py), [credential storage](../src/cli/auth/credentials.py), [cloud commands](../src/cli/commands/cloud/app.py).
+`bea cloud login` runs the browser device flow and stores `credentials.json` under `$BEA_CONFIG_DIR`, by default `~/.config/bea`, recording the server that issued it; bea sends the stored login to no other server. `BEA_TOKEN`, when set, is used instead of the stored login. `bea cloud logout` revokes the token and clears the stored credential, and exits nonzero when it cannot revoke. [Device flow](../src/cli/auth/device_flow.py), [credential storage](../src/cli/auth/credentials.py), [cloud commands](../src/cli/commands/cloud/app.py).
 
 **What is the current write contract?**
 

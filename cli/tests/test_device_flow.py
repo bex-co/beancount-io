@@ -95,7 +95,9 @@ class TestRunDeviceFlow:
 
         run_device_flow(make_client(), "https://beancount.io")
 
-        _no_waiting_or_browsing.save.assert_called_once_with("jwt-token", "2099-01-31T00:00:00.000Z")
+        _no_waiting_or_browsing.save.assert_called_once_with(
+            "jwt-token", "2099-01-31T00:00:00.000Z", api_url="https://api.v3.beancount.io"
+        )
 
     def test_reports_the_device_it_is_asking_from(self, httpx_mock: HTTPXMock) -> None:
         _mock_flow(httpx_mock, "AUTHORIZED")

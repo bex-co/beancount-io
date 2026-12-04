@@ -69,11 +69,11 @@ def test_valid_international_and_local_endpoints_are_kept_without_resolving_them
     assert request.url.host and request.url.scheme in {"http", "https"}
 
 
-def _env(tmp_path: Path, api_url: str) -> dict[str, str]:
+def _env(tmp_path: Path, api_url: str, credential_text: bytes = CREDENTIAL) -> dict[str, str]:
     (tmp_path / "main.bean").write_bytes(LEDGER)
     credential = tmp_path / "config" / "credentials.json"
     credential.parent.mkdir()
-    credential.write_bytes(CREDENTIAL)
+    credential.write_bytes(credential_text)
     credential.chmod(0o600)
     env = {
         key: value
@@ -169,7 +169,9 @@ def test_ask_refuses_the_same_host_before_constructing_its_model_client(tmp_path
 def test_logout_keeps_the_credential_if_request_building_raises_before_transport(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, as_json: bool
 ) -> None:
-    env = _env(tmp_path, "http://127.0.0.1:9")
+    # A login for this server, which is the only one it is sent to (w1/487).
+    bound = CREDENTIAL.replace(b'"\n}', b'",\n  "apiUrl": "http://127.0.0.1:9"\n}')
+    env = _env(tmp_path, "http://127.0.0.1:9", bound)
     for name in tuple(os.environ):
         if name.startswith("BEA_") or name.lower().endswith("_proxy"):
             monkeypatch.delenv(name)
@@ -194,5 +196,5 @@ def test_logout_keeps_the_credential_if_request_building_raises_before_transport
     assert "synthetic request construction failure" in done.stderr
     assert "Removed the local credential" not in done.stderr
     assert "server revocation failed" not in done.stderr
-    assert (tmp_path / "config" / "credentials.json").read_bytes() == CREDENTIAL
+    assert (tmp_path / "config" / "credentials.json").read_bytes() == bound
     assert (tmp_path / "main.bean").read_bytes() == LEDGER

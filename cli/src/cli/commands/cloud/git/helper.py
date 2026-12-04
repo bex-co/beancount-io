@@ -23,9 +23,9 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
-from urllib.parse import urlsplit
 
 from cli.errors import BeaError, UsageError
+from cli.servers import same_server, server_identity
 
 if TYPE_CHECKING:
     from cli.api.rest_client.client import AuthenticatedClient
@@ -39,8 +39,6 @@ _EXPIRY_MARGIN = timedelta(minutes=5)
 _HELPER_ARGUMENTS = "cloud git credential"
 #: A helper value `setup` wrote, whatever path to `bea` it recorded.
 _OURS = re.compile(rf" {re.escape(_HELPER_ARGUMENTS)}$")
-#: The ports an address may leave out.
-_DEFAULT_PORTS = {"http": 80, "https": 443}
 #: Where a token `bea` could not revoke is revoked by hand.
 REVOKE_REMEDY = "Revoke it in the dashboard under Settings → Personal access tokens."
 
@@ -123,38 +121,6 @@ def save_state(state: GitSignIn) -> None:
 
 def clear_state() -> None:
     state_path().unlink(missing_ok=True)
-
-
-def server_identity(url: str) -> str | None:
-    """`url` reduced to the server it names, or None when it names none.
-
-    Git matches `credential.<url>.helper` regardless of the host's case and an
-    explicit default port, then sends the host as the URL spells it; a copied
-    `BEA_API_URL` may carry a trailing `/` or capitals that httpx absorbs.
-    Compared raw, each of those got Git no password and let `cloud logout`
-    leave the Git token alive without a word (w1/294). So the scheme and host
-    are lowercased, the scheme's default port dropped and the path's trailing
-    `/` stripped; another host, port, path or user stays another server.
-    """
-    try:
-        parts = urlsplit(url)
-        hostname, port = parts.hostname, parts.port
-    except ValueError:
-        return None
-    scheme = parts.scheme.lower()
-    if scheme not in _DEFAULT_PORTS or not hostname:
-        return None
-    host = f"[{hostname}]" if ":" in hostname else hostname
-    if port is not None and port != _DEFAULT_PORTS[scheme]:
-        host += f":{port}"
-    user, at, _ = parts.netloc.rpartition("@")
-    return f"{scheme}://{user}{at}{host}{parts.path.rstrip('/')}"
-
-
-def same_server(url: str, other: str) -> bool:
-    """Whether two addresses name one server, however each is spelled."""
-    identity = server_identity(url)
-    return identity is not None and identity == server_identity(other)
 
 
 def git_address(http_url: str) -> str:

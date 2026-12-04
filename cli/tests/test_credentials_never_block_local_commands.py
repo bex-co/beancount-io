@@ -244,7 +244,7 @@ def test_a_valid_credential_that_cannot_be_removed_reports_the_revocation(
     config = tmp_path / "cfg"
     config.mkdir(mode=stat.S_IRWXU)
     stored = config / "credentials.json"
-    stored.write_text(json.dumps(VALID))
+    stored.write_text(json.dumps({**VALID, "apiUrl": server}))
     config.chmod(0o500)
     _Revocation.answer = answer
     try:

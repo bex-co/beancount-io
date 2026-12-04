@@ -96,7 +96,11 @@ def _bea(tmp_path: Path, gateway: Gateway, operation: str, *, as_json: bool) -> 
     if operation == "logout":
         credential = tmp_path / "config" / "credentials.json"
         credential.parent.mkdir()
-        credential.write_text(json.dumps({"token": "synthetic-stored-token", "expireAt": "2099-01-01T00:00:00+00:00"}))
+        credential.write_text(
+            json.dumps(
+                {"token": "synthetic-stored-token", "expireAt": "2099-01-01T00:00:00+00:00", "apiUrl": gateway.url}
+            )
+        )
     else:
         env["BEA_TOKEN"] = "synthetic-environment-token"
     return subprocess.run(

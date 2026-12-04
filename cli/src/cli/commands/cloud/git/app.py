@@ -47,18 +47,17 @@ def git_setup(
 
     from cli.api.client import authenticated_client
     from cli.config import settings
+    from cli.servers import same_server, server_identity
     from cli.utils import single_line
 
     client = authenticated_client()
     helper.require_self_hosted(client)
     git_url = helper.first_ledger_address(client)
     # Settings already refused a value that names no server.
-    api_url = helper.server_identity(settings().api_url) or settings().api_url
+    api_url = server_identity(settings().api_url) or settings().api_url
 
     state = helper.load_state()
-    if state is not None and not (
-        helper.same_server(state.api_url, api_url) and helper.same_server(state.git_url, git_url)
-    ):
+    if state is not None and not (same_server(state.api_url, api_url) and same_server(state.git_url, git_url)):
         # One registration at a time: the token and the Git config entry of the
         # server set up before would otherwise be orphaned without a word.
         from cli.errors import UsageError
@@ -196,6 +195,8 @@ def _read_request() -> dict[str, str]:
 
 def _registered(request: dict[str, str]) -> GitSignIn | None:
     """The stored registration when Git is asking about its address, else None."""
+    from cli.servers import same_server
+
     from . import helper
 
     protocol, host = request.get("protocol"), request.get("host")
@@ -203,7 +204,7 @@ def _registered(request: dict[str, str]) -> GitSignIn | None:
         return None
     state = helper.load_state()
     # Git sends the host as the URL spells it: `Git.Example.com`, `git.example.com:443`.
-    if state is None or not helper.same_server(f"{protocol}://{host}", state.git_url):
+    if state is None or not same_server(f"{protocol}://{host}", state.git_url):
         return None
     return state if state.is_current_server() else None
 

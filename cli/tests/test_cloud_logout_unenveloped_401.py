@@ -54,7 +54,7 @@ def server() -> Iterator[str]:
 
 def _logout(tmp_path: Path, url: str, *flags: str) -> subprocess.CompletedProcess[str]:
     (tmp_path / "config").mkdir(exist_ok=True)
-    (tmp_path / "config" / "credentials.json").write_text(json.dumps(CREDENTIALS))
+    (tmp_path / "config" / "credentials.json").write_text(json.dumps({**CREDENTIALS, "apiUrl": url}))
     env = {
         k: v
         for k, v in os.environ.items()

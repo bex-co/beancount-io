@@ -17,6 +17,7 @@ from cli.auth.credentials import ENVIRONMENT, FILE, save_credentials
 from cli.commands.cloud.ledger.manager import CloneError, clone_ledger, ensure_git_available
 from cli.errors import AuthError, UsageError, to_bea_error, unknown_write_outcome
 from cli.main import app
+from cli.servers import DEFAULT_API_URL
 from tests.conftest import GitRemote
 
 
@@ -129,7 +130,7 @@ def test_ledger_access_errors_do_not_reject_a_valid_credential(
     category: str,
 ) -> None:
     monkeypatch.setenv("BEA_API_URL", "https://api.example")
-    save_credentials("synthetic-stored-token", "2099-01-01T00:00:00Z")
+    save_credentials("synthetic-stored-token", "2099-01-01T00:00:00Z", api_url="https://api.example")
     token = "synthetic-stored-token"
     if credential_source == ENVIRONMENT:
         token = "synthetic-environment-token"
@@ -287,7 +288,7 @@ class TestLogout:
         from cli.main import app
 
         revoked = self._spy_logout(monkeypatch)
-        save_credentials("stored-token", "2099-01-01T00:00:00Z")
+        save_credentials("stored-token", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
 
         result = CliRunner().invoke(app, ["cloud", "logout"])
 
@@ -306,7 +307,7 @@ class TestLogoutRevocationOutcome:
     def _stored_session(self, monkeypatch: pytest.MonkeyPatch, bea_config_dir: Path) -> None:
         monkeypatch.setenv("BEA_API_URL", "https://api.example")
         monkeypatch.delenv("BEA_TOKEN", raising=False)
-        save_credentials("synthetic-stored-token", "2099-01-01T00:00:00Z")
+        save_credentials("synthetic-stored-token", "2099-01-01T00:00:00Z", api_url="https://api.example")
 
     @pytest.mark.parametrize(
         ("status", "body"),

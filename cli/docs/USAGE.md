@@ -433,7 +433,8 @@ most likely took effect, so it exits **4** instead and says the outcome is
 unknown: check the current state before retrying.
 
 bea does not follow redirects, so a credential never travels to another
-origin. A `3xx` answer exits **1** with `Unexpected redirect (HTTP 302) to
+origin, and a stored login is sent only to the server that issued it (see
+"Cloud: authentication"). A `3xx` answer exits **1** with `Unexpected redirect (HTTP 302) to
 <target>` (the target without its query string) and asks you to check that
 `BEA_API_URL`, if set, uses `https://` and the right host, and that no proxy or
 captive portal is answering for the API. It is not reported as a rejected
@@ -3515,9 +3516,27 @@ bea cloud logout
 ```
 
 `bea cloud status` reports the credential source (`file` or `environment`),
-its expiry, and the account it belongs to. For CI, set `BEA_TOKEN` instead of
-logging in — it is never written to disk, and `cloud status` reports
-`source: environment`.
+the server it is for (`server` under `--json`), its expiry, and the account it
+belongs to. For CI, set `BEA_TOKEN` instead of logging in — it is never written
+to disk, and `cloud status` reports `source: environment`.
+
+A stored login belongs to the server that issued it, and bea sends it to no
+other. `credentials.json` records that server (`apiUrl`) at login. When
+`BEA_API_URL` names a different one, hosted commands, `bea ask` and
+`cloud git setup` send nothing and exit **3** naming both servers: run
+`bea cloud login` to log in to the server `BEA_API_URL` names, or unset or
+correct `BEA_API_URL` to use the stored login. One server spelled two ways is
+still one server: the case of the scheme and host, an explicit default port
+(`:443`) and a trailing `/` make no difference. A login stored by bea 0.5.0 or
+earlier records no server and counts as the managed service's
+(`https://api.v3.beancount.io`); if you logged in to a self-hosted server with
+one of those, run `bea cloud login` once more with `BEA_API_URL` set.
+`cloud login` keeps one login at a time: when it replaces a login for another
+server it says so, and that session is not revoked, so revoke it from that
+server's dashboard if you no longer need it. Managed price includes are fetched
+from `https://beancount.io` alone, so they carry the stored login only when the
+managed service issued it. `BEA_TOKEN` is tied to no server: the shell that
+sets it chooses `BEA_API_URL` too, and every command sends it there.
 
 `cloud logout` revokes the stored session and deletes the credential file
 after an attempted revocation, including when that attempt fails. It first
@@ -3528,11 +3547,15 @@ Connection failures (including connection timeouts and failed proxy tunnel setup
 and ordinary server errors exit **1**. Other timeouts, connections lost after sending,
 unreadable successful replies, and gateway HTTP **504, 520, 522, or 524** exit
 **4** because the revocation outcome is unknown. Server request IDs are kept
-in both JSON and human errors. A **401** answer means the session was already
-revoked, so it exits **0**.
+in both JSON and human errors. A **401** answer from the server that issued
+the login means the session was already revoked, so it exits **0**. Under a
+`BEA_API_URL` that names another server, `cloud logout` sends nothing, keeps
+the stored login and exits **3**, naming the server the login is for and how to
+point bea back at it: another server's 401 says nothing about the session.
 
-A credential file that exists but cannot be used — unreadable, not JSON, or
-missing its `token` or `expireAt` — is never read as "not logged in": cloud
+A credential file that exists but cannot be used — unreadable, not JSON,
+missing its `token` or `expireAt`, or with an `apiUrl` that is not an http(s)
+address — is never read as "not logged in": cloud
 commands exit **3** naming the file and the reason, and `cloud logout` deletes
 it and exits **1**, since a token it cannot read cannot be revoked.
 
@@ -3841,7 +3864,7 @@ select targets, endpoints, and state directories:
 | `XDG_DATA_HOME` | `~/.local/share` | Root for the managed PyPI engine under `…/bea/engine/<version>` |
 | `XDG_CACHE_HOME` | `~/.cache` | Root for ledger write locks under `…/bea/locks`, managed price feeds under `…/bea/managed-prices` and Beancount's load cache under `…/bea/load-cache` |
 | `BEA_LOCK_TIMEOUT` | `60` | Seconds a write waits for another `bea` write on the same file before exiting 4; `0` does not wait, and anything but a number zero or greater is a usage error (exit 2) |
-| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host is a usage error (exit 2) |
+| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host is a usage error (exit 2). A stored login is sent only to the server that issued it; under another server, cloud commands and `ask` exit 3 without sending it |
 | `BEA_DASHBOARD_URL` | `https://beancount.io` | Dashboard URL, used by the device login flow; validated like `BEA_API_URL` |
 | `BEA_NO_UPDATE_NOTIFIER` | — | Truthy disables the update notice entirely |
 | `BEA_NO_ASK_HISTORY` | — | Truthy keeps `bea ask`'s prompt history in memory; no `ask_history` file is written |

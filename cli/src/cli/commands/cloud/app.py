@@ -56,8 +56,39 @@ def cloud_login() -> None:
     from cli.auth.device_flow import run_device_flow
     from cli.config import settings
 
+    replaced = _login_for_another_server()
     run_device_flow(make_client(), settings().dashboard_url)
     output.success("Logged in successfully.")
+    if replaced is not None:
+        # Only the server that issued it can revoke it, and this one cannot (w1/487).
+        output.note(
+            f"This replaced the login for {replaced}, which was not revoked: it stays valid until it expires. "
+            "Revoke it from that server's dashboard if you no longer need it."
+        )
+
+
+def _login_for_another_server() -> str | None:
+    """The server of a live stored login that a login here would replace, when it is another one."""
+    from cli.auth.credentials import ForeignCredentials, load_credentials
+    from cli.errors import AuthError
+
+    try:
+        load_credentials()
+    except ForeignCredentials as exc:
+        return None if exc.credentials.is_expired() else exc.issuer
+    except AuthError:
+        pass
+    return None
+
+
+def _server_name() -> str:
+    """The server `BEA_API_URL` names, spelled as a stored login records it."""
+    from cli.config import settings
+    from cli.servers import server_identity
+    from cli.utils import single_line
+
+    api_url = settings().api_url
+    return single_line(server_identity(api_url) or api_url)
 
 
 @cloud_app.command("logout")
@@ -82,12 +113,19 @@ def cloud_logout() -> None:
 
     from cli.api.client import bearer_client, call, unwrap_or_none
     from cli.api.rest_client.api.ledger_v_1 import logout
-    from cli.auth.credentials import UnusableCredentials, clear_credentials, load_credentials
+    from cli.auth.credentials import ForeignCredentials, UnusableCredentials, clear_credentials, load_credentials
     from cli.config import credentials_path
-    from cli.errors import BeaError
+    from cli.errors import AuthError, BeaError
 
     try:
         creds = load_credentials()
+    except ForeignCredentials as exc:
+        # This server would refuse the token with 401, which reads as "already
+        # revoked": the only copy went and the session lived on (w1/487).
+        raise AuthError(
+            f"Not logged out: the stored login is for {exc.issuer}, but {exc.where()}, so bea sent nothing "
+            f"and kept the login. To log out of {exc.issuer}, {exc.point_back()} and run 'bea cloud logout' again."
+        ) from exc
     except UnusableCredentials as exc:
         # Without a readable token nothing can be revoked, but the file still
         # holds whatever it holds: remove it, and do not call that a logout.
@@ -246,7 +284,8 @@ def _failure_name(exc: BaseException) -> str:
 def cloud_status() -> None:
     """Show the current login.
 
-    Who is logged in, where the credential came from, and when it expires.
+    Who is logged in, where the credential came from, the server it is for,
+    and when it expires.
     """
     ctx = context.current()
     ctx.require_network("cloud status")
@@ -278,12 +317,15 @@ def cloud_status() -> None:
     # The generated model marks optional fields with `Unset`, which is neither
     # printable nor JSON-serializable; normalize once here.
     username = user.username if isinstance(user.username, str) else None
+    # A stored login has just been checked against this server (w1/487).
+    server = _server_name()
 
     if ctx.json_output:
         output.emit(
             {
                 "authenticated": True,
                 "source": creds.source,
+                "server": server,
                 "expires_at": creds.expire_at,
                 "email": user.email,
                 "username": username,
@@ -298,6 +340,7 @@ def cloud_status() -> None:
     # Email, username and tier are server text, and the expiry is read from a
     # file: escape them so none can drive the terminal or forge a line.
     typer.echo(f"Source:    {creds.source}")
+    typer.echo(f"Server:    {server}")
     typer.echo(f"Expires:   {single_line(creds.expire_at) if creds.expire_at else '(unknown — supplied by BEA_TOKEN)'}")
     typer.echo(f"Email:     {single_line(user.email)}")
     typer.echo(f"Username:  {single_line(username) if username else '(not set)'}")

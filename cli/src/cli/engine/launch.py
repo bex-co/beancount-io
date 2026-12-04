@@ -67,9 +67,10 @@ from typing import Any, Literal, TextIO
 
 from cli import config, context, output
 from cli.amounts import crashing_divisor_line
-from cli.auth.credentials import load_credentials
+from cli.auth.credentials import ForeignCredentials, load_credentials
 from cli.engine import paths, provision
 from cli.errors import BY_CATEGORY, BeaError, ConflictError, EngineError, SignalError, UsageError
+from cli.servers import DEFAULT_API_URL
 
 
 def run_engine_argv(argv: Sequence[str], *, interactive: bool = False, ledger: Path | str | None = None) -> int:
@@ -1116,11 +1117,16 @@ def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     env.pop("BEA_MANAGED_PRICE_AUTH_ERROR", None)
     if env.get("MANAGED_PRICE_OFFLINE", "").strip().lower() not in {"1", "true", "yes", "on"}:
         try:
-            credential = load_credentials()
+            # The engine sends it only to beancount.io's price feeds, so a stored
+            # login is relayed only when the managed service issued it, whatever
+            # BEA_API_URL says; a self-hosted login stays home (w1/487).
+            credential = load_credentials(server=DEFAULT_API_URL)
             if credential is not None and credential.is_expired():
                 env["BEA_MANAGED_PRICE_AUTH_ERROR"] = "expired"
             elif credential is not None:
                 env["BEA_MANAGED_PRICE_TOKEN"] = credential.token
+        except ForeignCredentials:
+            pass
         except Exception:
             env["BEA_MANAGED_PRICE_AUTH_ERROR"] = "invalid"
     return env

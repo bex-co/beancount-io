@@ -173,7 +173,9 @@ def test_an_empty_environment_token_still_revokes_the_stored_credential(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, token_server: TokenServer, as_json: bool
 ) -> None:
     credential = _setup(tmp_path, monkeypatch, token_server, "")
-    credential.write_text(json.dumps({"token": "synthetic-stored-token", "expireAt": "2099-01-01T00:00:00Z"}))
+    credential.write_text(
+        json.dumps({"token": "synthetic-stored-token", "expireAt": "2099-01-01T00:00:00Z", "apiUrl": token_server.url})
+    )
 
     done = _invoke(["cloud", "logout"], as_json=as_json)
 

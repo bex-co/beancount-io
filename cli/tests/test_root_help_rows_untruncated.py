@@ -148,7 +148,7 @@ def test_the_shortened_summaries_print_whole(path: tuple[str, ...], command: str
         (("engine", "enable"), "never into the bea frontend"),
         (("cloud", "login"), "$BEA_CONFIG_DIR, $XDG_CONFIG_HOME/bea or ~/.config/bea"),
         (("cloud", "logout"), "and clears the stored credentials"),
-        (("cloud", "status"), "where the credential came from, and when it expires"),
+        (("cloud", "status"), "where the credential came from, the server it is for"),
         (("cloud", "ledger", "list"), "restricted to the credential's ledger pin when present"),
         (("ingest", "extract"), "This is not bea import --apply."),
     ],

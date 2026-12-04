@@ -49,9 +49,10 @@ def server() -> Iterator[str]:
         stub.server_close()
 
 
-def _logout(tmp_path: Path, url: str) -> subprocess.CompletedProcess[str]:
+def _logout(tmp_path: Path, url: str, *, issued_by: str | None = None) -> subprocess.CompletedProcess[str]:
     (tmp_path / "config").mkdir(exist_ok=True)
-    (tmp_path / "config" / "credentials.json").write_text(json.dumps(CREDENTIALS))
+    # A login is sent only to the server that issued it (w1/487).
+    (tmp_path / "config" / "credentials.json").write_text(json.dumps({**CREDENTIALS, "apiUrl": issued_by or url}))
     env = {
         k: v
         for k, v in os.environ.items()
@@ -79,7 +80,7 @@ def _logout(tmp_path: Path, url: str) -> subprocess.CompletedProcess[str]:
 
 
 def test_a_malformed_url_keeps_the_credential(tmp_path: Path) -> None:
-    result = _logout(tmp_path, "htps://api.example.invalid")
+    result = _logout(tmp_path, "htps://api.example.invalid", issued_by="https://api.example.invalid")
 
     assert result.returncode == 2, result.stdout + result.stderr
     assert "Removed the local credential" not in result.stdout + result.stderr

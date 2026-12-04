@@ -8,8 +8,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from cli.config import credentials_path
+from cli.config import credentials_path, settings
 from cli.errors import AuthError
+from cli.servers import DEFAULT_API_URL, same_server, server_identity
 
 ENVIRONMENT = "environment"
 FILE = "file"
@@ -59,6 +60,8 @@ class Credentials:
     token: str
     expire_at: str | None
     source: str = FILE
+    server: str | None = None
+    """The server that issued a stored login, as `server_identity` spells it; None for `BEA_TOKEN`."""
 
     def is_expired(self) -> bool:
         # A token supplied by the environment carries no expiry we can read; the
@@ -71,9 +74,11 @@ class Credentials:
             return True
 
 
-def save_credentials(token: str, expire_at: str) -> None:
+def save_credentials(token: str, expire_at: str, *, api_url: str) -> None:
+    """Store a login together with the server that issued it, which is the only one it is sent to (w1/487)."""
     token = _validate_token(token, source=FILE)
-    write_private(credentials_path(), json.dumps({"token": token, "expireAt": expire_at}, indent=2))
+    server = server_identity(api_url) or api_url
+    write_private(credentials_path(), json.dumps({"token": token, "expireAt": expire_at, "apiUrl": server}, indent=2))
 
 
 def write_private(path: Path, payload: str) -> None:
@@ -155,11 +160,19 @@ def _searchable(directory: Path) -> bool:
         return False
 
 
-def load_credentials() -> Credentials | None:
+def load_credentials(server: str | None = None) -> Credentials | None:
     """Return the active credential: `$BEA_TOKEN` if set, otherwise the stored one.
 
     An unattended job exports `BEA_TOKEN` and never touches the disk, so a CI
-    runner needs no browser ceremony and leaves no credential behind.
+    runner needs no browser ceremony and leaves no credential behind. The
+    shell supplies that token and `BEA_API_URL` together, so it goes wherever
+    the shell points.
+
+    A stored login goes only to the server that issued it. `server` is the one
+    it is about to be sent to, by default the server `BEA_API_URL` names; a
+    login issued by another raises `ForeignCredentials` before any request is
+    built. Every user of a credential asks here, so none can send a
+    beancount.io login to a self-hosted server, or the reverse (w1/487).
     """
     token = os.environ.get("BEA_TOKEN")
     # Empty BEA_TOKEN= is the same as unset: fall through to the stored file
@@ -196,7 +209,20 @@ def load_credentials() -> Credentials | None:
         raise UnusableCredentials(path, "its token is empty")
     if _INVALID_TOKEN.search(token):
         raise UnusableCredentials(path, "its token contains whitespace, control or non-ASCII characters")
-    return Credentials(token=token, expire_at=expire_at, source=FILE)
+    # bea 0.5.0 and earlier recorded no server; they logged in to the default
+    # one unless BEA_API_URL said otherwise, which is the common case.
+    issued_by = data.get("apiUrl", DEFAULT_API_URL)
+    issuer = server_identity(issued_by) if isinstance(issued_by, str) else None
+    if issuer is None:
+        raise UnusableCredentials(path, "its apiUrl is not an http(s) server address")
+    credentials = Credentials(token=token, expire_at=expire_at, source=FILE, server=issuer)
+    if server is None:
+        # Only now: a credential file that is unusable is named as such whatever
+        # BEA_API_URL holds, and `settings()` is what refuses a malformed one.
+        server = settings().api_url
+    if not same_server(issuer, server):
+        raise ForeignCredentials(credentials, server)
+    return credentials
 
 
 class UnusableCredentials(AuthError):
@@ -209,6 +235,33 @@ class UnusableCredentials(AuthError):
             f"The stored credential {path} is unusable: {reason}. "
             "Run 'bea cloud login' to replace it, or 'bea cloud logout' to remove it."
         )
+
+
+class ForeignCredentials(AuthError):
+    """A stored login issued by another server than the one it was about to be sent to (w1/487)."""
+
+    def __init__(self, credentials: Credentials, server: str) -> None:
+        from cli.utils import single_line
+
+        self.credentials = credentials
+        self.issuer = single_line(credentials.server or "")
+        self.target = single_line(server_identity(server) or server)
+        super().__init__(
+            f"The stored login is for {self.issuer}, but {self.where()}, so bea did not send the login there. "
+            f"Run 'bea cloud login' to log in to {self.target}, or {self.point_back()} to use the stored login."
+        )
+
+    def where(self) -> str:
+        """The server bea is talking to, and why, as a clause."""
+        if same_server(self.target, DEFAULT_API_URL):
+            return f"this command talks to {self.target}, the default server"
+        return f"BEA_API_URL names {self.target}"
+
+    def point_back(self) -> str:
+        """How to point bea back at the server the stored login is for."""
+        if same_server(self.issuer, DEFAULT_API_URL):
+            return "unset BEA_API_URL"
+        return f"set BEA_API_URL={self.issuer}"
 
 
 def clear_credentials() -> None:

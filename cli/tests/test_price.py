@@ -55,6 +55,7 @@ from bea_engine.managed_prices import (
 )
 from bea_engine.protocol import LedgerError
 from cli.main import app
+from cli.servers import DEFAULT_API_URL
 
 runner = CliRunner()
 CLI_ROOT = Path(__file__).resolve().parents[1]
@@ -2280,7 +2281,7 @@ class TestAuthenticatedPrices:
         monkeypatch.setenv("BEA_CONFIG_DIR", str(tmp_path / "config"))
         monkeypatch.delenv("BEA_TOKEN", raising=False)
         monkeypatch.delenv("MANAGED_PRICE_OFFLINE", raising=False)
-        save_credentials("synthetic-saved-price-credential", "2099-01-01T00:00:00Z")
+        save_credentials("synthetic-saved-price-credential", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
         child = _helper_env(SOURCE_ROOT)
         assert child is not None
         assert child["BEA_MANAGED_PRICE_TOKEN"] == "synthetic-saved-price-credential"
@@ -2301,7 +2302,7 @@ class TestAuthenticatedPrices:
 
         monkeypatch.setenv("BEA_CONFIG_DIR", str(tmp_path / "config"))
         monkeypatch.delenv("BEA_TOKEN", raising=False)
-        save_credentials("synthetic-expired-credential", "2000-01-01T00:00:00Z")
+        save_credentials("synthetic-expired-credential", "2000-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
         child = _helper_env(SOURCE_ROOT)
         assert child is not None
         assert "BEA_MANAGED_PRICE_TOKEN" not in child

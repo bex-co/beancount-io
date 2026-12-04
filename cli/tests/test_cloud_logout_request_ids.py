@@ -51,8 +51,6 @@ def test_logout_keeps_the_servers_request_id_in_both_failure_outputs(
     ledger.write_bytes(LEDGER)
     credential = tmp_path / "config" / "credentials.json"
     credential.parent.mkdir()
-    credential.write_text(json.dumps({"token": TOKEN, "expireAt": "2099-01-01T00:00:00+00:00"}))
-    credential.chmod(0o600)
     env = {
         key: value
         for key, value in os.environ.items()
@@ -63,9 +61,13 @@ def test_logout_keeps_the_servers_request_id_in_both_failure_outputs(
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
     worker.start()
+    api_url = f"http://127.0.0.1:{server.server_port}"
+    # A login for this server, which is the only one it is sent to (w1/487).
+    credential.write_text(json.dumps({"token": TOKEN, "expireAt": "2099-01-01T00:00:00+00:00", "apiUrl": api_url}))
+    credential.chmod(0o600)
     env.update(
         BEA_CONFIG_DIR=str(credential.parent),
-        BEA_API_URL=f"http://127.0.0.1:{server.server_port}",
+        BEA_API_URL=api_url,
         BEA_NO_UPDATE_NOTIFIER="1",
         BEA_UPDATE_API_URL="http://127.0.0.1:9",
         BEA_TAP_FORMULA_URL="http://127.0.0.1:9/bea.rb",

@@ -14,9 +14,11 @@ from httpx import URL, InvalidURL
 from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from cli.servers import DEFAULT_API_URL
+
 
 class Settings(BaseSettings):
-    api_url: str = "https://api.v3.beancount.io"
+    api_url: str = DEFAULT_API_URL
     dashboard_url: str = "https://beancount.io"
 
     # An empty `BEA_API_URL=` means "use the default", as an empty `BEA_FILE`

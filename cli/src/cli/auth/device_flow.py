@@ -16,7 +16,7 @@ from cli.api.rest_client.api.ledger_v_1 import (
 from cli.api.rest_client.models.create_cli_auth_session_body import CreateCliAuthSessionBody
 from cli.api.rest_client.models.create_cli_auth_session_body_client import CreateCliAuthSessionBodyClient
 from cli.auth.credentials import grant_expiry, save_credentials
-from cli.config import package_version
+from cli.config import package_version, settings
 from cli.errors import AuthError, UnreadableSuccess, request_id_from
 
 if TYPE_CHECKING:
@@ -88,7 +88,8 @@ def run_device_flow(client: AuthenticatedClient, dashboard_url: str) -> tuple[st
                     "and your saved login is unchanged. Check this computer's clock, then run "
                     "'bea cloud login' again."
                 )
-            save_credentials(grant.token, grant.expire_at)
+            # The client above talks to this server, and the login is sent nowhere else (w1/487).
+            save_credentials(grant.token, grant.expire_at, api_url=settings().api_url)
             return grant.token, grant.expire_at
         elif status == "DENIED":
             raise AuthError("Authorization was denied.")
