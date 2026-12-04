@@ -20,11 +20,14 @@ import typer
 
 from cli import context, existing_report, output
 from cli.agent_guidance import (
+    UNREADABLE_ENTRIES,
     AgentFilesRefused,
     baseline_errors,
     beside_ledger_plugins,
     check_command,
     claude_reads_agents,
+    entry_problem,
+    entry_state,
     write_agent_files,
     write_existing_agent_files,
 )
@@ -527,7 +530,7 @@ def _init_existing(directory: Path) -> None:
         f"Read {root.name}: {files} file{'s' if files != 1 else ''}, {accounts} open "
         f"account{'s' if accounts != 1 else ''}, {currencies}. No ledger file was changed."
     )
-    _report_agent_files(data["agent_files"], Path(description["root"]).parent)
+    _report_agent_files(data["agent_files"], Path(description["root"]).parent, root)
     # None when a plugin kept beside the ledger did not load: the report says
     # how to load it, and what the ledger reports then was not measured here.
     count = baseline_errors(description)
@@ -540,23 +543,37 @@ def _init_existing(directory: Path) -> None:
         typer.echo(inert_text(line))
 
 
-def _report_agent_files(result: dict[str, str], folder: Path) -> None:
+def _report_agent_files(result: dict[str, str], folder: Path, ledger: Path) -> None:
     """Say which agent files were written and which already existed.
 
     A CLAUDE.md bea did not write gets the `bea doctor guidance` import check,
     so a user learns when Claude Code will not read AGENTS.md (w1/263). A kept
     AGENTS.md with no CLAUDE.md gets the bridge as a next step, not written
-    unasked (w1/389).
+    unasked (w1/389). A name holding a dangling link or a folder is named as
+    what it is, with the step `doctor guidance` gives for it (w1/484).
     """
     made = [name for name, state in result.items() if state == "created"]
     if made:
         output.success(f"Wrote {' and '.join(made)} beside the ledger.")
-    claude = folder / "CLAUDE.md"
-    if result["AGENTS.md"] == "kept":
-        bridge = "" if claude.is_file() else " For Claude Code, add a CLAUDE.md containing exactly @AGENTS.md."
-        output.note(f"AGENTS.md already exists; left unchanged, and CLAUDE.md was not written.{bridge}")
+    agents, claude = folder / "AGENTS.md", folder / "CLAUDE.md"
+    bridge = "add a CLAUDE.md containing exactly @AGENTS.md."
+    if result["AGENTS.md"] in UNREADABLE_ENTRIES:
+        what, fix = entry_problem(agents, f"run: bea init --existing {shell_path(str(ledger))}")
+        output.note(f"AGENTS.md {what}, so no agent file was written. {fix}")
+    elif result["AGENTS.md"] == "kept":
+        if claude.is_file():
+            then = ""
+        elif entry_state(claude) in UNREADABLE_ENTRIES:
+            what, fix = entry_problem(claude, bridge)
+            then = f" CLAUDE.md {what}. {fix}"
+        else:
+            then = f" For Claude Code, {bridge}"
+        output.note(f"AGENTS.md already exists; left unchanged, and CLAUDE.md was not written.{then}")
     elif result["CLAUDE.md"] == "kept":
         output.note("CLAUDE.md already exists; left unchanged.")
+    elif result["CLAUDE.md"] in UNREADABLE_ENTRIES:
+        what, fix = entry_problem(claude, bridge)
+        output.note(f"CLAUDE.md {what}, so Claude Code does not read AGENTS.md. {fix}")
     if result["CLAUDE.md"] != "created" and claude.is_file() and not claude_reads_agents(claude, folder / "AGENTS.md"):
         output.note(
             "CLAUDE.md does not import AGENTS.md, so Claude Code reads different instructions than other agents. "
@@ -819,7 +836,7 @@ def init(
             output.note(warning)
         output.success(created)
         if agent_files:
-            _report_agent_files(data["agent_files"], file.parent)
+            _report_agent_files(data["agent_files"], file.parent, file)
         try:
             shown = f"~/{file.relative_to(Path.home())}"
         except ValueError:

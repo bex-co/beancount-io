@@ -1,7 +1,8 @@
 """`bea doctor guidance` warns about a ledger directory's agent files (w21/1011).
 
 No AGENTS.md, a CLAUDE.md that does not import it, or no CLAUDE.md beside an
-AGENTS.md (w1/389) draws a warning; a pointing CLAUDE.md beside an AGENTS.md
+AGENTS.md (w1/389) draws a warning, as does a dangling link named either
+(w1/484, see test_agent_files_not_a_file.py); a pointing CLAUDE.md beside an AGENTS.md
 is clean. The check never
 creates or changes files and always exits 0.
 """
@@ -78,12 +79,17 @@ def test_agents_md_without_claude_md_warns(tmp_path: Path) -> None:
     assert (ledger.parent / "AGENTS.md").read_text() == "# Ledger rules\n\nUse bea.\n"
 
 
-def test_dangling_claude_md_link_warns_as_missing(tmp_path: Path) -> None:
+def test_dangling_claude_md_link_is_named_not_missing(tmp_path: Path) -> None:
+    """w1/484: "add a CLAUDE.md" would write through the link, outside this folder."""
     ledger = _books(tmp_path, agents="# conventions\n")
     (ledger.parent / "CLAUDE.md").symlink_to("gone.md")
     proc = _bea(tmp_path, "doctor", "guidance", str(ledger))
     assert proc.returncode == 0, proc.stderr
-    assert BRIDGE_WARNING in proc.stdout
+    assert proc.stdout == (
+        f"warning: {ledger.parent / 'CLAUDE.md'} is a broken symbolic link to gone.md, so Claude Code does not "
+        "read AGENTS.md. Restore its target, or remove the link and add a CLAUDE.md containing exactly @AGENTS.md.\n"
+    )
+    assert not (ledger.parent / "gone.md").exists()
 
 
 def test_pointing_claude_md_is_clean(tmp_path: Path) -> None:

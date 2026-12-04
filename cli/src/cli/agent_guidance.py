@@ -7,7 +7,8 @@ Both texts are the templates in the `beancount-init` skill
 (`skills/beancount-init/references/agents-template.md`); `tests/test_init_agent_files.py`
 and `tests/test_init_existing.py` fail when they drift. Files are created
 exclusively, so an existing one is never overwritten, even by a racing writer,
-and the pair is written whole or not at all (w1/481).
+and the pair is written whole or not at all (w1/481). A name that holds a
+dangling link or a folder is reported as such, never followed (w1/484).
 """
 
 from __future__ import annotations
@@ -19,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from cli.errors import AuthError, BeaError, LedgerError
-from cli.utils import shell_path
+from cli.utils import inert_text, shell_path
 
 AGENTS_TEMPLATE = """\
 # Ledger instructions
@@ -125,6 +126,46 @@ def _remove_made(path: Path, made: os.stat_result) -> None:
             path.unlink()
 
 
+#: What `entry_state` calls a name that holds something an agent cannot read as a file.
+UNREADABLE_ENTRIES = frozenset({"broken-link", "not-a-file"})
+
+
+def entry_state(path: Path) -> str:
+    """`file` (a link to one counts), `missing`, `broken-link`, or `not-a-file` (a folder, say).
+
+    A dangling link or a folder is neither a file to keep nor a free name to
+    write: `doctor guidance` called it missing and `init --existing` kept it,
+    each sending the user to the other (w1/484).
+    """
+    if path.is_file():
+        return "file"
+    if not os.path.lexists(path):
+        return "missing"
+    return "broken-link" if path.is_symlink() and not path.exists() else "not-a-file"
+
+
+def entry_problem(path: Path, then: str) -> tuple[str, str]:
+    """What stands at `path` instead of a file, and how to clear it before `then` (w1/484).
+
+    `("is a broken symbolic link to ../shared/AGENTS.md", "Restore its target,
+    or remove the link and THEN")`: the second is a sentence of its own. Neither
+    command follows or replaces the entry: writing through a dangling link
+    lands outside the ledger's folder.
+    """
+    if path.is_symlink():
+        with suppress(OSError):
+            # The target comes from the filesystem, not the user's arguments (w5/887).
+            target = inert_text(os.readlink(path))
+            if not path.exists():
+                return f"is a broken symbolic link to {target}", f"Restore its target, or remove the link and {then}"
+            return (
+                f"is a symbolic link to {target}, which is not a file",
+                f"Point it at a file, or remove the link and {then}",
+            )
+    kind = "is a folder" if path.is_dir() else "is not a regular file"
+    return kind, f"Rename or remove it, then {then}"
+
+
 def write_agent_files(ledger: Path, currency: str, accounts: list[str]) -> dict[str, str]:
     """Create `AGENTS.md` and the one-line `CLAUDE.md` bridge beside a new `ledger`.
 
@@ -145,9 +186,11 @@ def _write_pair(folder: Path, agents: str) -> dict[str, str]:
 
     An existing `AGENTS.md` is left untouched and the bridge is not written
     unasked; an existing `CLAUDE.md` is never replaced. The result maps each
-    file to `created`, `kept` or `skipped`. When the filesystem refuses either
-    write, `AgentFilesRefused` says which and nothing this call made is left:
-    an `AGENTS.md` without its bridge would be kept as the user's on a retry.
+    file to `created`, `kept` or `skipped`, or, for a name that holds a
+    dangling link or a folder (left as it is), `broken-link` or `not-a-file`.
+    When the filesystem refuses either write, `AgentFilesRefused` says which
+    and nothing this call made is left: an `AGENTS.md` without its bridge
+    would be kept as the user's on a retry.
     """
     agents_path, claude_path = folder / "AGENTS.md", folder / "CLAUDE.md"
     try:
@@ -155,7 +198,7 @@ def _write_pair(folder: Path, agents: str) -> dict[str, str]:
     except OSError as exc:
         raise AgentFilesRefused(agents_path, exc, {"AGENTS.md": "failed", "CLAUDE.md": "skipped"}) from exc
     if made is None:
-        return {"AGENTS.md": "kept", "CLAUDE.md": "skipped"}
+        return {"AGENTS.md": _taken(agents_path), "CLAUDE.md": "skipped"}
     try:
         bridge = _create(claude_path, CLAUDE_BRIDGE)
     except BaseException as exc:
@@ -163,7 +206,13 @@ def _write_pair(folder: Path, agents: str) -> dict[str, str]:
         if isinstance(exc, OSError):
             raise AgentFilesRefused(claude_path, exc, {"AGENTS.md": "skipped", "CLAUDE.md": "failed"}) from exc
         raise
-    return {"AGENTS.md": "created", "CLAUDE.md": "created" if bridge is not None else "kept"}
+    return {"AGENTS.md": "created", "CLAUDE.md": "created" if bridge is not None else _taken(claude_path)}
+
+
+def _taken(path: Path) -> str:
+    """What `_write_pair` reports for a name it could not create: `kept`, unless no file stands there."""
+    state = entry_state(path)
+    return state if state in UNREADABLE_ENTRIES else "kept"
 
 
 def beside_ledger_plugins(description: dict[str, Any]) -> list[str]:

@@ -18,7 +18,7 @@ import typer
 from typer.core import TyperGroup
 
 from cli import output
-from cli.agent_guidance import claude_reads_agents
+from cli.agent_guidance import UNREADABLE_ENTRIES, claude_reads_agents, entry_problem, entry_state
 from cli.context import refuse_expanding_ledger_path
 from cli.engine import launch
 from cli.errors import (
@@ -958,17 +958,28 @@ def doctor_guidance(
     agents = directory / "AGENTS.md"
     claude = directory / "CLAUDE.md"
     findings: list[str] = []
-    if not agents.is_file():
+    init_existing = f"run: bea init --existing {shlex.quote(ledger)}"
+    agents_state, claude_state = entry_state(agents), entry_state(claude)
+    if agents_state == "missing":
         findings.append(
             f"warning: {agents} is missing, so a coding agent cannot read this ledger's conventions. "
             f"Write one, describing this ledger as it is: bea init --existing {shlex.quote(ledger)}"
         )
-    if claude.is_file() and not claude_reads_agents(claude, agents):
+    elif agents_state != "file":
+        # A dangling link or a folder: `init --existing` will not write over it (w1/484).
+        what, fix = entry_problem(agents, init_existing)
+        findings.append(f"warning: {agents} {what}, so a coding agent cannot read this ledger's conventions. {fix}")
+    if claude_state == "file" and not claude_reads_agents(claude, agents):
         findings.append(
             f"warning: {claude} does not import AGENTS.md, so Claude Code reads different instructions "
             "than other agents. Add a line containing exactly @AGENTS.md."
         )
-    elif agents.is_file() and not claude.is_file():
+    elif claude_state in UNREADABLE_ENTRIES:
+        # Writing the bridge through a dangling link lands outside this folder.
+        bridge = "add a CLAUDE.md containing exactly @AGENTS.md." if agents_state == "file" else init_existing
+        what, fix = entry_problem(claude, bridge)
+        findings.append(f"warning: {claude} {what}, so Claude Code does not read AGENTS.md. {fix}")
+    elif agents_state == "file" and claude_state == "missing":
         # Claude Code reads CLAUDE.md, not AGENTS.md: without the bridge it
         # never sees this ledger's conventions (w1/389).
         findings.append(

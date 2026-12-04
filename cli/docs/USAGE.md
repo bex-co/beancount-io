@@ -618,8 +618,12 @@ currency, opened accounts, and the rule to propose before writing and run
 `bea check` after) and a one-line `CLAUDE.md` that imports it, so a coding agent
 opening the folder finds the conventions. It is opt-in, and a file that already
 exists is never replaced: an existing `AGENTS.md` is left alone and `CLAUDE.md` is
-then not written; an existing `CLAUDE.md` is kept. In JSON mode `data.agent_files`
-says `created`, `kept` or `skipped` for each file. The pair is written whole or
+then not written; an existing `CLAUDE.md` is kept. A name that holds a dangling
+symbolic link or a folder is never followed or replaced either: the note says
+what it is and how to clear it (restore the link's target, or remove the entry
+and run `bea init --existing ROOT`; for `CLAUDE.md` beside an `AGENTS.md`, add the
+bridge yourself). In JSON mode `data.agent_files` says `created`, `kept` or
+`skipped` for each file, or `broken-link` or `not-a-file` for such a name. The pair is written whole or
 not at all: when the filesystem refuses either file (a full disk, a file-size
 limit), no part of it is left behind, an `AGENTS.md` written before a refused
 `CLAUDE.md` included. The new ledger stays; the command exits **1**, names
@@ -694,8 +698,9 @@ permission refusal), so a retry writes both. Claude Code reads `CLAUDE.md`, not
 `AGENTS.md`, so when an `AGENTS.md` is kept and no `CLAUDE.md` exists, the
 note says what to add: a `CLAUDE.md` containing exactly `@AGENTS.md`. A
 `CLAUDE.md` that exists but does not import `AGENTS.md` is named the same way.
-`bea doctor guidance ROOT` checks the folder later, warning about either case
-and about a missing `AGENTS.md`; it writes nothing and exits **0**. A ledger
+`bea doctor guidance ROOT` checks the folder later, warning about either case,
+about a missing `AGENTS.md`, and about either name holding a dangling link or a
+folder (with the same step `init` gives for it); it writes nothing and exits **0**. A ledger
 with errors still gets its files; the command says how many errors it loads
 with and exits **0**. In JSON mode
 `data` holds the root, `files`, `operating_currencies`, `open_accounts`,
