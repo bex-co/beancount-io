@@ -255,7 +255,23 @@ def _fetch_latest(channel: str) -> str:
         headers={"Accept": "application/json", "User-Agent": f"bea/{package_version()}"},
     )
     deadline = time.monotonic() + TIMEOUT_SECONDS
-    with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+    try:
+        response = urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS)
+    except ValueError:
+        # urllib parses the proxy setting while opening, and `http:/proxy`
+        # raised a ValueError quoting the whole URL, password included (w1/494).
+        proxy = urllib.request.getproxies().get(request.type)
+        names = sorted(
+            name for name, value in os.environ.items() if name.lower() == f"{request.type}_proxy" and value == proxy
+        )
+        if not names:
+            raise
+        raise ValueError(
+            f"{names[0]} is not a usable proxy URL"
+            if len(names) == 1
+            else f"{' and '.join(names)} are not usable proxy URLs"
+        ) from None
+    with response:
         # Whatever has arrived, chunk by chunk, against one deadline for the
         # whole body: `read()` would wait out a trickle byte by byte (w5/375).
         chunks: list[bytes] = []

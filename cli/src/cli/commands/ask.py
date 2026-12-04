@@ -81,10 +81,13 @@ def ask(
 
     from cli.ask.skills import load_skills, project_skills_notice
     from cli.config import settings
+    from cli.errors import hostless_proxy_refusal, proxy_refusal
 
     skills = load_skills()
     for line in project_skills_notice(skills):
         output.note(line)
+    if (hostless := hostless_proxy_refusal()) is not None:
+        raise hostless
     try:
         agent = make_agent(
             model_name=model,
@@ -94,8 +97,6 @@ def ask(
         )
     except (ImportError, ValueError, InvalidURL) as exc:
         # Proxy configuration fails before a model request, as for cloud.
-        from cli.errors import proxy_refusal
-
         refusal = proxy_refusal(exc)
         if refusal is None:
             raise

@@ -3323,7 +3323,9 @@ sent, it says to run `bea cloud login` with `BEA_API_URL`, `BEA_DASHBOARD_URL`
 and `BEA_TOKEN` unset, or to keep the prices in a local file with
 `bea price export`. 403 means
 account access is denied, 404 means an unknown source, and 5xx means the service
-is unavailable. A failed fetch waits a minute before the next load tries again,
+is unavailable. A proxy setting that cannot be used (a URL missing a slash, or a
+port that is not a number) is a network failure naming the variable, never its
+value. A failed fetch waits a minute before the next load tries again,
 except that a login failure is retried at once by a run with a different
 credential: a new `BEA_TOKEN`, a `bea cloud login`, or a `bea cloud logout`.
 A ledger may load at most 16 distinct managed sources: a 17th
@@ -3918,11 +3920,15 @@ keeps the stored credential when endpoint validation fails.
 
 Hosted commands and `ask` also use HTTP(S) proxies from `HTTP_PROXY`,
 `HTTPS_PROXY`, and `ALL_PROXY` (including lowercase and mixed-case spellings).
-Unsupported schemes, malformed proxy URLs, and SOCKS proxies without the
-client's optional SOCKS support are refused with usage exit **2**. The refusal
+Unsupported schemes, malformed proxy URLs (including one with no host, such as
+`http:/proxy` with a slash missing), and SOCKS proxies without the client's
+optional SOCKS support are refused with usage exit **2** before any request. The refusal
 names the variables, omits their URL values, and shows how to clear every
 unusable setting for one invocation. Use a valid HTTP(S) proxy instead.
-`NO_PROXY=*` bypasses these proxy settings.
+`NO_PROXY=*` bypasses these proxy settings. Managed price includes use
+`HTTP_PROXY` and `HTTPS_PROXY` too; there an unusable setting is a failed
+refresh that names the variable, never its value, and a cached revision keeps
+serving.
 
 A relative `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, or `XDG_CACHE_HOME` is ignored,
 as the XDG Base Directory spec requires, and the default applies.

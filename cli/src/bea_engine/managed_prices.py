@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from hashlib import sha256
-from http.client import HTTPException, IncompleteRead
+from http.client import HTTPException, IncompleteRead, InvalidURL
 from typing import BinaryIO, Literal
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -36,6 +36,7 @@ from urllib.request import (
     OpenerDirector,
     Request,
     build_opener,
+    getproxies,
 )
 
 DEFAULT_ORIGINS = ("https://beancount.io",)
@@ -289,6 +290,27 @@ def _is_login_redirect(location: str, url: str) -> bool:
 _MALFORMED_REPLY = "the price service sent a malformed HTTP response"
 
 
+def _unusable_proxy(url: str) -> str | None:
+    """Name the proxy setting urllib could not use for `url`, never its value (w1/494).
+
+    The value can carry the proxy's password, so only the variable is named:
+    urllib uses the setting for the URL's scheme, and every spelling holding
+    that value is named so clearing one does not leave another in force.
+    """
+    scheme = urlsplit(url).scheme
+    value = getproxies().get(scheme)
+    if not value:
+        return None
+    names = sorted(
+        name for name, setting in os.environ.items() if name.lower() == f"{scheme}_proxy" and setting == value
+    )
+    if not names:
+        return f"the system's {scheme} proxy setting is not a usable proxy URL"
+    if len(names) == 1:
+        return f"{names[0]} is not a usable proxy URL; correct it, or unset it for bea"
+    return f"{' and '.join(names)} are not usable proxy URLs; correct them, or unset them for bea"
+
+
 #: Set by the frontend when the shell's `BEA_API_URL` names another server
 #: than the managed service: that server's `BEA_TOKEN` and login are not sent
 #: to beancount.io, so neither is the remedy for a refused price fetch (w1/492).
@@ -431,6 +453,17 @@ def _exchange(
             reason="http",
             message=f"HTTP {error.code} (retry after {retry_after})" if retry_after else f"HTTP {error.code}",
         )
+    except (ValueError, InvalidURL) as error:
+        # urllib parses the proxy setting inside `open`: `http:/proxy` raised a
+        # ValueError quoting the whole URL, password included, past the failure
+        # record, so every load failed even with a cached revision (w1/494).
+        # A proxy port that is not a number fails here too, as InvalidURL.
+        proxy = _unusable_proxy(url)
+        if proxy is not None:
+            return FetchFailed(reason="network", message=proxy)
+        if isinstance(error, InvalidURL):
+            return FetchFailed(reason="network", message=_MALFORMED_REPLY)
+        return FetchFailed(reason="network", message="Could not reach the price service")
     except (URLError, OSError) as error:
         reason = getattr(error, "reason", error)
         if isinstance(reason, TimeoutError) or "timed out" in str(reason):

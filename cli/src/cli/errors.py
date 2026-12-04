@@ -19,8 +19,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from httpx import Proxy
 
 EXIT_VALIDATION = 1
 EXIT_USAGE = 2
@@ -623,46 +627,89 @@ def proxy_refusal(exc: Exception) -> UsageError | None:
     disguise unrelated errors. The remedy clears every unusable spelling so
     removing one does not reveal another (w5/518, w5/699).
     """
-    from importlib.util import find_spec
-    from urllib.request import getproxies
-
-    from httpx import InvalidURL, Proxy
+    from httpx import InvalidURL
 
     missing_socks = isinstance(exc, ImportError) and "socksio" in str(exc).lower()
     if not missing_socks and not isinstance(exc, (ValueError, InvalidURL)):
         return None
-    effective = getproxies()
-    if "*" in {host.strip() for host in effective.get("no", "").split(",")}:
-        return None
-
-    def parsed(value: str) -> Proxy:
-        return Proxy(value if "://" in value else f"http://{value}")
-
     caused = False
-    for scheme in ("http", "https", "all"):
-        if not (value := effective.get(scheme)):
-            continue
+    for value in _effective_proxies():
         try:
-            proxy = parsed(value)
+            proxy = _parsed_proxy(value)
         except (ValueError, InvalidURL) as problem:
             caused |= type(exc) is type(problem) and str(exc) == str(problem)
         else:
             caused |= missing_socks and proxy.url.scheme in {"socks5", "socks5h"}
     if not caused:
         return None
+    return _unusable_proxies_refusal(no_socks=missing_socks)
 
-    no_socks = missing_socks or find_spec("socksio") is None
+
+def hostless_proxy_refusal() -> UsageError | None:
+    """Refuse an effective proxy whose URL names no host, before any request.
+
+    httpx raises nothing for these: it reads `http:/proxy`, a URL missing a
+    slash, as a proxy on a host named `http`, and `http:///proxy` as one with
+    no host at all, so the request failed as "Could not reach the server" and
+    never named the setting (w1/494).
+    """
+    if not any(_hostless_proxy(value) for value in _effective_proxies()):
+        return None
+    return _unusable_proxies_refusal(no_socks=False)
+
+
+def _effective_proxies() -> list[str]:
+    """The proxy URLs httpx takes from the environment; none when NO_PROXY=* bypasses them."""
+    from urllib.request import getproxies
+
+    effective = getproxies()
+    if "*" in {host.strip() for host in effective.get("no", "").split(",")}:
+        return []
+    return [value for scheme in ("http", "https", "all") if (value := effective.get(scheme))]
+
+
+def _parsed_proxy(value: str) -> Proxy:
+    """The proxy httpx builds from one setting, which may leave out its scheme."""
+    from httpx import Proxy
+
+    return Proxy(value if "://" in value else f"http://{value}")
+
+
+#: A scheme followed by a single slash: the URL has lost the slash that
+#: starts its authority, so httpx would take the scheme for a host name.
+_ONE_SLASH = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:/(?!/)")
+
+
+def _hostless_proxy(value: str) -> bool:
+    """Whether httpx would accept this setting with no real proxy host to dial."""
+    from httpx import InvalidURL
+
+    if _ONE_SLASH.match(value):
+        return True
+    try:
+        return not _parsed_proxy(value).url.host
+    except (ValueError, InvalidURL):
+        return False
+
+
+def _unusable_proxies_refusal(*, no_socks: bool) -> UsageError:
+    """The refusal naming every unusable proxy variable, never its value."""
+    from importlib.util import find_spec
+
+    from httpx import InvalidURL
+
+    no_socks = no_socks or find_spec("socksio") is None
     named = []
     socks_only = True
     for name, value in sorted(os.environ.items()):
         if name.lower() not in _PROXY_VARIABLES or not value:
             continue
         try:
-            proxy = parsed(value)
+            proxy = _parsed_proxy(value)
         except (ValueError, InvalidURL):
             pass
         else:
-            if not (no_socks and proxy.url.scheme in {"socks5", "socks5h"}):
+            if not (no_socks and proxy.url.scheme in {"socks5", "socks5h"}) and not _hostless_proxy(value):
                 continue
         named.append(name)
         socks_only &= value.lower().startswith("socks")

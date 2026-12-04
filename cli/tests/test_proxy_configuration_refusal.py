@@ -27,7 +27,14 @@ PROXY_HOST = "proxy-host-w699.invalid"
 BAD_PROXIES = [
     pytest.param(f"{scheme}://{PROXY_USER}:{PROXY_PASSWORD}@{PROXY_HOST}:45678", id=scheme)
     for scheme in ("socks4", "socks4a", "socks", "ftp", "gopher")
-] + [pytest.param(f"http://{PROXY_USER}:{PROXY_PASSWORD}@[::1", id="malformed-ipv6")]
+] + [
+    pytest.param(f"http://{PROXY_USER}:{PROXY_PASSWORD}@[::1", id="malformed-ipv6"),
+    # httpx accepts these without a proxy host to dial, so nothing failed
+    # until the request, which never named the setting (w1/494).
+    pytest.param(f"http:/{PROXY_USER}:{PROXY_PASSWORD}@{PROXY_HOST}:45678", id="one-slash"),
+    pytest.param(f"http:///{PROXY_USER}:{PROXY_PASSWORD}@{PROXY_HOST}:45678", id="three-slashes"),
+    pytest.param(f"http://{PROXY_USER}:{PROXY_PASSWORD}@:45678", id="no-host"),
+]
 
 
 @dataclass

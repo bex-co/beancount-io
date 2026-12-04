@@ -109,8 +109,10 @@ def make_client() -> AuthenticatedClient:
 
 def _httpx_client(client: Any) -> Any:
     """The generated transport, with unusable proxy settings refused in bea's words."""
-    from cli.errors import proxy_refusal
+    from cli.errors import hostless_proxy_refusal, proxy_refusal
 
+    if (hostless := hostless_proxy_refusal()) is not None:
+        raise hostless
     try:
         return client.get_httpx_client()
     except (ImportError, ValueError, httpx.InvalidURL) as exc:
