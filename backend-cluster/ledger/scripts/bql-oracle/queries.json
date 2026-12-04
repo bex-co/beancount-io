@@ -1641,5 +1641,29 @@
     "ledger": "other-accounts.bean",
     "source": "w31/304",
     "query": "SELECT date, account, joinstr(other_accounts) AS o WHERE date = 2026-01-06"
+  },
+  {
+    "id": "posting-order-rows",
+    "ledger": "posting-order.bean",
+    "source": "w31/324",
+    "query": "SELECT date, narration, account, position, balance WHERE currency != 'VTI'"
+  },
+  {
+    "id": "posting-order-limit",
+    "ledger": "posting-order.bean",
+    "source": "w31/324",
+    "query": "SELECT account, position WHERE narration = 'fund' LIMIT 2"
+  },
+  {
+    "id": "posting-order-register",
+    "ledger": "posting-order.bean",
+    "source": "w31/324",
+    "query": "SELECT date, account, position, balance WHERE account ~ 'Assets:(Usd|Eur)|Equity'"
+  },
+  {
+    "id": "posting-order-postings-table",
+    "ledger": "posting-order.bean",
+    "source": "w31/324",
+    "query": "SELECT date, account, number, currency FROM #postings"
   }
 ]

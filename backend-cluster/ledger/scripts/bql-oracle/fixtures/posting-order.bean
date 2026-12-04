@@ -1,0 +1,58 @@
+; Offline fixture for the BQL oracle (w31/324): stock books a transaction one
+; currency group at a time and lists its postings that way. A blank leg joins
+; each group at its written place; the groups follow their first written
+; posting. The engine keeps the written order, so the rows, LIMIT, JOURNAL
+; and the running balance disagreed.
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Usd
+2026-01-01 open Assets:Eur
+2026-01-01 open Assets:A
+2026-01-01 open Assets:B
+2026-01-01 open Assets:C
+2026-01-01 open Assets:D
+2026-01-01 open Assets:Broker:Vti
+2026-01-01 open Assets:Broker:Eur
+2026-01-01 open Assets:Broker:Usd
+2026-01-01 open Expenses:Hotel
+2026-01-01 open Expenses:Taxi
+2026-01-01 open Expenses:Fees
+2026-01-01 open Liabilities:Card
+2026-01-01 open Equity:Opening
+
+; The blank leg written last.
+2026-08-30 * "fund"
+  Assets:Usd  100.00 USD
+  Assets:Eur   50.00 EUR
+  Equity:Opening
+
+; The blank leg written first.
+2026-08-31 * "fund first"
+  Equity:Opening
+  Assets:Usd  100.00 USD
+  Assets:Eur   50.00 EUR
+
+; A card charge in two currencies.
+2026-09-01 * "trip"
+  Expenses:Hotel  100.00 EUR
+  Expenses:Taxi    20.00 USD
+  Liabilities:Card
+
+; A buy at a EUR cost with a USD fee.
+2026-09-02 * "buy"
+  Assets:Broker:Vti  2 VTI {20.00 EUR}
+  Expenses:Fees  1.00 USD
+  Assets:Broker:Eur  -40.00 EUR
+  Assets:Broker:Usd  -1.00 USD
+
+; Written interleaved.
+2026-09-03 * "interleaved"
+  Assets:A   10.00 USD
+  Assets:B    5.00 EUR
+  Assets:C  -10.00 USD
+  Assets:D   -5.00 EUR
+
+; One currency: written order.
+2026-09-04 * "one currency"
+  Expenses:Fees  2.00 USD
+  Assets:Usd

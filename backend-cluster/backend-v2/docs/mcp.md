@@ -2101,6 +2101,20 @@ the rows by name, so Equity, Expenses and Income came before Liabilities. The
 column is still named `balance`, where stock prints `SUM((position))`. See the
 [ledger notes](../../ledger/README.md#bql-balances-order).
 
+A transaction that weighs in two or more currencies lists its postings one
+currency group at a time, as stock, Fava and `bea query` do: a posting's group
+is its cost currency, else its price currency, else its units currency; the
+groups follow their first written posting; and a blank leg is filled in each
+group at its written place. So `Assets:Usd 100.00 USD`, `Assets:Eur 50.00 EUR`,
+`Equity:Opening` reads `Usd, Equity -100.00 USD, Eur, Equity -50.00 EUR` in BQL
+rows, `LIMIT`, the running `balance` column, `JOURNAL` and `PRINT`, and in the
+postings of `listLedgerEntries` and `getEntryContext`. The engine itself kept
+the written order with the blank leg's currencies at the end. A transaction in
+one currency, or one that writes each currency's postings together, reads as
+written; entry IDs do not change. A transaction the `currency_accounts` plugin
+rewrites keeps its neutralizing legs at the end. See the
+[ledger notes](../../ledger/README.md#a-transaction-in-two-currencies-posting-order).
+
 On a ledger with a `pad`, `FROM entries` has no `pad` row, where stock lists
 one with `type = 'pad'`. The padding transaction it adds (`flag = 'P'`) is
 there. Metadata and payees read as on a ledger without a pad: a quoted

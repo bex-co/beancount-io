@@ -142,6 +142,10 @@ import { withStockAccountNameErrors } from "./stock-account-names";
 import { SOURCE_DATE } from "./source-date";
 import { sourceListsADayOutOfOrder } from "./cross-file-order";
 import {
+  sourceRegroupsPostings,
+  withStockPostingOrder,
+} from "./stock-posting-order";
+import {
   rebookInStockOrder,
   STOCK_ORDER_ENTRY_POINT,
   stockOrderedLots,
@@ -321,6 +325,12 @@ export interface LedgerSnapshot {
    * reads otherwise on the engine; present only when one does (w31/265).
    */
   stockPerUnit?: StockPerUnitMark[];
+  /**
+   * Whether a transaction's postings are listed in stock's order, one currency
+   * group at a time, where the engine lists them as written; present only
+   * when one is. BQL then reads the snapshot's stream (w31/324).
+   */
+  regroupedPostings?: true;
   /** Complete source index, built only for callers that explicitly request it. */
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
@@ -1782,7 +1792,6 @@ async function parseLedgerFilesUncached(
   // A figure divided from a total, as stock divides it, for the journal to
   // show; the stream keeps the engine's (w31/265).
   markStockPerUnitFigures(directives, files, entryPoint);
-  const stockPerUnit = captureStockPerUnitFigures(directives);
 
   // The transactions the engine could not book stay in the stream (the journal
   // and Entry Context open them) but are marked, so no balance counts them.
@@ -1797,6 +1806,16 @@ async function parseLedgerFilesUncached(
         isUnbookedDirective(directive) && autoPostingCount(directive) > 1,
     )
     .forEach(markUncategorizedDirective);
+  // Stock lists a transaction that weighs in two currencies one currency
+  // group at a time, the engine as written (w31/324). Last, once every check
+  // above has read the postings in the engine's order, which they match to
+  // the written lines; the marks above follow the posting objects.
+  const regroupedPostings = withStockPostingOrder(
+    directives,
+    files,
+    entryPoint,
+  );
+  const stockPerUnit = captureStockPerUnitFigures(directives);
   const unbookedMarks = captureUnbookedDirectives(directives);
   const uncategorizedMarks = captureUncategorizedDirectives(directives);
   // A sale refused in one currency group, its other groups booked: its error
@@ -1850,6 +1869,7 @@ async function parseLedgerFilesUncached(
           stockPerUnit: Object.freeze(stockPerUnit) as StockPerUnitMark[],
         }
       : {}),
+    ...(regroupedPostings ? { regroupedPostings: true as const } : {}),
     ...(capturedLocations !== undefined
       ? {
           sourceLocations: Object.freeze(
@@ -1973,7 +1993,13 @@ export async function queryLedgerFilesResultInProcess(
     // does after auto_accounts (w31/311).
     closeTreeDropsCloses(files, entryPoint) ||
     (closeTreeSeesAutoOpens(files, entryPoint) &&
-      Object.values(files).some((source) => NAMED_BY_NOTE.test(source)));
+      Object.values(files).some((source) => NAMED_BY_NOTE.test(source))) ||
+    // The engine lists a transaction's postings as written, stock one
+    // currency group at a time, as the snapshot now does (w31/324). Last:
+    // only a source that may hold one parses the snapshot to see.
+    (sourceRegroupsPostings(files, entryPoint) &&
+      (await parseLedgerFilesInProcess(files, entryPoint)).regroupedPostings ===
+        true);
   const streamOf = async () =>
     queryStreamOf(
       await parseLedgerFilesInProcess(files, entryPoint),

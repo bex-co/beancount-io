@@ -173,6 +173,7 @@ import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { verifyStockPerUnit } from "./stock-per-unit";
 import { verifyStockPrint } from "./stock-print";
+import { verifyStockPostingOrder } from "./stock-posting-order";
 import { verifyWildcardTolerance } from "./wildcard-tolerance";
 import { verifyUnbookedAttributes } from "./unbooked-attributes";
 import { verifyUnbookedReads } from "./unbooked-reads";
@@ -11278,6 +11279,8 @@ poptag #qa-pushed
   await verifyCrossFileLotOrder();
   // w31/318: and a day's rows from two files, in stock's line order.
   await verifyCrossFileDayOrder();
+  // w31/324: and a transaction's postings one currency group at a time.
+  await verifyStockPostingOrder();
 
   // w23/m41: replay the reports against the same stock answers.
   await verifyReportOracle();

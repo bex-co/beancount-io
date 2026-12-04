@@ -7963,6 +7963,678 @@
       ],
       "source": "w31/159"
     },
+    "posting-order-limit": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        }
+      ],
+      "ledger": "posting-order.bean",
+      "query": "SELECT account, position WHERE narration = 'fund' LIMIT 2",
+      "rows": [
+        [
+          "Assets:Usd",
+          [
+            [
+              "100.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "Equity:Opening",
+          [
+            [
+              "-100.00",
+              "USD"
+            ],
+            null
+          ]
+        ]
+      ],
+      "source": "w31/324"
+    },
+    "posting-order-postings-table": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Decimal",
+          "name": "number"
+        },
+        {
+          "dtype": "str",
+          "name": "currency"
+        }
+      ],
+      "ledger": "posting-order.bean",
+      "query": "SELECT date, account, number, currency FROM #postings",
+      "rows": [
+        [
+          "2026-08-30",
+          "Assets:Usd",
+          "100.00",
+          "USD"
+        ],
+        [
+          "2026-08-30",
+          "Equity:Opening",
+          "-100.00",
+          "USD"
+        ],
+        [
+          "2026-08-30",
+          "Assets:Eur",
+          "50.00",
+          "EUR"
+        ],
+        [
+          "2026-08-30",
+          "Equity:Opening",
+          "-50.00",
+          "EUR"
+        ],
+        [
+          "2026-08-31",
+          "Equity:Opening",
+          "-100.00",
+          "USD"
+        ],
+        [
+          "2026-08-31",
+          "Assets:Usd",
+          "100.00",
+          "USD"
+        ],
+        [
+          "2026-08-31",
+          "Equity:Opening",
+          "-50.00",
+          "EUR"
+        ],
+        [
+          "2026-08-31",
+          "Assets:Eur",
+          "50.00",
+          "EUR"
+        ],
+        [
+          "2026-09-01",
+          "Expenses:Hotel",
+          "100.00",
+          "EUR"
+        ],
+        [
+          "2026-09-01",
+          "Liabilities:Card",
+          "-100.00",
+          "EUR"
+        ],
+        [
+          "2026-09-01",
+          "Expenses:Taxi",
+          "20.00",
+          "USD"
+        ],
+        [
+          "2026-09-01",
+          "Liabilities:Card",
+          "-20.00",
+          "USD"
+        ],
+        [
+          "2026-09-02",
+          "Assets:Broker:Vti",
+          "2",
+          "VTI"
+        ],
+        [
+          "2026-09-02",
+          "Assets:Broker:Eur",
+          "-40.00",
+          "EUR"
+        ],
+        [
+          "2026-09-02",
+          "Expenses:Fees",
+          "1.00",
+          "USD"
+        ],
+        [
+          "2026-09-02",
+          "Assets:Broker:Usd",
+          "-1.00",
+          "USD"
+        ],
+        [
+          "2026-09-03",
+          "Assets:A",
+          "10.00",
+          "USD"
+        ],
+        [
+          "2026-09-03",
+          "Assets:C",
+          "-10.00",
+          "USD"
+        ],
+        [
+          "2026-09-03",
+          "Assets:B",
+          "5.00",
+          "EUR"
+        ],
+        [
+          "2026-09-03",
+          "Assets:D",
+          "-5.00",
+          "EUR"
+        ],
+        [
+          "2026-09-04",
+          "Expenses:Fees",
+          "2.00",
+          "USD"
+        ],
+        [
+          "2026-09-04",
+          "Assets:Usd",
+          "-2.00",
+          "USD"
+        ]
+      ],
+      "source": "w31/324"
+    },
+    "posting-order-register": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "balance"
+        }
+      ],
+      "ledger": "posting-order.bean",
+      "query": "SELECT date, account, position, balance WHERE account ~ 'Assets:(Usd|Eur)|Equity'",
+      "rows": [
+        [
+          "2026-08-30",
+          "Assets:Usd",
+          [
+            [
+              "100.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "100.00 USD"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Equity:Opening",
+          [
+            [
+              "-100.00",
+              "USD"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-08-30",
+          "Assets:Eur",
+          [
+            [
+              "50.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "50.00 EUR"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Equity:Opening",
+          [
+            [
+              "-50.00",
+              "EUR"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-08-31",
+          "Equity:Opening",
+          [
+            [
+              "-100.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-100.00 USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Assets:Usd",
+          [
+            [
+              "100.00",
+              "USD"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-08-31",
+          "Equity:Opening",
+          [
+            [
+              "-50.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "-50.00 EUR"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Assets:Eur",
+          [
+            [
+              "50.00",
+              "EUR"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-09-04",
+          "Assets:Usd",
+          [
+            [
+              "-2.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-2.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/324"
+    },
+    "posting-order-rows": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "balance"
+        }
+      ],
+      "ledger": "posting-order.bean",
+      "query": "SELECT date, narration, account, position, balance WHERE currency != 'VTI'",
+      "rows": [
+        [
+          "2026-08-30",
+          "fund",
+          "Assets:Usd",
+          [
+            [
+              "100.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "100.00 USD"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "fund",
+          "Equity:Opening",
+          [
+            [
+              "-100.00",
+              "USD"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-08-30",
+          "fund",
+          "Assets:Eur",
+          [
+            [
+              "50.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "50.00 EUR"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "fund",
+          "Equity:Opening",
+          [
+            [
+              "-50.00",
+              "EUR"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-08-31",
+          "fund first",
+          "Equity:Opening",
+          [
+            [
+              "-100.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-100.00 USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "fund first",
+          "Assets:Usd",
+          [
+            [
+              "100.00",
+              "USD"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-08-31",
+          "fund first",
+          "Equity:Opening",
+          [
+            [
+              "-50.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "-50.00 EUR"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "fund first",
+          "Assets:Eur",
+          [
+            [
+              "50.00",
+              "EUR"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-09-01",
+          "trip",
+          "Expenses:Hotel",
+          [
+            [
+              "100.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "100.00 EUR"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "trip",
+          "Liabilities:Card",
+          [
+            [
+              "-100.00",
+              "EUR"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-09-01",
+          "trip",
+          "Expenses:Taxi",
+          [
+            [
+              "20.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "20.00 USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "trip",
+          "Liabilities:Card",
+          [
+            [
+              "-20.00",
+              "USD"
+            ],
+            null
+          ],
+          []
+        ],
+        [
+          "2026-09-02",
+          "buy",
+          "Assets:Broker:Eur",
+          [
+            [
+              "-40.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR"
+          ]
+        ],
+        [
+          "2026-09-02",
+          "buy",
+          "Expenses:Fees",
+          [
+            [
+              "1.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR",
+            "1.00 USD"
+          ]
+        ],
+        [
+          "2026-09-02",
+          "buy",
+          "Assets:Broker:Usd",
+          [
+            [
+              "-1.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "interleaved",
+          "Assets:A",
+          [
+            [
+              "10.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR",
+            "10.00 USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "interleaved",
+          "Assets:C",
+          [
+            [
+              "-10.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "interleaved",
+          "Assets:B",
+          [
+            [
+              "5.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "-35.00 EUR"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "interleaved",
+          "Assets:D",
+          [
+            [
+              "-5.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR"
+          ]
+        ],
+        [
+          "2026-09-04",
+          "one currency",
+          "Expenses:Fees",
+          [
+            [
+              "2.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR",
+            "2.00 USD"
+          ]
+        ],
+        [
+          "2026-09-04",
+          "one currency",
+          "Assets:Usd",
+          [
+            [
+              "-2.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "-40.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/324"
+    },
     "price-and-cost": {
       "columns": [
         {
@@ -9667,5 +10339,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "f2a498f9aee1dffc35a53ce0ced1725a0849349ff4a0c97bc6c338f42ac26ddf"
+  "sourceHash": "aaa839640ea96cf3c2850c6ed8f97fbec6287eefb4cfb93e061438f61819b071"
 }

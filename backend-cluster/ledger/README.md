@@ -785,8 +785,9 @@ A ledger with a `pad` is not queried as written. Its parsed entries, with the
 padding the statements show, are written out again as one file, and the query
 runs over that file (w21/323). The same happens for a ledger with a handled
 Fava plugin, a tagged document, a pushed key that an entry also writes
-(w31/028), or a day's entries in two files out of stock's order (see the next
-section).
+(w31/028), a day's entries in two files out of stock's order, or a transaction
+whose postings stock lists in another order than written (see the next two
+sections).
 
 The engine's parse turns a number or a date in metadata into text, so writing
 the entry out again cannot tell `ref: "00123"` from `ref: 00123`. The service
@@ -857,6 +858,62 @@ rows with the include written after and before the entries, with three files,
 and with files already in order, and fails its "raw engine still lists a
 day's transactions from two files in load order" check once an engine bump
 sorts as stock does, the cue to delete the check and this section.
+
+## A transaction in two currencies: posting order
+
+Stock books a transaction one currency group at a time and lists its postings
+that way (`booking_full._book`). A posting's group is its cost currency, else
+its price currency, else its units currency. The groups follow the first
+posting of each in written order, counting a posting whose text names its
+group before one whose currency booking settles (`{}`). Inside a group the
+postings keep their written order. A blank leg joins every group at its
+written place, and a reduction booked against several lots keeps its lots
+together. So `Assets:Usd 100.00 USD`, `Assets:Eur 50.00 EUR`, `Equity:Opening`
+reads `Usd, Equity −100.00 USD, Eur, Equity −50.00 EUR` in `bean-query`, `bea`
+and Fava.
+
+The engine books the transaction whole and keeps the written order. It puts
+the blank leg's first currency in its place and the others after every
+written posting, and it expands a reduction's lots in place. Every reader of
+its booked postings showed that order: BQL's rows, `LIMIT` and running
+`balance`, `JOURNAL`, `PRINT`, the journal, Entry Context and the plaintext
+export (w31/324). A transaction that writes each currency's postings together,
+with no blank leg, reads the same both ways. So does one in a single
+currency. The example ledger's payroll, with its `IRAUSD` and `VACHR` legs
+after the USD ones, is such a transaction.
+
+The parse now lists such a transaction's postings in stock's order
+(`stock-posting-order.ts`), once, after every check that matches postings to
+their written lines. Every reader of the snapshot sees that order. BQL reads
+the snapshot's stream when the parse moved a posting. It parses the snapshot
+to see only when a loaded file's text holds a transaction stock may list in
+another order (`sourceRegroupsPostings`): two groups and a blank leg, groups
+written apart, or a posting whose group booking settles beside another group.
+Every other ledger is queried as written. Entry IDs do not change, because
+`hashEntry` hashes the postings as a sorted set.
+
+A transaction keeps the engine's order unless each of its booked postings is
+explained by a written one: a posting, the lots of a reduction, or a currency
+of the blank leg. So a transaction `currency_accounts` rewrites keeps its
+neutralizing legs where the engine appends them (w31/313), and a transaction
+the engine could not book keeps its order. A `forecast` copy of such a
+transaction, made after the parse, keeps the written order.
+
+The check reads each file once per text, which takes about 30 ms on a 3.8 MB
+ledger of 38,652 postings with no such transaction (in process, Node 22). A
+cached query on it took 123 ms, as before. With one such transaction, the
+first query took 2.1 s instead of 0.8 s, since it parses the snapshot and
+writes its stream, and a cached query took 70 ms: the cost a ledger with a
+`pad` already pays.
+
+`verifyStockPostingOrder` (`scripts/stock-posting-order.ts`) pins stock's rows
+for the note's repro through the shell, `JOURNAL`, `PRINT`, the journal and
+Entry Context, the controls (one currency, a FIFO sale across two lots, a
+`currency_accounts` exchange), and fails its "the engine still lists a
+two-currency transaction as written" check once an engine bump orders the
+postings as stock does, the cue to delete the module and this section. The
+BQL oracle's `posting-order` fixture holds the four shapes with stock's
+answers.
 
 ## Validation: stock errors the engine does not raise
 
