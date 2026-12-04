@@ -226,6 +226,65 @@ describe("reconcileCheckCommodityErrors", () => {
     ]);
   });
 
+  /**
+   * w31/317: stock compiles each key and value with `re.compile` and matches
+   * from the start, case counting. Each row's errors are bean-check 3.2.3's.
+   */
+  describe("reads its patterns as Python's re does", () => {
+    const uses: DirectiveJson[] = [
+      { type: "commodity", date: "2024-01-01", currency: "USD" },
+      transaction([
+        ["Assets:Qa:Multi", "QAX"],
+        ["Expenses:Café", "QAY"],
+        ["Equity:Opening", "QAZ"],
+      ]),
+    ];
+    const missing = (currency: string, account: string) => [
+      "error",
+      null,
+      `Missing Commodity directive for '${currency}' in '${account}'`,
+    ];
+    const qax = missing("QAX", "Assets:Qa:Multi");
+    const qay = missing("QAY", "Expenses:Café");
+    const qaz = missing("QAZ", "Equity:Opening");
+    // The dict as Python reads it, in a Beancount string.
+    const declare = (dict: string) =>
+      `${declared} "${dict.replaceAll("\\", "\\\\")}"`;
+
+    it.each([
+      ["{'(?i)assets:qa': 'QAX'}", [qaz, qay]],
+      ["{'Assets:Qa:Multi\\\\Z': 'QAX'}", [qaz, qay]],
+      ["{'Expenses:\\\\w+$': 'QAY'}", [qax, qaz]],
+      ["{'Equity': 'QA[^\\\\W\\\\d]'}", [qax, qay]],
+      ["{'(?P<a>Assets)': 'QA(?P<b>X)'}", [qaz, qay]],
+      ["{'assets:qa': 'QAX'}", [qax, qaz, qay]],
+    ])("ignores what %s matches", (dict, errors) => {
+      expect(check(declare(dict), uses)).toEqual(errors);
+    });
+
+    it("refuses a pattern Python refuses in stock's words", () => {
+      expect(check(declare("{'[': 'QAX'}"), uses)).toEqual([
+        ["error", null, "Invalid regexp: 'QAX' for ["],
+        qax,
+        qaz,
+        qay,
+      ]);
+    });
+
+    it("refuses a construct it cannot match as Python does, and checks without it", () => {
+      expect(check(declare("{'Assets': '(?a)QAX'}"), uses)).toEqual([
+        [
+          "error",
+          null,
+          "Invalid regexp: '(?a)QAX' for check_commodity: pattern uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w",
+        ],
+        qax,
+        qaz,
+        qay,
+      ]);
+    });
+  });
+
   it("runs under pedantic, and not without either", () => {
     expect(check('plugin "beancount.plugins.pedantic"')).toEqual([
       ["error", null, "Missing Commodity directive for 'USD' in 'Assets:Cash'"],

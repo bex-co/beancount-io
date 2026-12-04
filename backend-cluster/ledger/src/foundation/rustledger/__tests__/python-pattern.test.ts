@@ -7,7 +7,9 @@ import {
   UnsupportedPatternError,
 } from "../python-pattern";
 import {
+  CASE_UNSUPPORTED,
   PYTHON_ANSWERS,
+  PYTHON_CASE_ANSWERS,
   PYTHON_REFUSES,
   UNSET_REFERENCES,
   UNSUPPORTED,
@@ -65,6 +67,38 @@ describe("translatePythonPattern", () => {
     expect(() => translatePythonPattern("(?a)\\w(")).toThrow(
       PythonPatternError,
     );
+  });
+});
+
+/**
+ * w31/317: Beancount's `onecommodity` and `check_commodity` compile their
+ * patterns with `re.compile(pattern)`, where case counts; `(?i)` and
+ * `(?i:…)` ignore it as Python's ignore-case does.
+ */
+describe("translatePythonPattern where case counts", () => {
+  const caseSensitive = (pattern: string) =>
+    translatePythonPattern(pattern, { ignoreCase: false });
+
+  it.each(PYTHON_CASE_ANSWERS)(
+    "searches %j in %j as Python's re does",
+    (pattern, text, expected) => {
+      expect(new RegExp(caseSensitive(pattern), "u").test(text)).toBe(expected);
+    },
+  );
+
+  it.each(PYTHON_REFUSES)(
+    "reports %j as a pattern Python's re refuses",
+    (pattern) => {
+      expect(() => caseSensitive(pattern)).toThrow(PythonPatternError);
+    },
+  );
+
+  it.each([
+    ...UNSUPPORTED.filter(([pattern]) => pattern !== "(?-i:Latte)"),
+    ...CASE_UNSUPPORTED,
+  ])("refuses %j, naming %j", (pattern, name) => {
+    expect(() => caseSensitive(pattern)).toThrow(UnsupportedPatternError);
+    expect(() => caseSensitive(pattern)).toThrow(name);
   });
 });
 

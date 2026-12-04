@@ -194,6 +194,165 @@ describe("reconcileOneCommodityErrors", () => {
     ]);
   });
 
+  /**
+   * w31/317: stock compiles the pattern with `re.compile(config)`, so `\Z` is
+   * the name's end, `\w` reads `é`, inline flags and named groups compile,
+   * and case counts. The engine's `RegExp` read `\Z` as the letter Z and
+   * refused `(?i)`, which left its own check flagging every account.
+   */
+  describe("reads its pattern as Python's re does", () => {
+    const qa = [
+      '2026-08-02 * "usd"',
+      "  Assets:Qa:Multi  10.00 USD",
+      "  Expenses:Qa:Café  1.00 USD",
+      "  Equity:Qa:Fx  -11.00 USD",
+      '2026-08-03 * "eur"',
+      "  Assets:Qa:Multi  10.00 EUR",
+      "  Expenses:Qa:Café  1.00 EUR",
+      "  Equity:Qa:Fx  -11.00 EUR",
+    ];
+    const accounts = ["Assets:Qa:Multi", "Expenses:Qa:Café", "Equity:Qa:Fx"];
+    const entries = [
+      ...accounts.map((account) => open(account)),
+      ...["USD", "EUR"].map((currency, day) =>
+        transaction(
+          `2026-08-0${day + 2}`,
+          accounts.map((account) => [account, currency]),
+          currency.toLowerCase(),
+        ),
+      ),
+    ];
+    // A Beancount string, whose backslashes are doubled.
+    const declare = (config: string) =>
+      `${PLUGIN} "${config.replaceAll("\\", "\\\\")}"`;
+    const engine = accounts.map(rustledgerError);
+
+    // Each row's accounts are bean-check 3.2.3's.
+    it.each([
+      ["Assets:Qa:Multi\\Z", ["Assets:Qa:Multi"]],
+      ["(?i)assets:qa:multi", ["Assets:Qa:Multi"]],
+      ["Expenses:Qa:\\w+$", ["Expenses:Qa:Café"]],
+      ["\\AAssets", ["Assets:Qa:Multi"]],
+      ["(?P<root>Assets):", ["Assets:Qa:Multi"]],
+      ["(?x) Assets : Qa : Multi", ["Assets:Qa:Multi"]],
+      ["(?s).*Multi", ["Assets:Qa:Multi"]],
+      ["(?i:ASSETS)", ["Assets:Qa:Multi"]],
+      ["Expenses:Qa:[^\\W\\d]+$", ["Expenses:Qa:Café"]],
+      ["assets", []],
+      ["Assets:Qa:Multi$", ["Assets:Qa:Multi"]],
+    ])("checks what %j matches from the start", (config, checked) => {
+      expect(
+        check(entries, [declare(config), ...qa].join("\n"), engine),
+      ).toEqual(
+        checked.map((account) => [
+          6,
+          `More than one currency in account '${account}': USD,EUR`,
+        ]),
+      );
+    });
+
+    it("fails on the plugin line for a pattern Python refuses, as stock's plugin does", () => {
+      expect(check(entries, [declare("["), ...qa].join("\n"), engine)).toEqual([
+        [
+          1,
+          `Error applying plugin "beancount.plugins.onecommodity": invalid regexp '[': unterminated character set`,
+        ],
+      ]);
+      // Another declaration still runs.
+      expect(
+        check(
+          entries,
+          [declare("("), declare("Equity"), ...qa].join("\n"),
+          engine,
+        ),
+      ).toEqual([
+        [
+          1,
+          `Error applying plugin "beancount.plugins.onecommodity": invalid regexp '(': missing ), unterminated subpattern`,
+        ],
+        [7, "More than one currency in account 'Equity:Qa:Fx': USD,EUR"],
+      ]);
+    });
+
+    it("reports a construct it cannot match as Python does, and keeps the engine's check", () => {
+      expect(
+        check(entries, [declare("(?a)Assets"), ...qa].join("\n"), engine),
+      ).toEqual([
+        ...engine.map((error) => [null, error.message]),
+        [
+          null,
+          "Invalid regexp: '(?a)Assets' for onecommodity: pattern uses (?a), Python's ASCII-only mode, which the filter cannot match as Python does — write [A-Za-z0-9_] for an ASCII \\w",
+        ],
+      ]);
+    });
+  });
+
+  /**
+   * w31/317: stock skips an account whose open has `not
+   * meta.get("onecommodity", True)`, Python's truthiness. The engine writes a
+   * number as text, so the open's own line tells `0` from `"0"`. Each row's
+   * answer is bean-check 3.2.3's.
+   */
+  it.each([
+    ["0", "0", true],
+    ["0.00", "0.00", true],
+    ["-0", "0", true],
+    ["1 - 1", "0", true],
+    ["0 USD", { number: "0", currency: "USD" }, true],
+    ["NULL", null, true],
+    ["", null, true],
+    ["FALSE", false, true],
+    ['""', "", true],
+    ['"0"', "0", false],
+    ['"FALSE"', "FALSE", false],
+    ["TRUE", true, false],
+    ["1", "1", false],
+    ["1 USD", { number: "1", currency: "USD" }, false],
+    ["2024-01-01", "2024-01-01", false],
+    ["USD", "USD", false],
+  ] as const)(
+    "reads onecommodity: %s as Python's truthiness does",
+    (written, value, exempt) => {
+      const source = [
+        PLUGIN,
+        "2024-01-01 open Expenses:Travel",
+        `  onecommodity: ${written}`,
+        ...travel,
+      ].join("\n");
+      const entries = [
+        open("Expenses:Travel", [], { onecommodity: value }),
+        ...trips,
+      ];
+      expect(check(entries, source)).toEqual(
+        [...(exempt ? [] : ["Expenses:Travel"]), "Equity:Opening"].map(
+          (account) => [
+            7,
+            `More than one currency in account '${account}': USD,EUR`,
+          ],
+        ),
+      );
+    },
+  );
+
+  // Stock's pushmeta reaches transactions alone; the engine's reaches opens.
+  it("does not read an opt-out the open takes from pushmeta", () => {
+    const source = [
+      PLUGIN,
+      "pushmeta onecommodity: FALSE",
+      "2024-01-01 open Expenses:Travel",
+      "popmeta onecommodity:",
+      ...travel,
+    ].join("\n");
+    const entries = [
+      open("Expenses:Travel", [], { onecommodity: false }),
+      ...trips,
+    ];
+    expect(check(entries, source)).toEqual([
+      [8, "More than one currency in account 'Expenses:Travel': USD,EUR"],
+      [8, "More than one currency in account 'Equity:Opening': USD,EUR"],
+    ]);
+  });
+
   it("checks cost currencies, and places balances before the day's entries", () => {
     const source = [
       PLUGIN,

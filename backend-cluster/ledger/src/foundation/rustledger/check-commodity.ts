@@ -1,5 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { patternRefusal } from "./pattern-complexity";
+import { compilePluginPattern, matchesFromStart } from "./plugin-pattern";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { pythonStr, readPythonLiteral } from "./python-literal";
@@ -43,22 +43,17 @@ function checkCommodities(
       const key = pythonStr(context);
       const value = pythonStr(currency);
       const compiled: RegExp[] = [];
+      // Each as `re.compile(pattern).match` (w31/317).
       for (const pattern of [key, value]) {
-        let regex: RegExp;
-        try {
-          // Sticky, so it matches from the start, as `re.match`.
-          regex = new RegExp(pattern, "y");
-        } catch {
+        const read = compilePluginPattern(pattern);
+        if ("regex" in read) {
+          compiled.push(read.regex);
+        } else if ("refused" in read) {
           errors.push(unlocated(`Invalid regexp: '${value}' for ${key}`));
-          continue;
-        }
-        const refusal = patternRefusal(pattern, regex.flags);
-        if (refusal === undefined) {
-          compiled.push(regex);
         } else {
           errors.push(
             unlocated(
-              `Invalid regexp: '${pattern}' for check_commodity: pattern is ${refusal}`,
+              `Invalid regexp: '${pattern}' for check_commodity: pattern ${read.unrunnable}`,
             ),
           );
         }
@@ -66,10 +61,6 @@ function checkCommodities(
       if (compiled.length === 2) ignore.push([compiled[0]!, compiled[1]!]);
     }
   }
-  const matches = (pattern: RegExp, text: string) => {
-    pattern.lastIndex = 0;
-    return pattern.test(text);
-  };
 
   const declared = new Set<string>();
   const occurrences = new Map<string, [string, string]>();
@@ -128,8 +119,8 @@ function checkCommodities(
     if (
       ignore.some(
         ([contextPattern, currencyPattern]) =>
-          matches(contextPattern, context) &&
-          matches(currencyPattern, currency),
+          matchesFromStart(contextPattern, context) &&
+          matchesFromStart(currencyPattern, currency),
       )
     ) {
       ignored.add(currency);

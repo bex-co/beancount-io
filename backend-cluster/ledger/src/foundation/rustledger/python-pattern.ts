@@ -25,6 +25,16 @@
  *    references; an escape Python reads as its character (`\&`, `\-`, `\é`)
  *    as that character; `\x`, `\u`, `\U` and octal escapes as code points.
  *
+ * Beancount's `onecommodity` and `check_commodity` plugins compile their
+ * patterns with `re.compile(pattern)`, where case counts. Asked for that
+ * (`ignoreCase: false`), the port writes a pattern for the flags `u` alone:
+ * `i`, `I`, `ı` and `İ` are four letters, and a part `(?i)` or `(?i:…)` sets
+ * ignoring case lists every character Python's ignore-case reads as each
+ * one it holds — those with the same lowercase, and the ones
+ * `re/_casefix.py` pairs with that lowercase — so `(?i:k)` also reads `K`
+ * and the Kelvin sign U+212A, and `(?-i:…)` inside it counts case again
+ * (w31/317).
+ *
  * A pattern Python refuses throws {@link PythonPatternError}: Fava then matches
  * a filter value as plain text, and so does the ledger's `filter` expression,
  * while both packages refuse an `account` value, as `bea report` does
@@ -36,17 +46,19 @@
  * atomic group, a possessive repeat, a repeat count Python overflows on, and a
  * reference to a group that may not have matched there — inside a repeat that
  * may run no times, an alternative or a negative lookaround — which JavaScript
- * reads as empty text and Python as no match.
+ * reads as empty text and Python as no match. Where case counts, so is a
+ * reference inside a part that ignores it, which Python compares ignoring case.
  *
  * Two known deviations come from the engines' Unicode data, not the syntax:
  * JavaScript's case folding under `i` counts U+0345 (combining ypogegrammeni,
  * which folds to ι) as a word character, and its newer Unicode version knows
- * letters and digits Python 3.12's 15.0 does not.
+ * letters, digits and cases Python 3.12's 15.0 does not.
  *
  * Two packages read patterns so, and packages share no code, so each keeps
  * this file, byte for byte: the ledger service
  * (`backend-cluster/ledger/src/foundation/rustledger/`) for the `filter`
- * expression and the `account` argument of the journal and the statements, and
+ * expression, the `account` argument of the journal and the statements, and
+ * the `onecommodity` and `check_commodity` configs, and
  * backend-v2 (`backend-cluster/backend-v2/src/features/ledger/utils/`) for the
  * `account` argument of the register, the holdings and the capital gains,
  * which it computes itself (w31/280). Change both copies in one commit: each
@@ -160,12 +172,16 @@ const REFUSALS = {
   overflow: "repeats a part more times than Python's re can count",
   reference:
     "refers back to a group that may not have matched there (inside an optional repeat, an alternative or a negative lookaround), which the filter cannot match as Python does",
+  caselessReference:
+    "refers back to a group where (?i) ignores case, which cannot be matched as Python does — write the group's text again",
 } as const;
 
-/** The flags that change how `^`, `$` and `.` read. */
+/** The flags that change how `^`, `$`, `.` and a character read. */
 interface Mode {
   multiline: boolean;
   dotall: boolean;
+  /** `(?i)`: only read where the pattern is compiled without `i`. */
+  ignoreCase: boolean;
 }
 
 /** One parsed item, written for JavaScript. */
@@ -200,12 +216,93 @@ const times = (a: number, b: number) => (a === 0 || b === 0 ? 0 : a * b);
 const I_CODES = [0x49, 0x69, 0x130, 0x131];
 const I_LETTERS = "i\u0131\u0130";
 
+/**
+ * `re/_casefix.py` (Python 3.12): lowercase letters that share an uppercase,
+ * which ignore-case reads as one another although each is its own lowercase.
+ */
+const CASE_FIX_GROUPS: readonly (readonly number[])[] = [
+  [0x69, 0x131],
+  [0x73, 0x17f],
+  [0xb5, 0x3bc],
+  [0x345, 0x3b9, 0x1fbe],
+  [0x390, 0x1fd3],
+  [0x3b0, 0x1fe3],
+  [0x3b2, 0x3d0],
+  [0x3b5, 0x3f5],
+  [0x3b8, 0x3d1],
+  [0x3ba, 0x3f0],
+  [0x3c0, 0x3d6],
+  [0x3c1, 0x3f1],
+  [0x3c2, 0x3c3],
+  [0x3c6, 0x3d5],
+  [0x432, 0x1c80],
+  [0x434, 0x1c81],
+  [0x43e, 0x1c82],
+  [0x441, 0x1c83],
+  [0x442, 0x1c84, 0x1c85],
+  [0x44a, 0x1c86],
+  [0x463, 0x1c87],
+  [0x1c88, 0xa64b],
+  [0x1e61, 0x1e9b],
+  [0xfb05, 0xfb06],
+];
+
+/** `_sre.unicode_tolower`: the first character of the code point's lowercase. */
+const lowerOf = (code: number): number =>
+  String.fromCodePoint(code).toLowerCase().codePointAt(0)!;
+
+/** Every `[code, its lowercase]` that differ, found on first use. */
+let lowered: [number, number][] | undefined;
+
+function loweredPairs(): readonly [number, number][] {
+  if (lowered === undefined) {
+    lowered = [];
+    // No character past U+1FFFF has a case.
+    for (let code = 0; code < 0x20000; code += 1) {
+      if (code >= 0xd800 && code <= 0xdfff) continue;
+      const lower = lowerOf(code);
+      if (lower !== code) lowered.push([code, lower]);
+    }
+  }
+  return lowered;
+}
+
+/**
+ * The characters outside `has` that Python's ignore-case reads as one of its
+ * characters (`_compiler._optimize_charset` with `fixup` and `fixes`): those
+ * whose lowercase is an item's lowercase, or a lowercase `_casefix` pairs
+ * with it. In order, with none when no item has a case.
+ */
+function caseVariants(has: (code: number) => boolean): number[] {
+  const pairs = loweredPairs();
+  const ownLower = (code: number) => has(code) && lowerOf(code) === code;
+  const targets = new Set<number>();
+  for (const [code, lower] of pairs) if (has(code)) targets.add(lower);
+  for (const group of CASE_FIX_GROUPS) {
+    if (group.some((code) => targets.has(code) || ownLower(code))) {
+      for (const code of group) targets.add(code);
+    }
+  }
+  const variants = new Set<number>();
+  for (const [code, lower] of pairs) {
+    if (!has(code) && (targets.has(lower) || ownLower(lower))) {
+      variants.add(code);
+    }
+  }
+  for (const code of targets) if (!has(code)) variants.add(code);
+  return [...variants].sort((a, b) => a - b);
+}
+
 /** A code point as a JavaScript pattern character outside a class. */
-function literal(code: number): string {
-  if (I_CODES.includes(code)) return `[${I_LETTERS}]`;
+function escapedLiteral(code: number): string {
   const char = String.fromCodePoint(code);
   if ("^$\\.*+?()[]{}|/".includes(char)) return `\\${char}`;
   return printable(code) ? char : `\\u{${code.toString(16)}}`;
+}
+
+/** {@link escapedLiteral} for the flags `iu`, where `i` also reads `ı` and `İ`. */
+function literal(code: number): string {
+  return I_CODES.includes(code) ? `[${I_LETTERS}]` : escapedLiteral(code);
 }
 
 /** A code point as a character inside a JavaScript class. */
@@ -319,21 +416,27 @@ function checkGroupName(name: string): void {
 
 /**
  * The JavaScript pattern, for {@link PATTERN_FLAGS}, that matches what Python's
- * `re.compile(pattern, re.IGNORECASE).search` matches.
+ * `re.compile(pattern, re.IGNORECASE).search` matches; with `ignoreCase:
+ * false`, for the flags `u`, what `re.compile(pattern).search` matches.
  *
  * @throws PythonPatternError when Python's `re` refuses the pattern.
  * @throws UnsupportedPatternError for a construct with no faithful form.
  */
-export function translatePythonPattern(pattern: string): string {
-  return new Translator(pattern).translate();
+export function translatePythonPattern(
+  pattern: string,
+  { ignoreCase = true }: { ignoreCase?: boolean } = {},
+): string {
+  return new Translator(pattern, ignoreCase).translate();
 }
 
 class Translator {
   private readonly source: Source;
+  /** Compiled with `i`, which ignores case throughout. */
+  private readonly caseless: boolean;
   /** `state.flags` that matter here; set by global flags at the start. */
   private verbose = false;
   private template = false;
-  private mode: Mode = { multiline: false, dotall: false };
+  private mode: Mode;
   /** Each group's width once it is closed; index 0 is the whole match. */
   private readonly groupWidths: ({ min: number; max: number } | undefined)[] = [
     undefined,
@@ -345,8 +448,10 @@ class Translator {
   private readonly optionalGroups = new Set<number>();
   private refusal: string | undefined;
 
-  public constructor(pattern: string) {
+  public constructor(pattern: string, caseless: boolean) {
     this.source = new Source(pattern);
+    this.caseless = caseless;
+    this.mode = { multiline: false, dotall: false, ignoreCase: caseless };
   }
 
   private get groups(): number {
@@ -430,15 +535,15 @@ class Translator {
         }
       }
       if (token.length > 1 && token.startsWith("\\")) {
-        items.push(this.escape(token));
+        items.push(this.escape(token, mode));
       } else if (!SPECIAL_CHARS.includes(token)) {
-        items.push(unit(literal(token.codePointAt(0)!)));
+        items.push(unit(this.literal(token.codePointAt(0)!, mode)));
       } else if (token === "[") {
-        items.push(unit(this.characterClass()));
+        items.push(unit(this.characterClass(mode)));
       } else if ("*+?{".includes(token)) {
         const repeat = this.repeat(token);
         if (repeat === undefined) {
-          items.push(unit(literal(0x7b)));
+          items.push(unit(escapedLiteral(0x7b)));
           continue;
         }
         const item = items.at(-1);
@@ -472,6 +577,15 @@ class Translator {
       kind: "unit",
       groups: [from, this.groups],
     };
+  }
+
+  /** A character, as Python reads it where `mode` holds. */
+  private literal(code: number, mode: Mode): string {
+    if (this.caseless) return literal(code);
+    const variants = mode.ignoreCase ? caseVariants((c) => c === code) : [];
+    return variants.length === 0
+      ? escapedLiteral(code)
+      : `[${[code, ...variants].map(classLiteral).join("")}]`;
   }
 
   /** An item that opens no group and reads `size` characters. */
@@ -593,7 +707,7 @@ class Translator {
           if (group === undefined) {
             throw new PythonPatternError(`unknown group name ${reference}`);
           }
-          return this.reference(group);
+          return this.reference(group, mode);
         } else {
           const next = this.source.get();
           throw new PythonPatternError(
@@ -631,12 +745,16 @@ class Translator {
         capture = false;
         const { add, remove } = flags;
         if (add.includes("a")) this.refuse(REFUSALS.ascii);
-        if (remove.includes("i")) this.refuse(REFUSALS.caseSensitive);
+        if (remove.includes("i") && this.caseless) {
+          this.refuse(REFUSALS.caseSensitive);
+        }
         innerVerbose = (verbose || add.includes("x")) && !remove.includes("x");
         innerMode = {
           multiline:
             (mode.multiline || add.includes("m")) && !remove.includes("m"),
           dotall: (mode.dotall || add.includes("s")) && !remove.includes("s"),
+          ignoreCase:
+            (mode.ignoreCase || add.includes("i")) && !remove.includes("i"),
         };
       } else {
         throw new PythonPatternError(`unknown extension ?${char}`);
@@ -709,6 +827,7 @@ class Translator {
       this.mode = {
         multiline: this.mode.multiline || add.includes("m"),
         dotall: this.mode.dotall || add.includes("s"),
+        ignoreCase: this.mode.ignoreCase || add.includes("i"),
       };
       return "global";
     }
@@ -843,13 +962,16 @@ class Translator {
   }
 
   /** `state.checkgroup` and `checklookbehindgroup` for a reference. */
-  private reference(group: number): Piece {
+  private reference(group: number, mode: Mode): Piece {
     const closed = this.groupWidths[group];
     if (closed === undefined) {
       throw new PythonPatternError("cannot refer to an open group");
     }
     this.checkLookbehindGroup(group);
     if (this.optionalGroups.has(group)) this.refuse(REFUSALS.reference);
+    if (mode.ignoreCase && !this.caseless) {
+      this.refuse(REFUSALS.caselessReference);
+    }
     return {
       js: `(?:\\${group})`,
       ...closed,
@@ -871,17 +993,19 @@ class Translator {
   }
 
   /** `_escape`: an escape outside a class. */
-  private escape(token: string): Piece {
+  private escape(token: string, mode: Mode): Piece {
     const anchor = ESCAPED_ANCHORS[token];
     if (anchor !== undefined) return this.piece(anchor, "anchor", 0);
     const category = ESCAPED_CATEGORIES[token];
     if (category !== undefined) return this.piece(category, "unit", 1);
+    const unit = (code: number) =>
+      this.piece(this.literal(code, mode), "unit", 1);
     const known = ESCAPES[token];
-    if (known !== undefined) return this.piece(literal(known), "unit", 1);
+    if (known !== undefined) return unit(known);
     const char = token.slice(1);
     if (char === "0") {
       const digits = char + this.source.getWhile(2, OCTDIGITS);
-      return this.piece(literal(parseInt(digits, 8)), "unit", 1);
+      return unit(parseInt(digits, 8));
     }
     if (DIGITS.has(char)) {
       // An octal escape of three digits, or a group reference (sigh).
@@ -900,14 +1024,14 @@ class Translator {
               `octal escape value \\${digits} outside of range 0-0o377`,
             );
           }
-          return this.piece(literal(code), "unit", 1);
+          return unit(code);
         }
       }
       const group = Number(digits);
-      if (group < this.groups) return this.reference(group);
+      if (group < this.groups) return this.reference(group, mode);
       throw new PythonPatternError(`invalid group reference ${group}`);
     }
-    return this.piece(literal(this.codeEscape(token)), "unit", 1);
+    return unit(this.codeEscape(token));
   }
 
   /**
@@ -970,15 +1094,24 @@ class Translator {
    * class with other items, so a class holding both is a lookahead on the
    * others in front of one plain class.
    */
-  private characterClass(): string {
+  private characterClass(mode: Mode): string {
     const items: string[] = [];
+    /** The characters and ranges it names, as `[first, last]`. */
+    const ranges: [number, number][] = [];
     let notWord = false;
     let count = 0;
     const add = (item: number | string) => {
       count += 1;
       if (item === "\\W") notWord = true;
       else if (typeof item !== "number") items.push(item);
-      else items.push(I_CODES.includes(item) ? I_LETTERS : classLiteral(item));
+      else {
+        ranges.push([item, item]);
+        items.push(
+          this.caseless && I_CODES.includes(item)
+            ? I_LETTERS
+            : classLiteral(item),
+        );
+      }
     };
     const negate = this.source.match("^");
     for (;;) {
@@ -1016,10 +1149,19 @@ class Translator {
         throw new PythonPatternError(`bad character range ${token}-${that}`);
       }
       count += 1;
+      ranges.push([first, last]);
       items.push(`${classLiteral(first)}-${classLiteral(last)}`);
-      if (I_CODES.some((code) => first <= code && code <= last)) {
+      if (
+        this.caseless &&
+        I_CODES.some((code) => first <= code && code <= last)
+      ) {
         items.push(I_LETTERS);
       }
+    }
+    if (!this.caseless && mode.ignoreCase) {
+      const has = (code: number) =>
+        ranges.some(([first, last]) => first <= code && code <= last);
+      items.push(...caseVariants(has).map(classLiteral));
     }
     const others = items.join("");
     if (!notWord) return `[${negate ? "^" : ""}${others}]`;

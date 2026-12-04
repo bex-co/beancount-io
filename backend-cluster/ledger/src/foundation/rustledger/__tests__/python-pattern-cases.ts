@@ -114,6 +114,57 @@ export const PYTHON_ANSWERS: [string, string, boolean][] = [
   ["Expenses:(Food|Rent)", "Expenses:Rent", true],
 ];
 
+/**
+ * [pattern, text, Python's answer] where case counts: each answer is
+ * `bool(re.compile(pattern).search(text))` on Python 3.12, as Beancount's
+ * `onecommodity` and `check_commodity` compile their patterns (w31/317).
+ */
+export const PYTHON_CASE_ANSWERS: [string, string, boolean][] = [
+  ["Assets:Qa:Multi\\Z", "Assets:Qa:Multi", true],
+  ["Multi\\Z", "Assets:MultiZ", false],
+  ["\\AAssets", "Assets:Cash", true],
+  ["\\AAssets", "Equity:Assets", false],
+  ["Expenses:\\w+$", "Expenses:Café", true],
+  ["^[^\\W\\d]+$", "Café", true],
+  ["assets", "Assets:Cash", false],
+  ["(?i)assets", "Assets:Cash", true],
+  ["(?i:ASSETS):Cash", "Assets:Cash", true],
+  ["(?i:ASSETS):cash", "Assets:Cash", false],
+  ["(?i)(?-i:A)ssets", "assets", false],
+  ["(?i)(?-i:A)SSETS", "Assets", true],
+  ["(?P<root>Assets):(?P=root)", "Assets:Assets", true],
+  ["(?x) Assets : Multi", "Assets:Multi", true],
+  ["(?s)Assets.*Multi", "Assets:\nMulti", true],
+  ["(?i:(a))\\1", "Aa", false],
+  ["(?i:(a))\\1", "AA", true],
+  ["i", "I", false],
+  ["I", "ı", false],
+  ["İ", "i", false],
+  ["(?i)i", "İ", true],
+  ["(?i)I", "ı", true],
+  ["(?i)ı", "I", true],
+  ["(?i)k", "K", true],
+  ["(?i)K", "k", true],
+  ["(?i)s", "ſ", true],
+  ["(?i)σ", "ς", true],
+  ["(?i)Σ", "ς", true],
+  ["(?i)ß", "ẞ", true],
+  ["(?i)ǆ", "ǅ", true],
+  ["(?i)^[a-z]+$", "KELVINK", true],
+  ["(?i)[^k]", "K", false],
+  ["(?i)[^k]", "K", false],
+  ["(?i)[^\\Wk]", "K", false],
+  ["(?i)[в]", "ᲀ", true],
+  ["(?i)𐐀", "𐐨", true],
+  ["(?i)\\x4b", "k", true],
+  ["(?i)[\\u0100-\\u017f]", "i", true],
+  ["[\\u0100-\\u017f]", "i", false],
+  ["[h-j]", "ı", false],
+  ["(?i)[h-j]", "ı", true],
+  ["café", "CAFÉ", false],
+  ["(?i)café", "CAFÉ", true],
+];
+
 /** Patterns Python's `re` refuses to compile. */
 export const PYTHON_REFUSES: string[] = [
   "(?L)abc",
@@ -168,6 +219,16 @@ export const UNSUPPORTED: [string, string][] = [
   ["(?>Lat)te", "atomic group"],
   ["Lat++e", "possessive repeat"],
   ["a{4294967295}", "more times than Python's re can count"],
+];
+
+/**
+ * [pattern, what the refusal names] where case counts: a reference inside a
+ * part that ignores case, which Python compares ignoring case.
+ */
+export const CASE_UNSUPPORTED: [string, string][] = [
+  ["(?i)(a)\\1", "where (?i) ignores case"],
+  ["(a)(?i:\\1)", "where (?i) ignores case"],
+  ["(?i)(?P<x>a)(?P=x)", "where (?i) ignores case"],
 ];
 
 /**

@@ -8914,6 +8914,69 @@ async function main(): Promise<void> {
       ]),
     `onecommodity honours its opt-outs and reports an account once (got ${JSON.stringify(oneCommodity)})`,
   );
+  // w31/317: onecommodity's and check_commodity's patterns compiled as
+  // JavaScript (`\Z` the letter Z, `(?i)` refused), and the opt-out read only
+  // FALSE and "" as false. Each row's errors are bean-check 3.2.3's.
+  const pythonPatterns = async (header: string, optOut?: string) =>
+    (
+      await parseLedgerFiles(
+        {
+          "main.beancount": [
+            header,
+            "2024-01-01 commodity USD",
+            "2024-01-01 commodity EUR",
+            "2024-01-01 open Assets:Multi",
+            ...(optOut === undefined ? [] : [`  onecommodity: ${optOut}`]),
+            "2024-01-01 open Expenses:Café",
+            "2024-01-01 open Assets:Broker",
+            "2024-01-01 open Equity:Opening",
+            '2024-01-02 * "usd"',
+            "  Assets:Multi  10 USD",
+            "  Expenses:Café  -10 USD",
+            '2024-01-03 * "eur"',
+            "  Assets:Multi  10 EUR",
+            "  Expenses:Café  -10 EUR",
+            '2024-01-04 * "buy"',
+            "  Assets:Broker  2 QAX {5 EUR}",
+            "  Equity:Opening  -10 EUR",
+          ].join("\n"),
+        },
+        "main.beancount",
+        { today: "2099-01-01" },
+      )
+    ).errors.map((e) => `${e.line} ${e.message}`);
+  const oneCommodityPlugin = 'plugin "beancount.plugins.onecommodity"';
+  const multi = "11 More than one currency in account 'Assets:Multi': USD,EUR";
+  const cafe = "11 More than one currency in account 'Expenses:Café': USD,EUR";
+  for (const [header, optOut, expected] of [
+    [`${oneCommodityPlugin} "Assets:Multi\\\\Z"`, undefined, [multi]],
+    [`${oneCommodityPlugin} "(?i)assets:multi"`, undefined, [multi]],
+    [`${oneCommodityPlugin} "Expenses:\\\\w+$"`, undefined, [cafe]],
+    [
+      `${oneCommodityPlugin} "["`,
+      undefined,
+      [
+        `1 Error applying plugin "beancount.plugins.onecommodity": invalid regexp '[': unterminated character set`,
+      ],
+    ],
+    [oneCommodityPlugin, "0", [cafe.replace("11", "12")]],
+    [
+      oneCommodityPlugin,
+      '"0"',
+      [multi.replace("11", "12"), cafe.replace("11", "12")],
+    ],
+    [
+      `plugin "beancount.plugins.check_commodity" "{'(?i)assets': 'QAX'}"`,
+      undefined,
+      [],
+    ],
+  ] as const) {
+    const errors = await pythonPatterns(header, optOut);
+    assert(
+      JSON.stringify(errors) === JSON.stringify(expected),
+      `${header}${optOut === undefined ? "" : ` with onecommodity: ${optOut}`} reads as Python's re and truthiness do (got ${JSON.stringify(errors)})`,
+    );
+  }
   // w21/737: close_tree's child closes were added after the engine validated,
   // and its auto_accounts opened no account named only by a close.
   const closeTree = async (source: string[]) =>

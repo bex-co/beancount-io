@@ -1,10 +1,13 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { headerNarration, indexBlocks } from "./block-index";
 import { checkRuns, type CheckRun } from "./check-runs";
-import { patternRefusal } from "./pattern-complexity";
+import { compilePluginPattern, matchesFromStart } from "./plugin-pattern";
+import { scanDirectives } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
+
+const PLUGIN = "beancount.plugins.onecommodity";
 
 /** rustledger's own check: once per transaction, with none of the opt-outs. */
 const RUSTLEDGER = /^Account '.*' uses multiple currencies: /u;
@@ -15,6 +18,12 @@ const HEADER = new RegExp(
   String.raw`^(${SOURCE_DATE})\s+(?:balance\s+(\S+)|txn\b|[*!&#?%PSTCURM](?:\s|$))`,
   "u",
 );
+/** An `open`'s header, and the account it opens. */
+const OPEN = new RegExp(String.raw`^${SOURCE_DATE}\s+open\s+(\S+)`, "u");
+/** The opt-out's line in an `open`, and the first character of its value. */
+const OPT_OUT = /^[ \t]+onecommodity:[ \t]*(.)?/mu;
+/** A zero, as the engine writes a number. */
+const ZERO = /^-?0+(?:\.0+)?$/u;
 
 type Kind = "units" | "cost";
 /**
@@ -38,33 +47,99 @@ const later = (a: Place, b: Place) =>
         ? a.line > b.line
         : a.seq > b.seq;
 
-/** Beancount reads `onecommodity: FALSE` (or any false value) as an opt-out. */
-function optsOut(open: Extract<DirectiveJson, { type: "open" }>): boolean {
-  const value = open.meta?.onecommodity;
-  return value === false || value === "";
+type Open = Extract<DirectiveJson, { type: "open" }>;
+/**
+ * The first character of the `onecommodity` value the account's `open`
+ * writes (`""` for none), `undefined` when it writes no such line, or `null`
+ * when the open is not in the source.
+ */
+type WrittenOptOut = (open: Open) => string | undefined | null;
+
+/**
+ * Beancount skips an account whose open has `not meta.get("onecommodity",
+ * True)`: a value Python reads as false. That is `FALSE`, `NULL` or no value
+ * (`None`), `""`, and a zero number or amount (`0`, `-0.00`, `1 - 1`, `0
+ * USD`); the text `"0"` or `"FALSE"` is not (w31/317). The engine writes a
+ * number as text, so a zero is told from the text by how the open writes it.
+ * A value the open does not write came from `pushmeta`, which stock gives
+ * transactions alone.
+ */
+function optsOut(open: Open, written: WrittenOptOut): boolean {
+  const meta = open.meta ?? {};
+  if (!Object.hasOwn(meta, "onecommodity")) return false;
+  const first = written(open);
+  if (first === undefined) return false;
+  const value = meta.onecommodity ?? null;
+  if (value === null || value === false || value === "") return true;
+  if (value === true) return false;
+  if (typeof value === "object") return ZERO.test(value.number);
+  return ZERO.test(value) && first !== '"';
 }
 
-/** Whether `pattern` matches `account` from its start, as `re.match` does. */
-function matchesFromStart(pattern: RegExp, account: string): boolean {
-  pattern.lastIndex = 0;
-  return pattern.test(account);
+/** {@link WrittenOptOut} over the files the entry point loads. */
+function writtenOptOuts(files: FileMap, entryPoint: string): WrittenOptOut {
+  let opens: Map<string, string> | undefined;
+  return (open) => {
+    if (opens === undefined) {
+      opens = new Map();
+      const index = indexBlocks(files);
+      for (const file of includeTraversalOrder(files, entryPoint)) {
+        for (const block of index.blocks(file)) {
+          const account = OPEN.exec(block.text)?.[1];
+          if (account !== undefined && !opens.has(account)) {
+            opens.set(account, block.text);
+          }
+        }
+      }
+    }
+    const text = opens.get(open.account);
+    if (text === undefined) return null;
+    const line = OPT_OUT.exec(text);
+    return line === null ? undefined : (line[1] ?? "");
+  };
 }
+
+/** A run's pattern (`null`: every account), or the error that stops the run. */
+type RunPattern =
+  | { regex: RegExp | null }
+  /** Python refuses the pattern, and stock's plugin fails. */
+  | { failed: BeancountError }
+  /** Python compiles it, and this check cannot run it. */
+  | { unrunnable: BeancountError };
+
+const pluginError = (
+  message: string,
+  at?: { file: string | null; line: number },
+): BeancountError => ({
+  message,
+  code: "PLUGIN",
+  phase: "plugin",
+  hint: null,
+  file: at?.file ?? null,
+  line: at?.file ? at.line : null,
+  column: at?.file ? 1 : null,
+  end_line: null,
+  end_column: null,
+  severity: "error",
+});
 
 /**
  * The accounts Beancount's check refuses, with the commodities it found:
  * units from postings and balances, costs from postings at cost. Skipped are
- * accounts opened `onecommodity: FALSE` or with several currencies, and those
- * the config pattern does not match from their start (`re.match`).
+ * accounts opened with a false `onecommodity` ({@link optsOut}) or with
+ * several currencies, and those the config pattern does not match from their
+ * start (`re.match`).
  */
 function mixedAccounts(
   entries: readonly DirectiveJson[],
   pattern: RegExp | null,
+  written: WrittenOptOut,
 ): Map<Kind, Map<string, string[]>> {
   const skip = new Set<string>();
   for (const entry of entries) {
     if (entry.type !== "open") continue;
     if (
-      optsOut(entry) ||
+      optsOut(entry, written) ||
       (pattern !== null && !matchesFromStart(pattern, entry.account)) ||
       entry.currencies.length > 1
     ) {
@@ -234,14 +309,21 @@ function lastPlaces(
 
 /**
  * Beancount's `onecommodity` (`plugin "beancount.plugins.onecommodity"
- * "<pattern>"`, or `pedantic`) refuses an account holding more than one commodity, once per
- * account, on its last entry. rustledger's native check honours none of its
- * opt-outs (an open's `onecommodity: FALSE`, an open naming several
- * currencies, the account pattern), says so once per transaction, without a
- * location, and never checks costs, so a ledger bean-check passes read as
- * broken (w21/736). With the plugin declared, its errors are replaced by
- * Beancount's, computed over the booked stream (`entries`): "More than one currency in account 'X': A,B", and the same for
+ * "<pattern>"`, or `pedantic`) refuses an account holding more than one
+ * commodity, once per account, on its last entry. rustledger's native check
+ * honours none of its opt-outs (an open's `onecommodity: FALSE`, an open
+ * naming several currencies, the account pattern), says so once per
+ * transaction, without a location, and never checks costs, so a ledger
+ * bean-check passes read as broken (w21/736). With the plugin declared, its
+ * errors are replaced by Beancount's, computed over the booked stream
+ * (`entries`): "More than one currency in account 'X': A,B", and the same for
  * cost currencies.
+ *
+ * The pattern is read as `re.compile(pattern).match` reads it (w31/317). One
+ * Python refuses fails stock's plugin, which then checks nothing: its error
+ * goes on the `plugin` line. One Python compiles and this check cannot run
+ * (too complex, or a construct with no faithful form) is reported, and the
+ * engine's own check stands.
  */
 export function reconcileOneCommodityErrors(
   errors: readonly BeancountError[],
@@ -253,60 +335,66 @@ export function reconcileOneCommodityErrors(
   // check_drained, none of its zero balances (w31/205).
   const runs = checkRuns("onecommodity", entries, files, entryPoint);
   if (runs.length === 0) return [...errors];
-  const configs = runs.map((run) => run.config);
-  let patterns: (RegExp | null)[];
-  try {
-    // Sticky, so a pattern matches from the account's start, as `re.match`.
-    patterns = configs.map((config) =>
-      config ? new RegExp(config, "y") : null,
-    );
-  } catch {
-    return [...errors];
-  }
-  // A pattern too complex to run is reported, and the engine's own check
-  // stands, as it does for a pattern that does not compile.
-  const refused = configs.flatMap((config) => {
-    const refusal = config ? patternRefusal(config, "y") : undefined;
-    return refusal === undefined
-      ? []
-      : [
-          {
-            message: `Invalid regexp: '${config}' for onecommodity: pattern is ${refusal}`,
-            code: "PLUGIN",
-            phase: "plugin",
-            hint: null,
-            file: null,
-            line: null,
-            column: null,
-            end_line: null,
-            end_column: null,
-            severity: "error",
-          } satisfies BeancountError,
-        ];
+  // A run with a config is its own declaration; a bundle's has none.
+  const lines = scanDirectives(files[entryPoint] ?? "")
+    .plugins.filter(
+      (plugin) => plugin.name === PLUGIN && plugin.config !== null,
+    )
+    .map((plugin) => plugin.line);
+  let declared = 0;
+  const patterns = runs.map(({ config }): RunPattern => {
+    const line = config === null ? undefined : lines[declared++];
+    if (!config) return { regex: null };
+    const read = compilePluginPattern(config);
+    if ("refused" in read) {
+      const at = line === undefined ? undefined : { file: entryPoint, line };
+      return {
+        failed: pluginError(
+          `Error applying plugin "${PLUGIN}": invalid regexp '${config}': ${read.refused}`,
+          at,
+        ),
+      };
+    }
+    if ("unrunnable" in read) {
+      return {
+        unrunnable: pluginError(
+          `Invalid regexp: '${config}' for onecommodity: pattern ${read.unrunnable}`,
+        ),
+      };
+    }
+    return read;
   });
-  if (refused.length > 0) return [...errors, ...refused];
+  const unrunnable = patterns.flatMap((read) =>
+    "unrunnable" in read ? [read.unrunnable] : [],
+  );
+  if (unrunnable.length > 0) {
+    const failed = patterns.flatMap((read) =>
+      "failed" in read ? [read.failed] : [],
+    );
+    return [...errors, ...failed, ...unrunnable];
+  }
   const reconciled = errors.filter((error) => !RUSTLEDGER.test(error.message));
+  const written = writtenOptOuts(files, entryPoint);
   for (const [index, run] of runs.entries()) {
-    const mixed = mixedAccounts(run.entries, patterns[index] ?? null);
+    const read = patterns[index]!;
+    if ("failed" in read) {
+      reconciled.push(read.failed);
+      continue;
+    }
+    if (!("regex" in read)) continue;
+    const mixed = mixedAccounts(run.entries, read.regex, written);
     const places = lastPlaces(files, entryPoint, mixed, run);
     for (const [kind, label] of [
       ["units", "currency"],
       ["cost", "cost currency"],
     ] as const) {
       for (const [account, currencies] of mixed.get(kind)!) {
-        const at = places.get(`${kind} ${account}`);
-        reconciled.push({
-          message: `More than one ${label} in account '${account}': ${currencies.join(",")}`,
-          code: "PLUGIN",
-          phase: "plugin",
-          hint: null,
-          file: at?.file ?? null,
-          line: at?.file ? at.line : null,
-          column: at?.file ? 1 : null,
-          end_line: null,
-          end_column: null,
-          severity: "error",
-        });
+        reconciled.push(
+          pluginError(
+            `More than one ${label} in account '${account}': ${currencies.join(",")}`,
+            places.get(`${kind} ${account}`),
+          ),
+        );
       }
     }
   }
