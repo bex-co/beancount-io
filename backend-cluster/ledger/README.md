@@ -927,6 +927,20 @@ out once per parse: a 20,000-transaction ledger that declares `pedantic`,
 `yarn verify:rustledger` (`scripts/plugin-order.ts`) pins stock's errors and a
 write preview's new ones for each of the four.
 
+`auto_accounts`, or `auto`, opens each account the source does not open on the
+first directive that names it, of any kind, as stock's does (w31/309,
+`auto-accounts.ts`). The engine opens it on its first posting, balance or pad,
+so a `note`, `document` or `close` dated earlier read `Account … used on … but
+not opened until …`, and a write that added such a note was refused. The open
+now moves to that first use and leads its day, and the engine's errors there
+are dropped; a close `close_tree` adds is no use, as stock's plugin never sees
+it. A close dated before the account's first posting closes it from then, so
+each posting after it is `Posting to inactive account` and a pad after it
+`Invalid reference to inactive account`, as stock reports them. An account the
+source opens keeps its `open`, and a note before it stays an error. `yarn
+verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins stock's errors,
+the open's date, and a preview that adds such a note.
+
 `sellgains` reads stock's figures where the engine's stream loses them
 (w31/207, `sell-gains.ts`). Stock infers the plugin's tolerance only from the
 postings the ledger wrote: booking marks an interpolated one `__automatic__`

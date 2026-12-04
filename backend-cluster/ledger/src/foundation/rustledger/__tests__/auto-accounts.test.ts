@@ -1,0 +1,318 @@
+import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
+import { openAutoAccounts } from "../auto-accounts";
+
+/**
+ * w31/309: Beancount's auto_accounts opens an account on the first directive
+ * that names it, of any kind. The engine's opens it on its first posting,
+ * balance or pad, so a note, document or close dated earlier read as "used on
+ * … but not opened until …", where bean-check 3.2.3 reads the ledger clean.
+ * The stream and errors are scripted as the engine returns them (WASM-free);
+ * `yarn verify:rustledger` checks the live engine.
+ */
+const AUTO = 'plugin "beancount.plugins.auto_accounts"';
+const open = (date: string, account: string): DirectiveJson => ({
+  type: "open",
+  date,
+  account,
+  currencies: [],
+});
+const salary = (
+  account = "Assets:Cash",
+  date = "2025-01-05",
+): DirectiveJson => ({
+  type: "transaction",
+  date,
+  flag: "*",
+  narration: "Salary",
+  tags: [],
+  links: [],
+  postings: [
+    { account, units: { number: "100.00", currency: "USD" } },
+    { account: "Income:Salary", units: { number: "-100.00", currency: "USD" } },
+  ],
+});
+const engineError = (message: string, line: number): BeancountError => ({
+  message,
+  code: "E1001",
+  phase: "validate",
+  hint: null,
+  file: "main.bean",
+  line,
+  column: 1,
+  end_line: null,
+  end_column: null,
+  severity: "error",
+});
+const unknown = (account: string, line: number) =>
+  engineError(`Invalid reference to unknown account '${account}'`, line);
+const run = (
+  lines: string[],
+  directives: DirectiveJson[],
+  errors: BeancountError[],
+) =>
+  openAutoAccounts(
+    directives,
+    errors,
+    { "main.bean": lines.join("\n") },
+    "main.bean",
+  );
+const opens = (directives: DirectiveJson[]) =>
+  directives.flatMap((directive) =>
+    directive.type === "open" ? [[directive.date, directive.account]] : [],
+  );
+const located = (errors: BeancountError[]) =>
+  errors.map((error) => [error.code, error.line, error.message]);
+const salaryLines = [
+  '2025-01-05 * "Salary"',
+  "  Assets:Cash  100.00 USD",
+  "  Income:Salary",
+];
+
+describe("openAutoAccounts on an account the engine opens late", () => {
+  const first = (directive: DirectiveJson, written: string) =>
+    run(
+      ['option "operating_currency" "USD"', AUTO, written, ...salaryLines],
+      [
+        directive,
+        open("2025-01-05", "Assets:Cash"),
+        open("2025-01-05", "Income:Salary"),
+        salary(),
+      ],
+      [unknown("Assets:Cash", 3)],
+    );
+
+  it.each([
+    [
+      "note",
+      {
+        type: "note",
+        date: "2025-01-01",
+        account: "Assets:Cash",
+        comment: "Opened at the branch",
+      } as DirectiveJson,
+      '2025-01-01 note Assets:Cash "Opened at the branch"',
+    ],
+    [
+      "document",
+      {
+        type: "document",
+        date: "2025-01-01",
+        account: "Assets:Cash",
+        path: "statement.pdf",
+      } as DirectiveJson,
+      '2025-01-01 document Assets:Cash "statement.pdf"',
+    ],
+  ])(
+    "opens it on a %s dated before its first posting",
+    (_, directive, written) => {
+      const { directives, errors } = first(directive, written);
+      expect(errors).toEqual([]);
+      expect(directives.map((entry) => entry.type)).toEqual([
+        "open",
+        directive.type,
+        "open",
+        "transaction",
+      ]);
+      expect(opens(directives)).toEqual([
+        ["2025-01-01", "Assets:Cash"],
+        ["2025-01-05", "Income:Salary"],
+      ]);
+    },
+  );
+
+  it("opens it on a note before a balance, and on a note written after the posting", () => {
+    const note: DirectiveJson = {
+      type: "note",
+      date: "2025-01-01",
+      account: "Assets:Cash",
+      comment: "hi",
+    };
+    const balance = run(
+      [
+        AUTO,
+        '2025-01-01 note Assets:Cash "hi"',
+        "2025-01-05 balance Assets:Cash 0 USD",
+      ],
+      [
+        note,
+        open("2025-01-05", "Assets:Cash"),
+        {
+          type: "balance",
+          date: "2025-01-05",
+          account: "Assets:Cash",
+          amount: { number: "0", currency: "USD" },
+        } as DirectiveJson,
+      ],
+      [unknown("Assets:Cash", 2)],
+    );
+    expect(balance.errors).toEqual([]);
+    expect(opens(balance.directives)).toEqual([["2025-01-01", "Assets:Cash"]]);
+
+    // The stream is in date order whatever the file's.
+    const later = run(
+      [AUTO, ...salaryLines, '2025-01-01 note Assets:Cash "hi"'],
+      [
+        note,
+        open("2025-01-05", "Assets:Cash"),
+        open("2025-01-05", "Income:Salary"),
+        salary(),
+      ],
+      [unknown("Assets:Cash", 5)],
+    );
+    expect(later.errors).toEqual([]);
+    expect(opens(later.directives)[0]).toEqual(["2025-01-01", "Assets:Cash"]);
+  });
+
+  it("leads the day with the open, before the day's other entries", () => {
+    const { directives } = run(
+      [AUTO, '2025-01-01 note Assets:Cash "hi"', ...salaryLines],
+      [
+        open("2025-01-01", "Assets:Bank"),
+        salary("Assets:Bank", "2025-01-01"),
+        {
+          type: "note",
+          date: "2025-01-01",
+          account: "Assets:Cash",
+          comment: "hi",
+        },
+        open("2025-01-05", "Assets:Cash"),
+        salary(),
+      ],
+      [unknown("Assets:Cash", 2)],
+    );
+    expect(directives.map((entry) => entry.type)).toEqual([
+      "open",
+      "open",
+      "transaction",
+      "note",
+      "transaction",
+    ]);
+    expect(opens(directives)).toEqual([
+      ["2025-01-01", "Assets:Cash"],
+      ["2025-01-01", "Assets:Bank"],
+    ]);
+  });
+
+  it("opens it on a close before its first posting, which the posting is then after", () => {
+    const { directives, errors } = run(
+      [
+        AUTO,
+        "2025-01-01 close Liabilities:Card",
+        '2025-01-05 * "Charge"',
+        "  Liabilities:Card  -10.00 USD",
+        "  Expenses:Food",
+      ],
+      [
+        { type: "close", date: "2025-01-01", account: "Liabilities:Card" },
+        open("2025-01-05", "Expenses:Food"),
+        open("2025-01-05", "Liabilities:Card"),
+        {
+          ...salary("Liabilities:Card"),
+          narration: "Charge",
+          postings: [
+            {
+              account: "Liabilities:Card",
+              units: { number: "-10.00", currency: "USD" },
+            },
+            {
+              account: "Expenses:Food",
+              units: { number: "10.00", currency: "USD" },
+            },
+          ],
+        } as DirectiveJson,
+      ],
+      [engineError("Account Liabilities:Card was never opened", 2)],
+    );
+    expect(opens(directives)).toEqual([
+      ["2025-01-01", "Liabilities:Card"],
+      ["2025-01-05", "Expenses:Food"],
+    ]);
+    // bean-check: "Invalid reference to inactive account", on the posting.
+    expect(located(errors)).toEqual([
+      [
+        "E1003",
+        3,
+        "Posting to inactive account Liabilities:Card on 2025-01-05 (closed on 2025-01-01)",
+      ],
+    ]);
+  });
+
+  it("keeps a written open, and the error of a note before it", () => {
+    const stream = [
+      {
+        type: "note",
+        date: "2025-01-01",
+        account: "Assets:Cash",
+        comment: "hi",
+      },
+      open("2025-01-03", "Assets:Cash"),
+      open("2025-01-05", "Income:Salary"),
+      salary(),
+    ] as DirectiveJson[];
+    const before = unknown("Assets:Cash", 2);
+    const { directives, errors } = run(
+      [
+        AUTO,
+        '2025-01-01 note Assets:Cash "hi"',
+        "2025-01-03 open Assets:Cash",
+        ...salaryLines,
+      ],
+      stream,
+      [before],
+    );
+    expect(errors).toEqual([before]);
+    expect(directives).toEqual(stream);
+  });
+
+  it("leaves the engine's open without the plugin", () => {
+    const stream = [
+      {
+        type: "note",
+        date: "2025-01-01",
+        account: "Assets:Cash",
+        comment: "hi",
+      },
+      open("2025-01-05", "Assets:Cash"),
+    ] as DirectiveJson[];
+    const before = unknown("Assets:Cash", 1);
+    expect(run(['2025-01-01 note Assets:Cash "hi"'], stream, [before])).toEqual(
+      {
+        directives: stream,
+        errors: [before],
+      },
+    );
+  });
+
+  // Declared before close_tree, auto_accounts never sees the child closes it
+  // adds: a child named by a note after its parent's close opens on the note,
+  // and the close before it is "Unopened account … is being closed".
+  it("does not open an account on a close close_tree made", () => {
+    const { directives } = run(
+      [
+        AUTO,
+        'plugin "beancount.plugins.close_tree"',
+        "2024-04-01 close Assets:Broker",
+        '2024-05-01 note Assets:Broker:VTI "x"',
+      ],
+      [
+        { type: "close", date: "2024-04-01", account: "Assets:Broker" },
+        { type: "close", date: "2024-04-01", account: "Assets:Broker:VTI" },
+        {
+          type: "note",
+          date: "2024-05-01",
+          account: "Assets:Broker:VTI",
+          comment: "x",
+        },
+        open("2024-06-01", "Assets:Broker:VTI"),
+      ],
+      [
+        engineError("Account Assets:Broker was never opened", 3),
+        unknown("Assets:Broker:VTI", 4),
+      ],
+    );
+    expect(opens(directives)).toEqual([
+      ["2024-04-01", "Assets:Broker"],
+      ["2024-05-01", "Assets:Broker:VTI"],
+    ]);
+  });
+});

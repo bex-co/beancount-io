@@ -1584,17 +1584,20 @@ async function parseLedgerFilesUncached(
   if (validatedTransformed) {
     errors = withoutGeneratedCloseErrors(errors, directives, files, entryPoint);
   }
+  // Each account auto_accounts opens, on its first use of any kind: the
+  // closes below are read against those opens (w31/309).
+  ({ directives, errors } = openAutoAccounts(
+    directives,
+    errors,
+    files,
+    entryPoint,
+  ));
   errors = [
     ...errors,
     ...inactiveAfterGeneratedCloses(directives, files, entryPoint),
   ];
   // The engine checks only transactions against a close (w21/756).
   errors = [...errors, ...inactivePads(directives, files, entryPoint)];
-  ({ directives, errors } = openAutoAccounts(
-    directives,
-    errors,
-    files[entryPoint],
-  ));
   // Beancount's close_tree drops a close whose account it does not see opened.
   errors = withoutDroppedCloseErrors(errors, files, entryPoint);
   // Read after the close reconcilers above, which match "never opened" text.

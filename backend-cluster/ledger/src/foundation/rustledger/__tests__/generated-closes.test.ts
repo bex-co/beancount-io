@@ -174,6 +174,13 @@ describe("inactiveAfterGeneratedCloses", () => {
 
 describe("openAutoAccounts", () => {
   const AUTO = 'plugin "beancount.plugins.auto_accounts"\n';
+  const source = (plugins: string) => ({
+    "main.bean": [
+      `${plugins}2024-01-02 open Assets:Broker:VTI`,
+      '2024-02-02 note Assets:OnlyNote "hi"',
+      "2024-04-01 close Assets:Broker",
+    ].join("\n"),
+  });
   const neverOpened = (account: string): BeancountError => ({
     message: `Account ${account} was never opened`,
     code: "E1001",
@@ -211,7 +218,8 @@ describe("openAutoAccounts", () => {
     const { directives, errors } = openAutoAccounts(
       stream,
       [neverOpened("Assets:Broker"), unknown],
-      AUTO,
+      source(AUTO),
+      "main.bean",
     );
     expect(errors).toEqual([]);
     expect(
@@ -227,7 +235,12 @@ describe("openAutoAccounts", () => {
 
   it("keeps the error without the plugin", () => {
     expect(
-      openAutoAccounts(stream, [neverOpened("Assets:Broker")], "").errors,
+      openAutoAccounts(
+        stream,
+        [neverOpened("Assets:Broker")],
+        source(""),
+        "main.bean",
+      ).errors,
     ).toEqual([neverOpened("Assets:Broker")]);
   });
 
@@ -237,7 +250,8 @@ describe("openAutoAccounts", () => {
       openAutoAccounts(
         stream,
         [neverOpened("Assets:Broker")],
-        'plugin "beancount.plugins.auto"\n',
+        source('plugin "beancount.plugins.auto"\n'),
+        "main.bean",
       ).errors,
     ).toEqual([]);
   });

@@ -106,8 +106,25 @@ export function inactiveAfterGeneratedCloses(
       severity: "error",
     });
   }
-  if (closedOn.size === 0) return errors;
+  return [
+    ...errors,
+    ...postingsAfterCloses(directives, closedOn, files, entryPoint),
+  ];
+}
 
+/**
+ * The error a close raises for each posting dated after it, on its
+ * transaction's first line, for closes the engine did not check: `closedOn`
+ * holds each such account's close date.
+ */
+export function postingsAfterCloses(
+  directives: readonly DirectiveJson[],
+  closedOn: ReadonlyMap<string, string>,
+  files: FileMap,
+  entryPoint: string,
+): BeancountError[] {
+  if (closedOn.size === 0) return [];
+  const errors: BeancountError[] = [];
   const locate = entryLocator(files, entryPoint);
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;

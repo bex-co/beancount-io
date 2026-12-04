@@ -40,14 +40,14 @@ function fail(message: string): never {
 }
 
 /** The ledger's errors over `text`, as `[line, message]`. */
-async function reported(text: string) {
+export async function reported(text: string) {
   return (await parseLedgerFiles({ "main.bean": text }, "main.bean")).errors
     .filter((error) => error.severity === "error")
     .map((error) => [error.line, error.message] as const);
 }
 
 /** The new errors of writing `after` over `before`, as a write gate reads them, sorted. */
-async function preview(before: string, after: string, name: string) {
+export async function preview(before: string, after: string, name: string) {
   const { factory } = committingRepo({ "main.bean": before });
   const data = new LedgerDataService(factory as never, {} as never);
   const params = { ledgerId: `synthetic/${name}`, userId: undefined };

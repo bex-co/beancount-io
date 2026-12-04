@@ -163,6 +163,7 @@ import { verifyCurrencyGroups } from "./currency-groups";
 import { verifyUncostedReductions } from "./uncosted-reductions";
 import { verifyPluginsOverRefused } from "./plugins-over-refused";
 import { verifyPluginOrder } from "./plugin-order";
+import { verifyAutoAccountsFirstUse } from "./auto-accounts-first-use";
 import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { verifyStockPerUnit } from "./stock-per-unit";
@@ -11041,6 +11042,7 @@ poptag #qa-pushed
   await verifyUncostedReductions();
   await verifyPluginsOverRefused();
   await verifyPluginOrder();
+  await verifyAutoAccountsFirstUse();
   await verifyInterpolationRounding();
   await verifySplitTotalPrices();
   await verifySellGainsTolerance();
