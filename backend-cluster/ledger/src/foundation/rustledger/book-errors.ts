@@ -12,8 +12,9 @@ import { splitIntoBlocks } from "./source-slice";
  * date and narration: the transaction whose first line has that date and ends
  * its strings with that narration is the one. Several transactions sharing both
  * are told apart by order, as the engine reports them in the order it books
- * them; when the counts of errors and transactions differ the error is left as
- * it was (w21/534).
+ * them (w21/534). When the counts of errors and transactions differ, the
+ * transaction the engine left unbooked is the one ({@link pairBookErrors},
+ * w31/315); when that does not settle it either, the error is left as it was.
  */
 
 const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
@@ -25,6 +26,8 @@ const TRANSACTION_LINE = new RegExp(
 const QUOTED = /"((?:[^"\\]|\\.)*)"/gu;
 
 type Block = { file: string; line: number };
+type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+type Posting = Transaction["postings"][number];
 
 const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
 
@@ -58,6 +61,125 @@ export function reducedAccount(error: BeancountError): string | undefined {
     if (account !== undefined) return account;
   }
   return undefined;
+}
+
+/** The engine's interpolation errors that name the posting they could not fill. */
+const NAMED_POSTINGS = [
+  /^interpolation failed: cannot infer currency for posting to account (\S+) \(/u,
+  /^interpolation failed: cannot tell which currency the bare price on the (\S+) posting /u,
+];
+
+/** The account whose posting an engine `BOOK` error is about, when it names one. */
+function erroredAccount(error: BeancountError): string | undefined {
+  const reduced = reducedAccount(error);
+  if (reduced !== undefined) return reduced;
+  for (const pattern of NAMED_POSTINGS) {
+    const account = pattern.exec(error.message.trim())?.[1];
+    if (account !== undefined) return account;
+  }
+  return undefined;
+}
+
+/** A posting whose units the engine did not fill. */
+const unfilledUnits = (posting: Posting): boolean => !posting.units?.number;
+
+/**
+ * Whether `transaction` holds a posting the engine left as `error` says it
+ * failed: to the account the error names, with units it did not fill or a
+ * cost it did not book (no number, or no lot date: the engine dates every
+ * lot it books in an account a reduction can fail in). An error that names
+ * no account fits a posting with units it did not fill or a cost with no
+ * number. The engine books every posting of a transaction it does not refuse.
+ */
+function leftUnbooked(
+  error: BeancountError,
+  transaction: Transaction,
+): boolean {
+  const account = erroredAccount(error);
+  return transaction.postings.some((posting) =>
+    account === undefined
+      ? unfilledUnits(posting) ||
+        (posting.cost != null && posting.cost.number == null)
+      : posting.account === account &&
+        (unfilledUnits(posting) ||
+          (posting.cost != null &&
+            (posting.cost.number == null || !posting.cost.date))),
+  );
+}
+
+/** A `BOOK` error's transaction: the stream's twins it may name and which of them it is. */
+interface PairedBookError {
+  /** The transactions sharing the date and narration it names, in stream order. */
+  twins: Transaction[];
+  /** The index in `twins` of the one it is about. */
+  nth: number;
+}
+
+/**
+ * The transaction each of `errors` that names one by its date and narration
+ * is about, among `directives`.
+ *
+ * A key's errors and transactions pair in order when they are as many: the
+ * engine reports them in the order it books them (w21/534). Otherwise the
+ * transactions are narrowed to the ones the engine left as an error says
+ * ({@link leftUnbooked}): when as many remain as errors, they pair in order,
+ * and when each error fits one alone, it is that one. A sale that oversells
+ * and a cash transfer on the same day with the same narration are told apart
+ * so: the failed sale alone holds a posting to the account the error names
+ * that the engine did not book (w31/315). Twins the engine's output cannot
+ * tell apart stay unpaired, so an unproven twin stays counted. `settled`
+ * holds the transactions the ledger refused itself, whose engine errors gave
+ * way to its own: no error left is about them.
+ */
+export function pairBookErrors(
+  errors: readonly BeancountError[],
+  directives: readonly DirectiveJson[],
+  settled?: ReadonlySet<DirectiveJson>,
+): Map<BeancountError, PairedBookError> {
+  const named = new Map<string, BeancountError[]>();
+  for (const error of errors) {
+    const key = bookErrorEntryKey(error);
+    if (key === undefined) continue;
+    const list = named.get(key) ?? [];
+    list.push(error);
+    named.set(key, list);
+  }
+  const paired = new Map<BeancountError, PairedBookError>();
+  if (named.size === 0) return paired;
+  const twinsOf = new Map<string, Transaction[]>();
+  for (const directive of directives) {
+    if (directive.type !== "transaction") continue;
+    const key = transactionEntryKey(directive);
+    if (!named.has(key)) continue;
+    const list = twinsOf.get(key) ?? [];
+    list.push(directive);
+    twinsOf.set(key, list);
+  }
+  for (const [key, list] of named) {
+    const twins = twinsOf.get(key);
+    if (twins === undefined) continue;
+    const pair = (nths: readonly number[]) =>
+      list.forEach((error, at) => paired.set(error, { twins, nth: nths[at]! }));
+    if (twins.length === list.length) {
+      pair(twins.map((_, nth) => nth));
+      continue;
+    }
+    const fitting = list.map((error) =>
+      twins.flatMap((twin, nth) =>
+        !settled?.has(twin) && leftUnbooked(error, twin) ? [nth] : [],
+      ),
+    );
+    const left = [...new Set(fitting.flat())].sort((a, b) => a - b);
+    if (
+      left.length === list.length &&
+      fitting.every((nths, at) => nths.includes(left[at]!))
+    ) {
+      pair(left);
+    } else if (fitting.every((nths) => nths.length === 1)) {
+      pair(fitting.map(([nth]) => nth!));
+    }
+  }
+  return paired;
 }
 
 /** A transaction's date and narration, the key a `BOOK` error names it by. */
@@ -96,10 +218,23 @@ function transactionLines(
   return found;
 }
 
+/**
+ * `errors` with each engine `BOOK` error placed on its transaction's first
+ * line. `booked.directives` is the booked stream the errors came from, read
+ * only when a date and narration names more transactions than errors: the
+ * twin the engine left unbooked is the one ({@link pairBookErrors}, with
+ * `booked.settled`), placed on the line of its place among its twins in the
+ * text (w31/315). Twins in several files stay unplaced then: the stream's
+ * order of them is the engine's or stock's, and the two differ.
+ */
 export function locateBookErrors(
   errors: readonly BeancountError[],
   files: Readonly<Record<string, string>>,
   entryPoint: string,
+  booked?: {
+    directives: () => readonly DirectiveJson[];
+    settled?: ReadonlySet<DirectiveJson>;
+  },
 ): BeancountError[] {
   const wanted = (error: BeancountError) =>
     error.code === "BOOK" && !error.file
@@ -118,15 +253,40 @@ export function locateBookErrors(
     }
   }
   const seen = new Map<string, number>();
+  let paired: Map<BeancountError, PairedBookError> | undefined;
+  // The stream's twins are in the text's order within one file. Across files
+  // the engine's order and stock's (by line number alone) differ, so the
+  // index of a twin in one is not its place in the other.
+  const twinOf = (error: BeancountError, candidates: readonly Block[]) => {
+    if (booked === undefined) return undefined;
+    if (candidates.some(({ file }) => file !== candidates[0]!.file)) {
+      return undefined;
+    }
+    paired ??= pairBookErrors(
+      errors.filter(wanted),
+      booked.directives(),
+      booked.settled,
+    );
+    const pair = paired.get(error);
+    return pair?.twins.length === candidates.length
+      ? candidates[pair.nth]
+      : undefined;
+  };
   return errors.map((error) => {
     const match = wanted(error);
     if (!match) return error;
     const key = keyOf(match);
     const candidates = blocks.get(key);
-    if (!candidates || candidates.length !== errorCounts.get(key)) return error;
-    const n = seen.get(key) ?? 0;
-    seen.set(key, n + 1);
-    const at = candidates[n];
+    if (!candidates) return error;
+    let at: Block | undefined;
+    if (candidates.length === errorCounts.get(key)) {
+      const n = seen.get(key) ?? 0;
+      seen.set(key, n + 1);
+      at = candidates[n];
+    } else {
+      at = twinOf(error, candidates);
+    }
+    if (at === undefined) return error;
     return {
       ...error,
       file: at.file,
@@ -153,9 +313,11 @@ const holdsUnfilledPosting = (directive: DirectiveJson): boolean =>
  * booked again without that group first (`currency-groups.ts`, w31/201).
  *
  * Transactions sharing a date and narration cannot be told apart by the
- * message alone, so a key is marked only when the transactions with it are
- * exactly as many as the errors that name it: an unproven twin stays counted
- * rather than a good entry being hidden. A transaction holding a posting the
+ * message alone: a key's transactions are marked when they are exactly as
+ * many as the errors that name it, or else the ones the engine left unbooked
+ * as the errors say ({@link pairBookErrors}, w31/315); an unproven twin stays
+ * counted rather than a good entry being hidden; `settled` holds those the
+ * ledger refused itself. A transaction holding a posting the
  * engine could not fill is one it did not book whatever its errors say, so it
  * is always among them: its twin, or a plugin's revalidation that dropped its
  * error, must not let a balance read the empty number (w31/218).
@@ -163,41 +325,26 @@ const holdsUnfilledPosting = (directive: DirectiveJson): boolean =>
 export function unbookedTransactions(
   errors: readonly BeancountError[],
   directives: readonly DirectiveJson[],
+  settled?: ReadonlySet<DirectiveJson>,
 ): DirectiveJson[] {
   const unfilled = directives.filter(holdsUnfilledPosting);
-  const named = transactionsNamed(errors, directives);
+  const named = transactionsNamed(errors, directives, settled);
   if (unfilled.length === 0) return named;
   return [...new Set([...named, ...unfilled])];
 }
 
-/** The transactions a `BOOK` error names, as {@link unbookedTransactions} counts them. */
+/** The transactions a `BOOK` error names, as {@link pairBookErrors} pairs them. */
 function transactionsNamed(
   errors: readonly BeancountError[],
   directives: readonly DirectiveJson[],
+  settled: ReadonlySet<DirectiveJson> | undefined,
 ): DirectiveJson[] {
-  const wanted = new Map<string, number>();
-  for (const error of errors) {
-    if (error.code !== "BOOK") continue;
-    const match = BOOK_ENTRY.exec(error.message.trim());
-    if (!match) continue;
-    const key = entryKey(match[1], unescape(match[2]));
-    wanted.set(key, (wanted.get(key) ?? 0) + 1);
+  const named = new Set<DirectiveJson>();
+  const paired = pairBookErrors(errors, directives, settled);
+  for (const { twins, nth } of paired.values()) {
+    named.add(twins[nth]!);
   }
-  if (wanted.size === 0) return [];
-  const candidates = new Map<string, DirectiveJson[]>();
-  for (const directive of directives) {
-    if (directive.type !== "transaction") continue;
-    const narration = (directive as { narration?: string | null }).narration;
-    const key = entryKey(directive.date, narration ?? "");
-    if (!wanted.has(key)) continue;
-    const list = candidates.get(key) ?? [];
-    list.push(directive);
-    candidates.set(key, list);
-  }
-  return [...wanted].flatMap(([key, count]) => {
-    const list = candidates.get(key);
-    return list !== undefined && list.length === count ? list : [];
-  });
+  return [...named];
 }
 
 /**

@@ -892,8 +892,8 @@ no `More than one currency`, an account only a refused sale names is reported
 account`. `onecommodity` places its error on the last entry that holds the
 account as booked: a refused transaction holds nothing there, and neither does
 an elided posting stock drops for a zero residual. A transaction that shares
-its date and narration with one the engine failed stays counted, as the
-balances count it (`book-errors.ts`). Checked against stock 3.2.3 on 1,000
+its date and narration with one the engine failed is told apart from it as the
+balances tell it (`book-errors.ts`, below). Checked against stock 3.2.3 on 1,000
 random ledgers that declare these plugins and 1,850 ledgers of earlier corpora:
 the plugin errors of 432 more match stock's, none that matched differs, and the
 balances, BQL and prices are unchanged. Of the 5 still off, 4 declared a check
@@ -902,6 +902,24 @@ twice, before and after `close_tree` or `check_drained`, an older difference
 (`scripts/plugins-over-refused.ts`) pins stock's errors and a write preview's
 new ones for each plugin over a refused sale, and the place of an error beside
 an elided posting.
+
+The engine names the transaction a booking error is about by its date and
+narration alone. When more transactions share them than errors name them, the
+one the error is about is the twin the engine left unbooked as the error says:
+a posting to the account it names with no lot or no units, or, for an error
+that names no account, any such posting; a twin the ledger refused itself is
+not one (`pairBookErrors`, w31/315). Its error is placed on its line, every
+balance, BQL and the checking plugins leave it out, and a write that adds or
+removes a valid twin adds no error. Twins the engine left alike stay counted,
+and an error among twins in two files keeps no place, since the engine's
+order of them and stock's differ. A write check matches an error with no file
+to the same message in any file, so a place gained or lost is not a new error.
+Against stock 3.2.3 on 600 random ledgers of same-day buys, sales, transfers
+and coffees under FIFO, LIFO, HIFO, STRICT and NONE, the units by account and
+the error lines of all 600 match, an engine interpolation error on its
+transaction's first line where stock names the posting's aside; 357 differed
+before.
+`yarn verify:rustledger` (`scripts/same-day-twins.ts`) pins stock's answers.
 
 Each check also reads the stream as it stands at its place among the plugins
 (w31/205). Stock runs them in the order declared, a bundle's in its own

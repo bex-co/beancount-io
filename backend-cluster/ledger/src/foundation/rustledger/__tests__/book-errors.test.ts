@@ -2,6 +2,7 @@ import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import {
   locateBookErrors,
   loneElidedTransactions,
+  pairBookErrors,
   unbookedTransactions,
   withoutUnbookedTransactions,
 } from "../book-errors";
@@ -210,6 +211,258 @@ describe("unbookedTransactions", () => {
     expect(
       unbookedTransactions([noLot("2026-03-01", "QA Sell")], [refused]),
     ).toEqual([refused]);
+  });
+});
+
+// w31/315: the engine names a transaction by its date and narration alone.
+// With a twin that shares both, the error had no place and the failed sale
+// stayed in every balance, half booked. The engine books every posting of a
+// transaction it does not refuse, so the twin it left as written is the one.
+// The postings are the engine's own for the note's fixtures; stock 3.2.3
+// places each error on the line asserted.
+describe("same-day twins the engine left apart", () => {
+  type Posting = Extract<
+    DirectiveJson,
+    { type: "transaction" }
+  >["postings"][number];
+  const tx = (narration: string, ...postings: Posting[]): DirectiveJson =>
+    ({
+      type: "transaction",
+      date: "2026-08-31",
+      flag: "*",
+      narration,
+      tags: [],
+      links: [],
+      postings,
+    }) as DirectiveJson;
+  const usd = (account: string, number: string): Posting => ({
+    account,
+    units: { number, currency: "USD" },
+  });
+  const elided = (account: string): Posting => ({ account });
+  const lot = (account: string, number: string, cost: object): Posting =>
+    ({ account, units: { number, currency: "QAX" }, cost }) as Posting;
+  const BOOKED = {
+    number: { kind: "per_unit", value: "10.00" },
+    currency: "USD",
+    date: "2026-08-30",
+  };
+  const notEnough = (narration: string) =>
+    book(
+      `Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "${narration}")`,
+    );
+  const text = (...lines: string[]) => ({ "main.bean": lines.join("\n") });
+  const linesOf = (
+    errors: BeancountError[],
+    files: Record<string, string>,
+    directives: DirectiveJson[],
+    settled?: ReadonlySet<DirectiveJson>,
+  ) =>
+    locateBookErrors(errors, files, "main.bean", {
+      directives: () => directives,
+      settled,
+    }).map((error) => error.line);
+
+  // The note's live repro: an oversold sale and a cash transfer.
+  const sale = tx(
+    "Sell QAX",
+    lot("Assets:Broker", "-3", { currency: "USD" }),
+    usd("Assets:Cash", "36.00"),
+    elided("Income:Gains"),
+  );
+  const transfer = tx(
+    "Sell QAX",
+    usd("Assets:Bank", "-1.00"),
+    usd("Assets:Cash", "1.00"),
+  );
+  const saleAndTransfer = text(
+    '2026-08-31 * "Sell QAX"',
+    "  Assets:Broker  -3 QAX {} @ 12.00 USD",
+    "  Assets:Cash  36.00 USD",
+    "  Income:Gains",
+    "",
+    '2026-08-31 * "Sell QAX"',
+    "  Assets:Bank  -1.00 USD",
+    "  Assets:Cash  1.00 USD",
+  );
+
+  it("names the oversold sale, not the transfer that shares its date and narration", () => {
+    for (const stream of [
+      [sale, transfer],
+      [transfer, sale],
+    ]) {
+      expect(unbookedTransactions([notEnough("Sell QAX")], stream)).toEqual([
+        sale,
+      ]);
+    }
+    expect(
+      linesOf([notEnough("Sell QAX")], saleAndTransfer, [sale, transfer]),
+    ).toEqual([1]);
+  });
+
+  it("leaves the error unplaced without the booked stream, as before", () => {
+    expect(
+      locateBookErrors([notEnough("Sell QAX")], saleAndTransfer, "main.bean")[0]
+        .line,
+    ).toBeNull();
+  });
+
+  it("names the second of two sales from one account, which the engine left without a lot", () => {
+    const first = tx(
+      "Sell QAX",
+      lot("Assets:Broker", "-3", BOOKED),
+      usd("Assets:Cash", "36.00"),
+      usd("Income:Gains", "-6.00"),
+    );
+    const second = tx(
+      "Sell QAX",
+      lot("Assets:Broker", "-3", { currency: "USD" }),
+      usd("Assets:Cash", "36.00"),
+      elided("Income:Gains"),
+    );
+    const files = text(
+      '2026-08-31 * "Sell QAX"',
+      "  Assets:Broker  -3 QAX {} @ 12.00 USD",
+      "  Assets:Cash  36.00 USD",
+      "  Income:Gains",
+      '2026-08-31 * "Sell QAX"',
+      "  Assets:Broker  -3 QAX {} @ 12.00 USD",
+      "  Assets:Cash  36.00 USD",
+      "  Income:Gains",
+    );
+    expect(
+      unbookedTransactions([notEnough("Sell QAX")], [first, second]),
+    ).toEqual([second]);
+    expect(linesOf([notEnough("Sell QAX")], files, [first, second])).toEqual([
+      5,
+    ]);
+  });
+
+  it("names a STRICT sale that matched two lots and a sale at a cost no lot has", () => {
+    const booked = tx("Trade", lot("Assets:Broker", "-2", BOOKED));
+    const ambiguous = tx(
+      "Trade",
+      lot("Assets:Broker", "-2", { currency: "USD" }),
+    );
+    const unmatched = tx(
+      "Trade",
+      lot("Assets:Broker", "-2", {
+        number: { kind: "per_unit", value: "12.00" },
+        currency: "USD",
+      }),
+    );
+    expect(
+      unbookedTransactions(
+        [
+          book(
+            'Ambiguous lot match for QAX: 2 lots match in Assets:Broker (2026-08-31, "Trade")',
+          ),
+        ],
+        [booked, ambiguous],
+      ),
+    ).toEqual([ambiguous]);
+    expect(
+      unbookedTransactions(
+        [
+          book(
+            'No matching lot for QAX in Assets:Broker (2026-08-31, "Trade")',
+          ),
+        ],
+        [booked, unmatched],
+      ),
+    ).toEqual([unmatched]);
+  });
+
+  it("names the twin whose posting to the account the engine could not fill", () => {
+    const coffee = tx(
+      "Coffee",
+      usd("Expenses:Food", "4.50"),
+      usd("Assets:Cash", "-4.50"),
+    );
+    const bought = tx(
+      "Coffee",
+      lot("Assets:Broker", "1", {}),
+      elided("Assets:Cash"),
+    );
+    const error = book(
+      'interpolation failed: cannot infer currency for posting to account Assets:Cash (2026-08-31, "Coffee")',
+    );
+    expect(unbookedTransactions([error], [coffee, bought])).toEqual([bought]);
+  });
+
+  it("pairs each error with the one twin it fits, in any order", () => {
+    const broker = tx("Sell", lot("Assets:Broker", "-3", {}));
+    const fine = tx("Sell", usd("Assets:Cash", "1.00"));
+    const other = tx("Sell", { ...lot("Assets:Other", "-3", {}) });
+    const errors = [
+      book('No matching lot for QAX in Assets:Other (2026-08-31, "Sell")'),
+      book('No matching lot for QAX in Assets:Broker (2026-08-31, "Sell")'),
+    ];
+    const paired = pairBookErrors(errors, [broker, fine, other]);
+    expect(errors.map((error) => paired.get(error)?.nth)).toEqual([2, 0]);
+  });
+
+  it("leaves twins the engine left alike unpaired", () => {
+    const one = tx("Sell", lot("Assets:Broker", "-3", {}));
+    const two = tx("Sell", lot("Assets:Broker", "-3", {}));
+    const fine = tx("Sell", usd("Assets:Cash", "1.00"));
+    expect(
+      unbookedTransactions(
+        [book('No matching lot for QAX in Assets:Broker (2026-08-31, "Sell")')],
+        [one, two, fine],
+      ),
+    ).toEqual([]);
+  });
+
+  it("skips a twin the ledger refused itself, whose own error gave way", () => {
+    // Stock refuses the buy "Failed to categorize posting 1"; the error left
+    // names no account, and both twins hold postings the engine left.
+    const sold = tx(
+      "Trade",
+      lot("Assets:BrokerB", "-1", { currency: "USD" }),
+      usd("Assets:Cash", "13.00"),
+      elided("Income:Gains"),
+    );
+    const refused = tx(
+      "Trade",
+      lot("Assets:BrokerA", "1", {}),
+      elided("Assets:Cash"),
+    );
+    const error = book(
+      'interpolation failed: multiple postings missing amounts or with unresolved cost specs for currency USD (2 unknowns) (2026-08-31, "Trade")',
+    );
+    const files = text(
+      '2026-08-31 * "Trade"',
+      "  Assets:BrokerB  -1 QAX {} @ 13.00 USD",
+      "  Assets:Cash  13.00 USD",
+      "  Income:Gains",
+      '2026-08-31 * "Trade"',
+      "  Assets:BrokerA  1 QAX {}",
+      "  Assets:Cash",
+    );
+    expect(unbookedTransactions([error], [sold, refused])).toEqual([]);
+    expect(
+      unbookedTransactions([error], [sold, refused], new Set([refused])),
+    ).toEqual([sold]);
+    expect(linesOf([error], files, [sold, refused])).toEqual([null]);
+    expect(
+      linesOf([error], files, [sold, refused], new Set([refused])),
+    ).toEqual([1]);
+  });
+
+  it("marks a twin in another file but leaves its error unplaced", () => {
+    const files = {
+      "main.bean": 'include "a.bean"\ninclude "b.bean"',
+      "a.bean":
+        '2026-08-31 * "Sell QAX"\n  Assets:Bank  -1.00 USD\n  Assets:Cash',
+      "b.bean": '\n\n2026-08-31 * "Sell QAX"\n  Assets:Broker  -3 QAX {}',
+    };
+    expect(
+      unbookedTransactions([notEnough("Sell QAX")], [sale, transfer]),
+    ).toEqual([sale]);
+    expect(linesOf([notEnough("Sell QAX")], files, [sale, transfer])).toEqual([
+      null,
+    ]);
   });
 });
 

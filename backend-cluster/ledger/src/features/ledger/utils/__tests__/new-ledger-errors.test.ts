@@ -511,6 +511,35 @@ describe("newLedgerErrors on the matching table shared with backend-v2", () => {
   });
 });
 
+// w31/315: an engine error the ledger cannot place among same-day twins
+// gains or loses its place when a write adds or removes a twin.
+describe("newLedgerErrors over an error with no file", () => {
+  const SALE =
+    'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")';
+
+  it("excuses one copy of its message, placed or not", () => {
+    expect(
+      newLedgerErrors(
+        [{ message: SALE }],
+        [at(SALE, "main.bean", 97), { message: SALE }],
+      ),
+    ).toEqual([at(SALE, "main.bean", 97)]);
+    expect(
+      newLedgerErrors([{ message: SALE }], [at(SALE, "main.bean", 97)]),
+    ).toEqual([]);
+  });
+
+  it("is matched after the errors placed alike", () => {
+    const before = [at(SALE, "a.bean", 3), { message: SALE }];
+    expect(
+      newLedgerErrors(before, [{ message: SALE }, at(SALE, "b.bean", 5)]),
+    ).toEqual([at(SALE, "b.bean", 5)]);
+    expect(
+      newLedgerErrors(before, [at(SALE, "b.bean", 5), { message: SALE }]),
+    ).toEqual([at(SALE, "b.bean", 5)]);
+  });
+});
+
 describe("newLedgerErrors after an edit or delete", () => {
   it("does not count an existing error the write moved to another line", () => {
     // Deleting a block above it shifts the duplicate open up (w21/m1).

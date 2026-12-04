@@ -160,6 +160,11 @@ export interface MovedLines {
  * to: an entry that already had an error carries it to its new file, where
  * keyed on the old one it read as new and the move was refused (w31/126).
  *
+ * An error with no file excuses, and is excused by, one with the same message
+ * in any file, once the errors placed alike are matched: an engine error the
+ * ledger cannot place among same-day twins gains or loses its place when a
+ * write adds or removes a twin, without being new (w31/315).
+ *
  * backend-v2 restates this rule as `diffBeanCheckErrors`, because packages
  * share no code (`backend-cluster/backend-v2/src/features/ledger/utils/
  * bean-check-errors.ts`). It checks appended ledger text, file writes,
@@ -174,10 +179,8 @@ export function newLedgerErrors(
   after: readonly BeancountErrorPublic[],
   moved: readonly MovedLines[] = [],
 ): BeancountErrorPublic[] {
-  const key = (error: BeancountErrorPublic, file = error.source?.filename) => {
-    const message = withoutEntryTag(error.message);
-    return `${message}\u0000${placedAcrossFiles(message) ? "" : (file ?? "")}`;
-  };
+  const fileKey = (message: string, file: string | undefined) =>
+    placedAcrossFiles(message) ? "" : (file ?? "");
   const fileBefore = ({ source }: BeancountErrorPublic) => {
     if (!source) return undefined;
     const index = source.lineno - 1;
@@ -187,17 +190,32 @@ export function newLedgerErrors(
     );
     return block?.to ?? source.filename;
   };
-  const left = new Map<string, number>();
+  // Each message's `before` errors, counted per file ("" for none).
+  const left = new Map<string, Map<string, number>>();
   for (const error of before) {
-    const k = key(error, fileBefore(error));
-    left.set(k, (left.get(k) ?? 0) + 1);
+    const message = withoutEntryTag(error.message);
+    const files = left.get(message) ?? new Map<string, number>();
+    const file = fileKey(message, fileBefore(error));
+    files.set(file, (files.get(file) ?? 0) + 1);
+    left.set(message, files);
   }
-  return after.filter((error) => {
-    // A warning is not an error `bean-check` would refuse (w21/188).
+  const take = (files: Map<string, number> | undefined, file: string) => {
+    const count = files?.get(file) ?? 0;
+    if (count > 0) files!.set(file, count - 1);
+    return count > 0;
+  };
+  // A warning is not an error `bean-check` would refuse (w21/188).
+  const unmatched = after.filter((error) => {
     if (error.severity === "warning") return false;
-    const count = left.get(key(error)) ?? 0;
-    if (count > 0) left.set(key(error), count - 1);
-    return count === 0;
+    const message = withoutEntryTag(error.message);
+    return !take(left.get(message), fileKey(message, error.source?.filename));
+  });
+  return unmatched.filter((error) => {
+    const files = left.get(withoutEntryTag(error.message));
+    if (!error.source?.filename) {
+      return ![...(files?.keys() ?? [])].some((file) => take(files, file));
+    }
+    return !take(files, "");
   });
 }
 
@@ -218,9 +236,8 @@ const isError = (error: BeancountErrorPublic): boolean =>
   error.severity !== "warning";
 
 /** Errors bean-check fails on: the engine's warnings are not errors (w21/188). */
-const countLedgerErrors = (
-  errors: readonly BeancountErrorPublic[],
-): number => errors.filter(isError).length;
+const countLedgerErrors = (errors: readonly BeancountErrorPublic[]): number =>
+  errors.filter(isError).length;
 
 /**
  * Diff a write's projection (`after`) against the ledger it would land on.

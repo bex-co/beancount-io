@@ -9,6 +9,7 @@ import {
 import {
   bookErrorEntryKey,
   entryKey,
+  pairBookErrors,
   reducedAccount,
   transactionEntryKey,
 } from "./book-errors";
@@ -539,7 +540,8 @@ export function autoPostingRefusals(
     }
   }
   // A `BOOK` error names a transaction by its date and narration alone: it
-  // is dropped only when every transaction it may name is refused.
+  // is dropped when every transaction it may name is refused, or when the
+  // twin the engine left unbooked as it says is (w31/315).
   const named = new Set(
     [...keys].filter((key) =>
       (transactions.get(key) ?? []).every((directive) =>
@@ -547,13 +549,22 @@ export function autoPostingRefusals(
       ),
     ),
   );
+  let paired: ReturnType<typeof pairBookErrors> | undefined;
   found.replaces = (error) => {
     if (error.severity !== "error" || error.phase === "parse") return false;
     if (placed(error) && places.has(placeOf(error.file, error.line))) {
       return true;
     }
     const key = bookErrorEntryKey(error);
-    return key !== undefined && named.has(key);
+    if (key === undefined || !keys.has(key)) return false;
+    if (named.has(key)) return true;
+    if (placed(error)) return false;
+    paired ??= pairBookErrors(
+      errors.filter((each) => !placed(each)),
+      directives,
+    );
+    const pair = paired.get(error);
+    return pair !== undefined && found.refused.includes(pair.twins[pair.nth]!);
   };
   found.covers = (error) =>
     placed(error) &&

@@ -1477,16 +1477,19 @@ async function parseLedgerFilesUncached(
     ...errors.filter((error) => !reduced.replaced.has(error)),
     ...reduced.errors,
   ];
+  // The transactions the ledger refused itself: their engine errors gave way
+  // to its own, so none left is about them (w31/315).
+  const settled = new Set([
+    ...average.refused,
+    ...autoPostings.refused,
+    ...uncategorized.refused,
+    ...reduced.refused,
+  ]);
   // Stock refuses those before `implicit_prices` runs; the engine drew a
   // price from each (w31/203).
   directives = withoutRefusedImplicitPrices(
     directives,
-    new Set([
-      ...average.refused,
-      ...autoPostings.refused,
-      ...uncategorized.refused,
-      ...reduced.refused,
-    ]),
+    settled,
     engineFiles,
     entryPoint,
   );
@@ -1513,7 +1516,9 @@ async function parseLedgerFilesUncached(
   // Stock books before any plugin runs, so its checking plugins never read a
   // transaction the engine failed to book; marked now, as the refusals above
   // are, the plugins below skip it (w31/204).
-  unbookedTransactions(errors, directives).forEach(markUnbookedDirective);
+  unbookedTransactions(errors, directives, settled).forEach(
+    markUnbookedDirective,
+  );
   // Beancount's unique_prices refuses only same-day prices that disagree.
   errors = reconcileUniquePriceErrors(errors, directives, files, entryPoint);
   // Beancount's onecommodity honours its opt-outs; rustledger's does not.
@@ -1630,7 +1635,12 @@ async function parseLedgerFilesUncached(
   errors = withoutDroppedCloseErrors(errors, files, entryPoint);
   // Read after the close reconcilers above, which match "never opened" text.
   errors = reportPreOpenUses(errors, directives, files);
-  errors = locateBookErrors(errors, files, entryPoint);
+  // Same-day twins are told apart by the one the engine left unbooked
+  // (w31/315).
+  errors = locateBookErrors(errors, files, entryPoint, {
+    directives: () => directives,
+    settled,
+  });
   errors = reportUrlIncludes(errors, files, entryPoint);
   errors = locateIncludeAndPluginErrors(errors, files, entryPoint);
   errors = reportUndecodableSources(errors, files, entryPoint);
@@ -1646,7 +1656,7 @@ async function parseLedgerFilesUncached(
     // Beancount pads and checks balances over what booking returned, without
     // the transactions it refused; the engine counts some of them (w31/195).
     const refused = new Set<DirectiveJson>([
-      ...unbookedTransactions(errors, directives),
+      ...unbookedTransactions(errors, directives, settled),
       ...average.refused,
       ...autoPostings.refused,
       ...uncategorized.refused,
@@ -1776,7 +1786,9 @@ async function parseLedgerFilesUncached(
 
   // The transactions the engine could not book stay in the stream (the journal
   // and Entry Context open them) but are marked, so no balance counts them.
-  unbookedTransactions(errors, directives).forEach(markUnbookedDirective);
+  unbookedTransactions(errors, directives, settled).forEach(
+    markUnbookedDirective,
+  );
   // Stock refuses a second posting with no amount before it books anything,
   // and keeps no entry for it (w31/215).
   directives
@@ -2236,7 +2248,17 @@ async function probeBookErrors(
     async () => ledgerFromFiles(await loadRustledger(), files, entryPoint),
     (ledger) => {
       const errors = ledger.getErrors();
-      const engine = errors.filter((error) => error.code === "BOOK");
+      // Placed here, where the booked stream they came from is at hand: a
+      // twin with the same date and narration is told apart by the postings
+      // the engine left unbooked (w31/315).
+      let read: DirectiveJson[] | undefined;
+      const stream = () => (read ??= ledger.getDirectives());
+      const engine = locateBookErrors(
+        errors.filter((error) => error.code === "BOOK"),
+        files,
+        entryPoint,
+        { directives: stream },
+      );
       // A transaction with a second auto posting, or a currency group with
       // two numbers left out, which the engine may book and a later sale take
       // its lots (w31/216, w31/217, w31/220).
@@ -2250,7 +2272,7 @@ async function probeBookErrors(
           priced: splitTotalPriceSource(ledger, files, entryPoint),
         };
       }
-      const directives = ledger.getDirectives();
+      const directives = stream();
       const groups = regroups
         ? failedCurrencyGroups(directives, errors, files, entryPoint)
         : undefined;

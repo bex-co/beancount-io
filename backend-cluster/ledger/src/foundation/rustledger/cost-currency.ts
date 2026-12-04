@@ -7,7 +7,7 @@ import {
   indexBlocks,
   transactionPostings,
 } from "./block-index";
-import { unbookedTransactions } from "./book-errors";
+import { pairBookErrors, unbookedTransactions } from "./book-errors";
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
   postingCurrencies,
@@ -635,6 +635,7 @@ export function costCurrencyRefusals(
   if (byKey.size === 0) return found;
   const { paired, candidates } = pairedTransactions(directives, byKey);
   if (paired.size === 0) return found;
+  let pairedErrors: ReturnType<typeof pairBookErrors> | undefined;
 
   for (const { directive, transaction, failed, unresolved } of walkHoldings(
     directives,
@@ -674,13 +675,24 @@ export function costCurrencyRefusals(
     for (const error of errors) {
       if (error.severity !== "error" || error.phase === "parse") continue;
       const entry = error.file ? null : BOOK_ENTRY.exec(error.message.trim());
+      const naming =
+        error.code === "BOOK" &&
+        entry !== null &&
+        entryKey(entry[1]!, unescape(entry[2]!)) ===
+          entryKey(directive.date, directive.narration ?? "");
+      // Of twins, the one the engine left unbooked as the error says
+      // (w31/315).
+      const twin = () => {
+        pairedErrors ??= pairBookErrors(
+          errors.filter((each) => !each.file),
+          directives,
+        );
+        const pair = pairedErrors.get(error);
+        return pair?.twins[pair.nth];
+      };
       const onIt =
         (error.file === transaction.file && error.line === transaction.line) ||
-        (error.code === "BOOK" &&
-          entry !== null &&
-          named?.length === 1 &&
-          entryKey(entry[1]!, unescape(entry[2]!)) ===
-            entryKey(directive.date, directive.narration ?? ""));
+        (naming && (named?.length === 1 || twin() === directive));
       if (onIt) found.replaced.add(error);
     }
   }

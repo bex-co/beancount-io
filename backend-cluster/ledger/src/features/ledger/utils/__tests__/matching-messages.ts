@@ -437,4 +437,43 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
     ),
     matches: true,
   },
+  {
+    rule: "an engine error that loses its place among same-day twins (w31/315)",
+    before: at(
+      'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
+      "main.bean",
+      97,
+    ),
+    after: {
+      message:
+        'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
+    },
+    matches: true,
+  },
+  {
+    rule: "an engine error that gains its place among same-day twins (w31/315)",
+    before: {
+      message:
+        'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
+    },
+    after: at(
+      'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
+      "txns/2026.bean",
+      12,
+    ),
+    matches: true,
+  },
+  {
+    rule: "an error with no file does not excuse another message (w31/315)",
+    before: {
+      message:
+        'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")',
+    },
+    after: at(
+      'No matching lot for QARS in Assets:Broker (2026-08-31, "Sell QARS")',
+      "main.bean",
+      97,
+    ),
+    matches: false,
+  },
 ];
