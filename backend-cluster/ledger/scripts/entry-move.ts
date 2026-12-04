@@ -680,3 +680,119 @@ export async function verifyOwnKeyUnderPushmeta(): Promise<void> {
     "✓ an entry's own key wins over an open pushmeta of it on the journal, entry context and BQL, before and after a move (w31/028)",
   );
 }
+
+/**
+ * Moving entries into a new file that a loaded file's glob `include` already
+ * covers (w31/332). The move decided reach on the files the ledger loaded
+ * before it, where a file it creates never is, so `include "txns/*.bean"`
+ * did not count: `txns/2026.bean` was refused without `includeFrom`, and
+ * with it gained a literal include beside the glob, which Beancount reads as
+ * `Duplicate filename parsed`. On the live engine the move now previews and
+ * commits clean with no new include, with or without `includeFrom`, and the
+ * ledger's errors and balances are what they were. A file the glob does not
+ * reach as Beancount's glob reads it (a subfolder, a hidden name) still needs
+ * `includeFrom`, and gains its include with it.
+ */
+export async function verifyGlobCoveredEntryMove(): Promise<void> {
+  const main = [
+    'option "operating_currency" "USD"',
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "2026-01-01 open Equity:Opening USD",
+    'include "txns/*.bean"',
+    "",
+    '2026-07-31 * "Opening"',
+    "  Assets:Cash  100.00 USD",
+    "  Equity:Opening",
+    "",
+    TEA,
+    "",
+    CAKE,
+    "",
+    "2026-09-01 balance Assets:Cash  77.25 USD",
+    "",
+  ].join("\n");
+  const files: Record<string, string> = {
+    "main.bean": main,
+    "txns/2025.bean": `${LUNCH}\n`,
+  };
+  const { factory, commits } = committingRepo(files);
+  // Read through a function: the checks below must see each new commit.
+  const commitCount = () => commits.length;
+  const journal = new LedgerJournalService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/glob-move", userId: "usr_1" };
+
+  const before = await ledgerState(files);
+  if (before.errors.length > 0)
+    fail(`the glob fixture has errors: ${JSON.stringify(before.errors)}`);
+  const { data } = await journal.getJournal({
+    ...params,
+    userId: undefined,
+    query: { includeSource: true },
+  });
+  const rows = data as unknown as SourcedRow[];
+  const pick = (narration: string) => {
+    const row = rows.find((item) => item.narration === narration);
+    if (!row?.source) fail(`no source for ${narration}`);
+    return { entryHash: row.entry_hash, sha256sum: row.source.sha256sum };
+  };
+  const entries = [pick("Tea"), pick("Cake")];
+  const move = { ...params, entries, toPath: "txns/2026.bean" };
+
+  for (const input of [move, { ...move, includeFrom: "main.bean" }]) {
+    const preview = await journal.moveSourceSlices({ ...input, dryRun: true });
+    if (preview.includeAdded || preview.validation.newErrors.length !== 0)
+      fail(
+        `a glob-covered target previews ${JSON.stringify({ includeAdded: preview.includeAdded, validation: preview.validation })}`,
+      );
+  }
+  if (commitCount() !== 0) fail("a preview committed");
+
+  // Beancount's glob reads `*` within one path part and skips hidden names,
+  // so these are not covered: refused bare, included with includeFrom.
+  for (const toPath of ["txns/2026/q1.bean", "txns/.draft.bean", "other/c.bean"]) {
+    const refused = await journal
+      .moveSourceSlices({ ...move, toPath, dryRun: true })
+      .then(
+        () => null,
+        (error: Error) => error.message,
+      );
+    if (!refused?.includes("pass includeFrom"))
+      fail(`${toPath} without includeFrom reads ${refused}`);
+    const included = await journal.moveSourceSlices({
+      ...move,
+      toPath,
+      includeFrom: "main.bean",
+      dryRun: true,
+    });
+    if (!included.includeAdded || included.validation.newErrors.length !== 0)
+      fail(
+        `${toPath} with includeFrom previews ${JSON.stringify({ includeAdded: included.includeAdded, validation: included.validation })}`,
+      );
+  }
+
+  const result = await journal.moveSourceSlices(move);
+  if (commitCount() !== 1 || result.includeAdded)
+    fail(`expected one commit and no include, got ${JSON.stringify(commits)}`);
+  if (
+    JSON.stringify([...commits[0]].sort()) !==
+    JSON.stringify(["main.bean", "txns/2026.bean"])
+  )
+    fail(`the commit wrote ${JSON.stringify(commits[0])}`);
+  if (files["txns/2026.bean"] !== `${TEA}\n\n${CAKE}\n`)
+    fail(`the target holds:\n${files["txns/2026.bean"]}`);
+  if (
+    files["main.bean"].match(/^include /gmu)?.length !== 1 ||
+    ["Tea", "Cake"].some((name) => files["main.bean"].includes(name))
+  )
+    fail(`main.bean holds:\n${files["main.bean"]}`);
+  const after = await ledgerState(files);
+  if (JSON.stringify(after) !== JSON.stringify(before))
+    fail(
+      `the ledger changed: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`,
+    );
+
+  console.log(
+    "✓ entries move into a new file a glob include already covers with no include added, with or without includeFrom (w31/332)",
+  );
+}

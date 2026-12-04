@@ -42,6 +42,7 @@ import {
   buildScaledPriceMap,
   clampDirectives,
   collectLedgerPlugins,
+  collectSourceFiles,
   deleteSliceFromFile,
   deriveReportAccounts,
   directiveToText,
@@ -1675,7 +1676,8 @@ export class LedgerJournalService implements ILedgerJournalService {
    * `pushtag`/`pushmeta` scope first gets that scope's tags and metadata
    * written onto it, since the scope stays behind (w31/016); the preview shows
    * the text the target receives. `includeFrom`, a loaded
-   * file, gains `include "<toPath>"` when the target is not already reached;
+   * file, gains `include "<toPath>"` when the target is not already reached
+   * (a new target a glob include covers is reached, w31/332);
    * without it an unreached target is refused, as appending to an unloaded
    * file is (w23/035), since the entries would count nowhere.
    */
@@ -1722,7 +1724,16 @@ export class LedgerJournalService implements ILedgerJournalService {
     } = params;
     const loaded = await this.loadFileMap(ledgerId, userId);
     const { entryPoint, repoPaths, sourceFiles } = loaded;
-    const reached = sourceFiles.includes(toPath);
+    // Reach is read on the files the move leaves, where a new toPath exists:
+    // a glob include that covers it loads it with no include of its own, and
+    // a literal one beside the glob is a duplicate (w31/332).
+    const reached =
+      sourceFiles.includes(toPath) ||
+      (!Object.hasOwn(loaded.files, toPath) &&
+        collectSourceFiles(
+          { ...loaded.files, [toPath]: "" },
+          entryPoint,
+        ).includes(toPath));
     if (includeFrom !== undefined) {
       assertSafeRepoPath(includeFrom, "includeFrom");
       if (!sourceFiles.includes(includeFrom)) {

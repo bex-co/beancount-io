@@ -572,7 +572,11 @@ whole page. At most 1000 entries move per call.
 Entries in a file the ledger does not load would count nowhere, so an unloaded
 `toPath` needs `includeFrom`: a file the ledger loads, which gains
 `include "<toPath>"`, relative to its own folder, in the same commit. When
-`toPath` is already loaded, no include line is added.
+`toPath` is already loaded, no include line is added. Neither is one for a new
+`toPath` that a loaded file's glob include already covers, as Beancount's glob
+reads it (`txns/2026.bean` under `include "txns/*.bean"`): it is loaded once
+the move creates it, so it needs no `includeFrom`, and one given adds nothing
+(w31/332). A literal include beside the glob would load the file twice.
 
 `pushtag` and `pushmeta` apply by position, and only within the file that
 holds them, so their statements stay behind when an entry inside their scope

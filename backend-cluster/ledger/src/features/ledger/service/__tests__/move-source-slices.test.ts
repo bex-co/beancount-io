@@ -298,6 +298,57 @@ describe("moveSourceSlices (w1/m45)", () => {
     ]);
   });
 
+  // w31/332: reach was read on the files loaded before the move, where a file
+  // it creates never is, so a glob include that covers it did not count.
+  describe("into a new file under a glob include", () => {
+    beforeEach(() => {
+      files = {
+        "main.bean": MAIN.replace(
+          'include "2026.bean"',
+          'include "txns/*.bean"',
+        ),
+        "txns/2025.bean": "; last year\n",
+      };
+      sourceFiles = ["main.bean", "txns/2025.bean"];
+    });
+
+    it.each([undefined, "main.bean"])(
+      "adds no include, includeFrom %s",
+      async (includeFrom) => {
+        const preview = await move({
+          toPath: "txns/2026.bean",
+          includeFrom,
+          dryRun: true,
+        });
+        expect(preview).toMatchObject({
+          includeAdded: false,
+          message: "Would move 2 entries to txns/2026.bean",
+        });
+        expect(preview.files.sort()).toEqual(["main.bean", "txns/2026.bean"]);
+        const result = await move({ toPath: "txns/2026.bean", includeFrom });
+        expect(result.includeAdded).toBe(false);
+        expect(files["txns/2026.bean"]).toBe(`${CAKE}\n\n${TEA}\n`);
+        expect(files["main.bean"].match(/^include .*$/gmu)).toEqual([
+          'include "txns/*.bean"',
+        ]);
+        expect(files["main.bean"]).not.toContain("Tea");
+      },
+    );
+
+    // Beancount's glob reads `*` within one path part and skips hidden names.
+    it.each(["txns/2026/q1.bean", "txns/.draft.bean", "other/c.bean"])(
+      "still needs includeFrom for %s, which it does not cover",
+      async (toPath) => {
+        await expect(move({ toPath, dryRun: true })).rejects.toThrow(
+          /pass includeFrom/,
+        );
+        const result = await move({ toPath, includeFrom: "main.bean" });
+        expect(result.includeAdded).toBe(true);
+        expect(files["main.bean"]).toContain(`include "${toPath}"`);
+      },
+    );
+  });
+
   it("refuses an unreached target without includeFrom, naming the fix", async () => {
     await expect(move({ toPath: "2026/08.bean" })).rejects.toThrow(
       /pass includeFrom/,

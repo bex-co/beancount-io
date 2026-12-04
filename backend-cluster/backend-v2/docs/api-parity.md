@@ -860,7 +860,8 @@ over a fake repository through each surface. MCP nests the verdict under
 `moveLedgerEntrySources`) takes `entries` (`{entryHash or entry_hash,
 sha256sum}`, at most 1000), `toPath` and optional `includeFrom`, and moves the
 entries' source text into `toPath` in one commit, adding its include line to
-`includeFrom` when the ledger does not load `toPath` yet. The surfaces agree on
+`includeFrom` when the ledger would not load `toPath` (a new file a glob
+include covers needs none, w31/332). The surfaces agree on
 the inputs (`dryRun`/`dry_run`, `allowInvalid`/`allow_invalid`), the result
 (`movedHashes`, `toPath`, `includeAdded`, `preview` with each moved entry's text
 as `toPath` receives it and the file it leaves, the verdict, and `commit` on a real write), the

@@ -86,6 +86,7 @@ import {
   verifyDocumentEntryMove,
   verifyEntryMove,
   verifyEntryMoveWithKnownError,
+  verifyGlobCoveredEntryMove,
   verifyOwnKeyUnderPushmeta,
   verifyScopedEntryMove,
 } from "./entry-move";
@@ -11559,6 +11560,7 @@ poptag #qa-pushed
   await verifyScopedEntryMove();
   await verifyDocumentEntryMove();
   await verifyOwnKeyUnderPushmeta();
+  await verifyGlobCoveredEntryMove();
   await verifySlashDatedEntries();
   await verifyProjectedIncludes();
   await verifyProjectedDocuments();
