@@ -1,6 +1,12 @@
 import BigNumber from "bignumber.js";
 import { BadUserInputError, echoValue } from "@/shared/errors";
 import { accountPredicate } from "./account-matcher";
+import {
+  inPythonContext,
+  plain,
+  PYTHON_DECIMAL_PRECISION,
+  pythonQuotient,
+} from "./python-decimal";
 import type {
   JournalCostPublic,
   JournalPostingPublic,
@@ -37,15 +43,6 @@ import type {
  * written total ({@link totalPriceShares}). Number strings are normalized
  * rather than scale-preserved, as in holdings.
  */
-
-/** Significant digits in Python's default `Decimal` context. */
-const PYTHON_DECIMAL_PRECISION = 28;
-
-/** Guard places before a quotient is rounded to Python's 28 digits. */
-const Division = BigNumber.clone({
-  DECIMAL_PLACES: 128,
-  ROUNDING_MODE: BigNumber.ROUND_HALF_EVEN,
-});
 
 type GainsRow = {
   account: string;
@@ -154,30 +151,6 @@ function heldLong(acquired: string, sold: string): boolean {
   const year = String(Number(acquired.slice(0, 4)) + 1).padStart(4, "0");
   const anniversary = `${year}${acquired.slice(4)}`;
   return sold > anniversary;
-}
-
-/**
- * An exact result rounded as Python's `Decimal` rounds every operation the
- * CLI's report makes: 28 significant digits, half-even. A result that fits
- * is unchanged.
- */
-function inPythonContext(value: BigNumber): BigNumber {
-  if (value.isZero()) return value;
-  return value.precision(PYTHON_DECIMAL_PRECISION, BigNumber.ROUND_HALF_EVEN);
-}
-
-/** `numerator / denominator` as Python's `Decimal` divides. */
-function pythonQuotient(
-  numerator: BigNumber,
-  denominator: BigNumber,
-): BigNumber {
-  return inPythonContext(new Division(numerator).div(denominator));
-}
-
-/** Plain decimal notation: `toString()` may answer `1e-7` at the extremes. */
-function plain(value: BigNumber): string {
-  const text = value.toString();
-  return /[eE]/.test(text) ? value.toFixed() : text;
 }
 
 /** A number from the journal, or null when it is not one (an unresolved cost). */

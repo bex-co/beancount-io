@@ -13,7 +13,6 @@ const COLUMNS = [
   "cost_currency",
   "units",
   "book_value",
-  "market_value",
   "price",
   "conv_rate",
 ];
@@ -26,10 +25,9 @@ const row = (
   held: string,
   units: Cell,
   book: Cell,
-  market: Cell,
   price: Cell,
   rate: Cell = "",
-): Cell[] => [account, currency, held, units, book, market, price, rate];
+): Cell[] => [account, currency, held, units, book, price, rate];
 
 const map = (currency: string, number: string): Record<string, string> => ({
   [currency]: number,
@@ -97,14 +95,15 @@ describe("valueHoldingRows", () => {
       asOf: "2026-10-25",
     });
   /**
-   * The four values it adds: market value, quote, conversion rate, and the
-   * quote in the conversion currency.
+   * The three values it adds: the quote, the conversion rate, and the quote
+   * in the conversion currency. The composer values a lot group, not a row,
+   * so no market value is added (w31/314).
    */
   const added = (valued: ReturnType<typeof value>) =>
-    valued.rows[0]!.slice(DETAIL.length, DETAIL.length + 4);
+    valued.rows[0]!.slice(DETAIL.length, DETAIL.length + 3);
   /** The two dates it adds after them: the quote's and the direct quote's. */
   const dates = (valued: ReturnType<typeof value>) =>
-    valued.rows[0]!.slice(DETAIL.length + 4);
+    valued.rows[0]!.slice(DETAIL.length + 3);
 
   it("values at the latest directive on or before the day", () => {
     const valued = value([
@@ -113,14 +112,13 @@ describe("valueHoldingRows", () => {
       ["2026-11-30", "QAX", map("USD", "99.00")],
     ]);
     expect(valued.columns.slice(DETAIL.length)).toEqual([
-      "market_value",
       "price",
       "conv_rate",
       "direct_price",
       "price_date",
       "direct_date",
     ]);
-    expect(added(valued)).toEqual([map("USD", "96"), "16", "", ""]);
+    expect(added(valued)).toEqual(["16", "", ""]);
     expect(dates(valued)).toEqual(["2026-10-25", ""]);
   });
 
@@ -129,18 +127,18 @@ describe("valueHoldingRows", () => {
       ["2026-10-01", "QAX", map("USD", "15.00")],
       ["2026-10-01", "QAX", map("USD", "17.00")],
     ]);
-    expect(added(valued)).toEqual([map("USD", "102"), "17", "", ""]);
+    expect(added(valued)).toEqual(["17", "", ""]);
   });
 
   it("uses a pair's inverse when only the other direction is quoted", () => {
     const valued = value([["2026-10-01", "USD", map("QAX", "0.0625")]]);
-    expect(added(valued)).toEqual([map("USD", "96"), "16", "", ""]);
+    expect(added(valued)).toEqual(["16", "", ""]);
   });
 
   // w1/229: the sale was `-4 QAX {12.34 USD} @ 15.00 USD`. The engine derives a
   // price from it; stock beancount and the statements have none.
-  it("values a lot with no directive at cost, with no quote", () => {
-    expect(added(value([]))).toEqual([map("USD", "74.04"), "", "", ""]);
+  it("gives a lot with no directive no quote, so it is valued at cost", () => {
+    expect(added(value([]))).toEqual(["", "", ""]);
   });
 
   it("quotes the conversion leg from the held currency to the target", () => {
@@ -152,7 +150,7 @@ describe("valueHoldingRows", () => {
       [qax()],
       "EUR",
     );
-    expect(added(valued)).toEqual([map("USD", "96"), "16", "0.92", ""]);
+    expect(added(valued)).toEqual(["16", "0.92", ""]);
   });
 
   // w1/290: the composer values the lot at this quote when there is one.
@@ -166,7 +164,7 @@ describe("valueHoldingRows", () => {
       [qax()],
       "EUR",
     );
-    expect(added(valued)).toEqual([map("USD", "96"), "16", "0.92", "15"]);
+    expect(added(valued)).toEqual(["16", "0.92", "15"]);
     expect(dates(valued)).toEqual(["2026-10-01", "2026-10-01"]);
   });
 
@@ -179,10 +177,11 @@ describe("valueHoldingRows", () => {
       [["Assets:Fx", "EUR", "USD", map("EUR", "200"), map("USD", "220")]],
       "EUR",
     );
+    // The inverse is Python's 28-digit quotient, as in `bea`, not
+    // BigNumber's 20 decimal places (w31/314).
     expect(added(valued)).toEqual([
-      map("USD", "240"),
       "1.2",
-      "0.83333333333333333333",
+      "0.8333333333333333333333333333",
       "1",
     ]);
     expect(dates(valued)).toEqual(["2026-08-20", ""]);
@@ -191,12 +190,12 @@ describe("valueHoldingRows", () => {
   // w1/292: the engine's cell for `price DEAD 0 USD` is `{}`, with USD in the
   // quote column. `bea report holdings` values the lot at nothing; read as
   // no quote, the lot was valued at an older quote, or at cost.
-  it("values a lot quoted at zero at nothing", () => {
+  it("quotes a lot quoted at zero at zero, not at an older quote", () => {
     const valued = value([
       ["2026-09-01", "QAX", map("USD", "15.00"), "USD"],
       ["2026-10-01", "QAX", {}, "USD"],
     ]);
-    expect(added(valued)).toEqual([map("USD", "0"), "0", "", ""]);
+    expect(added(valued)).toEqual(["0", "", ""]);
     expect(dates(valued)).toEqual(["2026-10-01", ""]);
   });
 
@@ -207,25 +206,18 @@ describe("valueHoldingRows", () => {
       ["2026-09-01", "USD", map("QAX", "0.0625"), "QAX"],
       ["2026-10-01", "USD", {}, "QAX"],
     ]);
-    expect(added(valued)).toEqual([map("USD", "96"), "16", "", ""]);
+    expect(added(valued)).toEqual(["16", "", ""]);
   });
 
   it("asks for no rate or target quote when the target is the held currency, or none is set", () => {
     const prices: Cell[][] = [["2026-10-01", "QAX", map("USD", "16.00")]];
-    expect(added(value(prices, [qax()], "USD")).slice(2)).toEqual(["", ""]);
-    expect(added(value(prices, [qax()], null)).slice(2)).toEqual(["", ""]);
+    expect(added(value(prices, [qax()], "USD")).slice(1)).toEqual(["", ""]);
+    expect(added(value(prices, [qax()], null)).slice(1)).toEqual(["", ""]);
   });
 
   it("leaves a row it cannot read for the composer to skip", () => {
     const valued = value([], [["Assets:Broker", "QAX", "USD", "", ""]]);
-    expect(valued.rows[0]!.slice(DETAIL.length)).toEqual([
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-    ]);
+    expect(valued.rows[0]!.slice(DETAIL.length)).toEqual(["", "", "", "", ""]);
   });
 });
 
@@ -262,7 +254,6 @@ describe("composeHoldings", () => {
     "USD",
     map("AAPL", "10"),
     map("USD", "1500.00"),
-    map("USD", "1750.00"),
     175,
   );
 
@@ -295,7 +286,6 @@ describe("composeHoldings", () => {
       "USD",
       map("AAPL", "5"),
       map("USD", "1000.00"),
-      map("USD", "875.00"),
       175,
     );
     const result = composeHoldings({
@@ -308,7 +298,11 @@ describe("composeHoldings", () => {
         accounts: ["Assets:Broker:AAPL", "Assets:IRA:AAPL"],
         commodity: "AAPL",
         units: { number: "15", currency: "AAPL" },
-        average_cost: { number: "166.66666666666666666667", currency: "USD" },
+        // 2500 / 15 in Python's 28 digits, as `bea` divides (w31/314).
+        average_cost: {
+          number: "166.6666666666666666666666667",
+          currency: "USD",
+        },
         cost_basis: { number: "2500", currency: "USD" },
         market_value: { number: "2625", currency: "USD" },
         price: { number: "175", currency: "USD" },
@@ -323,7 +317,6 @@ describe("composeHoldings", () => {
       "",
       map("USD", "500"),
       {},
-      {},
       "",
     );
     const sold = row(
@@ -331,7 +324,6 @@ describe("composeHoldings", () => {
       "ACME",
       "USD",
       {},
-      map("USD", "0"),
       map("USD", "0"),
       10,
     );
@@ -352,7 +344,6 @@ describe("composeHoldings", () => {
       "USD",
       map("AAPL", "7"),
       map("USD", "700.00"),
-      map("USD", "700.00"),
       "",
     );
     const result = composeHoldings({
@@ -371,7 +362,6 @@ describe("composeHoldings", () => {
       "PRIVATE",
       "USD",
       map("PRIVATE", "100"),
-      map("USD", "1000.00"),
       map("USD", "1000.00"),
       "",
     );
@@ -395,7 +385,6 @@ describe("composeHoldings", () => {
       "USD",
       map("ZEBRA", "5"),
       map("USD", "500.00"),
-      map("USD", "500.00"),
       "",
     );
     const aapl = row(
@@ -403,7 +392,6 @@ describe("composeHoldings", () => {
       "AAPL",
       "USD",
       map("AAPL", "10"),
-      map("USD", "1500.00"),
       map("USD", "1500.00"),
       "",
     );
@@ -426,7 +414,6 @@ describe("composeHoldings", () => {
       "USD",
       map("AAPL", "10"),
       map("USD", "1500.00"),
-      map("USD", "1750.00"),
       175,
       0.92,
     );
@@ -454,7 +441,6 @@ describe("composeHoldings", () => {
       "USD",
       map("AAPL", "10"),
       map("USD", "1500.00"),
-      map("USD", "1750.00"),
       175,
       "",
     );
@@ -1714,6 +1700,297 @@ describe("composeHoldings", () => {
           number: "110",
           currency: "USD",
         });
+      });
+    });
+
+    // w31/314: `bea report holdings` computes in Python's `Decimal` context,
+    // 28 significant digits rounded half-even after every operation, and
+    // sums a group's lots before it values them. The hosted composer divided
+    // with BigNumber's 20 decimal places and valued each lot apart, so a
+    // figure through an inverse quote or an average cost lost its last
+    // digits. Each expectation is `bea --json report holdings` on the same
+    // ledger.
+    describe("Python's decimal context", () => {
+      // 10 QAHLD {241.37 USD} and 3 QAHLD {245.13 USD}, QAHLD at 250.11 USD,
+      // and the euro quoted the usual way round, `price EUR 1.0845 USD`.
+      const qahld = [
+        lot(
+          "Assets:Qa:Broker",
+          "QAHLD",
+          "USD",
+          "241.37",
+          "2026-08-30",
+          "10",
+          "2413.70",
+        ),
+        lot(
+          "Assets:Qa:Broker",
+          "QAHLD",
+          "USD",
+          "245.13",
+          "2026-08-31",
+          "3",
+          "735.39",
+        ),
+      ];
+      const quotes: Cell[][] = [
+        ["2026-08-31", "EUR", map("USD", "1.0845"), "USD"],
+        ["2026-08-31", "QAHLD", map("USD", "250.11"), "USD"],
+      ];
+
+      it.each(["account", "commodity"] as const)(
+        "carries an inverse quote's 28 digits through a %s group",
+        (groupBy) => {
+          const result = compose(qahld, quotes, groupBy, "EUR");
+          expect(result.groups[0]).toMatchObject({
+            average_cost: {
+              number: "223.3634783842252721920771713",
+              currency: "EUR",
+            },
+            cost_basis: {
+              number: "2903.725218994928538497003227",
+              currency: "EUR",
+            },
+            market_value: {
+              number: "2998.091286307053941908713693",
+              currency: "EUR",
+            },
+            price: { number: "230.622406639004149377593361", currency: "EUR" },
+          });
+          expect(result.totals).toEqual({
+            cost_basis: { EUR: "2903.725218994928538497003227" },
+            market_value: { EUR: "2998.091286307053941908713693" },
+          });
+        },
+      );
+
+      it("divides an average cost to 28 digits", () => {
+        const result = compose(qahld, quotes, "account");
+        expect(result.groups[0]).toMatchObject({
+          average_cost: {
+            number: "242.2376923076923076923076923",
+            currency: "USD",
+          },
+          market_value: { number: "3251.43", currency: "USD" },
+        });
+      });
+
+      // `price EUR 3 QSTA` quotes QSTA only in reverse. 5 QSTA at the
+      // 28-digit 0.333…3 EUR is 1.666…65, which rounds half-even to …666.
+      it("rounds a product half-even", () => {
+        const result = compose(
+          [
+            lot(
+              "Assets:Broker",
+              "QSTA",
+              "EUR",
+              "0.30",
+              "2026-02-01",
+              "5",
+              "1.50",
+            ),
+          ],
+          [["2026-03-01", "EUR", map("QSTA", "3"), "QSTA"]],
+          "account",
+          "EUR",
+        );
+        expect(result.groups[0]).toMatchObject({
+          market_value: {
+            number: "1.666666666666666666666666666",
+            currency: "EUR",
+          },
+          price: { number: "0.3333333333333333333333333333", currency: "EUR" },
+        });
+      });
+
+      // Valued one lot at a time and then added, these four read …181 EUR;
+      // `bea` sums the 18 units first and rounds the product once.
+      it("values a group's summed units, not each lot", () => {
+        const result = compose(
+          [
+            lot(
+              "Assets:Alt",
+              "QSTB",
+              "USD",
+              "101.5",
+              "2025-01-07",
+              "5",
+              "507.5",
+            ),
+            lot(
+              "Assets:Broker",
+              "QSTB",
+              "USD",
+              "0.07",
+              "2025-01-07",
+              "7",
+              "0.49",
+            ),
+            lot("Assets:Broker", "QSTB", "USD", "10", "2025-01-07", "1", "10"),
+            lot(
+              "Assets:Broker",
+              "QSTB",
+              "USD",
+              "99.99",
+              "2025-01-07",
+              "5",
+              "499.95",
+            ),
+          ],
+          [
+            ["2025-01-10", "EUR", map("USD", "1.10"), "USD"],
+            ["2025-01-10", "QSTB", map("USD", "120.5"), "USD"],
+          ],
+          "commodity",
+          "EUR",
+        );
+        expect(result.groups[0]).toMatchObject({
+          units: { number: "18", currency: "QSTB" },
+          average_cost: {
+            number: "51.41111111111111111111111111",
+            currency: "EUR",
+          },
+          cost_basis: { number: "925.4", currency: "EUR" },
+          market_value: {
+            number: "1971.818181818181818181818182",
+            currency: "EUR",
+          },
+          price: { number: "109.5454545454545454545454545", currency: "EUR" },
+        });
+      });
+
+      it("leaves a quotient that comes out even as short as it was", () => {
+        const result = compose(
+          [
+            lot(
+              "Assets:Broker",
+              "AAPL",
+              "USD",
+              "150",
+              "2026-02-01",
+              "10",
+              "1500",
+            ),
+          ],
+          [
+            ["2026-03-01", "AAPL", map("USD", "175"), "USD"],
+            ["2026-03-01", "EUR", map("USD", "1.25"), "USD"],
+          ],
+          "account",
+          "EUR",
+        );
+        expect(result.groups).toEqual([
+          {
+            account: "Assets:Broker",
+            commodity: "AAPL",
+            units: { number: "10", currency: "AAPL" },
+            average_cost: { number: "120", currency: "EUR" },
+            cost_basis: { number: "1200", currency: "EUR" },
+            market_value: { number: "1400", currency: "EUR" },
+            price: { number: "140", currency: "EUR" },
+          },
+        ]);
+        expect(result.totals).toEqual({
+          cost_basis: { EUR: "1200" },
+          market_value: { EUR: "1400" },
+        });
+      });
+    });
+
+    // w31/314: under a conversion `bea` merges every part valued into the
+    // same currencies (w1/288), an uncosted position valued on its own
+    // included. Its basis is unknown, so the merged row's is too. The
+    // hosted composer kept that position on a row of its own.
+    describe("an uncosted position in a converted row", () => {
+      const uncosted = (account: string, commodity: string, units: string) => [
+        account,
+        commodity,
+        null,
+        null,
+        null,
+        "",
+        map(commodity, units),
+        map(commodity, units),
+      ];
+
+      it("shares the row of the costed group it could not join", () => {
+        // 7 QSTB {10 USD} with no USD quote, and 1 QSTB bought `@ 1.27 GBP`,
+        // quoted 1.27 GBP, with GBP at 1.27 USD.
+        const rows = [
+          uncosted("Assets:Broker", "QSTB", "1"),
+          lot("Assets:Broker", "QSTB", "USD", "10", "2026-02-01", "7", "70"),
+        ];
+        const prices: Cell[][] = [
+          ["2026-03-01", "GBP", map("USD", "1.27"), "USD"],
+          ["2026-03-01", "QSTB", map("GBP", "1.27"), "GBP"],
+        ];
+        const result = compose(rows, prices, "account");
+        expect(result.groups).toEqual([
+          {
+            account: "Assets:Broker",
+            commodity: "QSTB",
+            units: { number: "8", currency: "QSTB" },
+            average_cost: null,
+            cost_basis: null,
+            market_value: { number: "71.6129", currency: "USD" },
+            price: { number: "1.6129", currency: "USD" },
+          },
+        ]);
+        expect(result.missing_prices).toEqual([{ from: "QSTB", to: "USD" }]);
+        // Without a conversion each keeps its own row, as in `bea -x units`.
+        expect(
+          compose(rows, prices, "account", null).groups.map((group) => [
+            group.units.number,
+            group.market_value,
+            group.cost_basis,
+          ]),
+        ).toEqual([
+          ["1", { number: "1.27", currency: "GBP" }, null],
+          [
+            "7",
+            { number: "70", currency: "USD" },
+            { number: "70", currency: "USD" },
+          ],
+        ]);
+      });
+
+      it("shares the row of one of two cost-currency groups", () => {
+        // 10 QSTC {8 EUR} and 10 QSTC {10 USD}, 2 QSTC bought `@ 12 USD` in
+        // another account, QSTC at 12 USD and no EUR-USD rate.
+        const result = compose(
+          [
+            lot("Assets:Alt", "QSTC", "EUR", "8", "2026-02-01", "10", "80"),
+            lot("Assets:Alt", "QSTC", "USD", "10", "2026-02-01", "10", "100"),
+            uncosted("Assets:Broker", "QSTC", "2"),
+          ],
+          [["2026-03-01", "QSTC", map("USD", "12"), "USD"]],
+          "commodity",
+        );
+        expect(result.groups).toEqual([
+          {
+            accounts: ["Assets:Alt", "Assets:Broker"],
+            commodity: "QSTC",
+            units: { number: "12", currency: "QSTC" },
+            average_cost: null,
+            cost_basis: null,
+            market_value: { number: "144", currency: "USD" },
+            price: { number: "12", currency: "USD" },
+          },
+          {
+            accounts: ["Assets:Alt"],
+            commodity: "QSTC",
+            units: { number: "10", currency: "QSTC" },
+            average_cost: { number: "8", currency: "EUR" },
+            cost_basis: { number: "80", currency: "EUR" },
+            market_value: { number: "120", currency: "USD" },
+            price: { number: "12", currency: "USD" },
+          },
+        ]);
+        expect(result.totals).toEqual({
+          cost_basis: { EUR: "80" },
+          market_value: { USD: "264" },
+        });
+        expect(result.missing_prices).toEqual([{ from: "EUR", to: "USD" }]);
       });
     });
   });

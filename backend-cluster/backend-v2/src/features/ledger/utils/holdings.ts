@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import { accountPredicate } from "./account-matcher";
+import { inPythonContext, plain, pythonQuotient } from "./python-decimal";
 import { resolveConversionTarget } from "./report-conversion";
 
 /**
@@ -60,7 +61,6 @@ type HoldingsColumn =
   | "cost_currency"
   | "units"
   | "book_value"
-  | "market_value"
   | "price"
   | "conv_rate"
   | "direct_price"
@@ -153,12 +153,6 @@ function quoteIn(cell: BqlCell | undefined): string | null {
     }
   }
   return null;
-}
-
-/** Plain decimal notation: `toString()` may answer `1e-7` at the extremes. */
-function plain(value: BigNumber): string {
-  const text = value.toString();
-  return /[eE]/.test(text) ? value.toFixed() : text;
 }
 
 /**
@@ -257,7 +251,7 @@ function priceLookup(priceRows: BqlCell[][], asOf: string) {
       if (!rate.isZero()) {
         latest.set(JSON.stringify([quote, base]), {
           date,
-          rate: new BigNumber(1).dividedBy(rate),
+          rate: pythonQuotient(1, rate),
         });
       }
     }
@@ -269,14 +263,16 @@ function priceLookup(priceRows: BqlCell[][], asOf: string) {
 }
 
 /**
- * Add the market value, the quote, the conversion rate and the quote in the
- * conversion currency to each detail row from the ledger's price directives
- * (w1/229). A lot with no quote is valued at cost, as the composer reports; a
- * conversion with no quote leaves the lot in its held currency, as the
- * composer reports too. The fourth column is the commodity's own quote in the
- * conversion currency, which the composer values the lot at when there is
- * one (w1/290). The last two are the dates of the two quotes, so a group
- * merged from lots costed in different currencies keeps its latest (w1/292).
+ * Add the quote, the conversion rate and the quote in the conversion currency
+ * to each detail row from the ledger's price directives (w1/229). A lot with
+ * no quote is valued at cost, as the composer reports; a conversion with no
+ * quote leaves the lot in its held currency, as the composer reports too. The
+ * third column is the commodity's own quote in the conversion currency, which
+ * the composer values the lot at when there is one (w1/290). The last two are
+ * the dates of the two quotes, so a group merged from lots costed in different
+ * currencies keeps its latest (w1/292). No market value is added here: the
+ * composer sums a group's lots before it multiplies by a quote, as `bea` does,
+ * so each product rounds once per group (w31/314).
  */
 export function valueHoldingRows(params: {
   columns: string[];
@@ -291,7 +287,6 @@ export function valueHoldingRows(params: {
   return {
     columns: [
       ...columns,
-      "market_value",
       "price",
       "conv_rate",
       "direct_price",
@@ -301,31 +296,20 @@ export function valueHoldingRows(params: {
     rows: rows.map((row) => {
       const commodity = row[at("currency")];
       const held = row[at("cost_currency")];
-      const unitsText =
-        typeof commodity === "string"
-          ? moneyIn(row[at("units")], commodity)
-          : null;
-      const basisText =
-        typeof held === "string" ? moneyIn(row[at("book_value")], held) : null;
       if (
         typeof commodity !== "string" ||
         typeof held !== "string" ||
-        unitsText === null ||
-        basisText === null
+        moneyIn(row[at("units")], commodity) === null ||
+        moneyIn(row[at("book_value")], held) === null
       ) {
-        return [...row, "", "", "", "", "", ""];
+        return [...row, "", "", "", "", ""];
       }
       const price = quote(commodity, held);
-      const market =
-        price === null
-          ? new BigNumber(basisText)
-          : new BigNumber(unitsText).times(price.rate);
       const converts = conversionTarget !== null && conversionTarget !== held;
       const rate = converts ? quote(held, conversionTarget) : null;
       const direct = converts ? quote(commodity, conversionTarget) : null;
       return [
         ...row,
-        { [held]: plain(market) },
         price === null ? "" : plain(price.rate),
         rate === null ? "" : plain(rate.rate),
         direct === null ? "" : plain(direct.rate),
@@ -386,113 +370,148 @@ function quoteCurrencies(prices: BqlCell[][], commodity: string): string[] {
   return [...found].sort();
 }
 
-/** One costed lot valued at the as-of date. */
-type ValuedLot = {
+/** The quotes one lot group is valued at, as of the as-of date. */
+type GroupQuotes = {
+  /** The commodity's quote in its cost currency. */
+  price: Quote | null;
+  /** The cost currency's quote in the conversion currency. */
+  rate: BigNumber | null;
+  /** The commodity's quote in the conversion currency. */
+  direct: Quote | null;
+};
+
+/**
+ * One lot group before it is valued, the CLI's `lots`: a scope's lots of one
+ * commodity costed in one currency, their units and basis summed as `Decimal`
+ * sums them. Uncosted units join it when a quote values them (w1/253,
+ * w1/314); an uncosted group of its own has no cost currency until valued.
+ */
+type LotGroup = {
+  units: BigNumber;
   basis: BigNumber;
+  accounts: Set<string>;
+  /** False once a position bought with a price but no cost joins (w1/253). */
+  basisKnown: boolean;
+  /** The quotes the detail rows carry; null for an uncosted group. */
+  quotes: GroupQuotes | null;
+};
+
+/** One lot group valued at the as-of date, the CLI's `_ValuedHolding`. */
+type ValuedLot = {
   market: BigNumber;
-  /** The quote behind the market value, in its currency; null at cost. */
-  price: string | null;
-  /** The date of the directive behind `price`; null at cost. */
-  priceDate: string | null;
   /** The currency the market value and its quote are in. */
   currency: string;
+  /** The quote behind the market value; null at cost. */
+  price: BigNumber | null;
+  /** The date of the directive behind `price`; "" at cost or at 1. */
+  priceDate: string;
+  basis: BigNumber;
   /** The currency the basis is in: still the cost currency without its rate. */
   basisCurrency: string;
 };
 
-/** One holding: its lots of one commodity valued into the same currencies. */
-type HeldLot = ValuedLot & {
+/** A valued lot group with what its holding row sums and shows. */
+type HoldingPart = ValuedLot & {
+  scope: string[];
+  commodity: string;
   units: BigNumber;
   accounts: Set<string>;
-  /** False once a position bought with a price but no cost joins (w1/253). */
   basisKnown: boolean;
-  /** The cost currency before any conversion. */
-  held: string;
-  /** The cost currency of the lot whose quote `price` is. */
-  quotedHeld: string;
 };
 
 /**
- * Value one costed lot, the CLI's `_value_holding`. A quote in the requested
- * currency values the lot directly, as Beancount's own conversion does
- * (w5/1033, w1/290): routed through the cost currency, a lot with no quote
- * there was valued at cost, and an older one there misvalued it. The basis
- * still converts through the cost currency; without that rate it stays in it
- * beside the market value (w5/1117), and the composer names the missing rate.
- * Without a direct quote the lot values through its cost currency: at its
- * quote there, else at cost, converted when the leg has a rate.
+ * Value one lot group, the CLI's `_value_holding`, each product rounded as
+ * `Decimal` rounds it (w31/314). A quote in the requested currency values the
+ * group directly, as Beancount's own conversion does (w5/1033, w1/290):
+ * routed through the cost currency, a lot with no quote there was valued at
+ * cost, and an older one there misvalued it. The basis still converts through
+ * the cost currency; without that rate it stays in it beside the market value
+ * (w5/1117), a missing rate while there is a basis to convert. Without a
+ * direct quote the group values through its cost currency: at its quote
+ * there, else at cost, converted when the leg has a rate.
  */
-function valueLot(lot: {
+function valueLot(group: {
   units: BigNumber;
   basis: BigNumber;
-  /** In the cost currency: at its quote there, else at cost. */
-  market: BigNumber;
-  /** The commodity's quote in its cost currency, and its date. */
-  price: string | null;
-  priceDate: string | null;
-  /** The cost currency's quote in the target. */
-  rate: string | null;
-  /** The commodity's quote in the target, and its date. */
-  direct: string | null;
-  directDate: string | null;
+  basisKnown: boolean;
+  quotes: GroupQuotes;
   commodity: string;
   held: string;
   target: string | null;
   miss: (from: string, to: string) => void;
 }): ValuedLot {
-  const { units, basis, market, price, priceDate, commodity, held } = lot;
-  const { target, miss } = lot;
-  const unconverted = { basis, market, price, priceDate, currency: held };
-  if (target === null || target === held) {
+  const { units, basis, basisKnown, commodity, held, target, miss } = group;
+  const { price, rate, direct } = group.quotes;
+  if (target === null || target === held || direct === null) {
+    const market =
+      price === null ? basis : inPythonContext(units.times(price.rate));
     if (price === null) miss(commodity, held);
-    return { ...unconverted, basisCurrency: held };
-  }
-  const rate = lot.rate === null ? null : new BigNumber(lot.rate);
-  if (lot.direct !== null) {
+    const unconverted = {
+      market,
+      currency: held,
+      price: price?.rate ?? null,
+      priceDate: price?.date ?? "",
+      basis,
+      basisCurrency: held,
+    };
+    if (target === null || target === held) return unconverted;
+    if (rate === null) {
+      miss(held, target);
+      return unconverted;
+    }
     return {
-      basis: rate === null ? basis : basis.times(rate),
-      market: units.times(lot.direct),
-      price: lot.direct,
-      priceDate: lot.directDate,
+      market: inPythonContext(market.times(rate)),
       currency: target,
-      basisCurrency: rate === null ? held : target,
+      price: price === null ? null : inPythonContext(price.rate.times(rate)),
+      priceDate: price?.date ?? "",
+      basis: inPythonContext(basis.times(rate)),
+      basisCurrency: target,
     };
   }
-  if (price === null) miss(commodity, held);
-  if (rate === null) {
-    miss(held, target);
-    return { ...unconverted, basisCurrency: held };
-  }
+  if (rate === null && basisKnown) miss(held, target);
   return {
-    basis: basis.times(rate),
-    market: market.times(rate),
-    price: price === null ? null : plain(new BigNumber(price).times(rate)),
-    priceDate,
+    market: inPythonContext(units.times(direct.rate)),
     currency: target,
-    basisCurrency: target,
+    price: direct.rate,
+    priceDate: direct.date,
+    basis: rate === null ? basis : inPythonContext(basis.times(rate)),
+    basisCurrency: rate === null ? held : target,
   };
 }
 
-/** A cell's ISO date, or null. */
-function dateIn(cell: BqlCell | undefined): string | null {
-  return typeof cell === "string" && cell !== "" ? cell : null;
+/** A cell's ISO date, or "" for none. */
+function dateIn(cell: BqlCell | undefined): string {
+  return typeof cell === "string" ? cell : "";
+}
+
+/** A detail row's quotes, as {@link valueHoldingRows} added them. */
+function rowQuotes(
+  row: BqlCell[],
+  at: (name: HoldingsColumn) => number,
+): GroupQuotes {
+  const quoted = (number: HoldingsColumn, date: HoldingsColumn) => {
+    const rate = quoteIn(row[at(number)]);
+    return rate === null
+      ? null
+      : { date: dateIn(row[at(date)]), rate: new BigNumber(rate) };
+  };
+  const rate = quoteIn(row[at("conv_rate")]);
+  return {
+    price: quoted("price", "price_date"),
+    rate: rate === null ? null : new BigNumber(rate),
+    direct: quoted("direct_price", "direct_date"),
+  };
 }
 
 /**
- * Whether a lot's quote replaces the one a merged group shows, the CLI's
- * `_merged_holding`: the latest quote wins, a quote beats none, and of two
- * on one day the lot costed in the alphabetically first currency keeps its
- * own, as the CLI lists its parts (w1/292).
+ * Holdings in the order and arithmetic of `bea report holdings` (`_holdings`
+ * and `_merged_holding`): lots are summed into groups per scope, commodity
+ * and cost currency, uncosted units join a group, each group is valued once,
+ * and groups valued into the same currencies under a conversion are merged.
+ * Every sum, product and quotient rounds to Python's `Decimal` context, so a
+ * figure that goes through an inverse quote or an average cost reads the
+ * CLI's 28 digits, not BigNumber's 20 decimal places (w31/314).
  */
-function quotesLater(
-  lot: { priceDate: string | null; held: string },
-  group: { priceDate: string | null; quotedHeld: string },
-): boolean {
-  const mine = lot.priceDate ?? "";
-  const shown = group.priceDate ?? "";
-  return mine > shown || (mine === shown && lot.held < group.quotedHeld);
-}
-
 export function composeHoldings(params: {
   columns: string[];
   rows: BqlCell[][];
@@ -520,8 +539,6 @@ export function composeHoldings(params: {
   const operating = params.operatingCurrencies ?? [];
   const at = (name: HoldingsColumn): number => columns.indexOf(name);
   const lookup = priceLookup(prices, asOf);
-  const quote = (base: string, to: string): BigNumber | null =>
-    lookup(base, to)?.rate ?? null;
   const money = moneyCurrencies(
     rows,
     at("cost_currency"),
@@ -529,23 +546,12 @@ export function composeHoldings(params: {
     params.priceCurrencies ?? [],
     operating,
   );
-  // (scope..., commodity, market currency, basis currency) -> one holding,
-  // the CLI's rows: under a conversion, lots costed in USD and EUR that both
-  // value into USD are one holding (w1/288), but a lot whose basis had no
-  // rate stays apart from one whose basis converted.
-  const lots = new Map<string, HeldLot>();
+  // (scope..., commodity, cost currency) -> one lot group, "" as the cost
+  // currency of an uncosted one.
+  const lots = new Map<string, LotGroup>();
   // (scope..., commodity) -> [units, accounts]: uncosted, non-cash positions
   // (`3 AAPL @ 200 USD`), holdings with an unknown basis (w1/253).
   const uncosted = new Map<string, [BigNumber, Set<string>]>();
-  const keyOf = (
-    scope: string[],
-    commodity: string,
-    currency: string,
-    basisCurrency: string,
-  ): string => JSON.stringify([...scope, commodity, currency, basisCurrency]);
-  /** A key's (scope..., commodity) prefix, as {@link uncosted} keys it. */
-  const prefixOf = (key: string): string =>
-    JSON.stringify((JSON.parse(key) as string[]).slice(0, -2));
   // Each missing leg remembers how its holdings are shown without it: a
   // costed lot at cost, an uncosted position with no quote in its own units
   // (w1/266). One leg can cover both kinds under per-account grouping.
@@ -577,6 +583,7 @@ export function composeHoldings(params: {
       continue;
     }
     if (!inScope(name)) continue;
+    const scope = groupBy === "account" ? [name] : [];
     if (typeof held !== "string" || held === "") {
       // Cash is told apart by its commodity, not by a missing cost — the
       // CLI's rule (w1/253) — and only a balance-sheet account holds a
@@ -585,166 +592,159 @@ export function composeHoldings(params: {
       if (!params.positionRoots.includes(name.split(":", 1)[0]!)) continue;
       const amount = moneyIn(row[at("units")], commodity);
       if (amount === null || new BigNumber(amount).isZero()) continue;
-      const pendingKey = JSON.stringify([
-        ...(groupBy === "account" ? [name] : []),
-        commodity,
-      ]);
+      const pendingKey = JSON.stringify([...scope, commodity]);
       const pending = uncosted.get(pendingKey);
       if (pending === undefined) {
         uncosted.set(pendingKey, [new BigNumber(amount), new Set([name])]);
       } else {
-        pending[0] = pending[0].plus(amount);
+        pending[0] = inPythonContext(pending[0].plus(amount));
         pending[1].add(name);
       }
       continue;
     }
     const units = moneyIn(row[at("units")], commodity);
     const basis = moneyIn(row[at("book_value")], held);
-    const market = moneyIn(row[at("market_value")], held);
-    if (units === null || basis === null || market === null) continue;
+    if (units === null || basis === null) continue;
     const unitsBN = new BigNumber(units);
     // A lot with no units left is sold. Its group is left out only when
     // every lot is: a long and a short lot netting to zero are both held.
     if (unitsBN.isZero()) continue;
-    const valued = valueLot({
-      units: unitsBN,
-      basis: new BigNumber(basis),
-      market: new BigNumber(market),
-      price: quoteIn(row[at("price")]),
-      priceDate: dateIn(row[at("price_date")]),
-      rate: quoteIn(row[at("conv_rate")]),
-      direct: quoteIn(row[at("direct_price")]),
-      directDate: dateIn(row[at("direct_date")]),
-      commodity,
-      held,
-      target: conversionTarget,
-      miss,
-    });
-    const key = keyOf(
-      groupBy === "account" ? [name] : [],
-      commodity,
-      valued.currency,
-      valued.basisCurrency,
-    );
+    const key = JSON.stringify([...scope, commodity, held]);
     const found = lots.get(key);
     if (found === undefined) {
+      // The first lot as booked, not `0 + x`, as the CLI starts each sum.
       lots.set(key, {
-        ...valued,
         units: unitsBN,
+        basis: new BigNumber(basis),
         accounts: new Set([name]),
         basisKnown: true,
-        held,
-        quotedHeld: held,
+        quotes: rowQuotes(row, at),
       });
     } else {
-      found.units = found.units.plus(unitsBN);
-      found.basis = found.basis.plus(valued.basis);
+      found.units = inPythonContext(found.units.plus(unitsBN));
+      found.basis = inPythonContext(found.basis.plus(basis));
       found.accounts.add(name);
-      found.market = found.market.plus(valued.market);
-      // Lots costed in USD and EUR that both value into USD share this
-      // group (w1/288): it shows one of their quotes rather than inventing
-      // a blend, the latest, as the CLI does (w1/292).
-      if (quotesLater({ priceDate: valued.priceDate, held }, found)) {
-        found.price = valued.price;
-        found.priceDate = valued.priceDate;
-        found.quotedHeld = held;
-      }
     }
   }
-
-  /**
-   * What uncosted units add to the market value of the costed group they
-   * join: a group valued into the requested currency by the commodity's own
-   * quote there (w1/290) values them at it too; otherwise they go through
-   * the cost currency, as the group did. Null when no quote values them.
-   */
-  const joinedMarket = (
-    group: HeldLot,
-    commodity: string,
-    units: BigNumber,
-  ): BigNumber | null => {
-    const { held, currency } = group;
-    const direct = currency === held ? null : quote(commodity, currency);
-    if (direct !== null) return units.times(direct);
-    const price = quote(commodity, held);
-    if (price === null) return null;
-    const rate = currency === held ? null : quote(held, currency);
-    return rate === null ? units.times(price) : units.times(price).times(rate);
-  };
 
   for (const [pendingKey, [unitsBN, names]] of uncosted) {
     const prefix = JSON.parse(pendingKey) as string[];
     const commodity = prefix[prefix.length - 1]!;
     const costed = [...lots.keys()].filter(
-      (key) => prefixOf(key) === pendingKey,
+      (key) =>
+        JSON.stringify((JSON.parse(key) as string[]).slice(0, -1)) ===
+        pendingKey,
     );
-    const found = costed.length === 1 ? lots.get(costed[0]!)! : undefined;
-    // Joins the one costed group of its commodity only when a quote values
-    // these units. An unquoted group is valued at its basis, which they do
-    // not have, so they keep their own row in units, as in another account
-    // (w1/314, the CLI's rule).
-    const joined =
-      found === undefined ? null : joinedMarket(found, commodity, unitsBN);
-    if (found !== undefined && joined !== null) {
-      found.market = found.market.plus(joined);
-      found.units = found.units.plus(unitsBN);
-      for (const n of names) found.accounts.add(n);
-      found.basisKnown = false;
+    // Joins the one costed group of its commodity only when a quote, in that
+    // group's cost currency or the requested one, values these units. An
+    // unquoted group is valued at its basis, which they do not have, so they
+    // keep their own row in units, as in another account (w1/314, the CLI's
+    // rule).
+    const found = costed.length === 1 ? costed[0]! : undefined;
+    const held =
+      found === undefined ? null : (JSON.parse(found) as string[]).at(-1)!;
+    if (
+      found !== undefined &&
+      [held, conversionTarget].some(
+        (currency) => currency !== null && lookup(commodity, currency) !== null,
+      )
+    ) {
+      const group = lots.get(found)!;
+      group.units = inPythonContext(group.units.plus(unitsBN));
+      for (const n of names) group.accounts.add(n);
+      group.basisKnown = false;
       continue;
     }
-    // No cost currency to value into: the first operating currency (or other
-    // currency the commodity is quoted in) with a quote, as Fava's `at_value`.
-    // A position in the requested currency is already in it, at 1: through
-    // USD and back, 212 EUR read 211.999999999999999999152 EUR, and with no
-    // USD quote it named a leg this report never needed (w31/141).
-    const candidates = [
-      ...new Set([
-        ...(conversionTarget === null ? [] : [conversionTarget]),
-        ...operating,
-        ...quoteCurrencies(prices, commodity),
-      ]),
-    ].filter(
-      (currency) => currency !== commodity || currency === conversionTarget,
-    );
-    const held = candidates.find(
-      (currency) => quote(commodity, currency) !== null,
-    );
-    let currency = commodity;
-    let market = unitsBN;
-    let price: string | null = null;
-    if (held === undefined) {
-      if (candidates.length > 0) miss(commodity, candidates[0]!, true);
-    } else {
-      const quoted = quote(commodity, held)!;
-      currency = held;
-      market = unitsBN.times(quoted);
-      price = plain(quoted);
-      if (conversionTarget !== null && conversionTarget !== held) {
-        const rate = quote(held, conversionTarget);
-        if (rate === null) {
-          miss(held, conversionTarget);
-        } else {
-          currency = conversionTarget;
-          market = market.times(rate);
-          price = plain(quoted.times(rate));
-        }
-      }
-    }
-    // Keyed apart from every costed group, as the CLI keys it, so no lot
-    // merges into it; the group's currency rides in the value.
-    lots.set(JSON.stringify([...prefix, "", ""]), {
+    lots.set(JSON.stringify([...prefix, ""]), {
       units: unitsBN,
       basis: new BigNumber(0),
       accounts: names,
-      market,
-      price,
-      priceDate: null,
       basisKnown: false,
-      held: currency,
-      quotedHeld: currency,
-      currency,
-      basisCurrency: currency,
+      quotes: null,
     });
+  }
+
+  // Valued groups by the row they show in, in the CLI's order. Under a
+  // conversion the row is the scope, the commodity, and the currencies the
+  // market value and basis came out in, so lots costed in USD and EUR that
+  // both value into USD are one holding (w1/288), but a lot whose basis had
+  // no rate stays apart from one whose basis converted; otherwise it is the
+  // lot group's own key, one row per cost currency.
+  const shown = new Map<string, HoldingPart[]>();
+  const ordered = [...lots.entries()].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  for (const [key, group] of ordered) {
+    const parts = JSON.parse(key) as string[];
+    const scope = parts.slice(0, -2);
+    const commodity = parts[parts.length - 2]!;
+    let held = parts[parts.length - 1]!;
+    let quotes = group.quotes;
+    if (quotes === null) {
+      // No cost currency to value into: the first operating currency (or
+      // other currency the commodity is quoted in) with a quote, as Fava's
+      // `at_value`. A position in the requested currency is already in it,
+      // at 1: through USD and back, 212 EUR read 211.999999999999999999152
+      // EUR, and with no USD quote it named a leg this report never needed
+      // (w31/141).
+      const candidates = [
+        ...new Set([
+          ...(conversionTarget === null ? [] : [conversionTarget]),
+          ...operating,
+          ...quoteCurrencies(prices, commodity),
+        ]),
+      ].filter(
+        (currency) => currency !== commodity || currency === conversionTarget,
+      );
+      const into = candidates.find(
+        (currency) => lookup(commodity, currency) !== null,
+      );
+      if (into === undefined) {
+        if (candidates.length > 0) miss(commodity, candidates[0]!, true);
+        // Nothing to value into: the position stays in its units.
+        shown.set(key, [
+          {
+            ...group,
+            scope,
+            commodity,
+            market: group.units,
+            currency: commodity,
+            price: null,
+            priceDate: "",
+            basisCurrency: commodity,
+          },
+        ]);
+        continue;
+      }
+      held = into;
+      const converts = conversionTarget !== null && conversionTarget !== held;
+      quotes = {
+        price: lookup(commodity, held),
+        rate: converts ? (lookup(held, conversionTarget)?.rate ?? null) : null,
+        direct: converts ? lookup(commodity, conversionTarget) : null,
+      };
+    }
+    const valued = valueLot({
+      ...group,
+      quotes,
+      commodity,
+      held,
+      target: conversionTarget,
+      miss,
+    });
+    const row =
+      conversionTarget === null
+        ? key
+        : JSON.stringify([
+            ...scope,
+            commodity,
+            valued.currency,
+            valued.basisCurrency,
+          ]);
+    const part = { ...group, ...valued, scope, commodity };
+    const same = shown.get(row);
+    if (same === undefined) shown.set(row, [part]);
+    else same.push(part);
   }
 
   const groups: HoldingsGroup[] = [];
@@ -759,45 +759,55 @@ export function composeHoldings(params: {
   ): void => {
     totals[column].set(
       currency,
-      (totals[column].get(currency) ?? new BigNumber(0)).plus(value),
+      inPythonContext(
+        (totals[column].get(currency) ?? new BigNumber(0)).plus(value),
+      ),
     );
   };
-  const ordered = [...lots.entries()].sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  );
-  for (const [key, lot] of ordered) {
-    const { units: unitsBN, basis: basisBN, market: marketBN, price } = lot;
-    const { accounts, basisKnown, currency, basisCurrency } = lot;
-    // Valued by a direct quote while its basis had no rate into the target
-    // (w5/1117): that rate is missing only while there is a basis to convert,
-    // so priced units that joined the group leave it unasked, as in the CLI.
-    if (basisKnown && basisCurrency !== currency) miss(basisCurrency, currency);
-    const parts = JSON.parse(key) as string[];
-    const commodity = parts[parts.length - 3]!;
+  for (const [head, ...rest] of shown.values()) {
+    const first = head!;
+    // Summed from the first part, as the CLI's `_merged_holding` sums them.
+    let { units, market, basis, basisKnown } = first;
+    const accounts = new Set(first.accounts);
+    // The latest quote wins, a quote beats none, and of two on one day the
+    // first part keeps its own: the lot costed in the alphabetically first
+    // currency, as the CLI lists its parts (w1/292).
+    let quoted = first;
+    for (const part of rest) {
+      units = inPythonContext(units.plus(part.units));
+      market = inPythonContext(market.plus(part.market));
+      basis = inPythonContext(basis.plus(part.basis));
+      basisKnown &&= part.basisKnown;
+      for (const name of part.accounts) accounts.add(name);
+      if (part.priceDate > quoted.priceDate) quoted = part;
+    }
+    const { scope, commodity, currency, basisCurrency } = first;
     // Lots still held whose units net to zero (+2 long, -2 short) are a
     // holding with a basis but no average cost (w5/947, w1/292).
-    const group: HoldingsGroup = {
+    groups.push({
       ...(groupBy === "account"
-        ? { account: parts[0]! }
+        ? { account: scope[0]! }
         : { accounts: [...accounts].sort() }),
       commodity,
-      units: { number: plain(unitsBN), currency: commodity },
+      units: { number: plain(units), currency: commodity },
       average_cost:
-        basisKnown && !unitsBN.isZero()
+        basisKnown && !units.isZero()
           ? {
-              number: plain(basisBN.dividedBy(unitsBN)),
+              number: plain(pythonQuotient(basis, units)),
               currency: basisCurrency,
             }
           : null,
       cost_basis: basisKnown
-        ? { number: plain(basisBN), currency: basisCurrency }
+        ? { number: plain(basis), currency: basisCurrency }
         : null,
-      market_value: { number: plain(marketBN), currency },
-      price: price === null ? null : { number: price, currency },
-    };
-    groups.push(group);
-    if (basisKnown) total("cost_basis", basisCurrency, basisBN);
-    total("market_value", currency, marketBN);
+      market_value: { number: plain(market), currency },
+      price:
+        quoted.price === null
+          ? null
+          : { number: plain(quoted.price), currency },
+    });
+    if (basisKnown) total("cost_basis", basisCurrency, basis);
+    total("market_value", currency, market);
   }
 
   const legs = [...missing.values()].sort((a, b) =>

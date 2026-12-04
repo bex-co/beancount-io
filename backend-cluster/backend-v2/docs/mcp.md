@@ -1573,7 +1573,11 @@ nearest double, and nothing marks it. `0.123456789012345678` of an 18-decimal
 token reads `0.12345678901234568`, and `90071992547409.93 USD` reads
 `90071992547409.94`. For the exact decimal, read the statement or overview
 with `shape=fava`, read holdings, or query with `runBqlQueryStructured`: each
-returns decimal strings (w31/147).
+returns decimal strings (w31/147). Holdings computes as `bea report holdings`
+does, in Python's `Decimal` context: a figure that goes through a division, such
+as a reverse quote (`price EUR 1.0845 USD` read in EUR) or an average cost,
+carries 28 significant digits rounded half-even, the digits `bea` prints
+(w31/314).
 
 Prices come from the ledger's `price` directives alone, on the statements, the
 overview and holdings alike, as in stock beancount without the `implicit_prices`
@@ -1597,7 +1601,9 @@ every lot in it is sold: +2 HOOL held long and -2 HOOL held short net to
 0 HOOL but stay, with their -40 USD cost basis and a null `average_cost`. A
 group merged from lots costed in different currencies shows the latest of
 their quotes, and of two quotes from one day, the quote of the lot whose cost
-currency sorts first.
+currency sorts first. Under a conversion, a position bought with a price but no
+cost that values into the same currencies as a costed group shares its row, and
+the row's cost basis is then null (w31/314).
 
 When an explicit currency `conversion` did not reach everything, the summary
 also carries `missingPrices`: one `{from, to}` leg per currency that stayed
