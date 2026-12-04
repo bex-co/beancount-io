@@ -28,7 +28,7 @@ export async function listDirectory<T>(
       error.category === ErrorCategory.NOT_FOUND
     ) {
       throw new NotFoundError(
-        `Directory '${named}'`,
+        `Directory '${echoValue(named)}'`,
         undefined,
         `'${echoValue(named)}' is a file, not a directory: read it with readLedgerFiles, or list its parent directory.`,
       );
@@ -37,7 +37,7 @@ export async function listDirectory<T>(
   });
   if (named !== undefined && entries.length === 0) {
     throw new NotFoundError(
-      `Directory '${named}'`,
+      `Directory '${echoValue(named)}'`,
       undefined,
       "List its parent directory (or omit the path for the repository root) to see what exists; names are case-sensitive.",
     );

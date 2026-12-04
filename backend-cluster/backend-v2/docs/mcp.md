@@ -2243,7 +2243,8 @@ so does a string that does not parse as a URI at all, with a hint giving the
 `beancount://` shape.
 
 A refusal quotes at most 120 characters of any value it echoes: a longer
-value, words and all, ends in `…` (w31/284). Control characters other than tab
+value, words and all, ends in `…` (w31/284), and so does one that holds the
+quote the message wraps it in, such as a pasted CSV row (w31/308). Control characters other than tab
 and line feed come back escaped as `\uXXXX`. REST and GraphQL apply the same
 rule (w1/225).
 

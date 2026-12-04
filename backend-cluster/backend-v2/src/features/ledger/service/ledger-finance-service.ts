@@ -33,7 +33,7 @@ import {
 } from "@/features/ledger/utils/gains";
 import type { GainsResult } from "@/features/ledger/utils/gains";
 import { assertValidAccountPattern } from "@/features/ledger/utils/account-matcher";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 import type {
   OverviewPublic,
   IncomeStatementDataPublic,
@@ -335,7 +335,7 @@ export class LedgerFinanceService
         ? `${quotedModes[0]} or a currency in this ledger`
         : `${quotedModes.join(", ")}, or a currency in this ledger`;
     throw new BadUserInputError(
-      `Unsupported conversion "${target}": pass ${choices}${
+      `Unsupported conversion "${echoValue(target)}": pass ${choices}${
         shown.length === 0
           ? ""
           : ` (${shown.slice(0, 10).join(", ")}${shown.length > 10 ? ", …" : ""})`

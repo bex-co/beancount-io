@@ -11,6 +11,7 @@ import {
 import { getBasicAuthHeader } from "@/features/auth/utils/auth";
 import {
   BadUserInputError,
+  echoValue,
   NotFoundError,
   UnauthenticatedError,
   ServiceUnavailableError,
@@ -145,7 +146,7 @@ export class LedgerArchiveService implements ILedgerArchiveService {
       throw new NotFoundError("Archive", archive, ARCHIVE_NOT_FOUND_HINT);
     if (status === 400 || status === 422)
       throw new BadUserInputError(
-        `Archive '${archive}' does not name a branch, tag or commit`,
+        `Archive '${echoValue(archive)}' does not name a branch, tag or commit`,
         "archive",
       );
     throw new ServiceUnavailableError("Ledger archive");

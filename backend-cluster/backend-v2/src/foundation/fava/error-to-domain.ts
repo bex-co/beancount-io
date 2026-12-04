@@ -83,11 +83,18 @@ function undashedEntryDateRefusal(match: RegExpExecArray): BadUserInputError {
  * ledger does not load. `boundEchoes` bounds a quoted value but cannot see
  * these, so the value is re-echoed bounded here; a 2,000-character `time` of
  * short words came back whole (w31/284).
+ *
+ * Its `Unsupported interval "…": ` and `Unsupported conversion "…": `
+ * refusals quote the value, but a value that holds `"` ends the quoted span
+ * early and the rest reads as prose the backstop keeps whole (w31/308). The
+ * value runs to the last `": `, since the ledger's sentence after it has none.
  */
 const LEDGER_VALUE_ECHOES = [
   /^(Failed to parse date: )(.*?)( — time takes .*)?$/s,
   /^()(.+?)( is not included by the ledger \(.*)$/s,
   /^(includeFrom )(.+?)( is not a file the ledger loads; .*)$/s,
+  /^(Unsupported interval ")(.*)(": .*)$/s,
+  /^(Unsupported conversion ")(.*)(": .*)$/s,
 ];
 
 function withValueBounded(message: string): string {

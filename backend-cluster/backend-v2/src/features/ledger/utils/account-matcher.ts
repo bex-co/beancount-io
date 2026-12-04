@@ -1,4 +1,4 @@
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 import {
   PATTERN_FLAGS,
   PythonPatternError,
@@ -170,7 +170,7 @@ function accountSearch(pattern: string): RegExp {
   } catch (error) {
     if (error instanceof UnsupportedPatternError) {
       throw new BadUserInputError(
-        `Account filter '${pattern}' ${error.message}.`,
+        `Account filter '${echoValue(pattern)}' ${error.message}.`,
         "account",
       );
     }
@@ -183,7 +183,7 @@ function accountSearch(pattern: string): RegExp {
           : undefined;
     if (problem === undefined) throw error;
     throw new BadUserInputError(
-      `Invalid account filter '${pattern}': ${problem}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`,
+      `Invalid account filter '${echoValue(pattern)}': ${problem}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`,
       "account",
     );
   }
@@ -192,7 +192,7 @@ function accountSearch(pattern: string): RegExp {
   } catch {
     // Python compiles it, so no other reading would match as `bea report` does.
     throw new BadUserInputError(
-      `Account filter '${pattern}' cannot be matched as Python's re reads it.`,
+      `Account filter '${echoValue(pattern)}' cannot be matched as Python's re reads it.`,
       "account",
     );
   }

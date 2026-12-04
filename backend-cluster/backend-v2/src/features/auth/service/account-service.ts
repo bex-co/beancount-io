@@ -4,6 +4,7 @@ import { getTierLimits } from "@/features/stripe/service/stripe";
 import { getUserTier } from "@/features/stripe/operations/get-user-tier";
 import {
   BadUserInputError,
+  echoValue,
   NotFoundError,
   ConflictError,
   InternalServerError,
@@ -344,7 +345,7 @@ export class AccountService implements IAccountService {
     ) {
       throw new ValidationError(
         "defaultCurrency",
-        `Unsupported currency "${defaultCurrency}"; use an ISO 4217 code a new ledger can take`,
+        `Unsupported currency "${echoValue(defaultCurrency)}"; use an ISO 4217 code a new ledger can take`,
       );
     }
     const currencyOnly =

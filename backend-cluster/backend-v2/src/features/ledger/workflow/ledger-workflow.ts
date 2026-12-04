@@ -89,6 +89,7 @@ import {
   BadUserInputError,
   ConflictError,
   DomainError,
+  echoValue,
   ErrorCategory,
   ForbiddenError,
   InternalServerError,
@@ -771,7 +772,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       if (!isSupportedCurrency(input.currency)) {
         throw new ValidationError(
           "currency",
-          `Unsupported currency "${input.currency}"; use an ISO 4217 code a new ledger can take`,
+          `Unsupported currency "${echoValue(input.currency)}"; use an ISO 4217 code a new ledger can take`,
         );
       }
     }

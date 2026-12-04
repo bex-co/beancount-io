@@ -2,6 +2,7 @@ import "reflect-metadata";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { McpError } from "@modelcontextprotocol/sdk/types.js";
 import { buildSchema } from "type-graphql";
 import { graphql } from "graphql";
 import { LedgerFinanceQueryResolver } from "@/features/ledger/api/resolvers/ledger-finance-resolver.query";
@@ -226,11 +227,54 @@ async function fixture() {
     return { rest: restOut, mcp: mcpOut, gql: gqlOut };
   };
 
+  /** Each surface's refusal of a holdings or register read: its status or code, message, and whole body. */
+  const refusal = async (read: "holdings" | "register", conversion: string) => {
+    const query = new URLSearchParams({ conversion });
+    const response = await fetch(
+      read === "holdings"
+        ? `${rest.url}/api-gateway/v1/ledgers/alice/main/holdings?${query}`
+        : `${rest.url}/api-gateway/v1/ledgers/alice/main/register?${new URLSearchParams({ account: ACCOUNT, conversion })}`,
+    );
+    const restBody = await response.json();
+    const mcpError = await client
+      .readResource({
+        uri:
+          read === "holdings"
+            ? `beancount://alice/main/holdings?${query}`
+            : `beancount://alice/main/register/${ACCOUNT}?${query}`,
+      })
+      .then(
+        () => undefined,
+        (error: McpError) => error,
+      );
+    const gql = await graphql({
+      schema,
+      source:
+        read === "holdings"
+          ? `query($c: String) { getLedgerHoldings(ledgerId: "alice/main", conversion: $c) { valuation } }`
+          : `query($a: String!, $c: String) { getLedgerRegister(ledgerId: "alice/main", account: $a, conversion: $c) { account } }`,
+      variableValues: { a: ACCOUNT, c: conversion },
+      contextValue: { identity: pinnedReadToken },
+    });
+    const gqlError = gql.errors?.[0];
+    const formatted = gqlError && formatError(gqlError.toJSON(), gqlError);
+    return {
+      rest: [response.status, restBody.error?.message, restBody],
+      mcp: [
+        (mcpError?.data as { code?: string } | undefined)?.code,
+        mcpError?.message,
+        mcpError,
+      ],
+      gql: [formatted?.extensions?.code, formatted?.message, formatted],
+    } as Record<string, [unknown, string | undefined, unknown]>;
+  };
+
   return {
     getAccountJournal,
     queryShellPost,
     register,
     holdings,
+    refusal,
     close: async () => {
       await client.close();
       await server.close();
@@ -353,4 +397,45 @@ describe("holdings' conversion", () => {
       await f.close();
     }
   });
+});
+
+/**
+ * w31/308. A conversion that holds the `"` its refusal wraps it in (a pasted
+ * CSV row) ended the quoted span early, so the rest of it came back whole
+ * on every surface: a 1,971-character "Unsupported conversion".
+ */
+describe("a conversion refusal of a value that holds a quote", () => {
+  const WORDS = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+  const QUOTED = `x" ${WORDS}`;
+  const CSV = `"2026-01-01","Coffee Shop","4.50" ${WORDS}`;
+
+  it.each([
+    ["holdings", "a quote", QUOTED],
+    ["holdings", "a CSV row", CSV],
+    ["register", "a quote", QUOTED],
+    // A comma takes the register's one-currency refusal.
+    ["register", "a CSV row", CSV],
+  ] as const)(
+    "%s bounds a conversion holding %s on every surface",
+    async (read, _holding, value) => {
+      const f = await fixture();
+      try {
+        const surfaces = await f.refusal(read, value);
+        expect(surfaces.rest[0]).toBe(400);
+        expect(surfaces.mcp[0]).toBe("BAD_USER_INPUT");
+        expect(surfaces.gql[0]).toBe("BAD_USER_INPUT");
+        for (const [, message, whole] of Object.values(surfaces)) {
+          expect(message).toContain(
+            `Unsupported conversion "${value.slice(0, 120)}…"`,
+          );
+          expect(message!.length).toBeLessThan(400);
+          expect(JSON.stringify(whole)).not.toContain("w399");
+        }
+        expect(f.getAccountJournal).not.toHaveBeenCalled();
+        expect(f.queryShellPost).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
 });

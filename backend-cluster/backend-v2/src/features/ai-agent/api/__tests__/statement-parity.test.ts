@@ -1,6 +1,7 @@
 import "reflect-metadata";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { McpError } from "@modelcontextprotocol/sdk/types.js";
 import { buildSchema } from "type-graphql";
 import { graphql } from "graphql";
 import { LedgerFinanceQueryResolver } from "@/features/ledger/api/resolvers/ledger-finance-resolver.query";
@@ -10,6 +11,8 @@ import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-s
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import { AuthorizationService } from "@/server/api/authorization";
+import { FavaApiError } from "@/foundation/fava";
+import { formatError } from "@/server/graphql/format-error";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import {
@@ -461,4 +464,77 @@ describe("report refusals", () => {
       await f.close();
     }
   });
+});
+
+/**
+ * w31/308. The ledger refuses an unknown `interval` or `conversion` quoting
+ * it, and a value that holds `"` (a pasted CSV row) ended the quoted span
+ * early, so every surface relayed the rest of it whole: a 1,981-character
+ * interval refusal for 400 short words.
+ */
+describe("a relayed refusal of a value that holds a quote", () => {
+  const WORDS = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+  const values = [
+    ["a quote", `x" ${WORDS}`],
+    ["a CSV row", `"2026-01-01","Coffee Shop","4.50" ${WORDS}`],
+  ] as const;
+  /** The ledger's wording around the value (`interval-series.ts`, `cost-valuation.ts`). */
+  const refusals = {
+    interval: [
+      "Unsupported interval",
+      '": pass day, week, month, quarter, or year (each also accepts its -ly spelling), or fiscal_year or fiscal_quarter on a ledger with a fiscal-year-end option.',
+    ],
+    conversion: [
+      "Unsupported conversion",
+      '": pass "units", "at_cost", "at_value", "units_by_cost", or a currency in this ledger (EUR, USD).',
+    ],
+  } as const;
+
+  it.each(
+    fixtures.flatMap((entry) =>
+      (["interval", "conversion"] as const).flatMap((key) =>
+        values.map(
+          ([holding, value]) =>
+            [entry.field, key, holding, entry, value] as const,
+        ),
+      ),
+    ),
+  )(
+    "%s bounds a %s holding %s on every surface",
+    async (_field, key, _holding, entry, value) => {
+      const f = await fixture();
+      const [lead, rule] = refusals[key];
+      f.reports[entry.field].mockRejectedValue(
+        new FavaApiError("Bad Request", 400, {
+          error: `${lead} "${value}${rule}`,
+        }),
+      );
+      const expected = `${lead} "${value.slice(0, 120)}…${rule}`;
+      try {
+        const path = `${entry.path}?${new URLSearchParams({ [key]: value })}`;
+        const rest = await f.rest(path);
+        expect(rest.status).toBe(400);
+        const body = await rest.json();
+        expect(body.error.message).toBe(expected);
+        expect(JSON.stringify(body)).not.toContain("w399");
+
+        const resource = await f.mcp(path).catch((error: McpError) => error);
+        expect(resource).toMatchObject({ data: { code: "BAD_USER_INPUT" } });
+        expect((resource as McpError).message).toContain(expected);
+        expect(JSON.stringify(resource)).not.toContain("w399");
+
+        const gql = await f.gql(
+          `${entry.field}(ledgerId: "alice/main", ${key}: ${JSON.stringify(value)}) { __typename }`,
+        );
+        const error = gql.errors?.[0];
+        expect(error).toBeDefined();
+        const formatted = formatError(error!.toJSON(), error!);
+        expect(formatted.extensions?.code).toBe("BAD_USER_INPUT");
+        expect(formatted.message).toBe(expected);
+        expect(JSON.stringify(formatted)).not.toContain("w399");
+      } finally {
+        await f.close();
+      }
+    },
+  );
 });

@@ -1,4 +1,4 @@
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 
 /**
  * Beancount's commodity grammar: one uppercase letter, or an uppercase letter
@@ -23,7 +23,7 @@ export function parsePostingAmount(amount: string): {
   const match = amount.trim().match(LEGACY_AMOUNT);
   if (!match) {
     throw new BadUserInputError(
-      `posting amount "${amount}" must be a number followed by a currency, like "11.11 USD"`,
+      `posting amount "${echoValue(amount)}" must be a number followed by a currency, like "11.11 USD"`,
     );
   }
   return { number: match[1].replace(/,/g, ""), currency: match[2] };

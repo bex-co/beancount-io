@@ -1,4 +1,4 @@
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -30,7 +30,7 @@ export function parseDirectiveDate(value: string, label = "date"): Date {
     }
   }
   throw new BadUserInputError(
-    `${label} "${value}" is not a calendar date; use YYYY-MM-DD`,
+    `${label} "${echoValue(value)}" is not a calendar date; use YYYY-MM-DD`,
     "date",
   );
 }

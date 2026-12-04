@@ -12,6 +12,12 @@
  * escaped as `\uXXXX`. A quoted span is measured whole, so a value of short
  * words cannot slip past the bound the way it did when only runs were cut
  * (w31/284). The prose around the quotes is the server's and stays whole.
+ *
+ * The backstop cannot tell a quote inside the value from the one that closes
+ * it, so a value holding `" ` (a CSV row, a line of ledger text) ended its
+ * span early and its tail read as prose (w31/308). A message that quotes a
+ * caller's value therefore passes it through {@link echoValue} where it is
+ * built; the backstop is for a site that was missed.
  */
 export const ECHO_MAX = 120;
 

@@ -1242,26 +1242,46 @@ describe("include_source on every surface (w1/m44)", () => {
  * bound, so a refusal handed it back whole: a 1,889-character `time` in a
  * 2,037-character "Failed to parse date" relayed from the ledger, and a
  * subtype member in "Unknown … value", on every surface and twice over in an
- * MCP tool result.
+ * MCP tool result. w31/308: the same words after a `"` the message wraps the
+ * value in, or a pasted CSV row, ended the quoted span early and came back
+ * whole in a 1,923-character refusal.
  */
 describe("a refusal of a long value of short words", () => {
   const WORDS = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+  const QUOTED = `x" ${WORDS}`;
+  const CSV = `"2026-01-01","Coffee Shop","4.50" ${WORDS}`;
   /** The message is short and ends the value in an ellipsis; nothing anywhere carries its tail. */
-  const expectBounded = (message: unknown, whole: unknown) => {
+  const expectBounded = (message: unknown, whole: unknown, value: string) => {
     expect(typeof message).toBe("string");
     expect((message as string).length).toBeLessThan(400);
-    expect(message).toContain(`${WORDS.slice(0, 120)}…`);
+    expect(message).toContain(`${value.slice(0, 120)}…`);
     expect(JSON.stringify(whole)).not.toContain("w399");
   };
 
   it.each([
-    ["time", { time: WORDS }],
-    ["a directiveTypes member", { directiveTypes: [WORDS] }],
+    ["time", { time: WORDS }, WORDS],
+    ["a directiveTypes member", { directiveTypes: [WORDS] }, WORDS],
     [
       "a transactionSubtypes member",
       { transactionSubtypes: ["cleared", WORDS] },
+      WORDS,
     ],
-  ])("is bounded for %s on every surface", async (_case, params) => {
+    [
+      "a directiveTypes member holding a quote",
+      { directiveTypes: [QUOTED] },
+      QUOTED,
+    ],
+    [
+      "a transactionSubtypes member that is a CSV row",
+      { transactionSubtypes: ["cleared", CSV] },
+      CSV,
+    ],
+    [
+      "a customSubtypes member holding a quote",
+      { customSubtypes: [QUOTED] },
+      QUOTED,
+    ],
+  ])("is bounded for %s on every surface", async (_case, params, value) => {
     const f = await fixture();
     // The ledger service's own time parser refuses what it cannot read.
     f.journal.getJournal.mockRejectedValue(
@@ -1274,18 +1294,18 @@ describe("a refusal of a long value of short words", () => {
       const rest = await f.rest(path);
       expect(rest.status).toBe(400);
       const restBody = (await rest.json()) as { error: { message: string } };
-      expectBounded(restBody.error.message, restBody);
+      expectBounded(restBody.error.message, restBody, value);
 
       const resource = await f.mcp(path).catch((error: McpError) => error);
       expect(resource).toMatchObject({ data: { code: "BAD_USER_INPUT" } });
-      expectBounded((resource as McpError).message, resource);
+      expectBounded((resource as McpError).message, resource, value);
 
       const tool = await f.tool(params);
       expect(tool.isError).toBe(true);
       const structured = tool.structuredContent as {
         error: { message: string };
       };
-      expectBounded(structured.error.message, tool);
+      expectBounded(structured.error.message, tool, value);
 
       const gql = await f.gql(
         `getLedgerJournal(ledgerId: "alice/main", query: { ${gqlInput(params)} }) { total }`,
@@ -1294,7 +1314,7 @@ describe("a refusal of a long value of short words", () => {
       expect(error).toBeDefined();
       const formatted = formatError(error!.toJSON(), error!);
       expect(formatted.extensions?.code).toBe("BAD_USER_INPUT");
-      expectBounded(formatted.message, formatted);
+      expectBounded(formatted.message, formatted, value);
     } finally {
       await f.close();
     }

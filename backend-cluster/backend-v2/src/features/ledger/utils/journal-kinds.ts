@@ -4,7 +4,7 @@ import {
   DocumentSubtype,
   TransactionSubtype,
 } from "@/foundation/fava";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 
 /**
  * The directive kinds and subtypes a journal read can select, and the one
@@ -38,7 +38,7 @@ function normalize<Field extends KindField>(
     );
     if (kind === undefined) {
       throw new BadUserInputError(
-        `Unknown ${field} value "${value}"`,
+        `Unknown ${field} value "${echoValue(value)}"`,
         field,
         `Use any of ${allowed.join(", ")}; case does not matter.`,
       );

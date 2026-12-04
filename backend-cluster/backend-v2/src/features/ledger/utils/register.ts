@@ -1,4 +1,4 @@
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 import { accountPredicate } from "./account-matcher";
 import { resolveConversionTarget } from "./report-conversion";
 import {
@@ -84,7 +84,7 @@ export function resolveRegisterConversion(
 ): string | null {
   if (conversion !== undefined && conversion.includes(",")) {
     throw new BadUserInputError(
-      `Unsupported conversion "${conversion}": pass one currency code, "units", at_cost, at_value, or units_by_cost.`,
+      `Unsupported conversion "${echoValue(conversion)}": pass one currency code, "units", at_cost, at_value, or units_by_cost.`,
     );
   }
   return resolveConversionTarget(
@@ -135,7 +135,7 @@ export function selectRegisterRoot(
   const root = resolveRegisterRoot(pattern, active);
   if (active.length > 0 && root === null) {
     throw new BadUserInputError(
-      `Register needs one account; '${pattern}' matches several: ${active.join(", ")}. Name one account to list.`,
+      `Register needs one account; '${echoValue(pattern)}' matches several: ${active.join(", ")}. Name one account to list.`,
     );
   }
   return root;

@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 import { accountPredicate } from "./account-matcher";
 import type {
   JournalCostPublic,
@@ -111,7 +111,9 @@ function parseBound(value: string, name: "from-date" | "to-date"): string {
       return value;
     }
   }
-  throw new BadUserInputError(`Invalid ${name} '${value}'. Use YYYY-MM-DD.`);
+  throw new BadUserInputError(
+    `Invalid ${name} '${echoValue(value)}'. Use YYYY-MM-DD.`,
+  );
 }
 
 /**

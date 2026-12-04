@@ -1,5 +1,5 @@
 import BigNumber from "bignumber.js";
-import { ValidationError } from "@/shared/errors";
+import { echoValue, ValidationError } from "@/shared/errors";
 import { loadsAsAccount } from "../utils/account-matcher";
 import {
   fitsEngineDecimal,
@@ -217,7 +217,8 @@ function moduleAccounts(
   const seen = new Set<string>();
   for (const selection of modules) {
     const module =
-      moduleById(selection.id) ?? fail(`Unknown module "${selection.id}"`);
+      moduleById(selection.id) ??
+      fail(`Unknown module "${echoValue(selection.id)}"`);
     if (!module.allowedPresets.includes(presetId)) {
       fail(
         `Module "${module.id}" is accepted only with preset ${module.allowedPresets.map((id) => `"${id}"`).join(", ")}, not "${presetId}"`,
@@ -261,7 +262,8 @@ export function previewLedgerSetup(
 ): LedgerSetupPreview {
   const setup = omitNulls(input);
   const preset =
-    presetById(setup.preset) ?? fail(`Unknown preset "${setup.preset}"`);
+    presetById(setup.preset) ??
+    fail(`Unknown preset "${echoValue(setup.preset)}"`);
 
   if (setup.title !== undefined && setup.title.length > SETUP_TITLE_MAX) {
     fail(`Title must be at most ${SETUP_TITLE_MAX} characters`);
@@ -274,21 +276,23 @@ export function previewLedgerSetup(
 
   const operatingCurrency = setup.operatingCurrency ?? "USD";
   if (!isSupportedCurrency(operatingCurrency)) {
-    fail(`Unsupported operating currency "${operatingCurrency}"`);
+    fail(`Unsupported operating currency "${echoValue(operatingCurrency)}"`);
   }
 
   const historyStart = setup.historyStart ?? today;
   if (!isCalendarDate(historyStart)) {
-    fail(`Invalid history start "${historyStart}"`);
+    fail(`Invalid history start "${echoValue(historyStart)}"`);
   }
 
   const capabilities = setup.capabilities ?? {};
   for (const [id, state] of Object.entries(capabilities)) {
     if (!setupCatalog.capabilityStates.includes(state)) {
-      fail(`Invalid capability state "${state}" for "${id}"`);
+      fail(
+        `Invalid capability state "${echoValue(state)}" for "${echoValue(id)}"`,
+      );
     }
     if (!preset.optionalQuestions.some((question) => question.id === id)) {
-      fail(`Preset "${preset.id}" has no capability "${id}"`);
+      fail(`Preset "${preset.id}" has no capability "${echoValue(id)}"`);
     }
   }
 
@@ -349,7 +353,9 @@ export function previewLedgerSetup(
     }
     const openingState = selection.openingState ?? "unknown";
     if (!setupCatalog.openingStates.includes(openingState)) {
-      fail(`Invalid opening state "${openingState}" for "${selection.name}"`);
+      fail(
+        `Invalid opening state "${echoValue(openingState)}" for "${selection.name}"`,
+      );
     }
     if (openingState === "known") {
       // It is the other side of every known opening, so a known balance of
@@ -383,7 +389,7 @@ export function previewLedgerSetup(
     ) {
       if (!isSupportedCurrency(selection.currency)) {
         fail(
-          `Unsupported currency "${selection.currency}" for "${selection.name}"`,
+          `Unsupported currency "${echoValue(selection.currency)}" for "${selection.name}"`,
         );
       }
     }

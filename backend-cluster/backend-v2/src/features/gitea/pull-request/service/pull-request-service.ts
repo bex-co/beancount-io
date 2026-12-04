@@ -13,6 +13,7 @@ import { logger } from "@/shared/logger";
 import {
   BadUserInputError,
   DomainError,
+  echoValue,
   ErrorCategory,
   InternalServerError,
   NotFoundError,
@@ -338,7 +339,7 @@ export class PullRequestService implements IPullRequestService {
         throw new NotFoundError(
           "Branch",
           baseBranch,
-          `No branch named '${baseBranch}' in ${owner}/${repo}. Pass an existing branch as baseBranch.`,
+          `No branch named '${echoValue(baseBranch)}' in ${owner}/${repo}. Pass an existing branch as baseBranch.`,
         );
       }
       const baseSha = baseBranchRef.data.commit?.id ?? "";
@@ -801,7 +802,7 @@ function assertBranchName(branch: string): void {
     branch.startsWith("-");
   if (invalid) {
     throw new BadUserInputError(
-      `baseBranch '${branch}' is not a valid branch name`,
+      `baseBranch '${echoValue(branch)}' is not a valid branch name`,
       "baseBranch",
     );
   }

@@ -1,4 +1,4 @@
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 
 /**
  * How the balance reads' `conversion` input is described on REST, GraphQL and
@@ -55,7 +55,7 @@ export function resolveConversionTarget(
         ? `${nouns[0]} or ${nouns[1]}`
         : `${nouns.slice(0, -1).join(", ")}, or ${nouns[nouns.length - 1]}`;
     throw new BadUserInputError(
-      `Unsupported conversion "${conversion}": pass ${choices}.`,
+      `Unsupported conversion "${echoValue(conversion)}": pass ${choices}.`,
     );
   }
   return conversion;

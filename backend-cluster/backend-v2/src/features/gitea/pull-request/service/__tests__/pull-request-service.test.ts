@@ -668,6 +668,24 @@ describe("PullRequestService", () => {
       expect(mockClient.repos.repoChangeFiles).not.toHaveBeenCalled();
     });
 
+    // w31/308: the hint is the server's, so the backstop never bounded it,
+    // and it quoted the caller's branch whole.
+    it("bounds a long unknown base branch in the hint as in the message", async () => {
+      mockClient.repos.repoGetBranch.mockResolvedValue({ data: null });
+      const baseBranch = `release/${"x".repeat(500)}`;
+
+      const failure = (await service
+        .createPRFromPatch(identity, owner, repo, { ...input, baseBranch })
+        .catch((error: unknown) => error)) as {
+        message: string;
+        metadata: { hint: string };
+      };
+      const kept = `${baseBranch.slice(0, 120)}…`;
+      expect(failure.message).toContain(kept);
+      expect(failure.metadata.hint).toContain(`No branch named '${kept}'`);
+      expect(JSON.stringify(failure)).not.toContain("x".repeat(200));
+    });
+
     it("does not relabel another base-branch failure as not found", async () => {
       mockClient.repos.repoGetBranch.mockRejectedValue({ status: 502 });
 

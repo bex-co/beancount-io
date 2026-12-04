@@ -322,6 +322,19 @@ describe("LedgerFinanceQueryResolver", () => {
       expect(mockFinanceService.getHoldings).not.toHaveBeenCalled();
     });
 
+    // w31/308: a quote inside the value ended the quoted span the backstop
+    // bounds, so the rest of a pasted paragraph came back whole.
+    it("should bound a grouping that holds a quote", async () => {
+      const words = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
+      const groupBy = `x" ${words}`;
+      const failure = (await resolver
+        .getLedgerHoldings(ledgerId, { groupBy }, mockContext)
+        .catch((error: unknown) => error)) as Error;
+      expect(failure.message).toBe(
+        `Unsupported groupBy "${groupBy.slice(0, 120)}…": pass "account" or "commodity".`,
+      );
+    });
+
     // w23/144: the read echoes group_by, so GraphQL accepts it as an
     // alias of groupBy, like the REST/MCP seam.
     it("should fold the echoed group_by spelling", async () => {

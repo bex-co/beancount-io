@@ -11,7 +11,7 @@ import {
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import { filterNullish } from "@/shared/tools";
-import { BadUserInputError } from "@/shared/errors";
+import { BadUserInputError, echoValue } from "@/shared/errors";
 import { resolveGroupBy } from "@/features/ledger/utils/query-param-alias";
 import { GraphQLJSONObject } from "graphql-scalars";
 import {
@@ -699,7 +699,7 @@ export class LedgerFinanceQueryResolver {
       }) ?? "account";
     if (groupBy !== "account" && groupBy !== "commodity") {
       throw new BadUserInputError(
-        `Unsupported groupBy "${groupBy}": pass "account" or "commodity".`,
+        `Unsupported groupBy "${echoValue(groupBy)}": pass "account" or "commodity".`,
       );
     }
     const data = await this.financeService.getHoldings({
