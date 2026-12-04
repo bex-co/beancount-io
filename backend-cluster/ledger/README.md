@@ -941,6 +941,24 @@ source opens keeps its `open`, and a note before it stays an error. `yarn
 verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins stock's errors,
 the open's date, and a preview that adds such a note.
 
+The snapshot leaves out each close `close_tree` drops (w31/310,
+`withoutDroppedCloses` in `generated-closes.ts`). Stock keeps a written close
+only of an account it sees opened when it runs, which its docstring shows with
+`close Assets:Brokerage` over opened children, and closes only those children.
+The engine kept the parent's close, so the account lists (`status=closed`
+too), attributes, entry counts and journal named an account nothing opened,
+and a ledger near its directive limit was charged for it. The closes leave the
+stream once every check has read it, so a check declared before `close_tree`
+still reads the parent's close (w31/205); BQL reads the snapshot's stream for
+such a ledger (`closeTreeDropsCloses`), so `#accounts` and `#entries` leave it
+out too. Declared after `close_tree`, `auto_accounts` never sees that close and
+opens no account on it, and a second close of the parent is no error. Against
+stock 3.2.3 on 600 random `close_tree` ledgers, the opens, closes and notes
+differed on 340 and now on 8, BQL's `#accounts` on 372 and now on 54, and only
+errors bean-check does not report went (30). `yarn verify:rustledger`
+(`scripts/close-tree-dropped-closes.ts`) pins each read over the docstring's
+ledger.
+
 `sellgains` reads stock's figures where the engine's stream loses them
 (w31/207, `sell-gains.ts`). Stock infers the plugin's tolerance only from the
 postings the ledger wrote: booking marks an interpolated one `__automatic__`

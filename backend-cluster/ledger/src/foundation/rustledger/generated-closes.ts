@@ -2,6 +2,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import {
   closeLocations,
   entryLocator,
+  everyCloseLocation,
   indexBlocks,
   openLocations,
   type BlockIndex,
@@ -255,7 +256,8 @@ function raisedByClose(error: BeancountError, account: string): boolean {
 /**
  * The engine's errors about a written close close_tree drops, its account not
  * opened when the plugin runs: a posting after it, its balance, and the close
- * of an account never opened, which close_tree allows a parent (w21/775).
+ * of an account never opened, which close_tree allows a parent (w21/775), at
+ * each close of it the source writes (w31/310).
  */
 export function withoutDroppedCloseErrors(
   errors: readonly BeancountError[],
@@ -263,18 +265,67 @@ export function withoutDroppedCloseErrors(
   entryPoint: string,
 ): BeancountError[] {
   const keeps = closeTreeKeeps(files, entryPoint);
-  const dropped = [...closeLocations(files, entryPoint)].filter(
+  const dropped = [...everyCloseLocation(files, entryPoint)].filter(
     ([account]) => !keeps(account),
   );
   return errors.filter(
     (error) =>
       !dropped.some(
-        ([account, at]) =>
+        ([account, written]) =>
           raisedByClose(error, account) ||
           (error.message === `Account ${account} was never opened` &&
-            error.file === at.file &&
-            error.line === at.line),
+            written.some(
+              (at) => error.file === at.file && error.line === at.line,
+            )),
       ),
+  );
+}
+
+/**
+ * The stream without the closes Beancount's close_tree does not keep: a
+ * written close of an account it does not see opened, which its docstring
+ * allows a parent (`close Assets:Brokerage` over opened children), and a
+ * close the engine made of a child it does not see opened. The engine keeps
+ * both, so the account lists, attributes, entry counts and journal named an
+ * account nothing opened (w31/310). Read once the errors are settled: a check
+ * declared before close_tree still reads the parent's close (w31/205).
+ */
+export function withoutDroppedCloses(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): DirectiveJson[] {
+  if (!directives.some((directive) => directive.type === "close")) {
+    return [...directives];
+  }
+  const keeps = closeTreeKeeps(files, entryPoint);
+  return directives.filter(
+    (directive) => directive.type !== "close" || keeps(directive.account),
+  );
+}
+
+/**
+ * Whether the engine may keep a close Beancount's close_tree drops: one the
+ * source writes of an account close_tree does not see opened, or, with
+ * auto_accounts declared after it, one the engine made of a child only
+ * auto_accounts opens. BQL then reads the snapshot's stream, which leaves
+ * them out, as stock's `#accounts` and `#entries` do (w31/310).
+ */
+export function closeTreeDropsCloses(
+  files: FileMap,
+  entryPoint: string,
+): boolean {
+  const plugins = collectLedgerPlugins(files[entryPoint]);
+  const at = plugins.indexOf("beancount.plugins.close_tree");
+  if (at === -1) return false;
+  const index = indexBlocks(files);
+  const written = closeLocations(files, entryPoint, index);
+  if (written.size === 0) return false;
+  const keeps = closeTreeKeeps(files, entryPoint, index);
+  return (
+    [...written.keys()].some((account) => !keeps(account)) ||
+    (!plugins.slice(0, at).some((name) => OPENS_EVERY_ACCOUNT.has(name)) &&
+      plugins.slice(at + 1).some((name) => OPENS_EVERY_ACCOUNT.has(name)))
   );
 }
 

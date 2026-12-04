@@ -315,4 +315,55 @@ describe("openAutoAccounts on an account the engine opens late", () => {
       ["2024-05-01", "Assets:Broker:VTI"],
     ]);
   });
+
+  // w31/310: declared before auto_accounts, close_tree drops the close of a
+  // parent the source does not open, so auto_accounts never sees it: the
+  // parent opens on a later use, or not at all.
+  it("does not open an account on a close close_tree dropped", () => {
+    const lines = (...more: string[]) => [
+      'plugin "beancount.plugins.close_tree"',
+      AUTO,
+      "2024-01-01 open Assets:Broker:VTI",
+      "2024-04-01 close Assets:Broker",
+      ...more,
+    ];
+    const parentClose = engineError(
+      "Account Assets:Broker was never opened",
+      4,
+    );
+    const closes = [
+      { type: "close", date: "2024-04-01", account: "Assets:Broker" },
+      { type: "close", date: "2024-04-01", account: "Assets:Broker:VTI" },
+    ] as DirectiveJson[];
+    const alone = run(
+      lines(),
+      [open("2024-01-01", "Assets:Broker:VTI"), ...closes],
+      [parentClose],
+    );
+    expect(opens(alone.directives)).toEqual([
+      ["2024-01-01", "Assets:Broker:VTI"],
+    ]);
+    // withoutDroppedCloseErrors drops it, with the close.
+    expect(alone.errors).toEqual([parentClose]);
+
+    const noted = run(
+      lines('2024-05-01 note Assets:Broker "x"'),
+      [
+        open("2024-01-01", "Assets:Broker:VTI"),
+        ...closes,
+        {
+          type: "note",
+          date: "2024-05-01",
+          account: "Assets:Broker",
+          comment: "x",
+        },
+      ],
+      [parentClose, unknown("Assets:Broker", 5)],
+    );
+    expect(opens(noted.directives)).toEqual([
+      ["2024-01-01", "Assets:Broker:VTI"],
+      ["2024-05-01", "Assets:Broker"],
+    ]);
+    expect(noted.errors).toEqual([]);
+  });
 });

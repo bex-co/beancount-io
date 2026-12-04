@@ -1,9 +1,11 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
 import { openAutoAccounts } from "../auto-accounts";
 import {
+  closeTreeDropsCloses,
   inactiveAfterGeneratedCloses,
   inactivePads,
   withoutDroppedCloseErrors,
+  withoutDroppedCloses,
   withoutGeneratedCloseErrors,
 } from "../generated-closes";
 
@@ -444,6 +446,181 @@ describe("close_tree before auto_accounts", () => {
     expect(kept([CLOSE_TREE], "2024-01-01 open Assets:Broker")).toHaveLength(
       parentErrors.length,
     );
+  });
+});
+
+// w31/310: Beancount's close_tree keeps a written close only of an account it
+// sees opened. Its docstring closes `Assets:Brokerage`, which nothing opens,
+// over two opened children: the stream holds the children's closes alone, so
+// Fava's accounts, the attributes and the entry counts never name the parent.
+describe("withoutDroppedCloses", () => {
+  const CLOSE_TREE = 'plugin "beancount.plugins.close_tree"';
+  const AUTO = 'plugin "beancount.plugins.auto_accounts"';
+  const open = (account: string): DirectiveJson => ({
+    type: "open",
+    date: "2025-01-01",
+    account,
+    currencies: [],
+  });
+  const source = (plugins: string[], ...lines: string[]) => ({
+    "main.bean": [
+      ...plugins,
+      "2025-01-01 open Assets:Brokerage:AAPL",
+      "2025-01-01 open Assets:Brokerage:ORNG",
+      ...lines,
+      "2025-06-30 close Assets:Brokerage",
+    ].join("\n"),
+  });
+  // The engine's stream: the written close, then close_tree's.
+  const stream = [
+    open("Assets:Brokerage:AAPL"),
+    open("Assets:Brokerage:ORNG"),
+    close("Assets:Brokerage", "2025-06-30"),
+    close("Assets:Brokerage:AAPL", "2025-06-30"),
+    close("Assets:Brokerage:ORNG", "2025-06-30"),
+  ];
+  const closed = (files: Record<string, string>, directives = stream) =>
+    withoutDroppedCloses(directives, files, "main.bean").flatMap((directive) =>
+      directive.type === "close" ? [directive.account] : [],
+    );
+
+  it("drops the close of a parent nothing opens, as close_tree does", () => {
+    expect(closed(source([CLOSE_TREE]))).toEqual([
+      "Assets:Brokerage:AAPL",
+      "Assets:Brokerage:ORNG",
+    ]);
+    // An include's close too; every close of it, and a grandparent's.
+    expect(
+      closed(
+        {
+          "main.bean": [
+            CLOSE_TREE,
+            'include "closes.bean"',
+            "2025-01-01 open Assets:Brokerage:AAPL",
+            "2025-01-01 open Assets:Brokerage:ORNG",
+          ].join("\n"),
+          "closes.bean": [
+            "2025-06-30 close Assets:Brokerage",
+            "2025-07-30 close Assets:Brokerage",
+            "2025-06-30 close Assets",
+          ].join("\n"),
+        },
+        [
+          ...stream,
+          close("Assets", "2025-06-30"),
+          close("Assets:Brokerage", "2025-07-30"),
+        ],
+      ),
+    ).toEqual(["Assets:Brokerage:AAPL", "Assets:Brokerage:ORNG"]);
+  });
+
+  it("keeps a close of an account opened when close_tree runs", () => {
+    const every = [
+      "Assets:Brokerage",
+      "Assets:Brokerage:AAPL",
+      "Assets:Brokerage:ORNG",
+    ];
+    expect(
+      closed(source([CLOSE_TREE], "2025-01-01 open Assets:Brokerage"), [
+        open("Assets:Brokerage"),
+        ...stream,
+      ]),
+    ).toEqual(every);
+    // auto_accounts declared first opens it on its close; `auto` runs it.
+    expect(closed(source([AUTO, CLOSE_TREE]))).toEqual(every);
+    expect(
+      closed(source(['plugin "beancount.plugins.auto"', CLOSE_TREE])),
+    ).toEqual(every);
+    // Without close_tree, a written close stands, an error of its own.
+    expect(closed(source([]))).toEqual(every);
+  });
+
+  it("drops a child's close the engine made where close_tree sees it unopened", () => {
+    // Declared before auto_accounts, close_tree sees only the written opens.
+    const files = {
+      "main.bean": [
+        CLOSE_TREE,
+        AUTO,
+        "2025-01-01 open Assets:Brokerage:AAPL",
+        "2025-06-30 close Assets:Brokerage",
+      ].join("\n"),
+    };
+    expect(
+      closed(files, [
+        open("Assets:Brokerage:AAPL"),
+        open("Assets:Brokerage:VTI"),
+        close("Assets:Brokerage", "2025-06-30"),
+        close("Assets:Brokerage:AAPL", "2025-06-30"),
+        close("Assets:Brokerage:VTI", "2025-06-30"),
+      ]),
+    ).toEqual(["Assets:Brokerage:AAPL"]);
+  });
+
+  it("drops the never-opened error of each close of it the source writes", () => {
+    const files = {
+      "main.bean": [
+        CLOSE_TREE,
+        "2025-01-01 open Assets:Brokerage:AAPL",
+        "2025-06-30 close Assets:Brokerage",
+        "2025-07-30 close Assets:Brokerage",
+        '2025-08-01 * "Late"',
+        "  Assets:Brokerage  5 USD",
+        "  Equity:Opening",
+      ].join("\n"),
+    };
+    const neverOpened = (line: number): BeancountError => ({
+      message: "Account Assets:Brokerage was never opened",
+      code: "E1001",
+      phase: "validate",
+      hint: null,
+      file: "main.bean",
+      line,
+      column: 1,
+      end_line: null,
+      end_column: null,
+      severity: "error",
+    });
+    // A posting to it after the close is still one: bean-check's "unknown
+    // account" (w23/067 keeps the engine's words for it).
+    expect(
+      withoutDroppedCloseErrors(
+        [neverOpened(3), neverOpened(4), neverOpened(5)],
+        files,
+        "main.bean",
+      ),
+    ).toEqual([neverOpened(5)]);
+  });
+});
+
+// w31/310: BQL reads the snapshot's stream where the engine's run keeps a
+// close close_tree drops, as stock's `#accounts` and `#entries` leave it out.
+describe("closeTreeDropsCloses", () => {
+  const CLOSE_TREE = 'plugin "beancount.plugins.close_tree"';
+  const AUTO = 'plugin "beancount.plugins.auto_accounts"';
+  const drops = (...lines: string[]) =>
+    closeTreeDropsCloses({ "main.bean": lines.join("\n") }, "main.bean");
+  const OPENS = [
+    "2025-01-01 open Assets:Brokerage:AAPL",
+    "2025-06-30 close Assets:Brokerage",
+  ];
+
+  it("reads a close close_tree drops, or may drop", () => {
+    expect(drops(CLOSE_TREE, ...OPENS)).toBe(true);
+    // Before auto_accounts, close_tree closes no child only it opens.
+    expect(
+      drops(CLOSE_TREE, AUTO, ...OPENS, "2025-01-01 open Assets:Brokerage"),
+    ).toBe(true);
+  });
+
+  it("reads none where every close stands", () => {
+    expect(drops(...OPENS)).toBe(false);
+    expect(drops(AUTO, CLOSE_TREE, ...OPENS)).toBe(false);
+    expect(
+      drops(CLOSE_TREE, ...OPENS, "2025-01-01 open Assets:Brokerage"),
+    ).toBe(false);
+    expect(
+      drops(CLOSE_TREE, AUTO, "2025-01-01 open Assets:Brokerage:AAPL"),
+    ).toBe(false);
   });
 });
 

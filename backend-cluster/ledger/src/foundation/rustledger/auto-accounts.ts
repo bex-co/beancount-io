@@ -1,6 +1,6 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { closeLocations, indexBlocks, openLocations } from "./block-index";
-import { postingsAfterCloses } from "./generated-closes";
+import { closeTreeKeeps, postingsAfterCloses } from "./generated-closes";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 
 /** The engine's two ways of saying an account was never opened. */
@@ -81,10 +81,14 @@ export function openAutoAccounts(
           account !== undefined && !opened.has(account),
       ),
   );
-  // Beancount's auto_accounts never sees the closes close_tree adds.
+  // Beancount's auto_accounts never sees the closes close_tree adds, nor,
+  // declared after it, a written close close_tree drops (w31/310).
   const writtenCloses = closeLocations(files, entryPoint, index);
+  const keeps = closeTreeKeeps(files, entryPoint, index);
+  const seen = (account: string) =>
+    writtenCloses.has(account) && keeps(account);
   const names = (directive: DirectiveJson) =>
-    directive.type === "close" && !writtenCloses.has(directive.account)
+    directive.type === "close" && !seen(directive.account)
       ? []
       : directiveAccounts(directive);
   const firstUse = new Map<string, string>();
@@ -121,7 +125,7 @@ export function openAutoAccounts(
     if (
       directive.type !== "close" ||
       !firstUse.has(directive.account) ||
-      !writtenCloses.has(directive.account) ||
+      !seen(directive.account) ||
       closedEarly.has(directive.account)
     ) {
       continue;

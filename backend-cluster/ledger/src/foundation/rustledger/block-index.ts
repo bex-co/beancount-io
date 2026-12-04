@@ -150,6 +150,26 @@ export function closeLocations(
   return accountLocations(files, entryPoint, CLOSE, index);
 }
 
+/** Where every `close` of each account is written, in include order. */
+export function everyCloseLocation(
+  files: FileMap,
+  entryPoint: string,
+  index: BlockIndex = indexBlocks(files),
+): Map<string, Array<{ file: string; line: number }>> {
+  const found = new Map<string, Array<{ file: string; line: number }>>();
+  for (const file of includeTraversalOrder(files, entryPoint)) {
+    for (const block of index.blocks(file)) {
+      const account = CLOSE.exec(block.text)?.[1];
+      if (account === undefined) continue;
+      const at = { file, line: block.startLine + 1 };
+      const written = found.get(account);
+      if (written === undefined) found.set(account, [at]);
+      else written.push(at);
+    }
+  }
+  return found;
+}
+
 /**
  * Finds the entry a check flags, which the stream carries no location for:
  * the first dated block on `date`, in include order, with a line after its

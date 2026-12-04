@@ -100,9 +100,11 @@ import {
   mergeDiscoveredDocuments,
 } from "./document-discovery";
 import {
+  closeTreeDropsCloses,
   inactiveAfterGeneratedCloses,
   inactivePads,
   withoutDroppedCloseErrors,
+  withoutDroppedCloses,
   withoutGeneratedCloseErrors,
 } from "./generated-closes";
 import { reconcileCheckCommodityErrors } from "./check-commodity";
@@ -1727,6 +1729,9 @@ async function parseLedgerFilesUncached(
     ...errors,
     ...duplicateBalanceErrors(directives, files, entryPoint, closingPostings),
   ];
+  // The closes Beancount's close_tree drops leave the stream once every check
+  // above has read it at its place among the plugins (w31/310).
+  directives = withoutDroppedCloses(directives, files, entryPoint);
 
   errors = withBalanceErrorDates(errors, engineFiles);
   // The engine's meta is a hash map; show it as written (w21/778).
@@ -1911,7 +1916,9 @@ export async function queryLedgerFilesResultInProcess(
     sourceBooksLotsOutOfOrder(files, entryPoint) ||
     // The snapshot reads every true `closing` marker and takes the key off
     // the posting, as check_closing does (w31/191).
-    marksClosingPostings(files, entryPoint);
+    marksClosingPostings(files, entryPoint) ||
+    // And leaves out the closes close_tree drops (w31/310).
+    closeTreeDropsCloses(files, entryPoint);
   const streamOf = async () =>
     queryStreamOf(
       await parseLedgerFilesInProcess(files, entryPoint),
