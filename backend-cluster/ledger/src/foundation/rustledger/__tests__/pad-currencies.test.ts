@@ -124,6 +124,57 @@ describe("paddingCurrencyErrors", () => {
     ).toEqual([]);
   });
 
+  // w31/330: of twin pads stock's pad plugin pads from the last, and the
+  // padding carries its meta, so bean-check 3.2.3 reports the refused legs on
+  // the later twin's line, beside "Unused Pad entry" on the earlier one.
+  describe("twin pads", () => {
+    const opens = [
+      open("Equity:Opening-Balances", "USD"),
+      open("Assets:EurBank", "USD"),
+    ];
+    const twin = "2026-09-03 pad Assets:EurBank Equity:Opening-Balances";
+
+    it("places the errors on the later twin's line", () => {
+      const twins = `2026-09-01 open Equity:Opening-Balances USD
+2026-09-01 open Assets:EurBank USD
+${twin}
+
+${twin}
+2026-09-04 balance Assets:EurBank 250.00 EUR
+`;
+      const errors = paddingCurrencyErrors(
+        [...opens, { ...pad }, { ...pad }],
+        [padding("250.00", "EUR")],
+        { "main.bean": twins },
+      );
+      expect(found(errors)).toEqual([
+        ["E5002", 5, "Invalid currency EUR for account 'Assets:EurBank'"],
+        [
+          "E5002",
+          5,
+          "Invalid currency EUR for account 'Equity:Opening-Balances'",
+        ],
+      ]);
+    });
+
+    // Stock meets pads by line number whatever the file: the twin on the
+    // later line pads, though its file is read first.
+    it("places them on the later line across files", () => {
+      const errors = paddingCurrencyErrors(
+        [...opens, { ...pad }, { ...pad }],
+        [padding("250.00", "EUR")],
+        {
+          "main.bean": `include "other.bean"\n2026-09-01 open Assets:EurBank USD\n${twin}\n`,
+          "other.bean": `\n\n\n\n\n\n${twin}\n`,
+        },
+      );
+      expect(errors.map((error) => [error.file, error.line])).toEqual([
+        ["other.bean", 7],
+        ["other.bean", 7],
+      ]);
+    });
+  });
+
   it("finds nothing to check without padding", () => {
     expect(
       paddingCurrencyErrors(

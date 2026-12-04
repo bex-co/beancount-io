@@ -8,7 +8,8 @@ type Balance = Extract<DirectiveJson, { type: "balance" }>;
 
 const BALANCE_CODES = new Set(["E2001", "E2002"]);
 
-function padKey(date: string, account: string, source: string): string {
+/** A pad's key: its day, account and source account. */
+export function padKey(date: string, account: string, source: string): string {
   return `${date}\0${account}\0${source}`;
 }
 
@@ -48,36 +49,75 @@ type Spot = [string, number] | [null, null];
 const spotKey = (file: string | null, line: number | null) =>
   `${file ?? ""}\0${line ?? ""}`;
 
+/** Pads by key, each key's in stream order. */
+export function padsByKey(pads: readonly Pad[]): Map<string, Pad[]> {
+  const groups = new Map<string, Pad[]>();
+  for (const pad of pads) {
+    const group = groups.get(keyOf(pad));
+    if (group === undefined) groups.set(keyOf(pad), [pad]);
+    else group.push(pad);
+  }
+  return groups;
+}
+
 /**
- * Twin pads (one day, account and source) that padded. They share their key
- * and the one padding the engine books for it, so each read as used.
- * Beancount keeps one pad active per account, the last it meets by date,
- * then line number whatever the file, and reports every earlier one unused
- * (w31/272). `before` holds those earlier twins, and `locate` hands each twin
- * its line in that order.
+ * One key's pads, each with where it is written, in the order Beancount's pad
+ * plugin meets them: date, then line number whatever the file. It keeps the
+ * last pad it meets on an account active, so of twin pads (one day, account
+ * and source) the last one pads and lends the padding its meta, and every
+ * earlier one is unused (w31/272). `group` is in stream order, and `locate`
+ * hands a key's lines out in file order, so each twin is paired with the line
+ * its source ID resolves to when `locate` reads the files as the engine loads
+ * them (w31/330). Equal lines keep that order.
+ */
+export function inStockOrder(
+  group: readonly Pad[],
+  locate: (pad: Pad) => Spot,
+): Array<[Pad, Spot]> {
+  return group
+    .map((pad): [Pad, Spot] => [pad, locate(pad)])
+    .sort(([, [, a]], [, [, b]]) => (a ?? 0) - (b ?? 0));
+}
+
+/**
+ * The pad of each key that Beancount's pad plugin pads from: of twins the
+ * last it meets (`inStockOrder`), else the key's one pad. A pad with no twin
+ * is never located.
+ */
+export function padsPaddedFrom(
+  pads: readonly Pad[],
+  locate: (pad: Pad) => Spot,
+): Set<Pad> {
+  const from = new Set<Pad>();
+  for (const group of padsByKey(pads).values()) {
+    from.add(
+      group.length < 2
+        ? group[0]
+        : inStockOrder(group, locate)[group.length - 1][0],
+    );
+  }
+  return from;
+}
+
+/**
+ * Twin pads that padded. They share their key and the one padding the engine
+ * books for it, so each read as used, while Beancount reports every twin but
+ * the last it meets unused (`inStockOrder`, w31/272). `before` holds those
+ * earlier twins, and `locate` hands each twin its own line.
  */
 function padTwins(
   pads: readonly Pad[],
   padding: ReadonlyMap<string, readonly DirectiveJson[]>,
   locate: (pad: Pad) => Spot,
 ): { before: Set<Pad>; locate: (pad: Pad) => Spot } {
-  const groups = new Map<string, Pad[]>();
-  for (const pad of pads) {
-    if (!padding.has(keyOf(pad))) continue;
-    const group = groups.get(keyOf(pad)) ?? [];
-    group.push(pad);
-    groups.set(keyOf(pad), group);
-  }
   const before = new Set<Pad>();
   const placed = new Map<Pad, Spot>();
-  for (const group of groups.values()) {
-    if (group.length < 2) continue;
-    const spots = group
-      .map((pad) => locate(pad))
-      .sort(([, a], [, b]) => (a ?? 0) - (b ?? 0));
-    group.forEach((pad, at) => {
-      placed.set(pad, spots[at]);
-      if (at < group.length - 1) before.add(pad);
+  for (const [key, group] of padsByKey(pads)) {
+    if (group.length < 2 || !padding.has(key)) continue;
+    const ordered = inStockOrder(group, locate);
+    ordered.forEach(([pad, spot], at) => {
+      placed.set(pad, spot);
+      if (at < ordered.length - 1) before.add(pad);
     });
   }
   // `locate` hands out each written line once: remember every pad's.

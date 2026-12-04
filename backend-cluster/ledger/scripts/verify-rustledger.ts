@@ -777,6 +777,86 @@ async function verifyCrossFileLotOrder(): Promise<void> {
   );
 }
 
+/**
+ * w31/330: of twin pads stock pads from the last, inserts the padding after it
+ * and gives it that pad's meta, so a padding leg its account refuses is
+ * reported on that line. The padding followed the first twin, the one
+ * reported unused, and Entry Context named it as the source. The expected
+ * errors are bean-check 3.2.3's, on the same lines.
+ */
+async function verifyTwinPadPadding(): Promise<void> {
+  const ledger = (equity: string, balance: string) =>
+    [
+      'option "operating_currency" "USD"',
+      "",
+      "2026-01-01 open Assets:Cash USD",
+      `2026-01-01 open ${equity}`,
+      "",
+      "2026-01-04 pad Assets:Cash Equity:Open",
+      "",
+      "2026-01-04 pad Assets:Cash Equity:Open",
+      "",
+      `2026-01-11 balance Assets:Cash  ${balance}`,
+      "",
+    ].join("\n");
+  const placed = async (source: string) =>
+    (await parseLedgerFiles({ "main.bean": source }, "main.bean")).errors
+      .filter(
+        (error) =>
+          error.code === "E2003" ||
+          error.message.startsWith("Invalid currency EUR for account"),
+      )
+      .map((error) => `${error.line} ${error.message}`);
+  deepStrictEqual(
+    await placed(ledger("Equity:Open USD", "-3.80 EUR")),
+    [
+      "6 Unused Pad entry",
+      "8 Invalid currency EUR for account 'Assets:Cash'",
+      "8 Invalid currency EUR for account 'Equity:Open'",
+    ],
+    "a padding leg refused by its account is reported on the twin that pads",
+  );
+
+  const source = ledger("Equity:Open", "-3.80 USD");
+  const { directives } = await parseLedgerFiles(
+    { "main.bean": source },
+    "main.bean",
+  );
+  const ids = buildEntryIdMap(directives);
+  const at = directives.findIndex(
+    (directive) => directive.type === "transaction" && directive.flag === "P",
+  );
+  const pads = directives
+    .filter((directive) => directive.type === "pad")
+    .map((pad) => ids.get(pad));
+  assert(
+    pads.length === 2 && ids.get(directives[at - 1]) === pads[1],
+    `the padding follows the later twin (got ${JSON.stringify(
+      directives.slice(at - 2, at + 1).map((directive) => ids.get(directive)),
+    )})`,
+  );
+  const journal = new LedgerJournalService(
+    singleFileRepoFactory(source) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/twin-pads", userId: undefined };
+  const context = await journal.getContext({
+    ...params,
+    entryHash: ids.get(directives[at]) as string,
+  });
+  deepStrictEqual(
+    {
+      generatedFrom: context.generated_from,
+      lineno: (context.entry.meta as { lineno?: number } | null)?.lineno,
+    },
+    { generatedFrom: pads[1], lineno: 8 },
+    "the padding's Entry Context names the twin on line 8",
+  );
+  console.log(
+    "✓ of twin pads the last pads: the padding follows it, names it and its refused legs are reported on its line (w31/330)",
+  );
+}
+
 async function verifyPostingCostFilters(): Promise<void> {
   const source = `2026-01-01 open Assets:Broker ITOT
 2026-01-01 open Assets:Cash USD
@@ -11560,6 +11640,7 @@ poptag #qa-pushed
   await verifyBarePriceAtCost();
   await verifyPricedUnfilledGroups();
   await verifyFiscalYearEndUnreadable();
+  await verifyTwinPadPadding();
 
   console.log("\nAll rustledger engine checks passed.");
 }

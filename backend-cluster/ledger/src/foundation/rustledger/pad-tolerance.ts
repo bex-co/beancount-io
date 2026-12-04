@@ -2,6 +2,7 @@ import BigNumber from "bignumber.js";
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { indexBlocks, type BlockIndex } from "./block-index";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { includeTraversalOrder } from "./source-slice";
 import { DEFAULT_TOLERANCE_MULTIPLIER } from "./tolerance-options";
 
 type Balance = Extract<DirectiveJson, { type: "balance" }>;
@@ -78,16 +79,25 @@ const padKey = (date: string, account: string, source: string) =>
  * Where pads are written: `[file, 1-based line]`, matched by header and handed
  * out in file order, so twin pads get a line each. The files are read once for
  * every pad asked about; read again per pad, 4000 pads took seconds (w21/706).
+ *
+ * Given the entry point, the files are read in the order the engine loads
+ * them, the order its stream lists twins in and their source IDs count them:
+ * asked in stream order, each twin is handed its own line (w31/330).
  */
 export function padLocator(
   files: FileMap,
   index: BlockIndex = indexBlocks(files),
+  entryPoint?: string,
 ): (pad: Pad) => [string, number] | [null, null] {
   let written: Map<string, Array<[string, number]>> | undefined;
   return (pad) => {
     if (written === undefined) {
       written = new Map();
-      for (const file of Object.keys(files)) {
+      const order =
+        entryPoint === undefined
+          ? Object.keys(files)
+          : includeTraversalOrder(files, entryPoint);
+      for (const file of order) {
         for (const block of index.blocks(file)) {
           const header = PAD_HEADER.exec(block.text);
           if (!header) continue;

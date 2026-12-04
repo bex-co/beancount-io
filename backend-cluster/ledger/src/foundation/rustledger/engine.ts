@@ -18,10 +18,14 @@ import {
   withoutParseRefusedDirectives,
 } from "./parse-refused-directives";
 import { restoreEntrySortOrder } from "./entry-sort-order";
-import { dropPaddingWithinTolerance } from "./pad-tolerance";
+import { dropPaddingWithinTolerance, padLocator } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
 import { padAtCostErrors } from "./pad-at-cost";
-import { errorKey, errorsHiddenByUnusedPads } from "./pad-recheck";
+import {
+  errorKey,
+  errorsHiddenByUnusedPads,
+  padsPaddedFrom,
+} from "./pad-recheck";
 import { countsRefused, withBalanceVerdictsOf } from "./unbooked-checks";
 import { withBalanceErrorDates } from "./balance-error-dates";
 import { loadRustledger, type RustledgerModule } from "./loader";
@@ -673,12 +677,23 @@ function paddingTransactionKey(directive: DirectiveJson): string | undefined {
  * Beancount's built-in pad plugin places each generated `P` transaction directly
  * after the `Pad` that produced it. Rustledger returns those transactions in a
  * side array instead, so restore that stream shape before any report walks it.
+ *
+ * Twin pads (one day, account and source) share a key: the padding goes after
+ * the last twin as Beancount meets them, by line in `files`, and takes its
+ * source ID, so Entry Context names the twin that padded, not one reported as
+ * unused (w31/330).
  */
 function mergePaddingTransactions(
   directives: DirectiveJson[],
   paddingTransactions: DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
 ): DirectiveJson[] {
   if (paddingTransactions.length === 0) return directives;
+  const paddedFrom = padsPaddedFrom(
+    directives.filter((directive) => directive.type === "pad"),
+    padLocator(files, undefined, entryPoint),
+  );
 
   const pending = new Map<string, DirectiveJson[]>();
   const unkeyed: DirectiveJson[] = [];
@@ -696,7 +711,7 @@ function mergePaddingTransactions(
   const merged: DirectiveJson[] = [];
   directives.forEach((directive) => {
     merged.push(directive);
-    if (directive.type !== "pad") return;
+    if (directive.type !== "pad" || !paddedFrom.has(directive)) return;
     const key = paddingPairKey(
       directive.date,
       directive.account,
@@ -1775,6 +1790,8 @@ async function parseLedgerFilesUncached(
   directives = mergePaddingTransactions(
     directives,
     padding.paddingTransactions,
+    engineFiles,
+    entryPoint,
   );
   // After the pad recheck, whose second run reports the engine's words again:
   // the balances stock never drains leave with their failures (w31/311).

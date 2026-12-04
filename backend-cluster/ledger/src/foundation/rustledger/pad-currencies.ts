@@ -1,10 +1,8 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { inStockOrder, padKey, padsByKey } from "./pad-recheck";
 import { padLocator } from "./pad-tolerance";
 
 type Pad = Extract<DirectiveJson, { type: "pad" }>;
-
-const padKey = (date: string, account: string, source: string) =>
-  `${date}\0${account}\0${source}`;
 
 /**
  * Beancount validates the padding its pad plugin inserts like any written
@@ -12,7 +10,8 @@ const padKey = (date: string, account: string, source: string) =>
  * "Invalid currency <C> for account '<account>'", once per posting, on the
  * pad's line (the padding carries the pad's meta). rustledger checks only the
  * transactions in the files, so a pad from an account opened for another
- * currency, or into one, loaded clean (w31/014).
+ * currency, or into one, loaded clean (w31/014). Of twin pads the padding
+ * carries the last one's meta, so its errors go on that line (w31/330).
  *
  * `paddingTransactions` is the padding that is kept, after w21/135's drop.
  */
@@ -24,19 +23,15 @@ export function paddingCurrencyErrors(
   if (paddingTransactions.length === 0) return [];
   // Beancount keeps the last `open` that names currencies.
   const allowed = new Map<string, readonly string[]>();
-  const pads = new Map<string, Pad>();
+  const written: Pad[] = [];
   for (const directive of directives) {
     if (directive.type === "open" && directive.currencies.length > 0) {
       allowed.set(directive.account, directive.currencies);
     } else if (directive.type === "pad") {
-      const key = padKey(
-        directive.date,
-        directive.account,
-        directive.source_account,
-      );
-      if (!pads.has(key)) pads.set(key, directive);
+      written.push(directive);
     }
   }
+  const pads = padsByKey(written);
 
   const locate = padLocator(files);
   const located = new Map<string, [string, number] | [null, null]>();
@@ -57,9 +52,10 @@ export function paddingCurrencyErrors(
       transaction.postings[0].account,
       transaction.postings[1].account,
     );
-    const pad = pads.get(key);
+    const group = pads.get(key);
     if (!located.has(key)) {
-      located.set(key, pad === undefined ? [null, null] : locate(pad));
+      const ordered = group === undefined ? [] : inStockOrder(group, locate);
+      located.set(key, ordered[ordered.length - 1]?.[1] ?? [null, null]);
     }
     const [file, line] = located.get(key) ?? [null, null];
     for (const posting of refused) {
