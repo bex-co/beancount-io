@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { ValidationError } from "@/shared/errors";
 import {
   buildLedgerFiles,
@@ -1183,5 +1184,227 @@ describe("module conformance fixtures (w3/m59/t004)", () => {
         });
       }
     }
+  });
+});
+
+/**
+ * w31/306: a Beancount `balance` counts every account under the one it names.
+ * A known opening on an account and on an account under it asserted the
+ * parent's own posting, so the parent's assertion failed (expected 100.00 USD,
+ * got 150.00 USD) and the preview read `ok: false` on every surface.
+ */
+describe("a known opening on an account and on an account under it (w31/306)", () => {
+  const blank = (accounts: LedgerSetup["accounts"]) =>
+    previewLedgerSetup(
+      { preset: "blank@1", historyStart: "2026-01-01", accounts },
+      "2026-01-01",
+    ).files["main.bean"]!;
+  const assertionsOf = (main: string) =>
+    main.split("\n").filter((line) => / balance /.test(line));
+
+  /**
+   * Each `balance` line whose amount is not what Beancount would accumulate:
+   * every posting dated before it, at or under the account it names, in its
+   * currency. Read from the file's text, apart from the builder, so it checks
+   * the written assertions the way bean-check does.
+   */
+  function failingAssertions(main: string): string[] {
+    const postings: { date: string; account: string; amount: string }[] = [];
+    let date = "";
+    for (const line of main.split("\n")) {
+      const transaction = /^(\d{4}-\d{2}-\d{2}) \*/.exec(line);
+      if (transaction) date = transaction[1]!;
+      const posting = /^ {2}(\S+) (\S+) (\S+)$/.exec(line);
+      if (posting) {
+        postings.push({
+          date,
+          account: posting[1]!,
+          amount: `${posting[2]} ${posting[3]}`,
+        });
+      }
+    }
+    return main.split("\n").filter((line) => {
+      const balance = /^(\S+) balance (\S+) (\S+) (\S+)$/.exec(line);
+      if (!balance) return false;
+      const [, on, account, expected, currency] = balance;
+      const total = postings
+        .filter(
+          (posting) =>
+            posting.date < on! &&
+            (posting.account === account ||
+              posting.account.startsWith(`${account}:`)) &&
+            posting.amount.endsWith(` ${currency}`),
+        )
+        .reduce(
+          (sum, posting) => sum.plus(posting.amount.split(" ")[0]!),
+          new BigNumber(0),
+        );
+      return !total.isEqualTo(expected!);
+    });
+  }
+
+  it("asserts the parent's subtree and keeps each amount as its own posting", () => {
+    const main = blank([
+      { name: "Assets:Bank", openingState: "known", amount: "100.00" },
+      { name: "Assets:Bank:Checking", openingState: "known", amount: "50.00" },
+    ]);
+    expect(main).toContain(
+      [
+        '2025-12-31 * "Opening balance"',
+        "  Assets:Bank 100.00 USD",
+        "  Equity:OpeningBalances -100.00 USD",
+        "",
+        '2025-12-31 * "Opening balance"',
+        "  Assets:Bank:Checking 50.00 USD",
+        "  Equity:OpeningBalances -50.00 USD",
+      ].join("\n"),
+    );
+    expect(assertionsOf(main)).toEqual([
+      "2026-01-01 balance Assets:Bank 150.00 USD",
+      "2026-01-01 balance Assets:Bank:Checking 50.00 USD",
+    ]);
+    expect(failingAssertions(main)).toEqual([]);
+  });
+
+  it("asserts the sub-account's opening on a parent known at zero", () => {
+    const main = blank([
+      { name: "Assets:Bank", openingState: "known", amount: "0" },
+      { name: "Assets:Bank:Checking", openingState: "known", amount: "50" },
+    ]);
+    expect(assertionsOf(main)).toEqual([
+      "2026-01-01 balance Assets:Bank 50 USD",
+      "2026-01-01 balance Assets:Bank:Checking 50 USD",
+    ]);
+    expect(failingAssertions(main)).toEqual([]);
+  });
+
+  it("sums an owed liability pair after the owed sign applies", () => {
+    const main = blank([
+      { name: "Liabilities:Card", openingState: "known", amount: "100" },
+      { name: "Liabilities:Card:Visa", openingState: "known", amount: "50" },
+    ]);
+    expect(main).toContain("  Liabilities:Card -100 USD");
+    expect(main).toContain("  Liabilities:Card:Visa -50 USD");
+    expect(assertionsOf(main)).toEqual([
+      "2026-01-01 balance Liabilities:Card -150 USD",
+      "2026-01-01 balance Liabilities:Card:Visa -50 USD",
+    ]);
+    expect(failingAssertions(main)).toEqual([]);
+  });
+
+  it("sums explicit signs and keeps the widest scale", () => {
+    const main = blank([
+      { name: "Liabilities:Card", openingState: "known", amount: "+20" },
+      { name: "Liabilities:Card:Amex", openingState: "known", amount: "-0.10" },
+      { name: "Liabilities:Card:Visa", openingState: "known", amount: "50" },
+    ]);
+    expect(assertionsOf(main)).toEqual([
+      "2026-01-01 balance Liabilities:Card -30.10 USD",
+      "2026-01-01 balance Liabilities:Card:Amex -0.10 USD",
+      "2026-01-01 balance Liabilities:Card:Visa -50 USD",
+    ]);
+    expect(failingAssertions(main)).toEqual([]);
+  });
+
+  it("asserts each level's subtree along a three-level chain", () => {
+    const main = blank([
+      { name: "Assets:Bank", openingState: "known", amount: "100.00" },
+      { name: "Assets:Bank:Checking", openingState: "known", amount: "50.5" },
+      {
+        name: "Assets:Bank:Checking:Joint",
+        openingState: "known",
+        amount: "7.125",
+      },
+    ]);
+    expect(assertionsOf(main)).toEqual([
+      "2026-01-01 balance Assets:Bank 157.625 USD",
+      "2026-01-01 balance Assets:Bank:Checking 57.625 USD",
+      "2026-01-01 balance Assets:Bank:Checking:Joint 7.125 USD",
+    ]);
+    expect(failingAssertions(main)).toEqual([]);
+  });
+
+  it("counts a known account two levels down past one with no opening", () => {
+    const main = blank([
+      { name: "Assets:Bank", openingState: "known", amount: "1" },
+      { name: "Assets:Bank:Checking", openingState: "zero" },
+      {
+        name: "Assets:Bank:Checking:Joint",
+        openingState: "known",
+        amount: "2",
+      },
+    ]);
+    expect(assertionsOf(main)).toEqual([
+      "2026-01-01 balance Assets:Bank 3 USD",
+      "2026-01-01 balance Assets:Bank:Checking:Joint 2 USD",
+    ]);
+    expect(failingAssertions(main)).toEqual([]);
+  });
+
+  it("sums per currency, so a sub-account in another currency changes nothing", () => {
+    const control = blank([
+      {
+        name: "Assets:Bank",
+        openingState: "known",
+        amount: "100",
+        currency: "EUR",
+      },
+      { name: "Assets:Bank:Checking", openingState: "known", amount: "50" },
+    ]);
+    expect(assertionsOf(control)).toEqual([
+      "2026-01-01 balance Assets:Bank 100 EUR",
+      "2026-01-01 balance Assets:Bank:Checking 50 USD",
+    ]);
+    const mixed = blank([
+      { name: "Assets:Bank", openingState: "known", amount: "100" },
+      {
+        name: "Assets:Bank:Eur",
+        openingState: "known",
+        amount: "7",
+        currency: "EUR",
+      },
+      { name: "Assets:Bank:Usd", openingState: "known", amount: "3" },
+    ]);
+    expect(assertionsOf(mixed)).toEqual([
+      "2026-01-01 balance Assets:Bank 103 USD",
+      "2026-01-01 balance Assets:Bank:Eur 7 EUR",
+      "2026-01-01 balance Assets:Bank:Usd 3 USD",
+    ]);
+    expect(failingAssertions(control)).toEqual([]);
+    expect(failingAssertions(mixed)).toEqual([]);
+  });
+
+  it("does not take an account that only shares the name's prefix as under it", () => {
+    const main = blank([
+      { name: "Assets:Bank", openingState: "known", amount: "100" },
+      { name: "Assets:BankTwo", openingState: "known", amount: "1" },
+    ]);
+    expect(assertionsOf(main)).toEqual([
+      "2026-01-01 balance Assets:Bank 100 USD",
+      "2026-01-01 balance Assets:BankTwo 1 USD",
+    ]);
+  });
+
+  it("refuses openings whose sum is past the engine's 28 digits", () => {
+    let thrown: unknown;
+    try {
+      blank([
+        {
+          name: "Assets:Bank",
+          openingState: "known",
+          amount: "9999999999999999999999999999",
+        },
+        { name: "Assets:Bank:Checking", openingState: "known", amount: "1" },
+      ]);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ValidationError);
+    const error = thrown as ValidationError;
+    expect(error.category).toBe("VALIDATION_FAILED");
+    expect(error.metadata).toMatchObject({ field: "setup" });
+    expect(error.message).toContain('"Assets:Bank"');
+    expect(error.message).toContain("10000000000000000000000000000 USD");
+    expect(error.message).toContain("28 significant digits");
   });
 });

@@ -1995,7 +1995,7 @@
                             "amount": {
                               "type": "string",
                               "pattern": "^[+-]?\\d+(\\.\\d+)?$",
-                              "description": "Only with openingState known; unsigned on a liability means owed."
+                              "description": "Required with openingState known, refused otherwise: the account's own opening posting; unsigned on a liability means owed. Its balance assertion on historyStart counts the accounts under it, so a parent asserts its amount plus theirs."
                             }
                           },
                           "required": [
@@ -6299,7 +6299,7 @@
                             "amount": {
                               "type": "string",
                               "pattern": "^[+-]?\\d+(\\.\\d+)?$",
-                              "description": "Only with openingState known; unsigned on a liability means owed."
+                              "description": "Required with openingState known, refused otherwise: the account's own opening posting; unsigned on a liability means owed. Its balance assertion on historyStart counts the accounts under it, so a parent asserts its amount plus theirs."
                             }
                           },
                           "required": [

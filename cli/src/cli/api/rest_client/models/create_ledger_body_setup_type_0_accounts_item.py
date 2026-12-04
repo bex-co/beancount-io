@@ -21,7 +21,9 @@ class CreateLedgerBodySetupType0AccountsItem:
         currency (str | Unset):
         opening_state (CreateLedgerBodySetupType0AccountsItemOpeningState | Unset): unknown (default): no opening
             balance; zero: confirmed zero start; known: opening transaction the day before historyStart, from amount.
-        amount (str | Unset): Only with openingState known; unsigned on a liability means owed.
+        amount (str | Unset): Required with openingState known, refused otherwise: the account's own opening posting;
+            unsigned on a liability means owed. Its balance assertion on historyStart counts the accounts under it, so a
+            parent asserts its amount plus theirs.
     """
 
     name: str

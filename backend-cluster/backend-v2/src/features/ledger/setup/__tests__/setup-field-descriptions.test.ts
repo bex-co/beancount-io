@@ -11,7 +11,11 @@ import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
-import { HISTORY_START_DESCRIPTION, previewLedgerSetup } from "../build-ledger";
+import {
+  HISTORY_START_DESCRIPTION,
+  OPENING_AMOUNT_DESCRIPTION,
+  previewLedgerSetup,
+} from "../build-ledger";
 
 /**
  * w31/225: an omitted `historyStart` falls back to the server's UTC date. At
@@ -48,7 +52,51 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
     expect(local.files["main.bean"]).toMatch(/^2026-12-01 open /m);
     expect(local.files["main.bean"]).not.toMatch(/^2026-12-02 open /m);
   });
+});
 
+/**
+ * w31/306: a setup account's `amount` is its own opening posting, but the
+ * balance assertion written for it counts the accounts under it, so a parent
+ * known alongside its sub-accounts asserts their sum. The field says so.
+ */
+describe("setup account amount says what its assertion covers (w31/306)", () => {
+  it("names the own posting, the owed sign and the accounts under it", () => {
+    for (const phrase of [
+      "openingState known",
+      "own opening posting",
+      "unsigned on a liability means owed",
+      "counts the accounts under it",
+      "a parent asserts its amount plus theirs",
+    ]) {
+      expect(OPENING_AMOUNT_DESCRIPTION).toContain(phrase);
+    }
+  });
+
+  it("is what the builder does: the parent posts its amount and asserts the sum", () => {
+    const main = previewLedgerSetup(
+      {
+        preset: "blank@1",
+        historyStart: "2026-01-01",
+        accounts: [
+          { name: "Assets:Bank", openingState: "known", amount: "100" },
+          { name: "Assets:Bank:Checking", openingState: "known", amount: "50" },
+        ],
+      },
+      "2026-01-01",
+    ).files["main.bean"];
+    expect(main).toContain("  Assets:Bank 100 USD\n");
+    expect(main).toContain("2026-01-01 balance Assets:Bank 150 USD\n");
+  });
+});
+
+/**
+ * Each shared field description, with the GraphQL input type that carries
+ * the field: REST and MCP publish the one zod schema, GraphQL its own type.
+ */
+describe.each([
+  ["historyStart", HISTORY_START_DESCRIPTION, "LedgerSetupInput"],
+  ["amount", OPENING_AMOUNT_DESCRIPTION, "LedgerSetupAccountInput"],
+])("the setup %s description on every surface", (field, description, type) => {
   it("is the REST field's description in the published OpenAPI snapshot, on create and preview", () => {
     const spec = JSON.parse(
       readFileSync(join(__dirname, "../../../../../docs/openapi/v1.json"), {
@@ -73,13 +121,11 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
     ]) {
       const body =
         spec.paths[path]!.post!.requestBody.content["application/json"].schema;
-      expect(historyStartDescriptions(body)).toEqual([
-        HISTORY_START_DESCRIPTION,
-      ]);
+      expect(propertyDescriptions(body, field)).toEqual([description]);
     }
   });
 
-  it("is the GraphQL LedgerSetupInput.historyStart description", async () => {
+  it(`is the GraphQL ${type}.${field} description`, async () => {
     const schema = await buildSchema({
       resolvers: [LedgerQueryResolver, LedgerMutationResolver, HealthResolver],
       container: {
@@ -91,7 +137,7 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
     });
     const result = await graphql({
       schema,
-      source: `{ __type(name: "LedgerSetupInput") { inputFields { name description } } }`,
+      source: `{ __type(name: "${type}") { inputFields { name description } } }`,
     });
     expect(result.errors).toBeUndefined();
     const fields = (
@@ -100,8 +146,8 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
       }
     ).__type.inputFields;
     expect(
-      fields.find((field) => field.name === "historyStart")?.description,
-    ).toBe(HISTORY_START_DESCRIPTION);
+      fields.find((candidate) => candidate.name === field)?.description,
+    ).toBe(description);
   });
 
   it("is the MCP tools/list description on createLedger and previewLedgerSetup", async () => {
@@ -121,7 +167,7 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
       } as unknown as McpRequestContext,
       config,
     );
-    const client = new Client({ name: "history-start", version: "1" });
+    const client = new Client({ name: "setup-descriptions", version: "1" });
     const [a, b] = InMemoryTransport.createLinkedPair();
     await Promise.all([client.connect(a), server.connect(b)]);
     try {
@@ -129,8 +175,8 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
       for (const name of ["createLedger", "previewLedgerSetup"]) {
         const tool = tools.find((candidate) => candidate.name === name);
         expect(tool).toBeDefined();
-        expect(historyStartDescriptions(tool!.inputSchema)).toEqual([
-          HISTORY_START_DESCRIPTION,
+        expect(propertyDescriptions(tool!.inputSchema, field)).toEqual([
+          description,
         ]);
       }
     } finally {
@@ -140,8 +186,8 @@ describe("setup historyStart says what an omitted value means (w31/225)", () => 
   });
 });
 
-/** Every `historyStart` property's description anywhere in a JSON schema. */
-function historyStartDescriptions(schema: unknown): unknown[] {
+/** Every `field` property's description anywhere in a JSON schema. */
+function propertyDescriptions(schema: unknown, field: string): unknown[] {
   const found: unknown[] = [];
   const walk = (node: unknown): void => {
     if (Array.isArray(node)) {
@@ -151,10 +197,10 @@ function historyStartDescriptions(schema: unknown): unknown[] {
     if (node === null || typeof node !== "object") return;
     const record = node as Record<string, unknown>;
     const properties = record.properties as Record<string, unknown> | undefined;
-    const historyStart = properties?.historyStart as
+    const property = properties?.[field] as
       | { description?: unknown }
       | undefined;
-    if (historyStart) found.push(historyStart.description);
+    if (property) found.push(property.description);
     Object.values(record).forEach(walk);
   };
   walk(schema);

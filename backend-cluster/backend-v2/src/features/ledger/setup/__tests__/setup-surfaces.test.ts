@@ -751,4 +751,114 @@ describe("28-significant-digit setup amount parity across REST, GraphQL, and MCP
       }
     },
   );
+
+  // w31/306: a known opening on an account and on an account under it
+  // asserted the parent's own posting, which Beancount checks against the
+  // whole subtree, so every surface previewed `ok: false` and refused to
+  // create. The one builder now asserts the subtree's sum on all three.
+  it("asserts a parent's subtree when it and an account under it are known, across MCP, REST, and GraphQL (w31/306)", async () => {
+    const h = await createHarness();
+    try {
+      const setup = {
+        preset: "blank@1" as const,
+        historyStart: "2026-01-01",
+        accounts: [
+          {
+            name: "Assets:Bank",
+            openingState: "known" as const,
+            amount: "100.00",
+          },
+          {
+            name: "Assets:Bank:Checking",
+            openingState: "known" as const,
+            amount: "50.00",
+          },
+        ],
+      };
+      const gqlSetup = {
+        preset: "BLANK",
+        historyStart: "2026-01-01",
+        accounts: setup.accounts.map((account) => ({
+          ...account,
+          openingState: "KNOWN",
+        })),
+      };
+
+      const restPreview = await fetch(
+        `${h.rest.url}/api-gateway/v1/ledgers/preview`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ setup }),
+        },
+      );
+      expect(restPreview.status).toBe(200);
+      const restMain = (
+        (await restPreview.json()) as { files: Record<string, string> }
+      ).files["main.bean"]!;
+      expect(restMain).toContain("  Assets:Bank 100.00 USD\n");
+      expect(restMain).toContain("  Assets:Bank:Checking 50.00 USD\n");
+      expect(restMain).toContain(
+        [
+          "2026-01-01 balance Assets:Bank 150.00 USD",
+          "2026-01-01 balance Assets:Bank:Checking 50.00 USD",
+          "",
+        ].join("\n"),
+      );
+
+      const gqlPreview = await graphql({
+        schema,
+        source: `query($setup: LedgerSetupInput!) { previewLedgerSetup(setup: $setup) { accounts files } }`,
+        variableValues: { setup: gqlSetup },
+        contextValue: { identity, getCurrentIdentity: () => identity },
+      });
+      expect(gqlPreview.errors).toBeUndefined();
+      expect(
+        (
+          gqlPreview.data as {
+            previewLedgerSetup: { files: Record<string, string> };
+          }
+        ).previewLedgerSetup.files["main.bean"],
+      ).toBe(restMain);
+
+      const mcpPreview = await h.client.callTool({
+        name: "previewLedgerSetup",
+        arguments: { setup },
+      });
+      expect(mcpPreview.isError).toBeFalsy();
+      expect(
+        (
+          mcpPreview.structuredContent as {
+            result: { files: Record<string, string> };
+          }
+        ).result.files["main.bean"],
+      ).toBe(restMain);
+
+      const restCreate = await fetch(`${h.rest.url}/api-gateway/v1/ledgers`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "bank-rest", setup }),
+      });
+      expect(restCreate.status).toBe(200);
+      const gqlCreate = await graphql({
+        schema,
+        source: `mutation($setup: LedgerSetupInput!) { createLedger(name: "bank-gql", setup: $setup) { name } }`,
+        variableValues: { setup: gqlSetup },
+        contextValue: { identity, getCurrentIdentity: () => identity },
+      });
+      expect(gqlCreate.errors).toBeUndefined();
+      const mcpCreate = await h.client.callTool({
+        name: "createLedger",
+        arguments: { name: "bank-mcp", setup },
+      });
+      expect(mcpCreate.isError).toBeFalsy();
+
+      expect(h.createdLedgers).toHaveLength(3);
+      for (const files of h.createdLedgers) {
+        expect(files["main.bean"]).toBe(restMain);
+      }
+    } finally {
+      await h.close();
+    }
+  });
 });

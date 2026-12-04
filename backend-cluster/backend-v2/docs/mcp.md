@@ -1273,7 +1273,12 @@ return a preview of the change instead of applying it.
   evening across the Americas is already the user's tomorrow, and an entry
   dated before it is refused as using an inactive account — pass the user's
   local date. The `historyStart` field says the same on REST, GraphQL, and
-  MCP (w31/225). Names use lowercase
+  MCP (w31/225). A `known` account's `amount` is its own opening posting,
+  but the `balance` assertion written for it on `historyStart` counts the
+  accounts under it, as Beancount's does: a parent known alongside its
+  sub-accounts asserts the sum of their openings in its currency (`Assets:Bank`
+  at 100 with `Assets:Bank:Checking` at 50 asserts 150), and the `amount` field
+  says so on all three surfaces (w31/306). Names use lowercase
   letters, numbers, and underscores joined by single hyphens, up to 100
   characters — the name the ledger is stored under. A name the service would
   store differently (`x-`, `-x`, `a--b`) is refused, naming the form to use

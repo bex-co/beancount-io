@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import { ValidationError } from "@/shared/errors";
 import { loadsAsAccount } from "../utils/account-matcher";
 import {
@@ -53,6 +54,14 @@ export const CREATE_REQUEST_ID_MAX = 200;
  */
 export const HISTORY_START_DESCRIPTION =
   "First day of the books, YYYY-MM-DD: every account opens on it. Omitted, it is the server's UTC date, which can be the user's tomorrow, so an entry dated their today fails as using an inactive account. Pass the user's local date.";
+/**
+ * The setup account `amount` field's own words, on REST, GraphQL and MCP
+ * (w31/306). The amount is the account's own opening posting, but a Beancount
+ * `balance` counts every account under the one it names, so a parent with
+ * known sub-accounts asserts more than the amount it was given.
+ */
+export const OPENING_AMOUNT_DESCRIPTION =
+  "Required with openingState known, refused otherwise: the account's own opening posting; unsigned on a liability means owed. Its balance assertion on historyStart counts the accounts under it, so a parent asserts its amount plus theirs.";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const AMOUNT_PATTERN = /^[+-]?\d+(\.\d+)?$/;
@@ -132,6 +141,48 @@ function ledgerOpeningAmount(account: string, amount: string): string {
     !amount.startsWith("-") &&
     /[1-9]/.test(amount);
   return owed ? `-${amount}` : amount;
+}
+
+interface KnownOpening {
+  name: string;
+  currency: string;
+  /** The account's own posting, in the ledger's sign. */
+  amount: string;
+}
+
+/**
+ * The amount a known account's `balance` asserts on historyStart. Beancount
+ * counts every account under the one a `balance` names, and every opening
+ * posts the day before, so it is the sum of the openings at or under the
+ * account in its currency: asserting the account's own posting failed as soon
+ * as an account under it had a known opening too (w31/306). Alone in its
+ * subtree, the account keeps its amount as written. The sum keeps the widest
+ * scale among its terms and is refused past the engine's 28 digits, which
+ * would read the accumulated balance back rounded.
+ */
+function subtreeOpening(
+  account: KnownOpening,
+  openings: readonly KnownOpening[],
+): string {
+  const subtree = openings.filter(
+    (opening) =>
+      opening.currency === account.currency &&
+      (opening.name === account.name ||
+        opening.name.startsWith(`${account.name}:`)),
+  );
+  if (subtree.length === 1) return account.amount;
+  const scale = Math.max(
+    ...subtree.map((opening) => opening.amount.split(".")[1]?.length ?? 0),
+  );
+  const total = subtree
+    .reduce((sum, opening) => sum.plus(opening.amount), new BigNumber(0))
+    .toFixed(scale);
+  if (!fitsEngineDecimal(total)) {
+    fail(
+      `The known openings at or under "${account.name}" sum to ${formatEngineDecimalPreview(total)} ${account.currency}, which its balance assertion must carry, and that sum has more than ${MAX_DECIMAL_DIGITS} significant digits; shorten the amounts so it has ${MAX_DECIMAL_DIGITS} significant digits or fewer`,
+    );
+  }
+  return total;
 }
 
 /**
@@ -365,7 +416,7 @@ export function previewLedgerSetup(
   ];
 
   const openings: string[] = [];
-  const assertions: string[] = [];
+  const known: KnownOpening[] = [];
   // Ensure the counter account is in the sorted account list once when any
   // known opening posts to it, so it opens in its alphabetical position with
   // no duplicate `open` (w23/048) and no order-dependent metadata (w31/089).
@@ -420,11 +471,13 @@ export function previewLedgerSetup(
         `  ${OPENING_EQUITY} ${negated} ${currency}`,
         "",
       );
-      assertions.push(
-        `${historyStart} balance ${account.name} ${amount} ${currency}`,
-      );
+      known.push({ name: account.name, currency, amount });
     }
   }
+  const assertions = known.map(
+    (account) =>
+      `${historyStart} balance ${account.name} ${subtreeOpening(account, known)} ${account.currency}`,
+  );
 
   if (openings.length > 0) {
     lines.push("", ...openings);

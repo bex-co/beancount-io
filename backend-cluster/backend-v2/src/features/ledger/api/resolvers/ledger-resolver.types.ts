@@ -31,7 +31,10 @@ import {
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { MAKE_PUBLIC_FIELD } from "@/features/ledger/utils/ledger-visibility";
 import { RENAMED_DOCUMENTS_DESCRIPTION } from "@/features/ledger/utils/account-rename";
-import { HISTORY_START_DESCRIPTION } from "@/features/ledger/setup/build-ledger";
+import {
+  HISTORY_START_DESCRIPTION,
+  OPENING_AMOUNT_DESCRIPTION,
+} from "@/features/ledger/setup/build-ledger";
 
 registerEnumType(LedgerTemplate, {
   name: "LedgerTemplate",
@@ -91,7 +94,7 @@ export class LedgerSetupAccountInput {
 
   @Field(() => String, {
     nullable: true,
-    description: "Decimal amount; required when openingState is KNOWN.",
+    description: OPENING_AMOUNT_DESCRIPTION,
   })
   amount?: string;
 }

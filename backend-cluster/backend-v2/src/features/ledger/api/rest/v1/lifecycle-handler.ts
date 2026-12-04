@@ -12,6 +12,7 @@ import {
 import {
   CREATE_REQUEST_ID_MAX,
   HISTORY_START_DESCRIPTION,
+  OPENING_AMOUNT_DESCRIPTION,
   SETUP_TITLE_MAX,
 } from "@/features/ledger/setup/build-ledger";
 import { v1Route } from "@/server/rest/v1-route";
@@ -105,9 +106,7 @@ const ledgerSetupInput = z
               .string()
               .regex(/^[+-]?\d+(\.\d+)?$/)
               .optional()
-              .describe(
-                "Only with openingState known; unsigned on a liability means owed.",
-              ),
+              .describe(OPENING_AMOUNT_DESCRIPTION),
           })
           .strict(),
       )
