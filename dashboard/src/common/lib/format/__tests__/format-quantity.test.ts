@@ -27,6 +27,16 @@ describe("fractionDigitsOf", () => {
     expect(fractionDigitsOf("")).toBe(0);
     expect(fractionDigitsOf("1.25 ETH")).toBe(2);
   });
+
+  // A dust balance arrives as "5e-7" (mobile's w21/125): the point moves, it
+  // does not vanish — the twin `amountScale` counts it the same way.
+  it("moves the point for exponent notation", () => {
+    expect(fractionDigitsOf("5e-7")).toBe(7);
+    expect(fractionDigitsOf("1.5e-7")).toBe(8);
+    expect(fractionDigitsOf("1.25E+2")).toBe(0);
+    expect(fractionDigitsOf(5e-7)).toBe(7);
+    expect(fractionDigitsOf("0.0000005")).toBe(7);
+  });
 });
 
 describe("formatQuantity", () => {

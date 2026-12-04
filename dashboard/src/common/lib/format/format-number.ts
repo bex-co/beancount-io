@@ -159,6 +159,16 @@ export const fractionDigitsOf = (
 ): number => {
   if (source === null || source === undefined) return 0;
   const text = typeof source === "number" ? String(source) : source.trim();
+  // Exponent notation ("5e-7", the way a dust balance arrives) moves the
+  // point: count it the way mobile's `amountScale` does, so the holding stays
+  // nonzero instead of reading "0" (w21/125).
+  const exponent = /^([^eE]*)[eE]([+-]?\d+)$/.exec(text);
+  if (exponent) {
+    return Math.min(
+      MAX_STRING_FRACTION_DIGITS,
+      Math.max(0, fractionDigitsOf(exponent[1]) - Number(exponent[2])),
+    );
+  }
   const separator = text.indexOf(".");
   if (separator === -1) return 0;
   const fraction = text.slice(separator + 1).replace(/[^0-9].*$/, "");

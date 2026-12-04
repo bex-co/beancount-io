@@ -123,6 +123,8 @@ newest first.
 
 ### Skipped
 
+- 2026-12-04 dashboard `currencyMinorDigits` vs mobile `currencyMinorUnits` ISO twin — 162-code battery agrees everywhere; CLF/UYW/UYI fall back to source-driven on dashboard (exact at ledger-written scales); no behavioral divergence. The one real gap found (exponent-notation digit counts) shipped this run.
+- 2026-12-04 mobile `tx-category` (`matchCategory` outermost-segment rule, `comparableCurrency`, `isEquityConversion`) + `account-root` — modeled against docblocks and pins (w21/211, w21/818); every derived edge matches a documented choice; no divergence.
 - 2026-12-03 mobile close-day siblings of this run's `budgetHasEnded` fix — `closedBefore` (Home listing), `closedBeforeDate` (Add-form date gate) and `isOpenOn` (same-day entries) intentionally still treat the close day as live; only the Update button moved to `<=`, matching CLI/backend/dashboard. A same-day Add-form submit degrades to the server refusal with reason+remedy, as dashboard Add does.
 - 2026-12-03 mobile `single-flight`/`settle-within`/`suggestion-utils` two-posting/`calendar-date`/`plural` survey — every derived edge matches a docblock or pin; the one divergence found (close-day Update) shipped this run.
 - 2026-12-03 ledger `interval-series` getPrev/getNext/`resolveInterval`/`saturate` vs vendored Fava `util/date.py` — quarter/month/week/day steps, fiscal-year/quarter begins, complete-vs-window boundaries and the year-10000 saturation all match; dashboard `i18n/plural.ts` has no no-Intl fallback so the mobile plural `many` fix stays single-package; `pt-PT`-style tags never reach the builtin (`pickSupportedLocale` matches bare `languageCode`).
