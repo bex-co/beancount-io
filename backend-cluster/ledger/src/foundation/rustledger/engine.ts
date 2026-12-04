@@ -150,6 +150,8 @@ import {
   sourceRegroupsPostings,
   withStockPostingOrder,
 } from "./stock-posting-order";
+import { stockBookedLots } from "./booked-units";
+import { sourceMayRebookLots, withStockBookedLots } from "./booked-lots";
 import {
   rebookInStockOrder,
   STOCK_ORDER_ENTRY_POINT,
@@ -340,6 +342,12 @@ export interface LedgerSnapshot {
    * when one is. BQL then reads the snapshot's stream (w31/324).
    */
   regroupedPostings?: true;
+  /**
+   * Whether a sale's lots are listed at the units and in the order stock
+   * books them, where the engine's differ; present only when one is. BQL
+   * then reads the snapshot's stream (w31/333).
+   */
+  rebookedLots?: true;
   /** Complete source index, built only for callers that explicitly request it. */
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
@@ -1538,7 +1546,16 @@ async function parseLedgerFilesUncached(
   // that takes a whole lot at the lot's units, and the engine's imbalance
   // that the written ones alone leave gives way (w31/231). Stock fills an
   // elided leg beside such a sale from the lines as written (w31/232).
-  const rounding = totalRoundingErrors(directives, errors, files, entryPoint);
+  // The lots each sale took, as stock's inventory held them, which the
+  // snapshot lists the sale's lots by once the checks have read it (w31/333).
+  const bookedLots = stockBookedLots(directives, errors, files, entryPoint);
+  const rounding = totalRoundingErrors(
+    directives,
+    errors,
+    files,
+    entryPoint,
+    bookedLots.units,
+  );
   errors = [
     ...(rounding.withdrawn.size === 0
       ? errors
@@ -1839,6 +1856,16 @@ async function parseLedgerFilesUncached(
   // group at a time, the engine as written (w31/324). Last, once every check
   // above has read the postings in the engine's order, which they match to
   // the written lines; the marks above follow the posting objects.
+  //
+  // Before it, stock books a sale that takes a whole lot at the lot's units,
+  // and lists the lots of a STRICT sale that takes them all in the order the
+  // account took them; the engine keeps the written units and sorts by date
+  // (w31/333). A sale's entry ID hashes its units: a ledger that tracks no
+  // source IDs keeps each entry's as the source details know it, so its
+  // edit, delete and Entry Context still find the text.
+  const seedsLotIds = !tracksSourceIds && bookedLots.units.size > 0;
+  if (seedsLotIds) seedDirectiveSourceIds(directives);
+  const rebookedLots = withStockBookedLots(bookedLots, files, entryPoint);
   const regroupedPostings = withStockPostingOrder(
     directives,
     files,
@@ -1857,9 +1884,10 @@ async function parseLedgerFilesUncached(
     ...fiscalYearEndOptionErrors(directives, files, entryPoint),
   ];
 
-  const capturedSourceIds = tracksSourceIds
-    ? captureDirectiveSourceIds(directives)
-    : undefined;
+  const capturedSourceIds =
+    tracksSourceIds || seedsLotIds
+      ? captureDirectiveSourceIds(directives)
+      : undefined;
   // Whenever anything was generated, padding included: a written `P`, `S` or
   // `R` transaction is told from a synthetic one by this mark, not its flag
   // (w21/745), so it has to survive the worker for every ledger.
@@ -1905,6 +1933,7 @@ async function parseLedgerFilesUncached(
         }
       : {}),
     ...(regroupedPostings ? { regroupedPostings: true as const } : {}),
+    ...(rebookedLots ? { rebookedLots: true as const } : {}),
     ...(capturedLocations !== undefined
       ? {
           sourceLocations: Object.freeze(
@@ -2034,6 +2063,11 @@ export async function queryLedgerFilesResultInProcess(
     // only a source that may hold one parses the snapshot to see.
     (sourceRegroupsPostings(files, entryPoint) &&
       (await parseLedgerFilesInProcess(files, entryPoint)).regroupedPostings ===
+        true) ||
+    // And a sale's lots at the units and in the order stock books them
+    // (w31/333), read the same way.
+    (sourceMayRebookLots(files) &&
+      (await parseLedgerFilesInProcess(files, entryPoint)).rebookedLots ===
         true);
   const streamOf = async () =>
     queryStreamOf(

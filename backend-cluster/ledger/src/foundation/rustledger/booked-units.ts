@@ -72,6 +72,35 @@ function addTo(
 }
 
 /**
+ * A lot a sale took, as stock's inventory held it (w31/333): what
+ * {@link withStockBookedLots} needs to list a sale's lots in stock's order.
+ */
+export interface TakenLot {
+  /** The posting's index in its transaction. */
+  index: number;
+  /** The account and commodity, which the lots of one sale share. */
+  holding: string;
+  /**
+   * When the account took the lot. Stock's inventory is a `dict`, so it
+   * lists an account's lots in this order, and a lot that runs out and is
+   * taken again goes to the end.
+   */
+  taken: number;
+  date: string;
+  perUnit: BigNumber;
+  /** The account's booking method, as stock applies it. */
+  method: string;
+}
+
+/** What {@link stockBookedLots} finds. */
+export interface StockBookedLots {
+  /** The units stock books otherwise than the engine. */
+  units: BookedUnits;
+  /** Each transaction that takes two lots or more, in posting order. */
+  taken: ReadonlyMap<DirectiveJson, readonly TakenLot[]>;
+}
+
+/**
  * The units stock books each sale at, where they differ from the engine's
  * (w31/231). Stock's booking hands a reduction `min(abs(lot), abs(units))`
  * of a lot (`booking_method.py`, STRICT and FIFO, LIFO, HIFO alike), and
@@ -98,17 +127,38 @@ export function stockBookedUnits(
   files: FileMap,
   entryPoint: string,
 ): BookedUnits {
-  let byDefault: boolean | undefined;
-  const unmatched = new Set<string>();
+  return stockBookedLots(directives, errors, files, entryPoint).units;
+}
+
+/**
+ * {@link stockBookedUnits}, with the lots each sale that takes two or more
+ * took: when its account took each, and its date and cost (w31/333).
+ */
+export function stockBookedLots(
+  directives: readonly DirectiveJson[],
+  errors: readonly BeancountError[],
+  files: FileMap,
+  entryPoint: string,
+): StockBookedLots {
+  let fallback: string | undefined;
+  const byDefault = () =>
+    (fallback ??= defaultBookingMethod(files, entryPoint) ?? "STRICT");
+  const methods = new Map<string, string>();
   let refused: Set<DirectiveJson> | undefined;
   const held = new Map<string, Held>();
+  /** When the account took each lot it holds. */
+  const takenAt = new Map<string, number>();
+  let next = 0;
   const found = new Map<DirectiveJson, Map<number, Units>>();
+  const taken = new Map<DirectiveJson, TakenLot[]>();
+  const add = (key: string, units: Held, lot?: Held) => {
+    addTo(held, key, units, lot);
+    if (!held.has(key)) takenAt.delete(key);
+    else if (!takenAt.has(key)) takenAt.set(key, (next += 1));
+  };
   for (const directive of directives) {
     if (directive.type === "open") {
-      byDefault ??= defaultBookingMethod(files, entryPoint) === "NONE";
-      if ((directive.booking ?? (byDefault ? "NONE" : "")) === "NONE") {
-        unmatched.add(directive.account);
-      }
+      methods.set(directive.account, directive.booking ?? byDefault());
       continue;
     }
     if (
@@ -122,6 +172,7 @@ export function stockBookedUnits(
       continue;
     }
     const bought: Array<[string, string]> = [];
+    const lots: TakenLot[] = [];
     for (const [index, posting] of directive.postings.entries()) {
       const { cost, units } = posting;
       const perUnit =
@@ -130,12 +181,13 @@ export function stockBookedUnits(
           : cost?.number?.kind === "per_unit_from_total"
             ? cost.number.per_unit
             : undefined;
+      const method = methods.get(posting.account) ?? byDefault();
       // Zero units at cost are refused (w31/140).
       if (
         perUnit === undefined ||
         cost?.currency === undefined ||
         units === undefined ||
-        unmatched.has(posting.account) ||
+        method === "NONE" ||
         !PLAIN.test(units.number) ||
         !/[1-9]/u.test(units.number)
       ) {
@@ -151,21 +203,30 @@ export function stockBookedUnits(
         bought.push([key, units.number]);
         continue;
       }
+      lots.push({
+        index,
+        holding: `${posting.account}\u0000${units.currency}`,
+        taken: takenAt.get(key)!,
+        date: cost.date ?? "",
+        perUnit: new BigNumber(perUnit),
+        method,
+      });
       const number = decimalOf(units.number);
-      const taken = lot.value.abs().isEqualTo(number.value.abs())
+      const reduced = lot.value.abs().isEqualTo(number.value.abs())
         ? { value: lot.value.negated(), exponent: lot.exponent }
         : number;
-      if (taken.exponent !== number.exponent) {
+      if (reduced.exponent !== number.exponent) {
         let booked = found.get(directive);
         if (booked === undefined) found.set(directive, (booked = new Map()));
         booked.set(index, {
-          number: taken.value.toFixed(Math.max(0, -taken.exponent)),
+          number: reduced.value.toFixed(Math.max(0, -reduced.exponent)),
           currency: units.currency,
         });
       }
-      addTo(held, key, taken, lot);
+      add(key, reduced, lot);
     }
-    for (const [key, number] of bought) addTo(held, key, number);
+    for (const [key, number] of bought) add(key, number);
+    if (lots.length > 1) taken.set(directive, lots);
   }
-  return found;
+  return { units: found, taken };
 }

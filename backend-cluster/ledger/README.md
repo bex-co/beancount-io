@@ -1019,6 +1019,63 @@ postings as stock does, the cue to delete the module and this section. The
 BQL oracle's `posting-order` fixture holds the four shapes with stock's
 answers.
 
+## A sale that takes whole lots: its lots' units and order
+
+Stock books each lot a sale takes whole at the lot's own units
+(`booking_method.py` hands it `-match.units`, or `min(abs(lot), remaining)`
+with the lot first), and lists a STRICT or STRICT_WITH_SIZE sale that takes
+every matching lot in the order its inventory holds them: the order the
+account took them, so a lot moved in after a later one comes after it. A
+FIFO, LIFO or HIFO sale lists its lots by date, by date backwards or by cost,
+highest first, ties in that order. The pinned engine books the last lot a
+sale empties at what is left of the written units and lists a STRICT sale's
+lots by date. So after `2 QAR16 {110 USD, 2026-09-03}` was bought and
+`1 QAR16 {100 USD, 2026-09-02}` moved in, `-3.0 QAR16 {} @ 120 USD` read
+`-1 {100}`, `-2.0 {110}` in BQL, `JOURNAL`, `PRINT`, the journal, Entry
+Context and the capital-gains rows, where `bean-query`, `bea` and Fava read
+`-2 {110}`, `-1 {100}` (w31/333). No balance or gain total changed; w31/231
+already weighed the checks on stock's units.
+
+The parse now writes stock's units and order into the snapshot
+(`booked-lots.ts`), from the lot walk `total-rounding.ts` reads
+(`stockBookedLots` in `booked-units.ts`, which notes when the account took each
+lot). It runs after every check and before the posting order of w31/324, which
+keeps a sale's lots together. A sale's lots are reordered only when they come
+from one written line, found by the same block matcher the balance check uses,
+so two sales written on two lines keep their order. Every reader of the
+snapshot sees the result, and BQL reads the snapshot's stream when the parse
+changed a posting. It parses the snapshot to see only when a loaded file's text
+may hold such a sale (`sourceMayRebookLots`): units at cost written to two
+scales in one commodity, or a lot bought or moved in dated in its cost spec
+other than its own day. Lots dated by their day are taken in date order, and
+the engine lists lots dated alike in the order it took them, as stock does.
+The example ledger, whose trades date each lot on its day, reads no such text
+(about 1 ms on its 1.1 MB, kept per text).
+
+A sale's entry ID hashes its units, and the source details that edits, deletes
+and Entry Context resolve through key it by the units the engine booked. A
+ledger that tracks no source IDs therefore has them seeded before its units
+change, so the sale keeps the ID its text is known by and the journal shows
+the new one, as for an entry a plugin rewrites. The new ID is the one Fava's
+`hash_entry` gives stock's booked entry.
+
+On 800 random ledgers (lots with mixed scales, dated and moved in, and whole,
+split and partial sales under every method and the default), the snapshot, BQL
+and the journal differed from stock in 124 ledgers (79 in a posting's units,
+45 in the lots' order), and capital gains listed its rows in another order than
+`bea report capital-gains` in 45. All but five now match, and those five
+differ only in an elided leg's exponent (`-20` for stock's `-20.0`), which
+this rule does not touch. On the 300 ledgers of the note's own differential,
+32 orders and 45 units differed before and none do now. A ledger of 2,000
+such sales parses in about 330 ms instead of 260 ms; its first query reads the
+snapshot's stream (290 ms instead of 130 ms, the cost a ledger with a `pad`
+already pays). `verifyStockLotOrder` (`scripts/stock-lot-order.ts`) pins
+stock's rows for the repro and a FIFO sale through the shell, `JOURNAL`,
+`PRINT`, the journal, Entry Context and an edit, and fails its "the engine
+still lists a STRICT sale's lots by date at the written units" check once an
+engine bump books them as stock does, the cue to delete the module and this
+section.
+
 ## Validation: stock errors the engine does not raise
 
 These things stock `bean-check` refuses load without an error in the pinned
