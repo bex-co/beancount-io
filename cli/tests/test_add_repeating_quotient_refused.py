@@ -226,6 +226,47 @@ def test_parse_exact_marks_a_quotient_that_does_not_terminate(units: str) -> Non
     assert isinstance(entries[0].postings[0].units.number, Repeating)
 
 
+@pytest.mark.parametrize(
+    "units",
+    [
+        "100 + 2.5 / 11 - 7",
+        "10000000000000000000000000000 + 1/3 - 10000000000000000000000000000",
+        "100/3 - 33.33",
+        "(1/3)*3 - (1/3)*3 + 1/3",
+    ],
+)
+def test_parse_exact_marks_a_quotient_that_sheds_digits(units: str) -> None:
+    """A quotient that does not terminate is marked even when a later addition
+    or subtraction sheds its digits below the wide precision, so it is refused
+    instead of written as 60 digits with the same 26-decimal reports."""
+    entries, errors, _ = parse_exact(f'2026-01-02 * "x"\n  Assets:A {units} USD\n  Assets:B\n')
+
+    assert not errors
+    number = entries[0].postings[0].units.number
+    assert isinstance(number, Repeating)
+    assert len(number.as_tuple().digits) <= 28
+
+
+@pytest.mark.parametrize("units", ["100/3 - 100/3", "(1/3)*3 - (1/3)*3"])
+def test_parse_exact_leaves_exact_cancellation_unmarked(units: str) -> None:
+    """Cancellation to an exact zero reads back the same at every precision, so it stays exact."""
+    entries, errors, _ = parse_exact(f'2026-01-02 * "x"\n  Assets:A {units} USD\n  Assets:B\n')
+
+    assert not errors
+    assert type(entries[0].postings[0].units.number) is Decimal
+
+
+def test_a_posting_flag_that_sheds_digits_is_refused(tmp_path: Path) -> None:
+    result = _split(tmp_path, "Expenses:Dining 100 + 2.5 / 11 - 7 USD")
+
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert _ledger(tmp_path) == LEDGER
+    message = " ".join(result.stderr.split())
+    assert "--posting 1 'Expenses:Dining 100 + 2.5 / 11 - 7 USD' does not divide exactly" in message
+    assert "Beancount would store 93.2272727272727272727272727 USD" in message
+    assert "Nothing was written." in message
+
+
 @pytest.mark.parametrize("units", ["10/4", "84/2", "(2+3)*4", "-12345678901.123456789012345678", "1/1024"])
 def test_parse_exact_leaves_exact_numbers_unmarked(units: str) -> None:
     entries, errors, _ = parse_exact(f'2026-01-02 * "x"\n  Assets:A {units} USD\n  Assets:B\n')

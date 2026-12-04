@@ -580,8 +580,12 @@ def parse_exact(text: str) -> tuple[list[Any], list[Any], dict[str, Any]]:
     28 significant digits while its positive twin was read exactly, and the
     rounded figure was what `bea` then wrote (w5/263). A parse that rounded is
     repeated under a context wide enough for any number the text can spell.
-    Only a quotient that does not terminate (`1/3`) fills that precision; it
-    keeps Beancount's own 28-digit reading, marked `Repeating` (w1/313).
+    A quotient that does not terminate (`1/3`) fills that precision; it
+    keeps Beancount's own 28-digit reading, marked `Repeating` (w1/313). One
+    that sheds digits past a later addition or subtraction (`100 + 2.5 / 11
+    - 7`) fills no precision, however wide: parsed again wider still, only a
+    terminating value reads back the same, so a number that changes is marked
+    too.
     """
     from beancount.parser import parser as beancount_parser
 
@@ -597,23 +601,35 @@ def parse_exact(text: str) -> tuple[list[Any], list[Any], dict[str, Any]]:
         exact: tuple[list[Any], list[Any], dict[str, Any]] = beancount_parser.parse_string(text)
         if not wide.flags[Inexact]:
             return exact
-        return _typed_digits(parsed[0], exact[0], wide.prec), parsed[1], parsed[2]
+        width = wide.prec
+    with localcontext() as wider:
+        wider.prec = width * 2
+        wider.clear_flags()
+        confirmed: tuple[list[Any], list[Any], dict[str, Any]] = beancount_parser.parse_string(text)
+    return _typed_digits(parsed[0], exact[0], confirmed[0], width), parsed[1], parsed[2]
 
 
-def _typed_digits(rounded: Any, exact: Any, precision: int) -> Any:
-    """`rounded`, with each number the wider parse read exactly taken from `exact`.
+def _typed_digits(rounded: Any, exact: Any, wider: Any, precision: int) -> Any:
+    """`rounded`, with each number the wider parses read exactly taken from `exact`.
 
     A number that fills even the wide precision does not terminate, and keeps
-    its rounded reading marked `Repeating`.
+    its rounded reading marked `Repeating`. So does one the widest parse reads
+    back differently: a quotient that does not terminate sheds digits past a
+    later addition or subtraction, and no fixed precision fills it.
     """
     if isinstance(exact, Decimal):
-        if len(exact.as_tuple().digits) < precision:
+        if isinstance(wider, Decimal) and len(exact.as_tuple().digits) < precision and exact == wider:
             return exact
         return Repeating(rounded) if isinstance(rounded, Decimal) else rounded
-    if isinstance(exact, list) and isinstance(rounded, list) and len(exact) == len(rounded):
-        return [_typed_digits(*pair, precision) for pair in zip(rounded, exact, strict=True)]
-    if isinstance(exact, tuple) and hasattr(exact, "_fields") and type(exact) is type(rounded):
-        return type(exact)(*(_typed_digits(*pair, precision) for pair in zip(rounded, exact, strict=True)))
+    if (
+        isinstance(exact, list)
+        and isinstance(rounded, list)
+        and isinstance(wider, list)
+        and len(exact) == len(rounded) == len(wider)
+    ):
+        return [_typed_digits(*trio, precision) for trio in zip(rounded, exact, wider, strict=True)]
+    if isinstance(exact, tuple) and hasattr(exact, "_fields") and type(exact) is type(rounded) is type(wider):
+        return type(exact)(*(_typed_digits(*trio, precision) for trio in zip(rounded, exact, wider, strict=True)))
     return rounded
 
 
