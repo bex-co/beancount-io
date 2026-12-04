@@ -3991,6 +3991,11 @@ fails with a message naming the variable and telling you to correct or unset
 it; a write refused this way exits 1, since nothing ran. `bea engine status` reports
 which engine would serve.
 
+Python's own `PYTHONOPTIMIZE` (or `python -OO`) does not change what bea
+prints or sends. Level 2 drops docstrings, which bea's help, completion and
+`bea ask`'s tool descriptions are written in, so `bea` starts once more without
+it; the engine never inherits the setting.
+
 Truthy values are `1`, `true`, `yes`, and `on`, ignoring case and surrounding
 whitespace. The configuration directory holds `credentials.json` (mode 0600 on
 POSIX), `ask_history`, user `skills/`, remembered importer paths and column
