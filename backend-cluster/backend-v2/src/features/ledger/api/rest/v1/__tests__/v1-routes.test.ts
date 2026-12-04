@@ -492,6 +492,25 @@ describe("v1 files", () => {
     expect(services.ledgerRepo.changeFiles.mock.calls.length).toBe(before);
   });
 
+  // REST null tolerance: an explicit null on an optional flag reads as
+  // omitted, on every write. The file endpoints' local flag copies missed
+  // the shared normalization, so they 400 where the other writes pass.
+  it.each([
+    ["PUT", { content: "; new" }],
+    ["DELETE", {}],
+  ])("%s reads an explicit null flag as omitted", async (method, extra) => {
+    server.setIdentity(writeToken);
+    const { status, body } = await call(method, `${LEDGER}/files/nil.bean`, {
+      ...extra,
+      dryRun: null,
+      dry_run: null,
+      allowInvalid: null,
+      allow_invalid: null,
+    });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ ok: true, dryRun: false });
+  });
+
   it("deletes a file", async () => {
     server.setIdentity(writeToken);
     const { status } = await call("DELETE", `${LEDGER}/files/old.bean`, {});
