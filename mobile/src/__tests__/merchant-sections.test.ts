@@ -24,6 +24,19 @@ const RENT: MerchantAggregate = {
   lastDate: "2025-06-01",
 };
 
+const ZEBRA: MerchantAggregate = {
+  payee: "Zebra",
+  transactionCount: 7,
+  firstDate: "2024-01-01",
+  lastDate: "2025-06-01",
+};
+const APPLE: MerchantAggregate = {
+  payee: "apple",
+  transactionCount: 9,
+  firstDate: "2024-01-01",
+  lastDate: "2025-06-01",
+};
+
 const MONTHLY: RecurrenceVerdict = {
   cadence: "monthly",
   typicalAmountByCurrency: { USD: -15.99 },
@@ -93,6 +106,29 @@ describe("buildMerchantSections", () => {
     expect(sections[0]!.data[0]!.resolved.isRecurring).toBe(false);
     // The only section: no heading needed (w21/020).
     expect(sections[0]!.titleKey).toBe(null);
+  });
+
+  it("breaks recurring ties by code point, not by locale", () => {
+    // Both live with the same next-expected date, so the payee tiebreak
+    // decides: code-point order puts "Zebra" (Z=0x5A) before "apple"
+    // (a=0x61), while localeCompare puts "apple" first.
+    const detections = new Map<string, RecurrenceVerdict | null>([
+      ["zebra", MONTHLY],
+      ["apple", MONTHLY],
+    ]);
+    const sections = buildMerchantSections(
+      [APPLE, ZEBRA],
+      detections,
+      new Set(["zebra", "apple"]),
+      () => null,
+      "",
+      "count",
+    );
+    expect(sections.map((s) => s.key)).toEqual(["recurring", "all"]);
+    expect(sections[0]!.data.map((row) => row.merchant.payee)).toEqual([
+      "Zebra",
+      "apple",
+    ]);
   });
 
   it("lets a recurring override pin an undetected payee", () => {

@@ -270,6 +270,28 @@ describe("sortMerchants", () => {
       sortMerchants(SAMPLE, "alphabetical").map((row) => row.payee),
     ).toEqual(["Amazon", "Netflix", "Starbucks"]);
   });
+
+  it("orders names by code point, not by locale", () => {
+    // The selector promises locale-independent code-point order so the pure
+    // selector stays free of Intl: "Zebra" (Z=0x5A) sorts before "apple"
+    // (a=0x61), while localeCompare puts "apple" first.
+    const rows: MerchantAggregate[] = ["apple", "Zebra", "éclair"].map(
+      (payee) => ({
+        payee,
+        transactionCount: 1,
+        firstDate: "2024-01-01",
+        lastDate: "2024-01-01",
+      }),
+    );
+    expect(sortMerchants(rows, "alphabetical").map((row) => row.payee)).toEqual(
+      ["Zebra", "apple", "éclair"],
+    );
+    expect(sortMerchants(rows, "count").map((row) => row.payee)).toEqual([
+      "Zebra",
+      "apple",
+      "éclair",
+    ]);
+  });
 });
 
 // w21/812: the list counted a payment pre-entered for November, "4

@@ -6,6 +6,7 @@
  */
 
 import {
+  comparePayeeNames,
   filterMerchants,
   sortMerchants,
   type MerchantAggregate,
@@ -127,7 +128,7 @@ function compareRecurring(a: MerchantListItem, b: MerchantListItem): number {
   if (byNext !== 0) {
     return byNext;
   }
-  return a.merchant.payee.localeCompare(b.merchant.payee);
+  return comparePayeeNames(a.merchant.payee, b.merchant.payee);
 }
 
 /** Cadence label translation key for a resolved cadence. */

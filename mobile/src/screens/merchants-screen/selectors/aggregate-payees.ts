@@ -36,6 +36,23 @@ export interface MerchantAggregate {
 
 export type MerchantSort = "count" | "alphabetical";
 
+/**
+ * Locale-independent code-point comparison for payee names, so the pure
+ * selectors order the same on every engine and locale: ICU `localeCompare`
+ * sorts "apple" before "Zebra", while code-point order puts "Zebra" first.
+ * Shared by the directory sort and the Recurring-section tiebreak so the two
+ * sections cannot disagree.
+ */
+export function comparePayeeNames(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+
 /** Column names the selector expects (aliases on the fixed BQL statement). */
 const COL = {
   payee: "payee",
@@ -257,7 +274,7 @@ export function sortMerchants(
   const copy = [...merchants];
   if (sort === "alphabetical") {
     copy.sort((a, b) => {
-      const byName = a.payee.localeCompare(b.payee);
+      const byName = comparePayeeNames(a.payee, b.payee);
       if (byName !== 0) {
         return byName;
       }
@@ -270,7 +287,7 @@ export function sortMerchants(
     if (byCount !== 0) {
       return byCount;
     }
-    return a.payee.localeCompare(b.payee);
+    return comparePayeeNames(a.payee, b.payee);
   });
   return copy;
 }

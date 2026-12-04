@@ -123,6 +123,7 @@ newest first.
 
 ### Skipped
 
+- 2026-12-04 mobile merchant-name ordering siblings of this run's `comparePayeeNames` fix — `merchant-sections` nextExpected/sentinel compare and `payee-series` date/currency sorts: same-shape `YYYY-MM-DD` strings order identically under `localeCompare` and `<` (probed battery), and no comment pins within-day currency order; left as-is.
 - 2026-12-04 dashboard `export/reporting-period.ts` + `fava-options/fiscal-year.ts` survey — read the range-split regex, `isoWeekStart`, `fiscalPeriod` year-0/FY0001 paths and `intervalStart`/`implicitThroughDate` against the reporting-period and early-year tests; every branch pins a past w-fix; no new edge derived, no divergence.
 - 2026-12-04 dashboard cash-flow `model.ts` reconciliation gate + `mergeIntervalAccountChanges` — modeled `withinBalancingTolerance` scale/bound/count edges, `invertBalanceRecord`/`sumBalanceRecords` exactness and `postingsInUnit` string-only counting; shallow date-group merge over root-disjoint series; no divergence.
 - 2026-12-04 cli zero-divisor scans vs stock C-parser crash oracle (`bea_engine/amounts.py` + `cli/amounts.py` twins) — 418-case differential fuzz over comma/grouped/paren/unary divisors incl. 3000-deep nesting: zero missed crashes, nothing stock parses cleanly is refused; misgrouped commas (`0,5`) get the zero-divisor message where stock reports "Invalid number format" (message-only, both refuse); twins identical.
