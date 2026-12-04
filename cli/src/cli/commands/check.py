@@ -214,10 +214,11 @@ def check(ctx: typer.Context) -> None:
                 # native run would only load it again, every plugin twice (w5/430).
                 # Errors still come from bean-check, in its own words.
                 raise typer.Exit(0)
+    folder = _native_folder(file)
     if as_json and (portable is not None or added):
-        answer = launch.capture_native("bean-check", [*isolate, str(file), *args], ledger=file)
+        answer = launch.capture_native("bean-check", [*isolate, str(file), *args], ledger=file, cwd=folder)
         _merge_json_errors(file, answer, [*added, *(portable.details if portable is not None else [])])
-    code = launch.run_native("bean-check", [*isolate, str(file), *args], ledger=file)
+    code = launch.run_native("bean-check", [*isolate, str(file), *args], ledger=file, cwd=folder)
     if added:
         # After bean-check's own list, in its form: location, message, blank line.
         sys.stderr.write("".join(f"{line}\n\n" for line in added))
@@ -231,6 +232,19 @@ def check(ctx: typer.Context) -> None:
     if portable is not None:
         raise portable
     raise typer.Exit(0)
+
+
+def _native_folder(file: Path) -> Path | None:
+    """The folder bean-check runs in: an encrypted root's own, else the caller's (w1/513).
+
+    Upstream decrypts an encrypted root and loads the plaintext as a string,
+    whose relative includes resolve against the working directory, so from
+    any other folder bean-check failed on `File glob "bank.bean" does not
+    match any files`, or read a same-named file there. bea reads them beside
+    the root. `file` is absolute, and `--cache-filename`, bean-check's only
+    other path, is dropped for a ledger with an encrypted member.
+    """
+    return file.parent if output.is_encrypted(file) else None
 
 
 _LOCATED = re.compile(r"(?P<filename>.+?):(?P<lineno>\d+): (?P<message>.*)", re.DOTALL)

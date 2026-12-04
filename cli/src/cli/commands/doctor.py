@@ -392,6 +392,11 @@ def _needs_compat(op: str, args: list[str]) -> bool:
     # the path as named, as `check` and `list` do (w5/568).
     if op not in _SINGLE_FILE_OPS and os.path.realpath(root) != os.path.abspath(root):
         return True
+    # Upstream loads an encrypted root's plaintext as a string, whose relative
+    # includes resolve against the working directory; the helper reads them
+    # beside the root, from any folder, as `check` does (w1/513).
+    if op not in _SINGLE_FILE_OPS and output.is_encrypted(root):
+        return True
     # Upstream's folder walk rewrites a compatibility character (a ligature, a
     # full-width letter) in NFKC, so the folder of a declared account read as an
     # undeclared one; the helper walks in NFC like the ledger (w5/984).

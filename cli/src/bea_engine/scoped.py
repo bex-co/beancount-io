@@ -28,8 +28,10 @@ def run(op: str, argv: list[str]) -> int:
     from beancount.scripts import doctor
 
     from bea_engine.ledger.write import keep_load_cache_private
+    from bea_engine.managed_load import _load_encrypted_root_in_its_folder
 
     keep_load_cache_private()
+    _load_encrypted_root_in_its_folder()
     upstream: Any = doctor
     plain_loader = upstream.loader
     upstream.loader = _ManagedLoader(plain_loader, argv)

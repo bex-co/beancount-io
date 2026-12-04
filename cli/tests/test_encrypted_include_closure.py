@@ -116,8 +116,8 @@ def _bea(
         TERM="dumb",
         NO_COLOR="1",
     )
-    # Beancount resolves an encrypted root's includes against the working
-    # directory, so every run starts in the ledger's folder.
+    # Every run starts in the ledger's folder; an encrypted root read from any
+    # other is `test_encrypted_root_any_folder.py` (w1/513).
     return subprocess.run(
         [sys.executable, "-m", "cli.main", *(["--file", root] if root else []), *args],
         cwd=cwd or books,

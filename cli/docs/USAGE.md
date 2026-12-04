@@ -263,7 +263,13 @@ root (`--file main.bean.gpg`) includes, is written like any other: `update` of
 an entry there and `add`/`import --into` it are validated against the whole
 ledger, the member included. A URL include inside an encrypted member is
 refused at its line, naming the member, and `price status` lists it as
-refused: move it to a plaintext ledger file.
+refused: move it to a plaintext ledger file. An encrypted root's relative
+includes, `document` paths and `option "documents"` folders resolve beside it,
+as an encrypted member's do, whatever folder `bea` runs from: Beancount resolves
+them against the working directory, so bea loads such a root from its own
+folder, and `check` and `doctor` read it there too. The optional `bea price`
+and `bea ingest` forwarders run upstream programs, which resolve them against
+the working directory; run those from the root's folder.
 
 A destination with a name longer than the filesystem allows is refused the
 same way, exit **2** naming the flag, and so is such a `--file` or `--into`

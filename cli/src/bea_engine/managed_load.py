@@ -403,6 +403,7 @@ def _load_with_sources(
     _record_plugin_configs(loader)
     _book_past_unbookable()
     _pad_past_valueless_customs()
+    _load_encrypted_root_in_its_folder()
 
     at = time.time() if now is None else now
     want_offline = _env_flag(OFFLINE_ENV) if offline is None else offline
@@ -1466,6 +1467,62 @@ def _pad_past_valueless_customs() -> None:
 
     _pad._bea_pads_past_valueless_customs = True  # type: ignore[attr-defined]
     pad.pad = _pad
+
+
+def _load_encrypted_root_in_its_folder() -> None:
+    """Have an encrypted root load from its own folder, wherever bea runs (w1/513).
+
+    Upstream decrypts an encrypted root and loads the plaintext as a string,
+    and a string's relative includes, `document` paths, `option "documents"`
+    folders and `insert_pythonpath` resolve against the working directory,
+    where an encrypted member's resolve against the member's folder. bea's
+    file closure starts from the root's folder (w1/512), so from anywhere
+    else `check` failed on `File glob "bank.bean" does not match any files`,
+    or loaded a same-named file from the working directory, while writes were
+    validated and `price export` copied against the root's folder. The load
+    now runs in that folder, as it does when started there.
+    """
+    from beancount import loader
+
+    if getattr(loader.load_encrypted_file, "_bea_in_its_folder", False):
+        return
+    original: Any = loader.load_encrypted_file
+
+    def load_encrypted_file(filename: Any, *args: Any, **kwargs: Any) -> Any:
+        root = os.path.abspath(filename)
+        with _working_in(os.path.dirname(root)):
+            return original(root, *args, **kwargs)
+
+    load_encrypted_file._bea_in_its_folder = True  # type: ignore[attr-defined]
+    loader.load_encrypted_file = load_encrypted_file
+
+
+@contextmanager
+def _working_in(folder: str) -> Iterator[None]:
+    """Run inside `folder`, then go back to the working directory, a deleted one included.
+
+    Back by descriptor, which still reaches a removed directory, or by name
+    where the directory cannot be opened; with neither, nothing moves.
+    """
+    back: int | str | None = None
+    try:
+        back = os.open(os.curdir, os.O_RDONLY)
+    except OSError:
+        with contextlib.suppress(OSError):
+            back = os.getcwd()
+    if back is not None:
+        with contextlib.suppress(OSError):
+            os.chdir(folder)
+    try:
+        yield
+    finally:
+        if isinstance(back, int):
+            with contextlib.suppress(OSError):
+                os.fchdir(back)
+            os.close(back)
+        elif back is not None:
+            with contextlib.suppress(OSError):
+                os.chdir(back)
 
 
 def _interrupted_validation(exc: BaseException, code: Any) -> tuple[list[Any], Any] | None:
