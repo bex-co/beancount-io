@@ -1,7 +1,12 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
-import { amortizeOver, MAX_AMORTIZE_MONTHS } from "../amortize-over";
-import { isGeneratedDirective } from "../provenance";
+import { buildEntryIdMap } from "../../entry-hash";
+import {
+  AMORTIZE_REFUSED_CODE,
+  amortizeOver,
+  MAX_AMORTIZE_MONTHS,
+} from "../amortize-over";
+import { isGeneratedDirective, seedDirectiveSourceIds } from "../provenance";
 
 const OPTS = {} as LedgerOptions;
 const FAR_FUTURE = "2099-01-01";
@@ -348,5 +353,110 @@ describe("amortizeOver provenance", () => {
     expect(copies).toHaveLength(3);
     expect(copies.every((copy) => isGeneratedDirective(copy))).toBe(true);
     expect(isGeneratedDirective(plain)).toBe(false);
+  });
+});
+
+/** Give each directive the source file and line the engine indexed it at. */
+function placeAt(
+  placed: Array<[DirectiveJson, { filename: string; lineno: number }]>,
+): void {
+  const directives = placed.map(([directive]) => directive);
+  const ids = buildEntryIdMap(directives);
+  seedDirectiveSourceIds(
+    directives,
+    new Map(placed.map(([directive, at]) => [ids.get(directive)!, at])),
+  );
+}
+
+// w31/319: `bea check` names each refused transaction at its own line, so
+// two refusals can be told apart and a client can open the entry to fix.
+describe("amortizeOver refusals name the refused transaction's own line", () => {
+  function withPostings(
+    postings: Extract<DirectiveJson, { type: "transaction" }>["postings"],
+  ): DirectiveJson {
+    return {
+      ...amortizeTxn({ months: "3" }),
+      postings,
+    } as DirectiveJson;
+  }
+
+  it.each([
+    {
+      reason: "amortize_months 0",
+      txn: () => amortizeTxn({ months: "0" }),
+      message: "amortize_months must be a positive integer.",
+    },
+    {
+      reason: "amortize_months 2.5",
+      txn: () => amortizeTxn({ months: "2.5" }),
+      message: "amortize_months must be a positive integer.",
+    },
+    {
+      reason: "amortize_months over the cap",
+      txn: () => amortizeTxn({ months: String(MAX_AMORTIZE_MONTHS + 1) }),
+      message: `amortize_months is ${MAX_AMORTIZE_MONTHS + 1}, which exceeds the maximum of ${MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.`,
+    },
+    {
+      reason: "three postings",
+      txn: () =>
+        withPostings([
+          { account: "A", units: { number: "-600.00", currency: "USD" } },
+          { account: "B", units: { number: "300.00", currency: "USD" } },
+          { account: "C", units: { number: "300.00", currency: "USD" } },
+        ]),
+      message: "Amortized transactions must have exactly two postings.",
+    },
+    {
+      reason: "no posting with units",
+      txn: () => withPostings([{ account: "A" }, { account: "B" }]),
+      message:
+        "At least one posting of an amortized transaction must have units specified.",
+    },
+  ])("$reason is an error at its file and line", ({ txn, message }) => {
+    const refused = txn();
+    placeAt([[refused, { filename: "f1.bean", lineno: 24 }]]);
+    const { directives, errors } = amortizeOver([refused], OPTS, {
+      today: FAR_FUTURE,
+    });
+    expect(directives).toEqual([refused]);
+    expect(errors).toEqual([
+      expect.objectContaining({
+        message,
+        code: AMORTIZE_REFUSED_CODE,
+        severity: "error",
+        phase: "plugin",
+        file: "f1.bean",
+        line: 24,
+      }),
+    ]);
+  });
+
+  it("tells two refused transactions in two files apart", () => {
+    const car = amortizeTxn({ narration: "Car insurance", months: "0" });
+    const home = amortizeTxn({ narration: "Home insurance", months: "-3" });
+    const fine = amortizeTxn({ narration: "Rent", months: "2" });
+    placeAt([
+      [car, { filename: "a.bean", lineno: 2 }],
+      [fine, { filename: "a.bean", lineno: 7 }],
+      [home, { filename: "b.bean", lineno: 1 }],
+    ]);
+    const { errors } = amortizeOver([car, fine, home], OPTS, {
+      today: FAR_FUTURE,
+    });
+    expect(
+      errors.map((error) => [error.file, error.line, error.message]),
+    ).toEqual([
+      ["a.bean", 2, "amortize_months must be a positive integer."],
+      ["b.bean", 1, "amortize_months must be a positive integer."],
+    ]);
+  });
+
+  it("still refuses, unplaced, a transaction with no source", () => {
+    const { errors } = amortizeOver([amortizeTxn({ months: "0" })], OPTS, {
+      today: FAR_FUTURE,
+    });
+    expect(errors).toMatchObject([
+      { code: AMORTIZE_REFUSED_CODE, file: null, line: null },
+    ]);
   });
 });

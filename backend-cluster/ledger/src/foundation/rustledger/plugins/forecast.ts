@@ -1,5 +1,9 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
-import { inheritDirectiveSourceId, markGeneratedDirective } from "./provenance";
+import {
+  getDirectiveSourceLocation,
+  inheritDirectiveSourceId,
+  markGeneratedDirective,
+} from "./provenance";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 
 /**
@@ -106,14 +110,20 @@ export function forecast(
       // Isolate malformed/unbounded templates. One bad recurrence must not roll
       // back all successfully expanded forecast transactions. Keep the failed
       // template in the stream so the books stay balanced and surface a ledger
-      // error that closes report validity until the user fixes that template.
+      // error, at the template's own line (w31/319), that closes report
+      // validity until the user fixes that template.
       generated.push({ directive, sourceOrder });
+      const source = getDirectiveSourceLocation(directive);
       errors.push(
         pluginError(
           `Forecast template was not expanded: ${
             error instanceof Error ? error.message : String(error)
           }`,
-          { code: "TS_FORECAST_TEMPLATE_FAILED" },
+          {
+            code: "TS_FORECAST_TEMPLATE_FAILED",
+            file: source?.filename,
+            line: source?.lineno,
+          },
         ),
       );
     }

@@ -5,7 +5,11 @@ import type {
   LedgerOptions,
 } from "@rustledger/wasm";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
-import { inheritDirectiveSourceId, markGeneratedDirective } from "./provenance";
+import {
+  getDirectiveSourceLocation,
+  inheritDirectiveSourceId,
+  markGeneratedDirective,
+} from "./provenance";
 import { utcDate } from "../utc-date";
 
 /**
@@ -18,7 +22,10 @@ import { utcDate } from "../utc-date";
  * (≠ 2 postings, or neither posting having units) is passed through with an
  * error so malformed plugin input never silently disappears from reports. `N`
  * is capped at {@link MAX_AMORTIZE_MONTHS}; an over-cap transaction is likewise
- * passed through untransformed with a ledger error.
+ * passed through untransformed with a ledger error. Each such error
+ * ({@link AMORTIZE_REFUSED_CODE}) is placed at the refused transaction's own
+ * file and line, as `bea check` reports fava's `AmortizationError`, so two
+ * refused transactions can be told apart (w31/319).
  *
  * Fidelity notes vs. the Python original:
  * - `amortize_months` serializes from the WASM as a plain string (`"3"`).
@@ -51,6 +58,9 @@ const META_KEY = "amortize_months";
  */
 export const MAX_AMORTIZE_MONTHS = 1200;
 
+/** Code of every error for a transaction left whole instead of amortized. */
+export const AMORTIZE_REFUSED_CODE = "TS_AMORTIZE_TRANSACTION_FAILED";
+
 export function amortizeOver(
   directives: DirectiveJson[],
   _options: LedgerOptions,
@@ -78,13 +88,26 @@ function amortizeTransaction(
   txn: Transaction,
   today: string,
 ): { entries: DirectiveJson[]; errs: BeancountError[] } {
-  if (txn.postings.length !== 2) {
+  // Keep malformed input visible in reports while marking the ledger invalid:
+  // dropping it would silently remove both sides from balances. The error
+  // names the transaction's own line, which stays in the stream as written.
+  const refuse = (
+    message: string,
+  ): { entries: DirectiveJson[]; errs: BeancountError[] } => {
+    const source = getDirectiveSourceLocation(txn);
     return {
       entries: [txn],
       errs: [
-        pluginError("Amortized transactions must have exactly two postings."),
+        pluginError(message, {
+          code: AMORTIZE_REFUSED_CODE,
+          file: source?.filename,
+          line: source?.lineno,
+        }),
       ],
     };
+  };
+  if (txn.postings.length !== 2) {
+    return refuse("Amortized transactions must have exactly two postings.");
   }
   const first = txn.postings[0];
   const second = txn.postings[1];
@@ -100,36 +123,20 @@ function amortizeTransaction(
         ? second.units
         : undefined;
   if (specifiedUnits === undefined) {
-    return {
-      entries: [txn],
-      errs: [
-        pluginError(
-          "At least one posting of an amortized transaction must have units specified.",
-        ),
-      ],
-    };
+    return refuse(
+      "At least one posting of an amortized transaction must have units specified.",
+    );
   }
   const periods = metaToInt(txn.meta?.[META_KEY]);
   if (periods === null || periods < 1) {
-    return {
-      // Keep malformed input visible in reports while marking the ledger
-      // invalid. Dropping it would silently remove both sides from balances.
-      entries: [txn],
-      errs: [pluginError("amortize_months must be a positive integer.")],
-    };
+    return refuse("amortize_months must be a positive integer.");
   }
   if (periods > MAX_AMORTIZE_MONTHS) {
-    // Surface a ledger error and pass the transaction through untransformed,
-    // as for other invalid period values, so the books stay balanced and every
-    // report still renders.
-    return {
-      entries: [txn],
-      errs: [
-        pluginError(
-          `amortize_months is ${periods}, which exceeds the maximum of ${MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.`,
-        ),
-      ],
-    };
+    // Passed through untransformed, as for other invalid period values, so the
+    // books stay balanced and every report still renders.
+    return refuse(
+      `amortize_months is ${periods}, which exceeds the maximum of ${MAX_AMORTIZE_MONTHS} months; the transaction was not amortized.`,
+    );
   }
 
   const dp = decimalPlacesOf(specifiedUnits.number);

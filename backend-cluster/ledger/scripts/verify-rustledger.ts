@@ -9720,6 +9720,156 @@ async function main(): Promise<void> {
     "invalid forecast input fails the ledger closed",
   );
 
+  // A refused forecast template or amortize_months value is placed at its own
+  // entry, as `bea check` reads this ledger: f1.bean:20, :24 and :29. It had
+  // no file or line, so the two amortize errors could not be told apart
+  // (w31/319). Two refusals in two files read at their own two lines.
+  const refusedPluginEntries = await parseLedgerFiles(
+    {
+      "f1.bean": [
+        'option "operating_currency" "USD"',
+        'plugin "fava.plugins.forecast"',
+        'plugin "fava.plugins.amortize_over"',
+        "",
+        "2026-01-01 open Assets:Checking USD",
+        "2026-01-01 open Assets:Prepaid USD",
+        "2026-01-01 open Expenses:Rent USD",
+        "2026-01-01 open Expenses:Phone USD",
+        "2026-01-01 open Expenses:Insurance USD",
+        "2026-01-01 open Equity:Opening USD",
+        "",
+        '2026-01-01 * "Opening"',
+        "  Assets:Checking  10000.00 USD",
+        "  Equity:Opening",
+        "",
+        '2026-01-01 # "Rent [MONTHLY REPEAT 3 TIMES]"',
+        "  Expenses:Rent  1000.00 USD",
+        "  Assets:Checking",
+        "",
+        '2026-01-15 # "Phone [MONTHLY UNTIL 2026-06-31]"',
+        "  Expenses:Phone  50.00 USD",
+        "  Assets:Checking",
+        "",
+        '2026-01-01 * "Car insurance"',
+        "  amortize_months: 0",
+        "  Assets:Prepaid  -600.00 USD",
+        "  Expenses:Insurance",
+        "",
+        '2026-02-01 * "Home insurance"',
+        "  amortize_months: 2.5",
+        "  Assets:Prepaid  -300.00 USD",
+        "  Expenses:Insurance",
+      ].join("\n"),
+    },
+    "f1.bean",
+    { today: "2026-12-04" },
+  );
+  const refusedPlugin = (errors: readonly BeancountError[]) =>
+    errors
+      .filter(
+        (error) =>
+          error.code === "TS_FORECAST_TEMPLATE_FAILED" ||
+          error.code === "TS_AMORTIZE_TRANSACTION_FAILED",
+      )
+      .map((error) => `${error.file}:${error.line} ${error.message}`)
+      .sort();
+  assert(
+    !refusedPluginEntries.valid &&
+      JSON.stringify(refusedPlugin(refusedPluginEntries.errors)) ===
+        JSON.stringify([
+          "f1.bean:20 Forecast template was not expanded: Invalid forecast UNTIL date: 2026-06-31",
+          "f1.bean:24 amortize_months must be a positive integer.",
+          "f1.bean:29 amortize_months must be a positive integer.",
+        ]),
+    `a refused forecast template and amortize_months are errors at their own lines (got ${JSON.stringify(refusedPlugin(refusedPluginEntries.errors))})`,
+  );
+  const refusedAcrossFiles = await parseLedgerFiles(
+    {
+      "main.bean": [
+        'option "operating_currency" "USD"',
+        'plugin "fava.plugins.amortize_over"',
+        'include "a.bean"',
+        'include "b.bean"',
+        "2026-01-01 open Assets:Prepaid USD",
+        "2026-01-01 open Expenses:Insurance USD",
+      ].join("\n"),
+      "a.bean": [
+        "",
+        '2026-01-01 * "A"',
+        "  amortize_months: 0",
+        "  Assets:Prepaid  -600.00 USD",
+        "  Expenses:Insurance",
+      ].join("\n"),
+      "b.bean": [
+        '2026-01-01 * "B"',
+        "  amortize_months: 0",
+        "  Assets:Prepaid  -60.00 USD",
+        "  Expenses:Insurance",
+      ].join("\n"),
+    },
+    "main.bean",
+    { today: "2026-12-04" },
+  );
+  assert(
+    JSON.stringify(refusedPlugin(refusedAcrossFiles.errors)) ===
+      JSON.stringify([
+        "a.bean:2 amortize_months must be a positive integer.",
+        "b.bean:1 amortize_months must be a positive integer.",
+      ]),
+    `two refused amortize_months in two files read at their own lines (got ${JSON.stringify(refusedPlugin(refusedAcrossFiles.errors))})`,
+  );
+  // The write preview every surface shows (MCP `dry_run`, REST, GraphQL)
+  // diffs this list, so its new row names the transaction's line too.
+  const amortizeBase = [
+    'option "operating_currency" "USD"',
+    "",
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food:Groceries USD",
+  ].join("\n");
+  const amortizeEdited = [
+    'option "operating_currency" "USD"',
+    'plugin "fava.plugins.amortize_over"',
+    "",
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food:Groceries USD",
+    "",
+    '2026-08-29 * "QA" "amortize zero"',
+    "  amortize_months: 0",
+    "  Assets:Cash  -6.00 USD",
+    "  Expenses:Food:Groceries",
+  ].join("\n");
+  const amortizeRepo = committingRepo({ "main.bean": amortizeBase });
+  const amortizeService = new LedgerDataService(
+    amortizeRepo.factory as never,
+    {} as never,
+  );
+  const amortizeParams = {
+    ledgerId: "synthetic/amortize-refused",
+    userId: undefined,
+  };
+  const amortizePreview = await projectNewLedgerErrors(
+    await amortizeService.checkProjectedErrors({
+      ...amortizeParams,
+      overlays: [
+        {
+          path: "main.bean",
+          content: Buffer.from(amortizeEdited).toString("base64"),
+        },
+      ],
+    }),
+    () => amortizeService.getErrors(amortizeParams),
+  );
+  assert(
+    amortizePreview.errorsBefore === 0 &&
+      amortizePreview.newErrors.length === 1 &&
+      amortizePreview.newErrors[0]?.message ===
+        "amortize_months must be a positive integer." &&
+      amortizePreview.newErrors[0]?.code === "TS_AMORTIZE_TRANSACTION_FAILED" &&
+      amortizePreview.newErrors[0]?.source?.filename === "main.bean" &&
+      amortizePreview.newErrors[0]?.source?.lineno === 7,
+    `a write adding a refused amortize_months previews it at main.bean:7 (got ${JSON.stringify(amortizePreview.newErrors)})`,
+  );
+
   // link_documents path parity: path-valued metadata must resolve relative to
   // the referencing entry's source file, not broaden to every same-basename,
   // same-account Document in the ledger.

@@ -1,4 +1,5 @@
 import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
+import { buildEntryIdMap } from "../../entry-hash";
 import { getDirectiveSourceId, seedDirectiveSourceIds } from "../index";
 import { forecast, MAX_FORECAST_OCCURRENCES } from "../forecast";
 import { isGeneratedDirective } from "../provenance";
@@ -349,5 +350,106 @@ describe("forecast provenance", () => {
     expect(
       out.some((entry) => entry === markerless && isGeneratedDirective(entry)),
     ).toBe(false);
+  });
+});
+
+// w31/319: `bea check` names a refused template at its own line; hosted read
+// it with no file or line, so a client could not say which entry to fix.
+describe("forecast refusals name the template's own line", () => {
+  function placeAt(
+    placed: Array<[DirectiveJson, { filename: string; lineno: number }]>,
+  ): void {
+    const directives = placed.map(([directive]) => directive);
+    const ids = buildEntryIdMap(directives);
+    seedDirectiveSourceIds(
+      directives,
+      new Map(placed.map(([directive, at]) => [ids.get(directive)!, at])),
+    );
+  }
+
+  it.each([
+    {
+      marker: "MONTHLY UNTIL 2026-06-31",
+      message:
+        "Forecast template was not expanded: Invalid forecast UNTIL date: 2026-06-31",
+    },
+    {
+      marker: "YEARLY REPEAT 1201 TIMES",
+      message:
+        "Forecast template was not expanded: Forecast recurrence requests 1201 occurrences, exceeding the YEARLY maximum of 1200.",
+    },
+    {
+      marker: "MONTHLY UNTIL 2200-01-01",
+      message:
+        "Forecast template was not expanded: Forecast recurrence exceeds the MONTHLY maximum of 1200 occurrences.",
+    },
+    {
+      marker: "YEARLY REPEAT 3 TIMES",
+      date: "9998-03-08",
+      message:
+        "Forecast template was not expanded: Forecast recurrence exceeds the supported date range.",
+    },
+  ])(
+    "[$marker] is an error at its file and line",
+    ({ marker, date, message }) => {
+      const template = transaction(date ?? "2026-01-15", `Phone [${marker}]`);
+      placeAt([[template, { filename: "f1.bean", lineno: 20 }]]);
+      const result = forecast([template], OPTIONS, { today: "2026-12-04" });
+      expect(result.directives).toEqual([template]);
+      expect(result.errors).toEqual([
+        expect.objectContaining({
+          message,
+          code: "TS_FORECAST_TEMPLATE_FAILED",
+          severity: "error",
+          phase: "plugin",
+          file: "f1.bean",
+          line: 20,
+        }),
+      ]);
+    },
+  );
+
+  it("tells two refused templates apart and leaves the good one expanding", () => {
+    const phone = transaction("2026-01-15", "Phone [MONTHLY UNTIL 2026-06-31]");
+    const rent = transaction("2026-01-01", "Rent [MONTHLY REPEAT 3 TIMES]");
+    const water = transaction("2026-01-20", "Water [MONTHLY UNTIL 2026-13-01]");
+    placeAt([
+      [rent, { filename: "main.bean", lineno: 16 }],
+      [phone, { filename: "main.bean", lineno: 20 }],
+      [water, { filename: "bills.bean", lineno: 3 }],
+    ]);
+    const result = forecast([rent, phone, water], OPTIONS, {
+      today: "2026-12-04",
+    });
+    expect(
+      result.errors.map((error) => [error.file, error.line, error.message]),
+    ).toEqual([
+      [
+        "main.bean",
+        20,
+        "Forecast template was not expanded: Invalid forecast UNTIL date: 2026-06-31",
+      ],
+      [
+        "bills.bean",
+        3,
+        "Forecast template was not expanded: Invalid forecast UNTIL date: 2026-13-01",
+      ],
+    ]);
+    expect(
+      transactions(result.directives).filter(
+        (item) => item.narration === "Rent",
+      ),
+    ).toHaveLength(3);
+  });
+
+  it("still refuses, unplaced, a template with no source", () => {
+    const template = transaction(
+      "2026-01-15",
+      "Phone [MONTHLY UNTIL 2026-06-31]",
+    );
+    const result = forecast([template], OPTIONS, { today: "2026-12-04" });
+    expect(result.errors).toMatchObject([
+      { code: "TS_FORECAST_TEMPLATE_FAILED", file: null, line: null },
+    ]);
   });
 });

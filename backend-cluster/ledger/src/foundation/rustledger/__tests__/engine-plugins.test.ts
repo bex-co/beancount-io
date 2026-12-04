@@ -634,8 +634,41 @@ describe("parseLedgerFiles — plugin orchestration (stubbed WASM)", () => {
           code: "TS_FORECAST_TEMPLATE_FAILED",
           severity: "error",
           message: expect.stringContaining("Invalid forecast UNTIL date"),
+          // At the template, not unplaced (w31/319).
+          file: "main.bean",
+          line: 2,
         }),
       ]),
     );
+  });
+
+  it("places a refused amortize_months at its own transaction (w31/319)", async () => {
+    parsedDirectives = [
+      { ...amortizeTxn, meta: { amortize_months: "0" } } as DirectiveJson,
+    ];
+
+    const snapshot = await parseLedgerFiles(
+      {
+        "main.bean": [
+          'plugin "fava.plugins.amortize_over"',
+          "",
+          '2017-06-01 * "x"',
+          "  amortize_months: 0",
+        ].join("\n"),
+      },
+      "main.bean",
+      { today: "2099-01-01" },
+    );
+
+    expect(snapshot.valid).toBe(false);
+    expect(snapshot.errors).toEqual([
+      expect.objectContaining({
+        message: "amortize_months must be a positive integer.",
+        code: "TS_AMORTIZE_TRANSACTION_FAILED",
+        severity: "error",
+        file: "main.bean",
+        line: 3,
+      }),
+    ]);
   });
 });
