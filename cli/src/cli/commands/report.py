@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import re
 import shlex
-import sys
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, localcontext
@@ -575,8 +574,8 @@ def _emit_csv(kind: str, file: Any, data: dict[str, Any], target: CsvOutput) -> 
     _heading("", data, csv=True)
     text = report_csv.render(kind, data, spreadsheet_safe=target.spreadsheet_safe)
     if target.destination is None:
-        output.utf8_stdout()
-        sys.stdout.write(text)
+        # Cells hold the ledger's strings: exact on a pipe, inert on a terminal (w1/491).
+        output.write_ledger_text(text)
         return
     if not writes_through_descriptor(target.destination):
         output.refuse_ledger_alias(target.destination, file, spelling=target.destination)

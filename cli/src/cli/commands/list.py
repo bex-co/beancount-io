@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import os
 import re
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
@@ -32,7 +31,6 @@ from cli.utils import (
     account_filter,
     beancount_string,
     fold_account,
-    inert_text,
     parse_opt_date,
     refuse_blank_filter,
     single_line,
@@ -461,17 +459,21 @@ def _run(name: str, spec: _Spec, limit: int, allow_errors: bool, *, details: boo
     show_source = any(sources)
     if rendering:
         output.note("Transactions rendered in Beancount syntax: all postings, with source locations.")
+        # One stream for the comments and the entries, so they stay in order.
         for item, rendered, marker in zip(items, data["rendered"], sources, strict=True):
             if item.get("source"):
                 suffix = f" ({marker})" if marker else ""
                 # A comment, so the redirected stream is still a ledger (w5/985).
-                typer.echo("; " + single_line(f"{item['source']['filename']}:{item['source']['lineno']}{suffix}"))
+                output.write_data(
+                    "; " + single_line(f"{item['source']['filename']}:{item['source']['lineno']}{suffix}") + "\n"
+                )
             elif item.get("generated"):
                 # A plugin's row written at no line is still marked generated (w1/342).
-                typer.echo("; (generated)")
+                output.write_data("; (generated)\n")
             # A terminal shows control characters inert; a redirect gets the
-            # ledger's own strings, so the text parses back (w5/834).
-            typer.echo(inert_text(rendered) if sys.stdout is not None and sys.stdout.isatty() else rendered)
+            # ledger's own strings, so the text parses back (w5/834). Not
+            # `typer.echo`, which deleted a CSI sequence from a redirect (w1/491).
+            output.write_ledger_text(rendered + "\n")
     elif name == "transaction":
         account = fold_account(filters.get("account") or "")
         amounts = "MATCHING POSTING AMOUNTS" if account else "POSTING AMOUNTS"

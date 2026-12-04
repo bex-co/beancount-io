@@ -30,7 +30,7 @@ from cli.config import package_version
 from cli.errors import AuthError, BeaError, LedgerError, UsageError, to_bea_error
 from cli.include_glob import check_glob, stray_matches, unmatchable_folder, unmatchable_include_cause
 from cli.paths import expand_path, refuse_too_long_name
-from cli.utils import atomic_write, inert_text, single_line
+from cli.utils import atomic_write, inert_diff, inert_text, single_line
 
 
 def _json_mode() -> bool:
@@ -92,6 +92,24 @@ def write_data(text: str) -> None:
     utf8_stdout()
     if sys.stdout is not None:  # fd 1 closed: prints go nowhere, and so does this.
         sys.stdout.write(text)
+
+
+def write_ledger_text(text: str, *, keep_tabs: bool = False) -> None:
+    """Write the ledger's own strings to stdout: exact for a program, inert for a person.
+
+    A pipe, a redirect and `-o` get the same bytes, so a `PRINT`, a formatted
+    file or a CSV parses back to the strings the ledger holds. A terminal is a
+    person reading, and a raw ESC in a payee would drive it, so there every
+    control character shows as `\\xNN`, as the text tables show it everywhere
+    (w5/245, w1/491). `keep_tabs` leaves a tab-indented ledger's tabs as tabs,
+    as the previews' diffs do: a tab cannot move the cursor back (w1/403).
+
+    Every stdout path of ledger text goes through here, not `typer.echo`,
+    which deletes CSI sequences from a stream that is not a terminal.
+    """
+    if context.current().stdout_is_a_terminal:
+        text = inert_diff(text) if keep_tabs else inert_text(text)
+    write_data(text)
 
 
 def utf8_stdout() -> None:

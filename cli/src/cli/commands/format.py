@@ -699,7 +699,9 @@ def _render(file: Path | None, alignment: list[str], destination: Path | None) -
     )
     text = str(data["text"])
     if destination is None or str(destination) in output.STDOUT_PATHS:
-        output.write_data(text)
+        # A redirect gets the bytes `-o` and `-i` write; a terminal sees a
+        # string's escape sequences inert, and the file's own tabs (w1/491).
+        output.write_ledger_text(text, keep_tabs=True)
     else:
         # Staged beside the destination and swapped in, so a write that fails
         # part-way keeps the previous export instead of a fragment (w5/156).

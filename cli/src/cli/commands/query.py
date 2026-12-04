@@ -26,7 +26,7 @@ from cli.completion import fixed_values
 from cli.engine import launch
 from cli.errors import BeaError, UsageError, placement_hint
 from cli.paths import expand_path, is_descriptor_path
-from cli.utils import RawPath, decode_error_message, inert_text, writes_through_descriptor
+from cli.utils import RawPath, decode_error_message, writes_through_descriptor
 
 FORMATS = ("text", "csv", "beancount")
 
@@ -542,11 +542,7 @@ def query(
         output.write_descriptor(descriptor, text)
         return
     if text:
-        # A redirect or pipe gets the engine's bytes, the same ones `-o` writes.
-        # A terminal is a person reading: CSV cells and `PRINT` directives hold
-        # the ledger's strings verbatim, so a raw ESC in a payee would drive the
-        # terminal. Show it as `\xNN`, as the text table already does (w5/245).
-        if sys.stdout is not None and sys.stdout.isatty():
-            text = inert_text(text)
-        # The renderer's own trailing newline is part of the result.
-        output.write_data(text)
+        # CSV cells and `PRINT` directives hold the ledger's strings verbatim:
+        # the same bytes `-o` writes, shown inert on a terminal (w5/245). The
+        # renderer's own trailing newline is part of the result.
+        output.write_ledger_text(text)

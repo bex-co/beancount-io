@@ -973,6 +973,10 @@ space (U+00A0) or ideographic space (U+3000) beside an account, say — is kept
 byte for byte under every width option, because Beancount reads that character
 as part of the name; the rest of the file is still aligned. Stdout, `-o`, and `-i` produce
 the same text; `--check` and `--dry-run` compare the exact bytes `-i` would write.
+Only stdout printed straight to a terminal differs: a control character in a
+string shows there as a visible `\xNN` (a tab stays a tab), so a stray escape
+sequence in a payee cannot drive the terminal. A redirect or pipe gets the bytes
+`-o` writes.
 Every destination checks syntax first. Stdout and `-o` refuse malformed input
 with exit 1, naming its file (or stdin) and line, and leave the destination
 untouched. They parse only the supplied text, without loading includes or
@@ -1131,7 +1135,8 @@ A redirect, a pipe and `-o FILE` receive the same bytes for the same result.
 Only a result printed straight to a terminal differs: control characters in a
 CSV cell or a `PRINT` directive are shown as a visible `\xNN` there, as the
 text table shows them everywhere, so a stray escape sequence in a payee cannot
-drive the terminal.
+drive the terminal. `bea format`, `bea report … --format csv` and
+`bea list transaction --details` follow the same rule.
 
 An `-o` destination that is the ledger under read is refused with exit 2 before
 anything is written, in one-shots and in the interactive shell's `.output`
@@ -2994,6 +2999,9 @@ The table holds the figures `--json` carries, with these rules:
   (then one per reduction without a price, located by `unpriced_at`).
 - An empty period prints the header alone and exits 0. `--json` and
   `--format csv` cannot be combined.
+- A redirect, a pipe and `-o FILE` receive the same bytes. Printed straight to
+  a terminal, a cell's control characters (an escape sequence in a payee or a
+  lot label) show as a visible `\xNN`, as for `bea query`.
 
 ```bash
 bea report income-statement --time 2026 --format csv -o income-2026.csv
