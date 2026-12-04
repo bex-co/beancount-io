@@ -2537,6 +2537,20 @@ included. A line on no transaction (a blank line, a comment between entries,
 another directive) is refused. A posting's own line also names that leg
 when the entry posts to the retargeted account more than once, as above.
 
+An account change is matched against the entry's posting lines as the file
+writes them, because those are the lines it rewrites. A plugin that renames a
+posting's account, such as a payee categorizer that turns the
+`Expenses:Uncategorized` leg `bea import` writes into `Expenses:Food`, or
+`rename_accounts`, therefore changes nothing about which leg an update finds:
+the bare form, `Expenses:Uncategorized=NEW` and the leg's own line all retarget
+the written line. `bea list` and reports show the plugin's name, so naming that
+one as OLD is refused with exit **2**, naming the line, the account it writes,
+and the `OLD=NEW` to use instead; other refusals list the written accounts,
+each followed by what the plugin reads it as. The edit is still validated with
+the plugins, and when they read a retargeted line as another account after
+the edit (moving that categorized leg back to `Expenses:Uncategorized`, say),
+the preview and the apply warn that reports will show that account instead.
+
 An update is planned and checked against the loaded ledger, so a transaction
 a plugin held back (see `list --on-disk`) cannot be updated: its id or any of
 its lines is refused with exit **2**, naming the line it is written at and the

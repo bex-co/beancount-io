@@ -90,9 +90,10 @@ def _plan(ledger: Path, request: dict[str, Any]) -> tuple[str, str]:
     entry = updating.locate_transaction(entries, changes.id)
     snapshot = ledger_write.LedgerSnapshot.capture(ledger)
     target = Path((entry.meta or {})["filename"])
-    return updating.plan_rewrite(
+    plan = updating.plan_rewrite(
         updating.EntryIndex(entries), options, entry, changes, snapshot.require_target(target), target
     )
+    return plan.text, plan.diff
 
 
 class TestPreviewAndApply:

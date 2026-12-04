@@ -193,7 +193,12 @@ An `id` written as `file:line` on a posting line speaks for that leg: when
 the entry posts to the account being retargeted (OLD, or the holding
 account for a bare one) more than once and the line is one of them, only
 that posting moves, and when the line already posts to the new account,
-nothing does. Only the
+nothing does. Accounts are matched as the entry's posting lines write them,
+since those are the lines rewritten: a plugin that renames a posting's account
+(a payee categorizer, `rename_accounts`) does not hide the written name, and
+an OLD that only the plugin's reading holds is refused naming the line and
+the account it writes. When the plugins read a retargeted line as another
+account after the edit, `warnings` says so. Only the
 entry's own lines are rewritten: its header line for a flag, narration, or
 tags, its posting lines for an account retarget. Indentation, amounts, and
 alignment stay byte-identical, and no line is added or removed.

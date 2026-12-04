@@ -26,7 +26,7 @@ import math
 import os
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
 from decimal import Decimal
@@ -724,6 +724,98 @@ def holding_account(options: dict[str, Any]) -> str:
 _POSTING_LINE = re.compile(r"^(\s+)((?:[*!&#?%]\s*|[A-Z]\s+)?)([^\s;]+)(.*)$")
 
 
+def _line_account(line: str) -> str | None:
+    """The account a posting line writes, as the loader reads it, or None for no posting line.
+
+    The loader reads the account in NFC; a decomposed `Café` in the file is
+    that same account (w5/1038). Metadata never matches: its key ends with a
+    colon, which no account does.
+    """
+    matched = _POSTING_LINE.match(line)
+    if matched is None or matched.group(3).endswith(":"):
+        return None
+    return unicodedata.normalize("NFC", matched.group(3))
+
+
+class _WrittenLeg(NamedTuple):
+    """A posting as its own line writes it, and the account the ledger's plugins read it as when that differs."""
+
+    account: str
+    units: Any
+    meta: dict[str, Any]
+    read_as: str | None
+
+
+def _as_written(entry: Any, lines: list[str], bounds: tuple[int, int]) -> Any:
+    """The entry with the legs its own posting lines among `lines` write, each named as written (w1/508).
+
+    An update rewrites the lines, so a retarget is matched against what they
+    write. A plugin that rewrites a posting's account but keeps its location
+    (a payee categorizer, `rename_accounts`) left no name both the loaded
+    entry and the file held: the loaded name was "no posting line names it",
+    the written one "no posting to it", and every retarget was refused. One
+    line is one leg, however many postings booking or a plugin made of it. A
+    posting no line writes, such as one a plugin adds, is left out: no update
+    can rewrite it, so no refusal offers its account. An entry none of whose
+    postings has its own line is returned as loaded.
+    """
+    start, end = bounds
+    last = min(end, len(lines))
+    source = (entry.meta or {}).get("filename")
+    legs: dict[int, _WrittenLeg] = {}
+    for posting in entry.postings:
+        meta = posting.meta or {}
+        lineno = meta.get("lineno")
+        if meta.get("filename") != source or not isinstance(lineno, int) or not start <= lineno <= last:
+            continue
+        written = _line_account(lines[lineno - 1])
+        if written is not None and lineno not in legs:
+            read_as = None if written == posting.account else posting.account
+            legs[lineno] = _WrittenLeg(written, posting.units, meta, read_as)
+    return entry._replace(postings=list(legs.values())) if legs else entry
+
+
+def _written_lines(entry: Any) -> set[int]:
+    """The 1-based lines of the entry's legs as written (`_as_written`)."""
+    return {posting.meta["lineno"] for posting in entry.postings if isinstance(posting, _WrittenLeg)}
+
+
+def _plugins_read(options: dict[str, Any]) -> str:
+    """Who reads a written account as another: the ledger's one plugin by name, or its plugins."""
+    names = list(dict.fromkeys(str(name) for name, _config in options.get("plugin") or ()))
+    return f"plugin {names[0]} reads" if len(names) == 1 else "the ledger's plugins read"
+
+
+def _posted(entry: Any, options: dict[str, Any]) -> str:
+    """The entry's accounts as its posting lines write them, each one a plugin reads as another saying so."""
+    return ", ".join(
+        f"{posting.account} (which {_plugins_read(options)} as {posting.read_as})"
+        if getattr(posting, "read_as", None)
+        else posting.account
+        for posting in entry.postings
+    )
+
+
+def _not_posted(entry: Any, options: dict[str, Any], old: str, new: str) -> protocol.UsageError:
+    """The refusal for an OLD the entry does not write, naming the line a plugin reads as OLD (w1/508).
+
+    `bea list` and reports show the loaded name, so that is the name a user
+    copies; the update rewrites the line, so it names what the line writes.
+    """
+    read = [posting for posting in entry.postings if getattr(posting, "read_as", None) == old]
+    if not read:
+        return protocol.UsageError(
+            f"No posting to {old} in the entry at {_where(entry)}; it posts to {_posted(entry, options)}. "
+            "Nothing was written."
+        )
+    lines = ", ".join(f"{_where(posting)} writes {posting.account}" for posting in read)
+    return protocol.UsageError(
+        f"No posting line of the entry at {_where(entry)} writes {old}: {lines}, which {_plugins_read(options)} "
+        f"as {old}. An update rewrites the line as written, so name that account: "
+        f"{read[0].account}={new}. Nothing was written."
+    )
+
+
 def _refuse_cancelling(entry: Any, held: list[str], old: str, new: str) -> None:
     """Refuse moving the leg onto the entry's only other account.
 
@@ -820,6 +912,9 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
     moves; when the line already posts to the new account, nothing does, so
     rerunning a mapping that split an entry by its posting lines, after one
     of its rows was applied, cannot move another leg onto that row's account.
+
+    `entry` is the entry as its lines write it (`_as_written`), so every name
+    here is one the edit can find in the file (w1/508).
     """
     assert changes.account is not None
     held = [posting.account for posting in entry.postings]
@@ -831,10 +926,7 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
         if named is not None and named.account == new:
             return _Retarget(new, new, None)
         if old not in held:
-            raise protocol.UsageError(
-                f"No posting to {old} in the entry at {_where(entry)}; it posts to {', '.join(held)}. "
-                "Nothing was written."
-            )
+            raise _not_posted(entry, options, old, new)
         if named is not None and named.account == old and held.count(old) > 1:
             # Another leg stays at OLD, so the entry cannot cancel out.
             return _Retarget(old, new, changes.leg)
@@ -857,8 +949,8 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
             raise _doubled_legs(entry, holding)
         return _Retarget(holding, new, changes.leg)
     raise protocol.UsageError(
-        f"The entry at {_where(entry)} posts to {', '.join(held)}, so {new} alone does not say which leg to "
-        "retarget; name it as OLD=NEW. Nothing was written."
+        f"The entry at {_where(entry)} posts to {_posted(entry, options)}, so {new} alone does not say which leg "
+        "to retarget; name it as OLD=NEW. Nothing was written."
     )
 
 
@@ -935,8 +1027,9 @@ def plan_lines(
     keeps the line count. One row's plan, computed against the file as read:
     batch rows plan against the same original and combine, which is sound
     because entry spans never overlap and every index names an original line.
-    `bounds` is the entry's span, as `EntryIndex.span` reads it, and
-    `columns` measures `lines` for aligning a retargeted posting.
+    `bounds` is the entry's span, as `EntryIndex.span` reads it, `entry` is
+    the entry as those lines write it (`_as_written`), and `columns` measures
+    `lines` for aligning a retargeted posting.
     """
     start, end = bounds
     planned: dict[int, str | None] = {}
@@ -981,10 +1074,7 @@ def plan_lines(
             retargeted: list[int] = []
             for number in numbers:
                 matched = _POSTING_LINE.match(lines[number])
-                # The loader reads the account in NFC; a decomposed `Café` in
-                # the file is that same account (w5/1038).
-                token = matched.group(3) if matched is not None else ""
-                if matched is None or unicodedata.normalize("NFC", token) != old or token.endswith(":"):
+                if matched is None or _line_account(lines[number]) != old:
                     continue
                 planned[number] = f"{matched.group(1)}{matched.group(2)}{new}{matched.group(4)}"
                 retargeted.append(number)
@@ -1012,6 +1102,19 @@ def _decode(target: Path, original: bytes) -> tuple[str, bool]:
         raise protocol.LedgerError(decode_error_message(target, exc)) from exc
 
 
+class _EntryPlan(NamedTuple):
+    """One entry's update planned against its file."""
+
+    #: The entry as its lines write it (`_as_written`).
+    entry: Any
+    #: The rewritten lines by 0-based index (`plan_lines`).
+    edits: dict[int, str | None]
+    #: The rewritten file content.
+    text: str
+    #: Its unified diff; empty when nothing changes.
+    diff: str
+
+
 def plan_rewrite(
     index: EntryIndex,
     options: dict[str, Any],
@@ -1019,8 +1122,8 @@ def plan_rewrite(
     changes: _Changes,
     original: bytes,
     target: Path,
-) -> tuple[str, str]:
-    """The rewritten file content and the unified diff of one entry's update.
+) -> _EntryPlan:
+    """One entry's update, planned against `original`, the bytes of its file.
 
     Lines are counted the way the lexer counts them — by `\\n` alone — so a
     carriage return or a Unicode line break inside a string cannot shift the
@@ -1029,11 +1132,94 @@ def plan_rewrite(
     """
     text, bom = _decode(target, original)
     lines = text.split("\n")
-    planned = plan_lines(lines, index.span(entry, len(lines)), options, entry, changes, PostingColumns(lines))
+    span = index.span(entry, len(lines))
+    entry = _as_written(entry, lines, span)
+    planned = plan_lines(lines, span, options, entry, changes, PostingColumns(lines))
     if not planned:
-        return text, ""
+        return _EntryPlan(entry, planned, text, "")
     new_text = _combined_text(lines, planned)
-    return (("\ufeff" if bom else "") + new_text), _file_diff(text, new_text, target, bom=bom)
+    return _EntryPlan(entry, planned, ("\ufeff" if bom else "") + new_text, _file_diff(text, new_text, target, bom=bom))
+
+
+#: One retargeted entry: the real file it is in, the entry as written, and its line edits.
+_Edited = tuple[Path, Any, Mapping[int, str | None]]
+
+
+class _Reread:
+    """How the ledger's plugins read each retargeted posting line once the edit stands (w1/508).
+
+    A plugin that rewrites accounts runs on the edited file as it ran on the
+    old one, so a line can write the account asked for and load as another:
+    reports and `bea list` then show the other. The edit's own validation
+    load is inspected, so finding out costs no load, and a ledger that
+    declares no plugin is not inspected at all.
+    """
+
+    def __init__(self, options: dict[str, Any]) -> None:
+        self.reads = _plugins_read(options) if options.get("plugin") else None
+        #: The loaded account of each retargeted line, by real file and 0-based line before the edit.
+        self.read: dict[tuple[Path, int], str] = {}
+
+    @staticmethod
+    def _wanted(edited: Iterable[_Edited]) -> dict[tuple[Path, int], tuple[int, str]]:
+        """Each retargeted posting line, by real file and 1-based line after the edit.
+
+        Mapped to its 0-based line before the edit and the account it writes:
+        a narration that drops its continuation lines moves every later line up.
+        """
+        by_file: dict[Path, tuple[dict[int, str | None], set[int]]] = {}
+        for target, entry, edits in edited:
+            merged, legs = by_file.setdefault(target, ({}, set()))
+            merged.update(edits)
+            legs.update(_written_lines(entry))
+        wanted: dict[tuple[Path, int], tuple[int, str]] = {}
+        for target, (merged, legs) in by_file.items():
+            removed = 0
+            for number in sorted(merged):
+                text = merged[number]
+                if text is None:
+                    removed += 1
+                elif number + 1 in legs and (account := _line_account(text)) is not None:
+                    wanted[(target, number + 1 - removed)] = (number, account)
+        return wanted
+
+    def watch(self, edited: Iterable[_Edited]) -> Callable[[list[Any], dict[Path, Path]], None] | None:
+        """A validation `inspect` that records what the plugins read the retargeted lines of `edited` as."""
+        if self.reads is None:
+            return None
+        wanted = self._wanted(edited)
+        if not wanted:
+            return None
+        numbers = {line for _, line in wanted}
+
+        def inspect(entries: list[Any], filenames: dict[Path, Path]) -> None:
+            real: dict[str, Path] = {}
+            for entry in entries:
+                for posting in getattr(entry, "postings", None) or ():
+                    meta = posting.meta or {}
+                    name, lineno = meta.get("filename"), meta.get("lineno")
+                    if lineno not in numbers or not isinstance(name, str):
+                        continue
+                    if name not in real:
+                        real[name] = filenames.get(Path(name), Path(name)).resolve()
+                    # A line's first posting speaks for it, as in `_as_written`.
+                    found = wanted.pop((real[name], lineno), None)
+                    if found is not None:
+                        self.read[(real[name], found[0])] = posting.account
+
+        return inspect
+
+    def notes(self, edited: Iterable[_Edited]) -> list[str]:
+        """A note for each retargeted line of `edited` that the plugins read as another account than it writes."""
+        notes = []
+        for (target, line), (number, written) in sorted(self._wanted(edited).items()):
+            loaded = self.read.get((target, number))
+            if loaded is not None and loaded != written:
+                notes.append(
+                    f"After the edit, {target}:{line} writes {written}, which {self.reads} as {loaded}: reports "
+                    f"and `bea list` show {loaded} there, not {written}."
+                )
+        return notes
 
 
 def _entry_file(filename: str) -> Path:
@@ -1089,12 +1275,18 @@ class _RowPlan:
 
     index: int
     changes: _Changes
+    #: The entry as its lines write it (`_as_written`).
     entry: Any
     target: Path
     lineno: int
     span: tuple[int, int]
     edits: dict[int, str | None]
     summary: list[str]
+
+    @property
+    def edited(self) -> _Edited:
+        """The row's file, entry as written, and line edits, as `_Reread` reads them."""
+        return self.target, self.entry, self.edits
 
 
 class _Rejection(NamedTuple):
@@ -1252,6 +1444,8 @@ def _plan_rows(
         target = _entry_file((entry.meta or {})["filename"])
         key = (str(target), int((entry.meta or {})["lineno"]))
         located = (target, key[1])
+        span = ledger.span(entry, len(file_lines[target]))
+        entry = _as_written(entry, file_lines[target], span)
         claims = seen.get(key, {})
         split = _split_beside_legs(entry, options, changes, claims)
         if split is not None:
@@ -1269,7 +1463,6 @@ def _plan_rows(
         try:
             _require_into(target, into)
             summary = _summarize(entry, options, changes)
-            span = ledger.span(entry, len(file_lines[target]))
             edits = plan_lines(file_lines[target], span, options, entry, changes, columns[target])
         except protocol.UsageError as exc:
             refuse(index, _row_reason(index, exc), entry=located)
@@ -1350,11 +1543,13 @@ def _validate_text(
     *,
     allow_errors: bool,
     earlier: Mapping[Path, str] | None = None,
+    inspect: Callable[[list[Any], dict[Path, Path]], None] | None = None,
 ) -> list[str]:
     """The warnings for a candidate file content, raising what it would break.
 
     `earlier` is the content of files that write first, so this one is judged
-    beside them as the sequential apply sees it (w5/1081).
+    beside them as the sequential apply sees it (w5/1081). `inspect` is handed
+    the candidate's loaded entries (`ledger_write.validate_candidate`).
     """
     with ExitStack() as stack:
         stood = {
@@ -1362,7 +1557,7 @@ def _validate_text(
         }
         candidate = stack.enter_context(ledger_write.candidate_file(target, new_text))
         return ledger_write.validate_candidate(
-            candidate, target, allow_errors=allow_errors, snapshot=snapshot, also=stood
+            candidate, target, allow_errors=allow_errors, snapshot=snapshot, also=stood, inspect=inspect
         )
 
 
@@ -1373,6 +1568,7 @@ def _validate_plans(
     reasons: dict[int, _Rejection],
     *,
     allow_errors: bool,
+    reread: _Reread | None = None,
 ) -> dict[Path, list[_RowPlan]]:
     """Each file's rows that write, giving every other row its reason in `reasons`.
 
@@ -1382,7 +1578,8 @@ def _validate_plans(
     alone but jointly break a rule (`onecommodity`) refuse the later one here
     too, instead of the preview calling both ready (w5/1081). Validation
     details are already `file:line` located, so they join the answer verbatim
-    beneath their `Row N` line.
+    beneath their `Row N` line. `reread` records what the plugins read the
+    retargeted lines as in each load that judges them.
     """
     by_file: dict[Path, list[_RowPlan]] = {}
     for plan in plans:
@@ -1391,7 +1588,9 @@ def _validate_plans(
     valid: dict[Path, list[_RowPlan]] = {}
     earlier: list[_RowPlan] = []
     for target in sorted(by_file):
-        kept = _judge_rows(target, by_file[target], earlier, file_lines, snapshot, reasons, allow_errors=allow_errors)
+        kept = _judge_rows(
+            target, by_file[target], earlier, file_lines, snapshot, reasons, allow_errors=allow_errors, reread=reread
+        )
         if kept:
             valid[target] = kept
             earlier.extend(kept)
@@ -1407,6 +1606,7 @@ def _judge_rows(
     reasons: dict[int, _Rejection],
     *,
     allow_errors: bool,
+    reread: _Reread | None = None,
 ) -> list[_RowPlan]:
     """One file's rows that write beside `earlier`, the rows kept before it; each other row gets its reason.
 
@@ -1434,8 +1634,11 @@ def _judge_rows(
             for plan in subset:
                 by_file.setdefault(plan.target, []).append(plan)
             texts = {path: _combined_text(file_lines[path], _merge_edits(group)) for path, group in by_file.items()}
+            inspect = reread.watch(plan.edited for plan in subset) if reread is not None else None
             try:
-                _validate_text(target, snapshot, texts.pop(target), allow_errors=allow_errors, earlier=texts)
+                _validate_text(
+                    target, snapshot, texts.pop(target), allow_errors=allow_errors, earlier=texts, inspect=inspect
+                )
             except protocol.LedgerError as exc:
                 # Kept past this frame, so without the frames, each holding a
                 # loaded ledger, that raised it.
@@ -1733,7 +1936,8 @@ def _transactions(
         snapshot = ledger_write.LedgerSnapshot.capture(file)
         file_texts, file_lines, marks = files(snapshot)
         plans, reasons, schema_rejects = _plan_rows(ledger, options, rows, file_lines, root=file, into=into, csv=csv)
-        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors)
+        reread = _Reread(options)
+        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors, reread=reread)
         diffs = "".join(
             _file_diff(
                 file_texts[target],
@@ -1748,6 +1952,7 @@ def _transactions(
             options,
             snapshot,
         )
+        notes.extend(reread.notes(plan.edited for kept in valid.values() for plan in kept))
         row_payload = _row_payload(rows, plans, reasons, _differs(plans, file_texts, marks))
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         return report(
@@ -1765,7 +1970,8 @@ def _transactions(
         plans, reasons, schema_rejects = _plan_rows(ledger, options, rows, file_lines, root=file, into=into, csv=csv)
         # Every file validates before any file writes, so a validation failure
         # never leaves half the batch behind.
-        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors)
+        reread = _Reread(options)
+        valid = _validate_plans(plans, file_lines, snapshot, reasons, allow_errors=allow_errors, reread=reread)
         # Each candidate stages beside the real file it replaces, which a
         # symbolic link can put outside every member's directory.
         for directory in dict.fromkeys(
@@ -1839,6 +2045,7 @@ def _transactions(
                     ) from exc
             written_rows.extend(plan.index for plan in file_plans)
             warnings.extend(_notes([(plan.entry, plan.changes) for plan in file_plans], options, snapshot))
+            warnings.extend(reread.notes(plan.edited for plan in file_plans))
         row_payload = _row_payload(rows, plans, reasons, _differs(plans, before_texts, before_marks))
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         diffs = "".join(
@@ -1907,15 +2114,18 @@ def answer(
         _require_into(target, selected)
         snapshot = ledger_write.LedgerSnapshot.capture(file)
         original = snapshot.require_target(target)
-        new_text, diff = plan_rewrite(index, options, entry, changes, original, target)
+        entry, edits, new_text, diff = plan_rewrite(index, options, entry, changes, original, target)
         if not diff:
             notes = _leg_notes(entry, options, changes)
             return {**_planned_answer(changes, target, entry, diff, written=0, warnings=notes), "noop": True}
         # The preview judges the edit as the apply will, as the batch preview
         # does: a diff the apply refuses is a refusal now, not "repeat with
         # --apply" (w1/259). The refusal still carries the diff it judged.
+        reread = _Reread(options)
         try:
-            warnings = _validate_text(target, snapshot, new_text, allow_errors=allow_errors)
+            warnings = _validate_text(
+                target, snapshot, new_text, allow_errors=allow_errors, inspect=reread.watch([(target, entry, edits)])
+            )
         except protocol.LedgerError as exc:
             if exc.result is None:
                 exc.result = _planned_answer(changes, target, entry, diff, written=0, warnings=[])
@@ -1926,7 +2136,12 @@ def answer(
             entry,
             diff,
             written=0,
-            warnings=[*warnings, *_notes([(entry, changes)], options, snapshot), *_leg_notes(entry, options, changes)],
+            warnings=[
+                *warnings,
+                *_notes([(entry, changes)], options, snapshot),
+                *_leg_notes(entry, options, changes),
+                *reread.notes([(target, entry, edits)]),
+            ],
         )
     with ledger_write.locked_graph(file, file, deciding=True) as snapshot:
         # Read under the locks: a queued bea writer's commit lands in this
@@ -1939,7 +2154,7 @@ def answer(
         target = _entry_file((entry.meta or {})["filename"])
         _require_into(target, selected)
         original = snapshot.require_target(target)
-        new_text, diff = plan_rewrite(index, options, entry, changes, original, target)
+        entry, edits, new_text, diff = plan_rewrite(index, options, entry, changes, original, target)
         if not diff:
             notes = _leg_notes(entry, options, changes)
             return {**_planned_answer(changes, target, entry, diff, written=0, warnings=notes), "noop": True}
@@ -1953,9 +2168,21 @@ def answer(
                 f"The ledger changed during the operation: {target}. Nothing was written; retry."
             ) from None
         ledger_write.require_writable(target)
+        reread = _Reread(options)
         with ledger_write.candidate_file(target, new_text) as candidate:
-            warnings = ledger_write.validate_candidate(candidate, target, allow_errors=allow_errors, snapshot=snapshot)
+            warnings = ledger_write.validate_candidate(
+                candidate,
+                target,
+                allow_errors=allow_errors,
+                snapshot=snapshot,
+                inspect=reread.watch([(target, entry, edits)]),
+            )
             snapshot.verify()
             ledger_write.replace_checked(target, candidate, original, original_stat)
-        warnings = [*warnings, *_notes([(entry, changes)], options, snapshot), *_leg_notes(entry, options, changes)]
+        warnings = [
+            *warnings,
+            *_notes([(entry, changes)], options, snapshot),
+            *_leg_notes(entry, options, changes),
+            *reread.notes([(target, entry, edits)]),
+        ]
         return _planned_answer(changes, target, entry, diff, written=1, warnings=warnings)
