@@ -482,6 +482,8 @@ def _load_with_sources(
             entries, errors, remapped_options = cached
         else:
             started = time.time()
+            # The day the plugins run on: a load that crosses midnight keeps the earlier one.
+            day = date.today().isoformat()
             staged = {path: stack.enter_context(_shadow(path, "", entry, managed)) for path in snapshot.contents}
             unavailable: list[Any] = []
             for path, original in snapshot.contents.items():
@@ -531,7 +533,7 @@ def _load_with_sources(
                     (plugin, _remap_entry(entry, back)) for plugin, entry in remapped_options[HELD_BACK_KEY]
                 ]
             if load_cache is not None and time.time() - started >= loader.PICKLE_CACHE_THRESHOLD:
-                _store_managed_load(load_cache, fingerprint, snapshot, entries, errors, remapped_options)
+                _store_managed_load(load_cache, fingerprint, snapshot, entries, errors, remapped_options, day)
 
     for url, result in resolved.items():
         if result.head.last_error and result.head.last_error.startswith(CACHE_WRITE_PROBLEM):
@@ -576,8 +578,9 @@ def _load_with_sources(
     return LoadedLedger(entries, errors, remapped_options, tuple(sources))
 
 
-#: Bumped when what a managed load returns changes shape, so no older cache answers.
-_MANAGED_CACHE_FORMAT = 6
+#: Bumped when what a managed load returns or records changes shape, so no older
+#: cache answers: one recorded no files its plugins read (w1/497), one no day (w1/498).
+_MANAGED_CACHE_FORMAT = 7
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -652,10 +655,10 @@ def _managed_fingerprint(
 def _cached_managed_load(cache: Path, fingerprint: str) -> tuple[list[Any], list[Any], dict[str, Any]] | None:
     """The cached answer of an identical managed load, or None when it no longer holds.
 
-    It holds only for the same fingerprint, plugins that still resolve to the
-    same files (w5/326) and read the same files (w1/497), and documents that
-    are where the load found them (w5/116): the same guards `_load_fresh`
-    applies to Beancount's own cache.
+    It holds only for the same fingerprint, the same local day (w1/498),
+    plugins that still resolve to the same files (w5/326) and read the same
+    files (w1/497), and documents that are where the load found them (w5/116):
+    the same guards `_load_fresh` applies to Beancount's own cache.
     """
     import pickle
 
@@ -667,6 +670,8 @@ def _cached_managed_load(cache: Path, fingerprint: str) -> tuple[list[Any], list
     if not isinstance(stored, dict) or stored.get("fingerprint") != fingerprint:
         return None
     plugins = stored.get("plugins") or {}
+    if _loaded_another_day(plugins):
+        return None
     if plugins.get("modules") != _plugin_fingerprint(plugins.get("names", []), plugins.get("pythonpath", [])):
         return None
     if _files_changed(plugins.get("helpers")) or _files_changed(plugins.get("reads")):
@@ -684,11 +689,16 @@ def _store_managed_load(
     entries: list[Any],
     errors: list[Any],
     options: dict[str, Any],
+    day: str,
 ) -> None:
     """Keep a slow managed load for the next identical read, private and replaced atomically.
 
     Not kept when a file changed while it loaded (w5/218), or when an error is
-    a type a plugin defined, which a later process may not unpickle.
+    a type a plugin defined, which a later process may not unpickle. The
+    record carries the `day` the load ran on, so a plugin whose output depends
+    on today's date (`fava.plugins.amortize_over`) loads again on the next
+    day, as Beancount's own cache does (w5/782); without it, check said valid
+    on yesterday's rows and every write was refused (w1/498).
     """
     import pickle
     import tempfile
@@ -703,6 +713,7 @@ def _store_managed_load(
         "modules": _plugin_fingerprint(names, paths),
         "helpers": _helper_fingerprint(options),
         "reads": _PLUGIN_READS.record(options),
+        "date": day,
     }
     try:
         payload = pickle.dumps({"fingerprint": fingerprint, "plugins": plugins, "result": (entries, errors, options)})
@@ -1667,9 +1678,12 @@ def _day_changed(cache: Path) -> bool:
         record = _plugin_record(cache)
     except (OSError, ValueError):
         return True
-    if not isinstance(record, dict):
-        return True
-    return bool(record.get("date") != date.today().isoformat())
+    return _loaded_another_day(record)
+
+
+def _loaded_another_day(record: Any) -> bool:
+    """Whether a cache record's load ran on another local day than today; one without a day did."""
+    return not isinstance(record, dict) or record.get("date") != date.today().isoformat()
 
 
 def _plugin_defined(errors: Any) -> bool:

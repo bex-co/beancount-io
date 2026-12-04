@@ -6,12 +6,18 @@ on today's date (`fava.plugins.amortize_over` books only the parts dated on
 or before today) served yesterday's rows until a ledger file changed, with
 exit 0. The record now carries the load's local day, and a cache from an
 earlier day loads again.
+
+A ledger with a managed price include keeps its load in a second cache,
+`<cache>.managed`, whose record carried no day either: `check` said valid on
+yesterday's rows and every write was refused, `--allow-errors` included
+(w1/498). It follows the same rule.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import pickle
 import subprocess
 import sys
 from datetime import date, timedelta
@@ -26,6 +32,7 @@ from bea_engine.managed_load import (
     _mark_engine_cache,
 )
 from tests.conftest import MONOTONIC_LOAD_CLOCK
+from tests.test_price import feed_server as feed_server
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = """option "operating_currency" "USD"
@@ -47,7 +54,9 @@ def run(entries, options_map, config=None):
 """
 
 
-def _bea(tmp_path: Path, *args: str, marker: str | None = None) -> subprocess.CompletedProcess[str]:
+def _bea(
+    tmp_path: Path, *args: str, marker: str | None = None, feed: str | None = None
+) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("BEA_")}
     env.update(
         BEA_CONFIG_DIR=str(tmp_path / "config"),
@@ -59,6 +68,8 @@ def _bea(tmp_path: Path, *args: str, marker: str | None = None) -> subprocess.Co
     )
     if marker is not None:
         env["LEDGER_MARKER"] = marker
+    if feed is not None:
+        env["MANAGED_PRICE_ORIGINS"] = f"http://127.0.0.1:{feed.rsplit(':', 1)[1]}"
     return subprocess.run(
         [sys.executable, "-m", "cli.main", "-f", str(tmp_path / "books" / "main.bean"), *args],
         env=env,
@@ -114,6 +125,38 @@ def test_a_cache_from_an_earlier_day_is_loaded_again(tmp_path: Path) -> None:
     assert reread.returncode == 0, reread.stderr
     assert "DAY-TWO" in reread.stdout
     assert _record_of(cache)["date"] == date.today().isoformat()
+
+
+def _managed_record(cache: Path) -> dict:
+    stored = pickle.loads(cache.read_bytes())
+    assert isinstance(stored, dict)
+    return stored
+
+
+def test_a_managed_cache_from_an_earlier_day_is_loaded_again(feed_server: str, tmp_path: Path) -> None:
+    """The `.managed` cache of a ledger with a managed price include follows the same day rule (w1/498)."""
+    books = tmp_path / "books"
+    books.mkdir()
+    (books / "main.bean").write_text(LEDGER + f'2020-01-01 commodity BTC\ninclude "{feed_server}/prices/BTC-USD"\n')
+    (books / "markerplug.py").write_text(MARKER_PLUGIN)
+    first = _bea(tmp_path, "list", "note", marker="DAY-ONE", feed=feed_server)
+    assert first.returncode == 0, first.stderr
+    assert "DAY-ONE" in first.stdout
+    caches = sorted((tmp_path / "cache" / "bea" / "load-cache").glob("*.managed"))
+    assert len(caches) == 1, "the load did not take the managed path or was not cached"
+    cache = caches[0]
+    assert _managed_record(cache)["plugins"]["date"] == date.today().isoformat()
+
+    # Control: with the day unchanged, the cache is still served and the slow plugin does not run.
+    assert "DAY-ONE" in _bea(tmp_path, "list", "note", marker="DAY-TWO", feed=feed_server).stdout
+
+    stored = _managed_record(cache)
+    stored["plugins"]["date"] = (date.today() - timedelta(days=1)).isoformat()
+    cache.write_bytes(pickle.dumps(stored))
+    reread = _bea(tmp_path, "list", "note", marker="DAY-TWO", feed=feed_server)
+    assert reread.returncode == 0, reread.stderr
+    assert "DAY-TWO" in reread.stdout
+    assert _managed_record(cache)["plugins"]["date"] == date.today().isoformat()
 
 
 def test_the_day_predicate_honours_a_mocked_date(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
