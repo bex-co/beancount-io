@@ -1094,6 +1094,22 @@ source opens keeps its `open`, and a note before it stays an error. `yarn
 verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins stock's errors,
 the open's date, and a preview that adds such a note.
 
+Stock books before any plugin runs, so its `auto_accounts` reads no posting of
+a transaction it refuses before booking or fails to book (w31/325,
+`withoutUnbookedAutoOpens`). The engine's opens every account such a
+transaction names, on its date: the accounts list carried accounts stock does
+not have, `nounused` reported each, `leafonly` blamed a valid entry's parent,
+and a close before the entry raised `Posting to inactive account` on it. Before
+the checking plugins run, each account the source does not open that the
+engine opened on such a transaction's date, and that a posting of that day's
+text names, now opens on the first directive stock's plugin reads it in, or
+not at all, and `close_tree`'s closes of one no longer opened go with it. No
+close check reads a posting of such a transaction. Against stock 3.2.3 on 500
+random `auto_accounts` ledgers, the opens matched on 139 and now on all 500,
+the error lines on 306 and now on 494, and none that matched differs. `yarn
+verify:rustledger` (`scripts/auto-accounts-refused.ts`) pins the MCP QA repro
+through the services and the raw engine's extra opens.
+
 `currency_accounts` opens each `<base>:<CURRENCY>` account it books a leg to
 on the ledger's earliest date, as stock's does, but the engine's checks read a
 `balance`, `note`, `close`, `pad` or `document` naming one against the opens

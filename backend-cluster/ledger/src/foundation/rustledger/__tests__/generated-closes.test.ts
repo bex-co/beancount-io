@@ -9,6 +9,7 @@ import {
   withoutDroppedCloses,
   withoutGeneratedCloseErrors,
 } from "../generated-closes";
+import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
  * w21/737: close_tree's child closes were added after the engine validated,
@@ -79,6 +80,20 @@ describe("inactiveAfterGeneratedCloses", () => {
         "Posting to inactive account Assets:Broker:VTI on 2024-05-01 (closed on 2024-04-01)",
       ]),
     );
+  });
+
+  // w31/325: stock validates what booking kept; a transaction it refuses or
+  // fails to book is gone, or keeps no posting.
+  it("refuses no posting of a transaction booking refused", () => {
+    const refused = transaction("2024-05-01", [
+      "Assets:Broker:VTI",
+      "Assets:Broker:VTI",
+      "Assets:Cash",
+    ]);
+    markUnbookedDirective(refused);
+    expect(
+      check([close("Assets:Broker"), close("Assets:Broker:VTI"), refused]),
+    ).toEqual([]);
   });
 
   // w21/753: close_tree also closes a child opened after its parent's close;

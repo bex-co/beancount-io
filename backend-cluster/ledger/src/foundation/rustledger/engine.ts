@@ -87,7 +87,7 @@ import {
 } from "./zero-units-at-cost";
 import { priceAtCostErrors } from "./price-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
-import { openAutoAccounts } from "./auto-accounts";
+import { openAutoAccounts, withoutUnbookedAutoOpens } from "./auto-accounts";
 import { checkCurrencyAccounts } from "./currency-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
 import { orderMetaAsWritten } from "./meta-order";
@@ -1529,6 +1529,9 @@ async function parseLedgerFilesUncached(
   unbookedTransactions(errors, directives, settled).forEach(
     markUnbookedDirective,
   );
+  // Nor does its auto_accounts open an account only such a transaction
+  // names; the checks below read the opens it makes (w31/325).
+  directives = withoutUnbookedAutoOpens(directives, files, entryPoint);
   // Beancount's unique_prices refuses only same-day prices that disagree.
   errors = reconcileUniquePriceErrors(errors, directives, files, entryPoint);
   // Beancount's onecommodity honours its opt-outs; rustledger's does not.

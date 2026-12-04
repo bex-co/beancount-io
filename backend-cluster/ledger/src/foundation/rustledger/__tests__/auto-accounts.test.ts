@@ -1,5 +1,6 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { openAutoAccounts } from "../auto-accounts";
+import { openAutoAccounts, withoutUnbookedAutoOpens } from "../auto-accounts";
+import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
  * w31/309: Beancount's auto_accounts opens an account on the first directive
@@ -570,5 +571,156 @@ describe("openAutoAccounts before close_tree", () => {
     ]);
     // Read as a use, the balance opened it the day after its dropped close.
     expect(engineOpens(new Set())[1]).toEqual(["2024-04-02", "Assets:Broker"]);
+  });
+});
+
+/**
+ * w31/325: stock books before any plugin runs, so its auto_accounts reads no
+ * posting of a transaction it refuses before booking or fails to book. The
+ * engine's opened each account such a transaction names, on its date.
+ */
+describe("withoutUnbookedAutoOpens", () => {
+  const SPLIT = [
+    '2025-01-05 * "Split"',
+    "  Expenses:Food  10.00 USD",
+    "  Assets:Bank:Savings",
+    "  Liabilities:Card",
+  ];
+  const refused = (date = "2025-01-05"): DirectiveJson => {
+    const directive: DirectiveJson = {
+      ...salary("Expenses:Food", date),
+      narration: "Split",
+      postings: [
+        {
+          account: "Expenses:Food",
+          units: { number: "10.00", currency: "USD" },
+        },
+        { account: "Assets:Bank:Savings" },
+        { account: "Liabilities:Card" },
+      ],
+    } as DirectiveJson;
+    markUnbookedDirective(directive);
+    return directive;
+  };
+  const close = (date: string, account: string): DirectiveJson => ({
+    type: "close",
+    date,
+    account,
+  });
+  const keep = (lines: string[], directives: DirectiveJson[]) =>
+    withoutUnbookedAutoOpens(
+      directives,
+      { "main.bean": lines.join("\n") },
+      "main.bean",
+    );
+
+  it("opens no account only it names, and one it names first on its first other use", () => {
+    const later = salary("Expenses:Food", "2025-01-09");
+    const kept = keep(
+      [AUTO, ...SPLIT, '2025-01-09 * "Salary"', "  Expenses:Food  100.00 USD"],
+      [
+        open("2025-01-05", "Assets:Bank:Savings"),
+        open("2025-01-05", "Expenses:Food"),
+        open("2025-01-05", "Liabilities:Card"),
+        refused(),
+        open("2025-01-09", "Income:Salary"),
+        later,
+      ],
+    );
+    expect(kept.map((directive) => directive.type)).toEqual([
+      "transaction",
+      "open",
+      "open",
+      "transaction",
+    ]);
+    expect(opens(kept)).toEqual([
+      ["2025-01-09", "Expenses:Food"],
+      ["2025-01-09", "Income:Salary"],
+    ]);
+  });
+
+  it("leaves one a note names first to openAutoAccounts, which opens it there", () => {
+    const stream = [
+      {
+        type: "note",
+        date: "2025-01-01",
+        account: "Expenses:Food",
+        comment: "hi",
+      } as DirectiveJson,
+      open("2025-01-05", "Expenses:Food"),
+      refused(),
+    ];
+    expect(
+      opens(
+        keep([AUTO, '2025-01-01 note Expenses:Food "hi"', ...SPLIT], stream),
+      ),
+    ).toEqual([["2025-01-05", "Expenses:Food"]]);
+  });
+
+  it("drops the closes close_tree made of an account no longer opened", () => {
+    const kept = keep(
+      [
+        AUTO,
+        'plugin "beancount.plugins.close_tree"',
+        '2025-01-01 * "Deposit"',
+        "  Assets:Bank:Checking  10.00 USD",
+        "  Expenses:Food",
+        ...SPLIT,
+        "2025-02-01 close Assets:Bank",
+      ],
+      [
+        open("2025-01-01", "Assets:Bank:Checking"),
+        open("2025-01-01", "Expenses:Food"),
+        salary("Assets:Bank:Checking", "2025-01-01"),
+        open("2025-01-05", "Assets:Bank:Savings"),
+        open("2025-01-05", "Liabilities:Card"),
+        refused(),
+        open("2025-02-01", "Assets:Bank"),
+        close("2025-02-01", "Assets:Bank"),
+        close("2025-02-01", "Assets:Bank:Savings"),
+        close("2025-02-01", "Assets:Bank:Checking"),
+      ],
+    );
+    expect(
+      kept.flatMap((directive) =>
+        directive.type === "close" ? [directive.account] : [],
+      ),
+    ).toEqual(["Assets:Bank", "Assets:Bank:Checking"]);
+    expect(opens(kept).map(([, account]) => account)).toEqual([
+      "Assets:Bank:Checking",
+      "Expenses:Food",
+      "Assets:Bank",
+    ]);
+  });
+
+  // The engine keeps no posting of a transaction with a group it cannot
+  // fill, but opened each account its text names.
+  it("drops the open of an account whose posting the engine left out", () => {
+    const empty = { ...refused(), postings: [] } as DirectiveJson;
+    markUnbookedDirective(empty);
+    expect(
+      opens(
+        keep(
+          [AUTO, ...SPLIT],
+          [open("2025-01-05", "Assets:Bank:Savings"), empty],
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps an open another plugin made, which no posting of its day names", () => {
+    const stream = [
+      open("2025-01-05", "Equity:Conversions:USD"),
+      open("2025-01-05", "Liabilities:Card"),
+      refused(),
+    ];
+    expect(opens(keep([AUTO, ...SPLIT], stream))).toEqual([
+      ["2025-01-05", "Equity:Conversions:USD"],
+    ]);
+  });
+
+  it("leaves the engine's opens without the plugin", () => {
+    const stream = [open("2025-01-05", "Liabilities:Card"), refused()];
+    expect(keep(SPLIT, stream)).toBe(stream);
   });
 });

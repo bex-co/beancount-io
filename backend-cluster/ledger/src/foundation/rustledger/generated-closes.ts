@@ -8,11 +8,12 @@ import {
   type BlockIndex,
 } from "./block-index";
 import { collectLedgerPlugins } from "./plugins/collect-plugins";
+import { isUnbookedDirective } from "./plugins/provenance";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
 
 /** A posting line's account, after its flag if it has one. */
-const POSTING = /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)/u;
+export const POSTING = /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)/u;
 
 /** The plugins that open every account a directive names. */
 const OPENS_EVERY_ACCOUNT = new Set([
@@ -135,7 +136,8 @@ export function inactiveAfterGeneratedCloses(
 /**
  * The error a close raises for each posting dated after it, on its
  * transaction's first line, for closes the engine did not check: `closedOn`
- * holds each such account's close date.
+ * holds each such account's close date. Stock validates what booking kept,
+ * so a transaction it refused or failed to book raises none (w31/325).
  */
 export function postingsAfterCloses(
   directives: readonly DirectiveJson[],
@@ -147,7 +149,9 @@ export function postingsAfterCloses(
   const errors: BeancountError[] = [];
   const locate = entryLocator(files, entryPoint);
   for (const directive of directives) {
-    if (directive.type !== "transaction") continue;
+    if (directive.type !== "transaction" || isUnbookedDirective(directive)) {
+      continue;
+    }
     const late = directive.postings.filter((posting) => {
       const closed = closedOn.get(posting.account);
       return closed !== undefined && directive.date > closed;
