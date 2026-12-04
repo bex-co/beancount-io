@@ -16,8 +16,8 @@ import {
   collectLedgerCommodities,
   deriveReportAccounts,
   filterDirectivesAsync,
-  formatFiscalYearEnd,
   intervalTotals,
+  ledgerFiscalYearEnd,
   parseDateRange,
   parseFavaOptions,
   parseLedgerFiles,
@@ -28,6 +28,7 @@ import {
   trialBalanceLines,
   windowEndInclusive,
   withoutClampConversions,
+  type FiscalYearEndOption,
   type IntervalKey,
   type IntervalWindow,
   type PriceMap,
@@ -79,7 +80,7 @@ function statementBuilders(
   roots: ReportAccounts["roots"],
   window: IntervalWindow | undefined,
   valuationDate: string | undefined,
-  fiscalYearEnd: string,
+  fiscalYearEnd: FiscalYearEndOption,
 ) {
   const flowRoots = [roots.income, roots.expenses];
   return {
@@ -391,9 +392,14 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     });
     // The ledger's Fava `fiscal-year-end` (default `12-31`) drives `fyXXXX`/
     // fiscal-quarter `time` parsing; thread it as `MM-DD` so a custom fiscal year
-    // maps to the right accounting period instead of the calendar year.
+    // maps to the right accounting period instead of the calendar year, or the
+    // declaration a fiscal period is refused for (w31/326).
     const favaOptions = parseFavaOptions(snapshot.directives);
-    const fiscalYearEnd = formatFiscalYearEnd(favaOptions.fiscal_year_end);
+    const fiscalYearEnd = ledgerFiscalYearEnd(
+      snapshot.directives,
+      files,
+      entryPoint,
+    );
     return {
       ...snapshot,
       reportAccounts,
@@ -433,7 +439,7 @@ export class LedgerFinanceService implements ILedgerFinanceService {
     /** Fava's `unrealized` option: the Equity child unrealized gains go to. */
     unrealizedAccount: string;
     /** The `fiscal-year-end` option as `MM-DD`, for the fiscal intervals. */
-    fiscalYearEnd: string;
+    fiscalYearEnd: FiscalYearEndOption;
     window?: IntervalWindow;
     /** Price date for tree balances; latest prices when absent. */
     valuationDate?: string;

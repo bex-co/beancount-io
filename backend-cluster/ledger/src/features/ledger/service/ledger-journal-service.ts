@@ -51,14 +51,13 @@ import {
   findEntrySliceAsync,
   findEntrySlicesAsync,
   indexDatedBlocks,
-  formatFiscalYearEnd,
   getDirectiveSourceId,
   isGeneratedDirective,
   isUnbookedDirective,
   hashEntry,
   parseDateRange,
   parseEntryId,
-  parseFavaOptions,
+  ledgerFiscalYearEnd,
   parseLedgerFiles,
   normalizeSliceReplacement,
   replaceSliceInFile,
@@ -74,6 +73,7 @@ import {
   TimeFilterParseError,
   AdvancedFilterParseError,
   type EntrySlice,
+  type FiscalYearEndOption,
   type JournalItem,
   type ReplacedSourceRange,
   type ReportAccounts,
@@ -759,9 +759,12 @@ export class LedgerJournalService implements ILedgerJournalService {
       operatingCurrencies: snapshot.options.operating_currencies ?? [],
     });
     // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
-    // quarter `time` filters resolve to the ledger's real accounting periods.
-    const fiscalYearEnd = formatFiscalYearEnd(
-      parseFavaOptions(snapshot.directives).fiscal_year_end,
+    // quarter `time` filters resolve to the ledger's real accounting periods,
+    // or the declaration they are refused for (w31/326).
+    const fiscalYearEnd = ledgerFiscalYearEnd(
+      snapshot.directives,
+      files,
+      entryPoint,
     );
     // The file map rides along, so a read that also needs source text
     // (`includeSource`) slices the same revision it parsed (w1/m44).
@@ -998,7 +1001,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       account?: string;
       filter?: string;
       time?: string;
-      fiscalYearEnd?: string;
+      fiscalYearEnd?: FiscalYearEndOption;
       clamp: ReportAccounts["clamp"];
     },
   ): Promise<DirectiveJson[]> {
@@ -1052,7 +1055,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       filter_account?: string;
       filter?: string;
       time?: string;
-      fiscalYearEnd?: string;
+      fiscalYearEnd?: FiscalYearEndOption;
       clamp: ReportAccounts["clamp"];
     },
   ): Promise<DirectiveJson[]> {

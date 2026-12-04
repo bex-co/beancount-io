@@ -127,6 +127,7 @@ import { reconcileLeafOnlyErrors } from "./leafonly";
 import { duplicateEntryErrors, locateDuplicateErrors } from "./noduplicates";
 import { midCurrencyToleranceErrors } from "./balance-tolerance-syntax";
 import { duplicateBalanceErrors } from "./duplicate-balances";
+import { fiscalYearEndOptionErrors } from "./fava-options";
 import {
   directivesStockDrops,
   ENGINE_PIPE_ERROR,
@@ -1824,6 +1825,12 @@ async function parseLedgerFilesUncached(
   // A sale refused in one currency group, its other groups booked: its error
   // comes after the marks, as the transaction is booked (w31/201).
   errors = [...errors, ...booked.refused];
+  // Fava lists a `fiscal-year-end` it cannot read among the ledger's errors;
+  // stock reads no custom value, and hosted said nothing (w31/326).
+  errors = [
+    ...errors,
+    ...fiscalYearEndOptionErrors(directives, files, entryPoint),
+  ];
 
   const capturedSourceIds = tracksSourceIds
     ? captureDirectiveSourceIds(directives)

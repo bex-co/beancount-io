@@ -1,6 +1,16 @@
-import type { DirectiveJson } from "@rustledger/wasm";
+import type {
+  BeancountError,
+  DirectiveJson,
+  FileMap,
+  TypedValueJson,
+} from "@rustledger/wasm";
 import type { FavaOptionsPublic } from "@/foundation/ledger-api-types";
-import { parseFyeString } from "./fiscal-year";
+import { unescapeStringLiteral } from "./custom-strings";
+import { parseFyeString, type FiscalYearEndOption } from "./fiscal-year";
+import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { loadedFiles, splitIntoBlocks } from "./source-slice";
+
+export type { FiscalYearEndOption } from "./fiscal-year";
 
 /**
  * Fava's ledger options, parsed from `Custom` directives — a port of fava-slim's
@@ -37,7 +47,9 @@ import { parseFyeString } from "./fiscal-year";
  *   - STR_OPTS: assigned as-is.
  *   - `fiscal_year_end`: `parse_fye_string` (`MM-DD`, month 1–24); an
  *     invalid value raises `InvalidFiscalYearEndOptionError` -> default
- *     `12-31` kept.
+ *     `12-31` kept. That error, and the unknown-option error of a near miss
+ *     of the name, are the ledger's errors: see
+ *     {@link fiscalYearEndOptionErrors} and {@link ledgerFiscalYearEnd}.
  *   - `language`/`locale`: assigned as-is (fava-slim's `set_language`/`set_locale`
  *     perform no validation despite the unused validation error classes).
  *   - `collapse_pattern`: appended; the endpoint returns the raw pattern strings.
@@ -238,4 +250,245 @@ export function parseFavaOptions(
   });
 
   return options;
+}
+
+/** Fava 1.31's `All_OPTS`: every option name `parse_options` knows. */
+const FAVA_OPTION_NAMES: ReadonlySet<string> = new Set([
+  "account_journal_include_children",
+  "auto_reload",
+  "collapse_pattern",
+  "conversion_currencies",
+  "currency_column",
+  "default_file",
+  "default_page",
+  "fiscal_year_end",
+  "import_config",
+  "import_dirs",
+  "indent",
+  "insert_entry",
+  "invert_gains_losses_colors",
+  "invert_income_liabilities_equity",
+  "language",
+  "locale",
+  "show_accounts_with_zero_balance",
+  "show_accounts_with_zero_transactions",
+  "show_closed_accounts",
+  "show_metadata_indicators",
+  "sidebar_show_queries",
+  "upcoming_events",
+  "uptodate_indicator_grey_lookback_days",
+  "use_external_editor",
+]);
+
+type CustomDirective = Extract<DirectiveJson, { type: "custom" }>;
+
+/** The ledger's `fava-option` entries that name an option, in stream order. */
+function favaOptionEntries(directives: DirectiveJson[]): CustomDirective[] {
+  return directives.filter(
+    (directive): directive is CustomDirective =>
+      directive.type === "custom" &&
+      directive.custom_type === FAVA_CUSTOM_TYPE &&
+      (directive.values ?? []).length > 0,
+  );
+}
+
+/** `str(entry.values[0].value).replace("-", "_")`. */
+function optionName(entry: CustomDirective): string {
+  return String(entry.values![0].value).replace(/-/g, "_");
+}
+
+/**
+ * difflib's `SequenceMatcher(None, a, b).ratio()`: twice the characters its
+ * matching blocks hold, over both lengths. Each block is the longest common
+ * run, the first one found on a tie, and the runs left and right of it are
+ * matched the same way.
+ */
+function sequenceRatio(a: string, b: string): number {
+  const matched = (
+    alo: number,
+    ahi: number,
+    blo: number,
+    bhi: number,
+  ): number => {
+    let [besti, bestj, bestsize] = [alo, blo, 0];
+    let runs = new Map<number, number>();
+    for (let i = alo; i < ahi; i += 1) {
+      const next = new Map<number, number>();
+      for (let j = blo; j < bhi; j += 1) {
+        if (a[i] !== b[j]) continue;
+        const size = (runs.get(j - 1) ?? 0) + 1;
+        next.set(j, size);
+        if (size > bestsize) {
+          [besti, bestj, bestsize] = [i - size + 1, j - size + 1, size];
+        }
+      }
+      runs = next;
+    }
+    if (bestsize === 0) return 0;
+    return (
+      bestsize +
+      matched(alo, besti, blo, bestj) +
+      matched(besti + bestsize, ahi, bestj + bestsize, bhi)
+    );
+  };
+  const total = a.length + b.length;
+  return total === 0 ? 1 : (2 * matched(0, a.length, 0, b.length)) / total;
+}
+
+/**
+ * Whether an unknown option name misspells `fiscal-year-end`: `bea`'s rule
+ * (w5/807), its letters and digits case-folded (upper then lower case, as
+ * `str.casefold` folds `ß` and `ſ`) and a ratio of at least 0.8.
+ */
+function nearFiscalYearEnd(name: string): boolean {
+  const letters = name
+    .toUpperCase()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  return sequenceRatio(letters, "fiscalyearend") >= 0.8;
+}
+
+/**
+ * Fava 1.31's `parse_options` error for an entry that declares
+ * `fiscal-year-end` and cannot set it, or names an unknown option that
+ * misspells it (w31/326); `undefined` for any other entry. Its other errors
+ * (other unknown names, other values) are not this one's to report.
+ */
+function fiscalYearEndOptionError(entry: CustomDirective): string | undefined {
+  const name = optionName(entry);
+  if (name !== "fiscal_year_end") {
+    return FAVA_OPTION_NAMES.has(name) || !nearFiscalYearEnd(name)
+      ? undefined
+      : `Unknown option \`${name}\``;
+  }
+  // `entry.values[1].value if len(entry.values) > 1 else ""`. An account is
+  // a `str` to Python; a date, number, amount, bool or null is not.
+  const value: TypedValueJson = entry.values![1] ?? {
+    type: "string",
+    value: "",
+  };
+  if (value.type !== "string" && value.type !== "account") {
+    return "Expected string value for option `fiscal_year_end`";
+  }
+  return parseFyeString(value.value)
+    ? undefined
+    : `Invalid 'fiscal_year_end' option: '${value.value}'.`;
+}
+
+/** A `fava-option` header as written: `<date> custom "fava-option" "<name>"`. */
+const WRITTEN_OPTION = new RegExp(
+  String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]+"fava-option"[ \t]+"((?:[^"\\]|\\.)*)"`,
+  "u",
+);
+
+/**
+ * Where each entry is written, parallel to `entries` (the ledger's
+ * `fava-option` entries, in stream order): the header of the same date and
+ * option name, taken in the order Beancount sorts a day's entries, by line
+ * and then by load order. `undefined` where none is written so.
+ */
+function locateEntries(
+  entries: CustomDirective[],
+  files: FileMap,
+  entryPoint: string,
+): Array<{ file: string; line: number } | undefined> {
+  const written = new Map<string, Array<{ file: string; line: number }>>();
+  for (const file of loadedFiles(files, entryPoint)) {
+    for (const block of splitIntoBlocks(files[file] ?? "")) {
+      const header = block.isDated ? WRITTEN_OPTION.exec(block.text) : null;
+      if (header === null) continue;
+      const name = unescapeStringLiteral(header[2]!).replace(/-/g, "_");
+      const key = `${sourceDateOf(header[1]!)}\u0000${name}`;
+      const places = written.get(key) ?? [];
+      places.push({ file, line: block.startLine + 1 });
+      written.set(key, places);
+    }
+  }
+  written.forEach((places) =>
+    places.sort((left, right) => left.line - right.line),
+  );
+  return entries.map((entry) =>
+    written.get(`${entry.date}\u0000${optionName(entry)}`)?.shift(),
+  );
+}
+
+const OPTION_ERROR_PREFIX = "Failed to parse fava-option entry: ";
+
+/**
+ * The `fiscal-year-end` errors Fava 1.31 lists among the ledger's (its
+ * `fava_options_errors`): `Failed to parse fava-option entry: Invalid
+ * 'fiscal_year_end' option: '06-31'.` at the line of each declaration that
+ * does not parse, and ``Unknown option `fiscal_year_ends` `` at a near miss
+ * of the name. Stock `bean-check` reads no custom value, so hosted said
+ * nothing while `FY2026` reported calendar 2026 (w31/326).
+ */
+export function fiscalYearEndOptionErrors(
+  directives: DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): BeancountError[] {
+  const entries = favaOptionEntries(directives);
+  const faults = entries.map(fiscalYearEndOptionError);
+  if (faults.every((fault) => fault === undefined)) return [];
+  const places = locateEntries(entries, files, entryPoint);
+  return faults.flatMap((fault, index) => {
+    if (fault === undefined) return [];
+    const at = places[index];
+    return [
+      {
+        message: `${OPTION_ERROR_PREFIX}${fault}`,
+        code: "FAVA_OPTION",
+        phase: "validate",
+        hint: null,
+        file: at?.file ?? null,
+        line: at?.line ?? null,
+        column: at === undefined ? null : 1,
+        end_line: null,
+        end_column: null,
+        severity: "error",
+      },
+    ];
+  });
+}
+
+/**
+ * The ledger's `fiscal-year-end` as the fiscal periods read it, `bea`'s rule
+ * (`fiscal_year_end_refusal`): the last declaration's year end as `MM-DD`,
+ * or why it cannot be read. A readable earlier line does not stand in for an
+ * unreadable last one, where Fava keeps the last valid value. With no
+ * declaration, a near miss of the name is read as one that failed; with
+ * neither, the year is the calendar year.
+ */
+export function ledgerFiscalYearEnd(
+  directives: DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+): FiscalYearEndOption {
+  const entries = favaOptionEntries(directives);
+  const declared = entries.filter(
+    (entry) => optionName(entry) === "fiscal_year_end",
+  );
+  const faults = (declared.length > 0 ? declared.slice(-1) : entries).flatMap(
+    (entry) => {
+      const fault = fiscalYearEndOptionError(entry);
+      return fault === undefined ? [] : [{ entry, fault }];
+    },
+  );
+  if (faults.length === 0) {
+    return formatFiscalYearEnd(parseFavaOptions(directives).fiscal_year_end);
+  }
+  const places = locateEntries(entries, files, entryPoint);
+  const reasons = faults.map(({ entry, fault }) => {
+    const at = places[entries.indexOf(entry)];
+    const where = at === undefined ? "" : `${at.file}:${at.line}: `;
+    const reason = `${where}${OPTION_ERROR_PREFIX}${fault}`;
+    // Without a declaration, each fault is an unknown name.
+    return declared.length > 0
+      ? reason
+      : `${reason}. It looks like fiscal-year-end.`;
+  });
+  return {
+    problem: declared.length > 0 ? "is invalid" : "looks misspelled",
+    reasons,
+  };
 }

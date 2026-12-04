@@ -16,6 +16,50 @@ export interface FiscalYearEnd {
 /** Fava's default, `END_OF_YEAR = FiscalYearEnd(12, 31)`: calendar years. */
 export const END_OF_YEAR: FiscalYearEnd = { month: 12, day: 31 };
 
+/**
+ * The ledger's `fiscal-year-end` option as the fiscal periods read it: the
+ * year end in force as `MM-DD`, or why there is none. That is a declaration
+ * they cannot read: the last one's value does not parse, or the option is
+ * never declared but a near miss of its name is (w31/326). Fava 1.31 lists
+ * the error and keeps the calendar year, so `FY2026` reported calendar 2026
+ * under the fiscal label; the fiscal periods refuse instead, as `bea` does.
+ */
+export type FiscalYearEndOption =
+  | string
+  | {
+      problem: "is invalid" | "looks misspelled";
+      /** Fava's error for each declaration at fault, at its `file:line`. */
+      reasons: string[];
+    };
+
+/**
+ * The year end an option gives the calendar periods and the `years` list:
+ * Fava's, where an unreadable declaration leaves the calendar year.
+ */
+export function fiscalYearEndOf(option?: FiscalYearEndOption): FiscalYearEnd {
+  return (typeof option === "string" && parseFyeString(option)) || END_OF_YEAR;
+}
+
+/**
+ * Why a fiscal period cannot be read, or `undefined` when it can: `bea`'s
+ * refusal (`_require_fiscal_year_end`) in one line. `undefinedPeriods` says
+ * what the option left undefined, and `instead` what to pass without it.
+ */
+export function unreadableFiscalYearEndRefusal(
+  option: FiscalYearEndOption | undefined,
+  undefinedPeriods: string,
+  instead: string,
+): string | undefined {
+  if (option === undefined || typeof option === "string") return undefined;
+  return [
+    `The ledger's fiscal-year-end option ${option.problem}, so ${undefinedPeriods}.`,
+    ...option.reasons.map((reason) =>
+      reason.endsWith(".") ? reason : `${reason}.`,
+    ),
+    `Declare the year end as MM-DD, such as "06-30", or ${instead}.`,
+  ].join(" ");
+}
+
 /** The month of the year the fiscal year ends in (`month_of_year`). */
 export function monthOfYear(fye: FiscalYearEnd): number {
   return ((fye.month - 1) % 12) + 1;

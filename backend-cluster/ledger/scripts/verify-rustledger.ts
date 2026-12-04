@@ -168,6 +168,7 @@ import { verifyPluginsOverRefused } from "./plugins-over-refused";
 import { verifyPluginOrder } from "./plugin-order";
 import { verifyAutoAccountsFirstUse } from "./auto-accounts-first-use";
 import { verifyAutoAccountsRefused } from "./auto-accounts-refused";
+import { verifyFiscalYearEndUnreadable } from "./fiscal-year-end-unreadable";
 import { verifyCloseTreeDroppedCloses } from "./close-tree-dropped-closes";
 import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
 import { verifySplitTotalPrices } from "./split-total-prices";
@@ -11377,6 +11378,7 @@ poptag #qa-pushed
   await verifyPriceAtCost();
   await verifyBarePriceAtCost();
   await verifyPricedUnfilledGroups();
+  await verifyFiscalYearEndUnreadable();
 
   console.log("\nAll rustledger engine checks passed.");
 }

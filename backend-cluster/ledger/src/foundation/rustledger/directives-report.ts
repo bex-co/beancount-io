@@ -3,7 +3,12 @@ import type { DirectiveJson, MetaValueJson } from "@rustledger/wasm";
 import { collectLedgerAccounts } from "./account-list";
 import { writtenScale } from "./decimal-context";
 import { documentFilePath } from "./document-validation";
-import { END_OF_YEAR, fiscalYearOf, parseFyeString } from "./fiscal-year";
+import {
+  END_OF_YEAR,
+  fiscalYearEndOf,
+  fiscalYearOf,
+  type FiscalYearEndOption,
+} from "./fiscal-year";
 import {
   isUncategorizedDirective,
   isUnbookedDirective,
@@ -77,9 +82,9 @@ class ExponentialDecayRanker {
  */
 function activeYears(
   directives: DirectiveJson[],
-  fiscalYearEnd: string,
+  fiscalYearEnd: FiscalYearEndOption,
 ): string[] {
-  const fye = parseFyeString(fiscalYearEnd) ?? END_OF_YEAR;
+  const fye = fiscalYearEndOf(fiscalYearEnd);
   const calendarYear =
     fye.month === END_OF_YEAR.month && fye.day === END_OF_YEAR.day;
   const years = new Set<number>();
@@ -104,7 +109,7 @@ function activeYears(
  */
 export function collectAttributes(
   directives: DirectiveJson[],
-  fiscalYearEnd = "12-31",
+  fiscalYearEnd: FiscalYearEndOption = "12-31",
 ): LedgerAttributes {
   const entries = directives.filter(
     (directive) => !isUncategorizedDirective(directive),

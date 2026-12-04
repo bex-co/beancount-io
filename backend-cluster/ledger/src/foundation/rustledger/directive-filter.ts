@@ -9,15 +9,16 @@ import {
 } from "./python-pattern";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
 import {
-  END_OF_YEAR,
   fiscalYearBegin,
+  fiscalYearEndOf,
   fiscalYearStart,
   hasFiscalQuarters,
   monthInFiscalQuarter,
   monthOfYear,
-  parseFyeString,
+  unreadableFiscalYearEndRefusal,
   yearOffset,
   type FiscalYearEnd,
+  type FiscalYearEndOption,
 } from "./fiscal-year";
 import { directiveStringList } from "./source-slice";
 import { utcDate } from "./utc-date";
@@ -76,10 +77,11 @@ export interface FilterOptions {
   /** Fava `filter` param — AdvancedFilter DSL. */
   filter?: string;
   /**
-   * Fiscal-year end used by `time` parsing, as `MM-DD` (Fava default `12-31`).
+   * Fiscal-year end used by `time` parsing, as `MM-DD` (Fava default `12-31`),
+   * or the unreadable declaration a fiscal period is refused for (w31/326).
    * Mirrors `FavaOptions.fiscal_year_end`.
    */
-  fiscalYearEnd?: string;
+  fiscalYearEnd?: FiscalYearEndOption;
   /**
    * "Today", as `YYYY-MM-DD`, used to resolve relative `time` variables
    * (`year`, `month`, `quarter`, …). Defaults to the real local date, matching
@@ -97,13 +99,15 @@ export interface FilterOptions {
  * the consuming services.
  */
 export class TimeFilterParseError extends Error {
-  public constructor(value: string) {
+  public constructor(
+    value: string,
     // The prefix is what the dashboard maps to its own words; the rest names
     // the argument and a form it takes, which the bare value did not (w1/216),
-    // and the relative forms Fava 1.31 reads (w31/221).
-    super(
-      `Failed to parse date: ${value} — time takes a year, quarter, month or day such as 2016, 2016-Q1, 2016-01 or 2016-01-15, one relative to today such as month, month-1 or (month)-10, or a range such as 2016-01 - 2016-03`,
-    );
+    // and the relative forms Fava 1.31 reads (w31/221). A fiscal period the
+    // ledger's option cannot define says so instead (w31/326).
+    message = `Failed to parse date: ${value} — time takes a year, quarter, month or day such as 2016, 2016-Q1, 2016-01 or 2016-01-15, one relative to today such as month, month-1 or (month)-10, or a range such as 2016-01 - 2016-03`,
+  ) {
+    super(message);
     this.name = "TimeFilterParseError";
   }
 }
@@ -1762,25 +1766,44 @@ class DateExpressionParser {
  */
 export function parseDateRange(
   input: string,
-  fiscalYearEnd?: string,
+  fiscalYearEnd?: FiscalYearEndOption,
   today?: string,
 ): DateRange | undefined {
-  const fye = (fiscalYearEnd && parseFyeString(fiscalYearEnd)) || END_OF_YEAR;
   const [year, month, day] = (today ?? localTodayStr())
     .split("-")
     .map((part) => Number.parseInt(part, 10));
+  let tokens: DateToken[];
+  let range: [CalendarDay, CalendarDay];
   try {
-    const parser = new DateExpressionParser(
-      tokenizeDateExpression(input),
-      fye,
+    tokens = tokenizeDateExpression(input);
+    range = new DateExpressionParser(
+      tokens,
+      fiscalYearEndOf(fiscalYearEnd),
       calendarDay(year, month, day),
-    );
-    const [begin, end] = parser.parse();
-    return { begin: isoText(begin), end: isoText(end) };
+    ).parse();
   } catch (error) {
     if (error instanceof DateExpressionError) return undefined;
     throw error;
   }
+  // Fava reads a fiscal period under the calendar year when the option does
+  // not parse, and lists the error apart; `bea` refuses it (w31/326).
+  const refusal = tokens.some(readsFiscalYear)
+    ? unreadableFiscalYearEndRefusal(
+        fiscalYearEnd,
+        `the fiscal period in time "${input}" is undefined`,
+        "name the period by calendar dates",
+      )
+    : undefined;
+  if (refusal !== undefined) throw new TimeFilterParseError(input, refusal);
+  return { begin: isoText(range[0]), end: isoText(range[1]) };
+}
+
+/** Whether a token names a fiscal period: `FY2026`, `fiscal_year`, `fiscal_quarter`. */
+function readsFiscalYear(token: DateToken): boolean {
+  if (token.kind === "FY") return true;
+  if (token.kind !== "VARIABLE") return false;
+  const name = token.text.toLowerCase();
+  return name === "fiscal_year" || name === "fiscal_quarter";
 }
 
 function localTodayStr(): string {
@@ -1795,7 +1818,7 @@ function localTodayStr(): string {
 function applyTimeFilter(
   directives: DirectiveJson[],
   time: string,
-  fiscalYearEnd?: string,
+  fiscalYearEnd?: FiscalYearEndOption,
   today?: string,
 ): DirectiveJson[] {
   const range = parseDateRange(time, fiscalYearEnd, today);

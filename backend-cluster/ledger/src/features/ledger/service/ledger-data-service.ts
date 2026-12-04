@@ -38,12 +38,11 @@ import {
   entriesCountPerType,
   fetchProjectedIncludes,
   filterDirectivesAsync,
-  formatFiscalYearEnd,
   intervalTotals,
   isUnbookedDirective,
   linechartSeries,
+  ledgerFiscalYearEnd,
   parseDateRange,
-  parseFavaOptions,
   parseLedgerFiles,
   collectLedgerCommodities,
   resolveConversion,
@@ -52,6 +51,7 @@ import {
   stockKeptEntries,
   TimeFilterParseError,
   AdvancedFilterParseError,
+  type FiscalYearEndOption,
   type IntervalKey,
   type IntervalWindow,
   type LedgerAttributes,
@@ -230,7 +230,7 @@ export class LedgerDataService implements ILedgerDataService {
   ): Promise<
     LedgerSnapshot & {
       reportAccounts: ReportAccounts;
-      fiscalYearEnd: string;
+      fiscalYearEnd: FiscalYearEndOption;
       managedPrices: ManagedPriceSource[];
     }
   > {
@@ -254,9 +254,12 @@ export class LedgerDataService implements ILedgerDataService {
       operatingCurrencies: snapshot.options.operating_currencies ?? [],
     });
     // Fava `fiscal-year-end` (default `12-31`) as `MM-DD`, so `fyXXXX`/fiscal-
-    // quarter `time` filters resolve to the ledger's real accounting periods.
-    const fiscalYearEnd = formatFiscalYearEnd(
-      parseFavaOptions(snapshot.directives).fiscal_year_end,
+    // quarter `time` filters resolve to the ledger's real accounting periods,
+    // or the declaration they are refused for (w31/326).
+    const fiscalYearEnd = ledgerFiscalYearEnd(
+      snapshot.directives,
+      files,
+      entryPoint,
     );
     return { ...snapshot, reportAccounts, fiscalYearEnd, managedPrices };
   }
@@ -276,7 +279,7 @@ export class LedgerDataService implements ILedgerDataService {
       account?: string;
       filter?: string;
       time?: string;
-      fiscalYearEnd?: string;
+      fiscalYearEnd?: FiscalYearEndOption;
     },
   ): Promise<DirectiveJson[]> {
     try {
@@ -308,7 +311,7 @@ export class LedgerDataService implements ILedgerDataService {
       account?: string;
       filter?: string;
       time?: string;
-      fiscalYearEnd?: string;
+      fiscalYearEnd?: FiscalYearEndOption;
       clamp: ReportAccounts["clamp"];
     },
   ): Promise<{ directives: DirectiveJson[]; window?: IntervalWindow }> {

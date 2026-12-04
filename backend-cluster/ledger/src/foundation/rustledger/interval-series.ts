@@ -12,10 +12,12 @@ import { localTodayStr } from "./plugins";
 import {
   END_OF_YEAR,
   fiscalYearBegin,
+  fiscalYearEndOf,
   hasFiscalQuarters,
   monthInFiscalQuarter,
-  parseFyeString,
+  unreadableFiscalYearEndRefusal,
   type FiscalYearEnd,
+  type FiscalYearEndOption,
 } from "./fiscal-year";
 
 export interface DateBalance {
@@ -175,9 +177,12 @@ const INTERVAL_ALIASES: Record<CalendarIntervalKey, Interval> = {
 
 /**
  * Port of Fava 1.31's `get_interval(value, fye)`. `fiscalYearEnd` is the
- * ledger's `fiscal-year-end` option as `MM-DD`.
+ * ledger's `fiscal-year-end` option as `MM-DD`, or why it cannot be read.
  */
-function resolveInterval(key: IntervalKey, fiscalYearEnd?: string): Interval {
+function resolveInterval(
+  key: IntervalKey,
+  fiscalYearEnd?: FiscalYearEndOption,
+): Interval {
   // Interval keys come from request params, so any string can arrive. Fava
   // lowercases a name before choosing (`fava/util/date.py`), which makes
   // `Daily` the daily interval rather than an unknown one (w6/012). Only own
@@ -195,19 +200,28 @@ function resolveInterval(key: IntervalKey, fiscalYearEnd?: string): Interval {
       `Unsupported interval "${String(key)}": pass day, week, month, quarter, or year (each also accepts its -ly spelling), or fiscal_year or fiscal_quarter on a ledger with a fiscal-year-end option.`,
     );
   }
+  const calendar = name === "fiscal_year" ? "year" : "quarter";
+  // An option that does not parse leaves Fava the calendar year, and names
+  // no period to group by; `bea` refuses, citing it (w31/326).
+  const unreadable = unreadableFiscalYearEndRefusal(
+    fiscalYearEnd,
+    `the periods interval "${String(key)}" groups by are undefined`,
+    `pass ${calendar}`,
+  );
+  if (unreadable !== undefined) throw new BadUserInputError(unreadable);
   // Fava offers the fiscal intervals only for a year that does not end on
   // 12-31, and fiscal quarters only for one that starts on a month's first
   // day; there it falls back to monthly, and hosted refuses (w31/222).
-  const fye = (fiscalYearEnd && parseFyeString(fiscalYearEnd)) || END_OF_YEAR;
+  const fye = fiscalYearEndOf(fiscalYearEnd);
   if (fye.month === END_OF_YEAR.month && fye.day === END_OF_YEAR.day) {
     throw new BadUserInputError(
-      `Unsupported interval "${String(key)}": this ledger's fiscal year is the calendar year. Set the fiscal-year-end option (custom "fava-option" "fiscal-year-end" "MM-DD") to group by fiscal periods, or pass ${name === "fiscal_year" ? "year" : "quarter"}.`,
+      `Unsupported interval "${String(key)}": this ledger's fiscal year is the calendar year. Set the fiscal-year-end option (custom "fava-option" "fiscal-year-end" "MM-DD") to group by fiscal periods, or pass ${calendar}.`,
     );
   }
   if (name === "fiscal_year") return fiscalYearInterval(fye);
   if (!hasFiscalQuarters(fye)) {
     throw new BadUserInputError(
-      `Unsupported interval "${String(key)}": a fiscal year ending ${fiscalYearEnd} does not start on the first of a month, so it has no quarters. Pass fiscal_year or month.`,
+      `Unsupported interval "${String(key)}": a fiscal year ending ${String(fiscalYearEnd)} does not start on the first of a month, so it has no quarters. Pass fiscal_year or month.`,
     );
   }
   return fiscalQuarterInterval(fye);
@@ -251,7 +265,7 @@ export function intervalRanges(
   lastDate: string,
   key: IntervalKey,
   complete = true,
-  fiscalYearEnd?: string,
+  fiscalYearEnd?: FiscalYearEndOption,
 ): DateRange[] {
   return rangesBetween(
     firstDate,
@@ -366,7 +380,7 @@ function matchesAccountOrChild(account: string, prefixes: string[]): boolean {
 /** What a series needs to know about the ledger beyond its entries. */
 interface SeriesOptions {
   /** The `fiscal-year-end` option as `MM-DD`, for the fiscal intervals. */
-  fiscalYearEnd?: string;
+  fiscalYearEnd?: FiscalYearEndOption;
 }
 
 /**
