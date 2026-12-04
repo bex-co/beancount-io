@@ -976,7 +976,12 @@ exits 2, naming both lines, when a row comes after a row that belongs under it
 (`Expenses:Food` after `Expenses:Food:Dining`), as a ranked `ORDER BY total
 DESC` or a `GROUP BY` without `ORDER BY` can list them: the rows must be in
 tree order, so sort them by that column first (`ORDER BY account` in a query,
-`sort -k2` for `du` output). Its `-o`
+`sort -k2` for `du` output). A tab before the column counts as the columns it
+moves to, as a terminal shows it (stops of 8, or wider when a field before a
+tab is 8 characters or more), so `du -a . | sort -k2 | bea treeify -F` draws
+every `./…` path in one tree whatever the widths of its sizes; text whose
+rows already line up is drawn as before. A tabbed row whose name still starts
+in another column exits 2, naming it, with nothing written. Its `-o`
 option accepts `-` for stdout, and an input of `-` reads stdin, just like
 omitting the input. Neither form reads or creates a file named `-`; use `./-`
 when that literal file is intended. Its file output

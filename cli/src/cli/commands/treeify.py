@@ -44,6 +44,7 @@ _ACCOUNT_PATTERN = (
     rf"|{_ENGLISH_ROOT}(?::{_COMPONENT})*)"
 )
 _DEFAULT_DELIMITER = r"[ \t]+"
+_TAB_STOP = 8
 # Upstream's `-F` and `-A` presets, which replace both the pattern and the split.
 _PRESETS = {
     "filenames": (r"([^ \t]*)(/[^ \t]*)+", "/"),
@@ -187,11 +188,11 @@ class _Branch:
         self.first_below: tuple[int, str] | None = None
 
 
-def _upstream_rows(text: str, pattern: str, delimiter: str) -> list[tuple[int, str]]:
-    """The (line index, name) rows upstream's `find_column` treeifies; none when it finds no column.
+def _upstream_column(text: str, pattern: str, delimiter: str) -> tuple[int, list[tuple[int, str]]]:
+    """The character offset upstream's `find_column` picks, and the (line index, name) rows it treeifies there.
 
     Upstream's own expression and its leftmost-valid-column rule, over the
-    lines as its text-mode stdin reads them.
+    lines as its text-mode stdin reads them; no rows when it finds no column.
     """
     spliced = re.compile(rf"({pattern})(?P<ws>{delimiter}.|$)")
     beginnings: dict[int, list[tuple[int, re.Match[str]]]] = {}
@@ -203,8 +204,100 @@ def _upstream_rows(text: str, pattern: str, delimiter: str) -> list[tuple[int, s
         rightmost = max(match.end(1) for _, match in column)
         following = min(match.end() if match.group("ws") else 10000 for _, match in column)
         if rightmost < following:
-            return [(number, match.group(1).rstrip()) for number, match in column]
-    return []
+            return left, [(number, match.group(1).rstrip()) for number, match in column]
+    return 0, []
+
+
+def _draws_branch_line(rows: list[tuple[int, str]], split: str) -> bool:
+    """Whether upstream's tree holds a branch no row names, which it draws on a line of its own.
+
+    `create_tree` replayed: a name joins only the last branch at each level,
+    so a part above its name's last one that starts a new branch is bare.
+    """
+    root = _Branch("")
+    for _, name in rows:
+        parts = re.split(split, name)
+        branch = root
+        for depth, part in enumerate(parts, 1):
+            if not branch.children or branch.children[-1].name != part:
+                if depth < len(parts):
+                    return True
+                branch.children.append(_Branch(part))
+            branch = branch.children[-1]
+    return False
+
+
+def _grammar(parsed: argparse.Namespace) -> tuple[str | None, str] | None:
+    """The pattern and split upstream will use; no pattern while bea still decides it.
+
+    None for conflicting pattern options: upstream refuses them in its own words.
+    """
+    chosen = [name for name in ("filenames", "loose_accounts") if getattr(parsed, name)]
+    if len(chosen) + bool(parsed.pattern) > 1:
+        return None
+    if chosen:
+        return _PRESETS[chosen[0]]
+    return parsed.pattern or None, parsed.split if parsed.split is not None else ":"
+
+
+def _line_up_tabs(text: str, parsed: argparse.Namespace, marks: dict[str, str]) -> str:
+    """The text with its tabs expanded when they put the tree out of line; refuse a tabbed row that stays so (w1/515).
+
+    Upstream finds its column by character offset, and a tab is one character
+    however far it moves: `du` writes `<size>\\t<path>`, so a `392` row and an
+    `8` row began their paths at different offsets, and the rows outside the
+    column upstream chose printed flat between the tree lines with exit 0.
+    Upstream also pads a branch no row names with spaces to that offset, short
+    of where the tab shows the rows. Each tab is tried as the columns it moves
+    to, at a terminal's stops of 8, then at the narrowest multiple of 8 wider
+    than every field a tab ends, so an 8-digit size lines up too. Upstream
+    gets the first that draws more rows, or the same rows where a terminal
+    shows them when the tree has such a bare branch line; text that lines up
+    already reaches it unchanged. A tabbed row whose name still falls outside
+    the column is refused before anything is drawn or written.
+    """
+    grammar = _grammar(parsed)
+    if "\t" not in text or grammar is None:
+        return text
+    pattern, split = grammar
+    delimiter = parsed.delimiter if parsed.delimiter is not None else _DEFAULT_DELIMITER
+    written = [line.rstrip("\r\n") for line in io.StringIO(text, newline=None)]
+    widest = max((len(field) for line in written for field in line.split("\t")[:-1]), default=0)
+
+    def column(candidate: str) -> tuple[int, list[tuple[int, str]]]:
+        decided = pattern if pattern is not None else _decide_pattern(candidate, parsed.delimiter)
+        return _upstream_column(candidate, decided, delimiter)
+
+    try:
+        best, (left, rows) = text, column(text)
+        for stop in sorted({_TAB_STOP, (widest // _TAB_STOP + 1) * _TAB_STOP}):
+            candidate = text.expandtabs(stop)
+            shown, drawn = column(candidate)
+            bare_line_off = (
+                stop == _TAB_STOP
+                and shown != left
+                and [number for number, _ in drawn] == [number for number, _ in rows]
+                and _draws_branch_line(rows, split)
+            )
+            if len(drawn) > len(rows) or bare_line_off:
+                best, left, rows = candidate, shown, drawn
+        names = re.compile(rf"({pattern or _ACCOUNT_ANY})(?:{delimiter}.|$)")
+    except re.error:
+        return text  # Upstream reports an expression it cannot use itself.
+    if not rows:
+        return best  # No column at all: upstream's own report, turned into bea's.
+    on_tree = {number for number, _ in rows}
+    for number, line in enumerate(io.StringIO(best, newline=None)):
+        found = None if number in on_tree or "\t" not in written[number] else names.search(line)
+        if found is None:
+            continue
+        first, name = rows[0]
+        raise UsageError(
+            f"treeify input line {number + 1} '{_restore_cells(found.group(1).rstrip(), marks)}' does not start "
+            f"in the column the tree is drawn from (line {first + 1} '{_restore_cells(name, marks)}'), so it "
+            "would print outside the tree. Give every row the same tab-separated fields before that column."
+        )
+    return best
 
 
 def _check_row_order(text: str, parsed: argparse.Namespace, marks: dict[str, str]) -> None:
@@ -222,16 +315,15 @@ def _check_row_order(text: str, parsed: argparse.Namespace, marks: dict[str, str
     draws such a row as a new occurrence of its branch instead;
     `test_treeify_row_order` notices when the pinned engine gains that.
     """
-    chosen = [name for name in ("filenames", "loose_accounts") if getattr(parsed, name)]
-    if len(chosen) + bool(parsed.pattern) != 1:
-        return  # Conflicting pattern options: upstream refuses them in its own words.
-    if chosen:
-        pattern, split = _PRESETS[chosen[0]]
-    else:
-        pattern, split = parsed.pattern, parsed.split if parsed.split is not None else ":"
+    grammar = _grammar(parsed)
+    if grammar is None:
+        return
+    pattern, split = grammar
+    if pattern is None:
+        return
     delimiter = parsed.delimiter if parsed.delimiter is not None else _DEFAULT_DELIMITER
     try:
-        found = _row_after_its_child(_upstream_rows(text, pattern, delimiter), split)
+        found = _row_after_its_child(_upstream_column(text, pattern, delimiter)[1], split)
     except re.error:
         return  # Upstream reports an expression it cannot use itself.
     if found is None:
@@ -494,16 +586,19 @@ def treeify(ctx: typer.Context) -> None:
     text = checked_text
     if text is None and parsed is not None and not parsed.help:
         text = _read_redirected_input(parsed)
-    if parsed is not None and not (parsed.help or parsed.pattern or parsed.filenames or parsed.loose_accounts):
+    decide = parsed is not None and not (parsed.help or parsed.pattern or parsed.filenames or parsed.loose_accounts)
+    if decide and text is not None:
+        aligned = _cell_aligned(text)
+        if aligned is not None:
+            text, cell_marks = aligned
+    if text is not None and parsed is not None and not parsed.help:
+        text = _line_up_tabs(text, parsed, cell_marks)
+    if decide and parsed is not None:
         # On `parsed` too: dropping the input at dispatch rebuilds the
         # arguments from it, which would otherwise lose this pattern and
         # render non-ASCII components flat (w5/723). The text is in hand by
         # now, so the column is decided from it; the unscannable corner
         # keeps the per-position form (w5/769).
-        if text is not None:
-            aligned = _cell_aligned(text)
-            if aligned is not None:
-                text, cell_marks = aligned
         parsed.pattern = _decide_pattern(text, parsed.delimiter) if text is not None else _ACCOUNT_PATTERN
         forwarded = [f"--pattern={parsed.pattern}", *forwarded]
     if text is not None and parsed is not None and not parsed.help:
