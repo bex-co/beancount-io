@@ -54,6 +54,21 @@ _THOUSAND_SEPARATOR_FILLER = re.compile(r"[\s'\u2019]")
 # joiner, and the zero-width no-break space (a stray byte-order mark).
 _ZERO_WIDTH = re.compile("[\u200b\u2060\ufeff]")
 _NON_FINITE_AMOUNT = re.compile(r"[+-]?(?:nan|inf(?:inity)?)\Z", re.IGNORECASE)
+
+
+def _has_python_only_spelling(core: str) -> bool:
+    """Whether bank amount text uses a spelling only Python reads.
+
+    `Decimal`, `str.isdigit` and `\\d` also read `1_000`, Arabic-Indic and
+    full-width digits, which neither Beancount's grammar nor Smart Import
+    reads (w0/007): the same export booked different amounts through
+    `bea import --csv` and Smart Import. `require_plain_decimal` already
+    refuses these spellings for typed amounts; the CSV reader refuses them
+    here, so such a cell neither votes on the column's convention nor books.
+    """
+    return "_" in core or any(char.isdigit() and not char.isascii() for char in core)
+
+
 _EU_GROUPING = re.compile(r"\d{1,3}(?:\.\d{3})+")
 # Two or more strictly valid dot groups: no decimal convention writes two
 # decimal points, so the cell can only be dot-grouped thousands (w5/753). The
@@ -242,6 +257,8 @@ def _is_amount_spelling(core: str) -> bool:
     dashboard port guards its vote the same way).
     """
     text = core.strip()
+    if _has_python_only_spelling(text):
+        return False
     if text[:1] in ("+", "-"):
         # A second sign (`-$-5`) stays on the core after the split; the sign
         # carries no convention information, and the cell is refused later.
@@ -415,6 +432,8 @@ def _parse_amount_cell(where: str, column: str, value: str, *, decimal_comma: bo
             f"{where}: amount {value!r} in column {column!r} is marked negative twice (more than one of a "
             "minus sign, parentheses, and a trailing minus); keep one negative marker."
         )
+    if _has_python_only_spelling(core):
+        raise _unparseable_amount(where, column, value)
     if _NON_FINITE_AMOUNT.fullmatch(core):
         raise UsageError(f"{where}: amount {value!r} in column {column!r} is not a finite number.")
     text = _THOUSAND_SEPARATOR_FILLER.sub("", core)
