@@ -16,10 +16,12 @@ import { loadedFiles, splitIntoBlocks } from "./source-slice";
 import {
   accountAlone,
   blockFinder,
+  filled,
   stockCost,
   stockFilled,
   stockWeight,
 } from "./total-rounding";
+import { stockLotCost } from "./stock-lot-costs";
 
 /**
  * An elided leg beside a sale whose lot booking picks (w31/234).
@@ -42,10 +44,12 @@ import {
  * So once the engine has booked the source, {@link withStockBookedFills}
  * reads each transaction that elides one leg, the account alone, beside a
  * cost spec with no per-unit number (`{}`, or a date, label or currency
- * alone). It weighs the booked postings as stock does, rounds the residual to
- * the tolerance of the lines as written and, where that differs from the
- * engine's number, writes it after the account (`Income:Gains` becomes
- * `Income:Gains  -1795 USD`). The parse books that source again and BQL reads
+ * alone) or one booked at 28 digits: a total or compound cost the parse
+ * writes at stock's per-unit figure (`stock-lot-costs.ts`, w31/334), or a
+ * number written so. It weighs the booked postings as stock does, rounds the
+ * residual to the tolerance of the lines as written and, where that differs
+ * from the engine's number, writes it after the account (`Income:Gains`
+ * becomes `Income:Gains  -1795 USD`). The parse books that source again and BQL reads
  * it, so the stream, the balances and every query hold stock's number; no
  * line moves. It reads a ledger whose entry point sets
  * `infer_tolerance_from_cost`, `use_precise_interpolation` or any
@@ -74,15 +78,31 @@ interface Candidate {
 }
 
 /**
- * A cost spec whose first token is no number: `{}`, `{USD}`, a label, a
- * date, a `#` with nothing before it. Read only to skip a block that holds
- * none.
+ * A cost spec whose first token is no number (`{}`, `{USD}`, a label, a date,
+ * a `#` with nothing before it), a total or compound cost, or one whose number
+ * runs to 28 digits. Read only to skip a block that holds none.
  */
-const MAY_LEAVE_PER_UNIT_OUT = /\{\{?[ \t]*(?:[}#,"A-Z]|\d{4}[-/])/u;
+const MAY_WEIGH_PAST_TEXT =
+  /\{\{|\{[^{}\n]*#|\{[ \t]*(?:[},"A-Z]|\d{4}[-/]|\d[\d.]{27})/u;
 
-/** Whether a cost spec leaves its per-unit number to the lot booking picks. */
-const leftToBooking = ({ cost }: PostingDecimals): boolean =>
-  cost !== undefined && !cost.refused && cost.amount?.per === undefined;
+/**
+ * Whether a cost spec leaves its per-unit number to the lot booking picks,
+ * or books one of 28 digits, which stock weighs rounded where the engine
+ * keeps the whole product: a total or compound cost the parse writes at
+ * stock's figure (`stock-lot-costs.ts`, w31/334), or a number written so.
+ */
+function weighedPastText(posting: PostingDecimals): boolean {
+  const { cost } = posting;
+  if (cost === undefined || cost.refused) return false;
+  const per = cost.amount?.per;
+  return (
+    per === undefined ||
+    stockLotCost(posting) !== undefined ||
+    (!cost.total &&
+      !cost.amount!.hashed &&
+      filled(per.value.toFixed(Math.max(0, -per.exponent))))
+  );
+}
 
 /** The last texts {@link fileCandidates} read: every query reads them again. */
 const scans = new Map<string, Map<number, Candidate>>();
@@ -96,13 +116,13 @@ function fileCandidates(text: string): Map<number, Candidate> {
   let found = scans.get(text);
   if (found !== undefined) return found;
   found = new Map();
-  if (MAY_LEAVE_PER_UNIT_OUT.test(text)) {
+  if (MAY_WEIGH_PAST_TEXT.test(text)) {
     for (const block of splitIntoBlocks(text)) {
-      if (!block.isDated || !MAY_LEAVE_PER_UNIT_OUT.test(block.text)) continue;
+      if (!block.isDated || !MAY_WEIGH_PAST_TEXT.test(block.text)) continue;
       const postings = transactionPostings(block, postingDecimals);
       if (
         postings === null ||
-        !postings.some(({ read }) => leftToBooking(read))
+        !postings.some(({ read }) => weighedPastText(read))
       ) {
         continue;
       }
@@ -150,16 +170,19 @@ export function mayFillBesideBookedCost(
   );
 }
 
-/** A total or compound cost spec, `{{` or a `#` inside braces. */
-const TOTAL_COST = /\{\{|\{[^{}\n]*#/u;
+/**
+ * A total or compound cost spec, `{{` or a `#` inside braces, or a per-unit
+ * number of 28 digits.
+ */
+const TOTAL_COST = /\{\{|\{[^{}\n]*#|\{[ \t]*\d[\d.]{27}/u;
 
 /**
  * The options stock rounds an elided leg under, or `undefined` when the
  * engine fills it as stock does. Without what `withStockInterpolation` reads
  * or a currency's own default above zero, which the engine applies to a
  * currency no line names, it does but beside a lot bought with a total or
- * compound cost, whose per-unit figure runs to 28 digits, and whose weight
- * stock rounds to 28 digits where the engine keeps the whole product.
+ * compound cost, or a cost written with 28 digits, whose weight stock rounds
+ * to 28 digits where the engine keeps the whole product.
  */
 function fillOptions(
   files: FileMap,

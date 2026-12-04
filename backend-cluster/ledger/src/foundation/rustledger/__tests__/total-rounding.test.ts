@@ -351,6 +351,79 @@ describe("totalRoundingErrors", () => {
 });
 
 /**
+ * w31/334: the parse books a lot bought with a total at stock's 28-digit
+ * figure, so the engine weighs units × that figure whole, where stock rounds
+ * each product to 28 digits. Each expectation is stock `bean-check` 3.2.3's
+ * verdict on the same text, its `{{…}}` the per-unit figure the engine reads.
+ */
+describe("totalRoundingErrors and a lot booked at stock's figure", () => {
+  /** 7 / 13, as stock books it. */
+  const SEVENTH = "0.5384615384615384615384615385";
+  const engineSays = (residual: string): BeancountError => ({
+    message: `Transaction does not balance: residual ${residual} USD`,
+    code: "E3001",
+    phase: "validate",
+    hint: null,
+    file: "main.bean",
+    line: 5,
+    column: 1,
+    end_line: null,
+    end_column: null,
+    severity: "error",
+  });
+  const rule = (
+    posting: Posting,
+    written: string,
+    cashLeg: string,
+    error: BeancountError,
+  ) =>
+    totalRoundingErrors(
+      [txn([posting, cash(cashLeg)])],
+      [error],
+      {
+        "main.bean": [
+          ...HEADER,
+          '2026-09-01 * "qa" "t"',
+          `  Assets:Broker  ${written}`,
+          `  Assets:Cash  ${cashLeg} USD`,
+          "",
+        ].join("\n"),
+      },
+      "main.bean",
+    );
+
+  it("withdraws the engine's imbalance where stock's rounded product balances", () => {
+    // 13 × 7/13 is 7.0000000000000000000000000005 whole, 7 to 28 digits.
+    const error = engineSays("5E-28");
+    const result = rule(
+      lot("13", SEVENTH, "2026-09-01"),
+      "13 QAV {{7 USD}}",
+      "-7",
+      error,
+    );
+    expect(result.errors).toEqual([]);
+    expect([...result.withdrawn]).toEqual([error]);
+  });
+
+  it("reports stock's residual in place of the engine's spelling of it", () => {
+    const error = engineSays("-1E-26");
+    const result = rule(
+      lot("3", "33.33333333333333333333333333", "2026-09-01"),
+      "3 QAV {{100 USD}}",
+      "-100",
+      error,
+    );
+    expect([...result.withdrawn]).toEqual([error]);
+    expect(result.errors.map((found) => [found.line, found.message])).toEqual([
+      [
+        5,
+        "Transaction does not balance: residual -0.00000000000000000000000001 USD",
+      ],
+    ]);
+  });
+});
+
+/**
  * w31/229: stock reads a `*` in `inferred_tolerance_default` only as the
  * fallback for a currency the transaction implies no tolerance for and that
  * has no default of its own; rustledger 0.24.0 widens every currency to it.

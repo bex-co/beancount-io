@@ -31,7 +31,10 @@ import { blockFinder, filled, stockCost } from "./total-rounding";
  * in place of the engine's figure. The stream itself keeps the engine's
  * numbers: entry IDs hash them, the lots match on them, and
  * `directiveToText` writes them back for the engine to read. A `@` price, a
- * per-unit cost and a total that divides exactly read as before.
+ * per-unit cost and a total that divides exactly read as before. The parse
+ * books a lot bought with a total at stock's figure (`stock-lot-costs.ts`,
+ * w31/334), so a cost is marked only where that figure runs past the 28
+ * places the engine holds.
  */
 
 interface Figures {

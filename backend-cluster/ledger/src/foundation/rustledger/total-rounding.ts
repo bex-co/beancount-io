@@ -481,17 +481,15 @@ export function totalRoundingErrors(
     // beside a leg the transaction elides: stock fills the leg from the
     // written lines before it books (w31/232). A cost of 28 digits, which
     // stock weighs rounded to 28 digits where the engine keeps the product,
-    // leaves the residual beside the filled leg off the engine's by the 28th
-    // digit, which can tip it past the tolerance (w31/234).
-    const differs = costs.some((cost) => cost?.differs === true);
-    const mayElide =
-      rebooks ||
-      (fromCost && splitAtCost(directive)) ||
-      costs.some(
-        (cost) => cost && (cost.differs || filled(cost.perUnit.toFixed())),
-      );
+    // leaves the residual off the engine's by the 28th digit, which can tip
+    // it past the tolerance, beside a filled leg (w31/234) or not: a lot
+    // bought with a total is booked at stock's figure (w31/334).
+    const rounded = costs.some(
+      (cost) => cost && (cost.differs || filled(cost.perUnit.toFixed())),
+    );
+    const mayElide = rebooks || (fromCost && splitAtCost(directive)) || rounded;
     const suspect =
-      differs ||
+      rounded ||
       directive.postings.some(
         ({ price, units }, index) =>
           price !== undefined &&
@@ -590,7 +588,12 @@ export function totalRoundingErrors(
       );
     };
     const off = offOn(rebooked);
-    if (off.length === 0 && rebooked === undefined && auto === undefined) {
+    if (
+      off.length === 0 &&
+      rebooked === undefined &&
+      auto === undefined &&
+      !rounded
+    ) {
       continue;
     }
     imbalances ??= imbalancesByLine(errors);
@@ -601,13 +604,17 @@ export function totalRoundingErrors(
       // an elided leg the engine's own number may leave it off too.
       if (
         raised.length > 0 &&
-        (auto !== undefined || offOn(undefined).length > 0)
+        (auto !== undefined || rounded || offOn(undefined).length > 0)
       ) {
         raised.forEach((error) => withdrawn.add(error));
       }
       continue;
     }
-    if (raised.length > 0) continue;
+    if (raised.length > 0) {
+      // The engine weighed a cost of 28 digits whole: stock's residual stands.
+      if (!rounded) continue;
+      raised.forEach((error) => withdrawn.add(error));
+    }
     for (const [currency, sum] of off) {
       found.push({
         message: `${IMBALANCE}: residual ${sum.toFixed()} ${currency}`,

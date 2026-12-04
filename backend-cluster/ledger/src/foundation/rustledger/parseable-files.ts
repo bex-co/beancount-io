@@ -20,6 +20,7 @@ import {
 } from "./interpolation-rounding";
 import { DATE_TOKEN_START, engineSpelling, SOURCE_DATE } from "./source-date";
 import { withStockRootOptions } from "./stock-account-names";
+import { withStockLotCosts } from "./stock-lot-costs";
 import { withStockBookingMethods } from "./stock-booking-methods";
 import { withDoubleCommasRead } from "./stock-numbers";
 import { withStockCustomValues, withStockQuotients } from "./stock-quotients";
@@ -1051,21 +1052,26 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
         ? ""
         : withCurrencyOnlyCompoundCosts(
             withCompoundTotalCosts(
-              withStockCompoundUnits(
-                withStockInterpolation(
-                  withCostCurrencies(
-                    withStockBookingMethods(
-                      withStockToleranceFromCost(
-                        withStockQuotients(
-                          withStockCustomValues(
-                            withCollapsedSigns(
-                              withLeadingZeros(
-                                withDoubleCommasRead(
-                                  withStockRootOptions(
-                                    withoutOptionsWithTrailers(
-                                      standIn === undefined
-                                        ? commented
-                                        : withPercentFlags(commented, standIn),
+              withStockLotCosts(
+                withStockCompoundUnits(
+                  withStockInterpolation(
+                    withCostCurrencies(
+                      withStockBookingMethods(
+                        withStockToleranceFromCost(
+                          withStockQuotients(
+                            withStockCustomValues(
+                              withCollapsedSigns(
+                                withLeadingZeros(
+                                  withDoubleCommasRead(
+                                    withStockRootOptions(
+                                      withoutOptionsWithTrailers(
+                                        standIn === undefined
+                                          ? commented
+                                          : withPercentFlags(
+                                              commented,
+                                              standIn,
+                                            ),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -1075,10 +1081,10 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                         ),
                       ),
                     ),
+                    interpolation,
                   ),
-                  interpolation,
+                  files[entryPoint],
                 ),
-                files[entryPoint],
               ),
             ),
           );

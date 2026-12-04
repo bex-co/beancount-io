@@ -206,7 +206,11 @@ export async function verifyCompoundCostUnits(): Promise<void> {
   );
 
   // Stock 3.2.3's bean-query answers: 5.00 QACU at 11 USD, sold for a 5 USD
-  // gain, and 4.95 QACL at 11.11111111111111111111111111 USD.
+  // gain, and 4.95 QACL at 11.11111111111111111111111111 USD, whose book
+  // value is 4.95 times that to 28 digits (bean-query prints it `55 USD` at
+  // the ledger's display precision). The engine books the lot at stock's
+  // figure, not its own 29-digit one, whose book value rounded to 55
+  // (w31/334).
   deepStrictEqual(
     await surfaces("compound-units", UNITS_LEFT_OUT),
     {
@@ -223,7 +227,7 @@ export async function verifyCompoundCostUnits(): Promise<void> {
           "QACL",
           "11.11111111111111111111111111",
           units("4.95", "QACL"),
-          units("55.00000000000000000000000000", "USD"),
+          units("54.99999999999999999999999999", "USD"),
         ],
         ["Assets:Broker", "QACU", "11", {}, {}],
       ],

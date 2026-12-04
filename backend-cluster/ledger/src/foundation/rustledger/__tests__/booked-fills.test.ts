@@ -313,6 +313,71 @@ describe("withStockBookedFills", () => {
 });
 
 /**
+ * w31/334: the parse books a total or compound cost at stock's 28-digit
+ * per-unit figure, so a sale written with one, or at such a figure, is
+ * weighed whole by the engine where stock rounds the product, and its elided
+ * leg rounded by the engine's tolerance where stock reads the lines as
+ * written. Each expected leg is `bean-check` 3.2.3's for the same text.
+ */
+describe("withStockBookedFills beside a cost the parse books at stock's figure", () => {
+  /** (1.5 + 100) / 1.5, as stock books it. */
+  const FIGURE = "67.66666666666666666666666667";
+  const fromCost = (sale: string) =>
+    [
+      OPTION,
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Assets:Broker",
+      "2026-01-01 open Income:Gains",
+      "",
+      '2026-01-02 * "buy"',
+      "  Assets:Broker  1.5 QAY {1 # 100 USD}",
+      "  Assets:Cash  -101.5 USD",
+      "",
+      '2026-02-01 * "sell"',
+      `  Assets:Broker  ${sale}`,
+      "  Assets:Cash  60.00 USD",
+      "  Income:Gains",
+      "",
+    ].join("\n");
+  const stream = (gains: string): DirectiveJson[] => [
+    txn("2026-01-02", "buy", [
+      lot("1.5", FIGURE, "2026-01-02"),
+      usd("Assets:Cash", "-101.5"),
+    ]),
+    txn("2026-02-01", "sell", [
+      lot("-1.5", FIGURE, "2026-01-02", "40.00"),
+      usd("Assets:Cash", "60.00"),
+      usd("Income:Gains", gains),
+    ]),
+  ];
+
+  it("writes stock's 42 beside a sale written as a total, where the engine booked 41.5", () => {
+    // The total's `0` per-unit part leaves it no share of the tolerance;
+    // the price's is 0.5, so stock rounds 41.5 to the unit.
+    const text = fromCost("-1.5 QAY {{101.5 USD}} @ 40.00 USD");
+    expect(mayFillBesideBookedCost({ "main.bean": text }, "main.bean")).toBe(
+      true,
+    );
+    expect(written(stream("41.5"), text, 13)).toBe("  Income:Gains  42 USD");
+  });
+
+  it("reads a sale written at a 28-digit figure, and leaves one stock fills the same", () => {
+    const text = fromCost(`-1.5 QAY {${FIGURE} USD} @ 40.00 USD`);
+    expect(mayFillBesideBookedCost({ "main.bean": text }, "main.bean")).toBe(
+      true,
+    );
+    expect(
+      withStockBookedFills(
+        stream("42"),
+        [],
+        { "main.bean": text },
+        "main.bean",
+      ),
+    ).toBeUndefined();
+  });
+});
+
+/**
  * w31/236: stock keeps a currency's own `inferred_tolerance_default` only for
  * a currency a line of the transaction names (`seen_currencies`). A sale
  * written `{}`, a date or a label names no cost currency, so with the other

@@ -176,6 +176,7 @@ import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
 import { verifySplitTotalPrices } from "./split-total-prices";
 import { verifySellGainsTolerance } from "./sell-gains-tolerance";
 import { verifyStockPerUnit } from "./stock-per-unit";
+import { verifyStockLotCosts } from "./stock-lot-costs";
 import { verifyStockPrint } from "./stock-print";
 import { verifyStockPostingOrder } from "./stock-posting-order";
 import { verifyStockLotOrder } from "./stock-lot-order";
@@ -11636,6 +11637,7 @@ poptag #qa-pushed
   await verifySplitTotalPrices();
   await verifySellGainsTolerance();
   await verifyStockPerUnit();
+  await verifyStockLotCosts();
   await verifyWildcardTolerance();
   await verifyUnbookedAttributes();
   await verifyUnbookedReads();

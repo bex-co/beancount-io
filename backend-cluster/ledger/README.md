@@ -2560,7 +2560,9 @@ directives. The journal, account journal, Entry Context, the V1 legacy
 journal and the payee and narration templates show the mark. The stream keeps
 the engine's numbers: entry IDs hash them, the lots match on them, and
 `directiveToText` writes them back for the engine to read, so the plaintext
-export keeps them too. A `@` price, a per-unit cost and a total that divides
+export keeps them too. Since w31/334 the parse books a lot bought with a
+total at stock's figure (next section), so the marks matter for a `@@` price
+and a quotient below 0.1. A `@` price, a per-unit cost and a total that divides
 exactly read as before, at the engine's spelling (`130.9850` where stock
 spells `130.985`). An elided leg keeps the engine's interpolation (see
 "Booking: an elided posting's rounding").
@@ -2577,6 +2579,58 @@ conversions, a parse takes 0.53 s instead of 0.51 s (in process, Node 22).
 `yarn verify:rustledger` (`scripts/stock-per-unit.ts`) pins stock's figures
 on the journal through the worker, and fails its raw-engine check once the
 engine divides as stock does, the cue to drop the rule.
+
+## Booking: a lot bought with a total, at stock's per-unit figure
+
+Stock books a lot bought with a total cost (`{{100.00 USD}}`) or a compound
+one (`{10.00 # 5.00 USD}`) at the per-unit figure its 28-digit context
+divides, `33.33333333333333333333333333` for 3 units, and matches a sale on
+that figure, whether the sale writes it per unit or as a total. The pinned
+engine booked the lot at its own 29-digit quotient,
+`33.333333333333333333333333333`. The journal, BQL and `bea` all show
+stock's figure (above, and w31/117), so a sale written at the figure they
+show was refused `No matching lot`, previewed `valid: false` on MCP and REST
+and was left out of every balance. A sale at the engine's 29 digits, which
+stock refuses and every hosted write refuses as too long, booked (w31/334).
+
+`withStockLotCosts` (`stock-lot-costs.ts`) writes each total or compound cost
+whose quotient does not end within 28 significant digits as stock's per-unit
+figure before the engine reads it, on a buy and on a sale written as a total
+alike, keeping its date and label; no line moves. The engine then books the
+lot where stock does. A sale at stock's figure books, one at the engine's 29
+digits is refused, and `{{T}}`, a date, a label and `{}` book as before. The
+journal, BQL and the plaintext export read the figure the engine holds, so
+the export reloads in stock. Left as written: a quotient that ends, a
+quotient below 0.1, whose 28 digits run past the 28 places the engine holds,
+a number left out and a cost stock refuses.
+
+The engine weighs units × that figure whole, where stock rounds each product
+to 28 digits: `13 QAW {{7 USD}}` against `-7 USD` is `5E-28` over in the
+engine and balanced in stock. `total-rounding.ts` weighs a transaction with a
+28-digit cost as stock does and puts stock's verdict and residual in place of
+the engine's. `booked-fills.ts` also reads an elided leg beside a cost booked
+at 28 digits, written or rewritten, and writes stock's number where the
+engine rounds the leg the other way: at a tie (`998.82` where the engine
+booked `998.81`), or under `infer_tolerance_from_cost`, where stock reads the
+tolerance from the total as written (`42` where the engine booked `41.5`).
+
+Checked against stock 3.2.3 on 1,500 random ledgers that buy with totals,
+compound and per-unit costs (with dates, labels and shorts) and sell at
+stock's figure, the engine's, a total, `{}`, a date or a label. 486 ledgers
+had different errors and 533 different holdings; now 112 and 72. Of the 112,
+97 are one refusal stock reports on another line ("Too many missing
+numbers"). The other 15 are sales written with a number the engine cannot
+hold: 29 digits past its 96-bit mantissa (`83.333333333333333333333333333`),
+or 28 places below 0.1. The engine rounds such a number as it reads it, so
+the sale matches the lot that stock's exact number misses. Of the 72, 54
+differ only past the 20th place, in BQL's `cost()` of a 28-digit lot, which
+the engine sums whole where stock rounds each product. On a
+2,000-transaction ledger with 1,500 such buys, a parse takes 0.26 s instead
+of 0.18 s, most of it one more booking pass for the ties above; the example
+ledger, with no total, parses as before (in process, Node 22). `yarn
+verify:rustledger` (`scripts/stock-lot-costs.ts`) pins stock's verdicts on
+these sales, and fails its raw-engine check once the engine books a total
+as stock does, the cue to drop the rule.
 
 ## Booking: an elided leg beside a sale whose lot booking picks
 
