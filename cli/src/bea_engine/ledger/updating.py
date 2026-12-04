@@ -43,6 +43,7 @@ from bea_engine.ledger.text import (
     IMPORT_ID_KEYS,
     FileDiffer,
     decode_error_message,
+    is_encrypted_member,
     ledger_roots,
     parse_account,
     require_flag,
@@ -296,6 +297,12 @@ class EntryIndex:
     def _file_lines(self, filename: str) -> list[str] | None:
         """The file's lines as the lexer counts them, or None when it cannot be read as text."""
         if filename not in self._lines:
+            if is_encrypted_member(filename):
+                # Read decrypted, as the loader read it, so a `file:line` there
+                # resolves to the entry that `locate_changes` then refuses (w1/503).
+                decrypted = reader.decrypted_text(filename)
+                self._lines[filename] = None if decrypted is None else decrypted.split("\n")
+                return self._lines[filename]
             try:
                 text, _ = _decode(Path(filename), Path(filename).read_bytes())
             except (OSError, protocol.LedgerError):
@@ -422,6 +429,15 @@ class EntryIndex:
         `OLD=NEW` alone moved every posting at OLD (w1/476).
         """
         entry = self.locate(changes.id, root)
+        filename = (entry.meta or {}).get("filename")
+        if isinstance(filename, str) and is_encrypted_member(filename):
+            # Beancount decrypts the file only to load it: an edit would replace
+            # its ciphertext with plaintext, so it is refused by name, never
+            # reported as missing (w1/503).
+            raise protocol.UsageError(
+                f"The transaction at {_where(entry)} is in an encrypted file, and bea does not rewrite encrypted "
+                "files. Decrypt it, edit the entry, and encrypt it again. Nothing was written."
+            )
         location = parse_location(changes.id, root, self._entries)
         changes.leg = None
         if location is not None:
@@ -1642,7 +1658,9 @@ def _transactions(
         """Every member's text, keyed by the real file a row plans against (w1/363)."""
         texts, lines, marks = {}, {}, {}
         for path, content in snapshot.contents.items():
-            if snapshot.stats[path] is None:
+            # An encrypted member holds no row's target (`locate_changes`
+            # refuses it), and its ciphertext is no text (w1/503).
+            if snapshot.stats[path] is None or is_encrypted_member(path):
                 continue
             text, bom = _decode(path, content)
             real = _entry_file(str(path))

@@ -2565,11 +2565,13 @@ def _authored_directive_keys(snapshot: Any) -> set[str]:
     from beancount.core.data import Price, Transaction
     from beancount.parser import parser
 
+    from bea_engine.ledger.reader import member_text
+
     keys: set[str] = set()
     for path, content in sorted(snapshot.contents.items()):
-        try:
-            text = content.decode("utf-8-sig")
-        except UnicodeDecodeError:
+        # An encrypted member is read decrypted, as the loader reads it (w1/503).
+        text = member_text(path, content)
+        if text is None:
             continue
         parsed, _, _ = parser.parse_string(unicodedata.normalize("NFC", text), report_filename=str(path))
         base = Path(path).parent
@@ -2599,17 +2601,19 @@ def _written_identities(
     from beancount.core.data import Transaction
     from beancount.parser import parser
 
+    from bea_engine.ledger.reader import member_text
+
     index: dict[tuple[str, str, str], list[Any]] = {}
     open_index: dict[tuple[str, str, str], list[Any]] = {}
     authored: list[Any] = []
     incomplete: list[tuple[Any, list[tuple[str, str, str]], bool]] = []
     for path, content in sorted(snapshot.contents.items()):
-        try:
-            # `utf-8-sig`: a BOM before the first directive is no part of it,
-            # and left in, the parser read that transaction as nothing, so an
-            # unchanged repeat import was written again (w5/972).
-            text = content.decode("utf-8-sig")
-        except UnicodeDecodeError:
+        # A BOM before the first directive is no part of it, and left in, the
+        # parser read that transaction as nothing, so an unchanged repeat
+        # import was written again (w5/972). An encrypted member is read
+        # decrypted, as the loader reads it (w1/503).
+        text = member_text(path, content)
+        if text is None:
             continue
         with localcontext() as exact:
             exact.prec = MAX_PREC

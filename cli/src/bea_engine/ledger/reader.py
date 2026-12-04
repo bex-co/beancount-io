@@ -52,7 +52,7 @@ from bea_engine.ledger.models import (
     TransactionHeader,
     Units,
 )
-from bea_engine.ledger.text import fold_account
+from bea_engine.ledger.text import fold_account, is_encrypted_member
 
 
 def load_file(file_path: Path) -> tuple[list[Any], list[Any]]:
@@ -125,6 +125,9 @@ def _source_lines(filename: str) -> tuple[str, ...] | None:
     entries arrive in date order, so a ledger split into more include files
     than a bounded cache holds would evict and re-read a file per entry (w5/206).
     """
+    if is_encrypted_member(filename):
+        decrypted = decrypted_text(filename)
+        return None if decrypted is None else tuple(decrypted.split("\n"))
     try:
         # Decoded from bytes: `read_text` translates newlines, turning a lone
         # `\r` (pasted text, `\r\r\n` endings) into a line the lexer never counted.
@@ -135,6 +138,45 @@ def _source_lines(filename: str) -> tuple[str, ...] | None:
         # on U+2028, U+0085, form feed and friends inside strings or comments.
         return tuple(text.split("\n"))
     except OSError:
+        return None
+
+
+@cache
+def decrypted_text(filename: str) -> str | None:
+    """An encrypted member's plaintext, decrypted as the loader decrypts it; None when gpg cannot.
+
+    A leading byte-order mark is dropped, as it is from a plaintext member.
+
+    The loader parses the decrypted text and names each entry after the
+    encrypted file, whose bytes are ciphertext no line test matches: every
+    entry there counted as plugin-made, so import booked a row whose
+    import-id the file holds a second time and `add balance` wrote a second
+    assertion (w1/503). The text stays in memory, as the loader's own copy
+    does. bea never writes an encrypted member, so no write in this process
+    makes it stale, and `forget_source_lines` keeps it.
+    """
+    from beancount.utils.encryption import read_encrypted_file
+
+    try:
+        return read_encrypted_file(filename).removeprefix("\ufeff")
+    except (OSError, ValueError):  # no gpg, no key, or plaintext that is not UTF-8
+        return None
+
+
+def member_text(path: str | os.PathLike[str], content: bytes) -> str | None:
+    """A ledger member's source text as the loader parses it, or None when it cannot be read.
+
+    An encrypted member is decrypted, as the loader decrypts it; any other
+    is `content` decoded as UTF-8, a leading byte-order mark dropped. The
+    text scans that decide whether the ledger already holds a directive
+    read every member this way, so a row the encrypted file declares is no
+    longer missing from them (w1/503).
+    """
+    if is_encrypted_member(path):
+        return decrypted_text(os.fspath(path))
+    try:
+        return content.decode("utf-8-sig")
+    except UnicodeDecodeError:
         return None
 
 
@@ -451,7 +493,8 @@ def authored_entries(snapshot: Any, kind: type) -> list[Any]:
     A plugin may filter directives out of the loaded view or rewrite one, so
     the duplicate and conflict decisions for a price or a balance assertion
     read what the files spell, at full precision. Each keeps its filename and
-    line. The managed quote cache is no part of the ledger's own files.
+    line. The managed quote cache is no part of the ledger's own files; an
+    encrypted member is, and is read decrypted (w1/503).
     """
     from decimal import MAX_PREC, localcontext
 
@@ -463,9 +506,8 @@ def authored_entries(snapshot: Any, kind: type) -> list[Any]:
     for path, content in sorted(snapshot.contents.items()):
         if managed_source_for_path(Path(path)) is not None:
             continue
-        try:
-            text = content.decode("utf-8-sig")
-        except UnicodeDecodeError:
+        text = member_text(path, content)
+        if text is None:
             continue
         with localcontext() as exact:
             exact.prec = MAX_PREC

@@ -34,6 +34,7 @@ from bea_engine.include_glob import check_glob, stray_include_message, stray_mat
 from bea_engine.ledger.text import (
     bea_command,
     escape_format_characters,
+    is_encrypted_member,
     lexer_lines,
     new_account_format_problem,
     root_name_options,
@@ -275,6 +276,7 @@ class LedgerSnapshot:
                 f"Write destination {target} is a managed price feed resolved from {source} and is read-only; "
                 "declare a price directive in your own ledger file to override it."
             )
+        refuse_encrypted_write(target)
         resolved = target.resolve()
         for path, content in self.contents.items():
             if path.resolve() == resolved:
@@ -1057,18 +1059,42 @@ def refuse_cache_over_ledger(loaded: Path, members: Iterable[Path], patterns: It
         )
 
 
+def _member_lines(path: Path, content: bytes) -> list[bytes]:
+    """A member's lines as its entries number them: an encrypted member's decrypted lines (w1/503).
+
+    The loader numbers an encrypted member's entries by its decrypted text,
+    so its ciphertext's line count placed an error there past the file's end:
+    a duplicate close in the encrypted file read as this write's own append.
+    """
+    if is_encrypted_member(path):
+        from bea_engine.ledger.reader import decrypted_text
+
+        text = decrypted_text(str(path))
+        if text is not None:
+            return lexer_lines(text.encode())
+    return lexer_lines(content)
+
+
+def refuse_encrypted_write(target: Path) -> None:
+    """Refuse to write into an encrypted ledger member, naming it (w1/503).
+
+    Beancount decrypts a `.gpg` or armored `.asc` member only to load it, so
+    an append or a rewrite would replace the ciphertext with plaintext, or
+    fail on it with advice to re-save the file as UTF-8.
+    """
+    if is_encrypted_member(target):
+        raise UsageError(
+            f"{target} is encrypted, and bea does not rewrite encrypted files. Decrypt it, make the change, and "
+            "encrypt it again, or write to a plaintext file. Nothing was written."
+        )
+
+
 def refuse_encrypted_destination(destination: Path, members: Iterable[Path], purpose: str) -> None:
     """Refuse output below an encrypted member whose hidden includes cannot be checked."""
-    from beancount.utils.encryption import is_encrypted_file
-
     lexical = Path(os.path.abspath(expand_path(destination, purpose)))
     ancestors = {*lexical.parents, *lexical.resolve().parents}
     for member in dict.fromkeys(members):
-        try:
-            encrypted = is_encrypted_file(str(member))
-        except OSError:
-            continue
-        if encrypted and any(same_file(member.parent, ancestor) for ancestor in ancestors):
+        if is_encrypted_member(member) and any(same_file(member.parent, ancestor) for ancestor in ancestors):
             raise UsageError(
                 f"{purpose} {destination} is beneath the directory of encrypted ledger member {member}. "
                 "Its include patterns cannot be inspected before decryption, so this destination could join "
@@ -2150,7 +2176,7 @@ def _balance_recovery_steps(
     # Counted once per file (w5/124): a ledger failing thousands of existing
     # assertions otherwise re-splits the whole source for each of them.
     if source not in line_counts:
-        line_counts[source] = len(lexer_lines(snapshot.contents.get(source, b""))) if snapshot else 0
+        line_counts[source] = len(_member_lines(source, snapshot.contents.get(source, b""))) if snapshot else 0
     if balance.meta.get("lineno", 0) <= line_counts[source]:
         return [
             date_hint,
@@ -3621,7 +3647,9 @@ def validate_candidate(
             with snapshot.staged(candidate, file, also) as (root, filenames):
                 entries, errors, options = managed_load.load_file(root)
             errors = [*errors, *snapshot.staged_include_errors(file)]
-            original_lines = {path.resolve(): lexer_lines(content) for path, content in snapshot.contents.items()}
+            original_lines = {
+                path.resolve(): _member_lines(path, content) for path, content in snapshot.contents.items()
+            }
     except InvalidOperation as exc:
         # Booking quantizes an interpolated amount under the 28-digit decimal
         # context and raises, instead of reporting, when it does not fit (w5/263).

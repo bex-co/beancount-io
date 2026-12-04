@@ -748,7 +748,7 @@ def _refuse_undecodable(errors: list[Any], snapshot: LedgerSnapshot) -> None:
     too when it is not UTF-8 and carries NUL bytes or a wide byte-order mark,
     or when its bytes prove UTF-16 even though they decode.
     """
-    from bea_engine.ledger.text import decode_error_message, wide_encoding
+    from bea_engine.ledger.text import decode_error_message, is_encrypted_member, wide_encoding
     from bea_engine.protocol import LedgerError
 
     contents = {os.path.normpath(path): content for path, content in snapshot.contents.items()}
@@ -761,6 +761,12 @@ def _refuse_undecodable(errors: list[Any], snapshot: LedgerSnapshot) -> None:
             codec = str(getattr(error, "message", "")).startswith("UnicodeDecodeError:")
             erring[name] = erring.get(name, False) or codec
     for name, codec in erring.items():
+        if is_encrypted_member(name):
+            # The loader parsed its decrypted text, so an error there — a
+            # failing assertion, a second close — is no decoding problem of
+            # the ciphertext, and re-saving it as UTF-8 would store the
+            # secrets in plaintext (w1/503).
+            continue
         content = contents.get(name, b"")
         wide = wide_encoding(content)
         if not codec and wide is None and b"\x00" not in content:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import datetime
 import difflib
+import os
 import re
 import unicodedata
 import warnings
@@ -413,6 +414,19 @@ def decode_error_message(path: object, exc: UnicodeDecodeError | None, data: byt
     else:
         cause = "it is not UTF-8 text"
     return f"Cannot decode '{path}' as UTF-8: {cause}. Re-save the file as UTF-8 and retry."
+
+
+def is_encrypted_member(filename: str | os.PathLike[str]) -> bool:
+    """Whether the loader decrypts this file rather than reading it (upstream `is_encrypted_file`).
+
+    A `.gpg` name, or an `.asc` name whose head is an armored PGP message.
+    """
+    from beancount.utils.encryption import is_encrypted_file
+
+    try:
+        return is_encrypted_file(os.fspath(filename))
+    except OSError:
+        return False
 
 
 def syntax_errors(path: Path) -> list[str]:
