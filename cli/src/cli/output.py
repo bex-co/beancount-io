@@ -18,10 +18,10 @@ import re
 import stat
 import sys
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, NoReturn, TextIO
+from typing import Any, Literal, NoReturn, TextIO
 
 import typer
 
@@ -674,26 +674,61 @@ def ledger_closure(root: Path) -> list[Path]:
 def _output_ledger_members(ledger: Path) -> list[Path]:
     """Protect nearby including ledgers as well as the input's descendants.
 
-    Search beside both the named input and its resolved target, climbing
-    again from each includer. Every includer matters, even reporting-only
-    overlays and multiple roots sharing a leaf. The search shares a budget
-    of 64 candidate include graphs across the entire climb.
+    Every includer matters, even reporting-only overlays and multiple roots
+    sharing a leaf (`_nearby_includers`).
     """
     members = ledger_closure(ledger)
-    target = ledger.resolve()
-    pending = [ledger.absolute(), target]
-    searched: set[Path] = set()
     known = {path.resolve() for path in members}
+    for _, included in _nearby_includers([ledger], members):
+        for path in included:
+            try:
+                key = path.resolve()
+            except OSError:
+                continue
+            if key not in known:
+                members.append(path)
+                known.add(key)
+    return members
+
+
+#: How many candidate include graphs one nearby-includer search may open.
+_INCLUDER_CANDIDATES = 64
+
+
+def _file_key(path: Path) -> object:
+    """What `same_file` compares: the file's identity, else its resolved path."""
+    try:
+        info = path.stat()
+        return (info.st_ino, info.st_dev)
+    except OSError:
+        pass
+    try:
+        return path.resolve()
+    except OSError:
+        return path.absolute()
+
+
+def _nearby_includers(files: Sequence[Path], closure: Sequence[Path]) -> Iterator[tuple[Path, list[Path]]]:
+    """Each nearby ledger whose `include` chain reaches one of `files`, with that chain.
+
+    Searches beside both each named file and its resolved target, then climbs
+    again from each includer (`_nearby_ledger_directories`). A ledger in
+    `closure`, which the files already load, is never a candidate. The search
+    shares a budget of 64 candidate include graphs across the entire climb.
+    """
+    targets = {_file_key(path) for path in files}
+    known = {path.resolve() for path in closure}
+    pending = [folder for path in files for folder in (path.absolute().parent, path.resolve().parent)]
+    searched: set[Path] = set()
     opened = 0
     while pending:
-        source = pending.pop()
-        for directory in _nearby_ledger_directories(source):
+        for directory in _nearby_ledger_directories(pending.pop()):
             if directory in searched:
                 continue
             searched.add(directory)
             for candidate in ledger_candidates(directory):
-                if opened >= 64:
-                    return members
+                if opened >= _INCLUDER_CANDIDATES:
+                    return
                 try:
                     info = candidate.stat()
                     if (
@@ -707,17 +742,34 @@ def _output_ledger_members(ledger: Path) -> list[Path]:
                         continue
                     opened += 1
                     included = ledger_closure(candidate)
-                    if not any(same_file(path, target) for path in included):
+                    if not any(_file_key(path) in targets for path in included):
                         continue
-                    pending.extend((candidate.absolute(), candidate.resolve()))
-                    for path in included:
-                        key = path.resolve()
-                        if key not in known:
-                            members.append(path)
-                            known.add(key)
+                    pending.extend((candidate.absolute().parent, candidate.resolve().parent))
+                    known.update(path.resolve() for path in included)
                 except OSError:
                     continue
-    return members
+                yield candidate, included
+
+
+def including_ledgers(files: Sequence[Path]) -> list[Path]:
+    """The ledgers near `files` that include them and that no other such ledger includes.
+
+    A folder of per-year or per-month files is only part of the books: the
+    root that includes it sits in a folder above. Named as roots, a month
+    file got the hints and `init --existing` wrote agent files describing it
+    as the whole ledger (w1/486). The search is the bounded one that guards
+    writes (`_nearby_includers`); a hidden ledger is never named, as in
+    `ledger_roots`, and an include cycle names every ledger in it.
+    """
+    closure = [member for path in files for member in ledger_closure(path)]
+    found = [(path, {_file_key(member) for member in included}) for path, included in _nearby_includers(files, closure)]
+    named = [(path, members) for path, members in found if not path.name.startswith(".")]
+    tops = [
+        path
+        for path, _ in named
+        if not any(other is not path and _file_key(path) in members for other, members in named)
+    ]
+    return tops or [path for path, _ in named]
 
 
 def ledger_candidates(directory: Path) -> list[Path]:
@@ -741,7 +793,8 @@ def ledger_roots(directory: Path) -> list[Path]:
     folder has no main.bean, read from the include lines rather than guessed.
     A hidden file is never a root; when every file is included by another (a
     cycle), all of them are. Never raises, so a refusal can name what it finds:
-    an unreadable directory or file counts as none (w1/361).
+    an unreadable directory or file counts as none (w1/361). Only the folder
+    is read: `folder_roots` asks whether a ledger above includes them.
     """
     try:
         found = [entry for entry in ledger_candidates(directory) if entry.is_file() and not entry.name.startswith(".")]
@@ -756,24 +809,27 @@ def ledger_roots(directory: Path) -> list[Path]:
     return [entry for entry in found if os.path.abspath(entry) not in included] or found
 
 
-#: How many root candidates a message names before it counts the rest.
-_LISTED_ROOTS = 10
+@dataclasses.dataclass(frozen=True)
+class FolderRoots:
+    """The root ledgers to name for a folder, and where they were found.
+
+    `where` is `here` (`main.bean`, or the folder's files that no other file
+    there includes), `including` (ledgers nearby that include the folder's
+    files) or `above` (the roots of a folder above one that holds no ledger
+    file). Paths are spelled as the folder was: relative to the working
+    directory when it was given relative.
+    """
+
+    roots: list[Path]
+    where: Literal["here", "including", "above"]
 
 
-def listed_roots(roots: Sequence[Path]) -> str:
-    """Root candidates by name for a message: the first ten, then how many more."""
-    names = ", ".join(entry.name for entry in roots[:_LISTED_ROOTS])
-    more = f", and {len(roots) - _LISTED_ROOTS} more" if len(roots) > _LISTED_ROOTS else ""
-    return names + more
+def folder_roots(directory: Path) -> FolderRoots | None:
+    """The root ledgers for a folder, by the rule `init --existing` uses, or None when it holds no ledger file.
 
-
-def directory_root_hint(directory: Path) -> tuple[Path, str]:
-    """The root ledger to suggest for a directory given where its ledger file was expected.
-
-    `main.bean` or `main.beancount` when present, else the root `init
-    --existing` would find there. With several roots the first is the example
-    and the clause names them all; a directory with no ledger file keeps
-    `main.bean` as the example's shape (w1/361).
+    `main.bean` or `main.beancount` when present; else the ledger files that
+    no other file in the folder includes (w1/361), unless a ledger nearby
+    includes them, which is then the root (w1/486). Never raises.
     """
     from cli.config import DEFAULT_ENTRY_FILE_FALLBACKS
 
@@ -782,18 +838,92 @@ def directory_root_hint(directory: Path) -> tuple[Path, str]:
     except OSError:
         named = None
     if named is not None:
-        return named, ""
+        return FolderRoots([named], "here")
     roots = ledger_roots(directory)
     if not roots:
+        return None
+    above = including_ledgers(roots)
+    if above:
+        return FolderRoots([_spelled_like(directory, path) for path in above], "including")
+    return FolderRoots(roots, "here")
+
+
+def ledger_above(directory: Path) -> FolderRoots | None:
+    """The roots of the nearest folder above `directory` that holds a ledger, for a folder that holds none.
+
+    A `documents` folder or an empty year folder inside the books suggested
+    `bea init books`, which nests a second ledger in the first (w1/486).
+    Searches three folders up, and stops at one holding `.git`.
+    """
+    start = directory.absolute()
+    for level, folder in enumerate([start, *start.parents][:4]):
+        found = folder_roots(folder) if level else None
+        if found is not None:
+            return FolderRoots([_spelled_like(directory, path) for path in found.roots], "above")
+        if (folder / ".git").exists():
+            return None
+    return None
+
+
+def _spelled_like(directory: Path, path: Path) -> Path:
+    """`path` relative to the working directory when `directory` was given that way, else absolute."""
+    if directory.is_absolute():
+        return path.absolute()
+    try:
+        return Path(os.path.relpath(path))
+    except ValueError:
+        return path.absolute()
+
+
+#: How many root candidates a message names before it counts the rest.
+_LISTED_ROOTS = 10
+
+
+def listed_roots(roots: Sequence[Path], *, whole: bool = False) -> str:
+    """Root candidates for a message, by name or `whole` path: the first ten, then how many more."""
+    names = ", ".join(str(entry) if whole else entry.name for entry in roots[:_LISTED_ROOTS])
+    more = f", and {len(roots) - _LISTED_ROOTS} more" if len(roots) > _LISTED_ROOTS else ""
+    return names + more
+
+
+def directory_root_hint(directory: Path) -> tuple[Path, str]:
+    """The root ledger to suggest for a directory given where its ledger file was expected.
+
+    The folder's root as `folder_roots` finds it, else the root of the books
+    a folder above holds (w1/486). With several roots the first is the
+    example and the clause names them all; with none anywhere, `main.bean`
+    is the example's shape (w1/361).
+    """
+    from cli.config import DEFAULT_ENTRY_FILE_FALLBACKS
+
+    found = folder_roots(directory) or ledger_above(directory)
+    if found is None:
         return directory / DEFAULT_ENTRY_FILE_FALLBACKS[0], ""
-    among = f"one of the ledger files there that no other file includes ({listed_roots(roots)}), " if roots[1:] else ""
+    roots, several = found.roots, len(found.roots) > 1
+    if found.where == "including":
+        among = (
+            f"one of those that include the ledger files there ({listed_roots(roots, whole=True)}), "
+            if several
+            else "the one that includes the ledger files there, "
+        )
+    elif found.where == "above":
+        among = (
+            f"one of the ledger files in a folder above it that no other file includes "
+            f"({listed_roots(roots, whole=True)}), "
+            if several
+            else "the one in a folder above it, "
+        )
+    else:
+        among = (
+            f"one of the ledger files there that no other file includes ({listed_roots(roots)}), " if several else ""
+        )
     return roots[0], among
 
 
-def _nearby_ledger_directories(source: Path) -> list[Path]:
-    """The write-side search area: four ancestor levels and immediate children."""
+def _nearby_ledger_directories(folder: Path) -> list[Path]:
+    """The write-side search area: the folder, three above it, and each one's immediate children."""
     directories: list[Path] = []
-    for directory in [source.parent, *source.parent.parents][:4]:
+    for directory in [folder, *folder.parents][:4]:
         directories.append(directory)
         try:
             directories.extend(

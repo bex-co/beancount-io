@@ -255,7 +255,10 @@ its output: never edit them afterwards. If `bea` fails at any step, follow
    one the user names. Otherwise `bea init --existing` finds it in a folder
    (`main.bean`, `main.beancount`, or the one file nothing else there
    includes) and refuses, naming the candidates, when there are several; then
-   ask the user which is the root. Never pick one yourself.
+   ask the user which is the root. Given a file or folder that a root nearby
+   includes (a per-year or per-month file), it exits 2, writes nothing and
+   names that root: tell the user, and run it on that root once they agree.
+   Never pick one yourself.
 2. **Capability.** Check `bea` as `references/bea-cli.md` describes, then
    check that `bea init --help` lists `--existing`. Published `bea` 0.3.1
    does not: say the existing-ledger setup needs a newer `bea`, offer

@@ -74,7 +74,24 @@ def describe(file: Path) -> dict[str, Any]:
             for error, occurrence in zip(others, unlocated_occurrences(others), strict=True)
         ],
         "beancount_version": beancount_version,
+        "included_by": _included_by(file),
     }
+
+
+def _included_by(file: Path) -> list[str]:
+    """The root ledgers that include `file` and define what it reads; empty for a root (w1/486).
+
+    `init --existing` on a per-year file wrote agent files saying the ledger
+    was that one file with no accounts. The same climb names the root for a
+    read on that file (`root_read_hint`). A search that cannot finish proves
+    nothing, so the file is described as given, as before.
+    """
+    from bea_engine.ledger.write import IncompleteRootSearch, defining_roots
+
+    try:
+        return [str(root) for root in defining_roots(file)]
+    except IncompleteRootSearch:
+        return []
 
 
 def _error(error: Any, root: Path, occurrence: tuple[int, int] | None) -> dict[str, Any]:

@@ -88,6 +88,9 @@ any time, run `bea doctor guidance household.beancount`.
 When no root is named, `bea init --existing .` uses `main.bean` or
 `main.beancount` in the folder, or the one ledger file there that no other
 file includes. With several such files it stops and asks you to name the root.
+Run on a file or folder the root includes, such as `2026/`, it stops and
+names the root instead, so `AGENTS.md` never describes one month as the
+whole ledger.
 
 ## 4. Ask the agent about your books
 
@@ -165,6 +168,9 @@ $after = Get-ChildItem -Recurse -Include *.beancount, *.py | ForEach-Object { (G
 - **`No such option: --existing`:** your `bea` predates it; run `bea upgrade`.
 - **"holds several ledger files that no other file includes":** name the root,
   the file that includes the others: `bea init --existing PATH`.
+- **"is included by …, the root of the ledger":** you ran it on a file or
+  folder that the root includes, such as `2026/`. Run the command it names,
+  which describes the whole ledger.
 - **The agent says a plugin cannot be imported:** run it from the ledger's
   folder with `PYTHONPATH=.`, as `AGENTS.md` says.
 - **Codex says `bea` could not install its engine packages:** a `bea`

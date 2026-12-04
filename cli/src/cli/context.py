@@ -14,11 +14,14 @@ from collections.abc import Callable
 from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from cli.config import DEFAULT_ENTRY_FILE
 from cli.errors import UsageError
 from cli.paths import expand_path, is_descriptor_path, refuse_too_long_name
+
+if TYPE_CHECKING:
+    from cli.output import FolderRoots
 
 _TRUE = {"1", "true", "yes", "on"}
 
@@ -80,27 +83,56 @@ def _way_forward() -> str:
     """What to run when the working directory holds no main.bean or main.beancount.
 
     Existing books whose root has its own name come first, found by the rule
-    `init --existing` uses (w1/361); then books one directory down, where
-    `init books` can only refuse (w5/219). New books only when neither is here.
+    `init --existing` uses (w1/361), or the ledger nearby that includes the
+    files here (w1/486); then books one directory down, where `init books`
+    can only refuse (w5/219); then the books a folder above holds, where it
+    would nest new books in them (w1/486). New books only when none is near.
     """
-    from cli.output import ledger_roots, listed_roots
+    from cli.output import folder_roots, ledger_above
 
-    roots = ledger_roots(Path("."))
-    if len(roots) == 1:
-        root = shlex.quote(str(roots[0]))
+    found = folder_roots(Path("."))
+    if found is None:
+        nearby = _child_ledger()
+        if nearby:
+            return (
+                f"Found {shlex.quote(str(nearby))} here: run cd {shlex.quote(str(nearby.parent))}, "
+                f"or pass --file {shlex.quote(str(nearby))}."
+            )
+        found = ledger_above(Path("."))
+    if found is None:
+        return _START
+    return _name_roots(found)
+
+
+def _name_roots(found: FolderRoots) -> str:
+    """The cwd hint's sentence for the roots `folder_roots` or `ledger_above` found."""
+    from cli.config import DEFAULT_ENTRY_FILE_FALLBACKS
+    from cli.output import listed_roots
+
+    roots = found.roots
+    root = shlex.quote(str(roots[0]))
+    if roots[1:]:
+        listed = listed_roots(roots, whole=found.where != "here")
+        if found.where == "including":
+            return (
+                f"The ledger files here are included by more than one root ledger ({listed}): "
+                f"pass the one you mean with --file, for example --file {root}."
+            )
+        where = "here" if found.where == "here" else "in a folder above"
+        return (
+            f"Found several ledger files {where} that no other file includes ({listed}): "
+            f"pass the root one with --file, for example --file {root}."
+        )
+    if found.where == "here":
         return f"Found {root} here, the one ledger file nothing else includes: pass --file {root}, or set BEA_FILE."
-    if roots:
-        return (
-            f"Found several ledger files here that no other file includes ({listed_roots(roots)}): "
-            f"pass the root one with --file, for example --file {shlex.quote(str(roots[0]))}."
-        )
-    nearby = _child_ledger()
-    if nearby:
-        return (
-            f"Found {shlex.quote(str(nearby))} here: run cd {shlex.quote(str(nearby.parent))}, "
-            f"or pass --file {shlex.quote(str(nearby))}."
-        )
-    return _START
+    # `main.bean` above is found from its own folder; a root with its own name is not.
+    if roots[0].name in {name.name for name in DEFAULT_ENTRY_FILE_FALLBACKS}:
+        way = f"run cd {shlex.quote(str(roots[0].parent))}, or pass --file {root}."
+    else:
+        way = f"pass --file {root}, or set BEA_FILE."
+    if found.where == "including":
+        return f"The ledger files here are included by {root}: {way}"
+    return f"This folder is inside the books whose root is {root}: {way}"
 
 
 @dataclass

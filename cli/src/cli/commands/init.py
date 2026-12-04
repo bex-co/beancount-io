@@ -14,7 +14,7 @@ import shlex
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, NamedTuple, NoReturn
 
 import typer
 
@@ -494,12 +494,35 @@ def _root_in_directory(target: Path) -> Path:
     if not roots:
         raise UsageError(f"No .bean or .beancount ledger in {target}. Name the root file: bea init --existing PATH.")
     if len(roots) > 1:
+        # One root goes to the engine, whose `included_by` tells an overlay
+        # from a root (w5/578); several may all be another ledger's leaves.
+        above = output.including_ledgers(roots)
+        if above:
+            _refuse_included(f"The ledger files in {target} are", [str(path) for path in above])
         raise UsageError(
             f"{target} holds several ledger files that no other file includes ({output.listed_roots(roots)}) "
             f"and no main.bean. "
             f"Name the root: bea init --existing {shell_path(str(target))}/{shell_path(roots[0].name)}"
         )
     return roots[0]
+
+
+def _refuse_included(subject: str, roots: list[str]) -> NoReturn:
+    """Refuse to describe part of a ledger as the whole of it, naming the root that includes it (w1/486).
+
+    The `AGENTS.md` written for a month file said the ledger was that one
+    file with no open accounts, and told agents to put new entries there.
+    """
+    example = f"bea init --existing {shell_path(roots[0])}"
+    if roots[1:]:
+        raise UsageError(
+            f"{subject} included by more than one root ledger ({', '.join(roots)}). "
+            f"Name the root you mean, for example {example}. Nothing was written."
+        )
+    raise UsageError(
+        f"{subject} included by {roots[0]}, the root of the ledger. "
+        f"Run {example} to describe the whole ledger. Nothing was written."
+    )
 
 
 def _init_existing(directory: Path) -> None:
@@ -509,6 +532,9 @@ def _init_existing(directory: Path) -> None:
     ctx = context.current()
     root = _existing_root(directory)
     description = launch.helper_json(["describe", "--file", str(root)])
+    included_by = description.pop("included_by", None)
+    if included_by:
+        _refuse_included(f"{root.name} is", included_by)
     if beside_ledger_plugins(description):
         check = f"cd {shell_path(str(root.parent))} && {check_command(root.name, pythonpath=True)}"
     else:

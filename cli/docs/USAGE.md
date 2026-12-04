@@ -129,10 +129,18 @@ Only `main.bean` and `main.beancount` are loaded without being named. When
 the folder holds neither, the hint names the root `bea init --existing` would
 find there instead: the one `.bean`/`.beancount` file that no other file
 there includes, such as `--file household.beancount`. With several such files
-it names them and asks for one. `bea doctor <op> DIRECTORY` gives the same
-hint. Running with no ledger in the working directory suggests
-`bea init books` only when the folder holds no ledger file at all and no
-`main.bean` one directory down.
+it names them and asks for one. A folder whose ledger files a ledger nearby
+includes, such as a `2026/` folder of month files, is part of that ledger:
+the hint names the including root (`--file ../household.beancount`), never a
+month file, and names every root when several include it. The search is the
+bounded one writes use: the folder, the three above it and their immediate
+subfolders, stopping at a folder that holds `.git`. `bea doctor <op> DIRECTORY`
+gives the same hint. Running with no ledger in the working directory suggests
+`bea init books` only when the folder holds no ledger file at all, no
+`main.bean` one directory down, and no ledger in the three folders above it
+(stopping at `.git`). From an empty folder inside existing books, such as
+their `documents` folder, the hint names those books' root instead, since new
+books there would nest inside them.
 Paths that use home-directory expansion accept `~/…` and existing `~user/…`
 names. If that home directory cannot be determined, the command exits **2**
 naming the supplied path and its option, argument, or environment variable.
@@ -655,7 +663,14 @@ bea --file main.bean init --existing       # the same; both files written above 
 A folder is searched like every other command searches the working directory
 (`main.bean`, then `main.beancount`), then for its one `.bean`/`.beancount`
 file that no other file there includes. With several such files it exits
-**2** and asks for the root; it never guesses. Options that only shape a new
+**2** and asks for the root; it never guesses. A file or folder that is part
+of a larger ledger, such as a per-month file whose accounts and options a
+root nearby provides, exits **2** and writes nothing, naming that root and
+the command that describes the whole ledger:
+`01.beancount is included by …/household.beancount, the root of the ledger.`
+`Run bea init --existing …/household.beancount to describe the whole ledger.`
+With several such roots it names them all. A working ledger that a forecast
+or Fava overlay includes is still a root of its own. Options that only shape a new
 ledger (`--currency`, `--date`, `--opening-balance`, `--preset`, `--title`,
 `--module`, `--property-name`) exit **2** with `--existing`.
 
