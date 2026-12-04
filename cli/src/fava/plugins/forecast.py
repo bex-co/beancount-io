@@ -84,7 +84,9 @@ _OCCURRENCE_LIMITS: dict[str, int] = {
     "YEARLY": 1_200,
 }
 
-_CALENDAR_DATE = re.compile(r"(\d{4})-(\d{1,2})-(\d{1,2})")
+# Marker and UNTIL digits are ASCII, as in the hosted port: Python's ``\d`` also
+# reads other scripts' digits, and ``int`` reads them too.
+_CALENDAR_DATE = re.compile(r"([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})")
 
 
 class ForecastError(BeancountError):
@@ -98,9 +100,9 @@ class _InvalidRecurrence(ValueError):
 _MARKER = re.compile(
     r"(?P<narration>^.*)"
     r"\[(?P<frequency>DAILY|WEEKLY|MONTHLY|YEARLY)"
-    r"(?:\s+SKIP\s+(?P<skip>[1-9]\d*)\s+TIMES?)?"
-    r"(?:\s+REPEAT\s+(?P<repeat>[1-9]\d*)\s+TIMES?)?"
-    r"(?:\s+UNTIL\s+(?P<until>[\d-]+))?"
+    r"(?:\s+SKIP\s+(?P<skip>[1-9][0-9]*)\s+TIMES?)?"
+    r"(?:\s+REPEAT\s+(?P<repeat>[1-9][0-9]*)\s+TIMES?)?"
+    r"(?:\s+UNTIL\s+(?P<until>[0-9-]+))?"
     r"\]",
     # An existing multiline narration is valid input; its marker still counts.
     re.DOTALL,

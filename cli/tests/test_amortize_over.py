@@ -54,7 +54,26 @@ def _first_legs(txns: list[data.Transaction]) -> list[Decimal]:
     return legs
 
 
-@pytest.mark.parametrize("months", ["0", "-3", "2.5", '"abc"', '""', "TRUE", "2017-01-01", "3 USD"])
+@pytest.mark.parametrize(
+    "months",
+    [
+        "0",
+        "-3",
+        "2.5",
+        '"abc"',
+        '""',
+        "TRUE",
+        "2017-01-01",
+        "3 USD",
+        "1201 USD",
+        # Digits of other scripts, which Python's ``\d`` and ``Decimal`` read but
+        # the hosted port does not (w31/320).
+        '"\u0663"',
+        '"1\u0660"',
+        '"\uff11"',
+        '"\U0001d7d1"',
+    ],
+)
 def test_a_bad_month_count_keeps_the_transaction_unchanged(months: str) -> None:
     txns, messages, _ = _run(_amortized(months) + _amortized("3").replace("Insurance", "Other", 1))
     assert messages == ["amortize_months must be a positive integer."]

@@ -35,7 +35,9 @@ AmortizationError = namedtuple("AmortizationError", "source message entry")
 # fail on its own transaction rather than stall every load.
 MAX_AMORTIZE_MONTHS = 1200
 
-_WHOLE_NUMBER_TEXT = re.compile(r"[+-]?\d+(?:\.\d+)?")
+# ASCII digits only, as in the hosted port: Python's ``\d`` and ``Decimal`` also
+# read other scripts' digits, which JavaScript's ``\d`` does not.
+_WHOLE_NUMBER_TEXT = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?")
 
 
 def amortize_over(
@@ -77,7 +79,7 @@ def amortize_over(
 
     Each transaction is amortized on its own. One that cannot be (not exactly
     two postings, or ``amortize_months`` that is not a whole number from 1 to
-    1200, written as a number or as digits in a string) stays in the ledger
+    1200, written as a number or as ASCII digits in a string) stays in the ledger
     unchanged and is reported at its own line; every other one still splits.
     The rules and messages match the hosted ledger service's port.
     """
