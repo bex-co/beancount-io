@@ -501,6 +501,35 @@ describe("diffBeanCheckErrors on the matching table shared with the ledger servi
   });
 });
 
+// w31/315: an engine error the ledger cannot place among same-day twins
+// gains or loses its place when a write adds or removes a twin.
+describe("diffBeanCheckErrors over an error with no file", () => {
+  const SALE =
+    'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "Sell QARS")';
+
+  it("excuses one copy of its message, placed or not", () => {
+    expect(
+      diffBeanCheckErrors(
+        [error(SALE)],
+        [error(SALE, "main.bean:97"), error(SALE)],
+      ),
+    ).toEqual([error(SALE, "main.bean:97")]);
+    expect(
+      diffBeanCheckErrors([error(SALE)], [error(SALE, "main.bean:97")]),
+    ).toEqual([]);
+  });
+
+  it("is matched after the errors placed alike", () => {
+    const before = [error(SALE, "a.bean:3"), error(SALE)];
+    expect(
+      diffBeanCheckErrors(before, [error(SALE), error(SALE, "b.bean:5")]),
+    ).toEqual([error(SALE, "b.bean:5")]);
+    expect(
+      diffBeanCheckErrors(before, [error(SALE, "b.bean:5"), error(SALE)]),
+    ).toEqual([error(SALE, "b.bean:5")]);
+  });
+});
+
 // w1/236: a renamed file's errors went with it; keyed on the old path every
 // one of them read as new.
 describe("diffBeanCheckErrors with renamed files", () => {

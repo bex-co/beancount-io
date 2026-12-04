@@ -345,7 +345,11 @@ export function lineBeforeEdits(
  * over the moved error (w23/034). Each `before` error excuses one `after`
  * error, so a second copy of a known message still counts as new. A plugin
  * error placed by a rule that reads across files matches in any file
- * (w31/127, w31/128).
+ * (w31/127, w31/128). An error with no file excuses, and is excused by, one
+ * with the same message in any file, once the errors placed alike are
+ * matched: an engine error the ledger cannot place among same-day twins gains
+ * or loses its place when a write adds or removes a twin, without being new
+ * (w31/315).
  *
  * This is the ledger service's `newLedgerErrors` rule (w21/m1), restated
  * because packages share no code (`backend-cluster/ledger/src/features/ledger/
@@ -371,23 +375,37 @@ export function diffBeanCheckErrors(
     ? (message: string) =>
         renameAccountInMessage(message, account.from, account.to)
     : (message: string) => message;
-  const key = (error: BeanCheckError, file: string) => {
-    const message = withoutEntryTag(named(error.message));
-    return `${message}\u0000${placedAcrossFiles(message) ? "" : file}`;
-  };
-  const left = new Map<string, number>();
+  const messageOf = (error: BeanCheckError) =>
+    withoutEntryTag(named(error.message));
+  const fileKey = (message: string, file: string) =>
+    placedAcrossFiles(message) ? "" : file;
+  // Each message's `before` errors, counted per file ("" for none).
+  const left = new Map<string, Map<string, number>>();
   for (const error of before) {
     // A moved file's errors did not appear with the move: keyed on the old
     // path every one of them read as new (w1/236).
+    const message = messageOf(error);
     const file = fileOf(error);
-    const k = key(error, renames.get(file) ?? file);
-    left.set(k, (left.get(k) ?? 0) + 1);
+    const files = left.get(message) ?? new Map<string, number>();
+    const at = fileKey(message, renames.get(file) ?? file);
+    files.set(at, (files.get(at) ?? 0) + 1);
+    left.set(message, files);
   }
-  return after.filter((error) => {
-    const k = key(error, fileOf(error));
-    const count = left.get(k) ?? 0;
-    if (count > 0) left.set(k, count - 1);
-    return count === 0;
+  const take = (files: Map<string, number> | undefined, file: string) => {
+    const count = files?.get(file) ?? 0;
+    if (count > 0) files!.set(file, count - 1);
+    return count > 0;
+  };
+  const unmatched = after.filter((error) => {
+    const message = messageOf(error);
+    return !take(left.get(message), fileKey(message, fileOf(error)));
+  });
+  return unmatched.filter((error) => {
+    const files = left.get(messageOf(error));
+    if (fileOf(error) === "") {
+      return ![...(files?.keys() ?? [])].some((file) => take(files, file));
+    }
+    return !take(files, "");
   });
 }
 
