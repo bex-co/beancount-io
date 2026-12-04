@@ -14,6 +14,10 @@ name: CI (cli) runner retry
 # The re-run is skipped when a newer `CI (cli)` run on main exists. main shares
 # one concurrency group, so re-running an older run could cancel the newer
 # run's pending slot, and the newer run checks a commit that contains this one.
+#
+# `scripts/loopx-guard.py` (`starved_jobs`) applies the same test, so a /loopx
+# run does not count such a run as its own CI failure (w1/511); its tests pin
+# the `--jq` job projection below. Change both together.
 
 on:
   workflow_run:

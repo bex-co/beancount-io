@@ -76,8 +76,9 @@ ready. Run state stays in `.git/loopx/`, never on the public board.
 `/land` ends at the push and nobody reads CI afterwards, so the guard does:
 `outcome` records the commits a worker pushed, and `board` and `wait` ask `gh`
 whether one of those commits is where a workflow on main first went red.
-Red that started on someone else's commit is not reported. Without `gh` the
-check is skipped and says so.
+Red that started on someone else's commit is not reported. A run whose only
+failures are jobs GitHub never gave a runner is not red either: `board` lists
+it under `ci.starved`. Without `gh` the check is skipped and says so.
 
 Modes:
 
@@ -906,7 +907,7 @@ def gh_runs() -> list | None:
         listed = subprocess.run(
             [
                 "gh", "run", "list", "--branch", "main", "--limit", str(CI_RUNS),
-                "--json", "databaseId,workflowName,headSha,status,conclusion,createdAt,url",
+                "--json", "databaseId,workflowName,headSha,status,conclusion,attempt,createdAt,url",
             ],
             cwd=project_dir(), capture_output=True, text=True, timeout=45, check=False,
         )
@@ -918,6 +919,50 @@ def gh_runs() -> list | None:
     return sorted((r for r in runs if isinstance(r, dict)), key=lambda r: str(r.get("createdAt", "")))
 
 
+# The job fields `.github/workflows/ci-cli-runner-retry.yml` reads, projected
+# the same way, so the guard and the retry agree on which runs were starved.
+JOBS_JQ = '.jobs[] | {name, conclusion, steps: ((.steps // []) | length), runner: (.runner_name // "")}'
+
+
+def starved_jobs(run: dict, cache: dict) -> list[str]:
+    """The jobs that never got a runner, when they are all a failed run's failures.
+
+    This is the retry workflow's test: every job that neither passed nor was
+    skipped was cancelled with no steps and no runner ("The job was not
+    acquired by Runner of type hosted even after multiple attempts"). Such a
+    run is a hosted-runner outage, not a verdict on its commit. An empty list
+    means a real failure, which is also the answer when `gh` cannot list the
+    jobs; only a definite answer is cached, keyed by run and attempt, since a
+    re-run attempt can end differently.
+    """
+    run_id, attempt = run.get("databaseId"), run.get("attempt") or 1
+    if not isinstance(run_id, int) or not isinstance(attempt, int):
+        return []
+    key = f"{run_id}:{attempt}"
+    if isinstance(cache.get(key), list):
+        return cache[key]
+    try:
+        listed = subprocess.run(
+            [
+                "gh", "api", "--paginate",
+                f"repos/{{owner}}/{{repo}}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100",
+                "--jq", JOBS_JQ,
+            ],
+            cwd=project_dir(), capture_output=True, text=True, timeout=30, check=False,
+        )
+        jobs = [json.loads(line) for line in listed.stdout.splitlines() if line.strip()] if listed.returncode == 0 else []
+    except Exception:
+        jobs = []
+    if not jobs or not all(isinstance(job, dict) for job in jobs):
+        return []
+    failed = [job for job in jobs if job.get("conclusion") not in ("success", "skipped")]
+    unassigned = [
+        job for job in failed if job.get("conclusion") == "cancelled" and job.get("steps") == 0 and job.get("runner") == ""
+    ]
+    cache[key] = [str(job.get("name", "")) for job in unassigned] if len(unassigned) == len(failed) else []
+    return cache[key]
+
+
 def own_ci(workstream: str, mark: bool = False) -> dict:
     """Workflows on main that one of this loop's pushes turned red.
 
@@ -925,6 +970,10 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
     is on a commit this loop pushed. It stays ours until a run passes, and is
     reported again only when another of our commits (a fix attempt) fails too.
     Red that began on someone else's commit is theirs: never reported here.
+    A failed run whose failed jobs all never got a runner (`starved_jobs`) is
+    no verdict: it is left out of the streak, so it neither starts one nor
+    counts as another attempt, and when it is on our commit it is listed under
+    `starved` while no later run has passed.
     With MARK the reported runs are remembered, so the next call is quiet.
     """
     path = ci_state_path(workstream)
@@ -937,7 +986,7 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
         for workflow, entry in owned.items()
         if isinstance(entry, dict) and isinstance(entry.get("reported"), list) and now - entry.get("at", now) < CI_OWNED_MAX
     }
-    quiet = {"own_failures": [], "still_red": sorted(owned), "pending": 0, "watch": False}
+    quiet = {"own_failures": [], "still_red": sorted(owned), "starved": [], "pending": 0, "watch": False}
     if not pushes and not owned:
         return {"checked": False, "reason": "no pushes to watch", **quiet}
     runs = gh_runs()
@@ -945,24 +994,52 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
         return {"checked": False, "reason": "gh is missing or not signed in: CI was not checked", **quiet}
 
     ours = {p.get("sha") for p in pushes}
+    jobs = state.get("jobs") if isinstance(state.get("jobs"), dict) else {}
     by_workflow: dict[str, list[dict]] = {}
     for run in runs:
         by_workflow.setdefault(str(run.get("workflowName", "")), []).append(run)
     failures = []
+    starved = []
     pending = 0
     for workflow, sequence in by_workflow.items():
         pending += sum(1 for r in sequence if r.get("status") != "completed" and r.get("headSha") in ours)
         settled = [r for r in sequence if r.get("status") == "completed" and r.get("conclusion") in ("success", "failure")]
-        streak: list[dict] = []
+        trailing: list[dict] = []
         for run in reversed(settled):
             if run.get("conclusion") != "failure":
                 break
-            streak.insert(0, run)
+            trailing.insert(0, run)
+        if trailing and workflow not in owned and not any(r.get("headSha") in ours for r in trailing):
+            continue  # red with none of our commits in it: no need to read its jobs
+        streak: list[dict] = []
+        no_verdict: dict[object, str] = {}  # starved run id -> its commit
+        for run in trailing:
+            names = starved_jobs(run, jobs)
+            if not names:
+                streak.append(run)
+                continue
+            no_verdict[run.get("databaseId")] = run.get("headSha", "")
+            if run.get("headSha") in ours:
+                starved.append(
+                    {
+                        "workflow": workflow,
+                        "run": run.get("databaseId"),
+                        "url": run.get("url", ""),
+                        "sha": str(run.get("headSha", ""))[:9],
+                        "jobs": names,
+                    }
+                )
         if not streak:
             if settled:
-                owned.pop(workflow, None)  # green again
+                owned.pop(workflow, None)  # green again, or red only for want of a runner
             continue
         entry = owned.get(workflow)
+        if isinstance(entry, dict):
+            # State written before starved runs were told apart may hold them: forget them.
+            entry["reported"] = [r for r in entry["reported"] if r not in no_verdict]
+            if entry.get("since") in set(no_verdict.values()) - {r.get("headSha") for r in streak}:
+                del owned[workflow]  # its red began on a starved run, so it never was red
+                entry = None
         if not isinstance(entry, dict):
             if streak[0].get("headSha") not in ours:
                 continue  # it went red on someone else's commit
@@ -983,12 +1060,15 @@ def own_ci(workstream: str, mark: bool = False) -> dict:
                 entry["reported"] += [r.get("databaseId") for r in fresh]
     state["pushes"] = pushes
     state["owned"] = owned
+    listed = {str(run.get("databaseId")) for run in runs}
+    state["jobs"] = {key: names for key, names in jobs.items() if key.split(":")[0] in listed}
     write_json(path, state)
     recent = any(now - p.get("at", 0) < 1200 for p in pushes)
     return {
         "checked": True,
         "own_failures": failures,
         "still_red": sorted(owned),
+        "starved": starved,
         "pending": pending,
         "watch": bool(pending or recent),
     }
@@ -1560,7 +1640,7 @@ def cmd_board(workstream: str) -> None:
             {
                 "workstream": workstream,
                 "next": nxt,
-                "ci": {k: ci[k] for k in ("checked", "own_failures", "still_red", "pending") if k in ci}
+                "ci": {k: ci[k] for k in ("checked", "own_failures", "still_red", "starved", "pending") if k in ci}
                 | ({"reason": ci["reason"]} if "reason" in ci else {}),
                 "ready": [*facts["milestones"], *facts["notes"]],
                 "waiting": facts["waiting"],

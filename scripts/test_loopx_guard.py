@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -1075,14 +1076,46 @@ class BoardTest(RemoteFixture):
 
 
 FAKE_GH = """#!/usr/bin/env python3
-import os, pathlib, sys
-pathlib.Path(os.environ["FAKE_GH_DIR"], "calls").open("a").write(" ".join(sys.argv[1:]) + "\\n")
-runs = pathlib.Path(os.environ["FAKE_GH_DIR"], "runs.json")
+import json, os, pathlib, re, sys
+here = pathlib.Path(os.environ["FAKE_GH_DIR"])
+here.joinpath("calls").open("a").write(" ".join(sys.argv[1:]) + "\\n")
+if sys.argv[1:2] == ["api"]:
+    # One run attempt's jobs, projected as the guard's --jq asks.
+    found = re.search(r"/runs/(\\d+)/attempts/(\\d+)/jobs", " ".join(sys.argv))
+    jobs = here / ("jobs-%s-%s.json" % found.groups()) if found else None
+    if jobs is None or not jobs.exists():
+        sys.stderr.write("gh: Not Found (HTTP 404)\\n")
+        sys.exit(1)
+    for job in json.loads(jobs.read_text()):
+        steps, runner = len(job.get("steps") or []), job.get("runner_name") or ""
+        print(json.dumps({"name": job["name"], "conclusion": job["conclusion"], "steps": steps, "runner": runner}))
+    sys.exit(0)
+runs = here / "runs.json"
 if not runs.exists():
     sys.stderr.write("gh: not signed in\\n")
     sys.exit(1)
 sys.stdout.write(runs.read_text())
 """
+
+RETRY_WORKFLOW = GUARD.parent.parent / ".github" / "workflows" / "ci-cli-runner-retry.yml"
+
+
+def job(name: str, conclusion: str, started: bool = True) -> dict:
+    """A job as GitHub's REST API lists it: one never given a runner has no steps and no runner name."""
+    return {
+        "name": name, "conclusion": conclusion,
+        "steps": [{"name": "Set up job", "conclusion": conclusion}] if started else [],
+        "runner_name": "GitHub Actions 7" if started else None,
+    }
+
+
+# The w1/510 outage: macOS legs cancelled after 15 minutes without ever getting a runner.
+STARVED = [
+    job("cli", "success"),
+    job("installation / macos-latest Python 3.12 sdist", "cancelled", started=False),
+    job("installation / Homebrew (macos-latest)", "cancelled", started=False),
+    job("publish", "skipped", started=False),
+]
 
 
 class CITest(RemoteFixture):
@@ -1100,13 +1133,25 @@ class CITest(RemoteFixture):
         self.ours = self.local_commit("cli/app.py", "print(1)\n")
         self.clock = 0
 
-    def run_on(self, workflow: str, sha: str, conclusion: str | None) -> dict:
+    def run_on(self, workflow: str, sha: str, conclusion: str | None, jobs: list | None = None) -> dict:
+        """A run; a failed one has a job that started and failed unless JOBS says otherwise."""
         self.clock += 1
-        return {
+        run = {
             "databaseId": 1000 + self.clock, "workflowName": workflow, "headSha": sha,
-            "status": "completed" if conclusion else "in_progress", "conclusion": conclusion or "",
+            "status": "completed" if conclusion else "in_progress", "conclusion": conclusion or "", "attempt": 1,
             "createdAt": f"2026-11-14T10:{self.clock:02d}:00Z", "url": f"https://example.invalid/runs/{1000 + self.clock}",
         }
+        if conclusion == "failure":
+            self.jobs_say(run, jobs if jobs is not None else [job("cli", "failure")])
+        return run
+
+    def jobs_say(self, run: dict, jobs: list) -> None:
+        (self.gh_dir / f"jobs-{run['databaseId']}-{run['attempt']}.json").write_text(json.dumps(jobs))
+
+    def own(self, owned: dict) -> None:
+        """Owned workflows as a guard from before starved runs were told apart recorded them."""
+        path = self.repo / ".git" / "loopx" / "ci-w2.state"
+        path.write_text(json.dumps({**json.loads(path.read_text()), "owned": owned}))
 
     def gh_says(self, *runs: dict) -> None:
         (self.gh_dir / "runs.json").write_text(json.dumps(list(reversed(runs))))  # gh lists newest first
@@ -1195,6 +1240,121 @@ class CITest(RemoteFixture):
         self.assertEqual(len(self.ci()["own_failures"]), 1)  # board reports it
         idle = self.run_guard("wait", "w2", *FAST, "--chunk", "0.2")
         self.assertEqual(idle.returncode, 10, idle.stdout + idle.stderr)
+
+    def test_a_run_whose_failed_jobs_never_got_a_runner_is_starved_not_failed(self) -> None:
+        self.pushed(self.ours)
+        base, starved = self.run_on("CI (cli)", self.theirs, "success"), self.run_on("CI (cli)", self.ours, "failure", jobs=STARVED)
+        self.gh_says(base, starved)
+        facts = json.loads(self.run_guard("board", "w2").stdout)
+        self.assertEqual((facts["ci"]["own_failures"], facts["ci"]["still_red"], facts["next"]), ([], [], None))
+        listed = {
+            "workflow": "CI (cli)", "run": starved["databaseId"], "url": starved["url"], "sha": self.ours[:9],
+            "jobs": ["installation / macos-latest Python 3.12 sdist", "installation / Homebrew (macos-latest)"],
+        }
+        self.assertEqual(facts["ci"]["starved"], [listed])
+        # The guard reads the jobs exactly as the runner-retry workflow does, so both call the same runs starved.
+        projection = re.search(r"--jq '([^']+)'", RETRY_WORKFLOW.read_text()).group(1)
+        self.assertIn(f"--jq {projection}", (self.gh_dir / "calls").read_text())
+        self.assertEqual(self.run_guard("wait", "w2", *FAST, "--chunk", "0.2").returncode, 10)  # no wake-up
+        calls = self.gh_calls()
+        self.assertEqual(self.ci()["starved"], [listed])  # listed until a later run passes,
+        self.assertEqual(self.gh_calls(), calls + 1)  # with its jobs read only once
+        self.gh_says(base, starved, self.run_on("CI (cli)", "e" * 40, "success"))
+        self.assertEqual(self.ci()["starved"], [])
+
+    def test_a_job_that_started_or_got_a_runner_keeps_the_run_a_failure(self) -> None:
+        self.pushed(self.ours)
+        cases = {
+            "starved legs beside a real failure": [*STARVED, job("installation / ubuntu-latest", "failure")],
+            "cancelled after it started": [job("cli", "cancelled")],
+            "cancelled with a runner": [{**job("cli", "cancelled", started=False), "runner_name": "GitHub Actions 9"}],
+            "failed before any step": [job("cli", "failure", started=False)],
+            "no job failed": [job("cli", "success")],
+        }
+        runs = []
+        for case, jobs in cases.items():
+            runs += [self.run_on(case, self.theirs, "success"), self.run_on(case, self.ours, "failure", jobs=jobs)]
+        self.gh_says(*runs)
+        ci = self.ci()
+        self.assertEqual(sorted(f["workflow"] for f in ci["own_failures"]), sorted(cases))
+        self.assertEqual(ci["starved"], [])
+
+    def test_a_starved_fix_neither_counts_as_an_attempt_nor_ends_the_red(self) -> None:
+        self.pushed(self.ours)
+        history = [self.run_on("CI (cli)", self.theirs, "success"), self.run_on("CI (cli)", self.ours, "failure")]
+        self.gh_says(*history)
+        self.assertEqual(self.ci()["own_failures"][0]["attempt"], 1)
+        fix = self.local_commit("cli/app.py", "print(2)\n")
+        self.pushed(fix)
+        history.append(self.run_on("CI (cli)", fix, "failure", jobs=STARVED))
+        self.gh_says(*history)
+        ci = self.ci()
+        self.assertEqual((ci["own_failures"], ci["still_red"]), ([], ["CI (cli)"]))
+        self.assertEqual([s["sha"] for s in ci["starved"]], [fix[:9]])
+        again = self.local_commit("cli/app.py", "print(3)\n")
+        self.pushed(again)
+        history.append(self.run_on("CI (cli)", again, "failure"))
+        self.gh_says(*history)
+        second = self.ci()["own_failures"]
+        self.assertEqual((second[0]["attempt"], second[0]["since"]), (2, self.ours[:9]))
+
+    def test_red_after_someone_elses_starved_run_begins_at_our_real_failure(self) -> None:
+        self.pushed(self.ours)
+        self.gh_says(
+            self.run_on("CI (cli)", self.theirs, "success"),
+            self.run_on("CI (cli)", "f" * 40, "failure", jobs=STARVED),
+            self.run_on("CI (cli)", self.ours, "failure"),
+        )
+        ci = self.ci()
+        self.assertEqual([f["since"] for f in ci["own_failures"]], [self.ours[:9]])
+        self.assertEqual(ci["starved"], [])  # only this loop's starved runs are listed
+
+    def test_a_rerun_that_fails_for_real_is_a_failure(self) -> None:
+        self.pushed(self.ours)
+        base, starved = self.run_on("CI (cli)", self.theirs, "success"), self.run_on("CI (cli)", self.ours, "failure", jobs=STARVED)
+        self.gh_says(base, starved)
+        self.assertEqual(len(self.ci()["starved"]), 1)
+        rerun = {**starved, "attempt": 2}  # the runner-retry workflow re-ran the cancelled legs
+        self.jobs_say(rerun, [job("cli", "success"), job("installation / macos-latest Python 3.12 sdist", "failure")])
+        self.gh_says(base, rerun)
+        ci = self.ci()
+        self.assertEqual(([f["run"] for f in ci["own_failures"]], ci["starved"]), ([starved["databaseId"]], []))
+
+    def test_a_run_whose_jobs_cannot_be_read_counts_as_failed(self) -> None:
+        self.pushed(self.ours)
+        base, failed = self.run_on("CI (cli)", self.theirs, "success"), self.run_on("CI (cli)", self.ours, "failure", jobs=STARVED)
+        (self.gh_dir / f"jobs-{failed['databaseId']}-1.json").unlink()
+        self.gh_says(base, failed)
+        self.assertEqual(len(self.ci()["own_failures"]), 1)
+        calls = self.gh_calls()
+        self.ci()
+        self.assertEqual(self.gh_calls(), calls + 2)  # no answer was cached: the jobs are asked for again
+
+    def test_state_that_counted_starved_runs_is_corrected(self) -> None:
+        """A guard from before this distinction recorded starved runs as own failures and attempts."""
+        self.pushed(self.ours)
+        fix = self.local_commit("cli/app.py", "print(2)\n")
+        self.pushed(fix)
+        history = [
+            self.run_on("CI (cli)", self.theirs, "success"),
+            self.run_on("CI (cli)", self.ours, "failure", jobs=STARVED),
+            self.run_on("CI (cli)", fix, "failure", jobs=STARVED),
+        ]
+        self.own({"CI (cli)": {"since": self.ours, "reported": [r["databaseId"] for r in history[1:]], "at": time.time()}})
+        history.append(self.run_on("CI (cli)", "f" * 40, "failure"))  # then a real failure that is not ours
+        self.gh_says(*history)
+        ci = self.ci()
+        self.assertEqual((ci["own_failures"], ci["still_red"]), ([], []))  # its red began on a starved run
+        # A real red streak keeps its entry, but its starved runs stop counting as attempts.
+        history = [self.run_on("CI (cli)", self.theirs, "success"), self.run_on("CI (cli)", self.ours, "failure")]
+        history.append(self.run_on("CI (cli)", fix, "failure", jobs=STARVED))
+        self.own({"CI (cli)": {"since": self.ours, "reported": [r["databaseId"] for r in history[1:]], "at": time.time()}})
+        again = self.local_commit("cli/app.py", "print(3)\n")
+        self.pushed(again)
+        history.append(self.run_on("CI (cli)", again, "failure"))
+        self.gh_says(*history)
+        failure = self.ci()["own_failures"][0]
+        self.assertEqual((failure["attempt"], failure["since"]), (2, self.ours[:9]))
 
 
 
