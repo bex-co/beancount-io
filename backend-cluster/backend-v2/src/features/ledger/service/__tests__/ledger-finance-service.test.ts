@@ -642,6 +642,120 @@ describe("LedgerFinanceService.getRegister", () => {
     expect(mockJournal.getAccountJournal).not.toHaveBeenCalled();
   });
 
+  // w31/316: an opened parent whose children alone post is the root for
+  // any spelling, read from the window's opens, closes, notes, documents
+  // and pads, as `bea report register` reads the period's entries.
+  it.each(["^Assets:Qa$", "Qa$", "qa", "^Assets:Qa(?::.*)?$"])(
+    "%j selects an opened parent with no postings of its own",
+    async (account) => {
+      mockReports.getLedgerPostingsPerAccount.mockResolvedValue(
+        ok([
+          { account: "Assets:Checking", count: 2 },
+          { account: "Assets:Qa:One", count: 1 },
+          { account: "Assets:Qa:Two", count: 1 },
+        ]),
+      );
+      mockJournal.getJournal.mockResolvedValue(
+        ok({
+          items: [
+            { directive_type: "Open", account: "Assets:Qa" },
+            { directive_type: "Open", account: "Assets:Qa:One" },
+            { directive_type: "Open", account: "Assets:Qa:Two" },
+          ],
+          total: 3,
+          is_empty: false,
+        }),
+      );
+      mockJournal.getAccountJournal.mockResolvedValue(
+        ok({
+          items: [txnItem("2024-01-01")],
+          total: 1,
+          account: "Assets:Qa",
+          with_children: true,
+        }),
+      );
+
+      const result = await service.getRegister({
+        ledgerId: LEDGER_ID,
+        identity: IDENTITY,
+        account,
+        time: "2024",
+      });
+
+      expect(result.account).toBe("Assets:Qa");
+      expect(mockJournal.getJournal).toHaveBeenCalledWith(
+        "testowner",
+        "testledger",
+        expect.objectContaining({
+          time: "2024",
+          directive_types: [
+            "Balance",
+            "Open",
+            "Close",
+            "Note",
+            "Document",
+            "Pad",
+          ],
+        }),
+      );
+      expect(mockJournal.getAccountJournal).toHaveBeenCalledWith(
+        "testowner",
+        "testledger",
+        expect.objectContaining({ account: "Assets:Qa", with_children: true }),
+      );
+    },
+  );
+
+  it("counts both accounts of a pad and keeps assertions active", async () => {
+    mockReports.getLedgerPostingsPerAccount.mockResolvedValue(ok([]));
+    mockJournal.getJournal.mockResolvedValue(
+      ok({
+        items: [
+          {
+            directive_type: "Pad",
+            account: "Assets:Vault:Gold",
+            source_account: "Equity:Opening",
+          },
+          { directive_type: "Balance", account: "Assets:Vault:Gold" },
+          { directive_type: "Note", account: "Assets:Vault" },
+        ],
+        total: 3,
+        is_empty: false,
+      }),
+    );
+    mockJournal.getAccountJournal.mockResolvedValue(
+      ok({ items: [txnItem("2024-01-01")], total: 1 }),
+    );
+
+    expect(
+      (
+        await service.getRegister({
+          ledgerId: LEDGER_ID,
+          identity: IDENTITY,
+          account: "^Assets:Vault$",
+        })
+      ).account,
+    ).toBe("Assets:Vault");
+    expect(
+      (
+        await service.getRegister({
+          ledgerId: LEDGER_ID,
+          identity: IDENTITY,
+          account: "^Equity:Opening$",
+        })
+      ).account,
+    ).toBe("Equity:Opening");
+    // The assertion is activity and the pad is not: a pattern spanning both
+    // trees resolves to the asserted account instead of being refused.
+    await expect(
+      service.getRegister({
+        ledgerId: LEDGER_ID,
+        identity: IDENTITY,
+        account: "^(Assets:Vault:Gold|Equity:Opening)$",
+      }),
+    ).resolves.toMatchObject({ account: "Assets:Vault:Gold" });
+  });
+
   it("answers null when the resolved root has no rows", async () => {
     mockReports.getLedgerPostingsPerAccount.mockResolvedValue(
       ok([{ account: "Assets:Checking", count: 1 }]),

@@ -44,30 +44,141 @@ describe("selectRegisterRoot", () => {
   const postings = ["Assets:Broker:A", "Assets:Broker:B", "Expenses:Food"];
 
   it("selects the matched subtree", () => {
-    expect(selectRegisterRoot("Assets:Broker", postings, [], ROOTS)).toBe(
+    expect(selectRegisterRoot("Assets:Broker", postings, [], [], ROOTS)).toBe(
       "Assets:Broker",
     );
   });
 
   it("counts balance-only accounts as active", () => {
     expect(
-      selectRegisterRoot("Assets:Vault", [], ["Assets:Vault"], ROOTS),
+      selectRegisterRoot("Assets:Vault", [], ["Assets:Vault"], [], ROOTS),
     ).toBe("Assets:Vault");
   });
 
   it("answers null when nothing matches", () => {
-    expect(selectRegisterRoot("Assets:Nope", postings, [], ROOTS)).toBeNull();
+    expect(
+      selectRegisterRoot("Assets:Nope", postings, [], [], ROOTS),
+    ).toBeNull();
   });
 
   it("resolves a root to its whole subtree", () => {
-    expect(selectRegisterRoot("Assets", postings, [], ROOTS)).toBe("Assets");
+    expect(selectRegisterRoot("Assets", postings, [], [], ROOTS)).toBe(
+      "Assets",
+    );
   });
 
   it("refuses a pattern spanning several trees, naming them", () => {
-    const run = () => selectRegisterRoot("o", postings, [], ROOTS);
+    const run = () => selectRegisterRoot("o", postings, [], [], ROOTS);
     expect(run).toThrow(BadUserInputError);
     expect(run).toThrow(
       "Register needs one account; 'o' matches several: Assets:Broker:A, Assets:Broker:B, Expenses:Food. Name one account to list.",
+    );
+  });
+});
+
+/**
+ * w31/316, the CLI's w5/1034. A parent the pattern names is the register's
+ * root although only its children post, when the period holds an entry for
+ * it (its `open`), for any spelling of the selector; a parent nobody opened is
+ * no account, so an anchored pattern finds nothing and a loose one spans the
+ * children. Each answer is `bea report register`'s on the same ledger.
+ */
+describe("selectRegisterRoot over a parent with no postings of its own", () => {
+  const postings = [
+    "Assets:Bank:Checking",
+    "Assets:Bank:Savings",
+    "Assets:Qa:One",
+    "Assets:Qa:Two",
+    "Equity:Opening-Balances",
+  ];
+  const opens = [...postings, "Assets:Qa", "Assets:Empty"];
+  const select = (pattern: string, entries = opens) =>
+    selectRegisterRoot(pattern, postings, [], entries, ROOTS);
+
+  it.each([
+    "Assets:Qa",
+    "^Assets:Qa$",
+    "Qa$",
+    "qa",
+    "QA",
+    "^Assets:Qa(?::.*)?$",
+    "\\AAssets:Qa",
+    "(?i)assets:qa",
+  ])("%j selects the opened parent Assets:Qa", (pattern) => {
+    expect(select(pattern)).toBe("Assets:Qa");
+  });
+
+  it("selects an opened parent nothing under it posts to", () => {
+    expect(select("^Assets:Empty$")).toBe("Assets:Empty");
+    expect(select("empty")).toBe("Assets:Empty");
+  });
+
+  it("selects the parent of a child with only a balance assertion", () => {
+    expect(
+      selectRegisterRoot(
+        "^Assets:Vault$",
+        [],
+        ["Assets:Vault:Gold"],
+        ["Assets:Vault", "Assets:Vault:Gold"],
+        ROOTS,
+      ),
+    ).toBe("Assets:Vault");
+  });
+
+  it.each(["^Assets:Bank$", "Bank$"])(
+    "%j over a parent nobody opened selects nothing",
+    (pattern) => {
+      expect(select(pattern)).toBeNull();
+    },
+  );
+
+  it.each(["Bank", "bank", "^Assets:Bank(?::.*)?$"])(
+    "%j over a parent nobody opened spans its children",
+    (pattern) => {
+      expect(() => select(pattern)).toThrow(
+        `Register needs one account; '${pattern}' matches several: Assets:Bank:Checking, Assets:Bank:Savings. Name one account to list.`,
+      );
+    },
+  );
+
+  it("answers no register for several opened accounts none of which posts", () => {
+    const entries = [...opens, "Expenses:Empty"];
+    expect(select("^(Assets|Expenses):Empty$", entries)).toBeNull();
+    expect(select("^Assets:(Qa|Empty)$", entries)).toBeNull();
+  });
+
+  it("takes no opened parent the pattern does not match", () => {
+    expect(() => select("one|two")).toThrow(
+      "Register needs one account; 'one|two' matches several: Assets:Qa:One, Assets:Qa:Two. Name one account to list.",
+    );
+  });
+});
+
+describe("resolveRegisterRoot folds names as the CLI's fold_account", () => {
+  const children = ["Assets:İstanbul:Reserve", "Assets:İstanbul:Savings"];
+
+  it.each([
+    "assets:istanbul",
+    "assets:ISTANBUL",
+    "assets:İstanbul",
+    "Assets:İstanbul",
+    "assets:i\u0307stanbul",
+  ])("%j names the Turkish parent, opened or not", (pattern) => {
+    expect(resolveRegisterRoot(pattern, children)).toBe("Assets:İstanbul");
+    expect(
+      resolveRegisterRoot(pattern, children, ["Assets:İstanbul", ...children]),
+    ).toBe("Assets:İstanbul");
+  });
+
+  it("selects the Turkish parent from lowercase over the posting accounts", () => {
+    expect(
+      selectRegisterRoot("assets:istanbul", children, [], children, ROOTS),
+    ).toBe("Assets:İstanbul");
+  });
+
+  it("reads a final sigma as Python's casefold does", () => {
+    expect(resolveRegisterRoot("assets:σοφοσ", ["Assets:Σοφος:A"])).toBe(
+      "Assets:Σοφος",
     );
   });
 });

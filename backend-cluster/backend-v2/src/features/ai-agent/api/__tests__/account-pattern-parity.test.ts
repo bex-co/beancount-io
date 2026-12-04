@@ -86,7 +86,8 @@ const HOLDINGS_ROWS = [
 let resolver: LedgerFinanceQueryResolver;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 
-async function fixture() {
+/** `opens`: the accounts the ledger opens, which the register's root may be. */
+async function fixture(opens: readonly string[] = []) {
   const getAccountJournal = jest.fn(
     async (_o: string, _n: string, query: { account: string }) =>
       envelope({
@@ -104,9 +105,12 @@ async function fixture() {
   );
   const getJournal = jest.fn(
     async (_o: string, _n: string, query: { directive_types?: string[] }) => {
-      const items = query.directive_types?.includes("Transaction")
-        ? TRANSACTIONS
-        : [];
+      const items: unknown[] = [
+        ...(query.directive_types?.includes("Transaction") ? TRANSACTIONS : []),
+        ...(query.directive_types?.includes("Open")
+          ? opens.map((account) => ({ directive_type: "Open", account }))
+          : []),
+      ];
       return envelope({ items, total: items.length, is_empty: !items.length });
     },
   );
@@ -357,6 +361,48 @@ describe("an account pattern on the register, holdings and capital gains", () =>
       expect(await f.register(account)).toEqual(refused);
       expect(await f.holdings(account)).toEqual(refused);
       expect(await f.gains(account)).toEqual(refused);
+    },
+  );
+});
+
+/**
+ * w31/316, the CLI's w5/1034. With `Assets:Banka` opened, the parent nobody
+ * posts to directly is the register's root for any spelling that names it,
+ * as `bea report register` answers on the same ledger; without the open
+ * (above), `Banka\Z` selects nothing and `\AAssets:Banka` the child.
+ */
+describe("an opened parent with no postings of its own on the register", () => {
+  let f: Awaited<ReturnType<typeof fixture>>;
+  beforeAll(async () => {
+    f = await fixture(["Assets:Banka", BANK, STOCKS, "Expenses:Café"]);
+  });
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it.each([
+    "Assets:Banka",
+    "^Assets:Banka$",
+    "Banka\\Z",
+    "banka",
+    "\\AAssets:Banka",
+  ])("%j selects Assets:Banka on REST, MCP and GraphQL", async (account) => {
+    f.getAccountJournal.mockClear();
+    expect(await f.register(account)).toEqual(
+      alike({ ok: { account: "Assets:Banka", rows: 1 } }),
+    );
+    expect(f.getAccountJournal).toHaveBeenCalledTimes(3);
+    for (const [, , query] of f.getAccountJournal.mock.calls) {
+      expect(query.account).toBe("Assets:Banka");
+    }
+  });
+
+  it.each(["izmir", "İzmir\\Z"])(
+    "%j still selects the child Assets:Banka:İzmir",
+    async (account) => {
+      expect(await f.register(account)).toEqual(
+        alike({ ok: { account: BANK, rows: 1 } }),
+      );
     },
   );
 });

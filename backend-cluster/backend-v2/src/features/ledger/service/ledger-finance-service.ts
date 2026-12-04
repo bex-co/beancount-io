@@ -366,7 +366,7 @@ export class LedgerFinanceService
       ledgerId,
       identity,
     );
-    const [options, postings, balances] = await Promise.all([
+    const [options, postings, entries] = await Promise.all([
       this.reportOptions(favaApiClient, ledgerOwner, ledgerName),
       unwrapFavaResponse(
         favaApiClient.reports.getLedgerPostingsPerAccount(
@@ -376,14 +376,15 @@ export class LedgerFinanceService
         ),
         "get ledger postings per account",
       ),
-      this.balanceAccounts(favaApiClient, ledgerOwner, ledgerName, time),
+      this.entryAccounts(favaApiClient, ledgerOwner, ledgerName, time),
     ]);
     const operating = options?.operating_currency ?? [];
     const roots = this.rootsOf(options);
     const root = selectRegisterRoot(
       account,
       postings.map((row) => row.account),
-      balances,
+      entries.balances,
+      entries.others,
       roots,
     );
     const target = resolveRegisterConversion(conversion, operating);
@@ -506,29 +507,51 @@ export class LedgerFinanceService
     return all;
   }
 
-  /** Accounts asserting a balance in the window, all pages. */
-  private async balanceAccounts(
+  /**
+   * The accounts the window's entries other than transactions name, all
+   * pages: `balances` assert one, `others` are named by an open, close,
+   * note, document or pad (both sides of a pad), as Fava's
+   * `group_entries_by_account` files them for `bea report register`. A
+   * window keeps the opens still active at its start, as its clamp does. A
+   * custom entry's account values are left out: the journal gives its values
+   * without their types (w31/316).
+   */
+  private async entryAccounts(
     favaApiClient: Pick<FavaApiClient, "journal">,
     ledgerOwner: string,
     ledgerName: string,
     time: string | undefined,
-  ): Promise<string[]> {
+  ): Promise<{ balances: string[]; others: string[] }> {
     const items = await this.pageAll((offset) =>
       unwrapFavaResponse(
         favaApiClient.journal.getJournal(ledgerOwner, ledgerName, {
           ...filterNullish({ time }),
-          directive_types: [DirectiveType.Balance],
+          directive_types: [
+            DirectiveType.Balance,
+            DirectiveType.Open,
+            DirectiveType.Close,
+            DirectiveType.Note,
+            DirectiveType.Document,
+            DirectiveType.Pad,
+          ],
           limit: 1000,
           offset,
         }),
-        "get ledger balance accounts",
+        "get ledger entry accounts",
       ),
     );
-    return items.flatMap((item) =>
-      "account" in item && typeof item.account === "string"
-        ? [item.account]
-        : [],
-    );
+    const balances: string[] = [];
+    const others: string[] = [];
+    for (const item of items) {
+      const named = [
+        "account" in item ? item.account : undefined,
+        "source_account" in item ? item.source_account : undefined,
+      ].filter((name): name is string => typeof name === "string");
+      (item.directive_type === DirectiveType.Balance ? balances : others).push(
+        ...named,
+      );
+    }
+    return { balances, others };
   }
 
   async getCapitalGains(params: GainsParams): Promise<GainsResult> {

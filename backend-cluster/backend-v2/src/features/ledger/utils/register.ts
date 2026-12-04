@@ -95,44 +95,81 @@ export function resolveRegisterConversion(
 }
 
 /**
+ * `fold_account`: the key two account names share when a filter matches
+ * them — NFC, the Turkish `İ` and `ı` read as `i`, then case-folded as
+ * near as JavaScript gets to Python's `casefold`. `toLowerCase` spells
+ * `İ` as `i` and a combining dot, so `assets:istanbul` never named
+ * `Assets:İstanbul` (w31/316, the CLI's w5/1034).
+ */
+function foldAccount(name: string): string {
+  const turkish = name.normalize("NFC").replace(/[\u0130\u0131]/gu, "i");
+  return turkish
+    .toUpperCase()
+    .toLowerCase()
+    .replaceAll("i\u0307", "i")
+    .normalize("NFC");
+}
+
+/**
  * The one subtree `pattern` names, or null when it spans several —
  * `_register_root` verbatim. `active` is the sorted accounts with
- * postings or balance assertions the pattern matches; a literal path
- * resolves through the candidate rule, a true regex through collapse.
+ * postings or balance assertions the pattern matches; `matched` is every
+ * account it matches that has an entry in the period, an `open` included.
+ * A literal path resolves through the candidate rule, a true regex to the
+ * outermost matched account holding every active one, so a parent with no
+ * postings of its own is still the root (w31/316, the CLI's w5/1034).
  */
 export function resolveRegisterRoot(
   pattern: string,
   active: readonly string[],
+  matched: readonly string[] = active,
 ): string | null {
   if (active.length === 0) return null;
   const depth = pattern.split(":").length;
   const candidate = active[0]!.split(":").slice(0, depth).join(":");
   if (
-    candidate.toLowerCase() === pattern.toLowerCase() &&
+    foldAccount(candidate) === foldAccount(pattern) &&
     active.every(
       (name) => name === candidate || name.startsWith(`${candidate}:`),
     )
   ) {
     return candidate;
   }
-  const roots = active.filter((name) =>
+  const roots = matched.filter((name) =>
     active.every((other) => other === name || other.startsWith(`${name}:`)),
   );
-  return roots.length === 1 ? roots[0]! : null;
+  if (roots.length === 0) return null;
+  return roots.reduce((outer, name) =>
+    name.split(":").length < outer.split(":").length ? name : outer,
+  );
 }
 
-/** Whether the pattern resolves, and what it resolves to. */
+/**
+ * Whether the pattern resolves, and what it resolves to. `entryAccounts`
+ * names the accounts the period's other entries name (an `open`, a
+ * `close`, a note, a document, a pad): with no posting or assertion of
+ * their own they never make the register ambiguous, but one can be its
+ * root, as in `bea report register`.
+ */
 export function selectRegisterRoot(
   pattern: string,
   postingAccounts: readonly string[],
   balanceAccounts: readonly string[],
+  entryAccounts: readonly string[],
   roots: readonly string[],
 ): string | null {
   const matches = accountPredicate(pattern, roots);
   const active = [...new Set([...postingAccounts, ...balanceAccounts])]
     .filter((name) => matches(name))
     .sort();
-  const root = resolveRegisterRoot(pattern, active);
+  const matched = [...new Set([...active, ...entryAccounts])]
+    .filter((name) => matches(name))
+    .sort();
+  const root = resolveRegisterRoot(
+    pattern,
+    active.length > 0 ? active : matched,
+    matched,
+  );
   if (active.length > 0 && root === null) {
     throw new BadUserInputError(
       `Register needs one account; '${echoValue(pattern)}' matches several: ${active.join(", ")}. Name one account to list.`,
