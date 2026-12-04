@@ -509,6 +509,8 @@ function GroupHeading({
 }) {
   const { t } = useTranslations();
   const formatCount = useFormatCount();
+  const name = type === "Other" ? t("page.accounts.otherType") : type;
+  const shown = formatCount(count);
   return (
     <TableRow className="hover:bg-transparent">
       <TableHead
@@ -522,9 +524,17 @@ function GroupHeading({
       >
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
           <span className="text-sm font-semibold text-foreground">
-            {type === "Other" ? t("page.accounts.otherType") : type}
-            <span className="ms-2 font-normal text-muted-foreground tabular-nums">
-              {formatCount(count)}
+            {/* Read as "Assets, 3 accounts": the name and count shown would
+                run together as "Assets3", a number that says nothing of
+                what it counts. */}
+            <span className="sr-only">
+              {t("page.accounts.typeHeading", { count, type: name, shown })}
+            </span>
+            <span aria-hidden="true">
+              {name}
+              <span className="ms-2 font-normal text-muted-foreground tabular-nums">
+                {shown}
+              </span>
             </span>
           </span>
           {(note || !hasBalances) && (

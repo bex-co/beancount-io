@@ -217,6 +217,26 @@ const skAccounts: Record<string, TranslationEntry> = {
     description:
       "Account count under the Accounts page title, after the ledger name; {shown} is the formatted number",
   },
+  "page.accounts.typeHeading_one": {
+    message: "{type}, {shown} účet",
+    description:
+      "Accessible name of an account type's heading in the Accounts list, read by screen readers instead of the visible name and count; {type} is the type (Assets, Liabilities, ...) and {shown} is the formatted number of accounts",
+  },
+  "page.accounts.typeHeading_few": {
+    message: "{type}, {shown} účty",
+    description:
+      "Accessible name of an account type's heading in the Accounts list, read by screen readers instead of the visible name and count; {type} is the type (Assets, Liabilities, ...) and {shown} is the formatted number of accounts",
+  },
+  "page.accounts.typeHeading_many": {
+    message: "{type}, {shown} účtu",
+    description:
+      "Accessible name of an account type's heading in the Accounts list, read by screen readers instead of the visible name and count; {type} is the type (Assets, Liabilities, ...) and {shown} is the formatted number of accounts",
+  },
+  "page.accounts.typeHeading_other": {
+    message: "{type}, {shown} účtov",
+    description:
+      "Accessible name of an account type's heading in the Accounts list, read by screen readers instead of the visible name and count; {type} is the type (Assets, Liabilities, ...) and {shown} is the formatted number of accounts",
+  },
   "page.accounts.openRegister": {
     message: "Otvoriť kartu účtu",
     description:

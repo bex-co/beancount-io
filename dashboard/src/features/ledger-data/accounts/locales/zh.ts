@@ -197,6 +197,11 @@ const zhAccounts: Record<string, TranslationEntry> = {
     description:
       "Account count under the Accounts page title, after the ledger name; {shown} is the formatted number",
   },
+  "page.accounts.typeHeading_other": {
+    message: "{type}，{shown} 个账户",
+    description:
+      "Accessible name of an account type's heading in the Accounts list, read by screen readers instead of the visible name and count; {type} is the type (Assets, Liabilities, ...) and {shown} is the formatted number of accounts",
+  },
   "page.accounts.openRegister": {
     message: "打开账户明细",
     description:

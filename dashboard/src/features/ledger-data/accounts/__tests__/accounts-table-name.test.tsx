@@ -211,6 +211,47 @@ describe("Accounts table identity", () => {
   );
 });
 
+describe("Account type headings (w3/664)", () => {
+  // Two Assets accounts and one Equity account, both with balances, so
+  // neither heading carries a note after its count.
+  const rows = [
+    accounts[0],
+    {
+      ...accounts[0],
+      account: "Assets:Bank:Savings",
+      entryHash: "savings-open",
+    },
+    {
+      ...accounts[0],
+      account: "Equity:Opening-Balances",
+      entryHash: "equity-open",
+    },
+  ];
+
+  it.each([
+    ["en", "Assets, 2 accounts", "Equity, 1 account"],
+    ["ru", "Assets, 2 счёта", "Equity, 1 счёт"],
+    ["zh", "Assets，2 个账户", "Equity，1 个账户"],
+  ] as const)(
+    "names each %s type heading by its type and its number of accounts",
+    async (language, assets, equity) => {
+      await setup(language, false, { rows });
+      const table = await screen.findByRole("table");
+      for (const [name, visible] of [
+        [assets, "Assets2"],
+        [equity, "Equity1"],
+      ]) {
+        // The name, not "Assets2": the count is a number of accounts.
+        const heading = within(table).getByRole("columnheader", { name });
+        expect(heading).toHaveAttribute("scope", "colgroup");
+        // What the page shows stays as it was, a name and a muted count.
+        const shown = heading.querySelector('[aria-hidden="true"]');
+        expect(shown?.textContent).toBe(visible);
+      }
+    },
+  );
+});
+
 describe("Chart of accounts order (w5/1157)", () => {
   it.each([
     ["standard", defaultRoots],

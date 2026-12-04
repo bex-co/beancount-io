@@ -33,6 +33,7 @@ export const PLURAL_BASE_KEYS = [
   "journal.showEntryPostings",
   "journal.visibleEntryPostings",
   "page.accounts.accountCount",
+  "page.accounts.typeHeading",
   "page.budget.budgetCount",
   "page.commodities.priceHistoryDataPoints",
   "page.gallery.ledgersFound",
