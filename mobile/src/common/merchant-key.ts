@@ -11,16 +11,33 @@ import { withoutInvisibleMarks } from "./clean-free-text";
  * the history each (w21/410).
  * Recurrence and manual marks keyed by the displayed spelling saw only part
  * of a merchant's history, and a mark was lost when the display flipped
- * (w21/169). Arabic and Persian spellings of one letter are one (w21/835). The dotted capital İ lowercases to i + U+0307, folded to i so a
- * typed "iş" finds "İşBank" (w21/569). Curly quotes read as straight ones (w21/519). Full-width Latin and half-width katakana read as the ordinary forms (w21/917). Import-free so the unit runner can load it.
+ * (w21/169). Arabic and Persian spellings of one letter are one (w21/835). The dotted capital İ and the dotless ı read as i, so a
+ * typed "iş" finds "İşBank" (w21/569) and "yapi" finds "Yapı Kredi" (w31/279). Curly quotes read as straight ones (w21/519). Full-width Latin and half-width katakana read as the ordinary forms (w21/917). Import-free so the unit runner can load it.
  */
 export function merchantKey(payee: string): string {
-  return foldArabicScript(
-    foldQuotes(foldWidth(withoutInvisibleMarks(payee)).trim().normalize("NFC")),
-  )
-    .replace(/\s+/g, " ")
-    .toLowerCase()
-    .replace(/i\u0307/gu, "i");
+  return foldDottedI(
+    foldArabicScript(
+      foldQuotes(
+        foldWidth(withoutInvisibleMarks(payee)).trim().normalize("NFC"),
+      ),
+    )
+      .replace(/\s+/g, " ")
+      .toLowerCase(),
+  );
+}
+
+/**
+ * The Turkish dotted capital İ (U+0130) and dotless ı (U+0131), and the "i" +
+ * combining dot a lowercase pass leaves, as a plain "i". Python's
+ * `re.IGNORECASE`, which the ledger filters with, reads i, I, ı and İ as one
+ * letter, so "yapi" and "akaryakit" missed "Yapı Kredi" and "Akaryakıt" until
+ * the ledger folded them (w31/279). Lower-casing alone only fixes İ (it
+ * becomes "i" + U+0307, taken off below); ı has no case fold and needs its
+ * own pass. Shared with `search-fold`, and kept in step with the ledger's
+ * `directive-filter.ts` fold and the dashboard port.
+ */
+export function foldDottedI(text: string): string {
+  return text.replace(/[\u0130\u0131]/gu, "i").replace(/i\u0307/gu, "i");
 }
 
 /**
