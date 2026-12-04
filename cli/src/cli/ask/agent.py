@@ -13,20 +13,45 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from pydantic_ai import Agent, AgentRunResult, ModelRetry, RunContext
-from pydantic_ai.exceptions import AgentRunError, ModelAPIError, ModelHTTPError, UsageLimitExceeded
-from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
-from pydantic_ai.models import ModelRequestParameters
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
-from pydantic_ai.settings import ModelSettings
-from pydantic_ai.usage import UsageLimits
-
 from cli import output
 from cli.ask.results import format_result
 from cli.ask.skills import MAX_BODY, AgentSkill, build_skills_index_prompt
 from cli.engine import launch
 from cli.errors import BeaError, LedgerError, error_from_body, redirect_error, request_id_from
+
+
+@contextmanager
+def _openai_environment_hidden() -> Iterator[None]:
+    """Hide the shell's `OPENAI_*` variables wherever the OpenAI SDK reads them (w1/493, w1/496).
+
+    They are meant for the user's own OpenAI account or gateway, and the SDK
+    reads them twice. Importing it reads `OPENAI_LOG`: `debug` printed every
+    request body to stderr, bea's system prompt, the question and the query
+    rows from the ledger with it, and `info` a line per request. Building a
+    client fills each setting left unset from them: `OPENAI_ORG_ID` and
+    `OPENAI_PROJECT_ID` went to the Beancount.io proxy as headers, and so did
+    every line of `OPENAI_CUSTOM_HEADERS`, after bea's own, so an
+    `Authorization:` line replaced the bea login. Requests read none. Hiding
+    the whole prefix keeps the SDK to what bea passes, whatever names a
+    release reads.
+    """
+    hidden = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith("OPENAI_")}
+    try:
+        yield
+    finally:
+        os.environ.update(hidden)
+
+
+# `pydantic_ai.models.openai` imports the SDK, and with it reads `OPENAI_LOG`.
+with _openai_environment_hidden():
+    from pydantic_ai import Agent, AgentRunResult, ModelRetry, RunContext
+    from pydantic_ai.exceptions import AgentRunError, ModelAPIError, ModelHTTPError, UsageLimitExceeded
+    from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+    from pydantic_ai.models import ModelRequestParameters
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+    from pydantic_ai.settings import ModelSettings
+    from pydantic_ai.usage import UsageLimits
 
 _SYSTEM_PROMPT = """You are a helpful Beancount accounting assistant.
 Use the run_bql_query tool to retrieve data from the user's ledger, then answer their question.
@@ -560,24 +585,6 @@ class _ProxyChatModel(OpenAIChatModel):
                     raise
                 raise UnreadableModelReply(200) from exc
         raise AssertionError("unreachable: the loop returns, raises, or retries")
-
-
-@contextmanager
-def _openai_environment_hidden() -> Iterator[None]:
-    """Hide the shell's `OPENAI_*` variables while the proxy's client is built (w1/493).
-
-    The OpenAI SDK reads each setting left unset from them: `OPENAI_ORG_ID` and
-    `OPENAI_PROJECT_ID` went to the Beancount.io proxy as headers, and so did
-    every line of `OPENAI_CUSTOM_HEADERS`, after bea's own, so an
-    `Authorization:` line replaced the bea login. They are meant for the
-    user's own OpenAI account or gateway. Hiding the whole prefix keeps the
-    client to what `make_agent` passes, whatever names an SDK release reads.
-    """
-    hidden = {name: os.environ.pop(name) for name in list(os.environ) if name.startswith("OPENAI_")}
-    try:
-        yield
-    finally:
-        os.environ.update(hidden)
 
 
 def make_agent(

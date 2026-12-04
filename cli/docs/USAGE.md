@@ -3439,8 +3439,10 @@ Without the extra the command exits **2** with the install command. It also need
 `bea ask` sends the proxy bea's credential and headers only. It ignores the
 OpenAI SDK's `OPENAI_*` environment variables (`OPENAI_API_KEY`,
 `OPENAI_BASE_URL`, `OPENAI_ORG_ID`, `OPENAI_PROJECT_ID`,
-`OPENAI_CUSTOM_HEADERS` and the rest): they belong to your own OpenAI account
-or gateway, so none of them reaches Beancount.io or replaces your bea login.
+`OPENAI_CUSTOM_HEADERS`, `OPENAI_LOG` and the rest): they belong to your own
+OpenAI account or gateway, so none of them reaches Beancount.io or replaces
+your bea login, and the SDK's request log never prints your questions or
+ledger rows to stderr.
 
 Print mode and noninteractive use require a nonblank question: empty or
 whitespace-only input exits **2** before constructing the agent or making a
