@@ -31,6 +31,25 @@ describe("merchantKey with a Turkish dotted capital", () => {
     expect(names("izmir")).toEqual(["İZMİR Kahve"]);
     expect(names("İş")).toEqual(["İşBank ATM"]);
   });
+
+  // w31/279: the ledger reads ı as i (Python re.IGNORECASE), so a dotless
+  // spelling must key and find like the dotted one.
+  it("reads the dotless ı as i", () => {
+    expect(merchantKey("Yapı Kredi")).toBe(merchantKey("Yapi Kredi"));
+    expect(merchantKey("Akaryakıt")).toBe("akaryakit");
+  });
+
+  it("lets a plain search find the dotless spelling", () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const {
+      filterMerchants,
+    } = require("../../screens/merchants-screen/selectors/aggregate-payees");
+    const merchants = [{ payee: "Yapı Kredi" }, { payee: "Cafe" }];
+    const names = (query: string) =>
+      filterMerchants(merchants, query).map((m: { payee: string }) => m.payee);
+    expect(names("yapi")).toEqual(["Yapı Kredi"]);
+    expect(names("yapı")).toEqual(["Yapı Kredi"]);
+  });
 });
 
 describe("merchantKey with curly quotes", () => {

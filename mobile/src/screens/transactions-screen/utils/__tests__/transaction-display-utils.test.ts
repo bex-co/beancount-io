@@ -950,6 +950,16 @@ describe("groupToSections", () => {
     expect(sections[0].data[0]).toBe(tx);
   });
 
+  // w31/279: the ledger reads the dotless ı as i, so "yapi" finds
+  // "Yapı Kredi" here exactly as the server filter does.
+  it("matches a Turkish dotless ı by its dotted spelling", () => {
+    const tx = makeTransaction({ payee: "Yapı Kredi" });
+    const other = makeTransaction({ payee: "Stripe" });
+    const sections = groupToSections([tx, other], "yapi");
+    expect(sections.length).toBe(1);
+    expect(sections[0].data[0]).toBe(tx);
+  });
+
   it("returns all entries when searchQuery is empty", () => {
     const entries = [
       makeTransaction({ date: "2026-07-01" }),
