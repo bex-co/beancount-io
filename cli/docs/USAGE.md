@@ -236,7 +236,9 @@ Encrypted ledger members hide their own include patterns from these preflight
 checks. Output and explicitly configured load-cache paths beneath an encrypted member's directory
 are therefore refused as well; choose a destination outside that directory.
 Encrypted files are left to Beancount's loader to decrypt and are skipped by
-text scans. When gpg cannot decrypt one (no `gpg` on `PATH`, or its key in
+text scans. The loader decrypts them in place, also beside a managed price
+include, a refused URL include, or a file the ledger includes twice, whose
+loads otherwise read staged copies of the ledger's files. When gpg cannot decrypt one (no `gpg` on `PATH`, or its key in
 neither `gpg-agent` nor the keyring `GNUPGHOME` names), every command that
 loads the ledger, `bea check` and `doctor` included, exits **2** in one line
 naming the encrypted file, the file that includes it, and gpg's own reason,

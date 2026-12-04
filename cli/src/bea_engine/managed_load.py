@@ -389,6 +389,7 @@ def _load_with_sources(
     from beancount import loader
     from beancount.loader import LoadError
 
+    from bea_engine.ledger.text import is_encrypted_member
     from bea_engine.ledger.write import (
         LedgerSnapshot,
         is_candidate_file,
@@ -501,9 +502,19 @@ def _load_with_sources(
             started = time.time()
             # The day the plugins run on: a load that crosses midnight keeps the earlier one.
             day = date.today().isoformat()
-            staged = {path: stack.enter_context(_shadow(path, "", entry, managed)) for path in snapshot.contents}
+            # An encrypted member stays where it is: Beancount decrypts a file
+            # by its name, so a `.bea-*.tmp` copy of it was parsed as
+            # ciphertext and its entries were lost (w1/505). Its own includes
+            # are outside the closure (w5/671), so it has nothing to rewrite.
+            staged = {
+                path: stack.enter_context(_shadow(path, "", entry, managed))
+                for path in snapshot.contents
+                if not is_encrypted_member(path)
+            }
             unavailable: list[Any] = []
             for path, original in snapshot.contents.items():
+                if path not in staged:
+                    continue
                 content = _rewrite_includes(
                     original,
                     path,
@@ -534,7 +545,7 @@ def _load_with_sources(
                         _staging_refused(entry, path.parent, managed, _cause(exc), "Free space there")
                     ) from exc
             with _naming_undecryptable(snapshot):
-                entries, errors, options = loader.load_file(str(staged[snapshot.root]))
+                entries, errors, options = loader.load_file(str(staged.get(snapshot.root, snapshot.root)))
             back = {str(staged_path): str(original) for original, staged_path in staged.items()}
             back.update(staged_feeds)
             entries = [_remap_entry(entry, back) for entry in entries]
@@ -1984,10 +1995,10 @@ def _rewrite_includes(
 ) -> bytes:
     """Rewrite one closure file's includes for its staged twin.
 
-    Local includes expand to staged paths like write validation does; the
-    first managed include per URL points at its effective feed file while
-    repeat occurrences become placeholders, so the same URL included twice
-    never multiplies entries. An unresolvable managed include becomes an
+    Local includes expand to staged paths like write validation does, an
+    encrypted member's to its own path (w1/505); the first managed include
+    per URL points at its effective feed file while repeat occurrences become
+    placeholders, so the same URL included twice never multiplies entries. An unresolvable managed include becomes an
     unavailable comment with a loader error naming the include as written,
     its file and line, and the cause. A file a local include reaches only
     through a folder name read as a glob is left out, with an error at that
@@ -2032,7 +2043,7 @@ def _rewrite_includes(
                     )
                 # One line stays one line, so every later line of this file
                 # keeps its number (w5/092, the read twin of w5/079).
-                kept = [staged[p] for p in matches if p not in duplicates]
+                kept = [staged.get(p, p) for p in matches if p not in duplicates]
                 replacement = staged_include(stack, path, kept)
                 content = content[: span.start] + replacement.encode() + content[span.end :]
             continue
