@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import secrets
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -143,6 +144,67 @@ def test_a_file_a_plugin_read_is_part_of_the_cache(feed_server: str, tmp_path: P
     assert accounts(edited) == ["Expenses:Fuel", "Assets:Broker"]
     assert accounts(_read(ledger, feed_server, offline=True)) == ["Expenses:Fuel", "Assets:Broker"]
     assert len(parses) == 2, parses
+
+
+# A plugin package that takes the lunch account from its own `accounts` module.
+PACKAGE_PLUGIN = """import importlib
+from beancount.core import data
+from . import accounts
+
+__plugins__ = ("relabel",)
+
+def relabel(entries, options_map, config=None):
+    # One process imports an edited module again only when it is reloaded.
+    importlib.reload(accounts)
+    return [
+        entry._replace(postings=[
+            posting._replace(account=accounts.LUNCH) if posting.account == "Expenses:Food" else posting
+            for posting in entry.postings
+        ])
+        if isinstance(entry, data.Transaction)
+        else entry
+        for entry in entries
+    ], []
+"""
+
+
+def test_a_module_of_a_plugin_package_outside_the_ledger_folder_is_part_of_the_cache(
+    feed_server: str, tmp_path: Path, parses: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An edited module beside a plugin package's `__init__.py`, found on the module path, is parsed again (w1/499)."""
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)
+    # In-process, a package name no other test imports.
+    name = f"pkg_{secrets.token_hex(4)}"
+    package = tmp_path / "plugins" / name
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(PACKAGE_PLUGIN)
+    accounts_module = package / "accounts.py"
+    accounts_module.write_text('LUNCH = "Expenses:Food"\n')
+    monkeypatch.syspath_prepend(str(tmp_path / "plugins"))
+    books = tmp_path / "books"
+    books.mkdir()
+    ledger = books / "main.bean"
+    header = f'plugin "{name}"\n'
+    ledger.write_text(header + _managed_ledger(feed_server) + "2024-01-01 open Expenses:Fuel\n" + TXNS)
+
+    def accounts(loaded: Any) -> list[str]:
+        return [posting.account for entry in loaded.entries if hasattr(entry, "postings") for posting in entry.postings]
+
+    try:
+        assert accounts(_read(ledger, feed_server)) == ["Expenses:Food", "Assets:Broker"]
+        assert accounts(_read(ledger, feed_server, offline=True)) == ["Expenses:Food", "Assets:Broker"]
+        assert len(parses) == 1, parses
+
+        accounts_module.write_text('LUNCH = "Expenses:Fuel"\n')
+        edited = _read(ledger, feed_server, offline=True)
+
+        assert len(parses) == 2, parses
+        assert accounts(edited) == ["Expenses:Fuel", "Assets:Broker"]
+        assert accounts(_read(ledger, feed_server, offline=True)) == ["Expenses:Fuel", "Assets:Broker"]
+        assert len(parses) == 2, parses
+    finally:
+        for module in [module for module in sys.modules if module == name or module.startswith(f"{name}.")]:
+            del sys.modules[module]
 
 
 def test_disable_variable_forces_a_fresh_managed_load_and_removes_the_cache(

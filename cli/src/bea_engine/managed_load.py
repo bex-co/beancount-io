@@ -27,6 +27,7 @@ so the portable export t005 builds reads the same bytes the load parsed.
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import json
 import os
@@ -43,6 +44,7 @@ from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from hashlib import sha256
+from importlib.util import source_from_cache
 from pathlib import Path
 from types import FrameType
 from typing import TYPE_CHECKING, Any
@@ -579,8 +581,10 @@ def _load_with_sources(
 
 
 #: Bumped when what a managed load returns or records changes shape, so no older
-#: cache answers: one recorded no files its plugins read (w1/497), one no day (w1/498).
-_MANAGED_CACHE_FORMAT = 7
+#: cache answers: one recorded no files its plugins read (w1/497), one no day
+#: (w1/498), one no plugin code outside the ledger's folder and no Python file a
+#: plugin read by path (w1/499, w1/500).
+_MANAGED_CACHE_FORMAT = 8
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -711,7 +715,7 @@ def _store_managed_load(
         "names": names,
         "pythonpath": paths,
         "modules": _plugin_fingerprint(names, paths),
-        "helpers": _helper_fingerprint(options),
+        "helpers": _helper_fingerprint(),
         "reads": _PLUGIN_READS.record(options),
         "date": day,
     }
@@ -965,11 +969,18 @@ class _PluginReads:
 
     An audit hook on `open`, live only while a ledger's declared plugins run,
     notes each file opened for reading and its content identity when opened:
-    None when it did not exist, so its appearing reloads too. Python modules
-    are left to the helper record, a file opened only to be written,
-    truncated or created is no input, and a FIFO or device has no identity to
-    keep. A ledger that declares no plugin runs only Beancount's own, which
-    read no file, and pays nothing.
+    None when it did not exist, so its appearing reloads too. A file opened
+    only to be written, truncated or created is no input, and a FIFO or device
+    has no identity to keep. A ledger that declares no plugin runs only
+    Beancount's own, which read no file, and pays nothing.
+
+    Python source counts like any other file: a plugin that loads its rules
+    from `rules.py` by path (`spec_from_file_location`, `runpy.run_path`) kept
+    its old rules too, because every `.py` name was skipped as a module the
+    helper record covers, and that record lists only imported modules
+    (w1/500). Bytecode stands for its source. Only the engine's own code is
+    left out (`_engine_installation`), and a module the load imported is left
+    to the helper record, so no file is in both.
 
     `seen` lasts the process, because a plugin module that reads its data at
     import does so once, during whichever load imported it; `window` is what
@@ -992,6 +1003,8 @@ class _PluginReads:
             yield
             return
         if not self.hooked:
+            # Resolved here, so the hook never imports what it needs.
+            _engine_installation()
             # An audit hook stays for the process; outside a load it returns at once.
             sys.addaudithook(self._audit)
             self.hooked = True
@@ -1019,7 +1032,12 @@ class _PluginReads:
         if flags & _ACCESS_MODE == os.O_WRONLY or flags & os.O_TRUNC or (flags & os.O_CREAT and flags & os.O_EXCL):
             return
         name = os.path.abspath(os.fsdecode(path))
-        if name in self.window or name.endswith((".py", ".pyc")):
+        if name.endswith(".pyc"):
+            name = _source_of(name)
+        if name in self.window:
+            return
+        if name.endswith((".py", ".pyc")) and _under(os.path.realpath(name), _engine_installation()):
+            # The standard library and installed packages a plugin imports.
             return
         try:
             mode = os.stat(name).st_mode
@@ -1038,16 +1056,18 @@ class _PluginReads:
         Every file this load's plugins read, wherever it is, and every file a
         plugin read earlier in this process under the ledger's directory or
         its `pythonpath`. The ledger's own files are fingerprinted already,
-        and a staged copy is gone once the load returns.
+        a staged copy is gone once the load returns, and an imported module is
+        the helper record's.
         """
         from bea_engine.ledger.write import is_candidate_file
 
         roots = _local_roots(options)
         loaded = {os.path.realpath(str(name)) for name in options.get("include") or ()}
+        imported = _module_files()
         found: list[list[Any]] = []
         for name, identity in self.seen.items():
             real = os.path.realpath(name)
-            if real in loaded or is_candidate_file(Path(name)):
+            if real in loaded or real in imported or is_candidate_file(Path(name)):
                 continue
             if name in self.window or _under(real, roots):
                 found.append([name, identity])
@@ -1494,8 +1514,10 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: when the engine loads differently, so no older cache answers: one kept the
 #: location a `filename:` key overwrote (w5/630), one a valueless `custom`'s
 #: unlocated pad failure (w1/299), one no record of the written lines its
-#: plugins dropped (w1/479), one no record of the files its plugins read (w1/497).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 5\n"
+#: plugins dropped (w1/479), one no record of the files its plugins read (w1/497),
+#: one no plugin code outside the ledger's folder and no Python file a plugin
+#: read by path (w1/499, w1/500).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 6\n"
 
 
 def _engine_wrote(cache: Path) -> bool:
@@ -1528,7 +1550,7 @@ def _mark_engine_cache(cache: Path, options: Any) -> None:
         "names": names,
         "pythonpath": paths,
         "modules": _plugin_fingerprint(names, paths),
-        "helpers": _helper_fingerprint(options),
+        "helpers": _helper_fingerprint(),
         "reads": _PLUGIN_READS.record(options),
         "date": date.today().isoformat(),
     }
@@ -1605,31 +1627,70 @@ def _plugin_fingerprint(names: list[str], pythonpath: list[str]) -> list[list[An
         sys.path[:] = saved
 
 
-def _helper_fingerprint(options: Any) -> list[list[Any]]:
-    """The local Python files this load imported, each with its stat.
+def _helper_fingerprint() -> list[list[Any]]:
+    """The Python files this process imported outside the engine's own installation, each with its content identity.
 
     A plugin's output depends on whatever it imports, not only on its own
     module: editing `fee_math.py` under an unchanged `fees.py` kept serving the
-    old calculation from the cache (w5/952). "Local" is a file under the
-    ledger's directory or its `pythonpath`, so the standard library and
-    installed packages are not fingerprinted. Read at the cold load, which is
+    old calculation from the cache (w5/952). Counting only the files under the
+    ledger's directory or its `pythonpath` missed a plugin package kept in its
+    own folder and found through `PYTHONPATH`: its `__init__.py` was
+    fingerprinted as the plugin module, and an edit to `myplug/rates.py` beside
+    it served the old output (w1/499). So the line is drawn at the engine's own
+    code instead (`_engine_installation`): the standard library, installed
+    packages and bea's runtime are not fingerprinted, and everything else a
+    load imported is, wherever its folder is. Read at the cold load, which is
     the process that imported them. Identity is the content digest, not the
     mtime (see `_digest`).
     """
-    roots = _local_roots(options)
+    installed = _engine_installation()
     found: dict[str, list[Any]] = {}
-    for module in list(sys.modules.values()):
-        origin = getattr(module, "__file__", None)
-        if not isinstance(origin, str) or not origin.endswith(".py"):
-            continue
-        real = os.path.realpath(origin)
-        if not _under(real, roots):
+    for real in _module_files():
+        if _under(real, installed):
             continue
         identity = _digest(real)
         if identity is None:
             continue
         found[real] = [real, identity]
     return [found[path] for path in sorted(found)]
+
+
+def _module_files() -> set[str]:
+    """The resolved Python file of every module this process has imported."""
+    files: set[str] = set()
+    for module in list(sys.modules.values()):
+        origin = getattr(module, "__file__", None)
+        if isinstance(origin, str) and origin.endswith((".py", ".pyc")):
+            files.add(os.path.realpath(origin))
+    return files
+
+
+@functools.cache
+def _engine_installation() -> tuple[str, ...]:
+    """Where the engine's own Python code lives, resolved: none of it is a ledger's plugin code.
+
+    The standard library, the installed packages (the managed environment's
+    and any `BEA_ENGINE_PYTHON` interpreter's own, user site included) and
+    the runtime holding `bea_engine` and the vendored `fava`. A plugin package
+    installed in editable mode lives in its source folder, so it stays the
+    user's code.
+    """
+    import site
+    import sysconfig
+
+    places = {sysconfig.get_path(name) for name in ("stdlib", "platstdlib", "purelib", "platlib")}
+    places.update(site.getsitepackages())
+    places.add(site.getusersitepackages())
+    places.add(str(Path(__file__).resolve().parents[1]))
+    return tuple(sorted({os.path.realpath(place) for place in places if place}))
+
+
+def _source_of(bytecode: str) -> str:
+    """The source a `__pycache__` bytecode file was compiled from; any other path as it is."""
+    try:
+        return source_from_cache(bytecode)
+    except ValueError:
+        return bytecode
 
 
 def _local_roots(options: Any) -> list[str]:
@@ -1642,7 +1703,7 @@ def _local_roots(options: Any) -> list[str]:
     return roots
 
 
-def _under(real: str, roots: list[str]) -> bool:
+def _under(real: str, roots: Collection[str]) -> bool:
     return any(real == root or real.startswith(root + os.sep) for root in roots)
 
 

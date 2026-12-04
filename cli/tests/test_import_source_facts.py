@@ -37,14 +37,15 @@ OPENS = "2024-01-01 open Assets:Checking USD\n2024-01-01 open Expenses:Uncategor
 
 
 def _bea(
-    tmp_path: Path, *args: str, ledger: str = "main.bean", pythonpath: Path | None = None
+    tmp_path: Path, *args: str, ledger: str = "main.bean", pythonpath: Path | list[Path] | None = None
 ) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("BEA_")}
+    extra = pythonpath if isinstance(pythonpath, list) else [pythonpath] if pythonpath else []
     env.update(
         BEA_CONFIG_DIR=str(tmp_path / "config"),
         XDG_CACHE_HOME=str(tmp_path / "cache"),
         BEA_NO_UPDATE_NOTIFIER="1",
-        PYTHONPATH=os.pathsep.join([str(ROOT / "src"), *([str(pythonpath)] if pythonpath else [])]),
+        PYTHONPATH=os.pathsep.join([str(ROOT / "src"), *map(str, extra)]),
         TERM="dumb",
         NO_COLOR="1",
     )

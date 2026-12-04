@@ -6,22 +6,35 @@ but not the data files they open. A categorizer reading payee rules from
 rules after an edit: reads were stale, `check` said valid, and every write was
 refused for an error the ledger already had, `--allow-errors` included, until
 a ledger file changed.
+
+The same held for rules kept as Python and loaded by path
+(`spec_from_file_location`, `runpy.run_path`): every `.py` name was skipped as
+a module the helper record covers, and that record lists only imported
+modules (w1/500).
 """
 
 from __future__ import annotations
 
+import importlib
+import importlib.util
 import json
 import os
+import runpy
+import secrets
 import subprocess
 import sys
+import sysconfig
 from hashlib import sha256
 from pathlib import Path
+
+import pytest
 
 from bea_engine.managed_load import (
     _ENGINE_CACHE_MARK,
     _PLUGIN_READS,
     _PLUGIN_RECORD,
     _files_changed,
+    _helper_fingerprint,
     _plugin_record,
 )
 from tests.conftest import MONOTONIC_LOAD_CLOCK
@@ -66,6 +79,24 @@ def cat_rules(entries, options_map, config=None):
         result.append(entry)
     return result, []
 """
+
+
+# The same categorizer with its rules kept as Python, loaded by path the way
+# the plugin's config says: no module of that name is ever imported.
+CODE_PLUGIN = PLUGIN.replace(
+    """    with open(os.path.join(folder, "rules.json")) as stream:
+        rules = json.load(stream)
+""",
+    """    path = os.path.join(folder, "rules.py")
+    if config == "runpy":
+        rules = runpy.run_path(path)["RULES"]
+    else:
+        spec = importlib.util.spec_from_file_location("cat_rules_settings", path)
+        settings = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(settings)
+        rules = settings.RULES
+""",
+).replace("import json, os, time", "import importlib.util, os, runpy, time")
 
 
 def _books(tmp_path: Path, account: str) -> Path:
@@ -125,6 +156,29 @@ def test_editing_the_rules_file_reloads_the_plugin_output(tmp_path: Path) -> Non
 
     assert _account(tmp_path) == "Expenses:Fuel"
     assert _runs(tmp_path) == 2
+    assert _account(tmp_path) == "Expenses:Fuel"
+    assert _runs(tmp_path) == 2
+    assert (tmp_path / "main.bean").read_bytes() == ledger_before
+
+
+@pytest.mark.parametrize("loader", ["spec_from_file_location", "runpy"])
+def test_editing_rules_kept_as_python_reloads_the_plugin_output(tmp_path: Path, loader: str) -> None:
+    """A `.py` file the plugin runs by path is a file it reads (w1/500)."""
+    (tmp_path / "main.bean").write_text(LEDGER.replace('plugin "cat_rules"', f'plugin "cat_rules" "{loader}"'))
+    (tmp_path / "cat_rules.py").write_text(CODE_PLUGIN)
+    rules = tmp_path / "rules.py"
+    rules.write_text('RULES = {"Cafe": "Expenses:Food"}\n')
+
+    assert _account(tmp_path) == "Expenses:Food"
+    assert _account(tmp_path) == "Expenses:Food"
+    assert _runs(tmp_path) == 1
+    ledger_before = (tmp_path / "main.bean").read_bytes()
+    # The same size: the file's bytes are its identity.
+    rules.write_text('RULES = {"Cafe": "Expenses:Fuel"}\n')
+
+    assert _account(tmp_path) == "Expenses:Fuel"
+    assert _runs(tmp_path) == 2
+    # Unchanged rules keep serving the cache.
     assert _account(tmp_path) == "Expenses:Fuel"
     assert _runs(tmp_path) == 2
     assert (tmp_path / "main.bean").read_bytes() == ledger_before
@@ -190,6 +244,7 @@ def test_reads_are_noted_while_plugins_run_and_writes_are_not(tmp_path: Path) ->
         written.write_text("x")
         with written.open("a") as stream:
             stream.write("y")
+        # Python source read as data is read like any file (w1/500).
         module.read_text()
         try:
             missing.read_text()
@@ -200,11 +255,71 @@ def test_reads_are_noted_while_plugins_run_and_writes_are_not(tmp_path: Path) ->
 
     recorded = _PLUGIN_READS.record(options)
     assert recorded == sorted(
-        [[str(read), [2, sha256(b"{}").hexdigest()]], [str(missing), None]],
+        [
+            [str(read), [2, sha256(b"{}").hexdigest()]],
+            [str(module), [6, sha256(b"x = 1\n").hexdigest()]],
+            [str(missing), None],
+        ],
         key=lambda item: str(item[0]),
     )
     assert _files_changed(recorded) is False
     missing.write_text("{}")
+    assert _files_changed(recorded) is True
+
+
+def test_python_a_plugin_runs_by_path_is_read_and_engine_or_imported_code_is_not(tmp_path: Path) -> None:
+    """Rules run by path are recorded once, from source or bytecode; engine code and imports are not (w1/500)."""
+    options = {"plugin": [("cat_rules", None)], "filename": str(tmp_path / "main.bean"), "include": []}
+    by_spec = tmp_path / "rules.py"
+    by_spec.write_text('RULES = {"Cafe": "Expenses:Food"}\n')
+    by_runpy = tmp_path / "settings.py"
+    by_runpy.write_text("RATE = 1\n")
+    # Bytecode beside a source stands for that source.
+    compiled = tmp_path / "compiled.py"
+    compiled.write_text("RATE = 2\n")
+    bytecode = Path(importlib.util.cache_from_source(str(compiled)))
+    bytecode.parent.mkdir(exist_ok=True)
+    bytecode.write_bytes(b"not really bytecode")
+    # A standard-library file the plugin reads but no one imports.
+    stdlib = Path(sysconfig.get_path("stdlib")) / "this.py"
+    assert stdlib.is_file()
+    name = f"imported_{secrets.token_hex(4)}"
+    imported = tmp_path / f"{name}.py"
+    imported.write_text("X = 1\n")
+
+    # A standard-library module the plugin imports for the first time.
+    fresh = sys.modules.pop("colorsys", None)
+    sys.path.insert(0, str(tmp_path))
+    try:
+        with _PLUGIN_READS.watching(options):
+            spec = importlib.util.spec_from_file_location("cat_rules_settings", by_spec)
+            assert spec is not None and spec.loader is not None
+            spec.loader.exec_module(importlib.util.module_from_spec(spec))
+            runpy.run_path(str(by_runpy))
+            bytecode.read_bytes()
+            stdlib.read_bytes()
+            importlib.import_module(name)
+            colorsys = importlib.import_module("colorsys")
+        recorded = _PLUGIN_READS.record(options)
+        helpers = [path for path, _identity in _helper_fingerprint()]
+    finally:
+        sys.path.remove(str(tmp_path))
+        sys.modules.pop(name, None)
+        if fresh is not None:
+            sys.modules["colorsys"] = fresh
+
+    assert recorded == sorted(
+        [
+            [str(path), [path.stat().st_size, sha256(path.read_bytes()).hexdigest()]]
+            for path in (by_spec, by_runpy, compiled)
+        ],
+        key=lambda item: str(item[0]),
+    )
+    # The imported module is the helper record's alone; the engine's own code is in neither.
+    assert os.path.realpath(imported) in helpers
+    assert os.path.realpath(stdlib) not in helpers
+    assert os.path.realpath(str(colorsys.__file__)) not in helpers
+    by_spec.write_text('RULES = {"Cafe": "Expenses:Fuel"}\n')
     assert _files_changed(recorded) is True
 
 
