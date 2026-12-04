@@ -123,6 +123,8 @@ newest first.
 
 ### Skipped
 
+- 2026-12-04 cli zero-divisor scans vs stock C-parser crash oracle (`bea_engine/amounts.py` + `cli/amounts.py` twins) — 418-case differential fuzz over comma/grouped/paren/unary divisors incl. 3000-deep nesting: zero missed crashes, nothing stock parses cleanly is refused; misgrouped commas (`0,5`) get the zero-divisor message where stock reports "Invalid number format" (message-only, both refuse); twins identical.
+- 2026-12-04 cli `split_total_price` call-site sweep (`write.py`/`models.py`/`adding.py`/`report.py`) — every caller passes parser-validated lines, fast-path misreads unreachable by construction; the `@@`-judged-as-typed probe path is covered by the shed-digit fix this run.
 - 2026-12-04 dashboard `currencyMinorDigits` vs mobile `currencyMinorUnits` ISO twin — 162-code battery agrees everywhere; CLF/UYW/UYI fall back to source-driven on dashboard (exact at ledger-written scales); no behavioral divergence. The one real gap found (exponent-notation digit counts) shipped this run.
 - 2026-12-04 mobile `tx-category` (`matchCategory` outermost-segment rule, `comparableCurrency`, `isEquityConversion`) + `account-root` — modeled against docblocks and pins (w21/211, w21/818); every derived edge matches a documented choice; no divergence.
 - 2026-12-03 mobile close-day siblings of this run's `budgetHasEnded` fix — `closedBefore` (Home listing), `closedBeforeDate` (Add-form date gate) and `isOpenOn` (same-day entries) intentionally still treat the close day as live; only the Update button moved to `<=`, matching CLI/backend/dashboard. A same-day Add-form submit degrades to the server refusal with reason+remedy, as dashboard Add does.
@@ -155,7 +157,6 @@ newest first.
 - 2026-11-26 cli OFX source-account twin (`bea_engine._source_accounts` vs `import_._ofx_identities`) + `_decode_ofx` charset gate — modeled aggregate/recipient/close-tag edges, twins agree on ASCII inputs; unknown-charset refusal is pinned, `CHARSET:NONE` has no documented intent either way; examined, no divergence.
 - 2026-11-26 mobile budget twins (`budget-selectors.ts` vs dashboard `budget-utils.ts` grouping/direction/daily-rate walks, backfill + fast-path agreement) + `account-frecency.ts` buckets/tiebreaks + `valuation.ts` cadence/staleness/`splitUnitsByCost` + `selectTrialBalance*` row keys — modeled edges against docblocks and pins; every derived edge matches a documented choice; the one divergence found (CLI-auth approve/deny race) shipped as its own fix, the `"-0"` direction twin deferred above.
 - 2026-11-26 dashboard `calculateBudgetForInterval` unpinned shapes (quarterly/yearly chart intervals, weekly directive over a full month, weekly chart straddling Jan/Feb and leap-day Feb 29, all-future directive) — six probes all match the daily-equivalent rule; per-day period lookup already handles month-length and DST edges; scratch removed.
-- 2026-11-26 dashboard `budgetHeadlinePeriod` weekly buckets + `interval undefined` crash review — `group.interval` is always a non-empty ledger string in practice (getBudgetFields requires it), and the spanEnded "last period" fallback vs budget-snapshot's holding-bucket search is a deliberate split with a docblock; no divergence.
 
 
 ## rt-logic-simplifier
