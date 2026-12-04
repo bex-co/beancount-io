@@ -21,7 +21,7 @@ class DirectiveTextRequest:
               Assets:Cash    -4.50 USD.
         path (None | str | Unset): Target file. Omitted, each directive routes to the file the ledger's own options
             assign it.
-        dryRun (bool | None | Unset): Run every check and return the diff and projected errors without committing
+        dryRun (bool | None | Unset): Run every check and return the preview without committing
         dry_run (bool | None | Unset): Alias of dryRun, as MCP spells it.
         allowInvalid (bool | None | Unset): Commit even when the text introduces new bean-check errors, instead of
             refusing with UNBALANCED or VALIDATION_FAILED

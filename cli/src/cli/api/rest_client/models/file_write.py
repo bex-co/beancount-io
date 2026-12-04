@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 
@@ -23,21 +23,21 @@ class FileWrite:
         description (str | Unset): Alias of message, as the MCP file tools spell it.
         sha (str | Unset): Blob SHA the edit is based on. Send the SHA from a prior GET to update an existing file; omit
             it to create a new one.
-        dryRun (bool | Unset): Run every check and return the preview without committing
-        dry_run (bool | Unset): Alias of dryRun, as MCP spells it.
-        allowInvalid (bool | Unset): Commit even when the change adds bean-check errors (VALIDATION_FAILED), instead of
-            refusing.
-        allow_invalid (bool | Unset): Alias of allowInvalid, as MCP spells it.
+        dryRun (bool | None | Unset): Run every check and return the preview without committing
+        dry_run (bool | None | Unset): Alias of dryRun, as MCP spells it.
+        allowInvalid (bool | None | Unset): Commit even when the change adds bean-check errors (VALIDATION_FAILED),
+            instead of refusing.
+        allow_invalid (bool | None | Unset): Alias of allowInvalid, as MCP spells it.
     """
 
     content: str
     message: str | Unset = UNSET
     description: str | Unset = UNSET
     sha: str | Unset = UNSET
-    dryRun: bool | Unset = UNSET
-    dry_run: bool | Unset = UNSET
-    allowInvalid: bool | Unset = UNSET
-    allow_invalid: bool | Unset = UNSET
+    dryRun: bool | None | Unset = UNSET
+    dry_run: bool | None | Unset = UNSET
+    allowInvalid: bool | None | Unset = UNSET
+    allow_invalid: bool | None | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         content = self.content
@@ -48,13 +48,29 @@ class FileWrite:
 
         sha = self.sha
 
-        dryRun = self.dryRun
+        dryRun: bool | None | Unset
+        if isinstance(self.dryRun, Unset):
+            dryRun = UNSET
+        else:
+            dryRun = self.dryRun
 
-        dry_run = self.dry_run
+        dry_run: bool | None | Unset
+        if isinstance(self.dry_run, Unset):
+            dry_run = UNSET
+        else:
+            dry_run = self.dry_run
 
-        allowInvalid = self.allowInvalid
+        allowInvalid: bool | None | Unset
+        if isinstance(self.allowInvalid, Unset):
+            allowInvalid = UNSET
+        else:
+            allowInvalid = self.allowInvalid
 
-        allow_invalid = self.allow_invalid
+        allow_invalid: bool | None | Unset
+        if isinstance(self.allow_invalid, Unset):
+            allow_invalid = UNSET
+        else:
+            allow_invalid = self.allow_invalid
 
         field_dict: dict[str, Any] = {}
 
@@ -91,13 +107,41 @@ class FileWrite:
 
         sha = d.pop("sha", UNSET)
 
-        dryRun = d.pop("dryRun", UNSET)
+        def _parse_dryRun(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
 
-        dry_run = d.pop("dry_run", UNSET)
+        dryRun = _parse_dryRun(d.pop("dryRun", UNSET))
 
-        allowInvalid = d.pop("allowInvalid", UNSET)
+        def _parse_dry_run(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
 
-        allow_invalid = d.pop("allow_invalid", UNSET)
+        dry_run = _parse_dry_run(d.pop("dry_run", UNSET))
+
+        def _parse_allowInvalid(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        allowInvalid = _parse_allowInvalid(d.pop("allowInvalid", UNSET))
+
+        def _parse_allow_invalid(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        allow_invalid = _parse_allow_invalid(d.pop("allow_invalid", UNSET))
 
         file_write = cls(
             content=content,
