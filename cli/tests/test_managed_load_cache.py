@@ -10,6 +10,7 @@ ledger's files and the feed revisions in use.
 from __future__ import annotations
 
 import os
+import secrets
 import time
 from pathlib import Path
 from typing import Any
@@ -93,6 +94,55 @@ def test_a_refreshed_feed_is_parsed_again(feed_server: str, tmp_path: Path, pars
     assert "115000.00" in {
         str(entry.amount.number) for entry in refreshed.entries if hasattr(entry, "amount") and entry.amount
     }
+
+
+# Reads the account for each narration from `rules.json` beside the ledger.
+RULES_PLUGIN = """import json, os
+from beancount.core import data
+
+__plugins__ = ("rules",)
+
+def rules(entries, options_map, config=None):
+    with open(os.path.join(os.path.dirname(options_map["filename"]), "rules.json")) as stream:
+        accounts = json.load(stream)
+    return [
+        entry._replace(postings=[
+            posting._replace(account=accounts[entry.narration]) if posting.account == "Expenses:Food" else posting
+            for posting in entry.postings
+        ])
+        if isinstance(entry, data.Transaction) and entry.narration in accounts
+        else entry
+        for entry in entries
+    ], []
+"""
+
+
+def test_a_file_a_plugin_read_is_part_of_the_cache(feed_server: str, tmp_path: Path, parses: list[str]) -> None:
+    """A changed rules file a plugin reads is parsed again, as an edited ledger file is (w1/497)."""
+    # In-process, a module name no other test imports.
+    name = f"rules_{secrets.token_hex(4)}"
+    plugin = RULES_PLUGIN.replace('"rules"', f'"{name}"').replace("def rules", f"def {name}")
+    (tmp_path / f"{name}.py").write_text(plugin)
+    rules = tmp_path / "rules.json"
+    rules.write_text('{"Lunch": "Expenses:Food"}')
+    ledger = tmp_path / "main.bean"
+    header = f'option "insert_pythonpath" "TRUE"\nplugin "{name}"\n'
+    ledger.write_text(header + _managed_ledger(feed_server) + "2024-01-01 open Expenses:Fuel\n" + TXNS)
+
+    def accounts(loaded: Any) -> list[str]:
+        return [posting.account for entry in loaded.entries if hasattr(entry, "postings") for posting in entry.postings]
+
+    assert accounts(_read(ledger, feed_server)) == ["Expenses:Food", "Assets:Broker"]
+    assert accounts(_read(ledger, feed_server, offline=True)) == ["Expenses:Food", "Assets:Broker"]
+    assert len(parses) == 1, parses
+
+    rules.write_text('{"Lunch": "Expenses:Fuel"}')
+    edited = _read(ledger, feed_server, offline=True)
+
+    assert len(parses) == 2, parses
+    assert accounts(edited) == ["Expenses:Fuel", "Assets:Broker"]
+    assert accounts(_read(ledger, feed_server, offline=True)) == ["Expenses:Fuel", "Assets:Broker"]
+    assert len(parses) == 2, parses
 
 
 def test_disable_variable_forces_a_fresh_managed_load_and_removes_the_cache(

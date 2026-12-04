@@ -34,6 +34,7 @@ import re
 import secrets
 import stat
 import sys
+import threading
 import time
 import traceback
 import unicodedata
@@ -576,7 +577,7 @@ def _load_with_sources(
 
 
 #: Bumped when what a managed load returns changes shape, so no older cache answers.
-_MANAGED_CACHE_FORMAT = 5
+_MANAGED_CACHE_FORMAT = 6
 
 
 def _managed_cache_file(entry: Path) -> Path | None:
@@ -652,8 +653,9 @@ def _cached_managed_load(cache: Path, fingerprint: str) -> tuple[list[Any], list
     """The cached answer of an identical managed load, or None when it no longer holds.
 
     It holds only for the same fingerprint, plugins that still resolve to the
-    same files (w5/326), and documents that are where the load found them
-    (w5/116): the same guards `_load_fresh` applies to Beancount's own cache.
+    same files (w5/326) and read the same files (w1/497), and documents that
+    are where the load found them (w5/116): the same guards `_load_fresh`
+    applies to Beancount's own cache.
     """
     import pickle
 
@@ -667,7 +669,7 @@ def _cached_managed_load(cache: Path, fingerprint: str) -> tuple[list[Any], list
     plugins = stored.get("plugins") or {}
     if plugins.get("modules") != _plugin_fingerprint(plugins.get("names", []), plugins.get("pythonpath", [])):
         return None
-    if _helpers_changed(plugins.get("helpers")):
+    if _files_changed(plugins.get("helpers")) or _files_changed(plugins.get("reads")):
         return None
     entries, errors, options = stored["result"]
     if _documents_moved(entries, errors, options):
@@ -700,6 +702,7 @@ def _store_managed_load(
         "pythonpath": paths,
         "modules": _plugin_fingerprint(names, paths),
         "helpers": _helper_fingerprint(options),
+        "reads": _PLUGIN_READS.record(options),
     }
     try:
         payload = pickle.dumps({"fingerprint": fingerprint, "plugins": plugins, "result": (entries, errors, options)})
@@ -799,7 +802,7 @@ def _record_plugin_configs(loader: Any) -> None:
         if held_back is not None:
             args, kwargs = held_back.args, held_back.kwargs
         try:
-            with capturing(logs):
+            with capturing(logs), _PLUGIN_READS.watching(kwargs.get("options_map", args[2] if len(args) > 2 else None)):
                 try:
                     result = original(*args, **kwargs)
                     if held_back is not None:
@@ -938,6 +941,112 @@ class _HeldBack:
                     culprit, present = name, False
             held.append((culprit or declared, written[key]))
         self.options[HELD_BACK_KEY] = held
+
+
+class _PluginReads:
+    """The files a load's plugins open for reading, for the load cache's record (w1/497).
+
+    A plugin's output depends on what it reads, not only on its code: a
+    categorizer reading payee rules from `rules.json` beside the ledger kept
+    answering from the cache with the old rules after an edit, so `check`
+    said valid, reads were stale, and every write was refused for an error it
+    did not make, `--allow-errors` included, until a ledger file changed.
+
+    An audit hook on `open`, live only while a ledger's declared plugins run,
+    notes each file opened for reading and its content identity when opened:
+    None when it did not exist, so its appearing reloads too. Python modules
+    are left to the helper record, a file opened only to be written,
+    truncated or created is no input, and a FIFO or device has no identity to
+    keep. A ledger that declares no plugin runs only Beancount's own, which
+    read no file, and pays nothing.
+
+    `seen` lasts the process, because a plugin module that reads its data at
+    import does so once, during whichever load imported it; `window` is what
+    the latest load's plugins read.
+    """
+
+    def __init__(self) -> None:
+        self.seen: dict[str, list[Any] | None] = {}
+        self.window: set[str] = set()
+        self.depth = 0
+        self.hooked = False
+        self.local = threading.local()
+
+    @contextmanager
+    def watching(self, options: Any) -> Iterator[None]:
+        """Note what the plugins open while the block runs, a load nested in a plugin included."""
+        if self.depth == 0:
+            self.window = set()
+        if not (isinstance(options, dict) and options.get("plugin")):
+            yield
+            return
+        if not self.hooked:
+            # An audit hook stays for the process; outside a load it returns at once.
+            sys.addaudithook(self._audit)
+            self.hooked = True
+        self.depth += 1
+        try:
+            yield
+        finally:
+            self.depth -= 1
+
+    def _audit(self, event: str, args: tuple[Any, ...]) -> None:
+        if event != "open" or not self.depth or getattr(self.local, "busy", False):
+            return
+        # The digest's own `open` raises this event again.
+        self.local.busy = True
+        try:
+            self._note(*args)
+        except Exception:  # noqa: BLE001 - an audit hook that raises fails the plugin's own open
+            pass
+        finally:
+            self.local.busy = False
+
+    def _note(self, path: Any, _mode: Any, flags: Any) -> None:
+        if isinstance(path, int) or not isinstance(flags, int):
+            return
+        if flags & _ACCESS_MODE == os.O_WRONLY or flags & os.O_TRUNC or (flags & os.O_CREAT and flags & os.O_EXCL):
+            return
+        name = os.path.abspath(os.fsdecode(path))
+        if name in self.window or name.endswith((".py", ".pyc")):
+            return
+        try:
+            mode = os.stat(name).st_mode
+        except OSError:
+            identity = None
+        else:
+            if not stat.S_ISREG(mode):
+                return
+            identity = _digest(name)
+        self.window.add(name)
+        self.seen[name] = identity
+
+    def record(self, options: Any) -> list[list[Any]]:
+        """The files a cached load's plugins read, each `[path, identity]`.
+
+        Every file this load's plugins read, wherever it is, and every file a
+        plugin read earlier in this process under the ledger's directory or
+        its `pythonpath`. The ledger's own files are fingerprinted already,
+        and a staged copy is gone once the load returns.
+        """
+        from bea_engine.ledger.write import is_candidate_file
+
+        roots = _local_roots(options)
+        loaded = {os.path.realpath(str(name)) for name in options.get("include") or ()}
+        found: list[list[Any]] = []
+        for name, identity in self.seen.items():
+            real = os.path.realpath(name)
+            if real in loaded or is_candidate_file(Path(name)):
+                continue
+            if name in self.window or _under(real, roots):
+                found.append([name, identity])
+        return sorted(found, key=lambda item: str(item[0]))
+
+
+#: Bits of `open` flags that say whether a file is read, written, or both.
+_ACCESS_MODE = getattr(os, "O_ACCMODE", os.O_RDONLY | os.O_WRONLY | os.O_RDWR)
+
+_PLUGIN_READS = _PluginReads()
 
 
 def is_plugin_exit(error: Any) -> bool:
@@ -1374,8 +1483,8 @@ def _changed_since(snapshot: LedgerSnapshot) -> bool:
 #: when the engine loads differently, so no older cache answers: one kept the
 #: location a `filename:` key overwrote (w5/630), one a valueless `custom`'s
 #: unlocated pad failure (w1/299), one no record of the written lines its
-#: plugins dropped (w1/479).
-_ENGINE_CACHE_MARK = b"\nbea-engine-load 4\n"
+#: plugins dropped (w1/479), one no record of the files its plugins read (w1/497).
+_ENGINE_CACHE_MARK = b"\nbea-engine-load 5\n"
 
 
 def _engine_wrote(cache: Path) -> bool:
@@ -1397,7 +1506,8 @@ def _mark_engine_cache(cache: Path, options: Any) -> None:
     old plugin's output (w5/326). The unpickler stops at the pickled load, so
     the trailing record is invisible to every other reader of the file. The
     record also carries the load's local day, so a new day reloads a cache
-    whose plugin output may depend on today's date (w5/782).
+    whose plugin output may depend on today's date (w5/782), and the files
+    the plugins read, so an edited rules file reloads too (w1/497).
     """
     if not os.path.isfile(cache) or _engine_wrote(cache):
         return
@@ -1408,6 +1518,7 @@ def _mark_engine_cache(cache: Path, options: Any) -> None:
         "pythonpath": paths,
         "modules": _plugin_fingerprint(names, paths),
         "helpers": _helper_fingerprint(options),
+        "reads": _PLUGIN_READS.record(options),
         "date": date.today().isoformat(),
     }
     try:
@@ -1422,13 +1533,22 @@ _PLUGIN_RECORD = b"\nbea-engine-plugins "
 
 
 def _plugin_record(cache: Path) -> Any:
-    """The plugin record at the end of an engine-marked cache, or None."""
+    """The plugin record at the end of an engine-marked cache, or None.
+
+    Read from the end, widening until it is found: a plugin that read a few
+    hundred files leaves a record longer than the first span.
+    """
     with cache.open("rb") as stream:
-        stream.seek(0, os.SEEK_END)
-        stream.seek(max(0, stream.tell() - 65536))
-        tail = stream.read()
-    end = len(tail) - len(_ENGINE_CACHE_MARK)
-    start = tail.rfind(_PLUGIN_RECORD, 0, end)
+        size = stream.seek(0, os.SEEK_END)
+        span = 65536
+        while True:
+            stream.seek(max(0, size - span))
+            tail = stream.read()
+            end = len(tail) - len(_ENGINE_CACHE_MARK)
+            start = tail.rfind(_PLUGIN_RECORD, 0, end)
+            if start >= 0 or span >= size:
+                break
+            span *= 8
     return None if start < 0 else json.loads(tail[start + len(_PLUGIN_RECORD) : end])
 
 
@@ -1441,8 +1561,12 @@ def _digest(path: str) -> list[Any] | None:
     between processes, and coarse filesystems quantize it. The digest only
     changes when the bytes do, so a cache survives timestamp wobble and a
     same-second edit still invalidates it.
+
+    Only a regular file has one: reading a FIFO would wait for a writer.
     """
     try:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return None
         with open(path, "rb") as stream:
             data = stream.read()
     except OSError:
@@ -1481,18 +1605,14 @@ def _helper_fingerprint(options: Any) -> list[list[Any]]:
     the process that imported them. Identity is the content digest, not the
     mtime (see `_digest`).
     """
-    roots: list[str] = []
-    filename = options.get("filename")
-    if isinstance(filename, str) and filename:
-        roots.append(os.path.dirname(os.path.realpath(filename)))
-    roots.extend(os.path.realpath(str(directory)) for directory in options.get("pythonpath") or ())
+    roots = _local_roots(options)
     found: dict[str, list[Any]] = {}
     for module in list(sys.modules.values()):
         origin = getattr(module, "__file__", None)
         if not isinstance(origin, str) or not origin.endswith(".py"):
             continue
         real = os.path.realpath(origin)
-        if not any(real == root or real.startswith(root + os.sep) for root in roots):
+        if not _under(real, roots):
             continue
         identity = _digest(real)
         if identity is None:
@@ -1501,23 +1621,38 @@ def _helper_fingerprint(options: Any) -> list[list[Any]]:
     return [found[path] for path in sorted(found)]
 
 
-def _helpers_changed(helpers: Any) -> bool:
-    """Whether a recorded helper module is gone or differs now; a record without any is as before."""
-    if not helpers:
+def _local_roots(options: Any) -> list[str]:
+    """The ledger's directory and its `pythonpath` entries, resolved: where a load's own files live."""
+    roots: list[str] = []
+    filename = options.get("filename")
+    if isinstance(filename, str) and filename:
+        roots.append(os.path.dirname(os.path.realpath(filename)))
+    roots.extend(os.path.realpath(str(directory)) for directory in options.get("pythonpath") or ())
+    return roots
+
+
+def _under(real: str, roots: list[str]) -> bool:
+    return any(real == root or real.startswith(root + os.sep) for root in roots)
+
+
+def _files_changed(recorded: Any) -> bool:
+    """Whether a recorded file differs now, is gone, or exists where it did not; a record without any is as before."""
+    if not recorded:
         return False
-    for path, recorded in helpers:
-        if recorded != _digest(path):
+    for path, identity in recorded:
+        if identity != _digest(path):
             return True
     return False
 
 
 def _plugins_changed(cache: Path) -> bool:
-    """Whether a plugin module the cached load ran now resolves elsewhere, differs, or is gone."""
+    """Whether a plugin module the cached load ran moved, differs or is gone, or a file it read changed."""
     try:
         record = _plugin_record(cache)
         return bool(
             record["modules"] != _plugin_fingerprint(record["names"], record["pythonpath"])
-            or _helpers_changed(record.get("helpers"))
+            or _files_changed(record.get("helpers"))
+            or _files_changed(record.get("reads"))
         )
     except (OSError, ValueError, KeyError, TypeError):
         return True

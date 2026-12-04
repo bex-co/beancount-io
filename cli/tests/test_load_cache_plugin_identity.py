@@ -15,7 +15,7 @@ from pathlib import Path
 
 from bea_engine.managed_load import (
     _digest,
-    _helpers_changed,
+    _files_changed,
     _plugin_fingerprint,
 )
 
@@ -38,14 +38,14 @@ def test_digest_changes_with_content(tmp_path: Path) -> None:
     assert _digest(str(plugin)) != before
 
 
-def test_helpers_changed_ignores_mtime_wobble(tmp_path: Path) -> None:
+def test_files_changed_ignores_mtime_wobble(tmp_path: Path) -> None:
     plugin = tmp_path / "wobble_helper.py"
     plugin.write_text("x = 1\n")
     identity = _digest(str(plugin))
     assert identity is not None
     changed = identity[0] + 1_000_000
     os.utime(plugin, ns=(changed, changed))
-    assert _helpers_changed([[str(plugin), identity]]) is False
+    assert _files_changed([[str(plugin), identity]]) is False
 
 
 def test_fingerprint_ignores_mtime_wobble(tmp_path: Path, monkeypatch) -> None:

@@ -277,10 +277,16 @@ The cache does not track attachments either, so every local read re-checks
 them: when a `document` file appears or vanishes, or a `documents` directory
 gains or loses a file, the next `check` or write sees it without a ledger file
 being touched. Plugin code counts too: `bea` records where each plugin module
-of a cached load resolved and its file's size and modification time, so
-editing a plugin beside the ledger, removing it, or running without the
-`PYTHONPATH` that found it reloads instead of serving the old plugin's output;
-a load whose errors are types a local plugin defined is not cached at all.
+of a cached load resolved and the content of it and of every local module it
+imports, so editing a plugin or a helper beside the ledger, removing it, or
+running without the `PYTHONPATH` that found it reloads instead of serving the
+old plugin's output; a load whose errors are types a local plugin defined is
+not cached at all. So does what the plugins read: every file a plugin opens
+for reading while it runs — payee rules in a `rules.json`, a rates CSV, a
+package's own `settings.json` — is recorded by its content, so editing or
+removing one, or creating one it tried to open, reloads too. A file the
+plugin only checks for (`os.path.exists`) without opening, or one a program
+it starts reads, is not recorded; touch a ledger file after changing one.
 The record also carries the load's local day: a plugin whose output depends
 on today's date (`amortize_over`, `forecast`) would otherwise serve
 yesterday's rows, so a cache written on an earlier day loads again.
