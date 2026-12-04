@@ -277,6 +277,11 @@ export const errorKey = (error: BeancountError) =>
  * "Unused Pad entry" the engine put on a pad whose padding is served, the last
  * twin among them, is `cleared` too.
  *
+ * rustledger's checks also skip a pad into or out of an account they read as
+ * never opened, though the padding it books is served: one `currency_accounts`
+ * opens (w31/313). A pad naming an account in `unchecked` is replaced by its
+ * padding too, so its balance is checked with that padding.
+ *
  * `reparse` returns the errors rustledger reports for a file map: `files` with
  * the pads blanked and the stand-ins written, or, where balances were checked
  * on a plugin's transformed stream, that stream with `removed` swapped for
@@ -293,6 +298,7 @@ export async function errorsHiddenByUnusedPads(
     removed: readonly DirectiveJson[],
     standIns: readonly DirectiveJson[],
   ) => Promise<readonly BeancountError[] | null>,
+  unchecked: ReadonlySet<string> = new Set(),
 ): Promise<{ added: BeancountError[]; cleared: BeancountError[] }> {
   const padding = paddingByPad(paddingTransactions);
   const lastBalance = lastBalanceDates(directives);
@@ -322,7 +328,9 @@ export async function errorsHiddenByUnusedPads(
     return (
       everyUsed ||
       filled.size > 1 ||
-      assertsOtherCurrency(lastBalance, pad, filled)
+      assertsOtherCurrency(lastBalance, pad, filled) ||
+      unchecked.has(pad.account) ||
+      unchecked.has(pad.source_account)
     );
   });
   if (unused.length === 0 && partly.length === 0) {

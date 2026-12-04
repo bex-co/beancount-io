@@ -88,6 +88,7 @@ import {
 import { priceAtCostErrors } from "./price-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts } from "./auto-accounts";
+import { checkCurrencyAccounts } from "./currency-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
 import { orderMetaAsWritten } from "./meta-order";
 import {
@@ -1610,6 +1611,15 @@ async function parseLedgerFilesUncached(
     entryPoint,
     droppedDrains,
   ));
+  // The engine reads a balance, note, close, pad or document naming an
+  // account currency_accounts opens as never opened (w31/313).
+  const currencyAccounts = checkCurrencyAccounts(
+    directives,
+    errors,
+    files,
+    entryPoint,
+  );
+  errors = currencyAccounts.errors;
   errors = [
     ...errors,
     ...inactiveAfterGeneratedCloses(directives, files, entryPoint),
@@ -1726,6 +1736,7 @@ async function parseLedgerFilesUncached(
           files[entryPoint],
         );
       },
+      currencyAccounts.unchecked,
     );
     const cleared = new Set(hidden.cleared);
     errors = [

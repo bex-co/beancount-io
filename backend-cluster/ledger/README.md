@@ -941,6 +941,24 @@ source opens keeps its `open`, and a note before it stays an error. `yarn
 verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins stock's errors,
 the open's date, and a preview that adds such a note.
 
+`currency_accounts` opens each `<base>:<CURRENCY>` account it books a leg to
+on the ledger's earliest date, as stock's does, but the engine's checks read a
+`balance`, `note`, `close`, `pad` or `document` naming one against the opens
+the source writes (w31/313, `currency-accounts.ts`). Each read `… was never
+opened` or `Invalid reference to unknown account`, and a write that added one
+was refused. Those errors are dropped, and a close of such an account is
+checked as the engine checks any other: each posting after it is `Posting to
+inactive account`, on its transaction's line, and a second close is `already
+closed`. The engine's checks also skipped a pad into or out of one, so the
+balance after it failed against the padding the stream serves; the pad
+recheck now counts that padding (`pad-recheck.ts`). Two differences remain:
+stock writes each currency's leg after that currency's postings, where the
+engine appends them all, and stock marks each transaction it rewrites
+`currency_accounts_processed: TRUE`, which the engine leaves out. `yarn
+verify:rustledger` (`scripts/currency-account-directives.ts`) pins stock's
+errors for each directive, BQL's padded balance, and a preview that adds a
+balance, note and close.
+
 The snapshot leaves out each close `close_tree` drops (w31/310,
 `withoutDroppedCloses` in `generated-closes.ts`). Stock keeps a written close
 only of an account it sees opened when it runs, which its docstring shows with

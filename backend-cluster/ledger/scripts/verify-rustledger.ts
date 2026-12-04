@@ -98,6 +98,7 @@ import { verifyKnownCommodityErrors } from "./known-commodity-errors";
 import { verifyKnownLotErrors } from "./known-lot-errors";
 import { verifyKnownPlacedErrors } from "./known-placed-errors";
 import { verifyMultiLinePlugins } from "./multi-line-plugins";
+import { verifyCurrencyAccountDirectives } from "./currency-account-directives";
 import {
   verifyEditErrorLines,
   verifyProjectedEditLines,
@@ -4937,6 +4938,7 @@ async function main(): Promise<void> {
   await verifyDottedPluginPathsRefused();
   await verifyMultiLinePlugins();
   await verifyCurrencyAccountsBase();
+  await verifyCurrencyAccountDirectives();
   await verifyCheckClosingMarkers();
   await verifyJournalRoundTrip();
 

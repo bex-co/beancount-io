@@ -154,10 +154,14 @@ export function postingsAfterCloses(
     });
     if (late.length === 0) continue;
     const account = late[0]!.account;
-    const at = locate(
-      directive.date,
-      (line) => POSTING.exec(line)?.[1] === account,
-    );
+    const named = new Set(directive.postings.map((posting) => posting.account));
+    const at =
+      locate(directive.date, (line) => POSTING.exec(line)?.[1] === account) ??
+      // A leg currency_accounts added is on no line of its transaction; the
+      // postings it was added to are (w31/313).
+      locate(directive.date, (line) =>
+        named.has(POSTING.exec(line)?.[1] ?? ""),
+      );
     for (const posting of late) {
       errors.push({
         message: `Posting to inactive account ${posting.account} on ${directive.date} (closed on ${closedOn.get(posting.account)})`,

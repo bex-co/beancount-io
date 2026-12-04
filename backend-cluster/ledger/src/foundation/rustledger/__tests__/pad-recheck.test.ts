@@ -907,4 +907,88 @@ describe("errorsHiddenByUnusedPads", () => {
       expect(reparse).not.toHaveBeenCalled();
     });
   });
+
+  // w31/313: the engine skipped a pad into an account currency_accounts opens,
+  // reading the account as never opened, so its balance failed without the
+  // padding it served. bean-check 3.2.3 pads it and reads the balance clean.
+  describe("a pad naming an account the engine read as never opened", () => {
+    const USD = "Equity:CurrencyAccounts:USD";
+    const source = `2026-01-01 open Expenses:Fx
+2026-03-04 pad ${USD} Expenses:Fx
+2026-03-05 balance ${USD} 120.00 USD
+`;
+    const fxPad: DirectiveJson = {
+      type: "pad",
+      date: "2026-03-04",
+      account: USD,
+      source_account: "Expenses:Fx",
+    };
+    const fxPadding: DirectiveJson = {
+      ...padding,
+      date: "2026-03-04",
+      postings: [
+        { account: USD, units: { number: "10.00", currency: "USD" } },
+        {
+          account: "Expenses:Fx",
+          units: { number: "-10.00", currency: "USD" },
+        },
+      ],
+    };
+    const balance: DirectiveJson = {
+      type: "balance",
+      date: "2026-03-05",
+      account: USD,
+      amount: { number: "120.00", currency: "USD" },
+    };
+    const firstRun: BeancountError = {
+      ...failed,
+      line: 3,
+      message: `Balance failed for ${USD}: expected 120.00 USD, got 110.00 USD`,
+    };
+
+    it("re-checks its balance with the padding in place", async () => {
+      const seen: { text: string; standIns: unknown }[] = [];
+      const result = await errorsHiddenByUnusedPads(
+        [fxPad, balance],
+        [fxPadding],
+        { "main.bean": source },
+        [firstRun],
+        async (files, _removed, standIns) => {
+          seen.push({ text: files["main.bean"], standIns });
+          return [];
+        },
+        new Set([USD]),
+      );
+      expect(seen).toHaveLength(1);
+      expect(seen[0]!.standIns).toEqual([fxPadding]);
+      expect(seen[0]!.text.split("\n")[1]).toBe("");
+      expect(result).toEqual({ added: [], cleared: [firstRun] });
+    });
+
+    it("names the source account too", async () => {
+      const reparse = jest.fn(async () => []);
+      await errorsHiddenByUnusedPads(
+        [fxPad, balance],
+        [fxPadding],
+        { "main.bean": source },
+        [firstRun],
+        reparse,
+        new Set(["Expenses:Fx"]),
+      );
+      expect(reparse).toHaveBeenCalledTimes(1);
+    });
+
+    it("is left alone when the engine read the account opened", async () => {
+      const reparse = jest.fn(async () => []);
+      const result = await errorsHiddenByUnusedPads(
+        [fxPad, balance],
+        [fxPadding],
+        { "main.bean": source },
+        [firstRun],
+        reparse,
+      );
+      expect(reparse).not.toHaveBeenCalled();
+      expect(result).toEqual({ added: [], cleared: [] });
+    });
+  });
 });

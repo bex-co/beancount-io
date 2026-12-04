@@ -63,7 +63,7 @@ const VALID_ACCOUNT_RE =
  * config without surrounding space when that is a valid account name, and
  * `Equity:CurrencyAccounts` otherwise.
  */
-function currencyAccountsBase(config: string): string {
+export function currencyAccountsBase(config: string): string {
   const base = config.trim();
   return VALID_ACCOUNT_RE.test(base) ? base : DEFAULT_CURRENCY_ACCOUNTS_BASE;
 }
