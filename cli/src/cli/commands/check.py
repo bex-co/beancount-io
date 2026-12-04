@@ -180,7 +180,10 @@ def check(ctx: typer.Context) -> None:
             # A missing documents folder, a misdated file in one, and a
             # `check_closing` assertion: line 0, or no file at all (w1/459).
             line_zero = [] if args else [str(line) for line in loaded.get("line_zero_errors") or []]
-            if failed or unbookable or customs or reserved or includes or pushes or line_zero:
+            # A zero divisor whose result feeds more arithmetic, like `(30/0)*2`:
+            # bean-check prints CPython's `SystemError` at its line (w1/489).
+            divisors = [] if args else [str(line) for line in loaded.get("zero_divisors") or []]
+            if failed or unbookable or customs or reserved or includes or pushes or line_zero or divisors:
                 # bean-check reports a plugin that cannot load as a traceback at
                 # `<load>:0`, and a transaction booking cannot do the arithmetic
                 # for as an uncaught `DivisionByZero` or `InvalidOperation` (w5/538);

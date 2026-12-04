@@ -3596,7 +3596,8 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
     `format_errors` supplies it for a whole load. A missing
     `option "documents"` folder, a misdated file in one (both at line 0 of
     the root), and a `check_closing` assertion (at `<check_closing>:0`) are
-    named at the line behind them too (w1/459).
+    named at the line behind them too (w1/459). A zero divisor whose result
+    feeds more arithmetic is named as one (w1/489, `dropped_zero_divisor`).
     """
     source = getattr(error, "source", None) or {}
     message = getattr(error, "message", error)
@@ -3607,6 +3608,9 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
         duplicate = _duplicate_message(error, message)
         if duplicate is not None:
             return duplicate
+        divisor = dropped_zero_divisor(error)
+        if divisor is not None:
+            return divisor
         located = (
             include_error(error, ledger_file, occurrence=occurrence)
             or unclosed_push(error)
@@ -3617,6 +3621,42 @@ def format_error(error: Any, ledger_file: Path | str | None = None, occurrence: 
             return f"{located[0]}:{located[1]}: {located[2]}"
         message = _booking_message(error, message)
     return f"{source.get('filename', '<ledger>')}:{source.get('lineno', 0)}: {message}"
+
+
+#: What Beancount's parser records when a zero divisor's result feeds more
+#: arithmetic, as in `(30/0)*2`: CPython's complaint, not a division error.
+_DECIMAL_SYSTEM_ERROR = "SystemError: <class 'decimal.Decimal'> returned a result with an exception set"
+
+
+def dropped_zero_divisor(error: Any) -> str | None:
+    """`FILE:LINE: …` naming the zero divisor a parser error stands for, else None (w1/489).
+
+    A bare zero divisor crashes Beancount's parser (w1/354). One whose result
+    feeds more arithmetic, like `(30/0)*2` or `(1/0)+1`, does not: the
+    parser records CPython's `SystemError` at that line and drops the entry
+    holding it, and upstream's bean-check prints exactly that. It is reworded
+    only when that line of that file divides by zero by the scan `bea format`
+    refuses it with, so any other `SystemError` keeps its own text.
+    """
+    if getattr(error, "message", None) != _DECIMAL_SYSTEM_ERROR:
+        return None
+    source = getattr(error, "source", None) or {}
+    filename, lineno = source.get("filename"), source.get("lineno")
+    if not isinstance(filename, str) or not isinstance(lineno, int):
+        return None
+    from bea_engine.amounts import divides_by_zero_at
+
+    try:
+        # From bytes, as the lexer counts lines: `read_text` would turn a lone `\r` into one.
+        text = Path(filename).read_bytes().decode("utf-8-sig", errors="replace")
+    except OSError:
+        return None
+    if not divides_by_zero_at(text, lineno):
+        return None
+    return (
+        f"{filename}:{lineno}: Division by zero in an amount expression; Beancount drops the entry "
+        "that holds it, so fix that amount and re-run."
+    )
 
 
 _NO_LOT = re.compile(

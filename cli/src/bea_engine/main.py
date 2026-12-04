@@ -1073,6 +1073,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         closing_assertion,
         documents_error,
         documents_options,
+        dropped_zero_divisor,
         format_error,
         format_errors,
         is_plugin_failure,
@@ -1122,7 +1123,10 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
         for error, occurrence in zip(errors, unlocated_occurrences(errors), strict=True)
         if (located := documents_error(error, occurrence) or closing_assertion(error, file))
     ]
-    if failed or unbookable or reserved or includes or customs or pushes or line_zero:
+    # A zero divisor whose result feeds more arithmetic: bean-check prints
+    # CPython's `SystemError` at its line (w1/489).
+    divisors = [line for line in map(dropped_zero_divisor, errors) if line is not None]
+    if failed or unbookable or reserved or includes or customs or pushes or line_zero or divisors:
         # bean-check prints these as a traceback at `<load>:0`, raises on the
         # transaction booking cannot do the arithmetic for (w5/538), or accepts
         # metadata that overwrites an entry's location (w5/630); the caller,
@@ -1137,6 +1141,7 @@ def _validate(file: Path, *, documents_only: bool = False) -> dict[str, Any]:
             "include_errors": includes,
             "unclosed_pushes": pushes,
             "line_zero_errors": line_zero,
+            "zero_divisors": divisors,
             "root_hint": hint,
             "clean": False,
         }

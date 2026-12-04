@@ -254,6 +254,18 @@ def evaluated_zero_divisor_line(text: str) -> int | None:
     return None
 
 
+def divides_by_zero_at(text: str, number: int) -> bool:
+    """Whether line `number` of ledger text divides by zero, by the scan `evaluated_zero_divisor_line` uses.
+
+    A zero divisor whose result feeds more arithmetic, like `(30/0)*2`, does
+    not crash the parser: it records CPython's `SystemError` at that line and
+    drops the entry. This tells that error apart from any other (w1/489).
+    """
+    code = _NOT_ARITHMETIC.sub(lambda found: re.sub(r"[^\n]", " ", found.group()), text)
+    lines = code.split("\n")
+    return 0 < number <= len(lines) and _divides_by_zero(lines[number - 1])
+
+
 DECIMAL_COMMA_HELP = (
     "A comma is read only as a thousands separator between groups of three digits, such as '1,538.25'; "
     "write the fraction after a decimal point, or remove the separators."
