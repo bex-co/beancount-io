@@ -56,6 +56,7 @@ def cloud_login() -> None:
     from cli.auth.device_flow import run_device_flow
     from cli.config import settings
 
+    _refuse_half_a_deployment()
     replaced = _login_for_another_server()
     run_device_flow(make_client(), settings().dashboard_url)
     output.success("Logged in successfully.")
@@ -81,14 +82,56 @@ def _login_for_another_server() -> str | None:
     return None
 
 
-def _server_name() -> str:
-    """The server `BEA_API_URL` names, spelled as a stored login records it."""
+def _refuse_half_a_deployment() -> None:
+    """Refuse a login whose code one server would issue and another's dashboard approve (w1/488).
+
+    Only the dashboard of the server that issued a code can approve it. With
+    one variable naming another server and the other left at the managed
+    service, the browser opened a page that could not approve the code while
+    bea polled until the session expired. When both name other servers, bea
+    cannot tell whether they are one stack, so it does not guess.
+    """
+    import os
+
     from cli.config import settings
+    from cli.errors import UsageError
+    from cli.servers import DEFAULT_API_URL, DEFAULT_DASHBOARD_URL, same_server
+
+    api_url, dashboard_url = settings().api_url, settings().dashboard_url
+    managed_api = same_server(api_url, DEFAULT_API_URL)
+    managed_dashboard = same_server(dashboard_url, DEFAULT_DASHBOARD_URL)
+    if managed_api == managed_dashboard:
+        return
+    left_at_managed = "BEA_API_URL" if managed_api else "BEA_DASHBOARD_URL"
+    left = "names the managed service" if os.environ.get(left_at_managed) else "is unset"
+    if managed_dashboard:
+        raise UsageError(
+            f"BEA_API_URL names {_spelled(api_url)}, but BEA_DASHBOARD_URL {left}, so the code would be approved at "
+            f"{DEFAULT_DASHBOARD_URL}, which cannot approve a code another server issued. Set BEA_DASHBOARD_URL to "
+            "that server's dashboard address (on a self-hosted stack, the same address as BEA_API_URL), or unset "
+            "BEA_API_URL to log in to beancount.io, then run 'bea cloud login' again."
+        )
+    raise UsageError(
+        f"BEA_DASHBOARD_URL names {_spelled(dashboard_url)}, but BEA_API_URL {left}, so the code would come from "
+        f"{DEFAULT_API_URL}, which that dashboard cannot approve. Set BEA_API_URL to that dashboard's server (on a "
+        "self-hosted stack, the same address as BEA_DASHBOARD_URL), or unset BEA_DASHBOARD_URL to log in to "
+        "beancount.io, then run 'bea cloud login' again."
+    )
+
+
+def _spelled(url: str) -> str:
+    """The server `url` names, spelled as a stored login records it."""
     from cli.servers import server_identity
     from cli.utils import single_line
 
-    api_url = settings().api_url
-    return single_line(server_identity(api_url) or api_url)
+    return single_line(server_identity(url) or url)
+
+
+def _server_name() -> str:
+    """The server `BEA_API_URL` names, spelled as a stored login records it."""
+    from cli.config import settings
+
+    return _spelled(settings().api_url)
 
 
 @cloud_app.command("logout")

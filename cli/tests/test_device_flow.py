@@ -67,6 +67,25 @@ class TestRunDeviceFlow:
         assert DEVICE_CODE not in opened
         assert USER_CODE not in opened
 
+    @pytest.mark.parametrize(
+        ("dashboard", "page"),
+        [
+            ("https://books.example/app", "https://books.example/app/auth/login/device"),
+            ("https://books.example/app/", "https://books.example/app/auth/login/device"),
+            # The settings refuse these; the page still goes on the path (w1/488).
+            ("http://127.0.0.1:8080/app?tab=1#top", "http://127.0.0.1:8080/app/auth/login/device"),
+        ],
+        ids=["path", "path-slash", "query-and-fragment"],
+    )
+    def test_the_device_page_is_joined_onto_the_dashboards_path(
+        self, _no_waiting_or_browsing: Any, httpx_mock: HTTPXMock, dashboard: str, page: str
+    ) -> None:
+        _mock_flow(httpx_mock, "AUTHORIZED")
+
+        run_device_flow(make_client(), dashboard)
+
+        assert _no_waiting_or_browsing.browser.call_args[0][0] == page
+
     def test_prints_the_user_code_for_the_person_to_type(
         self, httpx_mock: HTTPXMock, capsys: pytest.CaptureFixture[str]
     ) -> None:

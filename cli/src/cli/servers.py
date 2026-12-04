@@ -13,6 +13,9 @@ from urllib.parse import urlsplit
 #: The managed service's API: `BEA_API_URL`'s default, and the server a login
 #: stored by bea 0.5.0 or earlier, which recorded none, belongs to.
 DEFAULT_API_URL = "https://api.v3.beancount.io"
+#: The managed service's dashboard: `BEA_DASHBOARD_URL`'s default, where a
+#: login code `DEFAULT_API_URL` issued is approved.
+DEFAULT_DASHBOARD_URL = "https://beancount.io"
 #: The ports an address may leave out.
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 

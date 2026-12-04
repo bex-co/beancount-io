@@ -3515,6 +3515,12 @@ bea cloud status
 bea cloud logout
 ```
 
+Only the dashboard of the server that issued a code can approve it, so
+`BEA_API_URL` and `BEA_DASHBOARD_URL` name one deployment: both left at the
+managed service, or both set to your stack. When one names another server and
+the other is left at the managed service, `cloud login` exits **2** before
+creating a session, naming the variable to set.
+
 `bea cloud status` reports the credential source (`file` or `environment`),
 the server it is for (`server` under `--json`), its expiry, and the account it
 belongs to. For CI, set `BEA_TOKEN` instead of logging in — it is never written
@@ -3864,8 +3870,8 @@ select targets, endpoints, and state directories:
 | `XDG_DATA_HOME` | `~/.local/share` | Root for the managed PyPI engine under `…/bea/engine/<version>` |
 | `XDG_CACHE_HOME` | `~/.cache` | Root for ledger write locks under `…/bea/locks`, managed price feeds under `…/bea/managed-prices` and Beancount's load cache under `…/bea/load-cache` |
 | `BEA_LOCK_TIMEOUT` | `60` | Seconds a write waits for another `bea` write on the same file before exiting 4; `0` does not wait, and anything but a number zero or greater is a usage error (exit 2) |
-| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host is a usage error (exit 2). A stored login is sent only to the server that issued it; under another server, cloud commands and `ask` exit 3 without sending it |
-| `BEA_DASHBOARD_URL` | `https://beancount.io` | Dashboard URL, used by the device login flow; validated like `BEA_API_URL` |
+| `BEA_API_URL` | `https://api.v3.beancount.io` | API base URL; empty means the default, and a value that is not an `http(s)://` URL with a host, or that carries a query or fragment, is a usage error (exit 2). A stored login is sent only to the server that issued it; under another server, cloud commands and `ask` exit 3 without sending it |
+| `BEA_DASHBOARD_URL` | `https://beancount.io` | Dashboard URL, used by the device login flow; validated like `BEA_API_URL`. Whenever either is set, it must name the same server's dashboard as `BEA_API_URL` (on a self-hosted stack, the same address): when one names another server and the other is left at the managed service, `cloud login` exits 2 before any request, naming the variable to set |
 | `BEA_NO_UPDATE_NOTIFIER` | — | Truthy disables the update notice entirely |
 | `BEA_NO_ASK_HISTORY` | — | Truthy keeps `bea ask`'s prompt history in memory; no `ask_history` file is written |
 | `CI` | — | Truthy implies `--no-input`, and disables the update notice |

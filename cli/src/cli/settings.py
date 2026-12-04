@@ -14,12 +14,12 @@ from httpx import URL, InvalidURL
 from pydantic import ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from cli.servers import DEFAULT_API_URL
+from cli.servers import DEFAULT_API_URL, DEFAULT_DASHBOARD_URL
 
 
 class Settings(BaseSettings):
     api_url: str = DEFAULT_API_URL
-    dashboard_url: str = "https://beancount.io"
+    dashboard_url: str = DEFAULT_DASHBOARD_URL
 
     # An empty `BEA_API_URL=` means "use the default", as an empty `BEA_FILE`
     # does, rather than an empty base URL that fails as a network outage.
@@ -42,11 +42,17 @@ class Settings(BaseSettings):
             # remove a credential after a request-preparation failure (w5/700).
             parsed = URL(value)
             valid = parts.scheme in {"http", "https"} and bool(parts.hostname) and bool(parsed.host)
+            # Both are bases bea appends paths to: httpx put the API's paths
+            # after a query, and the device page landed inside a dashboard
+            # URL's fragment, which the browser never requests (w1/488).
+            bare = not (parts.query or parts.fragment)
         except (ValueError, InvalidURL):
-            valid = False
-        if not valid:
-            from cli.errors import UsageError
+            valid = bare = False
+        if valid and bare:
+            return value
+        from cli.errors import UsageError
 
-            variable = f"BEA_{(info.field_name or '').upper()}"
+        variable = f"BEA_{(info.field_name or '').upper()}"
+        if not valid:
             raise UsageError(f"{variable} must be an http(s) URL with a host, got {value!r}.")
-        return value
+        raise UsageError(f"{variable} must be an http(s) URL without a query or fragment, got {value!r}.")

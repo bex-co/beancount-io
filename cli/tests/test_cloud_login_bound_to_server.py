@@ -66,6 +66,18 @@ class _Handler(BaseHTTPRequestHandler):
                 "/api-gateway/v1/user-profile": PROFILE,
                 "/api-gateway/v1/ledgers": [],
                 "/api-gateway/v1/logout": {"success": True},
+                # The device flow, approved at the first poll.
+                "/api-gateway/v1/cli-sessions": {
+                    "deviceCode": "dc",
+                    "userCode": "BCDF-GHJK",
+                    "expiresAt": "2099-01-01T00:10:00.000Z",
+                    "pollIntervalSeconds": 2,
+                },
+                "/api-gateway/v1/cli-sessions/dc": {"status": "AUTHORIZED"},
+                "/api-gateway/v1/cli-sessions/dc/consume": {
+                    "token": "synthetic-new-login",
+                    "expireAt": "2099-01-31T00:00:00.000Z",
+                },
             }
             if path in answers:
                 status, body = 200, answers[path]  # type: ignore[assignment]
@@ -430,6 +442,7 @@ def test_login_records_the_server_that_issued_it(
     httpx_mock: HTTPXMock, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch, no_browser: None
 ) -> None:
     monkeypatch.setenv("BEA_API_URL", "https://Books.Example:443/")
+    monkeypatch.setenv("BEA_DASHBOARD_URL", "https://books.example")
     runner = _logged_in_by_device_flow(httpx_mock, "https://books.example")
 
     result = runner.invoke(app, ["cloud", "login"])
@@ -448,6 +461,7 @@ def test_login_that_replaces_another_servers_login_says_it_was_not_revoked(
 ) -> None:
     _write_legacy(bea_config_dir)
     monkeypatch.setenv("BEA_API_URL", "https://books.example")
+    monkeypatch.setenv("BEA_DASHBOARD_URL", "https://books.example")
     runner = _logged_in_by_device_flow(httpx_mock, "https://books.example")
 
     result = runner.invoke(app, ["cloud", "login"])
@@ -470,6 +484,112 @@ def test_login_again_for_the_same_server_adds_no_note(
 
     assert result.exit_code == 0, result.output
     assert "replaced" not in result.output
+
+
+# ── Login refuses half a deployment (w1/488) ────────────────────────────────
+#
+# Only the issuing server's dashboard can approve a code. With BEA_API_URL at a
+# self-hosted server and BEA_DASHBOARD_URL left at beancount.io, the browser
+# opened a page that could not approve it, and bea polled the stub for the
+# session's ten minutes before "Session expired". Refused before any request.
+
+
+@pytest.fixture
+def opened(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The pages login asked the browser to open, with no waiting between polls."""
+    pages: list[str] = []
+    monkeypatch.setattr("cli.auth.device_flow.time.sleep", lambda seconds: None)
+    monkeypatch.setattr("cli.auth.device_flow.webbrowser.open", pages.append)
+    monkeypatch.setattr("cli.context._stdin_is_a_terminal", lambda: True)
+    return pages
+
+
+@pytest.mark.parametrize(
+    ("dashboard", "said"),
+    [
+        (None, "BEA_DASHBOARD_URL is unset"),
+        ("https://Beancount.io:443/", "BEA_DASHBOARD_URL names the managed service"),
+    ],
+    ids=["dashboard-unset", "dashboard-managed"],
+)
+def test_login_with_only_the_api_url_self_hosted_refuses_before_any_request(
+    issuer: Stub,
+    bea_config_dir: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    opened: list[str],
+    dashboard: str | None,
+    said: str,
+) -> None:
+    """The repro (`--json` implies `--no-input`, which login refuses first)."""
+    monkeypatch.setenv("BEA_API_URL", issuer.url)
+    if dashboard is None:
+        monkeypatch.delenv("BEA_DASHBOARD_URL", raising=False)
+    else:
+        monkeypatch.setenv("BEA_DASHBOARD_URL", dashboard)
+
+    result = CliRunner().invoke(app, ["cloud", "login"])
+
+    assert result.exit_code == 2, result.output
+    assert result.stdout == ""
+    message = " ".join(result.stderr.split())
+    assert f"BEA_API_URL names {issuer.url}, but {said}" in message
+    assert "would be approved at https://beancount.io" in message
+    assert "Set BEA_DASHBOARD_URL to that server's dashboard address" in message
+    assert issuer.requests == [], "a session was created that no dashboard here can approve"
+    assert opened == []
+    assert not _stored(bea_config_dir).exists()
+
+
+def test_login_with_only_the_dashboard_url_self_hosted_refuses_before_any_request(
+    issuer: Stub, httpx_mock: HTTPXMock, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch, opened: list[str]
+) -> None:
+    """The reverse: the code would come from the managed API, mocked here so nothing can reach it."""
+    monkeypatch.delenv("BEA_API_URL", raising=False)
+    monkeypatch.setenv("BEA_DASHBOARD_URL", issuer.url)
+
+    result = CliRunner().invoke(app, ["cloud", "login"])
+
+    assert result.exit_code == 2, result.output
+    message = " ".join(result.stderr.split())
+    assert f"BEA_DASHBOARD_URL names {issuer.url}, but BEA_API_URL is unset" in message
+    assert f"the code would come from {DEFAULT_API_URL}" in message
+    assert "Set BEA_API_URL to that dashboard's server" in message
+    assert httpx_mock.get_requests() == []
+    assert issuer.requests == []
+    assert opened == []
+    assert not _stored(bea_config_dir).exists()
+
+
+def test_login_with_both_urls_on_one_self_hosted_server_opens_its_device_page(
+    issuer: Stub, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch, opened: list[str]
+) -> None:
+    """The deploy guides' setup: both variables name the stack, so the flow completes there."""
+    monkeypatch.setenv("BEA_API_URL", issuer.url)
+    monkeypatch.setenv("BEA_DASHBOARD_URL", f"{issuer.url}/")
+
+    result = CliRunner().invoke(app, ["cloud", "login"])
+
+    assert result.exit_code == 0, result.output
+    assert opened == [f"{issuer.url}/auth/login/device"]
+    assert [path for _, path, _ in issuer.requests] == [
+        "/api-gateway/v1/cli-sessions",
+        "/api-gateway/v1/cli-sessions/dc",
+        "/api-gateway/v1/cli-sessions/dc/consume",
+    ]
+    assert json.loads(_stored(bea_config_dir).read_text())["apiUrl"] == issuer.url
+
+
+def test_login_with_both_urls_left_at_the_managed_service_starts_the_flow(
+    httpx_mock: HTTPXMock, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch, opened: list[str]
+) -> None:
+    monkeypatch.delenv("BEA_API_URL", raising=False)
+    monkeypatch.delenv("BEA_DASHBOARD_URL", raising=False)
+    runner = _logged_in_by_device_flow(httpx_mock, DEFAULT_API_URL)
+
+    result = runner.invoke(app, ["cloud", "login"])
+
+    assert result.exit_code == 0, result.output
+    assert opened == ["https://beancount.io/auth/login/device"]
 
 
 # ── Managed prices go to beancount.io: only its own login rides along ──────

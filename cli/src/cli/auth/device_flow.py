@@ -6,6 +6,7 @@ import time
 import webbrowser
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit, urlunsplit
 
 from cli.api.client import call, unwrap
 from cli.api.rest_client.api.ledger_v_1 import (
@@ -56,7 +57,11 @@ def run_device_flow(client: AuthenticatedClient, dashboard_url: str) -> tuple[st
         )
     )
 
-    verification_url = f"{dashboard_url.rstrip('/')}/auth/login/device"
+    # Joined onto the dashboard's path: appended to its raw text, the page
+    # landed inside a query or fragment (w1/488).
+    dashboard = urlsplit(dashboard_url)
+    page = f"{dashboard.path.rstrip('/')}/auth/login/device"
+    verification_url = urlunsplit(dashboard._replace(path=page, query="", fragment=""))
     print(f"\n  Your one-time code: {session.user_code}\n")
     print(f"Open {verification_url} and enter the code to authorize this device.")
     print("Waiting for authorization (press Ctrl+C to cancel)...")
