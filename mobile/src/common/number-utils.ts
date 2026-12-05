@@ -159,8 +159,15 @@ export const shortNumber = (number: number | string, locale = "en"): string => {
   return sign + written + style.suffixes[tier];
 };
 
-/** `Number.prototype.toFixed` rejects anything above this. */
+/**
+ * Display clamp on fraction digits: a recorded scale past this only arrives
+ * for dust (w21/125) or a test's 99, and printing every place would bury the
+ * figure. `Number.prototype.toFixed` itself takes up to `TO_FIXED_MAX_DIGITS`.
+ */
 const MAX_FRACTION_DIGITS = 20;
+
+/** The most fraction digits `Number.prototype.toFixed` takes (a RangeError past it). */
+const TO_FIXED_MAX_DIGITS = 100;
 
 /**
  * Fraction digits recorded in an amount string, e.g. `"0.004"` → 3.
@@ -234,11 +241,17 @@ export const formatExactUnits = (
  */
 const groupEnglish = (value: number, digits = 2): string => {
   const safe = Number.isFinite(value) ? Math.abs(value) : 0;
-  const fixed = fixedDigits(
-    safe,
-    Math.min(MAX_FRACTION_DIGITS, Math.max(0, digits)),
-  );
-  const [intPart, decimals] = fixed.split(".");
+  const wanted = Math.max(0, digits);
+  const capped = Math.min(MAX_FRACTION_DIGITS, wanted);
+  const fixed = fixedDigits(safe, capped);
+  // A clamp that would print a nonzero value as all zeros backs off to the
+  // asked scale (what `toFixed` takes): dust past 20 places stays nonzero
+  // instead of reading as zero (w21/125).
+  const shown =
+    safe !== 0 && capped < wanted && !/[1-9]/.test(fixed)
+      ? fixedDigits(safe, Math.min(TO_FIXED_MAX_DIGITS, wanted))
+      : fixed;
+  const [intPart, decimals] = shown.split(".");
   const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return decimals === undefined ? grouped : `${grouped}.${decimals}`;
 };

@@ -1,4 +1,5 @@
 import {
+  amountScale,
   shortNumber,
   groupThousands,
   formatSignedMoney,
@@ -239,6 +240,15 @@ describe("formatUnits", () => {
 
   it("clamps a scale toFixed would reject", () => {
     expect(formatUnits(1.5, "XYZ", 99)).toBe("1.50000000000000000000 XYZ");
+  });
+
+  it("keeps dust past 20 places nonzero at its recorded scale", () => {
+    expect(formatUnits(Number("1e-21"), "BTC", amountScale("1e-21"))).toBe(
+      "0.000000000000000000001 BTC",
+    );
+    expect(formatUnits(Number("-1e-21"), "BTC", amountScale("1e-21"))).toBe(
+      "-0.000000000000000000001 BTC",
+    );
   });
 });
 
