@@ -306,14 +306,17 @@ def _sign_git_out(client: AuthenticatedClient | None, state: GitSignIn) -> str |
     nothing, and Git prompts.
     """
     from cli.commands.cloud.git import helper
+    from cli.errors import BeaError
 
     named = f"the Git token {state.token_label}"
     unrevoked = helper.try_revoke(client, state)
     problem = f"{named} could not be revoked ({unrevoked}). {helper.REVOKE_REMEDY}" if unrevoked else None
     try:
         helper.forget_token(state, revoked=problem is None)
-    except OSError as error:
-        kept = f"{named} could not be removed from {helper.state_path()} ({error.strerror}); delete the file yourself."
+    except BeaError as error:
+        # The state file's refusal (w1/533), said as what the filesystem answered.
+        reason = getattr(error.__cause__, "strerror", None) or error
+        kept = f"{named} could not be removed from {helper.state_path()} ({reason}); delete the file yourself."
         problem = f"{problem} Also, {kept}" if problem else kept
     return problem
 

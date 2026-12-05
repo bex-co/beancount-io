@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import errno
 import json
 import os
 import re
@@ -9,7 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from cli.config import credentials_path, settings
-from cli.errors import AuthError
+from cli.errors import AuthError, BeaError
 from cli.servers import DEFAULT_API_URL, same_server, server_identity
 
 ENVIRONMENT = "environment"
@@ -85,22 +87,62 @@ def write_private(path: Path, payload: str) -> None:
     """Write a secret into the configuration directory, readable by its owner alone.
 
     Create the file as 0600 inside a 0700 directory from the start — a
-    write-then-chmod sequence leaks the token under a permissive umask.
+    write-then-chmod sequence leaks the token under a permissive umask. A
+    failure is refused in one sentence, exit 3 for the filesystem refusing,
+    with the old file as it was and no staged copy left behind.
+    """
+    require_private_directory(path)
+    tmp_path = path.with_name(path.name + ".tmp")
+    try:
+        tmp_path.unlink(missing_ok=True)
+        fd = os.open(tmp_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, stat.S_IRUSR | stat.S_IWUSR)
+        try:
+            with os.fdopen(fd, "w") as fh:
+                fh.write(payload)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp_path, path)
+        finally:
+            with contextlib.suppress(OSError):
+                tmp_path.unlink(missing_ok=True)
+    except OSError as exc:
+        raise _unwritable(path, exc) from exc
+
+
+def require_private_directory(path: Path) -> None:
+    """Make the directory `path` is written into private to its owner (0700), or refuse as every other write does.
+
+    Called on its own before a write that cannot simply be repeated — a login
+    the person already approved in the browser, a Git token the server already
+    minted — so a folder that cannot hold it is refused first (w1/533).
     """
     directory = path.parent
-    directory.mkdir(parents=True, exist_ok=True)
-    directory.chmod(stat.S_IRWXU)
-    tmp_path = path.with_name(path.name + ".tmp")
-    tmp_path.unlink(missing_ok=True)
-    fd = os.open(tmp_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, stat.S_IRUSR | stat.S_IWUSR)
     try:
-        with os.fdopen(fd, "w") as fh:
-            fh.write(payload)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(tmp_path, path)
-    finally:
-        tmp_path.unlink(missing_ok=True)
+        directory.mkdir(parents=True, exist_ok=True)
+        directory.chmod(stat.S_IRWXU)
+        if not os.access(directory, os.W_OK | os.X_OK):
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(directory))
+    except OSError as exc:
+        raise _unwritable(path, exc) from exc
+
+
+def _unwritable(path: Path, exc: OSError) -> BeaError:
+    """`exc`, met writing `path`, in the words every other write of a user file uses (w1/529, w1/532)."""
+    from cli.utils import on_read_only_file_system, read_only_refusal
+
+    directory = path.parent
+    # The folder that refused: the configuration directory, or the nearest one above it that exists.
+    blocker = next((folder for folder in (directory, *directory.parents) if os.path.lexists(folder)), directory)
+    if exc.errno == errno.EROFS or on_read_only_file_system(blocker):
+        return read_only_refusal(path)
+    if not blocker.is_dir():
+        return AuthError(
+            f"Cannot write {path}: {blocker} is not a directory. Nothing was written; point BEA_CONFIG_DIR at "
+            "a directory."
+        )
+    if isinstance(exc, PermissionError):
+        return AuthError(f"Cannot write {path}: the directory {blocker} is not writable. Nothing was written.")
+    return BeaError(f"Cannot write {path} ({exc.strerror or type(exc).__name__}). Nothing was written.")
 
 
 #: Far beyond a token and its expiry, and small enough that a mistaken huge

@@ -3718,6 +3718,13 @@ managed service, or both set to your stack. When one names another server and
 the other is left at the managed service, `cloud login` exits **2** before
 creating a session, naming the variable to set.
 
+The configuration directory is checked before a session is created, too, so a
+folder you have to fix never costs an approval: when it is on a read-only file
+system, sits in a folder that is not writable, or is a file, `cloud login`
+exits **3** naming `credentials.json` and the reason, as every other write of a
+user file does, and opens no browser. A save that still fails after the
+approval leaves no partial file and keeps the previous login.
+
 `bea cloud status` reports the credential source (`file` or `environment`),
 the server it is for (`server` under `--json`), its expiry, and the account it
 belongs to. For CI, set `BEA_TOKEN` instead of logging in — it is never written
@@ -3800,7 +3807,9 @@ What it does, and the decisions behind it (w22/m12):
   in the dashboard under Settings → Personal access tokens, where it can be
   revoked like any other. `bea` keeps it in `git-credential.json` beside
   `credentials.json` (`0600`). When it lapses, the next Git command gets a
-  fresh one for as long as the login is valid.
+  fresh one for as long as the login is valid. A configuration directory that
+  cannot hold the file is refused before a token is minted, exit **3** as for
+  `cloud login`, so no token is left valid on the server with no copy here.
 - **The Git address is read from the server**, from the `http_url` of the
   first ledger the account can reach, because Git may be served from another
   address than the API (`BEA_API_URL`). An account with no ledger yet exits

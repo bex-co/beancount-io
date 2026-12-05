@@ -301,7 +301,11 @@ def mint_token(client: AuthenticatedClient, state: GitSignIn) -> None:
     from cli.api.rest_client.api.ledger_v_1 import post_api_gateway_v1_api_keys as mint_api_key
     from cli.api.rest_client.models.create_api_key import CreateApiKey
     from cli.api.rest_client.models.create_api_key_scopes_item import CreateApiKeyScopesItem
+    from cli.auth.credentials import require_private_directory
 
+    # Before the server mints it: a token bea could not store would stay valid,
+    # with nothing on this machine to revoke it by (w1/533).
+    require_private_directory(state_path())
     expires_at = datetime.now(tz=UTC) + TOKEN_LIFETIME
     body = CreateApiKey(
         name=_device_name(),

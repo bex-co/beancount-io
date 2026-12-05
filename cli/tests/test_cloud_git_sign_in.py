@@ -10,6 +10,7 @@ binary against a throwaway global config.
 from __future__ import annotations
 
 import base64
+import errno
 import json
 import os
 import stat
@@ -30,6 +31,7 @@ from cli.auth.credentials import save_credentials
 from cli.commands.cloud.git import helper
 from cli.main import app
 from cli.servers import same_server
+from tests.test_read_only_file_system_writes import _mount_read_only
 
 ROOT = Path(__file__).resolve().parents[1]
 _API = "https://api.example"
@@ -903,3 +905,63 @@ def test_git_gets_the_token_however_the_clone_url_spells_the_registered_host(
 
     assert done.returncode == 0, done.stderr
     assert "password=bcio_stored\n" in done.stdout
+
+
+# --- a configuration directory that cannot hold the token (w1/533) ----------
+
+
+def test_setup_on_a_read_only_configuration_mints_no_token_it_could_not_store(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The token was minted, then the state write raised `[Errno 30]`, exit 1: live on the server, unknown here."""
+    _flags(httpx_mock, selfHost=True)
+    _ledgers(httpx_mock, _ledger())
+    _mount_read_only(monkeypatch, bea_config_dir)
+
+    result = _setup()
+
+    assert result.exit_code == 3, result.output
+    assert f"Cannot write {helper.state_path()}: it is on a read-only file system" in " ".join(result.stderr.split())
+    # Refused before the server minted anything, so there is no token to orphan.
+    assert [r.method for r in httpx_mock.get_requests()] == ["GET", "GET"]
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
+
+
+def test_get_on_a_read_only_configuration_mints_nothing_and_says_why_on_one_line(
+    httpx_mock: HTTPXMock, signed_in: None, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stored(expires_at=(datetime.now(tz=UTC) - timedelta(hours=1)).isoformat())
+    _mount_read_only(monkeypatch, bea_config_dir)
+
+    result = _credential("get", _REQUEST)
+
+    assert (result.exit_code, result.stdout) == (0, "")
+    assert result.stderr.startswith(f"bea: Cannot write {helper.state_path()}: it is on a read-only file system")
+    assert result.stderr.count("\n") == 1
+    assert httpx_mock.get_requests() == []
+
+
+def test_logout_names_the_git_token_a_read_only_configuration_kept(
+    httpx_mock: HTTPXMock, signed_in: None, bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The state write's refusal is reported as before: which token stayed, where, and why."""
+    _stored()
+    _revoke(httpx_mock)
+    httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/logout", json={"success": True})
+    real_chmod = os.chmod
+
+    def read_only_chmod(path: Path | str, mode: int, **kwargs: bool) -> None:
+        if os.fspath(path) == str(bea_config_dir):
+            raise OSError(errno.EROFS, os.strerror(errno.EROFS), str(path))
+        real_chmod(path, mode, **kwargs)
+
+    monkeypatch.setattr(os, "chmod", read_only_chmod)
+
+    result = CliRunner().invoke(app, ["cloud", "logout"])
+
+    assert result.exit_code == 1, result.output
+    assert (
+        f"Logged out, but the Git token 'bea git on laptop' could not be removed from {helper.state_path()} "
+        "(Read-only file system); delete the file yourself."
+    ) in " ".join(result.stderr.split())
