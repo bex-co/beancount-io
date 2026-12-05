@@ -3634,7 +3634,8 @@ AI-proposed `document` must name a file inside the ledger's folder; one outside
 it is refused before anything checks whether it exists. The interactive session draws its prompt
 and approval panel on the terminal, so with stdout redirected it exits **2**
 instead; save one answer with `bea ask QUESTION --print > FILE` — the saved
-text keeps every character, never wrapped or cut. AI write permission is separate from
+text keeps every character and the line breaks the model wrote, never wrapped,
+padded or cut. AI write permission is separate from
 global `--yes`: one-answer and non-interactive mode cannot obtain it and never
 apply AI-proposed writes.
 
