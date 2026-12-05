@@ -1,6 +1,11 @@
 import type { DirectiveJson } from "@rustledger/wasm";
+import { buildEntryIdMap } from "../entry-hash";
 import { directiveToText } from "../journal-serialize";
-import { quotedMetaInSource } from "../source-meta-quoting";
+import { seedDirectiveSourceIds } from "../plugins/provenance";
+import {
+  quotedMetaInSource,
+  writtenMetaInSource,
+} from "../source-meta-quoting";
 
 /**
  * w31/179: the engine's wire flattens Number and Date metadata to text, so a
@@ -88,6 +93,137 @@ describe("quotedMetaInSource", () => {
     });
     expect(quoted("2026-08-30", "ref", "00123")).toBe(true);
     expect(quoted("2026-08-30", "ref", "4")).toBeUndefined();
+  });
+});
+
+/**
+ * w31/345: `link_documents` reads a `document*` value only when Python holds
+ * it as a `str`, which the wire's text does not say.
+ */
+describe("writtenMetaInSource", () => {
+  /** A directive placed at `line` of `file`. */
+  function at(date: string, file: string, line: number): DirectiveJson {
+    const directive = {
+      type: "transaction",
+      date,
+      flag: "*",
+      narration: `${file}:${line}`,
+      tags: [],
+      links: [],
+      postings: [],
+    } as DirectiveJson;
+    const ids = buildEntryIdMap([directive]);
+    seedDirectiveSourceIds(
+      [directive],
+      new Map([[ids.get(directive)!, { filename: file, lineno: line }]]),
+    );
+    return directive;
+  }
+
+  it("reads the key's own line, on the entry or under a posting of the account", () => {
+    const written = writtenMetaInSource({
+      "main.bean": [
+        "2026-01-01 open Assets:Cash USD",
+        '2026-01-05 * "Shop"',
+        "  #trip ^link",
+        "  ; a comment",
+        "  document_number: 1001 ; bare",
+        "  ! Expenses:Food  5.00 USD",
+        '    document_number: "77"',
+        "  Assets:Cash",
+        "    document_date: 2026-01-03",
+        "    document_number: #77",
+      ].join("\n"),
+    });
+    const entry = at("2026-01-05", "main.bean", 2);
+
+    expect(written(entry, "document_number")).toBe("1001 ; bare");
+    expect(written(entry, "document_number", "Expenses:Food")).toBe('"77"');
+    expect(written(entry, "document_number", "Assets:Cash")).toBe("#77");
+    expect(written(entry, "document_date", "Assets:Cash")).toBe("2026-01-03");
+    // Neither the entry nor another posting holds a posting's key.
+    expect(written(entry, "document_date")).toBeUndefined();
+    expect(written(entry, "document_date", "Expenses:Food")).toBeUndefined();
+  });
+
+  it("reads a CRLF line", () => {
+    const written = writtenMetaInSource({
+      "main.bean":
+        '2026-01-05 * "Shop"\r\n  document_number: 1001\r\n  Assets:Cash  -1 USD\r\n    document_q: "2"\r\n',
+    });
+    const entry = at("2026-01-05", "main.bean", 1);
+
+    expect(written(entry, "document_number")).toBe("1001");
+    expect(written(entry, "document_q", "Assets:Cash")).toBe('"2"');
+  });
+
+  it("reads no key inside a multi-line string", () => {
+    const written = writtenMetaInSource({
+      "main.bean": [
+        '2026-01-05 * "Shop"',
+        '  memo: "first',
+        '  document_q: 5"',
+        "  Assets:Cash  -1 USD",
+      ].join("\n"),
+    });
+
+    expect(
+      written(at("2026-01-05", "main.bean", 1), "document_q"),
+    ).toBeUndefined();
+  });
+
+  it("reads an entry's key the block leaves out from the pushmeta open in its file", () => {
+    const written = writtenMetaInSource({
+      "main.bean": [
+        'include "sub.bean"',
+        'pushmeta document_number: "1004"',
+        "pushmeta document_number: 1004 ; inner",
+        '2026-01-05 * "A"',
+        "  Assets:Cash  -1 USD",
+        "popmeta document_number:",
+        '2026-01-06 * "B"',
+        "  Assets:Cash  -1 USD",
+        "    document_number: 9",
+        "popmeta document_number:",
+        '2026-01-07 * "C"',
+        "  Assets:Cash  -1 USD",
+      ].join("\n"),
+      "sub.bean": '2026-01-08 * "D"\n  Assets:Cash  -1 USD\n',
+    });
+
+    expect(written(at("2026-01-05", "main.bean", 4), "document_number")).toBe(
+      "1004",
+    );
+    expect(written(at("2026-01-06", "main.bean", 7), "document_number")).toBe(
+      '"1004"',
+    );
+    // A pushed key is the entry's, never a posting's.
+    expect(
+      written(at("2026-01-06", "main.bean", 7), "document_x", "Assets:Cash"),
+    ).toBeUndefined();
+    expect(
+      written(at("2026-01-07", "main.bean", 11), "document_number"),
+    ).toBeUndefined();
+    // Each file starts with empty stacks.
+    expect(
+      written(at("2026-01-08", "sub.bean", 1), "document_number"),
+    ).toBeUndefined();
+  });
+
+  it("says nothing for a directive with no source or no block at its line", () => {
+    const written = writtenMetaInSource({
+      "main.bean":
+        '2026-01-05 * "Shop"\n  document: 1\n  Assets:Cash  -1 USD\n',
+    });
+    const placeless = { ...at("2026-01-05", "main.bean", 1) } as DirectiveJson;
+
+    expect(written(placeless, "document")).toBeUndefined();
+    expect(
+      written(at("2026-01-05", "main.bean", 2), "document"),
+    ).toBeUndefined();
+    expect(
+      written(at("2026-01-05", "other.bean", 1), "document"),
+    ).toBeUndefined();
   });
 });
 

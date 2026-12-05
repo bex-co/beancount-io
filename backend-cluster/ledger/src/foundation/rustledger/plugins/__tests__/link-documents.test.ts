@@ -405,6 +405,82 @@ describe("linkDocuments", () => {
     expect(directives[0]).toMatchObject({ links: ["dok-2020-01-10"] });
   });
 
+  // Python keeps a `document*` value only when it is a `str`; the wire gives
+  // a bare `1001` or `2026-01-04` as text too (w31/345).
+  it("reads a number or a date written bare as no reference, as Fava 1.31 does", () => {
+    const d = doc("Assets:Bank", "docs/1001");
+    const t = txn(
+      {
+        document_number: "1001",
+        document_date: "2026-01-04",
+        document_sum: "5",
+        document_tag: "1001",
+      },
+      ["Assets:Bank", "Expenses:Food"],
+    ) as Extract<DirectiveJson, { type: "transaction" }>;
+    t.postings[1].meta = { document_number: "77", document_ref: "77" };
+    const written: Record<string, string> = {
+      document_number: "1001",
+      document_date: "2026-01-04",
+      document_sum: "2 + 3",
+      document_tag: "#1001",
+      "Expenses:Food document_number": "77 ; a number",
+      "Expenses:Food document_ref": '"77"',
+    };
+    const asked: Array<string | undefined> = [];
+    const writtenMeta = (
+      entry: DirectiveJson,
+      key: string,
+      account?: string,
+    ) => {
+      expect(entry).toBe(t);
+      asked.push(account);
+      return written[account === undefined ? key : `${account} ${key}`];
+    };
+
+    const { directives, errors } = linkDocuments([d, t], OPTS, {
+      ...CTX,
+      writtenMeta,
+    });
+
+    // The tag `#1001` is a string: it names the document. The quoted `"77"`
+    // under the posting names none.
+    expect(errors.map((error) => error.message)).toEqual([
+      "Document not found: '77'",
+    ]);
+    expect(directives[0]).toMatchObject({ links: ["dok-2020-01-10"] });
+    expect(asked).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      "Expenses:Food",
+      "Expenses:Food",
+    ]);
+  });
+
+  it("reads text the source does not show, or that is no number or date, as a string", () => {
+    const d = doc("Assets:Bank", "docs/1001");
+    const t = txn({ document: "1001", document_account: "Assets:Bank" }, [
+      "Assets:Bank",
+    ]);
+    const asked: string[] = [];
+
+    const { directives, errors } = linkDocuments([d, t], OPTS, {
+      ...CTX,
+      writtenMeta: (_entry, key) => {
+        asked.push(key);
+        return undefined;
+      },
+    });
+
+    expect(asked).toEqual(["document"]);
+    expect(errors.map((error) => error.message)).toEqual([
+      "Document not found: 'Assets:Bank'",
+    ]);
+    expect(directives[0]).toMatchObject({ links: ["dok-2020-01-10"] });
+  });
+
   it("does not match a path-valued reference by basename without provenance", () => {
     const d = doc("Assets:Bank", "elsewhere/receipt.pdf");
     const t = txn({ document: "receipts/receipt.pdf" }, ["Assets:Bank"]);

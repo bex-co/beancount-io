@@ -264,6 +264,7 @@ import {
 } from "./source-slice";
 import {
   quotedMetaInSource,
+  writtenMetaInSource,
   type QuotedMetaLookup,
 } from "./source-meta-quoting";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
@@ -1403,6 +1404,7 @@ async function parseLedgerFilesUncached(
   if (applyTs && stripResult) {
     const applied = applyPlugins(declared, directives, ledgerOptions, {
       today: options.today ?? localTodayStr(),
+      writtenMeta: writtenMetaInSource(files),
     });
     directives = applied.directives;
     const skipped = stripResult.stripped

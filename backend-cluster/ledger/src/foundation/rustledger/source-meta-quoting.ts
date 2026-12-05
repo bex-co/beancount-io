@@ -1,7 +1,15 @@
-import type { FileMap } from "@rustledger/wasm";
+import type { DirectiveJson, FileMap } from "@rustledger/wasm";
+import { bodyLines, indexBlocks, NOT_POSTING } from "./block-index";
+import { POSTING } from "./generated-closes";
 import { looksLikeMetaLiteral } from "./journal-serialize";
+import { getDirectiveSourceLocation } from "./plugins/provenance";
 import { sourceDateOf } from "./source-date";
-import { endsInsideString, loadedFiles } from "./source-slice";
+import {
+  endsInsideString,
+  loadedFiles,
+  PushScopes,
+  type PushScope,
+} from "./source-slice";
 
 /**
  * Which number- and date-shaped metadata values the source writes in quotes
@@ -96,5 +104,75 @@ export function quotedMetaInSource(
     if (flags === QUOTED) return true;
     if (flags === BARE) return false;
     return undefined;
+  };
+}
+
+/**
+ * The text a metadata value of `directive` is written as, from its first
+ * character after the key's colon: on the entry, or with `account` under a
+ * posting of that account. `undefined` where the source does not say.
+ */
+export type WrittenMeta = (
+  directive: DirectiveJson,
+  key: string,
+  account?: string,
+) => string | undefined;
+
+/**
+ * Where a value the wire gives as text is written (w31/345): Python's
+ * `link_documents` takes a `document*` value only when it is a `str`, and a
+ * bare `1001` or `2026-01-04` is a `Decimal` or a date that the engine hands
+ * over as text too.
+ *
+ * Read on the key's own line in the directive's block: before its first
+ * posting for the entry, under the posting for `account` (Beancount gives a
+ * key written after a posting to that posting). An entry's key the block does
+ * not write comes from the `pushmeta` open at the block, as its file's
+ * stacks stand there.
+ */
+export function writtenMetaInSource(files: FileMap): WrittenMeta {
+  const index = indexBlocks(files);
+  const pushed = new Map<string, Map<number, PushScope["meta"]>>();
+  const pushedAt = (file: string, startLine: number) => {
+    let scopes = pushed.get(file);
+    if (scopes === undefined) {
+      scopes = new Map();
+      const stacks = new PushScopes();
+      for (const block of index.blocks(file)) {
+        if (stacks.apply(block.text)) continue;
+        const { meta } = stacks.snapshot();
+        if (meta.length > 0) scopes.set(block.startLine, meta);
+      }
+      pushed.set(file, scopes);
+    }
+    return scopes.get(startLine);
+  };
+
+  return (directive, key, account) => {
+    const at = getDirectiveSourceLocation(directive);
+    const block =
+      at === undefined ? undefined : index.at(at.filename, at.lineno);
+    if (at === undefined || block === undefined) return undefined;
+    let posting: string | undefined;
+    let inPostings = false;
+    for (const { text } of bodyLines(block)) {
+      // `$` stops short of a CRLF ending's `\r`.
+      const meta = META_LINE.exec(text.trimEnd());
+      if (meta === null) {
+        if (text.trim() !== "" && !NOT_POSTING.test(text)) {
+          inPostings = true;
+          posting = POSTING.exec(text)?.[1];
+        }
+      } else if (
+        meta[1] === key &&
+        (account === undefined ? !inPostings : posting === account)
+      ) {
+        return meta[2]!;
+      }
+    }
+    if (account !== undefined) return undefined;
+    return pushedAt(at.filename, block.startLine)?.find(
+      ([pushedKey]) => pushedKey === key,
+    )?.[1];
   };
 }

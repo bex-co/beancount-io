@@ -10720,6 +10720,81 @@ async function main(): Promise<void> {
     `a posting's reference matches only under its posting's account (got ${postingReference.errors}; ${postingReference.links})`,
   );
 
+  // Python keeps a `document*` value only when it is a `str`: a bare number,
+  // date or sum is a Decimal or a date and names no document. The wire gives
+  // them as text, so they read from the source. Fava 1.31, `bea check` and
+  // stock bean-check read lines 8 to 17 clean, and refuse the quoted string,
+  // account, currency and tag on line 18 (w31/345).
+  const typedReferences = await parseLedgerFiles(
+    {
+      "main.bean": [
+        'option "operating_currency" "USD"',
+        'plugin "fava.plugins.link_documents"',
+        "",
+        "2026-01-01 open Assets:Cash USD",
+        "2026-01-01 open Expenses:Food USD",
+        "",
+        '2026-01-02 document Assets:Cash "docs/1001"',
+        '2026-01-05 * "qa" "bare number, date and sum"',
+        "  document_number: 1001",
+        "  document_date: 2026-01-04",
+        "  document_n: 2 + 3",
+        "  Expenses:Food  5.00 USD",
+        "    document_number: 77",
+        "  Assets:Cash",
+        "    document_date: 2026-01-03",
+        '2026-01-06 note Assets:Cash "bare id"',
+        "  document_id: 5531",
+        '2026-01-07 * "qa" "quoted, account, currency, tag"',
+        '  document_number: "1002"',
+        "  document_account: Assets:Cash",
+        "  document_cur: USD",
+        "  document_tag: #x",
+        "  Expenses:Food  5.00 USD",
+        "  Assets:Cash",
+        '2026-01-08 * "qa" "a quoted number names the document"',
+        '  document: "1001"',
+        "  Expenses:Food  5.00 USD",
+        "  Assets:Cash",
+        '2026-01-09 * "qa" "so does a tag of digits"',
+        "  document: #1001",
+        "  Expenses:Food  5.00 USD",
+        "  Assets:Cash",
+      ].join("\n"),
+    },
+    "main.bean",
+    { repoPaths: ["main.bean", "docs/1001"] },
+  );
+  const typedErrors = typedReferences.errors
+    .map((error) => `${error.file}:${error.line} ${error.message}`)
+    .sort();
+  const typedLinks = typedReferences.directives
+    .filter((directive) => directive.type !== "open")
+    .map((directive) => [
+      directive.type,
+      "links" in directive ? (directive.links ?? []) : [],
+    ]);
+  deepStrictEqual(
+    { errors: typedErrors, links: typedLinks },
+    {
+      errors: [
+        "main.bean:18 Document not found: '1002'",
+        "main.bean:18 Document not found: 'Assets:Cash'",
+        "main.bean:18 Document not found: 'USD'",
+        "main.bean:18 Document not found: 'x'",
+      ],
+      links: [
+        ["document", ["dok-2026-01-08", "dok-2026-01-09"]],
+        ["transaction", []],
+        ["note", []],
+        ["transaction", []],
+        ["transaction", ["dok-2026-01-08"]],
+        ["transaction", ["dok-2026-01-09"]],
+      ],
+    },
+    "a bare number, date or sum names no document; a quoted string, account, currency or tag does (w31/345)",
+  );
+
   // Invalid BQL does NOT throw — rustledger reports it in QueryResult.errors
   // (the shell service maps these to BadUserInputError instead of returning an
   // empty successful table).

@@ -4,11 +4,18 @@ import type {
   LedgerOptions,
   Severity,
 } from "@rustledger/wasm";
+import type { WrittenMeta } from "../source-meta-quoting";
 
-/** Injected request context for time-dependent plugins. */
+/** Injected request context for time-dependent and source-reading plugins. */
 export interface PluginContext {
   /** Local "today" as an ISO `YYYY-MM-DD` string. */
   today: string;
+  /**
+   * How the source writes a metadata value, where the wire leaves out its
+   * type (`link_documents`, w31/345). Without it, every text value is read
+   * as a string.
+   */
+  writtenMeta?: WrittenMeta;
 }
 
 /** A plugin transform's output: the (possibly rewritten) stream plus any errors. */

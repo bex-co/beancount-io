@@ -5,6 +5,7 @@ import type {
   MetaValueJson,
 } from "@rustledger/wasm";
 import { getEntryAccounts } from "../directive-filter";
+import { looksLikeMetaLiteral } from "../journal-serialize";
 import type { SourceSyntax } from "../source-slice";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 import {
@@ -30,6 +31,12 @@ import {
  * custom's account values); a posting-level one only under that posting's
  * account. Source locations are carried in the internal provenance sidecar
  * populated by the engine before plugins run.
+ *
+ * Python keeps a `document*` value only when it is a `str`. The wire gives a
+ * number and a date as text, so a number- or date-shaped value is read from
+ * the source ({@link PluginContext.writtenMeta}): written bare (`1001`,
+ * `2026-01-04`, `2 + 3`) it is a `Decimal` or a date and names no document;
+ * quoted, or a tag (`#1001`), it is a string (w31/345).
  */
 
 type Document = Extract<DirectiveJson, { type: "document" }>;
@@ -37,7 +44,7 @@ type Document = Extract<DirectiveJson, { type: "document" }>;
 export function linkDocuments(
   directives: DirectiveJson[],
   _options: LedgerOptions,
-  _ctx: PluginContext,
+  ctx: PluginContext,
 ): PluginResult {
   // Index document directives by file basename → their positions in the stream.
   const byBasename = new Map<string, number[]>();
@@ -64,14 +71,17 @@ export function linkDocuments(
     // Each reference paired with the accounts its document may be filed under:
     // all of the entry's accounts, or just the account of the posting the
     // metadata was found on.
-    const references = documentReferences(entry.meta).map((docName) => ({
-      docName,
-      accounts: getEntryAccounts(entry),
-    }));
+    const isString = (account?: string) => (key: string, value: string) =>
+      !looksLikeMetaLiteral(value) ||
+      isPythonString(ctx.writtenMeta?.(entry, key, account));
+    const references = documentReferences(entry.meta, isString()).map(
+      (docName) => ({ docName, accounts: getEntryAccounts(entry) }),
+    );
     if (entry.type === "transaction") {
       entry.postings.forEach((posting) => {
-        documentReferences(posting.meta).forEach((docName) =>
-          references.push({ docName, accounts: [posting.account] }),
+        documentReferences(posting.meta, isString(posting.account)).forEach(
+          (docName) =>
+            references.push({ docName, accounts: [posting.account] }),
         );
       });
     }
@@ -138,16 +148,33 @@ export function linkDocuments(
   return { directives: out, errors };
 }
 
-/** The string values of a metadata map's `document*` keys, in written order. */
+/**
+ * The values of a metadata map's `document*` keys that Python holds as a
+ * `str`, in written order: text the wire gives, unless `isString` says the
+ * source wrote a number or a date.
+ */
 function documentReferences(
   meta: Record<string, MetaValueJson> | undefined,
+  isString: (key: string, value: string) => boolean,
 ): string[] {
   if (meta === undefined) return [];
-  return Object.entries(meta)
-    .filter(
-      ([key, value]) => key.startsWith("document") && typeof value === "string",
-    )
-    .map(([, value]) => value as string);
+  return Object.entries(meta).flatMap(([key, value]) =>
+    key.startsWith("document") &&
+    typeof value === "string" &&
+    isString(key, value)
+      ? [value]
+      : [],
+  );
+}
+
+/**
+ * Whether Python reads a value written as `written` as a `str`: quoted, a tag,
+ * an account or a currency. One that starts like a number or a date is a
+ * `Decimal`, a date or an amount. A value the source does not show is taken
+ * as the string the wire gives.
+ */
+function isPythonString(written: string | undefined): boolean {
+  return written === undefined || !/^[-+(.\d]/u.test(written);
 }
 
 function basename(path: string): string {
