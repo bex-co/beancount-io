@@ -1298,6 +1298,70 @@ async function verifyStockGroupKeys(): Promise<void> {
 }
 
 /**
+ * The engine orders an amount and a position by the number alone (w31/353),
+ * where stock orders an amount by currency, then number, and a position by
+ * its ranked currency, its cost and its units. The query path orders those
+ * keys by their parts (`withStockOrderKeys` in `stock-group-keys.ts`), and the
+ * BQL oracle pins the answers against stock (`order-keys-*`). This raw check
+ * turns red once an engine bump orders either otherwise, as upstream #2446
+ * does: the amount keys can go then. Upstream ranks other currencies by name
+ * where stock ranks them by length, so the position keys answer as stock
+ * still.
+ */
+async function verifyStockOrderKeys(): Promise<void> {
+  const files = {
+    "main.bean": readFileSync(
+      join(__dirname, "bql-oracle", "fixtures", "order-keys.bean"),
+      "utf8",
+    ),
+  };
+  const queries = {
+    amount:
+      "SELECT payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC",
+    position:
+      "SELECT currency, number WHERE account = 'Assets:Broker' ORDER BY position",
+  };
+  const columns = (rows: unknown[][], at: number[]) =>
+    JSON.parse(JSON.stringify(rows.map((row) => at.map((i) => row[i]))));
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    amount: columns(ledger.query(queries.amount).rows, [0]),
+    position: columns(ledger.query(queries.position).rows, [0, 1]),
+  }));
+  deepStrictEqual(
+    raw,
+    {
+      amount: [["Hotel"], ["Cafe"], ["Broker"]],
+      position: [
+        ["VHT", "2"],
+        ["GLD", "3"],
+        ["VHT", "4"],
+      ],
+    },
+    "the raw engine no longer orders a 300 EUR hotel before a 45 USD coffee and lots by their units alone, so the ORDER BY key rewrite may be removable",
+  );
+  const piped: Record<string, unknown> = {};
+  for (const [key, query] of Object.entries(queries)) {
+    const { rows } = await queryLedgerFilesResult(files, "main.bean", query);
+    piped[key] = columns(rows, key === "amount" ? [0] : [0, 1]);
+  }
+  deepStrictEqual(
+    piped,
+    {
+      amount: [["Cafe"], ["Broker"], ["Hotel"]],
+      position: [
+        ["VHT", "4"],
+        ["GLD", "3"],
+        ["VHT", "2"],
+      ],
+    },
+    "the query path orders amounts by currency, then number, and lots of one-length commodities by cost, as stock",
+  );
+  console.log(
+    "✓ ORDER BY orders amounts by currency, then number, and positions by stock's sort key (w31/353)",
+  );
+}
+
+/**
  * The engine fills `accounts` on `#entries` for a transaction only (w31/249),
  * where stock also lists the account of an open, close, balance, note and
  * document. The query path widens `'X' IN accounts` by those entries' ids and
@@ -12047,6 +12111,8 @@ poptag #qa-pushed
   await verifyStockParentLeaf();
   // w31/235: the engine keys a group by a number's places, a lot by its units.
   await verifyStockGroupKeys();
+  // w31/353: the engine orders an amount and a position by the number alone.
+  await verifyStockOrderKeys();
   // w31/249: the engine reads accounts on #entries for a transaction only.
   await verifyStockEntryAccounts();
   // w31/304: the engine leaves a repeated account out of other_accounts.

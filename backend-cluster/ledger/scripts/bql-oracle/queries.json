@@ -2049,5 +2049,95 @@
     "ledger": "other-accounts.bean",
     "source": "w31/352",
     "query": "SELECT joinstr(accounts) AS j WHERE date = 2026-01-07"
+  },
+  {
+    "id": "order-keys-amount-desc",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC"
+  },
+  {
+    "id": "order-keys-amount-desc-limit",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC LIMIT 1"
+  },
+  {
+    "id": "order-keys-amount-asc",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount"
+  },
+  {
+    "id": "order-keys-amount-ordinal",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, account, units(position) WHERE account ~ '^Expenses:' ORDER BY 3 DESC"
+  },
+  {
+    "id": "order-keys-weight",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, account, weight ORDER BY weight, date"
+  },
+  {
+    "id": "order-keys-cost",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, account, cost(position) WHERE account ~ '^Assets:' ORDER BY cost(position) DESC"
+  },
+  {
+    "id": "order-keys-price",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, account, price WHERE price IS NOT NULL ORDER BY price DESC"
+  },
+  {
+    "id": "order-keys-mixed-directions",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT account, units(position) AS u WHERE account ~ '^(Expenses|Liabilities):' ORDER BY account DESC, u"
+  },
+  {
+    "id": "order-keys-single-currency",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, units(position) AS amount WHERE account = 'Expenses:Food' ORDER BY amount DESC"
+  },
+  {
+    "id": "order-keys-position",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, account, position ORDER BY position"
+  },
+  {
+    "id": "order-keys-position-desc",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, account, position ORDER BY position DESC LIMIT 8"
+  },
+  {
+    "id": "order-keys-distinct",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT DISTINCT account, weight WHERE account ~ '^Expenses:' ORDER BY units(position) DESC"
+  },
+  {
+    "id": "order-keys-grouped-amount",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT weight, count(*) AS n WHERE account ~ '^Expenses:' GROUP BY weight ORDER BY weight DESC"
+  },
+  {
+    "id": "order-keys-inventory",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT account, sum(position) AS total GROUP BY account ORDER BY sum(position)"
+  },
+  {
+    "id": "order-keys-balance",
+    "ledger": "order-keys.bean",
+    "source": "w31/353",
+    "query": "SELECT date, account, balance WHERE account ~ '^(Liabilities|Expenses:Qa)' ORDER BY balance"
   }
 ]

@@ -7307,6 +7307,1379 @@
       ],
       "source": "w23/166"
     },
+    "order-keys-amount-asc": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "amount"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount",
+      "rows": [
+        [
+          "2026-08-30",
+          "Hotel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Broker",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "45.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-amount-desc": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "amount"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC",
+      "rows": [
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Broker",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Hotel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-amount-desc-limit": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "payee"
+        },
+        {
+          "dtype": "Amount",
+          "name": "amount"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC LIMIT 1",
+      "rows": [
+        [
+          "2026-08-31",
+          "Cafe",
+          [
+            "45.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-amount-ordinal": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "units(position)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, units(position) WHERE account ~ '^Expenses:' ORDER BY 3 DESC",
+      "rows": [
+        [
+          "2026-08-31",
+          "Expenses:Qa:Travel",
+          [
+            "45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-02",
+          "Expenses:Food",
+          [
+            "30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Expenses:Food",
+          [
+            "12.50",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Expenses:Qa:Travel",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Expenses:Qa:Travel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-balance": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "balance"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, balance WHERE account ~ '^(Liabilities|Expenses:Qa)' ORDER BY balance",
+      "rows": [
+        [
+          "2026-09-02",
+          "Liabilities:Card",
+          [
+            "20.00 USD",
+            "300.00 EUR"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Expenses:Qa:Travel",
+          [
+            "300.00 EUR",
+            "45.00 USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Expenses:Qa:Travel",
+          [
+            "300.00 EUR",
+            "50.00 USD"
+          ]
+        ],
+        [
+          "2026-09-04",
+          "Liabilities:Card",
+          [
+            "300.00 EUR",
+            "50.00 USD"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Expenses:Qa:Travel",
+          [
+            "300.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-cost": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "cost(position)"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, cost(position) WHERE account ~ '^Assets:' ORDER BY cost(position) DESC",
+      "rows": [
+        [
+          "2026-08-02",
+          "Assets:Cash",
+          [
+            "5000.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-06",
+          "Assets:Broker",
+          [
+            "40.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            "33.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            "24.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Assets:Cash",
+          [
+            "-5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Assets:Cash",
+          [
+            "-12.50",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Cash",
+          [
+            "-24.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-04",
+          "Assets:Cash",
+          [
+            "-30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Cash",
+          [
+            "-33.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-06",
+          "Assets:Cash",
+          [
+            "-40.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Assets:Cash",
+          [
+            "-45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-07",
+          "Assets:Cash",
+          [
+            "-67.0000",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-07",
+          "Assets:Wise",
+          [
+            "10000",
+            "JPY"
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Assets:Wise",
+          [
+            "2000.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            "-95.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Assets:Wise",
+          [
+            "-300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            "100",
+            "CHF"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-distinct": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "weight"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT DISTINCT account, weight WHERE account ~ '^Expenses:' ORDER BY units(position) DESC",
+      "rows": [
+        [
+          "Expenses:Qa:Travel",
+          [
+            "45.00",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "30.00",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "12.50",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Qa:Travel",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Qa:Travel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-grouped-amount": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "weight"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT weight, count(*) AS n WHERE account ~ '^Expenses:' GROUP BY weight ORDER BY weight DESC",
+      "rows": [
+        [
+          [
+            "45.00",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "30.00",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "12.50",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "5.00",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "300.00",
+            "EUR"
+          ],
+          1
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-inventory": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "total"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT account, sum(position) AS total GROUP BY account ORDER BY sum(position)",
+      "rows": [
+        [
+          "Liabilities:Card",
+          []
+        ],
+        [
+          "Equity:Opening",
+          [
+            "-2000.00 EUR",
+            "-5000.00 USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "42.50 USD"
+          ]
+        ],
+        [
+          "Expenses:Qa:Travel",
+          [
+            "300.00 EUR",
+            "50.00 USD"
+          ]
+        ],
+        [
+          "Assets:Cash",
+          [
+            "4743.5000 USD"
+          ]
+        ],
+        [
+          "Assets:Wise",
+          [
+            "100 CHF",
+            "10000 JPY",
+            "1605.00 EUR"
+          ]
+        ],
+        [
+          "Assets:Broker",
+          [
+            "2 VHT {12.00 USD, 2026-09-05}",
+            "3 GLD {11.00 USD, 2026-09-05}",
+            "4 VHT {10.00 USD, 2026-09-06}"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-mixed-directions": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "u"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT account, units(position) AS u WHERE account ~ '^(Expenses|Liabilities):' ORDER BY account DESC, u",
+      "rows": [
+        [
+          "Liabilities:Card",
+          [
+            "-30.00",
+            "USD"
+          ]
+        ],
+        [
+          "Liabilities:Card",
+          [
+            "30.00",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Qa:Travel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "Expenses:Qa:Travel",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Qa:Travel",
+          [
+            "45.00",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "12.50",
+            "USD"
+          ]
+        ],
+        [
+          "Expenses:Food",
+          [
+            "30.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-position": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, position ORDER BY position",
+      "rows": [
+        [
+          "2026-08-02",
+          "Equity:Opening",
+          [
+            [
+              "-5000.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-07",
+          "Assets:Cash",
+          [
+            [
+              "-67.0000",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Assets:Cash",
+          [
+            [
+              "-45.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-06",
+          "Assets:Cash",
+          [
+            [
+              "-40.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Cash",
+          [
+            [
+              "-33.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-02",
+          "Liabilities:Card",
+          [
+            [
+              "-30.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-04",
+          "Assets:Cash",
+          [
+            [
+              "-30.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Cash",
+          [
+            [
+              "-24.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Assets:Cash",
+          [
+            [
+              "-12.50",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Assets:Cash",
+          [
+            [
+              "-5.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Expenses:Qa:Travel",
+          [
+            [
+              "5.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Expenses:Food",
+          [
+            [
+              "12.50",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-02",
+          "Expenses:Food",
+          [
+            [
+              "30.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-04",
+          "Liabilities:Card",
+          [
+            [
+              "30.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Expenses:Qa:Travel",
+          [
+            [
+              "45.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Assets:Cash",
+          [
+            [
+              "5000.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Equity:Opening",
+          [
+            [
+              "-2000.00",
+              "EUR"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Assets:Wise",
+          [
+            [
+              "-300.00",
+              "EUR"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            [
+              "-95.00",
+              "EUR"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Expenses:Qa:Travel",
+          [
+            [
+              "300.00",
+              "EUR"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Assets:Wise",
+          [
+            [
+              "2000.00",
+              "EUR"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-07",
+          "Assets:Wise",
+          [
+            [
+              "10000",
+              "JPY"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            [
+              "100",
+              "CHF"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-06",
+          "Assets:Broker",
+          [
+            [
+              "4",
+              "VHT"
+            ],
+            [
+              "10.00",
+              "USD",
+              "2026-09-06",
+              null
+            ]
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            [
+              "3",
+              "GLD"
+            ],
+            [
+              "11.00",
+              "USD",
+              "2026-09-05",
+              null
+            ]
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            [
+              "2",
+              "VHT"
+            ],
+            [
+              "12.00",
+              "USD",
+              "2026-09-05",
+              null
+            ]
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-position-desc": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, position ORDER BY position DESC LIMIT 8",
+      "rows": [
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            [
+              "2",
+              "VHT"
+            ],
+            [
+              "12.00",
+              "USD",
+              "2026-09-05",
+              null
+            ]
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            [
+              "3",
+              "GLD"
+            ],
+            [
+              "11.00",
+              "USD",
+              "2026-09-05",
+              null
+            ]
+          ]
+        ],
+        [
+          "2026-09-06",
+          "Assets:Broker",
+          [
+            [
+              "4",
+              "VHT"
+            ],
+            [
+              "10.00",
+              "USD",
+              "2026-09-06",
+              null
+            ]
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            [
+              "100",
+              "CHF"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-07",
+          "Assets:Wise",
+          [
+            [
+              "10000",
+              "JPY"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Assets:Wise",
+          [
+            [
+              "2000.00",
+              "EUR"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Expenses:Qa:Travel",
+          [
+            [
+              "300.00",
+              "EUR"
+            ],
+            null
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            [
+              "-95.00",
+              "EUR"
+            ],
+            null
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-price": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "price"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, price WHERE price IS NOT NULL ORDER BY price DESC",
+      "rows": [
+        [
+          "2026-09-07",
+          "Assets:Wise",
+          [
+            "0.0067",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            "0.95",
+            "EUR"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-single-currency": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Amount",
+          "name": "amount"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, units(position) AS amount WHERE account = 'Expenses:Food' ORDER BY amount DESC",
+      "rows": [
+        [
+          "2026-09-02",
+          [
+            "30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          [
+            "12.50",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
+    "order-keys-weight": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Amount",
+          "name": "weight"
+        }
+      ],
+      "ledger": "order-keys.bean",
+      "query": "SELECT date, account, weight ORDER BY weight, date",
+      "rows": [
+        [
+          "2026-08-02",
+          "Equity:Opening",
+          [
+            "-2000.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Assets:Wise",
+          [
+            "-300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            "-95.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-09-08",
+          "Assets:Wise",
+          [
+            "95.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Expenses:Qa:Travel",
+          [
+            "300.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Assets:Wise",
+          [
+            "2000.00",
+            "EUR"
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Equity:Opening",
+          [
+            "-5000.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-07",
+          "Assets:Cash",
+          [
+            "-67.0000",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Assets:Cash",
+          [
+            "-45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-06",
+          "Assets:Cash",
+          [
+            "-40.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Cash",
+          [
+            "-33.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-02",
+          "Liabilities:Card",
+          [
+            "-30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-04",
+          "Assets:Cash",
+          [
+            "-30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Cash",
+          [
+            "-24.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Assets:Cash",
+          [
+            "-12.50",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Assets:Cash",
+          [
+            "-5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-01",
+          "Expenses:Qa:Travel",
+          [
+            "5.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-03",
+          "Expenses:Food",
+          [
+            "12.50",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            "24.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-02",
+          "Expenses:Food",
+          [
+            "30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-04",
+          "Liabilities:Card",
+          [
+            "30.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-05",
+          "Assets:Broker",
+          [
+            "33.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-06",
+          "Assets:Broker",
+          [
+            "40.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Expenses:Qa:Travel",
+          [
+            "45.00",
+            "USD"
+          ]
+        ],
+        [
+          "2026-09-07",
+          "Assets:Wise",
+          [
+            "67.0000",
+            "USD"
+          ]
+        ],
+        [
+          "2026-08-02",
+          "Assets:Cash",
+          [
+            "5000.00",
+            "USD"
+          ]
+        ]
+      ],
+      "source": "w31/353"
+    },
     "other-accounts-column": {
       "columns": [
         {
@@ -12774,5 +14147,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "cae445d49782b77ec995525871cf00228f02db6abe9e22dd3f92edd94196fdf9"
+  "sourceHash": "510ca13f5cb671a8051283530941c292fd52cf8118a3c92cc128b3a16c687563"
 }

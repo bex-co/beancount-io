@@ -2118,6 +2118,19 @@ set once, and `WHERE 'trip' IN tags AND 'work' IN tags` counts and totals the
 rows that hold both. See the
 [ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
 
+`ORDER BY` on an amount (`units(position)`, `weight`, `cost(position)`,
+`price`, or an alias or ordinal of one) orders by currency, then number, as
+stock does, so with a `300.00 EUR` hotel and a `45.00 USD` coffee
+`ORDER BY amount DESC LIMIT 1` reads the coffee. `ORDER BY position` orders by
+stock's sort key: `USD`, `EUR`, `JPY`, `CAD`, `GBP`, `AUD`, `NZD`, `CHF` first,
+other currencies by the length of their name, then cost and units. The engine
+itself compared the numbers alone, across currencies. A grouped query and an
+inventory (`sum(position)`, `balance`) still order as the engine does: by the
+number alone, and an inventory by its first position, a settled account as
+`0` where stock puts it first. Select `only('USD', units(sum(position)))` and
+order by it to sort balances in one currency as stock. See the
+[ledger notes](../../ledger/README.md#bql-order-by-on-amounts-positions-and-inventories).
+
 `findfirst(pattern, values)` matches as stock's `re.match` does: at the start
 of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL,
 where the engine itself matched `Assets:Bank:Checking`, and on a payroll

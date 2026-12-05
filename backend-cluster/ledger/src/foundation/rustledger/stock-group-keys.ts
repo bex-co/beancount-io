@@ -1,3 +1,4 @@
+import { applyEdits, type Edit } from "./bql-select-scopes";
 import { rowsAfterFrom, type Token, tokenize } from "./bql-tokens";
 import {
   BOOL_FUNCTIONS,
@@ -57,6 +58,8 @@ import {
  * by the BQL oracle (`scripts/bql-oracle/`, `source: w31/235`). Remove once
  * the engine keys numbers, amounts and positions as stock does;
  * `verify:rustledger` checks the raw engine and fails when it does.
+ *
+ * `ORDER BY` keys are read here too ({@link withStockOrderKeys}, w31/353).
  */
 
 /** 10^18 and 10^10: the two halves of a Decimal's 28 places. */
@@ -147,18 +150,107 @@ export function withStockGroupKeys(query: string): string {
   const edits = statement.clauses.has("group")
     ? groupByEdits(query, statement)
     : distinctEdits(query, statement);
-  if (edits.length === 0) return query;
-  edits.sort((a, b) => a.start - b.start);
-  let out = "";
-  let cursor = 0;
-  for (const edit of edits) {
-    out += query.slice(cursor, edit.start) + edit.text;
-    cursor = edit.end;
-  }
-  return out + query.slice(cursor);
+  return applyEdits(query, edits);
 }
 
-type Edit = { start: number; end: number; text: string };
+/**
+ * `ORDER BY` keys read as stock orders them (w31/353).
+ *
+ * Stock beanquery 0.2.0 sorts rows on Python values. An Amount sorts by
+ * `(currency, number)` (`amount.sortkey`), and a Position by
+ * `Position.sortkey()`: its units currency ranked `USD`, `EUR`, `JPY`, `CAD`,
+ * `GBP`, `AUD`, `NZD`, `CHF` first and every other currency by the length of
+ * its name, then its cost number (`0` without a cost), its cost currency
+ * (`''` without one), and its units number. rustledger 0.24.0 sorts both by
+ * the number alone, so with a `300.00 EUR` hotel and a `45.00 USD` coffee
+ * `ORDER BY units(position) DESC LIMIT 1` reads the hotel where stock reads
+ * the coffee.
+ *
+ * On one SELECT over postings with no subquery, no `GROUP BY`, `HAVING`,
+ * `PIVOT BY` or aggregate, each `ORDER BY` key that reads an amount
+ * (`weight`, `price`, `units(position)`, `cost(position)`) is ordered by
+ * `currency(E), number(E)`, and a `position` key by the parts of stock's
+ * key, each with the key's direction. An ordinal or a SELECT alias resolves
+ * to the item it names. The engine ranks `false` before `true`, so eight
+ * `currency != '…'` tests and `length(currency)` rank a currency as stock
+ * does. The units number is read through `number(units(position))`, because
+ * the engine reads a bare `number` key as a SELECT alias of that name. A
+ * NULL sorts first, as in stock (where an amount beside a NULL fails
+ * instead). Rows equal on every key keep their order on both sides.
+ *
+ * A grouped query is left as written: the engine orders it only by its
+ * SELECT items (`ORDER BY expression not found in SELECT`). So is an
+ * inventory (`sum(position)`, `balance`): stock compares its sorted position
+ * lists, which no key list over one row can spell. Upstream rustledger orders
+ * all three as stock does since #2446 (unreleased after 0.24.0);
+ * `verify:rustledger` fails its raw check when an engine bump does.
+ */
+export function withStockOrderKeys(query: string): string {
+  if (!/\border\b/i.test(query)) return query;
+  const tokens = tokenize(query);
+  if (tokens === undefined) return query;
+  const significant = tokens.filter((t) => t.kind !== "space");
+  const statement = parseSelect(query, significant);
+  const order = statement?.clauses.get("order");
+  if (statement === undefined || order === undefined) return query;
+  if (GROUPING_CLAUSES.some((name) => statement.clauses.has(name))) {
+    return query;
+  }
+  const aggregates = significant.some(
+    (token, i) =>
+      token.kind === "word" &&
+      AGGREGATES.has(token.text.toLowerCase()) &&
+      significant[i + 1]?.text === "(",
+  );
+  if (aggregates) return query;
+  const edits: Edit[] = [];
+  for (const key of splitList(order.body)) {
+    const split = key === undefined ? undefined : orderKey(key);
+    if (split === undefined) return query;
+    const { named, direction } = split;
+    const expr = resolveKey(query, named, statement.items);
+    if (expr === undefined) continue;
+    const keys = stockOrderKeys(expr, classify(expr));
+    if (keys === undefined) continue;
+    const suffix = direction === undefined ? "" : ` ${direction.text}`;
+    edits.push({
+      start: (named[0] as Token).start,
+      end: (direction ?? (named[named.length - 1] as Token)).end,
+      text: keys.map((part) => `${part}${suffix}`).join(", "),
+    });
+  }
+  return applyEdits(query, edits);
+}
+
+const GROUPING_CLAUSES = ["group", "having", "pivot"] as const;
+
+/** Stock's `CURRENCY_ORDER`: these first, in this order. */
+const RANKED_CURRENCIES = [
+  "USD",
+  "EUR",
+  "JPY",
+  "CAD",
+  "GBP",
+  "AUD",
+  "NZD",
+  "CHF",
+] as const;
+
+/** The keys that order `expr` as stock does, or `undefined` when it already does. */
+function stockOrderKeys(expr: string, kind: Kind): string[] | undefined {
+  if (kind === "amount") return [`currency(${expr})`, `number(${expr})`];
+  if (kind === "position") {
+    return [
+      ...RANKED_CURRENCIES.map((currency) => `currency != '${currency}'`),
+      "length(currency)",
+      "coalesce(cost_number, 0)",
+      "coalesce(cost_currency, '')",
+      "number(units(position))",
+    ];
+  }
+  return undefined;
+}
+
 type Item = { expr: string; alias: string | undefined };
 type Clause = { keyword: Token; body: Token[] };
 type Statement = {
@@ -353,11 +445,8 @@ function tokenAfter(query: string, token: Token): number {
 function orderNamesItems(query: string, body: Token[], items: Item[]): boolean {
   const texts = new Set(items.map((entry) => normalized(entry.expr)));
   return splitList(body).every((key) => {
-    if (key === undefined) return false;
-    const last = key[key.length - 1] as Token;
-    const direction = /^(?:asc|desc)$/i.test(last.text);
-    const named = direction ? key.slice(0, -1) : key;
-    if (named.length === 0) return false;
+    const named = key === undefined ? undefined : orderKey(key)?.named;
+    if (named === undefined) return false;
     const only = named.length === 1 ? (named[0] as Token) : undefined;
     if (only !== undefined && /^\d+$/.test(only.text)) {
       const ordinal = Number.parseInt(only.text, 10);
@@ -371,6 +460,16 @@ function orderNamesItems(query: string, body: Token[], items: Item[]): boolean {
     }
     return texts.has(normalized(spanText(query, named)));
   });
+}
+
+/** An ORDER BY key's expression and its `ASC` or `DESC`; `undefined` for a bare direction. */
+function orderKey(
+  key: Token[],
+): { named: Token[]; direction: Token | undefined } | undefined {
+  const last = key[key.length - 1] as Token;
+  const direction = /^(?:asc|desc)$/i.test(last.text) ? last : undefined;
+  const named = direction === undefined ? key : key.slice(0, -1);
+  return named.length === 0 ? undefined : { named, direction };
 }
 
 function normalized(text: string): string {

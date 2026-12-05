@@ -1,4 +1,8 @@
-import { exactNumberKey, withStockGroupKeys } from "../stock-group-keys";
+import {
+  exactNumberKey,
+  withStockGroupKeys,
+  withStockOrderKeys,
+} from "../stock-group-keys";
 
 /**
  * w31/235: the engine keys a group by a number's written places and a
@@ -118,5 +122,107 @@ describe("withStockGroupKeys", () => {
     "SELECT number, count(*) GROUP BY number;",
   ])("leaves %p as written", (query) => {
     expect(withStockGroupKeys(query)).toBe(query);
+  });
+});
+
+/**
+ * w31/353: the engine orders an amount and a position by the number alone.
+ * The rewrite's answers are pinned against stock beanquery by the BQL oracle
+ * (`source: w31/353`) and the raw engine by `verify:rustledger`.
+ */
+const ranked = (direction: string) =>
+  [
+    ...["USD", "EUR", "JPY", "CAD", "GBP", "AUD", "NZD", "CHF"].map(
+      (currency) => `currency != '${currency}'`,
+    ),
+    "length(currency)",
+    "coalesce(cost_number, 0)",
+    "coalesce(cost_currency, '')",
+    "number(units(position))",
+  ]
+    .map((key) => `${key}${direction}`)
+    .join(", ");
+
+describe("withStockOrderKeys", () => {
+  it.each([
+    // The repro, by alias, in both directions and with a LIMIT.
+    [
+      "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY amount DESC",
+      "SELECT date, payee, units(position) AS amount WHERE account = 'Expenses:Qa:Travel' ORDER BY currency(units(position)) DESC, number(units(position)) DESC",
+    ],
+    [
+      "SELECT date, units(position) AS amount ORDER BY amount asc LIMIT 1",
+      "SELECT date, units(position) AS amount ORDER BY currency(units(position)) asc, number(units(position)) asc LIMIT 1",
+    ],
+    // An ordinal, the expression itself, and every amount column.
+    [
+      "SELECT date, payee, weight ORDER BY 3",
+      "SELECT date, payee, weight ORDER BY currency(weight), number(weight)",
+    ],
+    [
+      "SELECT date, account ORDER BY cost(position) DESC, date",
+      "SELECT date, account ORDER BY currency(cost(position)) DESC, number(cost(position)) DESC, date",
+    ],
+    [
+      "select date, price from postings where price is not null order by price",
+      "select date, price from postings where price is not null order by currency(price), number(price)",
+    ],
+    [
+      "SELECT account, units(position) FROM #postings ORDER BY account, units(position) DESC",
+      "SELECT account, units(position) FROM #postings ORDER BY account, currency(units(position)) DESC, number(units(position)) DESC",
+    ],
+    // A position by stock's sort key, each part in the key's direction.
+    [
+      "SELECT date, position ORDER BY position",
+      `SELECT date, position ORDER BY ${ranked("")}`,
+    ],
+    [
+      "SELECT date, position FROM year = 2026 ORDER BY 2 DESC LIMIT 3",
+      `SELECT date, position FROM year = 2026 ORDER BY ${ranked(" DESC")} LIMIT 3`,
+    ],
+    // DISTINCT the GROUP BY rewrite leaves alone orders as stock.
+    [
+      "SELECT DISTINCT payee, weight ORDER BY units(position)",
+      "SELECT DISTINCT payee, weight ORDER BY currency(units(position)), number(units(position))",
+    ],
+  ])("rewrites %p", (query, expected) => {
+    expect(withStockOrderKeys(query)).toBe(expected);
+  });
+
+  it.each([
+    // Keys that order as stock does already.
+    "SELECT date, number ORDER BY number DESC",
+    "SELECT date, account ORDER BY account, date",
+    "SELECT date, payee ORDER BY 2",
+    // An alias that shadows an amount column, or an ordinal out of range.
+    "SELECT payee AS weight, date ORDER BY weight",
+    "SELECT date, weight ORDER BY 3",
+    // An inventory, which no key list over one row spells.
+    "SELECT date, balance ORDER BY balance",
+    "SELECT date, units(balance) AS u ORDER BY u",
+    // A grouped query orders by its SELECT items only.
+    "SELECT weight, count(*) GROUP BY weight ORDER BY weight",
+    "SELECT account, sum(position) GROUP BY account ORDER BY sum(position)",
+    "SELECT first(weight) ORDER BY first(weight)",
+    "SELECT payee, weight GROUP BY payee, weight HAVING count(*) > 1 ORDER BY weight",
+    // Another table, a subquery, or more than one SELECT.
+    "SELECT date, amount FROM #prices ORDER BY amount",
+    "SELECT * FROM (SELECT weight AS w FROM postings) ORDER BY w",
+    "SELECT date, weight WHERE account IN (SELECT account FROM accounts) ORDER BY weight",
+    // No ORDER BY, a literal that narrates one, or an unterminated literal.
+    "SELECT date, weight",
+    "SELECT narration WHERE narration = 'ORDER BY weight'",
+    "SELECT date WHERE payee = 'x ORDER BY weight",
+    "SELECT date, weight ORDER BY weight;",
+  ])("leaves %p as written", (query) => {
+    expect(withStockOrderKeys(query)).toBe(query);
+  });
+
+  it("leaves a DISTINCT the GROUP BY rewrite ran as a GROUP BY as written", () => {
+    const grouped = withStockGroupKeys(
+      "SELECT DISTINCT payee, weight ORDER BY weight",
+    );
+    expect(grouped).toContain("GROUP BY");
+    expect(withStockOrderKeys(grouped)).toBe(grouped);
   });
 });

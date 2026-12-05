@@ -232,7 +232,7 @@ import { mixedComparisonError } from "./mixed-comparison-guard";
 import { withStockCostLabel } from "./cost-label-column";
 import { withStockParentLeaf } from "./parent-leaf-functions";
 import { withStockFindfirst } from "./stock-findfirst";
-import { withStockGroupKeys } from "./stock-group-keys";
+import { withStockGroupKeys, withStockOrderKeys } from "./stock-group-keys";
 import { withStockOnly } from "./stock-only";
 import { withStockDateFields } from "./stock-date-fields";
 import { functionGapError, withStockOpenMeta } from "./stock-function-gaps";
@@ -2386,8 +2386,12 @@ function queryAsStock(
       withStockFindfirst(
         withStockParentLeaf(
           withStockCostLabel(
-            withStockGroupKeys(
-              withStockOpenMeta(withStockDateFields(accounts.query)),
+            // After the GROUP BY keys: a SELECT DISTINCT they run as a
+            // GROUP BY keeps its ORDER BY as written (w31/353).
+            withStockOrderKeys(
+              withStockGroupKeys(
+                withStockOpenMeta(withStockDateFields(accounts.query)),
+              ),
             ),
           ),
         ),

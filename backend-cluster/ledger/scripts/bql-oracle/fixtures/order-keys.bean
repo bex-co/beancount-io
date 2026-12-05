@@ -1,0 +1,61 @@
+; w31/353: amounts in two currencies on one account, lots of two
+; three-letter commodities stock ranks alike, prices in two currencies, and
+; a settled card.
+option "operating_currency" "USD"
+
+2026-08-01 open Assets:Cash USD
+2026-08-01 open Assets:Wise
+2026-08-01 open Assets:Broker
+2026-08-01 open Expenses:Food USD
+2026-08-01 open Expenses:Qa:Travel
+2026-08-01 open Liabilities:Card USD
+2026-08-01 open Equity:Opening
+
+2026-08-02 * "Opening"
+  Assets:Cash        5000.00 USD
+  Assets:Wise        2000.00 EUR
+  Equity:Opening
+
+2026-08-30 * "Hotel" "Berlin hotel"
+  Expenses:Qa:Travel  300.00 EUR
+  Assets:Wise
+
+2026-08-31 * "Cafe" "Coffee"
+  Expenses:Qa:Travel  45.00 USD
+  Assets:Cash
+
+2026-09-01 * "Broker" "Fee"
+  Expenses:Qa:Travel  5.00 USD
+  Assets:Cash
+
+2026-09-02 * "Shop" "Groceries"
+  Expenses:Food  30.00 USD
+  Liabilities:Card
+
+2026-09-03 * "Shop" "Groceries"
+  Expenses:Food  12.50 USD
+  Assets:Cash
+
+2026-09-04 * "Card" "Pay off the card"
+  Liabilities:Card  30.00 USD
+  Assets:Cash
+
+2026-09-05 * "Broker" "Buy VHT"
+  Assets:Broker  2 VHT {12.00 USD}
+  Assets:Cash
+
+2026-09-05 * "Broker" "Buy GLD"
+  Assets:Broker  3 GLD {11.00 USD}
+  Assets:Cash
+
+2026-09-06 * "Broker" "Buy VHT"
+  Assets:Broker  4 VHT {10.00 USD}
+  Assets:Cash
+
+2026-09-07 * "Exchange" "Buy yen"
+  Assets:Wise  10000 JPY @ 0.0067 USD
+  Assets:Cash
+
+2026-09-08 * "Exchange" "Buy francs"
+  Assets:Wise  100 CHF @ 0.95 EUR
+  Assets:Wise

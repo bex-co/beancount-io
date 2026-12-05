@@ -686,5 +686,41 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree: the padding carries its pad's metadata and its postings the balance's, \"00123\" stays text, 3 a number, 2026-01-02 a date (w31/350)."
+  },
+  {
+    "id": "order-keys-grouped-amount",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/353.md",
+      ".pm/w6/blocked/018.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "A grouped query orders only by its SELECT items on the engine (ORDER BY expression not found in SELECT), so the ORDER BY key rewrite leaves it as written and the pinned engine orders the amount by its number alone, where stock orders by currency, then number. Upstream rustledger #2446 (33737b2dde) orders amounts, positions and inventories as stock but is in no release after 0.24.0; the engine bump that brings it, the one w6/018 waits on for MIN/MAX, turns this entry stale (w31/353)."
+  },
+  {
+    "id": "order-keys-inventory",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/353.md",
+      ".pm/w6/blocked/018.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine orders an inventory by the number of its first position in the order the ledger added it, and a settled account by its zero position; stock compares the sorted position lists, an empty inventory first. No key list over one row spells that, so the query runs as written. Upstream rustledger #2446 (33737b2dde) orders amounts, positions and inventories as stock but is in no release after 0.24.0; the engine bump that brings it, the one w6/018 waits on for MIN/MAX, turns this entry stale (w31/353)."
+  },
+  {
+    "id": "order-keys-balance",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/353.md",
+      ".pm/w6/blocked/018.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "balance is an inventory: the pinned engine orders it by the number of its first position, stock by its sorted position list. No key list over one row spells that, so the query runs as written. Upstream rustledger #2446 (33737b2dde) orders amounts, positions and inventories as stock but is in no release after 0.24.0; the engine bump that brings it, the one w6/018 waits on for MIN/MAX, turns this entry stale (w31/353)."
   }
 ]

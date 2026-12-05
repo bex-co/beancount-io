@@ -515,6 +515,65 @@ inventory into one group. The oracle queries `set-group-by-*` (fixture
 set, and fails its "raw engine no longer splits one tag set" check once an
 engine bump keys a set by its members. The set refusal can go then.
 
+## BQL `ORDER BY` on amounts, positions and inventories
+
+Stock beanquery sorts rows on Python values, a NULL first:
+
+- an amount by its currency, then its number (`amount.sortkey`);
+- a position by `Position.sortkey()`: its units currency ranked `USD`, `EUR`,
+  `JPY`, `CAD`, `GBP`, `AUD`, `NZD`, `CHF` first and every other currency by
+  the length of its name (so `GLD` and `VHT` rank alike), then its cost number
+  (`0` without a cost), its cost currency (`''` without one), and its units
+  number;
+- an inventory (`sum(position)`, `balance`) by its positions sorted that way,
+  compared one by one, a shorter list that agrees so far first, so an empty
+  inventory (a settled account) comes first.
+
+The pinned engine sorts an amount and a position by the number alone, so with
+a `300.00 EUR` hotel and a `45.00 USD` coffee on one account,
+`ORDER BY units(position) DESC LIMIT 1` read the hotel where stock reads the
+coffee. It sorts an inventory by the number of its first position, in the
+order the ledger added them, and a settled account by its zero position, as
+`0`.
+
+The query path orders amounts and positions as stock does
+(`withStockOrderKeys` in `stock-group-keys.ts`, w31/353). On one SELECT over
+postings with no subquery, `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, an
+`ORDER BY` key that reads an amount (`weight`, `price`, `units(position)`,
+`cost(position)`, an alias or an ordinal of one) runs as
+`currency(x), number(x)`, and a `position` key as the parts of stock's sort
+key, each in the key's direction. A key on one currency orders as before. Rows
+equal on every key keep their order on both sides. An amount beside a NULL
+(`ORDER BY price` over postings without a price) fails in stock with
+`AttributeError`, and answers here with the NULLs first. The parts cost about
+0.03 s per 100,000 postings for an amount key and 0.2 s for a position key (in
+process, Node 22).
+
+Three things still order otherwise:
+
+- An inventory. No list of keys read from one row spells stock's order. To sort
+  balances in one currency, select the amount and order by it:
+  `ORDER BY only('USD', units(sum(position)))` orders as stock, with a settled
+  account at `0 USD` (see `only()` below).
+- A grouped query, a `SELECT DISTINCT` that the `GROUP BY` rewrite above runs
+  as a `GROUP BY` included. The engine orders it only by its SELECT items
+  (`ORDER BY expression not found in SELECT`), so the key stays as written.
+  Select `currency(x)` and `number(x)` and order by them.
+- `MIN()` and `MAX()` of an amount, which the engine refuses (w6/018).
+
+Upstream rustledger orders amounts, positions and inventories as stock does
+since #2446 (commit `33737b2dde`, after 0.24.0), except that it ranks the
+currencies outside stock's eight by name, not by length. No release carries it
+yet: the latest `@rustledger/wasm` on npm is still 0.24.0 (checked
+2026-12-05). The release that does is the one w6/018 waits on for `MIN()` and
+`MAX()` (#2493, which orders them like this `ORDER BY`). The oracle queries
+`order-keys-*` (fixture `order-keys.bean`) pin the answers against stock, and
+three of them, an inventory, a `balance` and a grouped amount, are allowlisted
+until that bump. Then `yarn verify:rustledger` fails its "raw engine no longer
+orders a 300 EUR hotel before a 45 USD coffee" check and the three entries turn
+stale: the amount keys and the entries can go. The position keys stay while
+upstream ranks currencies by name.
+
 ## BQL `accounts` on `#entries`
 
 Stock beanquery fills `accounts` on `#entries` (and `FROM entries`) with
