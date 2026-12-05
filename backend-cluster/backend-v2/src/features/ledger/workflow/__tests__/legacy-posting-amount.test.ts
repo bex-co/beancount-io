@@ -17,12 +17,35 @@ describe("parsePostingAmount", () => {
     ["2 X", "2", "X"],
     ["0.5 BRK.B", "0.5", "BRK.B"],
     ["10 HOOL_2026", "10", "HOOL_2026"],
+    // w31/378: any length, as Beancount 3 reads a currency, and a futures
+    // contract, as the structured write takes one.
+    [
+      "2.60 QA20261205RLONGCURRENCYTOKEN",
+      "2.60",
+      "QA20261205RLONGCURRENCYTOKEN",
+    ],
+    [`1 ${"A".repeat(25)}`, "1", "A".repeat(25)],
+    [
+      "1 ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+      "1",
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+    ],
+    ["-1 /QAESZ26", "-1", "/QAESZ26"],
   ])("reads %s", (amount, number, currency) => {
     expect(parsePostingAmount(amount)).toEqual({ number, currency });
   });
 
   it("refuses an amount with no currency instead of assuming USD", () => {
-    for (const amount of ["100", "", "abc USD", "5 usd", "5 1ABC", "5 EUR-"]) {
+    for (const amount of [
+      "100",
+      "",
+      "abc USD",
+      "5 usd",
+      "5 1ABC",
+      "5 EUR-",
+      "5 /6E",
+      "5 /",
+    ]) {
       expect(() => parsePostingAmount(amount)).toThrow(BadUserInputError);
     }
   });

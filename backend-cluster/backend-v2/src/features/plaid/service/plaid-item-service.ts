@@ -38,11 +38,13 @@ import type { PlaidItem } from "../data/plaid-item-model/types";
 const itemServiceLogger = logger.child({ module: "plaid-item-service" });
 
 /**
- * Beancount's commodity grammar, matching `legacy-posting-amount.ts`:
- * one uppercase letter, or an uppercase letter then up to 22 of uppercase
- * letters, digits, and `'._-`, ending in an uppercase letter or digit.
+ * Beancount's commodity grammar, matching `legacy-posting-amount.ts` and the
+ * ledger's check on a structured write: one uppercase letter, or an uppercase
+ * letter then uppercase letters, digits, and `'._-`, ending in an uppercase
+ * letter or digit, of any length (w31/378); or a futures contract, a slash
+ * then such a code (w21/651).
  */
-const BEANCOUNT_COMMODITY_RE = /^[A-Z](?:[A-Z0-9'._-]{0,22}[A-Z0-9])?$/;
+const BEANCOUNT_COMMODITY_RE = /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/;
 
 function assertBankCurrency(currency: string): void {
   if (!BEANCOUNT_COMMODITY_RE.test(currency)) {

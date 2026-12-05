@@ -947,6 +947,12 @@ describe("PlaidItemService", () => {
       "V",
       "BRK.B",
       "A".repeat(24),
+      // w31/378: no length cap, as Beancount 3 reads a currency, and a
+      // futures contract, as a structured write takes one.
+      "A".repeat(25),
+      "QA20261205RLONGCURRENCYTOKEN",
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+      "/QAESZ26",
     ])("accepts valid Beancount currency %j", async (validCurrency) => {
       mockAccountAndItem({ userId: "user_owner", ledgerRepoId: 42 });
       mockPlaidAccountModel.update.mockResolvedValue(undefined);
@@ -977,7 +983,9 @@ describe("PlaidItemService", () => {
       "US-",
       "USD\n",
       "USD\x00",
-      "A".repeat(25),
+      `${"A".repeat(39)}-`,
+      "/6E",
+      "/",
     ])(
       "refuses invalid currency %j before authorization or lookup",
       async (invalidCurrency) => {

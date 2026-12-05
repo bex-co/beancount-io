@@ -202,6 +202,17 @@ describe("resolveRegisterConversion", () => {
     expect(resolveRegisterConversion(undefined, ["USD", "EUR"])).toBeNull();
   });
 
+  // w31/378: no 24-character cap, and a futures contract after its slash.
+  it.each([
+    "A".repeat(25),
+    "QA20261205RLONGCURRENCYTOKEN",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+    "/QAESZ26",
+  ])("takes %p, and defaults to it as the one operating currency", (c) => {
+    expect(resolveRegisterConversion(c, ["USD"])).toBe(c);
+    expect(resolveRegisterConversion(undefined, [c])).toBe(c);
+  });
+
   it("refuses lists and garbage", () => {
     expect(() => resolveRegisterConversion("USD,EUR", ["USD"])).toThrow(
       BadUserInputError,

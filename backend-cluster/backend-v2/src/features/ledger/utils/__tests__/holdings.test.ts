@@ -234,6 +234,40 @@ describe("resolveHoldingsConversion", () => {
     expect(resolveHoldingsConversion("UNITS", ["USD"])).toBeNull();
   });
 
+  // w31/378: Beancount 3 reads a currency of any length and a futures
+  // contract; the 24-character cap refused both as a conversion, and turned a
+  // long operating currency's default into units.
+  it.each([
+    "A".repeat(25),
+    "QA20261205RLONGCURRENCYTOKEN",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+    "/QAESZ26",
+  ])("takes %p, and defaults to it as the one operating currency", (c) => {
+    expect(resolveHoldingsConversion(c, ["USD"])).toBe(c);
+    expect(resolveHoldingsConversion(undefined, [c])).toBe(c);
+  });
+
+  // Read past the cap, a long value must not backtrack: the lexer's futures
+  // pattern, copied as written, is quadratic, about ten seconds here and
+  // hours on a megabyte GraphQL variable. The linear one takes milliseconds.
+  it("refuses a long futures-shaped value without backtracking", () => {
+    const long = `/${"A".repeat(100_000)}!`;
+    const start = performance.now();
+    expect(() => resolveHoldingsConversion(long, ["USD"])).toThrow(
+      BadUserInputError,
+    );
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
+
+  it.each(["US D", "USD-", "/", "/6", "1USD", "/QA ESZ26"])(
+    "refuses %p, which the lexer does not read as a currency",
+    (c) => {
+      expect(() => resolveHoldingsConversion(c, ["USD"])).toThrow(
+        BadUserInputError,
+      );
+    },
+  );
+
   it("refuses a value that cannot be quoted into BQL", () => {
     expect(() => resolveHoldingsConversion('USD" OR 1=1 --', ["USD"])).toThrow(
       BadUserInputError,

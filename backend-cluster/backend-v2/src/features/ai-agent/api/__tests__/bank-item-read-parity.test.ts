@@ -514,7 +514,7 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
     },
   );
 
-  it.each(["USD", "EUR", "VBTLX"])(
+  it.each(["USD", "EUR", "VBTLX", "QA20261205RLONGCURRENCYTOKEN", "/QAESZ26"])(
     "accepts valid currency %j on every surface",
     async (currency) => {
       const f = await fixture(admin);

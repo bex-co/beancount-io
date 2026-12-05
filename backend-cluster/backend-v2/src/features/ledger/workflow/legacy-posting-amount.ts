@@ -1,11 +1,13 @@
 import { BadUserInputError, echoValue } from "@/shared/errors";
 
 /**
- * Beancount's commodity grammar: one uppercase letter, or an uppercase letter
- * then up to 22 of letters, digits and `'._-`, ending in a letter or digit
- * (USD, USDC, MUSD, VBTLX, A1B, TSLA23).
+ * Beancount's commodity grammar, as the ledger checks a structured write's
+ * currency: one uppercase letter, or an uppercase letter then letters, digits
+ * and `'._-`, ending in a letter or digit (USD, USDC, MUSD, VBTLX, A1B,
+ * TSLA23), of any length, as Beancount 3 reads one (w31/378); or a futures
+ * contract, a slash then such a code (`/ESZ26`, w21/651).
  */
-const COMMODITY = String.raw`[A-Z](?:[A-Z0-9'._-]{0,22}[A-Z0-9])?`;
+const COMMODITY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const LEGACY_AMOUNT = new RegExp(`^(-?[\\d,.]+)\\s+(${COMMODITY})$`);
 
 /**

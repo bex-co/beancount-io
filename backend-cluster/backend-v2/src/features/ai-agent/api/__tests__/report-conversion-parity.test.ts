@@ -36,10 +36,23 @@ jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const ACCOUNT = "Assets:US:ETrade:ITOT";
+/**
+ * w31/378: currencies Beancount 3 reads and this ledger names, past Beancount
+ * 2's 24-character cap or after a futures slash, which holdings and the
+ * register refused as a `conversion` the statements accepted.
+ */
+const LONG_25 = "A".repeat(25);
+const LONG_28 = "QA20261205RLONGCURRENCYTOKEN";
+const LONG_40 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD";
+const FUTURES = "/QAESZ26";
+const NAMED = [LONG_25, LONG_28, LONG_40, FUTURES];
 const VIEWS: Record<string, Record<string, string>> = {
   units: { ITOT: "104" },
   at_cost: { USD: "6828.88" },
   USD: { USD: "7792.72" },
+  ...Object.fromEntries(
+    NAMED.map((currency) => [currency, { [currency]: "1" }]),
+  ),
 };
 const envelope = (data: unknown) => ({ data: { success: true, data } });
 
@@ -99,7 +112,7 @@ async function fixture() {
       _n: string,
       query?: { time?: string },
     ) => envelope(query?.time === "1999" ? [] : [{ account: ACCOUNT }]),
-    getLedgerCurrencies: async () => envelope(["ITOT", "USD"]),
+    getLedgerCurrencies: async () => envelope(["ITOT", "USD", ...NAMED]),
     getLedgerCommodities: async () =>
       envelope([{ base: "ITOT", quote: "USD", prices: [] }]),
   };
@@ -204,14 +217,15 @@ async function fixture() {
 
   /** Each surface's holdings outcome: "ok" or its refusal code. */
   const holdings = async (conversion: string) => {
+    const query = resourceQuery({ conversion });
     const response = await fetch(
-      `${rest.url}/api-gateway/v1/ledgers/alice/main/holdings?conversion=${conversion}`,
+      `${rest.url}/api-gateway/v1/ledgers/alice/main/holdings?${query}`,
     );
     const restOut =
       response.status === 200 ? "ok" : (await response.json()).error.code;
     const mcpOut = await client
       .readResource({
-        uri: `beancount://alice/main/holdings?conversion=${conversion}`,
+        uri: `beancount://alice/main/holdings?${query}`,
       })
       .then(() => "ok")
       .catch((error: { data?: { code: string } }) => error.data?.code);
@@ -298,6 +312,25 @@ describe("the register's conversion on a cost-basis account", () => {
     }
   });
 
+  it.each(NAMED)(
+    "converts to %p, a currency the ledger names, on REST, MCP and GraphQL",
+    async (c) => {
+      const f = await fixture();
+      try {
+        const view = { [c]: "1" };
+        expect(await f.register(c)).toEqual({
+          rest: view,
+          mcp: view,
+          gql: view,
+        });
+        for (const [, , sent] of f.getAccountJournal.mock.calls)
+          expect(sent).toMatchObject({ conversion: c });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   it("asks the ledger for units, not for no conversion", async () => {
     const f = await fixture();
     try {
@@ -309,7 +342,7 @@ describe("the register's conversion on a cost-basis account", () => {
     }
   });
 
-  it.each(["bogus", "usd", "EUR"])(
+  it.each(["bogus", "usd", "EUR", "ZZZ", `${LONG_28}X`, "/ZZZ"])(
     "refuses %p alike on every surface",
     async (c) => {
       const f = await fixture();
@@ -373,7 +406,7 @@ describe("the register's conversion on a cost-basis account", () => {
 });
 
 describe("holdings' conversion", () => {
-  it.each(["bogus", "usd", "EUR"])(
+  it.each(["bogus", "usd", "EUR", "ZZZ", `${LONG_28}X`, "/ZZZ"])(
     "refuses %p, which the ledger never names, on every surface",
     async (c) => {
       const f = await fixture();
@@ -390,14 +423,21 @@ describe("holdings' conversion", () => {
     },
   );
 
-  it.each(["USD", "units"])("accepts %p on every surface", async (c) => {
-    const f = await fixture();
-    try {
-      expect(await f.holdings(c)).toEqual({ rest: "ok", mcp: "ok", gql: "ok" });
-    } finally {
-      await f.close();
-    }
-  });
+  it.each(["USD", "units", ...NAMED])(
+    "accepts %p on every surface",
+    async (c) => {
+      const f = await fixture();
+      try {
+        expect(await f.holdings(c)).toEqual({
+          rest: "ok",
+          mcp: "ok",
+          gql: "ok",
+        });
+      } finally {
+        await f.close();
+      }
+    },
+  );
 });
 
 /**

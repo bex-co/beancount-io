@@ -27,8 +27,18 @@ export const REPORT_INTERVAL_DESCRIPTION =
  * into a quoted BQL leg or forward to the journal endpoint.
  */
 
-/** A commodity code as quoted into BQL or forwarded to Fava. */
-const COMMODITY = /^[A-Za-z][A-Za-z0-9._'-]{0,23}$/;
+/**
+ * A commodity code as forwarded to the ledger: Beancount 3's lexer reads a
+ * currency of any length, and a futures contract after a slash (`/ESZ26`), so
+ * neither the 24-character cap of Beancount 2 nor a leading `/` is refused
+ * here (w31/378). The futures branch is the lexer's
+ * `/[A-Z0-9'._-]*[A-Z]([A-Z0-9'._-]*[A-Z0-9])?` written so it cannot
+ * backtrack quadratically on a long value. Lowercase passes too, so a `usd`
+ * reaches the ledger check, which names the currencies the ledger holds
+ * (w1/204).
+ */
+const COMMODITY =
+  /^(?:[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?|\/(?=[A-Z0-9'._-]*[A-Z])[A-Z0-9'._-]*[A-Z0-9])$/i;
 
 export function resolveConversionTarget(
   conversion: string | undefined,
