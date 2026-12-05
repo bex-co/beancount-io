@@ -1233,6 +1233,57 @@ describe("executeEditLedgerFiles", () => {
     });
   });
 
+  // w31/361: past 10,000 lines the preview was `@@ too large to preview @@`
+  // whatever the edit's size.
+  it("dry_run: previews a one-line append to a 10,001-line file as one hunk", async () => {
+    const content = Array.from(
+      { length: 10_001 },
+      (_, i) => `; filler line ${i + 1}\n`,
+    ).join("");
+    const ledgerRepo = {
+      getFilesContent: jest
+        .fn()
+        .mockResolvedValue([{ path: "big.bean", content, sha: "sha1" }]),
+      changeFiles: jest.fn().mockResolvedValue(undefined),
+      checkProjectedFiles: jest.fn().mockResolvedValue([]),
+    };
+    const ledgerData = { getErrors: jest.fn().mockResolvedValue([]) };
+    const result = await executeEditLedgerFiles(
+      {
+        services: { ledgerRepo, ledgerData } as any,
+        identity: IDENTITY,
+        ledgerId: LEDGER_ID,
+      },
+      {
+        description: "append",
+        files: [
+          {
+            operation: "update",
+            path: "big.bean",
+            old_string: "; filler line 10001\n",
+            new_string: "; filler line 10001\n; one appended line\n",
+          },
+        ],
+        dry_run: true,
+      },
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      result: {
+        diff: [
+          {
+            path: "big.bean",
+            diff:
+              "--- a/big.bean\n+++ b/big.bean\n" +
+              "@@ -9999,3 +9999,4 @@\n" +
+              " ; filler line 9999\n ; filler line 10000\n" +
+              " ; filler line 10001\n+; one appended line\n",
+          },
+        ],
+      },
+    });
+  });
+
   it("dry_run: reports the projected bean-check errors, not the current ones", async () => {
     const ledgerRepo = {
       getFilesContent: jest

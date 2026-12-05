@@ -914,6 +914,46 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
+  // w31/361: a ledger file past 10,000 lines previewed only
+  // `@@ too large to preview @@`, hiding where the entry would land.
+  it.each(["rest", "gql", "mcp"] as const)(
+    "previews where an entry lands in a file past 10,000 lines via %s",
+    async (surface) => {
+      const f = await fixture();
+      const filler = Array.from(
+        { length: 10_000 },
+        (_, i) => `; filler ${i + 1}\n`,
+      ).join("");
+      f.state.files.set("main.bean", EXISTING + filler);
+      try {
+        const result = await f.call(surface, { text: TXN, dryRun: true });
+        expect(result.ok).toBe(true);
+        const data = result.ok ? (result.data as Record<string, never>) : {};
+        expect(data.diff).toEqual([
+          {
+            path: "main.bean",
+            diff:
+              "--- a/main.bean\n+++ b/main.bean\n" +
+              "@@ -4,6 +4,10 @@\n" +
+              "   Expenses:Food   1.00 USD\n" +
+              "   Assets:Cash    -1.00 USD\n" +
+              " \n" +
+              '+2026-02-05 * "Cafe" "Coffee"\n' +
+              "+  Expenses:Food    4.50 USD\n" +
+              "+  Assets:Cash     -4.50 USD\n" +
+              "+\n" +
+              ' 2026-03-05 * "Mar" ""\n' +
+              "   Expenses:Food   2.00 USD\n" +
+              "   Assets:Cash    -2.00 USD\n",
+          },
+        ]);
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   // w23/m9/t002: each surface accepts the other's spelling as a twin
   // that previews without writing.
   it.each(["rest", "gql", "mcp"] as const)(
@@ -1487,11 +1527,19 @@ describe("appending Beancount text through the real adapters", () => {
         const data = preview.ok ? (preview.data as Record<string, never>) : {};
         expect(data.appendedUnsorted).toEqual([]);
         const [{ diff }] = data.diff as { path: string; diff: string }[];
-        const at = [
-          ' 2026-8-26 * "Unpadded"',
-          '+2026-08-27 * "New"',
-          ' 2026-08-28 * "Market"',
-        ].map((line) => diff.indexOf(line));
+        // Three lines of leading context, as `git diff` shows: the hunk opens
+        // on line 10, the Unpadded entry's first posting (its header is line
+        // 9), so the new entry lands on line 13, after it and before Market.
+        expect(diff).toContain(
+          "@@ -10,6 +10,10 @@\n" +
+            "   Assets:Cash     -1.00 USD\n" +
+            "   Expenses:Food    1.00 USD\n" +
+            " \n" +
+            '+2026-08-27 * "New" "n"\n',
+        );
+        const at = ['+2026-08-27 * "New"', ' 2026-08-28 * "Market"'].map(
+          (line) => diff.indexOf(line),
+        );
         expect(at.every((index) => index !== -1)).toBe(true);
         expect([...at].sort((a, b) => a - b)).toEqual(at);
         expect(f.state.files.get("main.bean")).toBe(mixed);

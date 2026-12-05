@@ -17,6 +17,7 @@ import { ENTRY_WRITE_ATTEMPTS } from "@/features/ledger/utils/entry-write-race";
 import { MAX_BQL_QUERY_BYTES } from "@/features/ledger/utils/bql-query-size-limit";
 import { HOST_DEFAULT_LIMIT } from "@/shared/host-page";
 import { MAX_SUGGEST_TRANSACTIONS } from "@/features/llm/utils/suggest-categories-cap";
+import { MAX_PREVIEW_LINES } from "@/shared/unified-diff";
 import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "../mcp-context";
 
@@ -173,6 +174,14 @@ const CLAIMS: Claim[] = [
     doc: "at most 500 transactions per read",
     violations: () =>
       MAX_SUGGEST_TRANSACTIONS === 500 ? [] : ["MAX_SUGGEST_TRANSACTIONS"],
+  },
+  {
+    // w31/361: the preview cap counts the change's rendered lines, not the
+    // file's length.
+    id: "a write preview renders up to 10,000 diff lines",
+    doc: "only a change that would render more than 10,000 diff lines",
+    violations: () =>
+      MAX_PREVIEW_LINES === 10_000 ? [] : ["MAX_PREVIEW_LINES"],
   },
   {
     id: "an entry write retries a lost race up to 3 attempts",

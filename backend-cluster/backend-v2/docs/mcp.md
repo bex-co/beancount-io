@@ -928,7 +928,11 @@ unless `allowInvalid` records them deliberately. `dry_run` returns the unified d
 and the projected errors without committing, with `valid: false` when there are
 new errors: every write preview (`appendLedgerText`, `addLedgerEntries`, the
 `…LedgerFiles` tools) reports errors instead of refusing and carries `valid`,
-which is what to gate on. At most 50 directives per call.
+which is what to gate on. The diff is sized by the change, not the file: a
+one-entry append to a 100,000-line file is one small hunk, and only a change
+that would render more than 10,000 diff lines (a whole-file rewrite, say)
+reads `@@ too large to preview (<lines before> → <lines after> lines) @@`.
+At most 50 directives per call.
 
 Prefer it over `updateLedgerFiles` for adding directives: `updateLedgerFiles`
 replaces file contents, so appending with it means reading, concatenating, and
