@@ -37,8 +37,9 @@ export function locatedParseErrors(
     return undefined;
   }
   if (located.length === 0) return undefined;
+  const linesOf = fileLines(files);
   const unprefixed = located.map((error) => ({
-    ...readLine(error, files),
+    ...readLine(error, linesOf),
     message: error.file
       ? error.message.replace(`${error.file}: `, "")
       : error.message,
@@ -115,11 +116,27 @@ function isUnreadLine(line: string): boolean {
 }
 
 /**
+ * Each file of `files` split into its lines, split once on first use. A
+ * ledger can raise an error on every line, so a split per error made a load
+ * take errors × file size: 20,000 refused lines took 30 s (w31/336).
+ */
+function fileLines(files: FileMap): (file: string) => string[] | undefined {
+  const split = new Map<string, string[] | undefined>();
+  return (file) => {
+    if (!split.has(file)) split.set(file, files[file]?.split(/\r\n|\r|\n/));
+    return split.get(file);
+  };
+}
+
+/**
  * `error` on the first line of its span Beancount reads, column 1, when it
  * starts on a line Beancount skips. A span ending at column 1 ends before
  * its last line. An error with no such line in its span stays where it is.
  */
-function readLine(error: BeancountError, files: FileMap): BeancountError {
+function readLine(
+  error: BeancountError,
+  linesOf: (file: string) => string[] | undefined,
+): BeancountError {
   const { file, line, end_line: endLine } = error;
   if (
     !DIRECTIVE_SPAN_CODES.has(error.code ?? "") ||
@@ -129,7 +146,7 @@ function readLine(error: BeancountError, files: FileMap): BeancountError {
   ) {
     return error;
   }
-  const lines = files[file]?.split(/\r\n|\r|\n/);
+  const lines = linesOf(file);
   const text = lines?.[line - 1];
   if (!lines || text === undefined || !isUnreadLine(text)) return error;
   const last = error.end_column === 1 && endLine > line ? endLine - 1 : endLine;
@@ -158,30 +175,52 @@ export function dropUnparsedTransactions(
   files: FileMap,
 ): DirectiveJson[] {
   const dropped = new Set<DirectiveJson>();
+  const linesOf = fileLines(files);
+  let postingless: Map<string, Transaction[]> | undefined;
   for (const error of errors) {
     if (error.code !== "P0012" || error.file === null || error.line === null) {
       continue;
     }
-    const text = files[error.file]?.split(/\r\n|\r|\n/)[error.line - 1];
+    const text = linesOf(error.file)?.[error.line - 1];
     // The engine's date, however the header spells it (w31/107).
     const date =
       text === undefined || !TRANSACTION_HEADER.test(text)
         ? null
         : sourceDateOf(text);
     if (text === undefined || !date) continue;
-    const half = directives.find(
-      (directive) =>
-        directive.type === "transaction" &&
-        directive.date === date &&
-        directive.postings.length === 0 &&
-        !dropped.has(directive) &&
-        [directive.payee, directive.narration].some(
-          (name) => !!name && text.includes(name),
-        ),
-    );
+    // The transactions with no postings by date, in directive order, so each
+    // error reads its own day's few rather than every directive (w31/336).
+    postingless ??= postinglessByDate(directives);
+    const half = postingless
+      .get(date)
+      ?.find(
+        (directive) =>
+          !dropped.has(directive) &&
+          [directive.payee, directive.narration].some(
+            (name) => !!name && text.includes(name),
+          ),
+      );
     if (half) dropped.add(half);
   }
   return dropped.size === 0
     ? directives
     : directives.filter((directive) => !dropped.has(directive));
+}
+
+type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+
+/** Each date's transactions with no postings, in `directives`' order. */
+function postinglessByDate(
+  directives: readonly DirectiveJson[],
+): Map<string, Transaction[]> {
+  const byDate = new Map<string, Transaction[]>();
+  for (const directive of directives) {
+    if (directive.type !== "transaction" || directive.postings.length > 0) {
+      continue;
+    }
+    const day = byDate.get(directive.date);
+    if (day) day.push(directive);
+    else byDate.set(directive.date, [directive]);
+  }
+  return byDate;
 }

@@ -407,3 +407,67 @@ describe("dropUnparsedTransactions", () => {
     },
   );
 });
+
+// w31/336: each located error split its whole file into lines again, and
+// each one on a header scanned every directive, so a load took errors × file
+// size: 20,000 refused lines took 30 s to preview on production. The engine
+// can refuse every line of a pasted export or a bad import.
+describe("parse errors on every line of a large file", () => {
+  const N = 10_000;
+  const day = (i: number) =>
+    new Date(Date.UTC(2026, 0, 1) + Math.floor(i / 8) * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const files = {
+    "main.bean": Array.from(
+      { length: N },
+      (_, i) => `${day(i)} * "Import ${i}" "row ${i}" usd`,
+    ).join("\n"),
+  };
+  const refused = Array.from({ length: N }, (_, i) =>
+    error({
+      message: "main.bean: parse error: unexpected input",
+      code: "P0012",
+      phase: "parse",
+      file: "main.bean",
+      line: i + 1,
+      column: 1,
+      end_line: i + 2,
+      end_column: 1,
+    }),
+  );
+  // The engine's half of every tenth header; the rest booked with postings.
+  const directives = Array.from(
+    { length: N },
+    (_, i) =>
+      ({
+        type: "transaction",
+        date: day(i),
+        payee: `Import ${i}`,
+        narration: `row ${i}`,
+        postings: i % 10 === 0 ? [] : [{ account: "Expenses:Food" }],
+      }) as unknown as DirectiveJson,
+  );
+
+  it("locates them in one pass over each file", () => {
+    const started = Date.now();
+    const result = locateParseErrors(
+      [summary("main.bean")],
+      files,
+      "main.bean",
+      {
+        parseMultiFile: () => refused,
+      },
+    );
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(result).toHaveLength(N);
+    expect(result[N - 1]).toMatchObject({ line: N, column: 1 });
+  });
+
+  it("drops each half-parsed header without a scan of every directive", () => {
+    const started = Date.now();
+    const kept = dropUnparsedTransactions(directives, refused, files);
+    expect(Date.now() - started).toBeLessThan(1000);
+    expect(kept).toEqual(directives.filter((_, i) => i % 10 !== 0));
+  });
+});

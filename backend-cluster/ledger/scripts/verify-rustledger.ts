@@ -80,6 +80,7 @@ import { LedgerDataService } from "@/features/ledger/service/ledger-data-service
 import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-service";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { verifyBatchDeleteScale } from "./batch-delete-scale";
+import { verifyRefusedLineScale } from "./refused-line-scale";
 import { verifyPatternLimits } from "./pattern-limits";
 import {
   committingRepo,
@@ -11680,6 +11681,9 @@ poptag #qa-pushed
 
   // w1/237: a 1,000-entry batch delete fits the write deadline.
   await verifyBatchDeleteScale();
+  // w31/336: and a ledger with a parse error on every added line loads in
+  // time linear in its size.
+  await verifyRefusedLineScale();
   await verifyEntryMove();
   await verifyEntryMoveWithKnownError();
   await verifyScopedEntryMove();
