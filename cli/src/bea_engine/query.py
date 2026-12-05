@@ -3047,6 +3047,7 @@ def _compiled(
         distinct = _distinct_unhashable(exc)
         if distinct is not None:
             raise _distinct_error(distinct, ledger_errors()) from None
+        _raise_evaluation_error(exc, statement, ledger_errors)
         raise
     except AttributeError as exc:
         # The function lookup reads `__mro__` off the operand's dtype, which
@@ -3068,7 +3069,20 @@ def _compiled(
         # dtype only a scalar expression has.
         if "EvalQuery" in str(exc):
             raise _scalar_subquery_error(ledger_errors()) from None
+        _raise_evaluation_error(exc, statement, ledger_errors)
         raise
+    except (LookupError, ArithmeticError) as exc:
+        # A function or operator that failed on a row's value: `splitcomp`
+        # past an account's last component, a zero `date_bin` stride (w1/522).
+        _raise_evaluation_error(exc, statement, ledger_errors)
+        raise
+
+
+def _raise_evaluation_error(exc: Exception, statement: str, ledger_errors: Callable[[], list[str]]) -> None:
+    """Raise the usage error for a failure `_evaluation_error` recognizes as the query's; return if it does not."""
+    evaluation = _evaluation_error(exc, statement, ledger_errors())
+    if evaluation is not None:
+        raise evaluation from None
 
 
 def _scalar_subquery_error(ledger_errors: list[str]) -> protocol.UsageError:
@@ -3424,8 +3438,10 @@ def _evaluation_error(exc: Exception, statement: str, ledger_errors: list[str]) 
     `sys.maxsize` are typos in the query, but they fail only while rows are
     evaluated — as dateutil's `ParserError`, an `OverflowError`, or islice's
     `ValueError` — so they reached the user as a ledger validation failure
-    behind a Python class name (w5/314). Any other `ValueError` is not
-    recognizably the query's and keeps propagating.
+    behind a Python class name (w5/314). A function or operator that fails
+    on a row's value is the query's too, and is named as the query wrote it
+    (w1/522). Anything else is not recognizably the query's and keeps
+    propagating.
     """
     details = [f"  {statement}"]
     if isinstance(exc, OverflowError):
@@ -3444,8 +3460,298 @@ def _evaluation_error(exc: Exception, statement: str, ledger_errors: list[str]) 
     elif "islice()" in str(exc):
         reason = f"LIMIT must be at most {sys.maxsize}"
     else:
-        return None
+        failed = _failed_expression(exc)
+        if failed is None:
+            return None
+        explained = _row_failure(exc, statement, *failed)
+        if explained is None:
+            return None
+        reason, advice = explained
+        details.extend(advice)
     return protocol.UsageError(f"Cannot run this BQL query: {reason}.", details=details, ledger_errors=ledger_errors)
+
+
+class _Failed(NamedTuple):
+    """The compiled BQL expression whose own function or operator raised, and the values it was given."""
+
+    node: Any
+    values: list[Any]
+
+
+def _failed_expression(exc: BaseException) -> _Failed | None:
+    """The expression whose function or operator raised `exc` on the values a row gave it, or None.
+
+    Beanquery evaluates a compiled expression by calling it on each row, so
+    the innermost frame that is an expression's `__call__` is the one that
+    failed. Its locals hold the operand values once every operand has been
+    evaluated, which tells its own function apart from an operand that
+    failed beneath it. A frame bea patched in is bea's own failure, not the
+    query's, and keeps the generic path.
+    """
+    from beanquery.query_compile import EvalBinaryOp, EvalFunction, EvalNode, EvalUnaryOp
+
+    for frame in reversed(_traceback_frames(exc)):
+        node = frame.f_locals.get("self")
+        if not isinstance(node, EvalNode):
+            continue
+        if frame.f_code.co_name != "__call__" or not _in_beanquery(frame):
+            return None
+        scope = frame.f_locals
+        if isinstance(node, EvalFunction) and isinstance(scope.get("args"), list):
+            return _Failed(node, list(scope["args"]))
+        if isinstance(node, EvalBinaryOp) and "left" in scope and "right" in scope:
+            return _Failed(node, [scope["left"], scope["right"]])
+        if isinstance(node, EvalUnaryOp) and "operand" in scope:
+            return _Failed(node, [scope["operand"]])
+        return None
+    return None
+
+
+def _operator_name(node: Any) -> str | None:
+    """The syntax class a compiled operator stands for (`In`, `Add`), or None for a function."""
+    from beanquery.query_compile import EvalBinaryOp, EvalUnaryOp
+
+    if isinstance(node, EvalBinaryOp | EvalUnaryOp):
+        return type(node).__name__.split("[", 1)[0]
+    return None
+
+
+def _operands(node: Any) -> list[Any]:
+    """A compiled expression's operand nodes, in the order its values were computed."""
+    from beanquery.query_compile import EvalBinaryOp, EvalFunction
+
+    if isinstance(node, EvalFunction):
+        return list(node.operands)
+    if isinstance(node, EvalBinaryOp):
+        return [node.left, node.right]
+    return [node.operand]
+
+
+def _parsed_operands(node: Any) -> list[Any]:
+    from beanquery.parser import ast as bql
+
+    if isinstance(node, bql.Function):
+        return list(node.operands)
+    if isinstance(node, bql.BinaryOp):
+        return [node.left, node.right]
+    return [node.operand]
+
+
+#: Functions the compiler rewrites into others: `meta('x')` runs as `getitem(meta, 'x')`.
+_REWRITTEN_FUNCTIONS = frozenset({"meta", "entry_meta", "any_meta", "has_account"})
+
+
+def _likeness(compiled: Any, parsed: Any) -> int | None:
+    """How many of a parsed expression's parts the compiled one shows, or None when they cannot be the same.
+
+    The compiled expression keeps no link to the text it came from, so the
+    statement is parsed again and each candidate compared with it: same
+    function or operator, same columns, same literal values.
+    """
+    from beanquery.parser import ast as bql
+    from beanquery.query_compile import EvalColumn, EvalConstant, EvalFunction
+
+    operator_name = _operator_name(compiled)
+    if operator_name is not None:
+        if type(parsed).__name__ != operator_name:
+            return None
+    elif not (
+        isinstance(compiled, EvalFunction)
+        and isinstance(parsed, bql.Function)
+        and parsed.fname == type(compiled).__name__
+        and len(parsed.operands) == len(compiled.operands)
+    ):
+        return None
+    score = 1
+    for inner, written in zip(_operands(compiled), _parsed_operands(parsed), strict=True):
+        if isinstance(written, bql.Constant):
+            if isinstance(inner, EvalConstant) and inner.value != written.value:
+                return None
+            score += isinstance(inner, EvalConstant)
+        elif isinstance(written, bql.Column):
+            if isinstance(inner, EvalColumn) and type(inner).__name__ != written.name:
+                return None
+            score += isinstance(inner, EvalColumn)
+        elif isinstance(written, bql.Function | bql.BinaryOp | bql.UnaryOp):
+            # A folded constant or a rewritten call cannot be compared; anything else must match.
+            nested = _likeness(inner, written)
+            if nested is None and not (
+                isinstance(inner, EvalConstant) or getattr(written, "fname", None) in _REWRITTEN_FUNCTIONS
+            ):
+                return None
+            score += nested or 0
+    return score
+
+
+def _written_expression(statement: str, compiled: Any) -> Any | None:
+    """The parsed expression, as the statement writes it, that a compiled one came from, or None."""
+    from beanquery import parser
+    from beanquery.parser import ast as bql
+
+    try:
+        parsed = parser.parse(statement)
+    except Exception:  # noqa: BLE001 - a statement that does not parse again just goes unnamed
+        return None
+    best, best_score = None, 0
+    for candidate in bql.walk(parsed):
+        score = _likeness(compiled, candidate)
+        if score is not None and score > best_score and _spelled(candidate) is not None:
+            best, best_score = candidate, score
+    return best
+
+
+def _literal(value: Any) -> str | None:
+    """A row's value as BQL writes it, or None for a value BQL has no literal for."""
+    import datetime
+
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, str):
+        shown = value if len(value) <= 60 else value[:57] + "..."
+        return f'"{shown}"' if "'" in shown and '"' not in shown else f"'{shown}'"
+    if isinstance(value, int | Decimal):
+        return str(value)
+    if isinstance(value, datetime.date):
+        return value.isoformat()
+    return None
+
+
+def _row_failure(exc: Exception, statement: str, node: Any, values: list[Any]) -> tuple[str, list[str]] | None:
+    """The refusal and advice for a function or operator that failed on a row's values, or None.
+
+    `splitcomp(account, ':', 2)` over `Assets:Bank`, `'USD' IN number`, or
+    `maxwidth(account, 0)` failed the whole query with a Python class name,
+    exit 1 and `validation`, though the query asked for each (w1/522). A
+    value error, a missing index or key, or an arithmetic failure in a
+    function is the query's; so is any failure of `IN`. A function's other
+    failures, such as a `TypeError`, are not recognizably the query's.
+    """
+    import datetime
+
+    from beanquery.query_compile import EvalConstant
+
+    operator_name = _operator_name(node)
+    if operator_name not in ("In", "NotIn") and not isinstance(exc, ValueError | LookupError | ArithmeticError):
+        return None
+    parsed = _written_expression(statement, node)
+    written_operands = [_spelled(operand) for operand in _parsed_operands(parsed)] if parsed is not None else []
+    name = type(node).__name__ if operator_name is None else operator_name
+    written = _spelled(parsed) if parsed is not None else None
+    if operator_name in ("In", "NotIn"):
+        membership = _membership_failure(node, values, written_operands, negated=operator_name == "NotIn")
+        if membership is not None:
+            return membership
+    # A literal operand is in the text already; only what a row supplied needs showing.
+    supplied = [not isinstance(operand, EvalConstant) for operand in _operands(node)]
+    explained = _explained_function_failure(name, exc, values, written or name, written_operands, supplied)
+    if explained is not None:
+        return explained
+    shown = [
+        literal
+        for value, from_row in zip(values, supplied, strict=False)
+        if from_row and (literal := _literal(value)) is not None
+    ]
+    reason = "it divides by zero" if isinstance(exc, ZeroDivisionError) else str(exc) or "it cannot read that value"
+    on = f" on {' and '.join(shown)}" if shown else ""
+    advice = []
+    if "out of range" in reason and any(isinstance(value, datetime.date) for value in values):
+        advice.append("Date arithmetic must stay between 0001-01-01 and 9999-12-31.")
+    elif operator_name is None and any(supplied):
+        advice.append(f"Narrow the rows with WHERE so {name} sees only values it can read.")
+    return f"{written or name} failed{on}: {reason}", advice
+
+
+def _membership_failure(
+    node: Any, values: list[Any], written: list[str | None], *, negated: bool
+) -> tuple[str, list[str]] | None:
+    """`IN` over a value that is not a set, a list, a subquery or text, named with its type."""
+    from beanquery import types
+    from beanquery.parser import ast as bql
+    from beanquery.query_compile import OPERATORS
+
+    right = values[1]
+    if isinstance(right, str | set | frozenset | list | dict):
+        return None
+    dtype = node.right.dtype
+    kind = _type_kind(type(right) if dtype is object or not isinstance(dtype, type) else dtype)
+    operand = written[1] if len(written) == 2 and written[1] else None
+    keyword = "NOT IN" if negated else "IN"
+    if operand is None:
+        named = kind
+    else:
+        named = operand if kind.lower() == operand.lower() else f"{operand} ({kind})"
+    advice = [
+        f"Test whether a set such as tags holds a value: 'grocery' {keyword} tags",
+        f"Or each row of a subquery: account {keyword} (SELECT account WHERE number > 0)",
+    ]
+    if operand is not None and written[0] and types.function_lookup(OPERATORS, bql.Equal, [node.left, node.right]):
+        advice.append(
+            f"Or compare one value with {'!=' if negated else '='}: {operand} {'!=' if negated else '='} {written[0]}"
+        )
+    return f"{keyword} needs a set, a list, a subquery or text on its right, not {named}", advice
+
+
+def _explained_function_failure(
+    name: str, exc: Exception, values: list[Any], written: str, operands: list[str | None], supplied: list[bool]
+) -> tuple[str, list[str]] | None:
+    """The reason and advice for a function failure common enough to word on its own, or None."""
+    if name == "splitcomp" and isinstance(exc, IndexError) and len(values) == 3:
+        text, delimiter, index = values
+        count = len(text.split(delimiter))
+        numbered = (
+            f"only component {0 if index >= 0 else -1}"
+            if count == 1
+            else f"components {'0' if index >= 0 else -count} to {count - 1 if index >= 0 else -1}"
+        )
+        reason = f"{written} asks for component {index}, but {_literal(text)} has {numbered}"
+        if not supplied[0]:
+            return reason, []
+        subject = operands[0] if operands else None
+        pattern = _at_least_delimiters(delimiter, index if index >= 0 else -index - 1)
+        if subject and pattern:
+            return reason, [f"Narrow the rows to values with a component {index} first: WHERE {subject} ~ {pattern}"]
+        return reason, [f"Narrow the rows with WHERE to values with a component {index} first."]
+    if name == "maxwidth" and isinstance(exc, ValueError) and len(values) == 2:
+        subject = operands[0] if operands and operands[0] else "account"
+        return (
+            f"{written} needs a width of 5 or more, not {values[1]}",
+            [f"maxwidth cuts text at a word boundary to fit that width, ending it with [...]: maxwidth({subject}, 20)"],
+        )
+    if name == "parse_date" and isinstance(exc, ValueError) and len(values) == 2:
+        text, form = values
+        example = "parse_date's format takes strptime codes such as %Y, %m and %d: parse_date('05/01/2026', '%d/%m/%Y')"
+        if "directive" in str(exc) or "stray %" in str(exc):
+            return f"in {written}, {exc}", [example]
+        advice = (
+            ["Narrow the rows to text in that format first, or change the format to match it."] if supplied[0] else []
+        )
+        return f"{written} cannot read {_literal(text)} with the format {_literal(form)}", [*advice, example]
+    if name == "date_bin" and isinstance(exc, ZeroDivisionError):
+        return f"{written} needs a stride longer than zero", ["Bin by a stride such as '7 days' or '1 month'."]
+    return None
+
+
+#: What a regular expression reads as syntax, so a delimiter made of one is escaped.
+_REGEX_SYNTAX = frozenset(".^$*+?{}[]\\|()")
+
+
+def _at_least_delimiters(delimiter: str, count: int) -> str | None:
+    """A quoted BQL pattern matching text with at least `count` delimiters, or None if it cannot be quoted."""
+    if not delimiter:
+        return None
+    escaped = "".join(f"\\{char}" if char in _REGEX_SYNTAX else char for char in delimiter)
+    if len(delimiter) == 1:
+        inside = f"\\{delimiter}" if delimiter in "]\\^-" else delimiter
+        pattern = f"^([^{inside}]*{escaped}){{{count}}}"
+    else:
+        pattern = f"^(.*?{escaped}){{{count}}}"
+    if "'" not in pattern:
+        return f"'{pattern}'"
+    if '"' not in pattern:
+        return f'"{pattern}"'
+    return None
 
 
 def _pattern_error(pattern: str, exc: re.error, statement: str, ledger_errors: list[str]) -> protocol.UsageError:

@@ -1407,6 +1407,15 @@ operand and its type: `ANY` and `ALL` take a subquery, and `'grocery' IN tags`
 tests a set. Every BQL refusal names expressions and types as the query writes
 them, and only one about a name that does not exist, or a syntax error, ends
 with the `.tables` hint.
+A function or operator that fails on a row's value is a usage error too
+(exit **2**), named as the query writes it with the value it failed on, not a
+Python exception. `splitcomp(account, ':', 2)` over `Assets:Bank` says that
+account has components 0 to 1 and offers `WHERE account ~ '^([^:]*:){2}'`,
+which keeps only the rows that have a component 2. `IN` takes a set, a list,
+a subquery or text on its right, so `'USD' IN number` names `number` and its
+type; `maxwidth`, a `parse_date` format and a zero `date_bin` stride each say
+what they need. A failure that is not recognizably the query's, such as a
+`TypeError` inside a function, keeps the one-line error and exit **1**.
 
 An empty result prints `(no rows)` on stderr, as an empty `bea list` prints
 `No transactions found.` (or its type's notice) there, so a `> file` or `| head`
