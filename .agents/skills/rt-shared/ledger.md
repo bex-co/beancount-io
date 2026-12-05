@@ -116,6 +116,7 @@ newest first.
 
 ### Skipped
 
+- 2026-12-05 dashboard reports zero-amount siblings of this run's `isObjectEmpty` fix — `account-report-empty.ts` (`Number()` coercion), `hierarchy-tree-map.tsx` (numeric sum), `cash-account-status.ts` (already `isZeroStatementAmount`); no further divergence.
 - 2026-12-05 dashboard `transaction-summary.ts` residual Python-only spellings — scoped `(?x:…)` verbose and exotic escapes no journal search plausibly types (octal past `\377`, `(?-i:…)`, conditionals, atomic groups are refused by Python itself, so the ledger sends no rows); ledger-honored-and-JS-faithful set (`\A \Z {,n} (?#) (?x) (?i:/s:/m:`) shipped this run; revisit only with a real typed filter.
 - 2026-12-05 dashboard `summarizeTransaction`/`grossAmounts`/`incomeAmounts` `Number(exact)` decisions — realistic-ledger class exact already (w4/1034 pins: transfer tolerance, zero-net drop, exact totals); remaining divergence needs >2^53 sides or sub-1e-9 nets no beancount amount reaches; no reachable user path.
 - 2026-12-05 dashboard `TransactionAmount` ISO path + Overview `formatQuantity` no-trailing-zeros shape — ISO `formatNumber` ignores the extra digits arg (no behavior change in w3/671 fix); Overview dropping zeros is the documented `formatQuantity` shape, Journal/register keep ledger digits by design; no divergence.

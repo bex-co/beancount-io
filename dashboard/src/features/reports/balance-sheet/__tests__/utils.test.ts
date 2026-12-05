@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { filterEmptyTreeNodes, filterNoTxnTreeNodes } from "../utils";
+import {
+  filterAccountHierarchy,
+  filterClosedAccounts,
+  filterEmptyTreeNodes,
+  filterNoTxnTreeNodes,
+} from "../utils";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 
 // Helper function to create test nodes
@@ -223,6 +228,85 @@ describe("Balance Sheet Utils", () => {
 
       expect(result).toBeDefined();
       expect(result.account).toBe("Root");
+      expect(result.children).toHaveLength(0);
+    });
+
+    it("should filter out child nodes with zero-amount decimal strings", () => {
+      // The server sends balances as decimal strings and keeps an explicit
+      // zero for currencies whose legs cancel out ("0", "0.00"); the display
+      // layer reads those as zero amounts, so the filter must too.
+      const node = createNode({
+        account: "Root",
+        balance: { USD: "100" },
+        children: [
+          toChild(
+            createNode({
+              account: "ZeroChild",
+              balance: { USD: "0.00" },
+            }),
+          ),
+          toChild(
+            createNode({
+              account: "AlsoZero",
+              balanceChildren: { EUR: "0" },
+            }),
+          ),
+          toChild(
+            createNode({
+              account: "ValidChild",
+              balance: { USD: "50" },
+            }),
+          ),
+        ],
+      });
+
+      const result = filterEmptyTreeNodes(node);
+
+      expect(result.children).toHaveLength(1);
+      expect(asTreeNode(result.children[0]).account).toBe("ValidChild");
+    });
+
+    it("should hide string-zero balances through filterAccountHierarchy", () => {
+      const node = createNode({
+        account: "Root",
+        balance: { USD: "100" },
+        children: [
+          toChild(
+            createNode({
+              account: "ZeroChild",
+              balance: { USD: "-0.00" },
+              balanceChildren: { USD: "0" },
+            }),
+          ),
+        ],
+      });
+
+      const result = filterAccountHierarchy(node, {
+        showZeroBalance: false,
+        showZeroTransactions: true,
+        showClosedAccounts: true,
+        closedAccountNames: new Set(),
+      });
+
+      expect(result.children).toHaveLength(0);
+    });
+
+    it("should drop closed accounts whose string balances net to zero", () => {
+      const node = createNode({
+        account: "Root",
+        balance: { USD: "100" },
+        children: [
+          toChild(
+            createNode({
+              account: "Dead",
+              balance: { USD: "0" },
+            }),
+          ),
+        ],
+      });
+
+      const result = filterClosedAccounts(node, new Set(["Dead"]));
+
       expect(result.children).toHaveLength(0);
     });
 

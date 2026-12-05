@@ -1,4 +1,5 @@
 import type { SerializableTreeNode } from "@/graphql/definitions";
+import { isZeroStatementAmount } from "@/features/reports/export/presentation";
 
 /**
  * Checks if all values in an object are empty or zero
@@ -12,8 +13,16 @@ function isObjectEmpty(obj: Record<string, unknown>): boolean {
 
   return keys.every((key) => {
     const value = obj[key];
-    if (value === null || value === undefined || value === "" || value === 0) {
+    if (value === null || value === undefined || value === 0) {
       return true;
+    }
+    if (typeof value === "string") {
+      // Balances arrive as decimal strings, and the tree keeps an explicit
+      // zero for currencies whose legs cancel out ("0", "0.00", "-0.00").
+      // The hierarchy display reads those as zero (a dash, never "0 USD"),
+      // so the hide-zero-balances and hide-closed-accounts filters must read
+      // them as empty too.
+      return value.trim() === "" || isZeroStatementAmount(value);
     }
     if (typeof value === "object" && !Array.isArray(value)) {
       return isObjectEmpty(value as Record<string, unknown>);
