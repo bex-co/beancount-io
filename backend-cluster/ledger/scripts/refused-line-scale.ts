@@ -11,6 +11,11 @@
  * of each `x usd` line, the `usd` on each imported header. Stock drops each
  * refused entry, so the balance after them holds.
  *
+ * A bank export pasted below the ledger (w31/337) is refused on every row by
+ * the engine too, but stock reports one error for the whole run: its parser,
+ * quiet after the header's invalid token or the first row's error, says
+ * nothing of a row straight after another.
+ *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual } from "node:assert";
@@ -45,7 +50,7 @@ async function timedLoad(label: string, lines: string[]) {
   if (elapsed > BUDGET_MS) {
     throw new Error(`${label} took ${elapsed} ms (budget ${BUDGET_MS} ms)`);
   }
-  console.log(`✓ ${label} loads in ${elapsed} ms (w31/336)`);
+  console.log(`✓ ${label} loads in ${elapsed} ms`);
   return snapshot;
 }
 
@@ -57,7 +62,7 @@ export async function verifyRefusedLineScale(): Promise<void> {
   await parseLedgerFiles({ "main.bean": FUNDED.join("\n") }, "main.bean");
   // The note's production repro: lines appended below the balance.
   const N = 20_000;
-  const xusd = await timedLoad(`${N} lines of \`x usd\``, [
+  const xusd = await timedLoad(`${N} lines of \`x usd\` (w31/336)`, [
     ...FUNDED,
     ...Array.from({ length: N }, () => "x usd"),
   ]);
@@ -87,7 +92,7 @@ export async function verifyRefusedLineScale(): Promise<void> {
   const first = lines.length + 1;
   for (let i = 0; i < REFUSED; i++) lines.push(...row(i, " usd"));
   const imported = await timedLoad(
-    `${REFUSED} refused imports after ${BOOKED} booked rows`,
+    `${REFUSED} refused imports after ${BOOKED} booked rows (w31/336)`,
     lines,
   );
   deepStrictEqual(
@@ -101,4 +106,45 @@ export async function verifyRefusedLineScale(): Promise<void> {
     imported.directives.filter((d) => d.type === "transaction").length,
     BOOKED + 1,
   );
+
+  // w31/337: an export pasted below the balance, header and all, is the
+  // header's one error, and none of its rows books.
+  const ROWS = 20_000;
+  const rows = Array.from(
+    { length: ROWS },
+    (_, i) => `2026-08-30,COFFEE SHOP ${i},-${(i % 9) + 1}.50`,
+  );
+  const header = FUNDED.length + 2;
+  const pasted = await timedLoad(`${ROWS} pasted CSV rows (w31/337)`, [
+    ...FUNDED,
+    "",
+    "Date,Description,Amount",
+    ...rows,
+  ]);
+  deepStrictEqual(located(pasted.errors), [
+    [header, "Invalid token: 'Date,Description,Amount'"],
+  ]);
+  deepStrictEqual(pasted.directives.length, 5);
+  // Without the header, the first row's error, in stock's words.
+  const COMMA =
+    "syntax error, unexpected COMMA: a date starts a transaction with its flag (* or !) or txn, or a directive with its keyword (open, balance, price, …)";
+  const headless = await timedLoad(`${ROWS} pasted CSV rows, no header (w31/337)`, [
+    ...FUNDED,
+    "",
+    ...rows,
+  ]);
+  deepStrictEqual(located(headless.errors), [[header, COMMA]]);
+  // A blank line between rows ends the quiet: each row is reported.
+  const spaced = await parseLedgerFiles(
+    {
+      "main.bean": `${[...FUNDED, "", rows[0], "", rows[1], "", rows[2]].join("\n")}\n`,
+    },
+    "main.bean",
+  );
+  deepStrictEqual(located(spaced.errors), [
+    [header, COMMA],
+    [header + 2, COMMA],
+    [header + 4, COMMA],
+  ]);
+  console.log("✓ a run of pasted CSV rows is one error, as in stock (w31/337)");
 }

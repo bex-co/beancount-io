@@ -274,7 +274,11 @@ import {
  * an error stock's parser stays quiet until it has shifted three tokens (see
  * {@link outerLines}), so a flagless header on the line straight after a
  * failed directive or a stray indented line is dropped without a word; one
- * blank or comment line between them and it is reported.
+ * blank or comment line between them and it is reported. So is any dated line
+ * stock refuses at the token after its date, written against it or not, or at
+ * its end (w31/337): of a bank export pasted below a ledger
+ * (`2026-08-30,COFFEE SHOP 0,-1.50` row after row) stock reports the first
+ * row alone, and the engine's error on each later row gives way.
  *
  * Syntactic and abstaining on doubt, like the tolerance scan: each rule reads
  * a block's own lines (strings are tracked, so a line inside a multi-line
@@ -300,6 +304,20 @@ const COMMODITY = new RegExp(
 );
 /** A dated line's date and the whitespace after it, up to its next token. */
 const DATE_THEN_SPACE = new RegExp(String.raw`^${SOURCE_DATE}[ \t]+`, "u");
+/**
+ * The same, or the date alone where its next token is written against it,
+ * as in a pasted CSV row (`2026-08-30,COFFEE SHOP,-1.50`, w31/337): stock's
+ * lexer reads that token straight after the date.
+ */
+const DATE_THEN_TOKEN = new RegExp(
+  String.raw`^${SOURCE_DATE}(?:[ \t]+|(?![\d \t\r]))`,
+  "u",
+);
+/** A dated line with nothing after its date but whitespace or a comment (`2026-08-30`, `2026-08-30 ; x`). */
+const DATE_ALONE = new RegExp(
+  String.raw`^${SOURCE_DATE}(?!\d)[ \t\r]*(?:;[^\n]*)?$`,
+  "u",
+);
 /**
  * The tokens stock's grammar takes as a transaction's flag after its date:
  * `txn`, `*`, `#`, a lone capital, or `!`, `&`, `?` or `%` (its FLAG).
@@ -331,6 +349,13 @@ const DATED_LINE_GOES_ON: ReadonlySet<string> = new Set([
   "BALANCE",
   "STRING",
 ]);
+/**
+ * Whether stock's grammar refuses `name`, the token after a dated line's
+ * date: one that starts no transaction or directive. A flagless header's
+ * string is its own error (see {@link FLAGLESS_HEADER}).
+ */
+const refusedAfterDate = (name: string) =>
+  !FLAG_TOKENS.has(name) && !DATED_LINE_GOES_ON.has(name);
 /** What a transaction's header goes on with after its flag (w31/274). */
 const HEADER_HINT =
   "a transaction's header is its date, one flag (* or !) or txn, its payee and narration, then only tags and links";
@@ -341,13 +366,15 @@ const DATED_LINE_HINT =
 /**
  * The token stock's lexer reads after a dated line's date and whitespace, by
  * its grammar name (`undefined` where it reads an invalid token), and where it
- * starts; `null` when no whitespace follows the date.
+ * starts; `null` when no whitespace follows the date, or, read from
+ * {@link DATE_THEN_TOKEN}, when nothing but whitespace does.
  */
 function tokenAfterDate(
   header: string,
   endsFile: boolean,
+  date = DATE_THEN_SPACE,
 ): { name: string | undefined; start: number; end: number } | null {
-  const start = DATE_THEN_SPACE.exec(header)?.[0].length;
+  const start = date.exec(header)?.[0].length;
   if (start === undefined || start >= header.length) return null;
   const token = stockTokenAt(header, start, endsFile);
   return { name: token?.name, start, end: token?.end ?? start };
@@ -1463,13 +1490,34 @@ function firstSyntaxError(
   // grammar error, or its lexer's, which the scan above may not read, at the
   // token. The engine refuses the line and those below it in its own words,
   // or books `Ptxn` as a `P` transaction. A string that does not close on
-  // the line is the flagless header's, read where it closes.
-  const after = tokenAfterDate(header, endsFile(0));
-  if (
+  // the line is the flagless header's, read where it closes. A token written
+  // against the date is read the same way (`2026-08-30,COFFEE SHOP,-1.50`, a
+  // pasted CSV row, w31/337), so a run of such rows is one error, as in
+  // stock, whose parser is still quiet at the next row's token.
+  const after = tokenAfterDate(header, endsFile(0), DATE_THEN_TOKEN);
+  if (DATE_ALONE.test(header)) {
+    // Nothing after the date but a comment: stock errs at the line's end, on
+    // the line below (at the end of a file, on the line), and the engine
+    // refuses the line itself, in its words. Stock's parser is just as quiet
+    // there straight after another error.
+    onHeader.push({
+      index: 0,
+      column: 0,
+      code: "P0012",
+      message: strayMessage(
+        endsFile(0) ? "end of file" : "EOL",
+        null,
+        DATED_LINE_HINT,
+      ),
+      flagless: true,
+      silent: true,
+      restates: true,
+    });
+  } else if (
     after !== null &&
     (after.name === undefined
       ? header[after.start] !== '"' && header[after.start] !== ";"
-      : !FLAG_TOKENS.has(after.name) && !DATED_LINE_GOES_ON.has(after.name))
+      : refusedAfterDate(after.name))
   ) {
     onHeader.push({
       index: 0,
@@ -2341,11 +2389,12 @@ function passedDeclarationErrors(
  * with the lines below it, for a stray quote or a string it opens that runs
  * on (`strayRanges`), is read with them, and `on.unskipped` hears it is
  * `blanked`. `on.text` hears of each other column-0 line, text that starts no
- * entry (w31/270): whether stock's parser reports its syntax error, whether a
- * dated directive (one after a tag too) ends straight above it, whether the
- * engine is handed it blank, and the column a declaration stock reads past
- * its first token starts at (`// 2026-08-30 * …`, `old include "x"`,
- * w31/285), which is read as a tag line's is.
+ * entry (w31/270): how many tokens stock's parser has yet to shift before it
+ * reports a syntax error (`quiet`, below), whether a dated directive (one
+ * after a tag too) ends straight above it, whether the engine is handed it
+ * blank, and the column a declaration stock reads past its first token starts
+ * at (`// 2026-08-30 * …`, `old include "x"`, w31/285), which is read as a tag
+ * line's is.
  *
  * After a syntax error stock's parser reports nothing more until it has
  * shifted three tokens (bison's `yyerrstatus`); `quiet` is how many it has
@@ -2376,7 +2425,7 @@ function outerLines(
     dropped: (start: number, end: number) => void;
     text: (
       line: number,
-      heard: boolean,
+      quiet: number,
       belowDirective: boolean,
       blanked: boolean,
       declaration: DeclarationRead | undefined,
@@ -2491,13 +2540,7 @@ function outerLines(
           const read = blanked(next)
             ? undefined
             : declarationRead(line, refusedLineStop(line));
-          on.text(
-            next,
-            quiet === 0,
-            next === directiveEnd,
-            blanked(next),
-            read,
-          );
+          on.text(next, quiet, next === directiveEnd, blanked(next), read);
           if (read !== undefined) {
             quiet = 2;
             readDeclaration(read);
@@ -2768,7 +2811,8 @@ function scan(
       },
       refused: engineRefusedLine,
       dropped: (start, end) => drops.push([start, end]),
-      text: (line, heard, belowDirective, blanked, declaration) => {
+      text: (line, quiet, belowDirective, blanked, declaration) => {
+        const heard = quiet === 0;
         const read = readLines[line]!;
         const endsFile = line === sourceLines.length - 1;
         const first = stockTokenAt(read, 0, endsFile);
@@ -2784,6 +2828,17 @@ function scan(
             ? read[0] === '"'
             : startsDeclaration && !refusesTokenAfter(read, first.end, endsFile)
         ) {
+          // A date with a token written against it that starts no entry
+          // (`2026-08-30TRUE`): stock's parser errs there with the date
+          // shifted, so it says nothing while it has two tokens left to
+          // shift, and the engine's error on the line gives way (w31/337).
+          const after =
+            first?.name === "DATE" && quiet >= 2
+              ? stockTokenAt(read, first.end, endsFile)
+              : undefined;
+          if (after !== undefined && refusedAfterDate(after.name)) {
+            restatedLines.add(`${file}\u0000${line + 1}`);
+          }
           return;
         }
         restatedLines.add(`${file}\u0000${line + 1}`);

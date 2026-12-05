@@ -6544,3 +6544,208 @@ describe("a token in place of a directive's field", () => {
     expect(scan(line)).toEqual([error]);
   });
 });
+
+/**
+ * w31/337: dated lines stock's parser refuses straight after one another,
+ * such as a bank export pasted below a ledger
+ * (`2026-08-30,COFFEE SHOP 0,-1.50`). Stock 3.2.3 errs at the token after
+ * each row's date with only the date shifted, so it reports the first row and
+ * none after it until a blank or comment line or an entry it reads clean.
+ * The engine refuses every row. Each expectation is `bean-check`'s on the
+ * same text, at its lines; the lines the engine refuses are the raw engine's.
+ */
+describe("a run of dated lines stock's parser refuses", () => {
+  const OPENS = [
+    "2026-01-01 open Assets:Cash USD",
+    "2026-01-01 open Expenses:Food USD",
+    "",
+  ];
+  const ROW = (i: number) => `2026-08-30,COFFEE SHOP ${i},-${i + 1}.50`;
+  const CAFE = [
+    '2026-08-31 * "Cafe" "Latte"',
+    "  Expenses:Food  5.00 USD",
+    "  Assets:Cash",
+  ];
+  const DATED =
+    "a date starts a transaction with its flag (* or !) or txn, or a directive with its keyword (open, balance, price, …)";
+  const unexpected = (line: number, token: string) =>
+    `${line}:11 syntax error, unexpected ${token}: ${DATED}`;
+  const ENGINE = "1 parse error: unexpected input";
+  const source = (lines: readonly string[]) =>
+    [...OPENS, ...lines, ""].join("\n");
+  const at = (error: string) => error.split(/[: ]/u, 2).map(Number);
+  /**
+   * What a load reports for `lines` from line 4, the engine refusing each of
+   * `refused` itself: the scan's errors, and the engine's own on each line no
+   * error of the scan's gives way on, as `engine.ts` merges them.
+   */
+  const reported = (lines: readonly string[], ...refused: number[]) => {
+    const errors = stockSyntaxErrors(
+      { "main.bean": source(lines) },
+      "main.bean",
+      refused.map(engineRefusal),
+    );
+    const givesWay = new Set([
+      ...errors.filter(restatesEngineParseError).map((e) => e.line),
+      ...[...linesRestated(errors)].map((key) => Number(key.split("\0")[1])),
+    ]);
+    return [
+      ...refused
+        .filter((line) => !givesWay.has(line))
+        .map((line) => `${line}:${ENGINE}`),
+      ...errors.map((e) => `${e.line}:${e.column} ${e.message}`),
+    ].sort((a, b) => at(a)[0]! - at(b)[0]! || at(a)[1]! - at(b)[1]!);
+  };
+
+  it("reports the first of the rows straight after one another", () => {
+    // The note's repro: stock's one error, where the engine raised three.
+    expect(reported([ROW(0), ROW(1), ROW(2)], 4, 5, 6)).toEqual([
+      unexpected(4, "COMMA"),
+    ]);
+  });
+
+  it("reports each row after a blank or a comment line", () => {
+    expect(reported([ROW(0), "", ROW(1), "", ROW(2)], 4, 6, 8)).toEqual([
+      unexpected(4, "COMMA"),
+      unexpected(6, "COMMA"),
+      unexpected(8, "COMMA"),
+    ]);
+    expect(reported([ROW(0), "; c", ROW(1), "; c", ROW(2)], 4, 6, 8)).toEqual([
+      unexpected(4, "COMMA"),
+      unexpected(6, "COMMA"),
+      unexpected(8, "COMMA"),
+    ]);
+  });
+
+  it("reports none of the rows below a header stock's lexer refuses", () => {
+    expect(
+      reported(["Date,Description,Amount", ROW(0), ROW(1), ROW(2)], 4, 5, 6, 7),
+    ).toEqual(["4:1 Invalid token: 'Date,Description,Amount'"]);
+    expect(
+      reported(["remember this", ROW(0), "", "", ROW(1)], 4, 5, 8),
+    ).toEqual([
+      "4:1 Invalid token: 'remember'",
+      "4:10 Invalid token: 'this'",
+      unexpected(8, "COMMA"),
+    ]);
+  });
+
+  it("reports each token stock's lexer refuses on a row its parser is quiet on", () => {
+    expect(
+      reported(
+        ["2026-08-30,Coffee,-1.50", "2026-08-30,Coffee,-2.50", ROW(2)],
+        4,
+        5,
+        6,
+      ),
+    ).toEqual([
+      unexpected(4, "COMMA"),
+      "4:12 Invalid token: 'Coffee,-1.50'",
+      "5:12 Invalid token: 'Coffee,-2.50'",
+    ]);
+  });
+
+  it("is heard again after an entry it reads clean", () => {
+    expect(
+      reported([ROW(0), ROW(1), ...CAFE, ROW(2), ROW(3)], 4, 5, 9, 10),
+    ).toEqual([unexpected(4, "COMMA"), unexpected(9, "COMMA")]);
+    expect(
+      reported([ROW(0), "2026-08-31 balance Assets:Cash  0 USD", ROW(1)], 4, 6),
+    ).toEqual([unexpected(4, "COMMA"), unexpected(6, "COMMA")]);
+    // Its indented lines go with the row, unheard.
+    expect(
+      reported([ROW(0), "  Expenses:Food  5.00 USD", ROW(1), ...CAFE], 4, 5, 6),
+    ).toEqual([unexpected(4, "COMMA")]);
+  });
+
+  it("drops each row and keeps the entry below them", () => {
+    expect([
+      ...directivesStockDrops(
+        { "main.bean": source([ROW(0), ROW(1), ...CAFE, ROW(2)]) },
+        "main.bean",
+        [4, 5, 9].map(engineRefusal),
+      ),
+    ]).toEqual([
+      [
+        "main.bean",
+        [
+          [3, 4],
+          [4, 5],
+          [8, 9],
+        ],
+      ],
+    ]);
+  });
+
+  it.each<[string, string[]]>([
+    ["2026-08-30,COFFEE", [unexpected(4, "COMMA")]],
+    ["2026-08-30:x", [unexpected(4, "COLON"), "4:12 Invalid token: 'x'"]],
+    ["2026-08-30#tag x", [unexpected(4, "TAG"), "4:16 Invalid token: 'x'"]],
+    ["2026-08-30-5", [unexpected(4, "MINUS")]],
+    ["2026-08-30@ x", [unexpected(4, "AT"), "4:13 Invalid token: 'x'"]],
+    ["2026-08-30{x", [unexpected(4, "LCURL"), "4:12 Invalid token: 'x'"]],
+    ["2026-08-30/X", [unexpected(4, "CURRENCY")]],
+    ["2026-08-30^l", [unexpected(4, "LINK")]],
+    ["2026-08-30~", [unexpected(4, "TILDE")]],
+    ["2026-08-30|", [unexpected(4, "PIPE")]],
+    ["2026-08-30.5 x", ["4:11 Invalid token: '.5'", "4:14 Invalid token: 'x'"]],
+  ])(
+    "reads a token written against the date as stock does: %j",
+    (line, errors) => {
+      expect(reported([line], 4)).toEqual(errors);
+      // And not straight below another row.
+      expect(reported([ROW(0), line], 4, 5)).toEqual([
+        unexpected(4, "COMMA"),
+        ...errors
+          .filter((error) => error.includes("Invalid token"))
+          .map((error) => error.replace(/^4:/u, "5:")),
+      ]);
+    },
+  );
+
+  it("leaves a transaction written against its date alone", () => {
+    expect(
+      reported([
+        '2026-08-30*"Cafe"',
+        "  Expenses:Food  5.00 USD",
+        "  Assets:Cash",
+      ]),
+    ).toEqual([]);
+  });
+
+  it("is quiet on a date with nothing after it straight after another error", () => {
+    // Stock's error on the first is at its end of line, on line 5; the
+    // engine's own on the line stands for it.
+    expect(
+      reported(
+        ["2026-08-30", "2026-08-31 ; x", "2026-09-01", ROW(0)],
+        4,
+        5,
+        6,
+        7,
+      ),
+    ).toEqual([`4:${ENGINE}`]);
+    expect(
+      reported(["2026-08-30", "", "2026-08-31 ; x", "", "2026-09-01"], 4, 6, 8),
+    ).toEqual([`4:${ENGINE}`, `6:${ENGINE}`, `8:${ENGINE}`]);
+  });
+
+  it("is quiet on a date with a word written against it straight after another error", () => {
+    // Text to the scan (`2026-08-30TRUE` starts no block): the engine's
+    // error stands where stock's parser is heard (`unexpected BOOL`).
+    expect(
+      reported([ROW(0), "2026-08-30TRUE", "", "2026-08-30TRUE"], 4, 5, 7),
+    ).toEqual([unexpected(4, "COMMA"), `7:${ENGINE}`]);
+  });
+
+  it("reads a pasted export of 3,000 rows as one error", () => {
+    const rows = Array.from({ length: 3_000 }, (_, i) => ROW(i % 9));
+    const refused = Array.from({ length: 3_001 }, (_, i) => 4 + i);
+    expect(reported(["Date,Description,Amount", ...rows], ...refused)).toEqual([
+      "4:1 Invalid token: 'Date,Description,Amount'",
+    ]);
+    expect(reported(rows, ...refused.slice(0, -1))).toEqual([
+      unexpected(4, "COMMA"),
+    ]);
+  });
+});
