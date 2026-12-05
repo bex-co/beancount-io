@@ -18,6 +18,10 @@ describe("inventoryGroupByError", () => {
     "SELECT balance, count(*) FROM postings GROUP BY balance HAVING count(*) > 1",
     "SELECT balance, count(*) FROM postings GROUP BY balance ORDER BY balance",
     "SELECT balance, count(*) FROM postings WHERE payee = 'x' GROUP BY balance LIMIT 5",
+    // An alias of the column, and the column through a subquery.
+    "SELECT balance AS b, count(*) FROM postings GROUP BY b",
+    "SELECT b, count(*) FROM (SELECT balance AS b) GROUP BY b",
+    "SELECT balance, count(*) FROM (SELECT * FROM postings) GROUP BY 1",
   ])("refuses %p", (query) => {
     const refused = inventoryGroupByError(query);
     expect(refused?.rows).toEqual([]);
@@ -52,9 +56,8 @@ describe("inventoryGroupByError", () => {
   });
 
   it.each([
-    // position and tags are never refused (stock-group-keys.ts keys position).
+    // position is never refused (stock-group-keys.ts keys it).
     "SELECT position, count(*) FROM postings GROUP BY position",
-    "SELECT tags, count(*) FROM postings GROUP BY tags",
     "SELECT payee, count(*) FROM postings GROUP BY payee",
     "SELECT payee, count(*) FROM postings GROUP BY 1",
     // balance projected or ordered, but not grouped.
@@ -72,11 +75,101 @@ describe("inventoryGroupByError", () => {
     "SELECT rebalance, count(*) FROM postings GROUP BY rebalance",
     // GROUP BY ALL reads as a missing column on both sides.
     "SELECT payee, count(*) FROM postings GROUP BY ALL",
-    // Ordinals with subqueries abstain (no pairing without nesting).
+    // An ordinal reads its own SELECT's item, a subquery's included.
     "SELECT * FROM (SELECT payee, count(*) FROM postings GROUP BY 1) LIMIT 1",
+    "SELECT balance FROM (SELECT payee, count(*) FROM postings GROUP BY 1)",
+    // A subquery's alias rebinds the name for the outer query.
+    "SELECT balance, count(*) FROM (SELECT payee AS balance) GROUP BY balance",
     // No grouping at all (the 128 guard owns the comparison).
     "SELECT count(*) FROM postings WHERE balance = balance",
   ])("leaves %p alone", (query) => {
+    expect(inventoryGroupByError(query)).toBeUndefined();
+  });
+
+  /** w31/351: the engine keys a set by the order its members were written. */
+  it.each([
+    ["SELECT tags, count(*) FROM postings GROUP BY tags", "tags"],
+    [
+      "SELECT tags, count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Qa:Travel' GROUP BY tags",
+      "tags",
+    ],
+    [
+      "SELECT tags, count(*) AS n WHERE account = 'X' GROUP BY tags HAVING count(*) > 1",
+      "tags",
+    ],
+    ["select TAGS, count(*) group by Tags", "tags"],
+    ["SELECT count(*) GROUP BY (tags)", "tags"],
+    ["SELECT p.tags, count(*) FROM postings p GROUP BY p.tags", "tags"],
+    ["SELECT tags AS t, count(*) GROUP BY t", "tags"],
+    ["SELECT tags, count(*) GROUP BY 1", "tags"],
+    ["SELECT DISTINCT account, tags, count(*) GROUP BY 1, 2", "tags"],
+    ["SELECT account, count(*) GROUP BY account, tags", "tags"],
+    [
+      "SELECT payee, count(*) GROUP BY payee, tags PIVOT BY payee, tags",
+      "tags",
+    ],
+    ["SELECT tags, count(*) FROM #entries GROUP BY tags", "tags"],
+    [
+      "SELECT * FROM (SELECT tags, count(*) AS n GROUP BY tags) LIMIT 5",
+      "tags",
+    ],
+    ["SELECT t, count(*) FROM (SELECT tags AS t, account) GROUP BY t", "tags"],
+    [
+      "SELECT tags, count(*) FROM (SELECT * FROM #postings) GROUP BY tags",
+      "tags",
+    ],
+    ["SELECT links, count(*) GROUP BY links", "links"],
+    ["SELECT links, count(*) FROM #transactions GROUP BY 1", "links"],
+    [
+      "SELECT other_accounts, count(*) WHERE account = 'Expenses:Food' GROUP BY other_accounts",
+      "other_accounts",
+    ],
+    ["SELECT other_accounts AS o, count(*) GROUP BY o", "other_accounts"],
+    [
+      "SELECT accounts, count(*) WHERE account = 'Expenses:Food' GROUP BY accounts",
+      "accounts",
+    ],
+    ["SELECT accounts, count(*) FROM #entries GROUP BY 1", "accounts"],
+  ])("refuses the set column in %p", (query, column) => {
+    const refused = inventoryGroupByError(query);
+    expect(refused?.rows).toEqual([]);
+    expect(refused?.errors[0]).toMatchObject({
+      severity: "error",
+      phase: "query",
+      message: expect.stringMatching(
+        new RegExp(
+          `^GROUP-BY a non-hashable type is not supported: ${column} is a set\\b.*SELECT DISTINCT ${column}\\b.* IN ${column}\\b`,
+        ),
+      ),
+      hint: expect.stringContaining(`SELECT DISTINCT ${column}`),
+    });
+  });
+
+  it.each([
+    // The forms the refusal names answer.
+    "SELECT DISTINCT tags WHERE account = 'Expenses:Qa:Travel'",
+    "SELECT count(*), sum(position) WHERE 'trip' IN tags AND 'work' IN tags",
+    "SELECT account, count(*) WHERE 'r1' IN links GROUP BY account",
+    // A set selected or ordered, but not grouped.
+    "SELECT account, tags, count(*) GROUP BY account",
+    "SELECT tags ORDER BY tags",
+    "SELECT payee, count(*) GROUP BY payee ORDER BY tags",
+    // A call groups by its scalar result.
+    "SELECT joinstr(tags), count(*) GROUP BY joinstr(tags)",
+    "SELECT joinstr(tags) AS t, count(*) GROUP BY t",
+    "SELECT joinstr(tags), count(*) GROUP BY 1",
+    "SELECT count(*) GROUP BY length(other_accounts)",
+    // An alias rebinds the name, here and in a subquery.
+    "SELECT payee AS tags, count(*) GROUP BY tags",
+    "SELECT tags, count(*) FROM (SELECT payee AS tags) GROUP BY tags",
+    // A subquery that does not carry the column.
+    "SELECT tags, count(*) FROM (SELECT payee) GROUP BY tags",
+    // Membership in a GROUP BY key is a boolean.
+    "SELECT count(*) GROUP BY 'trip' IN tags",
+    // Names that only contain a set column's name.
+    "SELECT count(*) GROUP BY tags_seen",
+    "SELECT narration WHERE narration = 'GROUP BY tags'",
+  ])("leaves set query %p alone", (query) => {
     expect(inventoryGroupByError(query)).toBeUndefined();
   });
 });

@@ -1,137 +1,221 @@
 import type { QueryResult } from "@rustledger/wasm";
+import {
+  fromAt,
+  lower,
+  type Own,
+  type SelectScope,
+  selectScopes,
+} from "./bql-select-scopes";
+import { type Token, tokenize } from "./bql-tokens";
 
 /**
- * `GROUP BY` over the inventory column (w23/129).
+ * `GROUP BY` over a column stock beanquery cannot hash (w23/129, w31/351).
  *
- * rustledger 0.24.0 collapses `GROUP BY balance` into one group holding
- * every row — while `SELECT DISTINCT balance` finds each value — and stock
- * beanquery refuses the query (`GROUP-BY a non-hashable type is not
- * supported`). Refused before the query runs, naming the distinct-keys
- * form. Only the inventory column is refused. `GROUP BY tags` groups as
- * stock does. The engine keys `GROUP BY position` by its units alone and a
- * number by its written places, so the query path groups those by keys
- * that compare as stock does (`stock-group-keys.ts`, w31/235) instead of
- * refusing them.
+ * Stock beanquery 0.2.0 refuses to group by an inventory or a set (`GROUP-BY
+ * a non-hashable type is not supported`). rustledger 0.24.0 answers both,
+ * wrongly:
  *
- * Two arms, both syntactic:
+ * - An inventory column, postings' `balance` or the MCP-only
+ *   `account_balance` sibling (w23/179), collapses every row into one group,
+ *   while `SELECT DISTINCT balance` finds each value.
+ * - A set column, `tags`, `links`, `other_accounts` or `accounts`, is keyed
+ *   by its text, which keeps the order its members were written in, while
+ *   the set renderer sorts them. A set written `#work #trip` on one
+ *   transaction and `#trip #work` on another reads as two groups that print
+ *   the same key, so `HAVING count(*) > 1` drops it. `SELECT DISTINCT tags`
+ *   keys the set by its sorted text and finds it once.
  *
- * - Named: `balance` (any case, optionally dotted, optionally
- *   parenthesized) inside a GROUP BY key list — the list ends at HAVING,
- *   ORDER BY, LIMIT, OFFSET, a closing paren, or a `;`, so a `balance` in
- *   a later clause never fires. Function calls are stripped first, so
- *   `GROUP BY str(balance)` does not fire (the engine refuses it
- *   itself). A name shadowed by an `AS balance` alias is skipped: the
- *   engine binds GROUP BY names to aliases, verified live.
- * - Ordinal: `GROUP BY <n>` where the query's own SELECT list item n is
- *   exactly `balance` (modulo case, whitespace, a `table.` prefix, and a
- *   DISTINCT/ALL modifier on item 1). Only when no parens survive call
- *   stripping — anything with a subquery abstains — and only a single
- *   SELECT, so the pairing is unambiguous. Anything else (aliases,
- *   expressions) abstains: a false negative keeps the status quo, never
- *   refuses a working query.
+ * Both are refused before the query runs, naming the forms that answer. The
+ * engine keys `GROUP BY position` by its units alone and a number by its
+ * written places, so the query path groups those by keys that compare as
+ * stock does (`stock-group-keys.ts`, w31/235) instead of refusing them.
  *
- * `GROUP BY ALL` needs no guard — both sides answer it loud (`ALL` reads
- * as a missing column). Remove once the engine hashes inventories; the
- * live check in `scripts/verify-rustledger.ts` shows when.
+ * Each SELECT, a subquery's included, is read on its own. One of its
+ * `GROUP BY` keys refuses when it names such a column:
+ *
+ * - by name, in any case, optionally `table.`-prefixed or parenthesized;
+ * - by an alias the SELECT gives the column (`tags AS t … GROUP BY t`). A
+ *   key that names an alias reads the aliased item, on both engines, so
+ *   `payee AS tags … GROUP BY tags` groups by payee and answers;
+ * - by the ordinal of a SELECT item that is the column (`GROUP BY 1`);
+ * - over a `FROM (SELECT …)`, by the name the subquery gives the column.
+ *
+ * A call or expression over the column (`str(balance)`, `joinstr(tags)`)
+ * groups by its scalar result and is left alone, and so are the words of a
+ * string literal. `PIVOT BY` needs an explicit `GROUP BY` on the engine, so
+ * the refusal covers it too. Remove once the engine hashes inventories and
+ * sets as stock does; the live checks in `scripts/verify-rustledger.ts` show
+ * when.
  */
-const GROUP_BY = /\bgroup\s+by\b/i;
-const KEY_LIST_END = /\b(?:having|order\s+by|limit|offset)\b|\)|;/i;
-const ORDINAL = /\b(\d+)\b/g;
-const SELECT_ITEM =
-  /\bselect\b([\s\S]*?)(?:\bfrom\b|\bgroup\s+by\b|\bhaving\b|\border\s+by\b|\blimit\b|;|$)/i;
-const CALL_PARENS = /([A-Za-z_]\w*)(\s*\([^()]*\))/g;
-// Keywords are never callees: without this, `BY (balance)` and
-// `FROM (SELECT …)` read as calls and the strip eats the key list.
-const CALL_KEYWORDS = new Set([
-  "select",
-  "from",
-  "where",
-  "group",
-  "by",
-  "order",
-  "having",
-  "limit",
-  "offset",
-  "distinct",
-  "all",
-  "as",
-  "and",
-  "or",
-  "not",
-  "in",
-  "is",
-  "null",
-  "asc",
-  "desc",
-  "join",
-  "on",
-  "union",
-  "case",
-  "when",
-  "then",
-  "else",
-  "end",
-  "exists",
-  "between",
-  "like",
+const INVENTORY_COLUMNS: ReadonlySet<string> = new Set([
+  "balance",
+  "account_balance",
 ]);
 
-function stripCallsOnce(text: string): string {
-  return text.replace(CALL_PARENS, (m, name: string) =>
-    CALL_KEYWORDS.has(name.toLowerCase()) ? m : name,
-  );
-}
-const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
-// The inventory-typed columns: postings' `balance` and the MCP-only
-// `account_balance` sibling, which collapses identically (w23/179).
-const INVENTORY_COLUMNS = ["balance", "account_balance"] as const;
-const bareColumn = (column: string) =>
-  new RegExp(
-    `(?<![\\w])(?:[A-Za-z_]\\w*\\.)?${column}\\b(?!\\s*\\()(?!\\.)`,
-    "i",
-  );
-const exactColumn = (column: string) =>
-  new RegExp(`^(?:[A-Za-z_]\\w*\\.)?${column}$`, "i");
+/** The set columns, each with two members a membership test could name. */
+const SET_COLUMNS: ReadonlyMap<string, readonly [string, string]> = new Map([
+  ["tags", ["'trip'", "'work'"]],
+  ["links", ["'invoice-42'", "'refund-42'"]],
+  ["other_accounts", ["'Assets:Cash'", "'Liabilities:Card'"]],
+  ["accounts", ["'Assets:Cash'", "'Liabilities:Card'"]],
+] as const);
 
-/** The query error for an inventory `GROUP BY`, or `undefined`. */
+/** The query's SELECTs, and its tokens to find a subquery's SELECT by. */
+type Query = { scopes: SelectScope[]; significant: Token[] };
+
+type Item = { expr: Own[]; alias: string | undefined };
+
+/** The query error for a `GROUP BY` on an inventory or a set, or `undefined`. */
 export function inventoryGroupByError(query: string): QueryResult | undefined {
-  // String literals may narrate a query that groups by balance.
-  const unquoted = query.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
-  // Calls group by their scalar results, not by their arguments.
-  const stripped = stripCallsOnce(stripCallsOnce(stripCallsOnce(unquoted)));
-  if (!GROUP_BY.test(stripped)) return undefined;
-  const shadowed = new Set(
-    [...stripped.matchAll(ALIAS_DEF)].map((m) =>
-      (m[1] as string).toLowerCase(),
-    ),
+  if (!/\bgroup\b/i.test(query)) return undefined;
+  const tokens = tokenize(query);
+  if (tokens === undefined) return undefined;
+  const significant = tokens.filter((token) => token.kind !== "space");
+  const parsed: Query = { scopes: selectScopes(significant), significant };
+  for (const { own } of parsed.scopes) {
+    for (const key of groupKeys(own)) {
+      const column = keyColumn(parsed, own, key);
+      if (column !== undefined) return refusal(column);
+    }
+  }
+  return undefined;
+}
+
+/** The SELECT's `GROUP BY` keys. */
+function groupKeys(own: Own[]): Own[][] {
+  const clause = own.filter((entry) => entry.clause === "group");
+  if (lower(clause[1]?.token) !== "by") return [];
+  return splitAtCommas(clause.slice(2));
+}
+
+/** The SELECT's items, after any `DISTINCT` or `ALL`. */
+function selectItems(own: Own[]): Item[] {
+  const list = own.filter((entry) => entry.clause === "select").slice(1);
+  const modifier = lower(list[0]?.token);
+  if (modifier === "distinct" || modifier === "all") list.shift();
+  return splitAtCommas(list).map((expr) => {
+    const n = expr.length;
+    const name = expr[n - 1]?.token;
+    return n >= 3 && lower(expr[n - 2]?.token) === "as" && name?.kind === "word"
+      ? { expr: expr.slice(0, n - 2), alias: lower(name) }
+      : { expr, alias: undefined };
+  });
+}
+
+function splitAtCommas(entries: Own[]): Own[][] {
+  const parts: Own[][] = [[]];
+  for (const entry of entries) {
+    if (entry.rel === 0 && entry.token.text === ",") parts.push([]);
+    else parts[parts.length - 1]?.push(entry);
+  }
+  return parts;
+}
+
+/** The inventory or set column a `GROUP BY` key reads, or `undefined`. */
+function keyColumn(query: Query, own: Own[], key: Own[]): string | undefined {
+  const inner = unwrapped(key);
+  const only = inner.length === 1 ? inner[0]?.token : undefined;
+  if (only !== undefined && /^\d+$/.test(only.text)) {
+    const item = selectItems(own)[Number(only.text) - 1];
+    return item === undefined ? undefined : itemColumn(query, own, item.expr);
+  }
+  if (only?.kind === "word") {
+    const named = selectItems(own).find((item) => item.alias === lower(only));
+    if (named !== undefined) return itemColumn(query, own, named.expr);
+  }
+  return itemColumn(query, own, inner);
+}
+
+/** The inventory or set column an expression is, or `undefined`. */
+function itemColumn(query: Query, own: Own[], expr: Own[]): string | undefined {
+  const name = columnName(expr);
+  return name === undefined ? undefined : rowColumn(query, own, name);
+}
+
+/**
+ * The inventory or set column `name` reads in the SELECT's rows: the column
+ * itself, or over a `FROM (SELECT …)`, what the subquery names `name`.
+ */
+function rowColumn(query: Query, own: Own[], name: string): string | undefined {
+  const inner = subqueryOf(query, own);
+  if (inner === undefined) {
+    return INVENTORY_COLUMNS.has(name) || SET_COLUMNS.has(name)
+      ? name
+      : undefined;
+  }
+  const items = selectItems(inner);
+  const named = items.find((item) => item.alias === name);
+  if (named !== undefined) return itemColumn(query, inner, named.expr);
+  const passed = items.some(
+    ({ expr, alias }) =>
+      alias === undefined &&
+      (columnName(expr) === name ||
+        (expr.length === 1 && expr[0]?.token.text === "*")),
   );
-  const keyLists = [...stripped.matchAll(/\bgroup\s+by\b/gi)].map((m) => {
-    const rest = stripped.slice((m.index as number) + m[0].length);
-    const end = rest.search(KEY_LIST_END);
-    return end === -1 ? rest : rest.slice(0, end);
-  });
-  const noParens = !/[()]/.test(stripped);
-  const singleSelect = (stripped.match(/\bselect\b/gi) ?? []).length === 1;
-  const column = INVENTORY_COLUMNS.find((name) => {
-    const named =
-      !shadowed.has(name) &&
-      keyLists.some((list) => bareColumn(name).test(list));
-    const ordinal =
-      noParens &&
-      singleSelect &&
-      keyLists.some((list) => ordinalHitsColumn(stripped, list, name));
-    return named || ordinal;
-  });
-  if (column === undefined) return undefined;
+  return passed ? rowColumn(query, inner, name) : undefined;
+}
+
+/** The own tokens of the SELECT in this SELECT's `FROM (…)`, if it has one. */
+function subqueryOf(query: Query, own: Own[]): Own[] | undefined {
+  const from = fromAt(own);
+  const open = own[from + 1]?.token;
+  if (from === -1 || open?.text !== "(") return undefined;
+  const { significant, scopes } = query;
+  const first = significant[significant.indexOf(open) + 1];
+  return scopes.find((scope) => scope.own[0]?.token === first)?.own;
+}
+
+/** The column a bare or `table.`-prefixed name reads, lowercased. */
+function columnName(expr: Own[]): string | undefined {
+  const inner = unwrapped(expr);
+  const last = inner[inner.length - 1]?.token;
+  if (last?.kind !== "word") return undefined;
+  if (inner.length === 1) return lower(last);
+  return inner.length === 3 &&
+    inner[0]?.token.kind === "word" &&
+    inner[1]?.token.text === "."
+    ? lower(last)
+    : undefined;
+}
+
+/** The tokens inside any parentheses around the whole expression. */
+function unwrapped(expr: Own[]): Own[] {
+  let inner = expr;
+  for (;;) {
+    const open = inner[0];
+    if (
+      inner.length < 2 ||
+      open?.token.text !== "(" ||
+      inner[inner.length - 1]?.token.text !== ")" ||
+      !inner.slice(1, -1).every((entry) => entry.rel > open.rel)
+    ) {
+      return inner;
+    }
+    inner = inner.slice(1, -1);
+  }
+}
+
+function refusal(column: string): QueryResult {
+  const members = SET_COLUMNS.get(column);
+  const [message, hint] =
+    members === undefined
+      ? [
+          `Grouping by the inventory column ${column} is not supported by this query engine: it would collapse every row into one group. List distinct inventories with SELECT DISTINCT ${column}, or group by a scalar column such as account, instead.`,
+          `Replace GROUP BY ${column} with SELECT DISTINCT ${column} or a scalar group key.`,
+        ]
+      : [
+          `GROUP-BY a non-hashable type is not supported: ${column} is a set, and stock beanquery refuses to group by one. This engine would key each set by the order its members were written in, so one set written in two orders would read as two groups that print alike. List each set once with SELECT DISTINCT ${column}, or total the rows whose ${column} hold given members with one IN test per member (WHERE ${members[0]} IN ${column} AND ${members[1]} IN ${column}).`,
+          `Replace GROUP BY ${column} with SELECT DISTINCT ${column}, or filter with WHERE ${members[0]} IN ${column}.`,
+        ];
   return {
     columns: [],
     rows: [],
     errors: [
       {
-        message: `Grouping by the inventory column ${column} is not supported by this query engine: it would collapse every row into one group. List distinct inventories with SELECT DISTINCT ${column}, or group by a scalar column such as account, instead.`,
+        message,
         code: null,
         phase: "query",
-        hint: `Replace GROUP BY ${column} with SELECT DISTINCT ${column} or a scalar group key.`,
+        hint,
         file: null,
         line: null,
         column: null,
@@ -141,22 +225,4 @@ export function inventoryGroupByError(query: string): QueryResult | undefined {
       },
     ],
   };
-}
-
-/** Whether an ordinal in a GROUP BY key list resolves to the bare column. */
-function ordinalHitsColumn(
-  stripped: string,
-  keyList: string,
-  column: string,
-): boolean {
-  const ordinals = [...keyList.matchAll(ORDINAL)].map((m) =>
-    Number.parseInt(m[1] as string, 10),
-  );
-  if (ordinals.length === 0) return false;
-  const items = SELECT_ITEM.exec(stripped)?.[1]?.split(",") ?? [];
-  return ordinals.some((n) => {
-    // Exact match only: an aliased or computed item abstains.
-    const item = items[n - 1]?.trim().replace(/^(?:distinct|all)\s+/i, "");
-    return item !== undefined && exactColumn(column).test(item);
-  });
 }

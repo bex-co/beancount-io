@@ -1917,5 +1917,71 @@
     "ledger": "pad-meta.bean",
     "source": "w31/350",
     "query": "SELECT account, position WHERE entry_meta('ref') = '00123' AND meta('page') = '007' ORDER BY account"
+  },
+  {
+    "id": "set-group-by-tags",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT tags, count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Travel' GROUP BY tags"
+  },
+  {
+    "id": "set-group-by-tags-having",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT tags, count(*) AS n WHERE account = 'Expenses:Travel' GROUP BY tags HAVING count(*) > 1"
+  },
+  {
+    "id": "set-group-by-tags-alias",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT tags AS t, count(*) AS n GROUP BY t"
+  },
+  {
+    "id": "set-group-by-tags-ordinal",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT tags, count(*) AS n GROUP BY 1"
+  },
+  {
+    "id": "set-group-by-entries-tags",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT tags, count(*) AS n FROM #entries GROUP BY tags"
+  },
+  {
+    "id": "set-group-by-links",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT links, count(*) AS n GROUP BY links"
+  },
+  {
+    "id": "set-group-by-other-accounts",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT other_accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY other_accounts"
+  },
+  {
+    "id": "set-group-by-accounts",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY accounts"
+  },
+  {
+    "id": "set-group-by-member-filter",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Travel' AND 'trip' IN tags AND 'work' IN tags"
+  },
+  {
+    "id": "set-group-by-alias-rebinds",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT payee AS tags, count(*) AS n GROUP BY tags ORDER BY 1"
+  },
+  {
+    "id": "set-group-by-scalar",
+    "ledger": "set-group-by.bean",
+    "source": "w31/351",
+    "query": "SELECT account, count(*) AS n WHERE 'Assets:Cash' IN other_accounts GROUP BY account ORDER BY account"
   }
 ]

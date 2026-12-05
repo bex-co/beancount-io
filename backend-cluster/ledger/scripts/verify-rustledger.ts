@@ -8008,6 +8008,63 @@ async function main(): Promise<void> {
       ),
     "the query path refuses GROUP BY account_balance",
   );
+  // Set GROUP BY (w31/351): the raw engine keys a set by the order its
+  // members were written in, so one tag set written in two orders reads as
+  // two groups, while DISTINCT finds it once. The query path refuses the
+  // grouping, as stock does, and the BQL oracle pins the refusal
+  // (`set-group-by-*`). Red once the engine keys a set by its members: the
+  // guard's set arm can go then.
+  const setOrderFiles = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Travel USD",
+      '2026-01-02 * "Hotel" #work #trip',
+      "  Expenses:Travel  300.00 USD",
+      "  Assets:Cash",
+      '2026-01-03 * "Cafe" #trip #work',
+      "  Expenses:Travel  45.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const setGroupBy =
+    "SELECT tags, count(*) WHERE account = 'Expenses:Travel' GROUP BY tags";
+  const setDistinct = "SELECT DISTINCT tags WHERE account = 'Expenses:Travel'";
+  const rawSetGroups = await withLedger(setOrderFiles, "main.bean", (ledger) => ({
+    grouped: ledger.query(setGroupBy).rows.length,
+    distinct: ledger.query(setDistinct).rows.length,
+  }));
+  deepStrictEqual(
+    rawSetGroups,
+    { grouped: 2, distinct: 1 },
+    "the raw engine no longer splits one tag set written in two orders under GROUP BY, so the set arm of inventory-group-by-guard.ts may be removable",
+  );
+  const guardedSetGroups = await queryLedgerFilesResult(
+    setOrderFiles,
+    "main.bean",
+    setGroupBy,
+  );
+  assert(
+    guardedSetGroups.rows.length === 0 &&
+      guardedSetGroups.errors.some(
+        (e) =>
+          e.severity === "error" &&
+          e.message.startsWith(
+            "GROUP-BY a non-hashable type is not supported: tags is a set",
+          ),
+      ),
+    "the query path refuses GROUP BY tags",
+  );
+  const distinctSets = await queryLedgerFilesResult(
+    setOrderFiles,
+    "main.bean",
+    setDistinct,
+  );
+  assert(
+    distinctSets.rows.length === 1 &&
+      !distinctSets.errors.some((e) => e.severity === "error"),
+    "the query path answers SELECT DISTINCT tags, the form the GROUP BY tags refusal names, with one row per set",
+  );
   // value(position, 'CCY') target (w23/184): the raw engine ignores a target
   // it cannot resolve and returns units, so the query path refuses a literal
   // target the ledger does not name — and a named one still answers.

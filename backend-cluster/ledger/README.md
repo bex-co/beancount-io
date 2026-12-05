@@ -335,7 +335,12 @@ structured and the text result. The set columns are `tags`, `links`,
 `other_accounts` and `accounts`. A NULL stays NULL and an empty set reads `""`.
 Each engine text maps to exactly one stock text, so a `GROUP BY` or `DISTINCT`
 on the call keeps the engine's groups, and both separators sort before any
-character a member can hold, so an `ORDER BY` keeps its order.
+character a member can hold, so an `ORDER BY` keeps its order. Those groups
+follow the order the members were written in, so one set written in two orders
+is two groups there: `joinstr(tags)` reads `work,trip` on a transaction tagged
+`#work #trip` and `trip,work` on one tagged `#trip #work`. Stock joins a Python
+set's order, which can split the same way. To count or total each set, see
+"BQL `GROUP BY` and `DISTINCT` keys" below.
 
 Two things still read the engine's text: a `WHERE` on the call and an
 expression over it (`upper(joinstr(tags))`, `length(joinstr(tags))`).
@@ -475,7 +480,8 @@ postings with no subquery:
   over items it can read, and an `ORDER BY` that names only those items, runs
   as a `GROUP BY` of every item's key. Both keep the first of each set of
   equal rows, in order;
-- strings, dates, accounts, integers and sets group as written, as they did.
+- strings, dates, accounts and integers group as written, as they did. A
+  set is refused (below).
 
 Each number a key reads adds about 0.1 s per 100,000 postings (in process,
 Node 22). It runs after the guards, on the text the engine executes. A key the
@@ -486,6 +492,26 @@ then runs as written. A `PIVOT BY` on a number column named anything but
 `yarn verify:rustledger` fails its "raw engine still keys 4.5, 4.50 and 4.500
 apart" check once an engine bump keys any of them as stock does. That part of
 the rewrite can go then.
+
+A `GROUP BY` on a set is refused (`inventory-group-by-guard.ts`, w31/351). Stock
+refuses a `GROUP BY` on `tags`, `links`, `other_accounts` or `accounts`
+(`GROUP-BY a non-hashable type is not supported`). The engine answers it but
+keys each set by the order its members were written in, while the cell prints
+them sorted. So a set written `#work #trip` on one transaction and
+`#trip #work` on another read as two groups with the same key, and
+`HAVING count(*) > 1` dropped it. The query path refuses the column by name,
+`table.` prefix, alias, ordinal and through a `FROM (SELECT …)`, before the
+query runs, with stock's reason. Two forms answer: `SELECT DISTINCT tags`
+lists each set once (the engine keys `DISTINCT` by the sorted members, where
+stock fails on it), and `WHERE 'trip' IN tags AND 'work' IN tags`, one test per
+member, counts and totals the rows that hold them. A call over the set
+(`joinstr(tags)`) groups by its text and is not refused. The guard refuses
+`GROUP BY balance` the same way (w23/129), because the engine collapses an
+inventory into one group. The oracle queries `set-group-by-*` (fixture
+`set-group-by.bean`) pin the refusal and the membership form against stock.
+`yarn verify:rustledger` checks that `SELECT DISTINCT tags` answers one row per
+set, and fails its "raw engine no longer splits one tag set" check once an
+engine bump keys a set by its members. The set refusal can go then.
 
 ## BQL `accounts` on `#entries`
 

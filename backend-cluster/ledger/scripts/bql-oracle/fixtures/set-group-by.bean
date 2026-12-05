@@ -1,0 +1,25 @@
+option "operating_currency" "USD"
+
+2026-08-30 open Assets:Cash USD
+2026-08-30 open Assets:Wise EUR
+2026-08-30 open Expenses:Food USD
+2026-08-30 open Expenses:Travel
+2026-08-30 open Liabilities:Card USD
+
+2026-08-30 * "Hotel" "Berlin hotel" #work #trip ^r1 ^r2
+  Expenses:Travel  300.00 EUR
+  Assets:Wise
+
+2026-08-31 * "Cafe" "Coffee" #trip #work ^r2 ^r1
+  Expenses:Travel  45.00 USD
+  Assets:Cash
+
+2026-09-01 * "Shop" "Groceries, cash first"
+  Expenses:Food  30.00 USD
+  Assets:Cash  -10.00 USD
+  Liabilities:Card  -20.00 USD
+
+2026-09-02 * "Shop" "Groceries, card first"
+  Expenses:Food  40.00 USD
+  Liabilities:Card  -15.00 USD
+  Assets:Cash  -25.00 USD

@@ -2096,6 +2096,16 @@ refuses any other read of the column (`joinstr()`, `findfirst()`, `GROUP BY`,
 work. See the
 [ledger notes](../../ledger/README.md#bql-other_accounts-of-a-transaction-that-names-an-account-twice).
 
+`GROUP BY` on a set column (`tags`, `links`, `other_accounts` or `accounts`),
+by name, alias or ordinal, is refused with `BAD_USER_INPUT`, as stock refuses
+it (`GROUP-BY a non-hashable type is not supported`). The engine itself keyed a
+set by the order its members were written in, so a transaction tagged
+`#work #trip` and one tagged `#trip #work` read as two groups with the same
+key, and `HAVING count(*) > 1` dropped them. `SELECT DISTINCT tags` lists each
+set once, and `WHERE 'trip' IN tags AND 'work' IN tags` counts and totals the
+rows that hold both. See the
+[ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
+
 `findfirst(pattern, values)` matches as stock's `re.match` does: at the start
 of each value, and in case. So `findfirst('Bank', other_accounts)` is NULL,
 where the engine itself matched `Assets:Bank:Checking`, and on a payroll

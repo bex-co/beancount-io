@@ -11680,6 +11680,136 @@
       "query": "SELECT row_number() OVER () LIMIT 3",
       "source": "w23/139"
     },
+    "set-group-by-accounts": {
+      "error": "other",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY accounts",
+      "source": "w31/351"
+    },
+    "set-group-by-alias-rebinds": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "tags"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "set-group-by.bean",
+      "query": "SELECT payee AS tags, count(*) AS n GROUP BY tags ORDER BY 1",
+      "rows": [
+        [
+          "Cafe",
+          2
+        ],
+        [
+          "Hotel",
+          2
+        ],
+        [
+          "Shop",
+          6
+        ]
+      ],
+      "source": "w31/351"
+    },
+    "set-group-by-entries-tags": {
+      "error": "compile",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT tags, count(*) AS n FROM #entries GROUP BY tags",
+      "source": "w31/351"
+    },
+    "set-group-by-links": {
+      "error": "compile",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT links, count(*) AS n GROUP BY links",
+      "source": "w31/351"
+    },
+    "set-group-by-member-filter": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "total"
+        }
+      ],
+      "ledger": "set-group-by.bean",
+      "query": "SELECT count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Travel' AND 'trip' IN tags AND 'work' IN tags",
+      "rows": [
+        [
+          2,
+          [
+            "300.00 EUR",
+            "45.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/351"
+    },
+    "set-group-by-other-accounts": {
+      "error": "compile",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT other_accounts, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY other_accounts",
+      "source": "w31/351"
+    },
+    "set-group-by-scalar": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "set-group-by.bean",
+      "query": "SELECT account, count(*) AS n WHERE 'Assets:Cash' IN other_accounts GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Expenses:Food",
+          2
+        ],
+        [
+          "Expenses:Travel",
+          1
+        ],
+        [
+          "Liabilities:Card",
+          2
+        ]
+      ],
+      "source": "w31/351"
+    },
+    "set-group-by-tags": {
+      "error": "compile",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT tags, count(*) AS n, sum(position) AS total WHERE account = 'Expenses:Travel' GROUP BY tags",
+      "source": "w31/351"
+    },
+    "set-group-by-tags-alias": {
+      "error": "compile",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT tags AS t, count(*) AS n GROUP BY t",
+      "source": "w31/351"
+    },
+    "set-group-by-tags-having": {
+      "error": "compile",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT tags, count(*) AS n WHERE account = 'Expenses:Travel' GROUP BY tags HAVING count(*) > 1",
+      "source": "w31/351"
+    },
+    "set-group-by-tags-ordinal": {
+      "error": "compile",
+      "ledger": "set-group-by.bean",
+      "query": "SELECT tags, count(*) AS n GROUP BY 1",
+      "source": "w31/351"
+    },
     "str-balance": {
       "columns": [
         {
@@ -11847,5 +11977,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "2ae9a9185e1e724cfccd27ed6286d2fbe086918b366fa3fbc2b9d60dced15c35"
+  "sourceHash": "989d4e4c430980c0abbebce26ea80cf05078be564778b873a461b752c0b771d7"
 }
