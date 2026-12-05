@@ -116,6 +116,8 @@ newest first.
 
 ### Skipped
 
+- 2026-12-05 mobile `decimal-number.ts` vs dashboard `beancount/decimal-number.ts` twin — 131-case differential probe (parse/negate/abs/sum/fractions incl. ±64/±65 exponents, `-0`, empty, non-ASCII digits) agrees everywhere; mobile-only `roundDecimal` (half away from zero) and `compareDecimals` exactness verified; no divergence.
+- 2026-12-05 search-fold triple (mobile `search-fold`/`merchant-key` vs ledger `directive-filter.ts` vs dashboard `transaction-summary.ts`) — `foldDottedI`/`foldWidth`/Arabic-script letter+digit+mark+ZWNJ folds and ordering agree; ledger/dashboard case-insensitivity comes from the pattern flag by design; no divergence.
 - 2026-12-04 dashboard `parseAmount` vs cli `csv_mapper` exponent twin — dashboard pins acceptance (`+2.5e1`→25, `1e-8` valid) while the engine refuses via `require_decimal_notation`; both sides deliberate, conflicting intent — needs an intent call before either side changes, not landed.
 - 2026-12-04 dashboard import-duplicates survey (`findLikelyDuplicates` + `useImportDuplicates` vs submit path + ledger `time` window) — `first - last` window is inclusive both ends (periodRange end-exclusive), source-posting sign matches what submit books, not_booked skip + one-for-one counting hold; no divergence.
 - 2026-12-04 dashboard `export/reporting-period.ts` + `fava-options/fiscal-year.ts` survey — read the range-split regex, `isoWeekStart`, `fiscalPeriod` year-0/FY0001 paths and `intervalStart`/`implicitThroughDate` against the reporting-period and early-year tests; every branch pins a past w-fix; no new edge derived, no divergence.
@@ -131,10 +133,6 @@ newest first.
 - 2026-12-02 entry-accounts `stockAccounts` pad branch — the oracle fixture carries no pad, but stock `get_entry_accounts` returns both pad accounts (probed 0.2.0) exactly as the port does, and IN-widening plus fills re-verified on a date-shuffled ledger (engine ids match directive indices); no divergence.
 - 2026-12-02 dashboard `formatFiscalPeriod`/`fiscalPeriodStart` vs Fava `FiscalYear`/`FiscalQuarter` (13-date × 8-FYE battery) — agree wherever Fava computes; Fava's `get_prev` throws on year-0 begins while the dashboard total functions return them, but every caller absorbs that through a null fallback (`intervalStart` → latest date); no behavior change possible.
 - 2026-12-02 backend-v2 `budget-account-check` vs CLI `budget_currency_bounds`/`_unopened_budget_account` twins (w1/443, w1/444) — union-of-allowed-currencies rule, single-vs-multi-open messages and nearest-opened suggestions agree; examined, no divergence.
-- 2026-12-02 backend-v2 `entry-write-race`/`rename-write-race` + mobile `account-close-dates`/`suggestion-utils`/`account-search`/`calendar-date`/`settle-within` survey — thin wrappers or heavily pinned units; every derived edge matches a docblock or past pin; no divergence to prove.
-- 2026-12-01 ledger `fiscal-year.ts` + directive-filter `getFiscalPeriod`/`substitute` (w31/211) — modeled against the vendored Fava `date.py`: `fiscalYearOf`/`getFiscalPeriod`/`substitute` agree on every probed edge (02-28 leap day, month >12 offsets, quarter paths); the 1–24 month clamp is `bea`'s deliberate w5/809 refusal, not a divergence; no bug.
-- 2026-12-01 ledger balance-tolerance siblings of the pad-tolerance multiplier fix (this run) — engine's own balance verdicts agree with stock on the probed multiplier cases (mult 10 passes a 0.005 gap with no pad; mult 0.0 pads it), and the transaction-balance precheck plus the total-rounding recheck already thread `scanToleranceMultiplier`; only `dropPaddingWithinTolerance` hardcoded 0.5.
-- 2026-12-01 cli `treeify.py` delegation guards (`_decide_pattern` column vote, `_cell_aligned` restore, arg-forwarding/output guards) — read in full, every branch pins a past w5/xxx fix with a regression test; no divergence.
 
 
 ## rt-logic-simplifier
