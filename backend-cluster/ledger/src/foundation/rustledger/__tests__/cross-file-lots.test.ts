@@ -495,4 +495,110 @@ describe("rebookInStockOrder", () => {
       ),
     ).toBeUndefined();
   });
+
+  // w31/369: the engine's `implicit_prices` draws from the postings as it
+  // booked them, so the prices of the files as written are those of its own
+  // order. Both parses list the written price.
+  describe("the prices implicit_prices drew", () => {
+    const quote = (number: string, date = "2026-03-02"): DirectiveJson => ({
+      type: "price",
+      date,
+      currency: "QAVTI",
+      amount: usd(number),
+    });
+    const written = quote("150");
+    const bothDrew = quote("100");
+    const close: DirectiveJson = {
+      type: "close",
+      date: "2026-03-02",
+      account: "Equity:Funding",
+    };
+    const asWritten = (prices: DirectiveJson[]) => ({
+      ...raw,
+      directives: [
+        raw.directives[0]!,
+        raw.directives[1]!,
+        ...prices,
+        close,
+        raw.directives[2]!,
+      ],
+    });
+    const prices = (directives: DirectiveJson[]) =>
+      directives.flatMap((directive) =>
+        directive.type === "price"
+          ? [`${directive.date} ${directive.amount.number}`]
+          : [directive.type],
+      );
+
+    it("takes them from the stock-ordered parse", () => {
+      const onlyHere = quote("90");
+      const booked = rebookInStockOrder(
+        asWritten([written, bothDrew, onlyHere]),
+        {
+          ...stock,
+          directives: [
+            stock.directives[0]!,
+            stock.directives[1]!,
+            quote("150"),
+            quote("200"),
+            quote("100"),
+            stock.directives[2]!,
+            quote("120", "2026-04-01"),
+          ],
+        },
+        lots,
+      )!;
+      // The engine's own stay where it lists them, a drawn price only it
+      // lists goes, and stock's close its day, before the day's close.
+      expect(prices(booked.directives)).toEqual([
+        "transaction",
+        "transaction",
+        "2026-03-02 150",
+        "2026-03-02 100",
+        "2026-03-02 200",
+        "close",
+        "transaction",
+        "2026-04-01 120",
+      ]);
+      expect(booked.directives[2]).toBe(written);
+      expect(booked.directives[3]).toBe(bothDrew);
+    });
+
+    it("drops the last of a price the stock-ordered parse lists once", () => {
+      const twice = quote("150");
+      const booked = rebookInStockOrder(
+        asWritten([written, twice]),
+        { ...stock, directives: [...stock.directives, quote("150")] },
+        lots,
+      )!;
+      expect(booked.directives.filter((d) => d.type === "price")).toEqual([
+        written,
+      ]);
+      expect(booked.directives[2]).toBe(written);
+    });
+
+    it("keeps them as listed where both parses list the same ones", () => {
+      const drewToo = quote("200");
+      const { directives } = asWritten([written, bothDrew, drewToo]);
+      const booked = rebookInStockOrder(
+        asWritten([written, bothDrew, drewToo]),
+        {
+          ...stock,
+          directives: [
+            ...stock.directives,
+            quote("150"),
+            quote("200"),
+            quote("100"),
+          ],
+        },
+        lots,
+      )!;
+      expect(prices(booked.directives)).toEqual(prices(directives));
+      expect(booked.directives.filter((d) => d.type === "price")).toEqual([
+        written,
+        bothDrew,
+        drewToo,
+      ]);
+    });
+  });
 });

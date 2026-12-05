@@ -2663,9 +2663,10 @@ in one file or two, 600 of them with odder source (slashed dates, flags,
 comments, metadata, `@@` totals, notes, pads, a second quote currency); 819 are
 clean in stock. Before, a pair's same-day order differed on 385 of them and
 `getprice` on 337. Now the order, BQL's `#prices` and `getprice` match on every
-one but eight, which differ in the set of prices, as before: a sale at an `@`
+one; the last eight, which differed in the set of prices (a sale at an `@`
 price in `main.bean`, on a higher line than the same-day buy in an included
-file that it sells from, which the engine books first, draws no price. The 36
+file that it sells from, which the engine booked first, drew no price), match
+since the stock-ordered booking supplies its prices too (w31/369). The 36
 clean earlier QA ledgers left over above match too; across all 728, clean or
 not, 134 now match stock's pair order that did not, and none that matched
 differs. On a 20,000-transaction ledger that reorders every day, a parse takes
@@ -3297,6 +3298,24 @@ a document's file check, whose path is read from the file that declares it.
 BQL then runs over the snapshot's materialized stream (w21/323), so the check,
 the journal, holdings, capital gains and BQL all read stock's lot: the sale
 above takes `{200 USD}`, and a later `-5 QAVTI {100 USD}` checks clean.
+
+The prices `implicit_prices` draws come from that run too (w31/369): the
+plugin draws from the postings as booked, so the engine's run of the files as
+written drew the prices of its own order. A sale `-1 QAXDP {} @ 120.00 USD` in
+`main.bean`, on a higher line than the same-day buy in an included file that it
+sells from, was booked first, failed and drew no price, so the commodities,
+BQL's `#prices`, `getprice`, `value()`, the holdings and the `at_value`
+statements read the buy's 100.00 for the day where stock reads 120.00. Written
+at the lot's cost, the sale opened a short lot that the buy then reduced, and
+the buy's 100.00 went missing instead. A price both runs list stays where the
+first run lists it, so the written ones keep their place; one only the first
+run drew goes, and one only the stock-ordered run drew closes its day's
+entries, where the engine lists the prices it draws. The day's order is then
+stock's as for any other day ("Prices: a day's written and drawn quotes in line
+order"). `verifyCrossFileDrawnPrices` (`scripts/cross-file-drawn-prices.ts`)
+pins the commodities, the `prices` table, `getprice` and the `at_value` balance
+sheet under every booking method with the include above or below the sale, and
+fails its raw-engine check once the engine draws the sale's price itself.
 
 The second run happens only when a day has postings at cost of one commodity
 to one account in two files, and the engine's order of that day's transactions

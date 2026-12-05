@@ -31,10 +31,11 @@ import {
  * In one file load order is line order, so the engine books a file written in
  * stock's order as stock does. A ledger that needs it is booked a second
  * time from such a file: every dated entry of every loaded file, byte for byte,
- * in stock's order. Each transaction's booked postings and the padding then
- * replace the ones the engine booked from the files as written, and the checks
- * of every dated entry come from that second run too, placed back on the line
- * they came from. Everything else (the directives' order, tags and metadata,
+ * in stock's order. Each transaction's booked postings, the padding and the
+ * prices `implicit_prices` draws from them (w31/369) then replace the ones the
+ * engine booked from the files as written, and the checks of every dated
+ * entry come from that second run too, placed back on the line they came
+ * from. Everything else (the directives' order, tags and metadata,
  * and the errors of options, includes and pushes) stays as the files as
  * written give it, so every file and line the service reports is unchanged.
  */
@@ -343,6 +344,92 @@ interface Booked {
 }
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
+type Price = Extract<DirectiveJson, { type: "price" }>;
+
+/** A price as the engine writes it: two parses of one source write it alike. */
+const priceKey = (price: Price) =>
+  [price.date, price.currency, price.amount.number, price.amount.currency].join(
+    "\u0000",
+  );
+
+/** How many times each price is listed. */
+function priceCounts(directives: readonly DirectiveJson[]) {
+  const counts = new Map<string, number>();
+  for (const directive of directives) {
+    if (directive.type !== "price") continue;
+    const key = priceKey(directive);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * `directives` with the prices `stock` lists. The engine's `implicit_prices`
+ * draws from the postings as it booked them, so the files as written drew the
+ * prices of the engine's order (w31/369): a sale `{} @ 120 USD` in
+ * `main.bean` that it booked before the same-day buy in an included file that
+ * it sells from failed and drew no price, and a sale at the lot's cost booked
+ * first opened a short lot, which the buy then reduced and drew no cost. Both
+ * parses list each written price, so only drawn ones differ.
+ *
+ * A price both list stays where `directives` lists it, a written one ahead of
+ * the drawn ones, so `restoreEntrySortOrder` still reads the written ones in
+ * load order. One that only `directives` lists goes, its last listing first.
+ * One that only `stock` lists closes its day's entries, before the day's
+ * documents and closes, where the engine lists the prices it draws.
+ */
+function withStockBookedPrices(
+  directives: DirectiveJson[],
+  stock: readonly DirectiveJson[],
+): DirectiveJson[] {
+  const wanted = priceCounts(stock);
+  const own = priceCounts(directives);
+  const missing = new Map<string, number>();
+  for (const [key, count] of wanted) {
+    const more = count - (own.get(key) ?? 0);
+    if (more > 0) missing.set(key, more);
+  }
+  if (
+    missing.size === 0 &&
+    [...own].every(([key, count]) => wanted.get(key) === count)
+  ) {
+    return directives;
+  }
+  // The prices only `stock` lists: its last listings of each, in its order.
+  const added: Price[] = [];
+  for (let at = stock.length - 1; at >= 0; at -= 1) {
+    const price = stock[at]!;
+    if (price.type !== "price") continue;
+    const key = priceKey(price);
+    const more = missing.get(key) ?? 0;
+    if (more === 0) continue;
+    missing.set(key, more - 1);
+    added.push(price);
+  }
+  added.reverse();
+  const result: DirectiveJson[] = [];
+  let next = 0;
+  for (const directive of directives) {
+    while (
+      next < added.length &&
+      (added[next]!.date < directive.date ||
+        (added[next]!.date === directive.date &&
+          (DIRECTIVE_SORT_ORDER[directive.type] ?? 0) > 0))
+    ) {
+      result.push(added[next]!);
+      next += 1;
+    }
+    if (directive.type === "price") {
+      const key = priceKey(directive);
+      const count = wanted.get(key) ?? 0;
+      if (count === 0) continue;
+      wanted.set(key, count - 1);
+    }
+    result.push(directive);
+  }
+  result.push(...added.slice(next));
+  return result;
+}
 
 /** Whether two parses of one transaction agree on everything but booking. */
 function sameEntry(left: Transaction, right: Transaction): boolean {
@@ -356,8 +443,8 @@ function sameEntry(left: Transaction, right: Transaction): boolean {
 
 /**
  * `raw`, the engine's parse of the files as written, with each transaction's
- * postings, the padding and every check of a dated entry taken from `stock`,
- * its parse of {@link stockOrderedSource}. A day's transactions come in load
+ * postings, the padding, the prices drawn from them and every check of a
+ * dated entry taken from `stock`, its parse of {@link stockOrderedSource}. A day's transactions come in load
  * order in `raw` and are matched with their entries in that order; the
  * stock-ordered ones carry their entry's marker. `undefined` when the two
  * cannot be matched entry for entry (a plugin added a transaction, or the
@@ -435,7 +522,7 @@ export function rebookInStockOrder<T extends Booked>(
   ];
   return {
     ...raw,
-    directives,
+    directives: withStockBookedPrices(directives, stock.directives),
     errors,
     paddingTransactions: stock.paddingTransactions,
   };
