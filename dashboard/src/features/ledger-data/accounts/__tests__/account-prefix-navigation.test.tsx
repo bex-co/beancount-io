@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { copiedPlainText } from "@/test/plain-text-copy";
 import { renderLedgerNavigation } from "@/test/render-ledger-navigation";
 import { AccountPrefixNavigation } from "../account-prefix-navigation";
 
@@ -104,5 +105,22 @@ describe("AccountPrefixNavigation", () => {
     expect(taxes).toHaveClass("bg-muted");
     expect(year).toHaveClass("bg-muted");
     expect(us).not.toHaveClass("bg-muted");
+  });
+
+  it("copies the name on one line (w3/676)", async () => {
+    await renderLedgerNavigation(
+      <AccountPrefixNavigation
+        accountName={account}
+        isClosed={false}
+        ledgerOwner="alice"
+        ledgerName="books"
+      />,
+    );
+    // Chrome's plain-text copy breaks the line around every flex item, which
+    // put each part of the name on a line of its own; the parts are inline.
+    const name = screen
+      .getByRole("link", { name: account })
+      .closest(`div[title="${account}"]`)!;
+    expect(copiedPlainText(name)).toBe(account);
   });
 });

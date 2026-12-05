@@ -30,7 +30,9 @@ export function AccountPrefixNavigation({
     // apart, so the name wraps after a colon rather than losing its end.
     // The parent path is quiet and the last part carries the weight; in a
     // narrow list only the last part shows here, the row setting the parent
-    // path under it.
+    // path under it. The parts are inline blocks, not flex items: Chrome's
+    // plain-text copy breaks the line around every block, flex items
+    // included, so a copied name read "Assets:", "US:", "BofA" (w3/676).
     <div
       className="grid max-w-full grid-cols-[minmax(0,1fr)] text-start outline-none"
       title={accountName}
@@ -38,7 +40,7 @@ export function AccountPrefixNavigation({
       <div className="flex items-baseline gap-1.5">
         <span
           dir="ltr"
-          className="flex min-w-0 flex-wrap items-baseline text-base leading-snug [overflow-wrap:break-word] [unicode-bidi:isolate] sm:text-sm sm:leading-6"
+          className="min-w-0 text-base leading-snug [overflow-wrap:break-word] [unicode-bidi:isolate] sm:text-sm sm:leading-6"
           onMouseLeave={() => setHoveredPrefixIndex(null)}
         >
           {segments.map((segment, index) => {
@@ -57,11 +59,11 @@ export function AccountPrefixNavigation({
                     accountName: accountPrefix,
                   }}
                   className={cn(
-                    "min-w-6 cursor-pointer py-0.5 outline-none sm:py-0 transition-colors duration-150 motion-reduce:transition-none focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50",
+                    "inline-block min-w-6 max-w-full cursor-pointer py-0.5 outline-none sm:py-0 transition-colors duration-150 motion-reduce:transition-none focus-visible:relative focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-ring/50",
                     index === 0 && isInActivePrefix && "rounded-s-sm",
                     index === activePrefixIndex && "rounded-e-sm",
                     isLeaf
-                      ? "text-start font-medium @max-lg:basis-full @max-lg:text-base rtl:text-right"
+                      ? "text-start font-medium @max-lg:w-full @max-lg:text-base rtl:text-right"
                       : "text-center @max-lg:hidden",
                     // The part a click opens, highlighted in the neutral
                     // hover of every row: green marks choices and money.

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, type ReactNode } from "react";
+import { Fragment, useState, useEffect, useMemo, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Link, useHydrated } from "@tanstack/react-router";
 import type { SerializableTreeNode } from "@/graphql/definitions";
@@ -53,9 +53,14 @@ const CELL_PAD = "py-2 px-2.5 sm:px-3 align-middle";
 const indentStyle = (level: number) => ({
   paddingInlineStart: `${level * 20 + 8}px`,
 });
+/**
+ * A summary label starts past the root indent (8px), an expander's width
+ * (24px) and an 8px gap, where it sat beside a spacer.
+ */
+const SUMMARY_LABEL_INDENT = { paddingInlineStart: "40px" };
 /** Keeps rows without an expander aligned with rows that have one. */
 const ExpanderSpacer = () => (
-  <div className="w-6 shrink-0" aria-hidden="true" />
+  <span className="me-1.5 inline-block w-6 align-top" aria-hidden="true" />
 );
 
 /** Missing or zero amounts ("", "0", "0.00", …) read as a dash. */
@@ -92,7 +97,7 @@ function PrimaryCurrencyColumn({
   );
 }
 
-function OtherBalancesColumn({
+function OtherBalancesCell({
   balanceData,
   primaryCurrency = "USD",
   inverted,
@@ -132,43 +137,61 @@ function OtherBalancesColumn({
     [balanceData, currencyUpper, currencyLower],
   );
 
-  if (otherBalances.length === 0) return <Dash />;
+  if (otherBalances.length === 0) {
+    return (
+      <td className={cn(CELL_PAD, "w-px text-end whitespace-nowrap")}>
+        <Dash />
+      </td>
+    );
+  }
   // The compact form keeps wide rows readable, but the count used to be inert
   // text: it advertised amounts with no way to see them. Revealing them in
   // place keeps the table relationships and the reader's focus intact, which a
   // popover over a horizontally scrolling table would not.
   const shown = expanded ? otherBalances : otherBalances.slice(0, 3);
+  // Each amount is an inline block as wide as the cell, so the amounts stack
+  // as before while a copied row stays on one line: Chrome's plain-text copy
+  // breaks the line around every block, which put the first amount on a line
+  // of its own (w3/676). The space between them is where the line wraps, and
+  // what separates them in a copy. Line height 0 leaves the cell no strut of
+  // its own, so the amounts keep their 20px lines and 4px gaps.
   return (
-    <div className="space-y-1">
-      {shown.map(({ commodity, value, digits }) => (
-        <div
-          key={commodity}
-          className="text-sm whitespace-nowrap [overflow-wrap:normal]"
-        >
-          <span className="text-muted-foreground font-mono tabular-nums">
-            {formatNum(inverted ? -value : value, commodity, digits)}
-          </span>{" "}
-          <span className="text-muted-foreground">{commodity}</span>
-        </div>
+    <td className={cn(CELL_PAD, "w-px text-end [line-height:0]")}>
+      {shown.map(({ commodity, value, digits }, index) => (
+        <Fragment key={commodity}>
+          {index > 0 && " "}
+          <span className="inline-block w-full align-top text-sm whitespace-nowrap [overflow-wrap:normal] not-last:mb-1">
+            <span className="text-muted-foreground font-mono tabular-nums">
+              {formatNum(inverted ? -value : value, commodity, digits)}
+            </span>{" "}
+            <span className="text-muted-foreground">{commodity}</span>
+          </span>
+        </Fragment>
       ))}
       {otherBalances.length > 3 && (
-        <button
-          type="button"
-          disabled={!hydrated}
-          onClick={(event) => {
-            event.stopPropagation();
-            setExpanded((open) => !open);
-          }}
-          aria-expanded={expanded}
-          aria-label={t("common.otherBalancesLabel", { account: label ?? "" })}
-          className="cursor-pointer text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        >
-          {expanded
-            ? t("common.showLess")
-            : t("common.moreCount", { count: otherBalances.length - 3 })}
-        </button>
+        // The line height the cell's text would have, as before; a control,
+        // so it stays out of a copied row.
+        <span className="inline-block w-full align-top whitespace-nowrap select-none [line-height:1.5]">
+          <button
+            type="button"
+            disabled={!hydrated}
+            onClick={(event) => {
+              event.stopPropagation();
+              setExpanded((open) => !open);
+            }}
+            aria-expanded={expanded}
+            aria-label={t("common.otherBalancesLabel", {
+              account: label ?? "",
+            })}
+            className="cursor-pointer text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            {expanded
+              ? t("common.showLess")
+              : t("common.moreCount", { count: otherBalances.length - 3 })}
+          </button>
+        </span>
       )}
-    </div>
+    </td>
   );
 }
 
@@ -193,14 +216,12 @@ function AmountCells({
           inverted={inverted}
         />
       </td>
-      <td className={cn(CELL_PAD, "w-px text-end whitespace-nowrap")}>
-        <OtherBalancesColumn
-          label={label}
-          balanceData={balanceData}
-          primaryCurrency={primaryCurrency}
-          inverted={inverted}
-        />
-      </td>
+      <OtherBalancesCell
+        label={label}
+        balanceData={balanceData}
+        primaryCurrency={primaryCurrency}
+        inverted={inverted}
+      />
     </>
   );
 }
@@ -242,65 +263,71 @@ function TreeNode({
         className={cn(ROW_CLASS, hasChildren && "cursor-pointer")}
         onClick={hasChildren ? () => onToggle(node.account) : undefined}
       >
+        {/* Inline boxes side by side, not a flex row: Chrome's plain-text
+            copy breaks the line around every block, flex items included, so
+            a copied row read "Assets", "80,149.81" and "25 VACHR" on lines of
+            their own (w3/676). Top-aligned 24px boxes keep the row's height
+            and the label's place, and nowrap keeps the label beside its
+            expander, as the row did; the table scrolls, never cuts it. */}
         <th
           scope="row"
-          className={cn(CELL_PAD, "min-w-0 font-normal text-start")}
+          className={cn(
+            CELL_PAD,
+            "min-w-0 font-normal text-start whitespace-nowrap",
+          )}
           style={indentStyle(level)}
         >
-          <div className="flex items-center gap-1.5 min-w-0">
-            {hasChildren ? (
-              <button
-                type="button"
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-muted"
-                disabled={!hydrated}
-                aria-expanded={isExpanded}
-                aria-label={t("common.toggleAccountChildren", {
-                  account: node.account,
-                })}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onToggle(node.account);
-                }}
-              >
-                {isExpanded ? (
-                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            ) : (
-              <ExpanderSpacer />
-            )}
-
-            <div className="flex-1 min-w-0 flex flex-row items-center">
-              {hasReport(node.account) ? (
-                <Link
-                  to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
-                  params={{
-                    ledgerOwner,
-                    ledgerName,
-                    accountName: node.account,
-                  }}
-                  className="inline-flex min-h-6 min-w-6 max-w-full items-center font-mono font-medium text-sm text-primary hover:text-primary/80 hover:underline underline-offset-4"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="truncate">{label}</span>
-                </Link>
+          {hasChildren ? (
+            <button
+              type="button"
+              className="me-1.5 inline-flex size-6 items-center justify-center rounded align-top hover:bg-muted"
+              disabled={!hydrated}
+              aria-expanded={isExpanded}
+              aria-label={t("common.toggleAccountChildren", {
+                account: node.account,
+              })}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggle(node.account);
+              }}
+            >
+              {isExpanded ? (
+                <ChevronDown className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <span className="truncate font-mono font-medium text-sm">
-                  {label}
-                </span>
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
               )}
-              {node.roleSource === "declared" ? (
-                <span
-                  className="ml-2 shrink-0 text-xs text-muted-foreground"
-                  title={t("page.cashFlow.declaredRoleTooltip")}
-                >
-                  {t("page.cashFlow.declaredRoleBadge")}
-                </span>
-              ) : null}
-            </div>
-          </div>
+            </button>
+          ) : (
+            <ExpanderSpacer />
+          )}
+          {hasReport(node.account) ? (
+            <Link
+              to="/ledger/$ledgerOwner/$ledgerName/account/$accountName"
+              params={{
+                ledgerOwner,
+                ledgerName,
+                accountName: node.account,
+              }}
+              className="inline-flex min-h-6 min-w-6 max-w-full items-center align-top font-mono font-medium text-sm text-primary hover:text-primary/80 hover:underline underline-offset-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {label}
+            </Link>
+          ) : (
+            <span className="inline-flex min-h-6 items-center align-top font-mono font-medium text-sm">
+              {label}
+            </span>
+          )}
+          {/* A marker, not data: it stays out of a copied row, where it
+              would run into the label. */}
+          {node.roleSource === "declared" ? (
+            <span
+              className="ml-2 inline-flex min-h-6 items-center align-top text-xs text-muted-foreground select-none"
+              title={t("page.cashFlow.declaredRoleTooltip")}
+            >
+              {t("page.cashFlow.declaredRoleBadge")}
+            </span>
+          ) : null}
         </th>
 
         <AmountCells
@@ -345,16 +372,17 @@ function SummaryRow({
 }) {
   return (
     <tr className={cn(ROW_CLASS, row.bold && "font-semibold bg-muted/20")}>
+      {/* Prose label: it wraps, under its own start, and is the cell's own
+          text so a copied row stays on one line (w3/676). */}
       <th
         scope="row"
-        className={cn(CELL_PAD, "min-w-0 font-inherit text-start")}
-        style={indentStyle(0)}
+        className={cn(
+          CELL_PAD,
+          "min-w-0 font-inherit text-start text-sm break-words",
+        )}
+        style={SUMMARY_LABEL_INDENT}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <ExpanderSpacer />
-          {/* Prose label: wrap rather than truncate (account names truncate) */}
-          <span className="text-sm break-words">{row.label}</span>
-        </div>
+        {row.label}
       </th>
 
       <AmountCells

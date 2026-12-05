@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HierarchyList } from "../hierarchy-list";
 import type { SerializableTreeNode } from "@/graphql/definitions";
+import { copiedPlainText } from "@/test/plain-text-copy";
 
 const accountNames = [
   "Assets:US:Checking",
@@ -976,6 +977,82 @@ describe("HierarchyList", () => {
       expect(screen.getByText("Financing Activities")).toBeInTheDocument();
       expect(screen.queryByText("No data found.")).not.toBeInTheDocument();
       expect(screen.getByText("common.accountColumn")).toBeInTheDocument();
+    });
+  });
+
+  describe("plain-text copy (w3/676)", () => {
+    // Chrome's plain-text copy breaks the line around every block, flex
+    // items included, so a row whose cells hold flex rows or block amounts
+    // copied as "Assets", "80,149.81" and "25 VACHR" on lines of their own.
+    // jsdom has no layout: copiedPlainText reads that rule off the markup.
+    const copiedRows = () =>
+      screen
+        .getAllByRole("row")
+        .slice(1)
+        .map((row) => copiedPlainText(row));
+
+    it("copies each row as one line of tab-separated cells", () => {
+      render(
+        <HierarchyList
+          data={[
+            createNode({
+              account: "Assets",
+              balanceChildren: { USD: 80149.81, VACHR: 25 },
+              children: [
+                toChild(
+                  createNode({
+                    account: "Assets:Bank",
+                    balanceChildren: { USD: 100, EUR: 2, GBP: 3 },
+                  }),
+                ),
+              ],
+            }),
+            createNode({
+              account: "Equity:Earnings:Current",
+              balanceChildren: { USD: 50 },
+            }),
+          ]}
+          summaryRows={[
+            { label: "Net Profit", balance: { USD: -100, VACHR: 13 } },
+          ]}
+        />,
+      );
+
+      // Linked, unlinked and summary labels; one amount, several, a dash.
+      expect(screen.getByRole("link", { name: "Assets" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("link", { name: "Equity:Earnings:Current" }),
+      ).not.toBeInTheDocument();
+      expect(copiedRows()).toEqual([
+        "Assets\t80,149.81\t25 VACHR",
+        "Bank\t100\t2 EUR 3 GBP",
+        "Equity:Earnings:Current\t50\t-",
+        "Net Profit\t-100\t13 VACHR",
+      ]);
+    });
+
+    it("leaves the declared marker and the more control out of a copy", () => {
+      render(
+        <HierarchyList
+          data={[
+            {
+              ...createNode({
+                account: "Income:Salary",
+                balanceChildren: { USD: -5000, EUR: 1, GBP: 2, JPY: 3, CHF: 4 },
+              }),
+              roleSource: "declared",
+            } as SerializableTreeNode,
+          ]}
+        />,
+      );
+
+      expect(
+        screen.getByText("page.cashFlow.declaredRoleBadge"),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /All amounts/ })).toBeVisible();
+      expect(copiedRows()).toEqual([
+        "Income:Salary\t-5,000\t1 EUR 2 GBP 3 JPY",
+      ]);
     });
   });
 
