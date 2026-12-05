@@ -81,7 +81,7 @@ const DATED_LINE = new RegExp(String.raw`^(${SOURCE_DATE})[ \t]+(\S+)`, "gmu");
 const valueOf = (number: string) =>
   new BigNumber(number.replace(/,/gu, "")).toFixed();
 
-const priceKey = (
+export const priceKey = (
   date: string,
   currency: string,
   number: string,
@@ -536,6 +536,73 @@ export function withStockImplicitPrices(
   }
   result.push(...placed.slice(next));
   return result;
+}
+
+/**
+ * `directives` with each price `implicit_prices` drew at a figure the engine
+ * divided from a total given stock's figure instead (w31/377). `figures`
+ * maps the {@link priceKey} a posting draws at, with the engine's number, to
+ * stock's number for it (`stock-per-unit.ts`).
+ *
+ * Stock's parser divides `257.43 QAFXR @@ 356.91 USD` into a 28-digit
+ * per-unit price, `1.386435147418715767393077730`, and its plugin draws that.
+ * The engine draws its own 29-digit quotient, `…7299`, so the commodities,
+ * the journal's `Price` rows and the price map behind `at_value` read a digit
+ * stock never holds.
+ *
+ * A price the source writes keeps its number. Where it writes the engine's
+ * very figure on that day, which copy was drawn is not known, and both stay
+ * as they were. Stock draws a key once a day, so a drawn price that comes to
+ * another drawn one's figure goes, unless the day writes a price of its
+ * currency that this does not read. `directives` itself when none goes.
+ */
+export function withStockDrawnFigures(
+  directives: DirectiveJson[],
+  figures: ReadonlyMap<string, string>,
+  files: FileMap,
+  entryPoint: string,
+): DirectiveJson[] {
+  if (
+    figures.size === 0 ||
+    beancountPluginRuns(files[entryPoint], "implicit_prices").length === 0
+  ) {
+    return directives;
+  }
+  const written = writtenPrices(files, entryPoint);
+  const left = new Map(written.counts);
+  // Each drawn key, and whether a price was given stock's figure for it.
+  const drawn = new Map<string, boolean>();
+  const dropped = new Set<DirectiveJson>();
+  for (const directive of directives) {
+    if (directive.type !== "price") continue;
+    const engineKey = keyOf(directive);
+    const count = left.get(engineKey) ?? 0;
+    if (count > 0) {
+      left.set(engineKey, count - 1);
+      continue;
+    }
+    const number = written.counts.has(engineKey)
+      ? undefined
+      : figures.get(engineKey);
+    if (number !== undefined) {
+      directive.amount = { ...directive.amount, number };
+    }
+    const key = keyOf(directive);
+    const rewritten = number !== undefined;
+    const before = drawn.get(key);
+    if (
+      before !== undefined &&
+      (before || rewritten) &&
+      !written.unread.has(dayOf(directive.date, directive.currency))
+    ) {
+      dropped.add(directive);
+      continue;
+    }
+    drawn.set(key, before === true || rewritten);
+  }
+  return dropped.size === 0
+    ? directives
+    : directives.filter((directive) => !dropped.has(directive));
 }
 
 /**

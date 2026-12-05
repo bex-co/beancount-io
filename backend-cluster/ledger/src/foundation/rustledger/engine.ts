@@ -2090,8 +2090,9 @@ async function parseLedgerFilesUncached(
 
   errors = withBalanceErrorDates(errors, engineFiles);
   // A figure divided from a total, as stock divides it, for the journal to
-  // show; the stream keeps the engine's (w31/265).
-  markStockPerUnitFigures(directives, files, entryPoint);
+  // show; the stream keeps the engine's (w31/265). The price implicit_prices
+  // draws from one is stock's in the stream itself (w31/377).
+  directives = markStockPerUnitFigures(directives, files, entryPoint);
 
   // The transactions the engine could not book stay in the stream (the journal
   // and Entry Context open them) but are marked, so no balance counts them.

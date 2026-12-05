@@ -2,7 +2,8 @@ import BigNumber from "bignumber.js";
 import type { DirectiveJson, FileMap, PostingJson } from "@rustledger/wasm";
 import { divideWithPythonDecimalContext } from "./decimal-context";
 import { loadedFiles } from "./source-slice";
-import { blockFinder, filled, stockCost } from "./total-rounding";
+import { priceKey, withStockDrawnFigures } from "./stock-implicit-prices";
+import { blockFinder, stockCost } from "./total-rounding";
 
 /**
  * The per-unit figure stock Beancount holds for a posting written with a
@@ -30,7 +31,10 @@ import { blockFinder, filled, stockCost } from "./total-rounding";
  * ({@link markStockPerUnitFigures}), and the journal's readers show the mark
  * in place of the engine's figure. The stream itself keeps the engine's
  * numbers: entry IDs hash them, the lots match on them, and
- * `directiveToText` writes them back for the engine to read. A `@` price, a
+ * `directiveToText` writes them back for the engine to read. The price
+ * `implicit_prices` draws from such a figure is no posting, and no lot
+ * matches it, so it takes stock's number in the stream, for the
+ * commodities, the journal and the price map to read (w31/377). A `@` price, a
  * per-unit cost and a total that divides exactly read as before. The parse
  * books a lot bought with a total at stock's figure (`stock-lot-costs.ts`,
  * w31/334), so a cost is marked only where that figure runs past the 28
@@ -76,34 +80,97 @@ function mark(posting: PostingJson, figures: Figures): void {
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 
+/**
+ * The digits or places from which a price may be a quotient the engine held
+ * to all of its precision and then dropped its trailing zeros: `714.132 GBP
+ * @@ 4.36 USD` reads `0.006105313863543434547114539` where stock's 28 digits
+ * read `0.006105313863543434547114539049` (w31/377). Nine zeros in a row are
+ * past what a quotient that does not end leaves by chance.
+ */
+const QUOTIENT_DIGITS = 20;
+
 /** Whether a posting's price may be the engine's division of a total. */
-const dividedPrice = (posting: PostingJson): boolean =>
-  posting.price !== undefined &&
-  posting.units !== undefined &&
-  filled(posting.price.number);
+function dividedPrice(posting: PostingJson): boolean {
+  if (posting.price === undefined || posting.units === undefined) return false;
+  const [whole = "", fraction = ""] = posting.price.number
+    .replace(/^[-+]/u, "")
+    .split(".");
+  const digits = `${whole}${fraction}`.replace(/^0+/u, "");
+  return digits.length >= QUOTIENT_DIGITS || fraction.length >= QUOTIENT_DIGITS;
+}
+
+/** A posting's per-unit cost as the engine booked it. */
+function enginePerUnitCost(posting: PostingJson): string | undefined {
+  const number = posting.cost?.number;
+  if (number?.kind === "per_unit") return number.value;
+  if (number?.kind === "per_unit_from_total") return number.per_unit;
+  return undefined;
+}
+
+/**
+ * Note that `posting` of `directive` draws `engine` in `quote` where stock
+ * draws `text`: the price `implicit_prices` makes of it (w31/377).
+ */
+function drawsAt(
+  figures: Map<string, string>,
+  directive: Transaction,
+  posting: PostingJson,
+  engine: string,
+  quote: string,
+  text: string,
+): void {
+  figures.set(
+    priceKey(directive.date, posting.units!.currency, engine, quote),
+    text,
+  );
+}
 
 /**
  * Mark each posting of `directives`, the parse's stream, whose per-unit cost
- * or price stock reads otherwise (see the module comment). `files` is the
- * source as written.
+ * or price stock reads otherwise (see the module comment), and give each
+ * price `implicit_prices` drew from such a figure stock's number (w31/377).
+ * `files` is the source as written. `directives` itself when no drawn price
+ * goes.
  */
 export function markStockPerUnitFigures(
-  directives: readonly DirectiveJson[],
+  directives: DirectiveJson[],
   files: FileMap,
   entryPoint: string,
-): void {
+): DirectiveJson[] {
+  const figures = new Map<string, string>();
   // Costs, in stream order: a sale books the lot an earlier entry bought.
   const lots = new Map<string, BigNumber>();
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     for (const posting of directive.postings) {
       const cost = stockCost(posting, lots);
-      if (cost?.differs) mark(posting, { cost: roundedText(cost.perUnit) });
+      if (!cost?.differs) continue;
+      const text = roundedText(cost.perUnit);
+      mark(posting, { cost: text });
+      // A posting without a price draws its cost.
+      const engine = enginePerUnitCost(posting);
+      if (posting.price == null && engine !== undefined) {
+        drawsAt(figures, directive, posting, engine, cost.currency, text);
+      }
     }
   }
+  markStockPerUnitPrices(directives, files, entryPoint, figures);
+  return withStockDrawnFigures(directives, figures, files, entryPoint);
+}
 
-  // Prices: only a figure that used all of the engine's precision can be a
-  // quotient that does not end, and only a `@@` line divides one.
+/**
+ * Mark each posting whose `@@` total stock divides into another per-unit
+ * price, and note the price it draws in `figures`.
+ */
+function markStockPerUnitPrices(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+  entryPoint: string,
+  figures: Map<string, string>,
+): void {
+  // Prices: only a figure that used all of the engine's precision, but for
+  // the trailing zeros it drops, can be a quotient that does not end, and
+  // only a `@@` line divides one.
   const priced = directives.filter(
     (directive): directive is Transaction =>
       directive.type === "transaction" && directive.postings.some(dividedPrice),
@@ -134,7 +201,17 @@ export function markStockPerUnitFigures(
       );
       if (quotient.times(units.abs()).isEqualTo(price.number)) return;
       const text = roundedText(quotient);
-      if (text !== posting.price!.number) mark(posting, { price: text });
+      const engine = posting.price!;
+      if (text === engine.number) return;
+      mark(posting, { price: text });
+      drawsAt(
+        figures,
+        directive,
+        posting,
+        engine.number,
+        engine.currency,
+        text,
+      );
     });
   }
 }

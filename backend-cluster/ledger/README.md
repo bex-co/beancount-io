@@ -3269,7 +3269,8 @@ USD` priced `0.0333333333333333333333333333` where stock reads
 `markStockPerUnitFigures` (`stock-per-unit.ts`) runs at the end of the parse.
 A cost is divided again from the `total` the stream carries, and a sale from
 such a lot takes the lot's figure. A price that used all of the engine's
-precision is divided again from the `@@` line of its transaction's block,
+precision, but for the trailing zeros it drops, is divided again from the
+`@@` line of its transaction's block,
 since the stream carries only the per-unit price; a sale split across lots
 divides by the line's units, as w31/206 already writes it. Each figure that
 differs is marked on its posting, and the marks cross the worker beside the
@@ -3296,6 +3297,35 @@ conversions, a parse takes 0.53 s instead of 0.51 s (in process, Node 22).
 `yarn verify:rustledger` (`scripts/stock-per-unit.ts`) pins stock's figures
 on the journal through the worker, and fails its raw-engine check once the
 engine divides as stock does, the cue to drop the rule.
+
+The price `implicit_prices` draws from such a figure is no posting: no
+entry ID of a transaction hashes it and no lot matches on it. The engine drew
+its own quotient, so after `257.43 QAFXR @@ 356.91 USD` the commodities (MCP,
+REST and GraphQL), the journal's `Price` rows and the price map behind
+`at_value` and every currency conversion read
+`1.3864351474187157673930777299`, where stock, Fava and hosted BQL read
+`1.386435147418715767393077730` (w31/377). The same pass gives each drawn
+price stock's number in the stream itself (`withStockDrawnFigures` in
+`stock-implicit-prices.ts`), matched to its posting by date, currency, quote
+and the engine's number; a `{{…}}` cost below 0.1 that a buy draws is matched
+the same way. Its entry ID now hashes stock's number, as Fava's does. A
+written price keeps its number. A day that writes the engine's very figure
+keeps both copies as they were, since which one was drawn cannot be told, and
+a drawn price that comes to another drawn one's figure that day goes, as
+stock draws a key once a day. The engine also drops the trailing zeros of its
+quotient, so a figure of 20 or more digits or places counts as divided:
+`714.132 GBP @@ 4.36 USD` read `0.006105313863543434547114539` on the posting
+and the drawn price, where stock reads `0.006105313863543434547114539049`.
+
+Against Fava 1.31's `prices()` on 160 random ledgers (one to three files;
+lots, `@` and `@@` conversions both ways, written prices, pads), 306 prices in
+131 ledgers carried more than 28 digits and 314 differed in value on the 151
+clean ones; none do now. What is left differs in trailing zeros alone: the
+reverse of a pair of operating currencies, and a total that divides exactly,
+at the engine's spelling (`938.020` where stock spells `938.02`). BQL rounds
+its cells to 28 digits (w31/117) and, below 0.1, still reads the engine's
+figure. `yarn verify:rustledger` (`scripts/stock-per-unit.ts`) pins the
+repro on the commodities, the journal and BQL.
 
 ## Booking: a lot bought with a total, at stock's per-unit figure
 

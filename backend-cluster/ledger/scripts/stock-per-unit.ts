@@ -13,11 +13,18 @@
  * sale from a lot bought with a total reads the lot's cost, and a total that
  * divides exactly and a `@` price read as written.
  *
+ * The price `implicit_prices` draws from a `@@` total is stock's per-unit
+ * figure too (w31/377): after `257.43 QAFXR @@ 356.91 USD` stock's
+ * commodities, journal and BQL read `1.386435147418715767393077730`, where
+ * the engine draws its own `1.3864351474187157673930777299`.
+ *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual } from "node:assert";
 import type { DirectiveJson } from "@rustledger/wasm";
+import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
+import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
 import { loadRustledger } from "@/foundation/rustledger/loader";
 import { singleFileRepoFactory } from "./single-file-repo";
 
@@ -55,6 +62,22 @@ const LEDGER = [
   "  Income:Gains",
   "",
 ].join("\n");
+
+/** The repro of w31/377: a `@@` total whose quotient does not end. */
+const DRAWN = [
+  'option "operating_currency" "USD"',
+  'plugin "beancount.plugins.implicit_prices"',
+  "",
+  "2026-08-20 open Assets:Fx",
+  "2026-08-20 open Assets:Bank:Checking",
+  '2026-08-20 * "FX" "total price"',
+  "  Assets:Fx   257.43 QAFXR @@ 356.91 USD",
+  "  Assets:Bank:Checking     -356.91 USD",
+  "",
+].join("\n");
+const ENGINE_DRAWN = "1.3864351474187157673930777299";
+/** Stock's `implicit_prices` and Fava 1.31's `prices("QAFXR", "USD")`. */
+const STOCK_DRAWN = "1.386435147418715767393077730";
 
 /** Stock's `[units, cost, price]` for each posting with a cost or a price. */
 const STOCK = [
@@ -122,5 +145,64 @@ export async function verifyStockPerUnit(): Promise<void> {
   );
   console.log(
     "✓ the journal reads stock's per-unit figure of a `@@` total price and a `{{…}}` total cost (w31/265)",
+  );
+  await verifyDrawnTotalPrice();
+}
+
+async function verifyDrawnTotalPrice(): Promise<void> {
+  // The raw engine still draws its own quotient. Once it draws stock's,
+  // drop withStockDrawnFigures.
+  const mod = await loadRustledger();
+  const raw = mod.Ledger.fromFiles({ "main.bean": DRAWN }, "main.bean");
+  try {
+    deepStrictEqual(
+      (raw.getDirectives() as DirectiveJson[]).flatMap((directive) =>
+        directive.type === "price" ? [directive.amount.number] : [],
+      ),
+      [ENGINE_DRAWN],
+      "the raw engine still draws its own quotient of a `@@` total, so withStockDrawnFigures is load-bearing",
+    );
+  } finally {
+    raw.free();
+  }
+
+  const repo = singleFileRepoFactory(DRAWN) as never;
+  const params = { ledgerId: "synthetic/drawn-total-price", userId: undefined };
+  const commodities = await new LedgerDataService(
+    repo,
+    {} as never,
+  ).getCommodities(params);
+  const journal = (
+    await new LedgerJournalService(repo, {} as never).getJournal({
+      ...params,
+      query: { limit: 100 } as never,
+    })
+  ).data as unknown as Array<{
+    directive_type?: string;
+    amount?: { number: string };
+  }>;
+  const shell = new LedgerShellService(repo, {} as never);
+  const bql = await shell.queryShell({
+    ...params,
+    query:
+      "SELECT amount, getprice('QAFXR', 'USD', 2026-08-20) AS quote FROM #prices",
+  });
+  deepStrictEqual(
+    {
+      commodities: commodities.map((pair) => pair.prices),
+      journal: journal
+        .filter((row) => row.directive_type?.toLowerCase() === "price")
+        .map((row) => row.amount?.number),
+      bql: bql.table?.rows,
+    },
+    {
+      commodities: [[{ date: "2026-08-20", value: STOCK_DRAWN }]],
+      journal: [STOCK_DRAWN],
+      bql: [[{ USD: STOCK_DRAWN }, STOCK_DRAWN]],
+    },
+    "the price implicit_prices draws from a `@@` total is stock's per-unit figure (w31/377)",
+  );
+  console.log(
+    "✓ the commodities, the journal and BQL read stock's figure of a price drawn from a `@@` total (w31/377)",
   );
 }

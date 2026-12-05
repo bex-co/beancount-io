@@ -1,6 +1,8 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import type { JournalTransactionPublic } from "@/foundation/ledger-api-types";
+import { commodityPairsWithPrices } from "../directives-report";
 import { directiveToText, serializeDirective } from "../journal-serialize";
+import { buildPriceMap } from "../price-map";
 import {
   captureStockPerUnitFigures,
   markStockPerUnitFigures,
@@ -312,5 +314,261 @@ describe("stock's per-unit figure of a total (w31/265)", () => {
     ].join("\n");
     markStockPerUnitFigures(directives, { "main.bean": source }, "main.bean");
     expect(captureStockPerUnitFigures(directives)).toEqual([]);
+  });
+});
+
+/**
+ * w31/377: stock's parser divides a `@@` total into its 28-digit per-unit
+ * price, and `implicit_prices` draws that. The engine drew its own 29-digit
+ * quotient, which the commodities, the journal's `Price` rows and the price
+ * map read. The streams are the engine's for each source (the split sale's
+ * after the parse writes stock's per-unit price over its total, w31/206); the
+ * expected prices are stock Beancount 3.2.3's.
+ */
+describe("the price implicit_prices draws from a total (w31/377)", () => {
+  type Price = Extract<DirectiveJson, { type: "price" }>;
+  const price = (date: string, currency: string, number: string): Price => ({
+    type: "price",
+    date,
+    currency,
+    amount: { number, currency: "USD" },
+  });
+  const priced = (
+    account: string,
+    number: string,
+    currency: string,
+    at: string,
+    cost?: Posting["cost"],
+  ): Posting => ({
+    account,
+    units: { number, currency },
+    ...(cost === undefined ? {} : { cost }),
+    price: { number: at, currency: "USD" },
+  });
+  const prices = (directives: readonly DirectiveJson[]) =>
+    directives.flatMap((directive) =>
+      directive.type === "price"
+        ? [
+            [
+              directive.date,
+              directive.currency,
+              (serializeDirective(directive) as { amount: { number: string } })
+                .amount.number,
+            ],
+          ]
+        : [],
+    );
+
+  const HEAD = [
+    'option "operating_currency" "USD"',
+    'plugin "beancount.plugins.implicit_prices"',
+    "",
+    "2026-08-01 open Assets:Fx",
+    "2026-08-01 open Assets:Cash",
+    "",
+  ];
+  const REPRO = [
+    ...HEAD,
+    '2026-08-20 * "total price"',
+    "  Assets:Fx  257.43 QAFXR @@ 356.91 USD",
+    "  Assets:Cash  -356.91 USD",
+    "",
+  ].join("\n");
+  const ENGINE = "1.3864351474187157673930777299";
+  const STOCK_PRICE = "1.386435147418715767393077730";
+  const repro = (): DirectiveJson[] => [
+    txn("2026-08-20", "total price", [
+      priced("Assets:Fx", "257.43", "QAFXR", ENGINE),
+      usd("Assets:Cash", "-356.91"),
+    ]),
+    price("2026-08-20", "QAFXR", ENGINE),
+  ];
+
+  it("gives the drawn price stock's quotient on the commodities, the journal and the price map", () => {
+    const directives = markStockPerUnitFigures(
+      repro(),
+      { "main.bean": REPRO },
+      "main.bean",
+    );
+    expect(prices(directives)).toEqual([["2026-08-20", "QAFXR", STOCK_PRICE]]);
+    expect(commodityPairsWithPrices(directives, ["USD"])).toEqual([
+      {
+        base: "QAFXR",
+        quote: "USD",
+        prices: [{ date: "2026-08-20", value: STOCK_PRICE }],
+      },
+    ]);
+    expect(
+      buildPriceMap(directives)
+        .getRate("QAFXR", "USD", "2026-08-20")
+        ?.isEqualTo(STOCK_PRICE),
+    ).toBe(true);
+    // The posting keeps the engine's number, which the engine reads back.
+    const transaction = directives[0] as Transaction;
+    expect(transaction.postings[0]!.price!.number).toBe(ENGINE);
+  });
+
+  it("read the engine's 29 digits before the parse gave it stock's", () => {
+    expect(prices(repro())).toEqual([["2026-08-20", "QAFXR", ENGINE]]);
+    expect(
+      commodityPairsWithPrices(repro(), ["USD"])[0]!.prices[0]!.value,
+    ).toBe(ENGINE);
+  });
+
+  it("leaves a total that divides exactly, a split sale and a written price as stock reads them", () => {
+    const source = [
+      ...HEAD,
+      '2026-08-01 open Assets:Broker "FIFO"',
+      "2026-08-01 open Income:Gains",
+      "",
+      '2026-08-02 * "buy"',
+      "  Assets:Broker  2 QAS {100 USD}",
+      "  Assets:Broker  1 QAS {110 USD}",
+      "  Assets:Broker  3 QAZ {{0.10 USD}}",
+      "  Assets:Cash  -310.10 USD",
+      "",
+      '2026-08-20 * "total price"',
+      "  Assets:Fx  257.43 QAFXR @@ 356.91 USD",
+      "  Assets:Fx  4 QAEVN @@ 10.00 USD",
+      "  Assets:Cash  -366.91 USD",
+      "",
+      `2026-08-20 price QAFXR ${ENGINE} USD`,
+      "2026-08-20 price QAFXR 1.40 USD",
+      "",
+      '2026-08-21 * "split sale"',
+      "  Assets:Broker  -3 QAS {} @@ 400 USD",
+      "  Assets:Cash  400 USD",
+      "  Income:Gains",
+      "",
+    ].join("\n");
+    const split = "133.3333333333333333333333333";
+    const directives = markStockPerUnitFigures(
+      [
+        txn("2026-08-02", "buy", [
+          held("2", "QAS", perUnit("100", "2026-08-02")),
+          held("1", "QAS", perUnit("110", "2026-08-02")),
+          held(
+            "3",
+            "QAZ",
+            fromTotal("0.0333333333333333333333333333", "0.10", "2026-08-02"),
+          ),
+          usd("Assets:Cash", "-310.10"),
+        ]),
+        price("2026-08-02", "QAS", "100"),
+        price("2026-08-02", "QAS", "110"),
+        price("2026-08-02", "QAZ", "0.0333333333333333333333333333"),
+        txn("2026-08-20", "total price", [
+          priced("Assets:Fx", "257.43", "QAFXR", ENGINE),
+          priced("Assets:Fx", "4", "QAEVN", "2.50"),
+          usd("Assets:Cash", "-366.91"),
+        ]),
+        price("2026-08-20", "QAFXR", ENGINE),
+        price("2026-08-20", "QAFXR", "1.40"),
+        price("2026-08-20", "QAFXR", ENGINE),
+        price("2026-08-20", "QAEVN", "2.50"),
+        txn("2026-08-21", "split sale", [
+          priced(
+            "Assets:Broker",
+            "-2",
+            "QAS",
+            split,
+            perUnit("100", "2026-08-02"),
+          ),
+          priced(
+            "Assets:Broker",
+            "-1",
+            "QAS",
+            split,
+            perUnit("110", "2026-08-02"),
+          ),
+          usd("Assets:Cash", "400"),
+          usd("Income:Gains", "-90"),
+        ]),
+        price("2026-08-21", "QAS", split),
+      ],
+      { "main.bean": source },
+      "main.bean",
+    );
+    expect(prices(directives)).toEqual([
+      ["2026-08-02", "QAS", "100"],
+      ["2026-08-02", "QAS", "110"],
+      // A total cost below 0.1, which the engine holds to 28 places.
+      ["2026-08-02", "QAZ", "0.03333333333333333333333333333"],
+      // The source writes the engine's very figure that day: which copy was
+      // drawn is not known, so both stay.
+      ["2026-08-20", "QAFXR", ENGINE],
+      ["2026-08-20", "QAFXR", "1.40"],
+      ["2026-08-20", "QAFXR", ENGINE],
+      ["2026-08-20", "QAEVN", "2.50"],
+      ["2026-08-21", "QAS", split],
+    ]);
+  });
+
+  it("draws a figure once a day, as stock's plugin does", () => {
+    // A `@` price written at stock's figure of the total draws the same key.
+    const source = [
+      ...HEAD,
+      '2026-08-20 * "total price"',
+      "  Assets:Fx  257.43 QAFXR @@ 356.91 USD",
+      "  Assets:Cash  -356.91 USD",
+      "",
+      '2026-08-20 * "unit price"',
+      `  Assets:Fx  1 QAFXR @ ${STOCK_PRICE} USD`,
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+    const directives = markStockPerUnitFigures(
+      [
+        txn("2026-08-20", "total price", [
+          priced("Assets:Fx", "257.43", "QAFXR", ENGINE),
+          usd("Assets:Cash", "-356.91"),
+        ]),
+        txn("2026-08-20", "unit price", [
+          priced("Assets:Fx", "1", "QAFXR", STOCK_PRICE),
+          usd("Assets:Cash", `-${STOCK_PRICE}`),
+        ]),
+        price("2026-08-20", "QAFXR", ENGINE),
+        price("2026-08-20", "QAFXR", STOCK_PRICE),
+      ],
+      { "main.bean": source },
+      "main.bean",
+    );
+    expect(prices(directives)).toEqual([["2026-08-20", "QAFXR", STOCK_PRICE]]);
+  });
+
+  it("gives stock's figure to a quotient below 0.1 that dropped its trailing zeros", () => {
+    // The engine holds 0.0061053138635434345471145390 and drops its last 0.
+    const engine = "0.006105313863543434547114539";
+    const stock = "0.006105313863543434547114539049";
+    const source = [
+      ...HEAD,
+      '2024-11-20 * "total price"',
+      "  Assets:Fx  714.132 GBP @@ 4.36 USD",
+      "  Assets:Cash  -4.36 USD",
+      "",
+    ].join("\n");
+    const fx = txn("2024-11-20", "total price", [
+      priced("Assets:Fx", "714.132", "GBP", engine),
+      usd("Assets:Cash", "-4.36"),
+    ]);
+    const directives = markStockPerUnitFigures(
+      [fx, price("2024-11-20", "GBP", engine)],
+      { "main.bean": source },
+      "main.bean",
+    );
+    expect(prices(directives)).toEqual([["2024-11-20", "GBP", stock]]);
+    expect(journal([fx])["total price"]![0]).toEqual(["714.132", null, stock]);
+  });
+
+  it("leaves the prices alone where the ledger draws none", () => {
+    const source = REPRO.replace(
+      'plugin "beancount.plugins.implicit_prices"',
+      `2026-08-20 price QAFXR ${ENGINE} USD`,
+    );
+    const directives = repro();
+    expect(
+      markStockPerUnitFigures(directives, { "main.bean": source }, "main.bean"),
+    ).toBe(directives);
+    expect(prices(directives)).toEqual([["2026-08-20", "QAFXR", ENGINE]]);
   });
 });
