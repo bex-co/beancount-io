@@ -42,6 +42,10 @@ const TRANSACTION = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+(?:txn|[*!&#?%]|[A-Z])(?=[\s"]|$)`,
   "u",
 );
+/** Whether `block` is a transaction: a date, then a flag or `txn`. */
+export const isTransactionBlock = (block: SourceBlock): boolean =>
+  TRANSACTION.test(block.text);
+
 /**
  * A body line that is no posting: metadata, a comment, tags or links. A `#`
  * is a tag only with a tag character after it, as stock's lexer reads it;
@@ -60,7 +64,7 @@ export function transactionPostings<T>(
   block: SourceBlock,
   read: (line: string) => T | undefined,
 ): Array<{ line: number; read: T }> | null {
-  if (!TRANSACTION.test(block.text)) return null;
+  if (!isTransactionBlock(block)) return null;
   const found: Array<{ line: number; read: T }> = [];
   for (const { line, text } of bodyLines(block)) {
     if (text.trim() === "" || NOT_POSTING.test(text)) continue;

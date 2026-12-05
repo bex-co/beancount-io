@@ -1,5 +1,5 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { openAutoAccounts, withoutUnbookedAutoOpens } from "../auto-accounts";
+import { openAutoAccounts, withoutUnreadAutoOpens } from "../auto-accounts";
 import { markUnbookedDirective } from "../plugins/provenance";
 
 /**
@@ -579,7 +579,7 @@ describe("openAutoAccounts before close_tree", () => {
  * posting of a transaction it refuses before booking or fails to book. The
  * engine's opened each account such a transaction names, on its date.
  */
-describe("withoutUnbookedAutoOpens", () => {
+describe("withoutUnreadAutoOpens", () => {
   const SPLIT = [
     '2025-01-05 * "Split"',
     "  Expenses:Food  10.00 USD",
@@ -608,7 +608,7 @@ describe("withoutUnbookedAutoOpens", () => {
     account,
   });
   const keep = (lines: string[], directives: DirectiveJson[]) =>
-    withoutUnbookedAutoOpens(
+    withoutUnreadAutoOpens(
       directives,
       { "main.bean": lines.join("\n") },
       "main.bean",
@@ -671,7 +671,20 @@ describe("withoutUnbookedAutoOpens", () => {
       [
         open("2025-01-01", "Assets:Bank:Checking"),
         open("2025-01-01", "Expenses:Food"),
-        salary("Assets:Bank:Checking", "2025-01-01"),
+        {
+          ...salary("Assets:Bank:Checking", "2025-01-01"),
+          narration: "Deposit",
+          postings: [
+            {
+              account: "Assets:Bank:Checking",
+              units: { number: "10.00", currency: "USD" },
+            },
+            {
+              account: "Expenses:Food",
+              units: { number: "-10.00", currency: "USD" },
+            },
+          ],
+        } as DirectiveJson,
         open("2025-01-05", "Assets:Bank:Savings"),
         open("2025-01-05", "Liabilities:Card"),
         refused(),
@@ -722,6 +735,102 @@ describe("withoutUnbookedAutoOpens", () => {
   it("leaves the engine's opens without the plugin", () => {
     const stream = [open("2025-01-05", "Liabilities:Card"), refused()];
     expect(keep(SPLIT, stream)).toBe(stream);
+  });
+
+  // w31/356: stock drops a blank posting whose transaction already balances
+  // before its auto_accounts runs. The engine's opened the posting's account
+  // on its date, as written.
+  const COFFEE = [
+    '2025-01-05 * "Coffee"',
+    "  Expenses:Food  4.50 USD",
+    "  Assets:Cash  -4.50 USD",
+    "  Expenses:Tips",
+  ];
+  const paid = (
+    date: string,
+    narration: string,
+    postings: Array<[string, string]>,
+  ): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration,
+    tags: [],
+    links: [],
+    postings: postings.map(([account, number]) => ({
+      account,
+      units: { number, currency: "USD" },
+    })),
+  });
+  const coffee = () =>
+    paid("2025-01-05", "Coffee", [
+      ["Expenses:Food", "4.50"],
+      ["Assets:Cash", "-4.50"],
+    ]);
+  const coffeeOpens = [
+    open("2025-01-05", "Assets:Cash"),
+    open("2025-01-05", "Expenses:Food"),
+    open("2025-01-05", "Expenses:Tips"),
+  ];
+
+  it("opens no account only a blank posting stock drops names", () => {
+    expect(opens(keep([AUTO, ...COFFEE], [...coffeeOpens, coffee()]))).toEqual([
+      ["2025-01-05", "Assets:Cash"],
+      ["2025-01-05", "Expenses:Food"],
+    ]);
+  });
+
+  it("opens one on the first posting to it stock keeps", () => {
+    const tip = paid("2025-01-09", "Tip", [
+      ["Expenses:Tips", "1.00"],
+      ["Assets:Cash", "-1.00"],
+    ]);
+    const kept = keep(
+      [
+        AUTO,
+        ...COFFEE,
+        "",
+        '2025-01-09 * "Tip"',
+        "  Expenses:Tips  1.00 USD",
+        "  Assets:Cash",
+      ],
+      [...coffeeOpens, coffee(), tip],
+    );
+    expect(kept.map((directive) => directive.type)).toEqual([
+      "open",
+      "open",
+      "transaction",
+      "open",
+      "transaction",
+    ]);
+    expect(opens(kept)).toEqual([
+      ["2025-01-05", "Assets:Cash"],
+      ["2025-01-05", "Expenses:Food"],
+      ["2025-01-09", "Expenses:Tips"],
+    ]);
+  });
+
+  it("keeps the open of a blank posting stock fills", () => {
+    const filled = paid("2025-01-05", "Coffee", [
+      ["Expenses:Food", "4.50"],
+      ["Expenses:Tips", "-4.50"],
+    ]);
+    const stream = [
+      open("2025-01-05", "Expenses:Food"),
+      open("2025-01-05", "Expenses:Tips"),
+      filled,
+    ];
+    expect(
+      keep(
+        [
+          AUTO,
+          '2025-01-05 * "Coffee"',
+          "  Expenses:Food  4.50 USD",
+          "  Expenses:Tips",
+        ],
+        stream,
+      ),
+    ).toBe(stream);
   });
 });
 

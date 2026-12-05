@@ -1450,7 +1450,7 @@ stock's errors, the open's date, and a preview that adds such a note.
 
 Stock books before any plugin runs, so its `auto_accounts` reads no posting of
 a transaction it refuses before booking or fails to book (w31/325,
-`withoutUnbookedAutoOpens`). The engine's opens every account such a
+`withoutUnreadAutoOpens`). The engine's opens every account such a
 transaction names, on its date: the accounts list carried accounts stock does
 not have, `nounused` reported each, `leafonly` blamed a valid entry's parent,
 and a close before the entry raised `Posting to inactive account` on it. Before
@@ -1501,6 +1501,29 @@ accounts and lines of these errors matched on 112 and now on 315, and none that
 matched differs; the rest differ only where a close names an account never
 opened. `yarn verify:rustledger` (`scripts/inactive-account-errors.ts`) pins
 the MCP QA repro, the controls, `amortize_over`'s copies and both previews.
+
+A blank posting stock drops because its transaction already balances is no
+use of its account (w31/356, `withoutDroppedBlankPostingErrors` in
+`inactive-account-errors.ts`). Stock fills a blank posting from its currency
+group's residual and drops it where the residual is zero, so a tip leg left
+blank beside two legs that balance names no account in the booked entry, and
+bean-check and Fava 1.31 read it clean. The booked stream already left the
+posting out, but the engine's account checks read the transaction as written:
+its account read never opened, closed or not yet opened, and a write that
+added such a leg previewed `valid: false` and was refused on MCP, REST and
+GraphQL. Such an error now goes where every line of the entry that names the
+account is a blank posting and the entry booked without a posting to it. An
+entry that failed to book keeps it, as does a blank posting stock fills in
+another currency group, a posting with an amount to the account, and an entry
+whose date and narration more or fewer blocks than transactions share. Under
+`auto_accounts`, the engine's open of an account only such postings name goes
+too, or moves to the first posting stock keeps (`withoutUnreadAutoOpens`).
+Against stock 3.2.3 on 600 random ledgers of blank legs in each account state,
+the error lines and opens differed on 228 and now on 39, all of them a failed
+sale that still names its accounts, a balance stock reports twice, or
+`leafonly`'s unplaced error; none that matched differs. `yarn verify:rustledger`
+(`scripts/dropped-blank-postings.ts`) pins the repro's preview, the four
+account states and the controls through the services.
 
 The snapshot leaves out each close `close_tree` drops (w31/310,
 `withoutDroppedCloses` in `generated-closes.ts`). Stock keeps a written close

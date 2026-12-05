@@ -177,6 +177,7 @@ import { verifyPluginOrder } from "./plugin-order";
 import { verifyAutoAccountsFirstUse } from "./auto-accounts-first-use";
 import { verifyAutoAccountsRefused } from "./auto-accounts-refused";
 import { verifyInactiveAccountErrors } from "./inactive-account-errors";
+import { verifyDroppedBlankPostings } from "./dropped-blank-postings";
 import { verifyFiscalYearEndUnreadable } from "./fiscal-year-end-unreadable";
 import { verifyCloseTreeDroppedCloses } from "./close-tree-dropped-closes";
 import { verifyCloseTreeDrainsAndNotes } from "./close-tree-drains-and-notes";
@@ -12237,6 +12238,7 @@ poptag #qa-pushed
   await verifyAutoAccountsFirstUse();
   await verifyAutoAccountsRefused();
   await verifyInactiveAccountErrors();
+  await verifyDroppedBlankPostings();
   await verifyCloseTreeDroppedCloses();
   await verifyCloseTreeDrainsAndNotes();
   await verifyInterpolationRounding();

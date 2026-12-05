@@ -93,30 +93,24 @@ const byDate = ([a, on]: [string, string], [b, other]: [string, string]) =>
 
 /**
  * The engine's auto_accounts opens each account a transaction names on its
- * date, one stock refuses before booking or whose booking fails included,
- * whatever postings the engine then keeps of it. Stock's never reads such a
- * transaction's postings, so an account it alone named was listed beside the
- * ledger's, read as unused by `nounused`, as a child by `leafonly`, and
- * closed before its first posting (w31/325). Each account the source does
- * not open that the engine opened on such a transaction's date, that a
- * posting of that day's text names and nothing stock's plugin reads names
- * by then, is opened on the first directive that does, leading its day, or
- * not at all, and the closes close_tree made of one no longer opened go with
- * it. Read before the checking plugins, which read these opens.
+ * date, as written, whatever postings the engine then keeps of it. Stock's
+ * reads the booked entries: no posting of a transaction it refuses before
+ * booking or whose booking fails (w31/325), and no blank posting it drops
+ * because the transaction already balances without it (w31/356). An account
+ * only such postings named was listed beside the ledger's, read as unused by
+ * `nounused`, as a child by `leafonly`, and closed before its first posting.
+ * Each account the source does not open that the engine opened on a day
+ * whose text has a posting to it, and that nothing stock's plugin reads
+ * names by then, is opened on the first directive that does, leading its
+ * day, or not at all, and the closes close_tree made of one no longer opened
+ * go with it. Read before the checking plugins, which read these opens.
  */
-export function withoutUnbookedAutoOpens(
+export function withoutUnreadAutoOpens(
   directives: DirectiveJson[],
   files: FileMap,
   entryPoint: string,
 ): DirectiveJson[] {
-  const unbooked = directives.filter(
-    (directive) =>
-      directive.type === "transaction" && isUnbookedDirective(directive),
-  );
-  if (
-    unbooked.length === 0 ||
-    beancountPluginRuns(files[entryPoint], "auto_accounts").length === 0
-  ) {
+  if (beancountPluginRuns(files[entryPoint], "auto_accounts").length === 0) {
     return directives;
   }
   const index = indexBlocks(files);
@@ -131,13 +125,7 @@ export function withoutUnbookedAutoOpens(
       engineOpened.set(directive.account, directive.date);
     }
   }
-  const refusedOn = new Set(unbooked.map((directive) => directive.date));
-  const named = new Set(
-    [...engineOpened].flatMap(([account, date]) =>
-      refusedOn.has(date) ? [account] : [],
-    ),
-  );
-  if (named.size === 0) return directives;
+  if (engineOpened.size === 0) return directives;
   const { names, writtenCloses } = autoAccountsReader(
     files,
     entryPoint,
@@ -147,7 +135,7 @@ export function withoutUnbookedAutoOpens(
   const firstUse = new Map<string, string>();
   for (const directive of directives) {
     for (const account of names(directive)) {
-      if (named.has(account) && !firstUse.has(account)) {
+      if (engineOpened.has(account) && !firstUse.has(account)) {
         firstUse.set(account, directive.date);
       }
     }
@@ -157,8 +145,7 @@ export function withoutUnbookedAutoOpens(
   const locate = entryLocator(files, entryPoint, index);
   const moved = new Map<string, string>();
   const dropped = new Set<string>();
-  for (const account of named) {
-    const opened = engineOpened.get(account)!;
+  for (const [account, opened] of engineOpened) {
     const first = firstUse.get(account);
     if (
       (first !== undefined && first <= opened) ||
