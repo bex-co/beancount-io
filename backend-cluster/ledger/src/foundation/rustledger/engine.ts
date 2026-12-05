@@ -93,6 +93,10 @@ import { priceAtCostErrors } from "./price-at-cost";
 import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts, withoutUnbookedAutoOpens } from "./auto-accounts";
 import { checkCurrencyAccounts } from "./currency-accounts";
+import {
+  streamWithAccountsOpenFromStart,
+  withAccountsOpenFromStart,
+} from "./pre-open-pads";
 import { reportPreOpenUses } from "./pre-open-uses";
 import { oncePerAccountPerEntry } from "./inactive-account-errors";
 import { orderMetaAsWritten } from "./meta-order";
@@ -1432,10 +1436,18 @@ async function parseLedgerFilesUncached(
     }
 
     if (hasHandledPlugin) {
+      // Padded and checked with every account open from the first day, as
+      // Beancount pads and checks (w31/343).
+      const opened = streamWithAccountsOpenFromStart(directives);
       paddingTransactions = await expandTransformedPads(
-        directives,
+        opened ?? directives,
         files[entryPoint],
       );
+      const verdicts =
+        opened !== undefined && validatedTransformed
+          ? await transformedValidationErrors(opened, files[entryPoint])
+          : null;
+      if (verdicts !== null) errors = withBalanceVerdictsOf(errors, verdicts);
     }
   }
 
@@ -1714,10 +1726,34 @@ async function parseLedgerFilesUncached(
   // source they were checked against, those blanked (w31/195).
   let uncounted: ReadonlySet<DirectiveJson> = new Set();
   let checkedFiles = engineFiles;
+  // The stream a plugin transformed, so checked (w31/343).
+  let checkedStream: readonly DirectiveJson[] = directives;
   if (isRawPluginProcessing(files, entryPoint)) {
     paddingTransactions = [];
     errors = withoutPadAndBalanceChecks(errors);
   } else {
+    // The engine pads and checks balances without the postings of an account
+    // before its open, or never opened; Beancount reads every one (w31/343).
+    // The padding and the balance verdicts come from the source with each
+    // such account open from the first day; the inactive-account errors stay.
+    // A plugin's stream was padded and checked so already.
+    if (hasHandledPlugin) {
+      checkedStream = streamWithAccountsOpenFromStart(directives) ?? directives;
+    } else {
+      const opened = withAccountsOpenFromStart(
+        engineFiles,
+        entryPoint,
+        raw.directives,
+      );
+      if (opened !== undefined) {
+        const rerun =
+          (await snapshotBookedInStockOrder(opened, entryPoint)) ??
+          (await withLedger(opened, entryPoint, snapshotOf));
+        paddingTransactions = rerun.paddingTransactions;
+        errors = withBalanceVerdictsOf(errors, rerun.errors);
+        checkedFiles = opened;
+      }
+    }
     // Beancount pads and checks balances over what booking returned, without
     // the transactions it refused; the engine counts some of them (w31/195).
     const refused = new Set<DirectiveJson>([
@@ -1738,10 +1774,10 @@ async function parseLedgerFilesUncached(
       ]),
     )
       ? await checkedWithoutRefused(
-          directives,
+          checkedStream,
           errors,
           refused,
-          engineFiles,
+          checkedFiles,
           entryPoint,
           hasHandledPlugin
             ? { entryPointSource: files[entryPoint] }
@@ -1751,7 +1787,7 @@ async function parseLedgerFilesUncached(
     if (rechecked !== undefined) {
       paddingTransactions = rechecked.paddingTransactions;
       errors = withBalanceVerdictsOf(errors, rechecked.errors);
-      checkedFiles = rechecked.files ?? engineFiles;
+      checkedFiles = rechecked.files ?? checkedFiles;
       uncounted = refused;
     }
   }
@@ -1806,7 +1842,7 @@ async function parseLedgerFilesUncached(
         const gone = new Set<DirectiveJson>([...removed, ...uncounted]);
         return transformedValidationErrors(
           [
-            ...transformed.filter((directive) => !gone.has(directive)),
+            ...checkedStream.filter((directive) => !gone.has(directive)),
             ...standIns,
           ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
           files[entryPoint],

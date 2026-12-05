@@ -97,4 +97,14 @@ describe("withBalanceVerdictsOf", () => {
       book,
     ]);
   });
+
+  it("keeps a verdict both runs reach in its place", () => {
+    const book = error("BOOK", 4);
+    expect(
+      withBalanceVerdictsOf(
+        [error("E2001", 16), book, error("E2003", 15)],
+        [error("E2003", 9), error("E2001", 16)],
+      ),
+    ).toEqual([error("E2001", 16), book, error("E2003", 9)]);
+  });
 });

@@ -110,6 +110,7 @@ import { verifyProjectedIncludes } from "./projected-includes";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyCrossFilePadSource } from "./cross-file-pad-source";
+import { verifyPreOpenPads } from "./pre-open-pads";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
@@ -11939,6 +11940,7 @@ poptag #qa-pushed
   await verifyFiscalYearEndUnreadable();
   await verifyTwinPadPadding();
   await verifyCrossFilePadSource();
+  await verifyPreOpenPads();
 
   console.log("\nAll rustledger engine checks passed.");
 }

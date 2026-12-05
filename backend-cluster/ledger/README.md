@@ -1178,6 +1178,27 @@ errors are that run's (`unbooked-checks.ts`). On a 20,000-transaction ledger
 that runs it, a parse takes about 550 ms instead of 450 ms; any other ledger
 skips it.
 
+A posting to an account before its `open`, or to one never opened, moves the
+pads and the balances as in stock, which reads every posting and reports the
+inactive account only in `validate_active_accounts` (w31/343). The engine
+sized a pad from the postings after the padded account's (or a child's) last
+`open` and from none of an account never opened, and its balance checks
+skipped a never-opened account, left one out of its parent's subtree and
+skipped a pad whose source is one; every report sums the postings, so a wallet
+padded to `balance … 990.00 USD` read 1,990.00 USD and the balance passed.
+When a pad or balance reads such an account (its own, a child, or a pad's
+source), the pads and the balance checks run again on the source with each
+such `open` dated the stream's first day and an `open` that day appended for
+each account none opens, every line kept, and the padding and the balance and
+unused-pad errors are that run's (`pre-open-pads.ts`); a plugin's rendered
+stream is opened the same way. The inactive-account errors stay the first
+run's. On a 20,000-transaction ledger that runs it, a parse takes about 800 ms
+instead of 600 ms; any other ledger skips it. `yarn verify:rustledger`
+(`scripts/pre-open-pads.ts`) pins stock's padding, balances and balance errors
+for each shape, and fails its "raw engine pads a late-opened account" check
+once an engine bump pads from every posting, the cue to delete
+`pre-open-pads.ts` and this paragraph.
+
 Nor does any of stock's checking plugins read it, since they run after booking
 too (w31/204). `onecommodity`, `nounused`, `leafonly`, `coherent_cost`,
 `check_commodity` and `sellgains` skip every transaction the ledger refuses:

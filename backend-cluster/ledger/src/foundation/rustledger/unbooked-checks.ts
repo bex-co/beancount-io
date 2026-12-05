@@ -1,5 +1,5 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { selfAndAncestors } from "./pad-recheck";
+import { errorKey, selfAndAncestors } from "./pad-recheck";
 
 /**
  * The engine's verdicts that read an account's running balance: a failed
@@ -52,15 +52,28 @@ export function countsRefused(
 }
 
 /**
- * `errors` with the engine's balance verdicts taken from `rechecked`, the run
- * without the refused transactions, whose padding is kept.
+ * `errors` with the engine's balance verdicts taken from `rechecked`, a run
+ * whose padding is kept: without the refused transactions (w31/195), or with
+ * every account open from the first day (w31/343). A verdict both runs reach
+ * keeps its place; the others follow.
  */
 export function withBalanceVerdictsOf(
   errors: readonly BeancountError[],
   rechecked: readonly BeancountError[],
 ): BeancountError[] {
+  const verdicts = rechecked.filter((error) =>
+    BALANCE_VERDICTS.has(error.code ?? ""),
+  );
+  const recurring = new Set(verdicts.map(errorKey));
+  const kept = new Set<string>();
   return [
-    ...errors.filter((error) => !BALANCE_VERDICTS.has(error.code ?? "")),
-    ...rechecked.filter((error) => BALANCE_VERDICTS.has(error.code ?? "")),
+    ...errors.filter((error) => {
+      if (!BALANCE_VERDICTS.has(error.code ?? "")) return true;
+      const key = errorKey(error);
+      if (!recurring.has(key) || kept.has(key)) return false;
+      kept.add(key);
+      return true;
+    }),
+    ...verdicts.filter((error) => !kept.has(errorKey(error))),
   ];
 }

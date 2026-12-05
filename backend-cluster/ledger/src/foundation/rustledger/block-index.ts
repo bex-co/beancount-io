@@ -156,10 +156,29 @@ export function everyCloseLocation(
   entryPoint: string,
   index: BlockIndex = indexBlocks(files),
 ): Map<string, Array<{ file: string; line: number }>> {
+  return everyAccountLocation(files, entryPoint, CLOSE, index);
+}
+
+/** Where every `open` of each account is written, in include order. */
+export function everyOpenLocation(
+  files: FileMap,
+  entryPoint: string,
+  index: BlockIndex = indexBlocks(files),
+): Map<string, Array<{ file: string; line: number }>> {
+  return everyAccountLocation(files, entryPoint, OPEN, index);
+}
+
+/** Where every directive matching `pattern` is written, by account, in include order. */
+function everyAccountLocation(
+  files: FileMap,
+  entryPoint: string,
+  pattern: RegExp,
+  index: BlockIndex,
+): Map<string, Array<{ file: string; line: number }>> {
   const found = new Map<string, Array<{ file: string; line: number }>>();
   for (const file of includeTraversalOrder(files, entryPoint)) {
     for (const block of index.blocks(file)) {
-      const account = CLOSE.exec(block.text)?.[1];
+      const account = pattern.exec(block.text)?.[1];
       if (account === undefined) continue;
       const at = { file, line: block.startLine + 1 };
       const written = found.get(account);
