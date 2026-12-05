@@ -654,6 +654,14 @@ describe("Open Account's typed currency", () => {
       ["V", "V"],
       ["BRK.B", "BRK.B"],
       ["TSLA23", "TSLA23"],
+      // w31/378: Beancount 3 reads a currency of any length, and a futures
+      // contract after its slash; the server takes both.
+      ["QA20261205RLONGCURRENCYTOKEN", "QA20261205RLONGCURRENCYTOKEN"],
+      [
+        "abcdefghijklmnopqrstuvwxyz0123456789abcd",
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+      ],
+      [" /qaesz26 ", "/QAESZ26"],
     ]) {
       expect(typedCurrencyCode(typed)).toBe(code);
     }
@@ -669,12 +677,15 @@ describe("Open Account's typed currency", () => {
       "E UR",
       "€",
       "ABC!",
-      "A".repeat(25),
+      `${"A".repeat(39)}-`,
+      "/",
+      "/6E",
     ]) {
       expect(typedCurrencyCode(bad)).toBe(null);
     }
     expect(isCommodityCode("eur")).toBe(false);
     expect(isCommodityCode("A".repeat(24))).toBe(true);
+    expect(isCommodityCode("A".repeat(25))).toBe(true);
   });
 
   it("offers a typed currency with the others, after the operating ones", () => {
