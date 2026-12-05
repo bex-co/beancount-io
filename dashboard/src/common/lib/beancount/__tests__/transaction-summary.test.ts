@@ -4,7 +4,10 @@ import {
   type JournalPosting,
   type JournalTransaction,
 } from "@/common/types/journal";
-import { summarizeTransaction } from "../transaction-summary";
+import {
+  makeAccountMatcher,
+  summarizeTransaction,
+} from "../transaction-summary";
 
 function transaction(
   postings: JournalTransaction["postings"],
@@ -577,6 +580,69 @@ describe("summarizeTransaction", () => {
             .amounts,
         ).toMatchObject([{ currency: "USD", value: 45 }]);
       }
+    });
+
+    // The ledger translates `\A` and `\Z` to `^` and `$`, `{,n}` to `{0,n}`,
+    // and drops `(?#…)` comments and `(?x)` whitespace (w31/278), so those
+    // spellings select postings there. JavaScript reads `\A` as a literal A
+    // and `{,n}` as literal text, so without the same translations the
+    // summary selects nothing — or a literal "AFood" the ledger refuses —
+    // and a filtered row falls back to the whole entry's size.
+    it("reads Python's anchors, repeats and comments the way the ledger does", () => {
+      const move = transaction([
+        posting("Assets:Cash", "-100"),
+        posting("Assets:CashApp", "60"),
+        posting("Expenses:Food", "40"),
+      ]);
+      for (const accountFilter of [
+        "\\AExpenses:Food",
+        "Expenses:Food\\Z",
+        "(?#fee)Expenses:Food",
+        "(?x) Expenses : Food",
+      ]) {
+        expect(
+          summarizeTransaction({ ...base, accountFilter, transaction: move })
+            .amounts,
+        ).toMatchObject([{ currency: "USD", value: 40 }]);
+      }
+      expect(
+        summarizeTransaction({
+          ...base,
+          accountFilter: "Cas{,2}h",
+          transaction: move,
+        }).amounts,
+      ).toMatchObject([{ currency: "USD", value: -40 }]);
+      // Anchored past the end, or a longer sibling past `\Z`, selects
+      // nothing: the ledger's `^`/`$` read the same full account names.
+      expect(
+        summarizeTransaction({
+          ...base,
+          accountFilter: "\\AExpenses:Food:Bar",
+          transaction: move,
+        }).amounts,
+      ).toEqual([]);
+    });
+
+    // The ledger's translator pins these (`python-pattern-cases.ts`): an
+    // anchor never matches its own letter, and a bounded repeat matches.
+    it("never reads an anchor as its own letter, as the ledger pins", () => {
+      expect(makeAccountMatcher("\\AFood")("Expenses:AFood")).toBe(false);
+      expect(makeAccountMatcher("\\AAssets:Bank")("Assets:Bank:Checking")).toBe(
+        true,
+      );
+      expect(
+        makeAccountMatcher("\\AAssets:Bank")("Liabilities:Assets:Bank"),
+      ).toBe(false);
+      expect(makeAccountMatcher("Checking\\Z")("Assets:Bank:Checking")).toBe(
+        true,
+      );
+      expect(
+        makeAccountMatcher("Checking\\Z")("Assets:Bank:Checking:Old"),
+      ).toBe(false);
+      expect(makeAccountMatcher("Checking\\Z")("Assets:Bank:CheckingZ")).toBe(
+        false,
+      );
+      expect(makeAccountMatcher("Cas{,2}h")("Assets:Cash")).toBe(true);
     });
   });
 });
