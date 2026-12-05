@@ -828,7 +828,11 @@ A plugin that calls `sys.exit()` also fails with exit **1**, including exits
 0 and 7 or an argument parser rejecting its configuration. The failure names
 the plugin, its `SystemExit` value, and what it printed. This stops the load
 on reads and writes, including doctor, native-source queries, `--debug`, and
-`--allow-errors`; the plugin did not finish transforming the ledger.
+`--allow-errors`; the plugin did not finish transforming the ledger. A write
+the plugin exits on, even only for the entry the write adds, is refused as a
+new error is: `The change would leave the ledger invalid; nothing was
+written.` (`Import would leave the ledger invalid; …` for `import`), with the
+failure at the ledger's own `plugin` line.
 A transaction Beancount's booking cannot do the arithmetic for — zero units
 at a total cost (`0 HOOL {{310 USD}}`), units elided beside a zero cost or
 price (`HOOL {0 USD}`, `EUR @ 0 USD`), or an amount it must infer wider than
@@ -1745,7 +1749,10 @@ an out-of-memory kill) is abandoned too: the helper notices its parent is gone
 and stops without committing, so a retry never records the entry twice. Only the destination and the files that include it,
 directly or through other includes, get a staging copy; the rest of the include
 graph is read in place, so a read-only shared directory of included files does
-not block a write elsewhere. When a directory that needs a staging copy is not
+not block a write elsewhere. A failure while the copies load, such as a file
+that is not UTF-8 or a plugin that exits, names the ledger's own files, never a
+copy, which is gone by the time the command returns.
+When a directory that needs a staging copy is not
 writable, or the filesystem refuses the final replacement, the write exits
 **3** naming the directory or file, and nothing is written. If the command is stopped, the staging copy goes with it:
 the engine is told to unwind, and a later write in the same directory clears any

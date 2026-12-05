@@ -323,12 +323,16 @@ def load_with_sources(
     # A terminating plugin did not finish the transformation pipeline. Refuse
     # even an allow-errors read/write, after staged locations map back, rather
     # than loading and running that user code again during write validation.
-    from bea_engine.protocol import LedgerError
+    from bea_engine.protocol import PluginExited
     from bea_engine.query import format_error
 
-    exited = [format_error(error, ledger_file=entry) for error in loaded.errors if is_plugin_exit(error)]
+    exited = [error for error in loaded.errors if is_plugin_exit(error)]
     if exited:
-        raise LedgerError(f"{entry}: {len(exited)} plugin(s) terminated while loading.", details=exited)
+        raise PluginExited(
+            f"{entry}: {len(exited)} plugin(s) terminated while loading.",
+            details=[format_error(error, ledger_file=entry) for error in exited],
+            errors=exited,
+        )
     return loaded
 
 
@@ -802,8 +806,8 @@ def _refuse_undecodable(errors: list[Any], snapshot: LedgerSnapshot) -> None:
     too when it is not UTF-8 and carries NUL bytes or a wide byte-order mark,
     or when its bytes prove UTF-16 even though they decode.
     """
-    from bea_engine.ledger.text import decode_error_message, is_encrypted_member, wide_encoding
-    from bea_engine.protocol import LedgerError
+    from bea_engine.ledger.text import is_encrypted_member, undecodable_message, wide_encoding
+    from bea_engine.protocol import UndecodableLedger
 
     contents = {os.path.normpath(path): content for path, content in snapshot.contents.items()}
     # Each file with an error, and whether the parser failed to decode a string in it.
@@ -825,12 +829,9 @@ def _refuse_undecodable(errors: list[Any], snapshot: LedgerSnapshot) -> None:
         wide = wide_encoding(content)
         if not codec and wide is None and b"\x00" not in content:
             continue
-        try:
-            content.decode("utf-8")
-        except UnicodeDecodeError as exc:
-            raise LedgerError(decode_error_message(name, exc)) from exc
-        if wide is not None:
-            raise LedgerError(decode_error_message(name, None, content))
+        message = undecodable_message(name, content)
+        if message is not None:
+            raise UndecodableLedger(message, path=name)
 
 
 #: Source-meta key naming the config of the `plugin` directive whose run or

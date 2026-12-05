@@ -416,6 +416,15 @@ def decode_error_message(path: object, exc: UnicodeDecodeError | None, data: byt
     return f"Cannot decode '{path}' as UTF-8: {cause}. Re-save the file as UTF-8 and retry."
 
 
+def undecodable_message(path: object, content: bytes) -> str | None:
+    """`decode_error_message` for a file whose bytes are not UTF-8 text, or None when they are."""
+    try:
+        content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return decode_error_message(path, exc)
+    return None if wide_encoding(content) is None else decode_error_message(path, None, content)
+
+
 def is_encrypted_member(filename: str | os.PathLike[str]) -> bool:
     """Whether the loader decrypts this file rather than reading it (upstream `is_encrypted_file`).
 

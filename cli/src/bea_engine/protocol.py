@@ -71,6 +71,27 @@ class LedgerError(EngineError):
     """The ledger does not load, or a directive failed validation."""
 
 
+class PluginExited(LedgerError):
+    """A ledger plugin ended the load with `sys.exit`, so its transformations never finished.
+
+    `errors` holds the loader's error for each such plugin, one per line of
+    `details`, so a write that loaded a staged copy can refuse at the ledger's
+    own plugin line instead of the copy's (w1/526).
+    """
+
+    def __init__(self, message: str, *, details: list[str], errors: list[Any]) -> None:
+        super().__init__(message, details=details)
+        self.errors = errors
+
+
+class UndecodableLedger(LedgerError):
+    """A ledger file the parser could not read as UTF-8; `path` names it as the load did."""
+
+    def __init__(self, message: str, *, path: str) -> None:
+        super().__init__(message)
+        self.path = path
+
+
 class StagingFailed(EngineError):
     """The filesystem would not take a staged copy: a full disk, a size limit.
 

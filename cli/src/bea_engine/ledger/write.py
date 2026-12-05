@@ -39,9 +39,20 @@ from bea_engine.ledger.text import (
     new_account_format_problem,
     root_name_options,
     single_line,
+    undecodable_message,
 )
 from bea_engine.paths import expand_path
-from bea_engine.protocol import AuthError, ConflictError, LedgerError, StagingFailed, UsageError, notice
+from bea_engine.protocol import (
+    AuthError,
+    ConflictError,
+    EngineError,
+    LedgerError,
+    PluginExited,
+    StagingFailed,
+    UndecodableLedger,
+    UsageError,
+    notice,
+)
 from bea_engine.query import format_error, is_unlocated_include, same_file, unlocated_occurrences
 
 if TYPE_CHECKING:
@@ -664,6 +675,9 @@ class LedgerSnapshot:
         disk: the load reads it where it is, its include lines rewritten in
         memory (`staged_plaintext`, w1/512). An encrypted root is therefore
         the root the staged load starts from.
+
+        A failure the body raises names the files the copies stand for
+        (`_unstaged`, w1/526).
         """
         from bea_engine.managed_load import _duplicate_members
 
@@ -673,6 +687,8 @@ class LedgerSnapshot:
             members = set().union(*(self._includers(path) for path in replaced))
             encrypted = {path for path in members if is_encrypted_member(path)}
             paths = {path: stack.enter_context(candidate_file(path, "")) for path in members - encrypted}
+            # The staged file listing a glob's matches stands for its includer.
+            listings: dict[Path, Path] = {}
             held: dict[Path, str] = {}
             for path in [*paths, *encrypted]:
                 stand_in = next(
@@ -684,7 +700,7 @@ class LedgerSnapshot:
                     matches = self.patterns.get(pattern, ())
                     if matches or pattern in self.strays:
                         kept = [paths.get(p, p) for p in matches if p not in duplicates]
-                        replacement = staged_include(stack, path, kept)
+                        replacement = staged_include(stack, path, kept, listings)
                         content = content[:start] + replacement.encode() + content[end:]
                 if path in encrypted:
                     held[path] = content.decode("utf-8")
@@ -696,7 +712,42 @@ class LedgerSnapshot:
                 from bea_engine.ledger.reader import staged_plaintext
 
                 stack.enter_context(staged_plaintext(held))
-            yield paths.get(self.root, self.root), {staged: original for original, staged in paths.items()}
+            filenames = {staged: original for original, staged in paths.items()}
+            try:
+                yield paths.get(self.root, self.root), filenames
+            except EngineError as exc:
+                self._unstaged(exc, {**filenames, **listings})
+                raise
+
+    def _unstaged(self, exc: EngineError, originals: Mapping[Path, Path]) -> None:
+        """Reword a staged load's failure in place: the files it names are the ones the copies stand for.
+
+        The copies are hidden `.bea-*.tmp` files gone by the time the command
+        returns, and the load raised before anything mapped its names back: a
+        plugin's `sys.exit` on the write's own entry refused every write
+        naming one (w1/526), and so did a file the parser cannot decode,
+        quoting a byte offset into the copy, whose rewritten include lines
+        are longer than the file's own. A failure of a file as it stands then
+        reads as every other command words it.
+        """
+        named = {os.path.normpath(staged): original for staged, original in originals.items()}
+
+        def unstage(text: str) -> str:
+            for staged, original in originals.items():
+                text = text.replace(str(staged), str(original))
+            # A bare name, as a staging failure gives it, is beside its original.
+            for staged, original in originals.items():
+                text = text.replace(staged.name, original.name)
+            return text
+
+        message = unstage(str(exc))
+        if isinstance(exc, UndecodableLedger) and (original := named.get(os.path.normpath(exc.path))) is not None:
+            # Quoted from the file itself: the copy's offsets are not the file's.
+            message = undecodable_message(original, self.contents.get(original, b"")) or message
+            exc.path = str(original)
+        exc.args = (message, *exc.args[1:])
+        exc.details = [unstage(line) for line in exc.details]
+        exc.ledger_errors = [unstage(line) for line in exc.ledger_errors]
 
     def _stands_for(self, path: Path, target: Path) -> bool:
         """Whether a closure file is the write's target under one of its names."""
@@ -749,7 +800,9 @@ def _glob_members(pattern: str, *, discovery: _IncluderBudget | None = None) -> 
     return tuple(sorted(Path(os.path.normpath(os.path.abspath(p))) for p in glob.glob(pattern, recursive=True)))
 
 
-def staged_include(stack: ExitStack, includer: Path, targets: Sequence[Path]) -> str:
+def staged_include(
+    stack: ExitStack, includer: Path, targets: Sequence[Path], listings: dict[Path, Path] | None = None
+) -> str:
     """The quoted target that makes one `include` line reach every staged match of its glob.
 
     A staged includer must keep the line numbering of the file it stands for:
@@ -758,12 +811,16 @@ def staged_include(stack: ExitStack, includer: Path, targets: Sequence[Path]) ->
     include line takes one target, and writing a glob's N matches as N lines
     moved everything below it down N-1 (w5/079). Several matches therefore go
     through one staged file beside the includer that only lists them, in
-    order, so the includer's own line count never changes.
+    order, so the includer's own line count never changes. `listings`, when
+    given, records that staged file against the includer it stands for.
     """
     if len(targets) == 1:
         return literal_include(targets[0])
     listing = "".join(f"include {literal_include(target)}\n" for target in targets)
-    return literal_include(stack.enter_context(candidate_file(includer, listing)))
+    staged = stack.enter_context(candidate_file(includer, listing))
+    if listings is not None:
+        listings[staged] = includer
+    return literal_include(staged)
 
 
 def literal_include(path: Path | str) -> str:
@@ -2369,6 +2426,38 @@ class CandidateRejected(LedgerError):
         return _collapse_repeats([self._records[position] for position in positions])
 
 
+def _exit_refusal(exc: PluginExited, filenames: Mapping[Path, Path]) -> CandidateRejected:
+    """A candidate whose plugin ended the load, refused as the plugin's raised exception is (w1/526).
+
+    The plugin may exit only on what the write adds, so its lines name the
+    files the staged copies stand for, under the headline any other new
+    error gets. The ledger as it stands is not loaded again to tell an exit
+    the write caused from one it already had: that runs the plugin a second
+    time, and neither one is a write `--allow-errors` can pass (w5/674).
+    """
+    records = []
+    for error, line in zip(exc.errors, exc.details, strict=True):
+        for staged, original in filenames.items():
+            line = line.replace(str(staged), str(original))
+        source = getattr(error, "source", None) or {}
+        lineno = source.get("lineno")
+        records.append(
+            _ErrorRecord(
+                getattr(error, "message", str(error)),
+                line,
+                lineno if isinstance(lineno, int) else None,
+                [],
+                Path(str(source.get("filename", "<load>"))),
+            )
+        )
+    return CandidateRejected(
+        "The change would leave the ledger invalid; nothing was written.",
+        details=_collapse_repeats(records),
+        locations=[(record.source, record.lineno) for record in records],
+        records=records,
+    )
+
+
 @dataclass(frozen=True)
 class _ErrorRecord:
     """One loader error, kept separable so identical problems can be merged."""
@@ -3706,10 +3795,10 @@ def validate_candidate(
     # closure and plugin lines of the ledger being loaded, which an `--into`
     # file below the root cannot see (w1/275).
     ledger = snapshot.root if snapshot else file
+    filenames = {candidate: file}
     try:
         if snapshot is None:
             entries, errors, options = managed_load.load_file(candidate)
-            filenames = {candidate: file}
             # `bea init` validates a candidate before the destination exists; treat
             # a missing original as zero lines so creation still works.
             original_lines = {file.resolve(): lexer_lines(file.read_bytes())} if file.exists() else {}
@@ -3735,6 +3824,8 @@ def validate_candidate(
             "to infer beside a number that wide. Give every posting an explicit amount, or use a number of at "
             "most 28 significant digits. Nothing was written."
         ) from exc
+    except PluginExited as exc:
+        raise _exit_refusal(exc, filenames) from None
     if inspect is not None:
         inspect(entries, filenames)
     target = file.resolve()

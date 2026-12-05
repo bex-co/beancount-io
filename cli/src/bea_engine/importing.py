@@ -51,7 +51,7 @@ from bea_engine.ledger.writer import (
     with_inferred_parts,
 )
 from bea_engine.paths import expand_path
-from bea_engine.protocol import ConflictError, EngineError, LedgerError, UsageError, capturing
+from bea_engine.protocol import ConflictError, EngineError, LedgerError, PluginExited, UsageError, capturing
 from bea_engine.query import format_errors
 
 _IDENTITY_KINDS = {
@@ -2834,14 +2834,21 @@ def _entries_after(
 
     Each entry names its real file, and one the appended rows wrote names its
     row: a blocked row's reason cited the open as `.bea-<hex>.tmp:9`, a
-    staging file gone when the command returned (w5/636).
+    staging file gone when the command returned (w5/636). A plugin that ends
+    this load refuses the import as validating it would, at the ledger's own
+    plugin line (w1/526).
     """
     from bea_engine import managed_load
 
     ledger_write.refuse_cache_over_ledger(target, snapshot.contents, snapshot.patterns)
     with ledger_write.candidate_file(target, ledger_write.decoded_append(target, original, texts)) as candidate:
-        with snapshot.staged(candidate, target) as (root, staged):
-            entries, _, _ = managed_load.load_file(root)
+        try:
+            with snapshot.staged(candidate, target) as (root, staged):
+                entries, _, _ = managed_load.load_file(root)
+        except PluginExited as exc:
+            raise LedgerError(
+                "Import would leave the ledger invalid; nothing was written.", details=exc.details
+            ) from None
     back = {str(copy): str(source) for copy, source in staged.items()}
     spans = list(zip(ledger_write.appended_spans(original, texts), rows, strict=True))
     # Every name the destination goes by: the load names it as the root was
