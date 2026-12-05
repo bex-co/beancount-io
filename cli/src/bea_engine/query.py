@@ -5218,17 +5218,29 @@ def plugin_directive(
     """The `file, line` of the `plugin "name"` directive in the ledger source.
 
     With a known config, the directive carrying that config wins; the first
-    directive naming the plugin is the fallback.
+    directive naming the plugin is the fallback. An encrypted ledger is read
+    from its plaintext, decrypted in memory as the loader decrypted it: its
+    ciphertext holds no `plugin` line, and the failure was put at
+    `<ledger>:0` (w1/527).
     """
     if ledger_file is None:
         return None
+    from bea_engine.ledger.reader import decrypted_text
+    from bea_engine.ledger.text import is_encrypted_member
+
     directive = re.compile(rf"""^\s*plugin\s+"{re.escape(name)}"(?:\s+"((?:[^"\\]|\\.)*)")?""")
-    try:
-        # From bytes: `read_text` would turn a lone `\r` into an extra line.
-        # A BOM is not whitespace, so a directive on line 1 would be missed.
-        lines = Path(ledger_file).read_bytes().decode("utf-8", errors="replace").removeprefix("\ufeff").split("\n")
-    except OSError:
-        return None
+    if is_encrypted_member(ledger_file):
+        text = decrypted_text(os.fspath(ledger_file))
+        if text is None:
+            return None
+    else:
+        try:
+            # From bytes: `read_text` would turn a lone `\r` into an extra line.
+            # A BOM is not whitespace, so a directive on line 1 would be missed.
+            text = Path(ledger_file).read_bytes().decode("utf-8", errors="replace").removeprefix("\ufeff")
+        except OSError:
+            return None
+    lines = text.split("\n")
     first: tuple[str, int] | None = None
     for lineno, line in enumerate(lines, start=1):
         match = directive.match(line)

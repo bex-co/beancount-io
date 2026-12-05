@@ -832,7 +832,9 @@ on reads and writes, including doctor, native-source queries, `--debug`, and
 the plugin exits on, even only for the entry the write adds, is refused as a
 new error is: `The change would leave the ledger invalid; nothing was
 written.` (`Import would leave the ledger invalid; …` for `import`), with the
-failure at the ledger's own `plugin` line.
+failure at the ledger's own `plugin` line. An encrypted root
+(`--file main.bean.gpg`) is named at its `plugin` line too, found in its
+plaintext decrypted in memory, never on disk.
 A transaction Beancount's booking cannot do the arithmetic for — zero units
 at a total cost (`0 HOOL {{310 USD}}`), units elided beside a zero cost or
 price (`HOOL {0 USD}`, `EUR @ 0 USD`), or an amount it must infer wider than
