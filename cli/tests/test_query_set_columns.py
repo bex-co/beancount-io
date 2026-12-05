@@ -115,6 +115,35 @@ def test_the_recommended_recipes_actually_work(tmp_path: Path, seed: str) -> Non
     assert rows("SELECT count(*) WHERE 'car' IN tags") == [[4]]
 
 
+# `str()` of a set was Python's, which lists the members in hash order: under
+# seeds 1 and 3 `GROUP BY str(tags)` split the combination in two, and the
+# text of one set changed from run to run (w1/519).
+@pytest.mark.parametrize("seed", ["1", "2", "3"])
+@pytest.mark.parametrize("column", ["tags", "links"])
+def test_str_of_a_set_is_one_text_in_every_run(tmp_path: Path, seed: str, column: str) -> None:
+    ledger = tmp_path / "main.bean"
+    ledger.write_text(SAME_SET_LEDGER)
+    grouped = f"SELECT str({column}) AS t, count(*) AS n WHERE account = 'Expenses:Food' GROUP BY t"
+
+    result = _bea(tmp_path, "--json", "--file", str(ledger), "query", grouped, hash_seed=seed)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["data"]["rows"] == [["frozenset({'bike', 'car'})", 2]]
+    native = _bea(tmp_path, "query", "--source", str(ledger), "-f", "csv", grouped, hash_seed=seed)
+    assert native.returncode == 0, native.stderr
+    assert native.stdout.splitlines()[1:] == ["\"frozenset({'bike', 'car'})\",2"]
+
+
+def test_str_of_an_empty_set_keeps_upstreams_text(tmp_path: Path) -> None:
+    result = _bea(
+        tmp_path, "--json", "--file", str(_ledger(tmp_path)), "query", "SELECT DISTINCT str(tags), str(links)"
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["data"]["rows"] == [
+        ["frozenset({'grocery'})", "frozenset()"],
+        ["frozenset({'grocery', 'travel'})", "frozenset({'trip-1'})"],
+    ]
+
+
 def test_distinct_on_an_ordinary_column_is_unchanged(tmp_path: Path) -> None:
     result = _bea(tmp_path, "--json", "--file", str(_ledger(tmp_path)), "query", "SELECT DISTINCT account")
     assert result.returncode == 0, result.stderr

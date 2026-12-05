@@ -6,6 +6,8 @@ str(meta)`, and `DISTINCT meta FROM entries` with `DISTINCT str(meta)`. BQL's
 `filename`, `lineno` and `__tolerances__` keys: every posting was its own
 group, printing the ledger's absolute path. DISTINCT compared the raw
 dictionary too, so `SELECT DISTINCT entry.meta` repeated identical cells.
+`str()` then kept the order the keys were written in, so one set of keys
+written in two orders was two groups while DISTINCT listed it once (w1/519).
 
 `bea --json query` asks the engine exactly what `bea ask`'s BQL tool asks it
 (`query --file F --format json -- Q`), so the JSON cases cover that tool too.
@@ -173,6 +175,50 @@ def test_distinct_metadata_ignores_the_order_keys_were_written_in(tmp_path: Path
     out = _answer(tmp_path, "--file", str(ledger), "query", "-f", "csv", f"SELECT DISTINCT entry.meta {FOOD}")
 
     assert list(csv.reader(io.StringIO(out)))[1:] == [['{"ref": "1", "kind": "x"}'], ['{"ref": "1", "kind": "y"}']]
+
+
+#: One set of keys, written in a different order on each transaction (w1/519).
+KEY_ORDER_LEDGER = """2026-01-01 open Assets:Cash USD
+2026-01-01 open Expenses:Food USD
+2026-01-02 * "Shop" "Bread"
+  category: "groceries"
+  receipt: "yes"
+  Expenses:Food  3.00 USD
+    note: "a"
+    kind: "b"
+  Assets:Cash
+2026-01-03 * "Shop" "Milk"
+  receipt: "yes"
+  category: "groceries"
+  Expenses:Food  2.00 USD
+    kind: "b"
+    note: "a"
+  Assets:Cash
+"""
+
+
+def test_grouping_by_str_of_metadata_counts_one_set_in_any_key_order(tmp_path: Path) -> None:
+    ledger = tmp_path / "order.bean"
+    ledger.write_text(KEY_ORDER_LEDGER, encoding="utf-8")
+    one_set = '{"category": "groceries", "receipt": "yes"}'
+
+    for source in (("--file", str(ledger), "query"), ("query", "--source", str(ledger))):
+        text = _answer(tmp_path, *source, GROUPED)
+        table = _answer(tmp_path, *source, "-f", "csv", GROUPED)
+        assert _text_rows(text) == [[one_set, "2"]], source
+        assert list(csv.reader(io.StringIO(table)))[1:] == [[one_set, "2"]], source
+    document = _answer(tmp_path, "--json", "--file", str(ledger), "query", GROUPED)
+    assert json.loads(document)["data"]["rows"] == [[one_set, 2]]
+    postings = _answer(
+        tmp_path, "--file", str(ledger), "query", "-f", "csv", f"SELECT str(meta), count(*) {FOOD} GROUP BY str(meta)"
+    )
+    assert list(csv.reader(io.StringIO(postings)))[1:] == [['{"kind": "b", "note": "a"}', "2"]]
+
+    # DISTINCT lists the same set once, its cell in the order the first row wrote it.
+    distinct = _answer(tmp_path, "--file", str(ledger), "query", "-f", "csv", f"SELECT DISTINCT entry.meta {FOOD}")
+    assert list(csv.reader(io.StringIO(distinct)))[1:] == [[one_set]]
+    recipe = _answer(tmp_path, "query", "--source", str(ledger), "-f", "csv", "SELECT DISTINCT str(meta) FROM entries")
+    assert list(csv.reader(io.StringIO(recipe)))[1:] == [["{}"], [one_set]]
 
 
 def test_a_stored_query_dedupes_the_same_way(tmp_path: Path, ledger: Path) -> None:

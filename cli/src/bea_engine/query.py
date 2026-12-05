@@ -432,24 +432,42 @@ def _joinstr(self: Any, row: Any) -> str | None:
 
 
 def _str(self: Any, row: Any) -> str | None:
-    """Upstream `str()`, with a metadata dictionary reading as its cell does (w1/517).
+    """Upstream `str()`, with one text for equal metadata and equal sets (w1/517, w1/519).
 
     Upstream is Python's `str()`, whose text of a metadata dictionary carries
     the loader's `filename`, `lineno` and `__tolerances__` keys. That made
     every posting's and directive's text unique, so `GROUP BY str(meta)` — the
     recipe bea's own refusals give for metadata — grouped nothing, and each
-    group printed the ledger's absolute path. The text is now the cell's:
-    the keys the author wrote, as one-line JSON. Where a row was written
-    stays in the `filename` and `lineno` columns, and `meta('KEY')` still
-    reads any key. Like `joinstr`, this holds for `--source` too, which gives
-    the same refusals.
+    group printed the ledger's absolute path. The text is now the cell's,
+    the keys the author wrote as one-line JSON, in sorted order: the same
+    keys written in another order are the same group, as DISTINCT counts
+    them. Where a row was written stays in the `filename` and `lineno`
+    columns, and `meta('KEY')` still reads any key.
+
+    A set (`tags`, `links`) keeps upstream's text with its members sorted, as
+    `joinstr` joins them: Python lists a set in hash order, so `GROUP BY
+    str(tags)` split one combination in some runs and not in others. Like
+    `joinstr`, this holds for `--source` too, which gives the same refusals.
     """
     from beanquery.query_env import str_
 
     value = self.operands[0](row)
     if value is None:
         return None
-    return _metadata_cell(value) if type(value) is dict else str_(value)
+    if type(value) is dict:
+        return _metadata_key(value)
+    if isinstance(value, (set, frozenset)):
+        return _sorted_set_text(value)
+    text: str = str_(value)
+    return text
+
+
+def _sorted_set_text(values: set[Any] | frozenset[Any]) -> str:
+    """Python's text of a set, `frozenset({'bike', 'car'})`, with its members in sorted order."""
+    if not values:
+        return repr(values)
+    members = "{" + ", ".join(map(repr, sorted(values))) + "}"
+    return f"frozenset({members})" if isinstance(values, frozenset) else members
 
 
 #: True while a `--source` query runs: its rows print the loader's keys, so
@@ -487,7 +505,10 @@ class _MetadataUnique:
         seen: set[Any] = set()
         for obj in iterable:
             key = (
-                tuple(_distinct_text(value) if index in self.metadata else value for index, value in enumerate(obj))
+                tuple(
+                    _metadata_key(value) if index in self.metadata and type(value) is dict else value
+                    for index, value in enumerate(obj)
+                )
                 if self.metadata
                 else obj
             )
@@ -497,11 +518,15 @@ class _MetadataUnique:
                 yield obj
 
 
-def _distinct_text(value: Any) -> Any:
-    """A metadata cell's user keys as text DISTINCT can compare: key order and loader keys aside."""
-    if type(value) is not dict:
-        return value
-    return json.dumps(protocol._jsonable(_user_metadata(value)), ensure_ascii=False, sort_keys=True)
+def _metadata_key(meta: Mapping[str, Any]) -> str:
+    """A metadata cell's text with its user keys sorted: what `str()` and DISTINCT compare.
+
+    Both read this one function, so `GROUP BY str(entry.meta)` and `SELECT
+    DISTINCT entry.meta` agree on what one set of keys is (w1/519). Only the
+    top-level keys are sorted; a value such as an amount keeps its cell shape.
+    """
+    user = _user_metadata(meta)
+    return _metadata_cell({key: user[key] for key in sorted(user)})
 
 
 def _patch_beanquery() -> None:

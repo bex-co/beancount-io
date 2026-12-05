@@ -1181,7 +1181,8 @@ cell is the JSON output's object written on one line
 it parses as JSON and never shows a Python `Decimal('1E-8')` or
 `datetime.date(...)`; a text or CSV directive cell is the directive's
 Beancount text, one line per table row in text. BQL's `str(meta)` and
-`str(entry.meta)` are that same one-line text, so `GROUP BY str(entry.meta)`
+`str(entry.meta)` are that same one-line text with its keys in sorted order
+(the cell keeps the order they are written in), so `GROUP BY str(entry.meta)`
 counts each set of written keys once, and `SELECT DISTINCT entry.meta` lists
 each set once, in any key order (under `--source` DISTINCT compares the
 loader's keys too, as `bean-query` does); the `filename` and `lineno` columns
@@ -1382,12 +1383,14 @@ which behaves like any other column, with a set's members in sorted order: an
 entry tagged `#car #bike` and one tagged `#bike #car` both read `bike,car`, so
 each combination is one row and one count in every run. `bean-query` joins
 them in the set's own order, which can list one combination twice. A list such
-as `other_accounts` joins in its own order.
+as `other_accounts` joins in its own order. `str(tags)` and `str(links)` keep
+`bean-query`'s text, `frozenset({'bike', 'car'})`, with the members sorted the
+same way, so grouping by it also gives one count per combination.
 A column selected beside an aggregate with no `GROUP BY` is grouped by
 implicitly, so one BQL cannot hash — `other_accounts`, `balance`, `meta` — is
 the same usage error (exit **2**), named with its type:
 `SELECT joinstr(other_accounts), count(*)` or `str(meta)` groups by its text,
-which for metadata is the cell's text: the keys the ledger writes.
+which for metadata is the cell's text: the keys the ledger writes, sorted.
 
 An empty result prints `(no rows)` on stderr, as an empty `bea list` prints
 `No transactions found.` (or its type's notice) there, so a `> file` or `| head`
