@@ -260,7 +260,7 @@ function postingLines<T extends { line: number }>(
 /** `text` with each of `lines` (1-based) commented out, its line breaks kept. */
 function commentedOut(text: string, lines: ReadonlySet<number>): string {
   // `split` keeps the separators at odd indexes: lines are the even ones.
-  const parts = text.split(/(\r\n|\n|\r)/u);
+  const parts = text.split(/(\r?\n)/u);
   for (let i = 0, line = 1; i < parts.length; i += 2, line += 1) {
     if (lines.has(line)) parts[i] = COMMENTED_OUT;
   }

@@ -116,7 +116,7 @@ const PLAIN_RE = /[^"\r\n;]+/y;
 /** Stock's invalid token: a quote with no string, through the next space. */
 const INVALID_TOKEN_RE = /[^ \t\r\n]*/y;
 const REST_OF_LINE_RE = /[^\r\n]*/y;
-const LINE_BREAK_RE = /\r\n|\r|\n/gu;
+const LINE_BREAK_RE = /\r?\n/gu;
 
 const lineBreaks = (text: string) => text.match(LINE_BREAK_RE)?.length ?? 0;
 
@@ -166,7 +166,8 @@ let lastScan: { source: string; scan: DirectiveScan } | undefined;
  * plugin "…"`), and one it refuses for a declaration after its fields
  * (`plugin "…" include "x"`) is none (`withDeclarationsRecovered`, w31/285).
  * Lines count
- * `\r\n`, `\r` and `\n` breaks, as every caller splits the source.
+ * `\n` breaks, a CRLF's `\r` with its `\n`, as stock's lexer counts them
+ * and every caller splits the source: any other `\r` is a space (w31/347).
  *
  * Every rule that settles a plugin reads its directives here, so a config
  * written over several lines is the same directive to all of them. The last
@@ -230,8 +231,8 @@ export function scanDirectives(source: string): DirectiveScan {
       }
     }
     const char = read[at];
-    if (char === "\r" || char === "\n") {
-      at += char === "\r" && read[at + 1] === "\n" ? 2 : 1;
+    if (char === "\n" || (char === "\r" && read[at + 1] === "\n")) {
+      at += char === "\r" ? 2 : 1;
       line += 1;
       lineStart = true;
     } else if (char === ";") {

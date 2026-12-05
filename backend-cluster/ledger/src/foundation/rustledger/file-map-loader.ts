@@ -78,7 +78,7 @@ export const MAX_INCLUDE_GLOB_WORK = 10_000_000;
  * the line (a top-level directive), so a comment (`; include "x"`) or a string
  * value never matches. Only the double-quoted form exists in beancount syntax.
  */
-const INCLUDE_RE = /^[^\S\r\n]*include[^\S\r\n]+"([^"]*)"/gmu;
+const INCLUDE_RE = /^[^\S\n]*include[^\S\n]+"([^"]*)"/gmu;
 /**
  * A column-0 line with an `include` and a quote later on it: one stock's
  * parser may read an include on past an error (`// include "x"`, `#TODO

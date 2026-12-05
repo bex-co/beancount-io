@@ -162,7 +162,7 @@ function closingMarkers(source: string): ClosingMarker[] {
   let transaction = false;
   let posting = false;
   // Read with the strings stock reads (w31/266, w31/269).
-  const lines = withStrayQuotesMasked(source).split(/\r\n|\r|\n/u);
+  const lines = withStrayQuotesMasked(source).split(/\r?\n/u);
   lines.forEach((line, index) => {
     if (inString) {
       inString = endsInsideString(line, true);
@@ -256,7 +256,7 @@ export function withStockClosingMarkers(
       (marker) => marker.kind === "true",
     );
     if (markers.length === 0) continue;
-    const lines = source.split(/\r\n|\r|\n/u);
+    const lines = source.split(/\r?\n/u);
     for (const { index, key, end } of markers) {
       lines[index] = `${key} TRUE`;
       for (let line = index + 1; line <= end; line += 1) lines[line] = "  ;";

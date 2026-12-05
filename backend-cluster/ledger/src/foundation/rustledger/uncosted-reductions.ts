@@ -55,7 +55,7 @@ import {
  * the engine books it there too. An account opened `"NONE"` takes no part.
  */
 
-const LINE_BREAK = /\r\n|\n|\r/u;
+const LINE_BREAK = /\r?\n/u;
 
 /** A posting line's account, units currency, and the text after them. */
 const POSTING_UNITS = new RegExp(
@@ -794,6 +794,6 @@ export function withMatchedLotCosts(
 
 /** `lines` joined with the line breaks `original` used, each one kept. */
 export function rejoin(original: string, lines: readonly string[]): string {
-  const breaks = original.match(/\r\n|\n|\r/gu) ?? [];
+  const breaks = original.match(/\r?\n/gu) ?? [];
   return lines.map((line, index) => line + (breaks[index] ?? "")).join("");
 }

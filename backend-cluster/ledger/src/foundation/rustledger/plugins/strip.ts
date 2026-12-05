@@ -4,6 +4,27 @@ import { withStockBookingMethods } from "../stock-booking-methods";
 import { decodeStringLiteral, scanDirectives } from "./collect-plugins";
 import { pluginError } from "./types";
 
+/**
+ * `source`'s lines as Beancount counts them (a `\n`, a CRLF's `\r` with it),
+ * to blank or replace by 0-based index and join again with the line breaks
+ * `source` used: a CRLF, or a `\r` inside a string that spans lines, stays
+ * as written (w31/347).
+ */
+function linesWithBreaks(source: string) {
+  // `split` keeps the separators at odd indexes: lines are the even ones.
+  const parts = source.split(/(\r?\n)/u);
+  return {
+    set(index: number, line: string) {
+      if (2 * index < parts.length) parts[2 * index] = line;
+    },
+    /** Each line from `start` up to `end`, exclusive, written empty. */
+    blank(start: number, end: number) {
+      for (let index = start; index < end; index += 1) this.set(index, "");
+    },
+    text: () => parts.join(""),
+  };
+}
+
 /** The python-only plugin namespace the WASM engine cannot run (emits `E8005`). */
 const FAVA_PREFIX = "fava.plugins.";
 
@@ -157,9 +178,9 @@ export function runPluginBundlesAsMembers(
   const { plugins, unclosedQuote } = scanDirectives(source);
   const first = plugins.findIndex(({ name }) => BUNDLE_MEMBERS.has(name));
   if (first === -1 || unclosedQuote) return files;
-  const lines = source.split(/\r\n|\r|\n/u);
+  const lines = linesWithBreaks(source);
   const moved = plugins.slice(first).flatMap((plugin) => {
-    lines.fill("", plugin.line - 1, plugin.endLine);
+    lines.blank(plugin.line - 1, plugin.endLine);
     const config =
       plugin.rawConfig === undefined ? "" : ` "${plugin.rawConfig}"`;
     return (
@@ -168,7 +189,7 @@ export function runPluginBundlesAsMembers(
       ) ?? [plugin.text]
     );
   });
-  return { ...files, [entryPoint]: [...lines, ...moved].join("\n") };
+  return { ...files, [entryPoint]: [lines.text(), ...moved].join("\n") };
 }
 
 /**
@@ -192,18 +213,16 @@ function rewritePluginLines(
   const source = files[entryPoint];
   if (source === undefined) return files;
 
-  let lines: string[] | undefined;
+  let lines: ReturnType<typeof linesWithBreaks> | undefined;
   for (const plugin of scanDirectives(source).plugins) {
     const replacement = rewrite(plugin.name, plugin.line, plugin.rawConfig);
     if (replacement === null) continue;
-    lines ??= source.split(/\r\n|\r|\n/u);
-    lines.fill("", plugin.line, plugin.endLine);
-    lines[plugin.line - 1] = replacement;
+    lines ??= linesWithBreaks(source);
+    lines.blank(plugin.line, plugin.endLine);
+    lines.set(plugin.line - 1, replacement);
   }
 
-  return lines === undefined
-    ? files
-    : { ...files, [entryPoint]: lines.join("\n") };
+  return lines === undefined ? files : { ...files, [entryPoint]: lines.text() };
 }
 
 /**
@@ -246,9 +265,9 @@ export function neutralizeIncludedOptionsAndPlugins(
     const source = withStockBookingMethods(written);
     const { ranges } = scanDirectives(source);
     if (ranges.length === 0) continue;
-    const lines = source.split(/\r\n|\r|\n/u);
-    for (const { line, endLine } of ranges) lines.fill("", line - 1, endLine);
-    result[path] = lines.join("\n");
+    const lines = linesWithBreaks(source);
+    for (const { line, endLine } of ranges) lines.blank(line - 1, endLine);
+    result[path] = lines.text();
     changed = true;
   }
   return changed ? result : files;

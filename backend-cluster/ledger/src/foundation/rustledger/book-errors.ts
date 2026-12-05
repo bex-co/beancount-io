@@ -204,7 +204,7 @@ function transactionLines(
   for (const file of names) {
     const content = files[file];
     if (content === undefined) continue;
-    content.split(/\r\n|\n|\r/u).forEach((text, index) => {
+    content.split(/\r?\n/u).forEach((text, index) => {
       if (!TRANSACTION_LINE.test(text)) return;
       const strings = [...text.matchAll(QUOTED)];
       const last = strings[strings.length - 1];
@@ -478,7 +478,7 @@ export function withoutUnbookedTransactions(
   for (const [file, placed] of lines) {
     const content = files[file];
     if (content === undefined) continue;
-    const text = content.split(/(\r\n|\n|\r)/u);
+    const text = content.split(/(\r?\n)/u);
     const heads = new Set<number>();
     let blocks: ReturnType<typeof splitIntoBlocks> | undefined;
     for (const line of placed) {

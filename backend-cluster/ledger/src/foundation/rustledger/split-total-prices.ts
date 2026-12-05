@@ -40,7 +40,7 @@ import { rejoin } from "./uncosted-reductions";
  * it splits; the live check in `scripts/split-total-prices.ts` shows when.
  */
 
-const LINE_BREAK = /\r\n|\n|\r/u;
+const LINE_BREAK = /\r?\n/u;
 /** A cost spec closed and a total price after it, as a screen. */
 const TOTAL_PRICE_AT_COST = /\}[ \t]*@@/u;
 /** A `@@` total price, its number (an expression too) and its currency. */

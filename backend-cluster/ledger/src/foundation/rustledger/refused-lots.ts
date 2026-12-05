@@ -262,7 +262,7 @@ function sameEntry(left: Transaction, right: Transaction): boolean {
   );
 }
 
-const LINE_BREAK = /\r\n|\n|\r/u;
+const LINE_BREAK = /\r?\n/u;
 
 /** The 1-based lines of `files` that `blanked` emptied, per file. */
 function blankedLines(

@@ -202,6 +202,7 @@ import {
   withDeclarationsAsRead,
   withPercentFlagCells,
 } from "./parseable-files";
+import { filesWithStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
 import { reportUndecodableSources } from "./undecodable-sources";
 import { withGlobIncludesRead } from "./glob-includes";
 import { collapsedCostOfSumError } from "./cost-of-sum-guard";
@@ -429,9 +430,11 @@ const parseRefusals = new WeakMap<FileMap, ParseRefusal>();
  */
 function ledgerFromFiles(
   mod: RustledgerModule,
-  files: FileMap,
+  source: FileMap,
   entryPoint: string,
 ): Ledger {
+  // Each stray `\r` read as the space stock reads it as (w31/347).
+  const files = filesWithStrayCarriageReturnsAsSpaces(source);
   const known = parseRefusals.get(files);
   if (known?.entryPoint === entryPoint) {
     return mod.Ledger.fromFiles(
@@ -788,7 +791,7 @@ function materializeDirectiveStreamWithSourceMap(
 ): MaterializedDirectiveStream {
   const { quotedMeta } = materializeOptions;
   const optionLines = (entryPointSource ?? "")
-    .split(/\r\n|\r|\n/u)
+    .split(/\r?\n/u)
     .filter((line) => OPTION_LINE_RE.test(line));
   const segments: Array<{
     text: string;
@@ -1224,10 +1227,13 @@ export function clearLedgerSnapshotCache(): void {
 }
 
 async function parseLedgerFilesUncached(
-  files: FileMap,
+  source: FileMap,
   entryPoint: string,
   options: ParseLedgerOptions = {},
 ): Promise<LedgerSnapshot> {
+  // Each stray `\r` read as the space stock reads it as, by the engine and by
+  // every scan that stands in for stock's parser (w31/347).
+  const files = filesWithStrayCarriageReturnsAsSpaces(source);
   const declared = collectLedgerPlugins(files[entryPoint]);
   const applyTs =
     options.applyTsPlugins !== false &&
@@ -2073,10 +2079,12 @@ function queryStreamOf(
 
 /** Worker-local implementation; request-path callers use queryLedgerFilesResult. */
 export async function queryLedgerFilesResultInProcess(
-  files: FileMap,
+  source: FileMap,
   entryPoint: string,
   query: string,
 ): Promise<QueryResult> {
+  // Each stray `\r` read as the space stock reads it as (w31/347).
+  const files = filesWithStrayCarriageReturnsAsSpaces(source);
   // The engine's PRINT loses costs, prices and metadata: print the entries
   // stock keeps from the snapshot instead (w31/322).
   if (isPlainPrint(query)) {

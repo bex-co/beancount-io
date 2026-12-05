@@ -132,7 +132,7 @@ function declaredOperatingCurrencies(source: string): string[] {
   // option stock's parser reads past an error on its line is one (`// option
   // …`, w31/285).
   const read = withDeclarationsRecovered(withStrayQuotesMasked(source));
-  for (const line of read.split(/\r\n|\r|\n/u)) {
+  for (const line of read.split(/\r?\n/u)) {
     if (!inString && isSkippedLine(line)) continue;
     const startsInsideString = inString;
     inString = endsInsideString(line, inString);
@@ -153,7 +153,7 @@ function declaredOperatingCurrencies(source: string): string[] {
 function scanOptions(source: string): ParsedOption[] {
   const results: ParsedOption[] = [];
   withDeclarationsRecovered(source)
-    .split(/\r\n|\r|\n/u)
+    .split(/\r?\n/u)
     .forEach((line) => {
       const match = OPTION_LINE_RE.exec(line);
       if (!match) return;

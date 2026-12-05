@@ -27,6 +27,7 @@ import {
   STATEMENT_KEYWORD_RE,
 } from "./tag-lines";
 import { strayQuoteTokens, withStrayQuotesMasked } from "./stray-quotes";
+import { withStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
 
 /**
  * Fava-EXACT source-slice location + editing — a faithful port of
@@ -456,8 +457,11 @@ function blocksOf(
 ): SourceBlock[] {
   const lines = fileText.split("\n");
   // Read with each stray quote masked, so `Dell 27" Monitor"` opens no string
-  // that runs on into the blocks below it (w31/266); the text is as written.
-  const read = withStrayQuotesMasked(fileText);
+  // that runs on into the blocks below it (w31/266), and each stray `\r` as
+  // the space stock reads it as (w31/347); the text is as written.
+  const read = withStrayQuotesMasked(
+    withStrayCarriageReturnsAsSpaces(fileText),
+  );
   const readLines = read === fileText ? lines : read.split("\n");
   const blocks: SourceBlock[] = [];
   let index = 0;
@@ -677,7 +681,7 @@ export function buildSourceDetailsProbe(
   while (
     sources.some((source) =>
       source
-        .split(/\r\n|\r|\n/u)
+        .split(/\r?\n/u)
         .some((line) => line.trimStart().startsWith(`${markerKey}:`)),
     )
   ) {

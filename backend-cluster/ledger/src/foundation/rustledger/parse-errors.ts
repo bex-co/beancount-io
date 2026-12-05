@@ -200,7 +200,7 @@ function isUnreadLine(line: string): boolean {
 function fileLines(files: FileMap): (file: string) => string[] | undefined {
   const split = new Map<string, string[] | undefined>();
   return (file) => {
-    if (!split.has(file)) split.set(file, files[file]?.split(/\r\n|\r|\n/));
+    if (!split.has(file)) split.set(file, files[file]?.split(/\r?\n/u));
     return split.get(file);
   };
 }
