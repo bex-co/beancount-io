@@ -7,6 +7,8 @@ from typing import Any
 from typer._click.parser import _OptionParser
 from typer.core import TyperCommand
 
+from cli.native_help import Declared, bea_declared, native_declared
+
 
 class _ForwardingParser(_OptionParser):
     def _match_short_opt(self, arg: str, state: Any) -> None:
@@ -19,6 +21,15 @@ class _ForwardingParser(_OptionParser):
         super()._match_short_opt(arg, state)
 
 
+def _command_path(ctx: Any) -> str:
+    """`doctor lex` for `bea doctor lex`: the key the command's native help is pinned under."""
+    names = []
+    while ctx.parent is not None:
+        names.append(ctx.info_name)
+        ctx = ctx.parent
+    return " ".join(reversed(names))
+
+
 class ForwardingCommand(TyperCommand):
     def make_parser(self, ctx: Any) -> _OptionParser:
         # Use Click's normal option registration and value/delimiter handling;
@@ -27,3 +38,29 @@ class ForwardingCommand(TyperCommand):
         for param in self.get_params(ctx):
             param.add_to_parser(parser, ctx)
         return parser
+
+    def forwarded_options(self, ctx: Any) -> tuple[Declared, ...]:
+        """The options `--help` lists that are not declared to Click: bea's own, then upstream's."""
+        command = _command_path(ctx)
+        return bea_declared(command) + native_declared(command)
+
+    def shell_complete(self, ctx: Any, incomplete: str) -> list[Any]:
+        """Complete the forwarded options too, from the help that lists them.
+
+        Click completes declared options only, so after `bea example` an
+        option prefix offered `--help`, and `--se` fell back to file names
+        though `--seed` is in `bea example --help` (w1/523). Read from pinned
+        text: no engine, network or ledger is touched.
+        """
+        from typer._click.shell_completion import CompletionItem
+
+        items: list[Any] = super().shell_complete(ctx, incomplete)
+        if not incomplete.startswith("-"):
+            return items
+        offered = {item.value for item in items}
+        for names, text in self.forwarded_options(ctx):
+            for name in names:
+                if name.startswith(incomplete) and name not in offered:
+                    offered.add(name)
+                    items.append(CompletionItem(name, help=text))
+        return items

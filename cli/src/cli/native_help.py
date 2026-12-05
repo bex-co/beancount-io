@@ -15,8 +15,9 @@ def _commands() -> dict[str, str]:
 
 
 #: Options bea reads out of the forwarded arguments itself. They are not
-#: declared parameters, so this text is the only place help and the generated
-#: reference can list them; keep it in step with the command's own parsing.
+#: declared parameters, so this text is the only place help, the generated
+#: reference and shell completion can list them; keep it in step with the
+#: command's own parsing.
 _BEA_OPTIONS = {
     "price": (
         "bea options (bea price export; read by bea, not forwarded):\n\n\b\n"
@@ -33,10 +34,60 @@ _BEA_OPTIONS = {
 }
 
 
+#: One option a help text lists: its names, and the first sentence of its help.
+Declared = tuple[tuple[str, ...], str]
+
+# Click and argparse both list an option on a line indented two spaces that
+# starts with its names; its help follows after two spaces, or on the more
+# deeply indented lines below.
+_OPTION_LINE = re.compile(r"  (-[^ ].*?)(?: {2,}(.*))?")
+_NAMES = re.compile(r"(?:^|, )(--?[A-Za-z][\w-]*)")
+
+
+def _declared(text: str) -> tuple[Declared, ...]:
+    """The options a help text declares, read from its option lines and not its prose.
+
+    Prose that mentions an option is not a declaration: Beangulp archive's
+    description names a `--force` it does not take, and bean-price's breaks
+    `--update-rate` across two lines.
+    """
+    options: list[tuple[tuple[str, ...], list[str]]] = []
+    help_lines: list[str] | None = None
+    for line in text.splitlines():
+        match = _OPTION_LINE.fullmatch(line)
+        if match:
+            help_lines = [match.group(2) or ""]
+            options.append((tuple(_NAMES.findall(match.group(1))), help_lines))
+        elif help_lines is not None and line.startswith("   ") and line.strip():
+            help_lines.append(line)
+        else:
+            help_lines = None
+    declared = []
+    for names, lines in options:
+        summary = re.split(r"(?<=\.) ", " ".join(" ".join(lines).split()), maxsplit=1)[0]
+        declared.append((names, re.sub(r" \(default: .*", "", summary)))
+    return tuple(declared)
+
+
+@cache
+def native_declared(command: str) -> tuple[Declared, ...]:
+    """The options a forwarded upstream command defines, read from its pinned help."""
+    return _declared(_commands().get(command, ""))
+
+
+@cache
+def bea_declared(command: str) -> tuple[Declared, ...]:
+    """The options bea reads out of `command`'s forwarded arguments itself, as its help lists them.
+
+    For `price` these are `price export`'s.
+    """
+    return _declared(_BEA_OPTIONS.get(command, ""))
+
+
 @cache
 def native_options(command: str) -> frozenset[str]:
     """The option names a forwarded upstream command defines, read from its pinned help."""
-    return frozenset(re.findall(r"(?<![\w-])(--?[A-Za-z][\w-]*)", _commands().get(command, "")))
+    return frozenset(name for names, _ in native_declared(command) for name in names)
 
 
 def native_help(command: str) -> str:

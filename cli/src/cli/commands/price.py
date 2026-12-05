@@ -17,7 +17,7 @@ from cli import context, output
 from cli.engine import launch
 from cli.errors import LedgerError, UsageError, refuse_json, refuse_misplaced_global
 from cli.native_command import ForwardingCommand
-from cli.native_help import native_options
+from cli.native_help import Declared, bea_declared, native_declared, native_options
 from cli.paths import refuse_too_long_name
 
 #: `price`'s own verbs; anything else is forwarded to bean-price.
@@ -30,6 +30,14 @@ _VERBS = {
 
 class PriceCommand(ForwardingCommand):
     """The `price` command, whose own verbs complete in place of file names (w5/421)."""
+
+    def forwarded_options(self, ctx: Any) -> tuple[Declared, ...]:
+        # bea's own options are `export`'s, and `status` and `refresh` take
+        # none; anything else forwards to bean-price (w1/523).
+        verb = ctx.args[0] if ctx.args else None
+        if verb in _VERBS:
+            return bea_declared("price") if verb == "export" else ()
+        return native_declared("price")
 
     def shell_complete(self, ctx: Any, incomplete: str) -> list[Any]:
         from typer._click.shell_completion import CompletionItem
