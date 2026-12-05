@@ -182,6 +182,16 @@ describe("assertEntryTokens", () => {
     // Valid Beancount, but rustledger reads `1 /6E` as 1/6 of `E`.
     ["/6E", false],
     ["/", false],
+    // w31/378: Beancount 3's lexer has no length cap, and neither does the
+    // engine; 24 characters was Beancount 2's.
+    ["A".repeat(24), true],
+    ["A".repeat(25), true],
+    ["QA20261205RLONGCURRENCYTOKEN", true],
+    ["ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD", true],
+    ["/QAESZ26", true],
+    [`/${"A".repeat(39)}`, true],
+    [`${"A".repeat(39)}-`, false],
+    [`/6${"A".repeat(30)}`, false],
   ])("currency %p is accepted: %p", (currency, ok) => {
     const call = () =>
       assertEntryTokens([
@@ -190,6 +200,56 @@ describe("assertEntryTokens", () => {
     if (ok) expect(call).not.toThrow();
     else expect(call).toThrow(/is not a valid currency/);
   });
+
+  // w31/378: a price, a commodity and a sale in a currency longer than 24
+  // characters or a futures contract were refused, though `appendLedgerText`
+  // wrote the same directives clean.
+  it.each(["QA20261205RLONGCURRENCYTOKEN", "/QAESZ26"])(
+    "accepts a price, a commodity, an open and a sale at cost in %p",
+    (currency) => {
+      expect(() =>
+        assertEntryTokens([
+          { type: "commodity", item: { date: "2026-08-25", currency } },
+          {
+            type: "open",
+            item: {
+              date: "2026-08-25",
+              account: "Assets:Broker",
+              currencies: [currency, "USD"],
+            },
+          },
+          {
+            type: "price",
+            item: {
+              date: "2026-08-26",
+              currency,
+              amount: { number: "2.60", currency: "USD" },
+            },
+          },
+          txn({
+            date: "2026-08-27",
+            postings: [
+              {
+                account: "Assets:Broker",
+                units: { number: "-1", currency },
+                cost: { number: "2.00", currency: "USD" },
+                price: { number: "2.60", currency: "USD" },
+              },
+              { account: "Assets:Cash" },
+            ],
+          }),
+          {
+            type: "balance",
+            item: {
+              date: "2026-08-28",
+              account: "Assets:Broker",
+              amount: { number: "2", currency },
+            },
+          },
+        ]),
+      ).not.toThrow();
+    },
+  );
 
   // w31/290: a structured write renders each of these fields unquoted into
   // the directive's header, so none may carry a second keyword or date there

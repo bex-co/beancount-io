@@ -12300,8 +12300,19 @@ async function main(): Promise<void> {
 
   // w21/651: a futures currency is accepted exactly when the engine reads it
   // as written (the engine reads `/6E` as one sixth of `E`, so the parse
-  // reports it instead, w31/250).
-  for (const currency of ["/ESZ24", "/NQH21_QNEG21C13100", "/6E", "/6.3"]) {
+  // reports it instead, w31/250). w31/378: so is one longer than Beancount
+  // 2's 24 characters, which Beancount 3 and the engine read whole.
+  for (const currency of [
+    "/ESZ24",
+    "/NQH21_QNEG21C13100",
+    "/6E",
+    "/6.3",
+    "A".repeat(25),
+    "QA20261205RLONGCURRENCYTOKEN",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+    "/QAESZ26",
+    `/${"A".repeat(39)}`,
+  ]) {
     const futures = await parseLedgerFiles(
       {
         "main.bean": `2024-01-01 open Assets:Cash\n2024-01-01 open Equity:Open\n2024-01-02 * "t"\n  Assets:Cash 1 ${currency}\n  Equity:Open\n`,

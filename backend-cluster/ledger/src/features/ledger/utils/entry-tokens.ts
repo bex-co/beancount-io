@@ -46,11 +46,13 @@ const TOKEN_RULES = {
   "transaction flag": /^(?:[*!&#?%A-Z]|txn)$/,
   tag: /^[A-Za-z0-9_/.-]+$/,
   link: /^[A-Za-z0-9_/.-]+$/,
-  // A futures contract starts with a slash (`/ESZ24`, w21/651). A digit right
-  // after it is valid Beancount (`/6E`), but rustledger reads `1 /6E` as one
-  // sixth of `E`, so the slash must be followed by a letter.
-  currency:
-    /^(?:[A-Z](?:[A-Z0-9'._-]{0,22}[A-Z0-9])?|\/[A-Z](?:[A-Z0-9'._-]{0,21}[A-Z0-9])?)$/,
+  // Any length, as Beancount 3's lexer and the engine read one; the
+  // 24-character cap was Beancount 2's (w31/378). A futures contract starts
+  // with a slash (`/ESZ24`, w21/651). A digit right after it is valid
+  // Beancount (`/6E`), but the hosted check reports it, as rustledger reads
+  // `1 /6E` as one sixth of `E` (w31/250), so the slash must be followed by a
+  // letter.
+  currency: /^\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/,
   // Not `filename` or `lineno`: the parser sets them to where an entry is
   // written, and the renderer hides them, so a caller's own committed as
   // nothing with a success (w1/217). Two characters at least: the lexer's key
