@@ -259,7 +259,9 @@ export function hashEntry(directive: DirectiveJson): string {
       running.updateStr(directive.account);
       running.updateStr(directive.comment);
       // rustledger's note carries no tags/links; beancount defaults them to the
-      // empty frozenset, which folds in nothing.
+      // empty frozenset, which folds in nothing. The ones the parse restores
+      // (w21/655) and link_documents adds (w31/341) stay out too, so
+      // restoring or linking a note leaves its ID as it was.
       running.updateCollection([]);
       running.updateCollection([]);
       return running.hexdigest();

@@ -99,6 +99,9 @@ export interface JournalEvent extends JournalDirective {
 export interface JournalNote extends JournalDirective {
   account: string;
   comment: string;
+  /** Absent from a ledger service older than w31/341. */
+  tags?: string[];
+  links?: string[];
 }
 
 export interface JournalOpen extends JournalDirective {

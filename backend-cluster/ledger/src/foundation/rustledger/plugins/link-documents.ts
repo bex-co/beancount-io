@@ -5,6 +5,7 @@ import type {
   MetaValueJson,
 } from "@rustledger/wasm";
 import { getEntryAccounts } from "../directive-filter";
+import type { SourceSyntax } from "../source-slice";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 import {
   getDirectiveSourceLocation,
@@ -16,10 +17,10 @@ import {
  * string metadata (e.g. `document: "receipt.pdf"`), on the entry itself or on
  * one of a transaction's postings, is linked to matching `document`
  * directives: each matched document gains a `dok-<entry-date>` link and a
- * `#linked` tag, and the entry (when it supports links — a transaction or a
- * document) gains the same `dok-<entry-date>` link. A referenced document that
- * matches nothing is an error at the referencing entry, as fava's
- * `DocumentError` is: stock `bean-check` refuses the ledger.
+ * `#linked` tag, and the entry (when it supports links — a transaction, a
+ * document or a note) gains the same `dok-<entry-date>` link. A referenced
+ * document that matches nothing is an error at the referencing entry, as
+ * fava's `DocumentError` is: stock `bean-check` refuses the ledger.
  *
  * Matching mirrors the Python plugin: a bare basename uses basename + account
  * overlap, while every metadata path is also resolved relative to the source
@@ -115,17 +116,19 @@ export function linkDocuments(
       linkedAny = true;
     });
 
+    // Fava links every entry that has `links`: in Beancount 3 a note has
+    // them too. The engine's note has none, so its links ride the same
+    // field the parse restores a note's written ones into (w31/341).
     if (
       linkedAny &&
-      (entry.type === "transaction" || entry.type === "document")
+      (entry.type === "transaction" ||
+        entry.type === "document" ||
+        entry.type === "note")
     ) {
-      const linkable = out[index] as Extract<
-        DirectiveJson,
-        { type: "transaction" | "document" }
-      >;
+      const linkable = out[index];
       const linkedEntry = {
         ...linkable,
-        links: addToSet(linkable.links, link),
+        links: addToSet((linkable as SourceSyntax).links, link),
       } as DirectiveJson;
       inheritDirectiveSourceId(entry, linkedEntry);
       out[index] = linkedEntry;

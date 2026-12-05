@@ -11260,6 +11260,24 @@
             "title": "Comment",
             "description": "Note comment"
           },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true,
+            "title": "Tags",
+            "description": "Entry tags"
+          },
+          "links": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true,
+            "title": "Links",
+            "description": "Entry links"
+          },
           "source": {
             "anyOf": [
               {

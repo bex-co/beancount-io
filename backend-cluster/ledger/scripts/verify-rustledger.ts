@@ -3599,6 +3599,114 @@ async function verifyQueryDirectiveJournal(): Promise<void> {
 }
 
 /**
+ * w31/341: a journal Note row carries the tags and links the parse restores,
+ * and `[]` for none, on the journal, the account journal and Entry Context,
+ * as Fava 1.31 serialises them. With `link_documents`, a note that names a
+ * document takes its `dok-` link as the transaction does, so the `^dok-`
+ * filter and BQL `#notes` find it. Values from Fava 1.31's `FavaLedger`.
+ */
+async function verifyNoteTagsAndLinks(): Promise<void> {
+  const tagged = [
+    'option "operating_currency" "USD"',
+    "2026-01-01 open Assets:Cash USD",
+    '2026-08-30 note Assets:Cash "qa tagged note" #qa-r21 ^qa-r21-call',
+    '2026-08-31 note Assets:Cash "plain note"',
+    "",
+  ].join("\n");
+  const journal = new LedgerJournalService(
+    singleFileRepoFactory(tagged) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/note-tags", userId: undefined };
+  const marks = (row: Record<string, unknown> | undefined) => ({
+    tags: row?.tags,
+    links: row?.links,
+  });
+  const listed = (
+    await journal.getJournal({ ...params, query: { filter: "#qa-r21" } })
+  ).data as Array<Record<string, unknown>>;
+  deepStrictEqual(
+    listed.map((row) => [row.comment, marks(row)]),
+    [["qa tagged note", { tags: ["qa-r21"], links: ["qa-r21-call"] }]],
+    "the journal's note row carries its tags and links",
+  );
+  const { items } = (await journal.getAccountJournal({
+    ...params,
+    query: { account: "Assets:Cash" },
+  })) as unknown as { items: { entry: Record<string, unknown> }[] };
+  deepStrictEqual(
+    items
+      .filter((item) => item.entry.directive_type === "Note")
+      .map((item) => [item.entry.comment, marks(item.entry)]),
+    [
+      ["plain note", { tags: [], links: [] }],
+      ["qa tagged note", { tags: ["qa-r21"], links: ["qa-r21-call"] }],
+    ],
+    "the account journal's note rows carry their tags and links, [] for none",
+  );
+  const context = await journal.getContext({
+    ...params,
+    entryHash: listed[0].entry_hash as string,
+  });
+  deepStrictEqual(
+    marks(context.entry as unknown as Record<string, unknown>),
+    { tags: ["qa-r21"], links: ["qa-r21-call"] },
+    "Entry Context's note carries its tags and links",
+  );
+
+  const linkedFiles = {
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      'plugin "fava.plugins.link_documents"',
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Food USD",
+      '2026-08-30 document Assets:Cash "qa/docs/receipt.pdf"',
+      '2026-08-30 note Assets:Cash "note with receipt" #qa-r21',
+      '  document: "receipt.pdf"',
+      '2026-08-30 * "txn with receipt"',
+      '  document: "receipt.pdf"',
+      "  Assets:Cash   -1.00 USD",
+      "  Expenses:Food  1.00 USD",
+      "",
+    ].join("\n"),
+    "qa/docs/receipt.pdf": "",
+  };
+  const linkedJournal = new LedgerJournalService(
+    fileMapRepoFactory(linkedFiles) as never,
+    {} as never,
+  );
+  const byLink = await linkedJournal.getJournal({
+    ledgerId: "synthetic/note-dok",
+    userId: undefined,
+    query: { filter: "^dok-2026-08-30" },
+  });
+  deepStrictEqual(
+    (byLink.data as Array<Record<string, unknown>>)
+      .map((row) => [row.directive_type, marks(row)])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    [
+      ["Document", { tags: ["linked"], links: ["dok-2026-08-30"] }],
+      ["Note", { tags: ["qa-r21"], links: ["dok-2026-08-30"] }],
+      ["Transaction", { tags: [], links: ["dok-2026-08-30"] }],
+    ],
+    "link_documents links a note that names a document, as Fava 1.31 does",
+  );
+  const notes = await queryLedgerFilesResult(
+    linkedFiles,
+    "main.bean",
+    "SELECT comment, tags, links FROM #notes",
+  );
+  deepStrictEqual(
+    notes.rows,
+    [["note with receipt", ["qa-r21"], ["dok-2026-08-30"]]],
+    "BQL #notes reads the note's dok- link",
+  );
+  console.log(
+    "✓ a note's tags and links reach its journal row, and link_documents links it (w31/341)",
+  );
+}
+
+/**
  * w31/146: a typed `open` booked HIFO or STRICT_WITH_SIZE renders text the
  * engine parses and books as stock does: HIFO sells the 300 and 200 USD lots,
  * and STRICT_WITH_SIZE takes the one lot whose size matches the sale.
@@ -10794,6 +10902,7 @@ async function main(): Promise<void> {
   await verifyDocumentDiscovery();
   await verifyWrittenReservedFlags();
   await verifyQueryDirectiveJournal();
+  await verifyNoteTagsAndLinks();
   await verifyTypedOpenBooking();
   await verifyLoneElidedPosting();
   await verifyStockOptionSpellings();

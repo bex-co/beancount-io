@@ -1712,6 +1712,18 @@ export interface JournalNotePublic {
    */
   comment: string;
   /**
+   * Tags
+   * Entry tags
+   * @uniqueItems true
+   */
+  tags?: string[];
+  /**
+   * Links
+   * Entry links
+   * @uniqueItems true
+   */
+  links?: string[];
+  /**
    * Source
    * With include_source: the entry's source slice, or null when it has no editable source (a plugin's or a pad's copy, a managed price line). Absent otherwise.
    */

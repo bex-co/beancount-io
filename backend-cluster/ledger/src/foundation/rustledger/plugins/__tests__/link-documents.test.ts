@@ -253,6 +253,56 @@ describe("linkDocuments", () => {
     });
   });
 
+  // Fava 1.31 adds the link to every entry that has `links`, and a Beancount
+  // 3 note does. The engine's note has none; the parse restores a written
+  // one's onto `tags`/`links`, which the link joins (w31/341).
+  it("links a note that references a document, keeping its own tags and links", () => {
+    const d = {
+      ...doc("Assets:Cash", "qa-20261204-r21/docs/receipt.pdf"),
+      date: "2026-08-30",
+    } as DirectiveJson;
+    const tagged = {
+      type: "note",
+      date: "2026-08-30",
+      account: "Assets:Cash",
+      comment: "receipt attached",
+      tags: ["dispute"],
+      links: ["case-42"],
+      meta: { document: "receipt.pdf" },
+    } as DirectiveJson;
+    const plain = {
+      type: "note",
+      date: "2026-08-31",
+      account: "Assets:Cash",
+      comment: "same receipt",
+      meta: { document: "receipt.pdf" },
+    } as DirectiveJson;
+    const unrelated = {
+      type: "note",
+      date: "2026-09-01",
+      account: "Assets:Cash",
+      comment: "no document",
+    } as DirectiveJson;
+
+    const { directives, errors } = linkDocuments(
+      [d, tagged, plain, unrelated],
+      OPTS,
+      CTX,
+    );
+
+    expect(errors).toEqual([]);
+    expect(directives[0]).toMatchObject({
+      links: ["dok-2026-08-30", "dok-2026-08-31"],
+      tags: ["linked"],
+    });
+    expect(directives[1]).toEqual({
+      ...tagged,
+      links: ["case-42", "dok-2026-08-30"],
+    });
+    expect(directives[2]).toEqual({ ...plain, links: ["dok-2026-08-31"] });
+    expect(directives[3]).toEqual(unrelated);
+  });
+
   it("still refuses a custom reference that names no account the document is under", () => {
     const d = doc("Assets:Cash", "documents/Assets/Cash/receipt.pdf");
     const custom = {

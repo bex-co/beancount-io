@@ -82,6 +82,12 @@ function normalizeItem(item: Record<string, unknown>): Record<string, unknown> {
     delete normalized.amount;
     delete normalized.tolerance;
   }
+  // It dropped a Note's tags and links too; Fava 1.31 serialises both, and so
+  // do we (w31/341), pinned by the dedicated test below.
+  if (item.directive_type === DirectiveType.Note) {
+    delete normalized.tags;
+    delete normalized.links;
+  }
   return normalized;
 }
 
@@ -139,6 +145,36 @@ describe("serializeDirective (golden parity)", () => {
       amount: { number: "49.75", currency: "USD" },
       tolerance: "0.01",
     });
+  });
+
+  // Fava 1.31 serialises a Note with `tags` and `links`, as a Document. The
+  // engine's note has neither; the parse restores them from source and
+  // link_documents adds its `dok-` link onto the same fields (w31/341).
+  it("serializes a Note's restored tags and links, and [] when it has none", () => {
+    const plain: DirectiveJson = {
+      type: "note",
+      date: "2026-08-30",
+      account: "Assets:Cash",
+      comment: "qa-20261204-r21 tagged note",
+    };
+    const restored = {
+      ...plain,
+      tags: ["qa-20261204-r21"],
+      links: ["qa-20261204-r21-call"],
+    } as DirectiveJson;
+
+    expect(serializeDirective(restored)).toMatchObject({
+      directive_type: DirectiveType.Note,
+      account: "Assets:Cash",
+      comment: "qa-20261204-r21 tagged note",
+      tags: ["qa-20261204-r21"],
+      links: ["qa-20261204-r21-call"],
+    });
+    expect(serializeDirective(plain)).toMatchObject({ tags: [], links: [] });
+    // The entry's ID does not move: a note's hash has never read them.
+    expect(serializeDirective(restored).entry_hash).toBe(
+      serializeDirective(plain).entry_hash,
+    );
   });
 
   it("serializes transaction tags/links/postings and flags", () => {

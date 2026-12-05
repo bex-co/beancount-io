@@ -354,7 +354,8 @@ export async function verifyScopedEntryMove(): Promise<void> {
         query: { includeSource: true, filter },
       })
     ).data as unknown as ScopedRow[];
-  // A note's journal row carries no tags; the tag filter reads them (w21/655).
+  // The tag filter reads a note's pushed tags (w21/655), and its journal row
+  // carries them (w31/341).
   const tripHashes = async () =>
     (await rows("#qa-trip")).map((row) => row.entry_hash).sort();
   const find = (list: ScopedRow[], label: string) => {
@@ -381,7 +382,7 @@ export async function verifyScopedEntryMove(): Promise<void> {
     JSON.stringify(was.map(({ tags, meta }) => [tags, meta])) !==
       JSON.stringify([
         [["qa-trip"], null],
-        [[], null],
+        [["qa-trip"], null],
         [["qa-inline"], null],
         [[], "pm"],
       ]) ||

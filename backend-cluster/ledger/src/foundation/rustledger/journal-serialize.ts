@@ -34,7 +34,11 @@ import { isIsoDate } from "./directive-filter";
 import { documentFilePath } from "./document-validation";
 import { hashEntry } from "./entry-hash";
 import { isUnbookedDirective } from "./plugins/provenance";
-import { endsInsideString, type SourceSyntax } from "./source-slice";
+import {
+  directiveStringList,
+  endsInsideString,
+  type SourceSyntax,
+} from "./source-slice";
 import { stockPerUnitCost, stockPerUnitPrice } from "./stock-per-unit";
 import { perUnitFromTotalCostString } from "./total-cost";
 
@@ -467,6 +471,9 @@ export function serializeDirective(
         description: directive.value,
       };
     case "note":
+      // The engine's note has no tags or links; the parse restores them from
+      // source and `link_documents` adds its `dok-` link. Fava 1.31
+      // serialises both, as on a document (w31/341).
       return {
         entry_hash,
         directive_type,
@@ -474,6 +481,8 @@ export function serializeDirective(
         meta,
         account: directive.account,
         comment: directive.comment,
+        tags: [...directiveStringList(directive, "tags")],
+        links: [...directiveStringList(directive, "links")],
       };
     case "open":
       return {

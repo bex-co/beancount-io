@@ -1619,6 +1619,18 @@ export interface JournalNotePublic {
    * Note comment
    */
   comment: string;
+  /**
+   * Tags
+   * Entry tags
+   * @uniqueItems true
+   */
+  tags?: string[];
+  /**
+   * Links
+   * Entry links
+   * @uniqueItems true
+   */
+  links?: string[];
 }
 
 /**
