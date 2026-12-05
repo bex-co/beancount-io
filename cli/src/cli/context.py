@@ -224,7 +224,8 @@ class RunContext:
         except PermissionError:
             # An ancestor without search permission (w5/793): the same
             # refusal an unreadable file gets.
-            raise UsageError(f"Ledger path '{candidate}' (from {source}) is not readable.") from None
+            refuse_unreadable_ledger(candidate, f" (from {source})")
+            raise
         if link and not present:
             raise UsageError(
                 f"Ledger path '{candidate}' (from {source}) is a broken symbolic link to "
@@ -252,8 +253,7 @@ class RunContext:
             )
         if not regular:
             raise UsageError(f"Ledger path '{candidate}' (from {source}) is not a regular file.")
-        if not os.access(candidate, os.R_OK):
-            raise UsageError(f"Ledger path '{candidate}' (from {source}) is not readable.")
+        refuse_unreadable_ledger(candidate, f" (from {source})")
         # Absolute from here on: the beancount loader asserts on a relative
         # entry path, and every include is resolved against this one. Lexical
         # like the loader's own `abspath`: a symlinked root resolves its
@@ -326,6 +326,19 @@ def refuse_terminal_stdin(message: str) -> None:
     """
     if _stdin_is_a_terminal() and _context.no_input:
         raise UsageError(message)
+
+
+def refuse_unreadable_ledger(entry: Path | str, source: str = "", then: str = "") -> None:
+    """Refuse a root ledger path this user cannot read, before anything is asked to load it.
+
+    `os.access` is false both for a file without read permission and for one
+    under a folder without search permission (w5/793), so both get this one
+    line, exit 2. Left to the engine, `init --existing` failed in its argument
+    parser with a 21-line traceback, exit 1 (w1/528). `source` reads like
+    `" (from --file)"`, and `then` is what the refusal adds after it.
+    """
+    if not os.access(entry, os.R_OK):
+        raise UsageError(f"Ledger path '{entry}'{source} is not readable.{then}")
 
 
 def refuse_expanding_ledger_path(entry: str, source: str = "") -> None:

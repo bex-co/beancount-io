@@ -460,7 +460,8 @@ def _existing_root(directory: Path) -> Path:
     """The root ledger `--existing` describes: named outright, or the one a directory holds.
 
     `--file` or a file argument names it; a directory goes through
-    `_root_in_directory`. Never guessed (w1/m42/t001).
+    `_root_in_directory`. Never guessed (w1/m42/t001). Refused as every other
+    command refuses it, before the engine reads it (w1/528).
     """
     ctx = context.current()
     if ctx.file is not None:
@@ -469,12 +470,25 @@ def _existing_root(directory: Path) -> Path:
         candidate, source = expand_path(ctx.file, "--file").absolute(), "--file"
     else:
         target = expand_path(directory, "init directory").absolute()
-        candidate = _root_in_directory(target) if target.is_dir() else target
-        source = "the init argument"
-    if not candidate.exists():
+        # `.`, typed or not, is where cwd discovery looks, and named as it names it.
+        source = "the working directory" if directory == Path(".") else "the init argument"
+        try:
+            folder = target.is_dir()
+        except PermissionError:
+            # Under a folder without search permission: refused below.
+            folder = False
+        candidate = _root_in_directory(target) if folder else target
+    try:
+        present, regular = candidate.exists(), candidate.is_file()
+    except PermissionError:
+        # An ancestor without search permission (w5/793), as `--file` refuses it.
+        context.refuse_unreadable_ledger(candidate, f" (from {source})", " Nothing was written.")
+        raise
+    if not present:
         raise UsageError(f"No ledger file at '{candidate}' (from {source}). Nothing was written.")
-    if not candidate.is_file():
+    if not regular:
         raise UsageError(f"Ledger path '{candidate}' (from {source}) is not a regular file. Nothing was written.")
+    context.refuse_unreadable_ledger(candidate, f" (from {source})", " Nothing was written.")
     # As plain `init` does: the loader expands `$VAR` in a root path, so it
     # would describe another ledger than the one the agent files sit beside.
     context.refuse_expanding_ledger_path(str(candidate))

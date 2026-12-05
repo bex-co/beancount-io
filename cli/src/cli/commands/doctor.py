@@ -19,7 +19,7 @@ from typer.core import TyperGroup
 
 from cli import output
 from cli.agent_guidance import UNREADABLE_ENTRIES, claude_reads_agents, entry_problem, entry_state
-from cli.context import refuse_expanding_ledger_path
+from cli.context import refuse_expanding_ledger_path, refuse_unreadable_ledger
 from cli.engine import launch
 from cli.errors import (
     AuthError,
@@ -149,7 +149,14 @@ def _refuse_directory_ledger(op: str, args: list[str]) -> None:
         # as a directory it was never given (w5/387).
         raise UsageError(f"The ledger path for bea doctor {op} is empty; name the ledger file.")
     ledger = Path(positionals[0])
-    if not ledger.is_dir():
+    try:
+        directory = ledger.is_dir()
+    except PermissionError:
+        # Under a folder without search permission (w5/793): every probe of it
+        # raised, as a bare `[Errno 13] Permission denied`, exit 1 (w1/528).
+        refuse_unreadable_ledger(ledger)
+        raise
+    if not directory:
         if is_descriptor_path(ledger) and (held_descriptor(ledger) is None or ledger.is_file()):
             # A held regular file behind `/dev/fd/N` reaches upstream, which
             # cannot open our descriptor; a held pipe keeps the w5/436
@@ -744,10 +751,11 @@ def _documents_folders(ledger: str) -> list[str]:
     folder names must match accounts is the documents tree, so that is the
     default. Each value resolves as `beancount.ops.documents` resolves it:
     relative to the root ledger's folder, as `bea check` loads it. An absent
-    ledger is left to upstream, which names it.
+    or unreadable ledger is left to upstream, which names it, exit 2: one it
+    could not read was said to set no option "documents" (w1/528).
     """
     root = expand_path(Path(ledger), "doctor ledger")
-    if not root.is_file():
+    if not root.is_file() or not os.access(root, os.R_OK):
         return []
     example = shlex.join(["bea", "doctor", "directories", ledger, "DIR"])
     if output.is_encrypted(root):
