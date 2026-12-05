@@ -1045,6 +1045,81 @@ against stock, and allowlist the refused column and `meta()` values.
 before the year 100" check once an engine bump reads it as stock does. The
 rewrite can go then.
 
+## BQL metadata compared with a value of another type
+
+Metadata written without quotes is typed: `check: 1234` is a number, `due:
+2026-09-15` a date, `reimbursed: TRUE` a boolean, and quoted metadata
+(`num: "12"`, `memo: "2026-04-01"`) is text. Stock beanquery reads every
+metadata value as an untyped `object`. When a comparison meets one and a typed
+operand, stock converts the metadata value with the typed side's cast before
+it compares: `str()` against a string, `decimal()` against a number, `date()`
+against a date. Each cast reads a value it cannot convert as NULL, so that row
+drops out. The pinned engine compares the value's own type and converts
+nothing. `WHERE entry_meta('check') = '1234'` read no rows, `!= '1234'` kept
+the very rows it should drop, and `entry_meta('due') < '2026-10-01'` and
+`entry_meta('due') ~ '2026-09'` were refused (w31/372).
+
+The query path writes stock's conversion out (`stock-meta-comparisons.ts`).
+It does so when one side of `=`, `!=`, `<`, `<=`, `>`, `>=`, `~` or `!~` reads
+one metadata value: `meta(key)`, `entry_meta(key)`, `any_meta(key)`,
+`open_meta(account, key)`, `commodity_meta(currency, key)`, `getitem(dict,
+key)`, `meta['key']`, or a subquery column that is one of these. The other side
+must be a string, a number or a date: a literal, a column or a function of
+that type. It applies in every clause, a `FROM` filter and `JOURNAL` included:
+
+```sql
+-- WHERE entry_meta('check') = '1234'
+WHERE str(entry_meta('check')) = '1234'
+-- WHERE entry_meta('num') > 10
+WHERE decimal(grep('^[+-]?([0-9]{1,28}([.][0-9]*)?|[.][0-9]+)$', str(entry_meta('num')))) > 10
+-- WHERE entry_meta('memo') = 2026-04-01
+WHERE grep('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$', str(entry_meta('memo'))) = '2026-04-01'
+```
+
+- **Against a string** the value reads as its text, as in stock: a number as
+  written (`12.50`), a date as `2026-09-15`, a boolean as `TRUE`, an amount as
+  `12.50 USD`.
+- **Against a number** only a plain decimal numeral converts: an optional
+  sign, at most 28 integer digits, no exponent. The engine's `decimal()`
+  refuses text it cannot read (`'abc'`), where stock's reads NULL, so any
+  other value reads NULL here and its row drops out.
+- **Against a date** the comparison runs on the text, because the engine's
+  `date()` refuses NULL and unreadable text, where stock's reads NULL, and the
+  engine has no `CASE` to keep them from it. A `YYYY-MM-DD` value is compared
+  with the date's text (a literal quoted, anything else in `str()`), which
+  sorts as the date does. Any other value reads NULL.
+
+Where it still differs, stock's cast reads more than the conversion here: text
+such as ` 12 `, `1e3`, `1_000` or `NaN`, and a boolean compared with a number
+(stock reads TRUE as 1), read NULL here. Text written without zero padding
+(`2026-4-1`) reads NULL here against a date, and `YYYY-MM-DD` text that names
+no day (`2026-02-30`) compares as its text, where stock reads NULL.
+
+These are left as written, because stock refuses them or converts nothing in
+them:
+
+- a boolean or NULL on the other side (the engine answers `= TRUE`, which
+  stock refuses as `equal(bool, bool)`);
+- two metadata values (`equal(object, object)`);
+- `IN`, `IS NULL`, `ANY` and `ALL`, and `~` against a number or a date;
+- a metadata value inside a larger expression (`entry_meta('n') + 1 > 10`),
+  which the engine answers for a number and refuses, loudly, for text;
+- another side whose type the query path cannot tell from the query
+  (`number * 2`, a subquery, a name an `AS` alias also uses), which stock
+  converts too. Write the cast yourself there: `str(entry_meta('n'))`.
+
+A `BETWEEN` of two literals runs as its `>=` and `<=` pair (see
+[BQL `BETWEEN`](#bql-between)), so it converts too: a metadata value between
+two strings answers here, where stock refuses `object BETWEEN str AND str`.
+The engine's `grep()` compiles its pattern for each row that holds the key
+(about 15 µs a row). A string comparison costs nothing extra.
+
+The oracle queries `meta-compare-*` (fixture `meta-compare.bean`) pin the
+answers against stock, and allowlist the boolean compared with a number and
+the `BETWEEN`. `yarn verify:rustledger` fails its "raw engine now converts a
+metadata value" check once an engine bump converts it itself. The rewrite can
+go then.
+
 ## BQL functions the engine lacks
 
 Stock beanquery has some functions, fields and argument counts the pinned

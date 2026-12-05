@@ -1867,6 +1867,65 @@ async function verifyStockParseDate(): Promise<void> {
 }
 
 /**
+ * The engine compares a metadata value with a literal of another type
+ * without converting it (`check: 1234` against `'1234'` reads false, `num:
+ * "12"` against `10` is refused), where stock converts the value to the
+ * literal's type, so the query path writes the conversion out
+ * (`stock-meta-comparisons.ts`, w31/372). The BQL oracle pins the answers
+ * against stock. This raw check turns red once the engine converts itself,
+ * and the rewrite can go then.
+ */
+async function verifyStockMetaComparisons(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Expenses:Food USD",
+      '2026-08-30 * "typed"',
+      "  check: 1234",
+      "  due: 2026-09-15",
+      "  Expenses:Food  1 USD",
+      "  Assets:Cash",
+      '2026-08-31 * "quoted"',
+      '  num: "12"',
+      '  memo: "2026-04-01"',
+      "  Expenses:Food  2 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n"),
+  };
+  const queries = [
+    "SELECT DISTINCT narration WHERE entry_meta('check') = '1234'",
+    "SELECT DISTINCT narration WHERE entry_meta('num') > 10",
+    "SELECT DISTINCT narration WHERE entry_meta('memo') = 2026-04-01",
+  ];
+  const raw = await withLedger(files, "main.bean", (ledger) =>
+    queries.map((query) => {
+      const result = ledger.query(query);
+      return result.errors.some((error) => error.severity === "error")
+        ? "refused"
+        : result.rows;
+    }),
+  );
+  deepStrictEqual(
+    JSON.stringify(raw),
+    JSON.stringify([[], "refused", []]),
+    "the raw engine now converts a metadata value to the type it is compared with, so the stock-meta-comparisons rewrite may be removable",
+  );
+  const piped = [];
+  for (const query of queries) {
+    piped.push((await queryLedgerFilesResult(files, "main.bean", query)).rows);
+  }
+  deepStrictEqual(
+    JSON.stringify(piped),
+    JSON.stringify([[["typed"]], [["quoted"]], [["quoted"]]]),
+    "the query path converts a metadata value to the type it is compared with, as stock",
+  );
+  console.log(
+    "✓ a metadata value compared with a typed literal is converted to its type, as stock (w31/372)",
+  );
+}
+
+/**
  * The stock beanquery forms the engine has no function or field for
  * (w31/328): the `date_part` fields and `date_trunc` units built from the
  * engine's parts (`stock-date-fields.ts`), `has_account()` on `#entries`
@@ -12412,6 +12471,8 @@ poptag #qa-pushed
   await verifyStockOnly();
   // w31/327: the engine reads a short year in parse_date() before the year 100.
   await verifyStockParseDate();
+  // w31/372: the engine compares a metadata value without converting it.
+  await verifyStockMetaComparisons();
   // w31/328: the engine refuses stock date_part fields, has_account() on
   // #entries, getitem(open_meta()), repr() and getitem() with a default.
   await verifyStockFunctionGaps();

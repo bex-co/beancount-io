@@ -902,5 +902,27 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(b) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position)) (w31/360). The subquery's sum(position) column is checked on the subquery's own groups."
+  },
+  {
+    "id": "meta-compare-bool-number",
+    "differences": [
+      "row-count"
+    ],
+    "references": [
+      ".pm/w31/done/372.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock converts a boolean metadata value compared with a number through decimal(), so reimbursed: TRUE reads 1. The query path converts through the value's text (str(), then a decimal numeral only), because the engine's decimal() refuses text it cannot read where stock reads NULL and the engine has no CASE to tell a boolean apart; TRUE reads NULL and the row drops out (w31/372). A boolean compared with 'TRUE' or TRUE answers as stock or more."
+  },
+  {
+    "id": "meta-compare-between",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/372.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock converts nothing in BETWEEN and refuses object BETWEEN str AND str. The query path runs a BETWEEN between two literals as its >= and <= pair (w31/298), and each of those converts the metadata value as stock converts it in a comparison (w31/372), so the engine answers the range by the value's text: a superset of stock."
   }
 ]

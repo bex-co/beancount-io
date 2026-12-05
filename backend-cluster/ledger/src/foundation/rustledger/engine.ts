@@ -251,6 +251,7 @@ import { withStockDateFields } from "./stock-date-fields";
 import { functionGapError, withStockOpenMeta } from "./stock-function-gaps";
 import { hasAccountIds, withStockHasAccount } from "./stock-has-account";
 import { parseDateLiteralError, withStockParseDate } from "./stock-parse-date";
+import { withStockMetaComparisons } from "./stock-meta-comparisons";
 import { withStockBalancesOrder } from "./stock-balances-order";
 import {
   otherAccountsError,
@@ -2461,10 +2462,12 @@ export async function queryLedgerFilesResultInProcess(
  * transaction that names an account twice (w31/304, w31/352), a short year
  * in a one-argument `parse_date()` (w31/327), and the `date_part` fields,
  * `date_trunc` units, `getitem(open_meta(account), key)` and `#entries`
- * `has_account()` stock reads and the engine refuses (w31/328). If the
- * rewritten query fails, the query runs again as written but for
- * `parse_date()`, so the error reads the user's spelling and no year comes
- * out before 100. If it succeeds, it keeps the column names the engine gives
+ * `has_account()` stock reads and the engine refuses (w31/328), and a
+ * metadata value compared with a typed one, converted to its type (w31/372).
+ * If the rewritten query fails, the query runs again as written but for
+ * `parse_date()` and the metadata conversions, so the error reads the user's
+ * spelling, no year comes out before 100 and no metadata comparison reads
+ * unconverted. If it succeeds, it keeps the column names the engine gives
  * the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
@@ -2478,8 +2481,12 @@ function queryAsStock(
   query: string,
 ): QueryResult {
   // Kept by the retry as written: the engine's own reading of a short year
-  // is a wrong date, not the user's spelling (w31/327).
-  const dates = withStockParseDate(query, localTodayStr());
+  // is a wrong date, not the user's spelling (w31/327), and a metadata value
+  // compared unconverted reads no row (w31/372).
+  const dates = withStockParseDate(
+    withStockMetaComparisons(query),
+    localTodayStr(),
+  );
   const entries = withStockEntryAccounts(dates.query, () =>
     entryAccountsIn(ledger),
   );

@@ -6838,6 +6838,710 @@
       ],
       "source": "w31/164"
     },
+    "meta-compare-any-meta-str": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE any_meta('receipt') = '77'",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Assets:Cash"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-between": {
+      "error": "compile",
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('check') BETWEEN '1000' AND '2000'",
+      "source": "w31/372"
+    },
+    "meta-compare-bool-number": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('reimbursed') = 1",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-check-not": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE NOT entry_meta('check') = '1234'",
+      "rows": [
+        [
+          "string probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Expenses:Food:Coffee"
+        ],
+        [
+          "unreadable probe",
+          "Assets:Cash"
+        ],
+        [
+          "unreadable probe",
+          "Expenses:Food:Coffee"
+        ],
+        [
+          "bare probe",
+          "Assets:Cash"
+        ],
+        [
+          "bare probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-check-num-eq": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('check') = 1234",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-check-str-eq": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('check') = '1234'",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-check-str-left": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE '1234' = entry_meta('check')",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-check-str-ne": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('check') != '1234'",
+      "rows": [
+        [
+          "unreadable probe",
+          "Assets:Cash"
+        ],
+        [
+          "unreadable probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-commodity-meta-str": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT DISTINCT account WHERE commodity_meta(currency, 'precision') = '2'",
+      "rows": [
+        [
+          "Assets:Cash"
+        ],
+        [
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-due-date-lt": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('due') < 2026-10-01",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-due-match": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('due') ~ '2026-09'",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-due-str-eq": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('due') = '2026-09-15'",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-due-str-lt": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('due') < '2026-10-01'",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-entries-getitem": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT date, type FROM #entries WHERE getitem(meta, 'check') = '1234'",
+      "rows": [
+        [
+          "2026-08-30",
+          "transaction"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-entries-subscript": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "type"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT date, type FROM #entries WHERE meta['due'] < 2026-10-01",
+      "rows": [
+        [
+          "2026-08-30",
+          "transaction"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-from-filter": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account FROM entry_meta('num') = 12",
+      "rows": [
+        [
+          "string probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-memo-date-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('memo') < date",
+      "rows": [
+        [
+          "string probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-memo-date-eq": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('memo') = 2026-04-01",
+      "rows": [
+        [
+          "string probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-meta-str": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE meta('receipt') = '77'",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Assets:Cash"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-num-eq": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('num') = 12",
+      "rows": [
+        [
+          "string probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-num-gt": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('num') > 10",
+      "rows": [
+        [
+          "string probe",
+          "Assets:Cash"
+        ],
+        [
+          "string probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-open-meta-date-lt": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT DISTINCT account WHERE open_meta(account, 'since') < 2020-01-01",
+      "rows": [
+        [
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-open-meta-num": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT DISTINCT account WHERE open_meta(account, 'number') > 4000",
+      "rows": [
+        [
+          "Assets:Cash"
+        ],
+        [
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-open-meta-str": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT DISTINCT account WHERE open_meta(account, 'number') = '4321'",
+      "rows": [
+        [
+          "Assets:Cash"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-open-meta-str-lt": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT DISTINCT account WHERE open_meta(account, 'since') < '2020-01-01'",
+      "rows": [
+        [
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-reimbursed-str": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account WHERE entry_meta('reimbursed') = 'TRUE'",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash"
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee"
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-selected": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "bool",
+          "name": "c"
+        },
+        {
+          "dtype": "bool",
+          "name": "n"
+        },
+        {
+          "dtype": "bool",
+          "name": "m"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration, account, entry_meta('check') = '1234' AS c, entry_meta('num') > 10 AS n, entry_meta('memo') = 2026-04-01 AS m",
+      "rows": [
+        [
+          "typed probe",
+          "Assets:Cash",
+          true,
+          null,
+          null
+        ],
+        [
+          "typed probe",
+          "Expenses:Food:Coffee",
+          true,
+          null,
+          null
+        ],
+        [
+          "string probe",
+          "Assets:Cash",
+          null,
+          true,
+          true
+        ],
+        [
+          "string probe",
+          "Expenses:Food:Coffee",
+          null,
+          true,
+          true
+        ],
+        [
+          "unreadable probe",
+          "Assets:Cash",
+          false,
+          null,
+          null
+        ],
+        [
+          "unreadable probe",
+          "Expenses:Food:Coffee",
+          false,
+          null,
+          null
+        ],
+        [
+          "bare probe",
+          "Assets:Cash",
+          null,
+          null,
+          null
+        ],
+        [
+          "bare probe",
+          "Expenses:Food:Coffee",
+          null,
+          null,
+          null
+        ]
+      ],
+      "source": "w31/372"
+    },
+    "meta-compare-subquery-column": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "narration"
+        }
+      ],
+      "ledger": "meta-compare.bean",
+      "query": "SELECT narration FROM (SELECT narration, entry_meta('check') AS c) WHERE c = '1234'",
+      "rows": [
+        [
+          "typed probe"
+        ],
+        [
+          "typed probe"
+        ]
+      ],
+      "source": "w31/372"
+    },
     "meta-entries": {
       "columns": [
         {
@@ -15050,5 +15754,5 @@
       "source": "w31/357"
     }
   },
-  "sourceHash": "202f3d5dd883a78cc17bdad7789ca239131c3644e1d8c0da0bf63542f7ff6900"
+  "sourceHash": "ea0a7768291e2f6ecacfcf7f2d45dad7635ac6cd281aa9226d2eaa7ccb027ec2"
 }

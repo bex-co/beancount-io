@@ -2244,6 +2244,23 @@ form, `parse_date(x, '%m/%d/%y')`, which reads as stock. Day-first and dotted
 four-digit forms (`13/01/2026`, `2026.07.04`) stay refused; name their format.
 See the [ledger notes](../../ledger/README.md#bql-parse_date-with-one-argument).
 
+A metadata value compared with a string, a number or a date is converted to
+that type first, as stock does, so `check: 1234` matches
+`WHERE entry_meta('check') = '1234'` (and `!= '1234'` drops it), `due:
+2026-09-15` matches `entry_meta('due') < '2026-10-01'` and `~ '2026-09'`,
+`num: "12"` matches `entry_meta('num') > 10`, and `memo: "2026-04-01"` matches
+`entry_meta('memo') = 2026-04-01`. The engine itself compared the value's own
+type: `=` read no rows, `!=` every row, and `<` and `~` were refused. This
+covers `meta()`, `entry_meta()`, `any_meta()`, `open_meta(account, key)`,
+`commodity_meta(currency, key)`, `getitem(dict, key)`, `meta['key']` and a
+subquery column that reads one, against a literal, a column or a function of
+that type, in every clause. Against a number only a plain decimal numeral
+converts (stock also reads `1e3`, ` 12 ` and a boolean as a number), and
+against a date only `YYYY-MM-DD` text (stock also reads `2026-4-1`); anything
+else reads NULL and drops out. A boolean or NULL on the other side, two
+metadata values, `IN` and a value inside arithmetic are left as written. See
+the [ledger notes](../../ledger/README.md#bql-metadata-compared-with-a-value-of-another-type).
+
 Stock's other `date_part` fields (`isodow`, `isoweekday`, `isoyear`, `epoch`,
 `decade`, `century`, `millennium`) and `date_trunc` units (`decade`,
 `century`, `millennium`) answer as stock, and so do `has_account('pattern')`

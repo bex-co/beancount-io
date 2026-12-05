@@ -1,0 +1,44 @@
+; Offline fixture for the BQL oracle (w31/372): metadata compared with a value
+; of another type. Unquoted metadata is typed (check: 1234 is a number, due a
+; date, reimbursed a boolean), quoted metadata is text that reads as a number
+; or a date ("12", "2026-04-01"), and one transaction holds text that reads as
+; neither ("void", "n/a", "soon"). Stock converts the metadata value to the
+; other operand's type before it compares.
+option "operating_currency" "USD"
+
+2020-01-01 commodity USD
+  precision: 2
+
+2020-01-01 open Assets:Cash USD
+  number: 4321
+  since: 2020-06-01
+2020-01-01 open Expenses:Food:Coffee USD
+  number: "4400"
+  since: "2019-01-01"
+2020-01-01 open Equity:Opening-Balances USD
+
+2026-08-30 * "typed probe"
+  check: 1234
+  due: 2026-09-15
+  reimbursed: TRUE
+  Assets:Cash          -1.00 USD
+    receipt: 77
+  Expenses:Food:Coffee  1.00 USD
+
+2026-08-31 * "string probe"
+  num: "12"
+  memo: "2026-04-01"
+  Assets:Cash          -2.00 USD
+    receipt: "77"
+  Expenses:Food:Coffee  2.00 USD
+
+2026-09-01 * "unreadable probe"
+  check: "void"
+  num: "n/a"
+  due: "soon"
+  Assets:Cash          -3.00 USD
+  Expenses:Food:Coffee  3.00 USD
+
+2026-09-02 * "bare probe"
+  Assets:Cash          -4.00 USD
+  Expenses:Food:Coffee  4.00 USD

@@ -263,8 +263,14 @@ function mixedError(detail: string): QueryResult {
   };
 }
 
-/** Resolve an operand's class, or unknown/null when unproven. */
-function classifyOperand(text: string, shadowed: Set<string>): OperandClass {
+/**
+ * Resolve an operand's class, or unknown/null when unproven. Also reads the
+ * other side of a metadata comparison (`stock-meta-comparisons.ts`).
+ */
+export function classifyOperand(
+  text: string,
+  shadowed: ReadonlySet<string>,
+): OperandClass {
   const trimmed = text.trim();
   if (trimmed === "''") return "str";
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return "date";

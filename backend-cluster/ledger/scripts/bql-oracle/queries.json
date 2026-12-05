@@ -2325,5 +2325,173 @@
     "ledger": "inventory-cost.bean",
     "source": "w31/360",
     "query": "SELECT date, value(balance) AS v, value(balance, 2026-09-01) AS d WHERE account ~ 'Broker'"
+  },
+  {
+    "id": "meta-compare-check-str-eq",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('check') = '1234'"
+  },
+  {
+    "id": "meta-compare-check-str-ne",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('check') != '1234'"
+  },
+  {
+    "id": "meta-compare-check-str-left",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE '1234' = entry_meta('check')"
+  },
+  {
+    "id": "meta-compare-check-not",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE NOT entry_meta('check') = '1234'"
+  },
+  {
+    "id": "meta-compare-due-str-eq",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('due') = '2026-09-15'"
+  },
+  {
+    "id": "meta-compare-due-str-lt",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('due') < '2026-10-01'"
+  },
+  {
+    "id": "meta-compare-due-match",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('due') ~ '2026-09'"
+  },
+  {
+    "id": "meta-compare-reimbursed-str",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('reimbursed') = 'TRUE'"
+  },
+  {
+    "id": "meta-compare-num-eq",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('num') = 12"
+  },
+  {
+    "id": "meta-compare-num-gt",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('num') > 10"
+  },
+  {
+    "id": "meta-compare-check-num-eq",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('check') = 1234"
+  },
+  {
+    "id": "meta-compare-memo-date-eq",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('memo') = 2026-04-01"
+  },
+  {
+    "id": "meta-compare-due-date-lt",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('due') < 2026-10-01"
+  },
+  {
+    "id": "meta-compare-memo-date-column",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('memo') < date"
+  },
+  {
+    "id": "meta-compare-selected",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account, entry_meta('check') = '1234' AS c, entry_meta('num') > 10 AS n, entry_meta('memo') = 2026-04-01 AS m"
+  },
+  {
+    "id": "meta-compare-meta-str",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE meta('receipt') = '77'"
+  },
+  {
+    "id": "meta-compare-any-meta-str",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE any_meta('receipt') = '77'"
+  },
+  {
+    "id": "meta-compare-open-meta-str",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT DISTINCT account WHERE open_meta(account, 'number') = '4321'"
+  },
+  {
+    "id": "meta-compare-open-meta-num",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT DISTINCT account WHERE open_meta(account, 'number') > 4000"
+  },
+  {
+    "id": "meta-compare-open-meta-str-lt",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT DISTINCT account WHERE open_meta(account, 'since') < '2020-01-01'"
+  },
+  {
+    "id": "meta-compare-open-meta-date-lt",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT DISTINCT account WHERE open_meta(account, 'since') < 2020-01-01"
+  },
+  {
+    "id": "meta-compare-commodity-meta-str",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT DISTINCT account WHERE commodity_meta(currency, 'precision') = '2'"
+  },
+  {
+    "id": "meta-compare-entries-getitem",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT date, type FROM #entries WHERE getitem(meta, 'check') = '1234'"
+  },
+  {
+    "id": "meta-compare-entries-subscript",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT date, type FROM #entries WHERE meta['due'] < 2026-10-01"
+  },
+  {
+    "id": "meta-compare-subquery-column",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration FROM (SELECT narration, entry_meta('check') AS c) WHERE c = '1234'"
+  },
+  {
+    "id": "meta-compare-from-filter",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account FROM entry_meta('num') = 12"
+  },
+  {
+    "id": "meta-compare-bool-number",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('reimbursed') = 1"
+  },
+  {
+    "id": "meta-compare-between",
+    "ledger": "meta-compare.bean",
+    "source": "w31/372",
+    "query": "SELECT narration, account WHERE entry_meta('check') BETWEEN '1000' AND '2000'"
   }
 ]
