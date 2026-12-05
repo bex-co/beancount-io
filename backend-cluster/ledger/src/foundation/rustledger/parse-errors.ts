@@ -1,6 +1,17 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
-import { isSkippedLine } from "./parseable-files";
+import { UNDECODABLE_SOURCE } from "./file-map-loader";
+import {
+  directivesAboveRefusedLines,
+  mayRefuseALineStart,
+} from "./parse-refused-directives";
+import {
+  isSkippedLine,
+  parseableFiles,
+  withDeclarationsAsRead,
+} from "./parseable-files";
+import { loadedFiles } from "./source-slice";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
+import { isEngineSyntaxError } from "./stock-syntax-errors";
 
 /** The engine's one-per-file summary of a syntax error: no file, no line. */
 const LOAD_PARSE_SUMMARY = /^parse errors in /;
@@ -51,6 +62,72 @@ export function locatedParseErrors(
     seen.add(key);
     return true;
   });
+}
+
+/**
+ * The engine's parse errors on the lines of each dated directive
+ * `parseableFiles` hands it blank for the column-0 line straight below it
+ * that stock's lexer refuses (`remember to ask for a receipt`, w31/270), as
+ * it raises them reading the directive alone: each file `entryPoint` loads
+ * that holds one is handed to it with only those directives' lines written,
+ * every other line blank, so the lines stay where they are.
+ *
+ * Stock's parser reaches the directive's own first syntax error before the
+ * line below drops it, and reports it: a posting's `4.50 USD 2.00` or an
+ * unclosed `{`, which only the engine reports, was lost with the directive
+ * (w31/344). These errors stand as they do for the same directive with no
+ * line below it, and `stockSyntaxErrors` reads them as the engine's refusals
+ * there. Only its syntax errors on the directive's first line the engine
+ * refuses are kept, as stock reports nothing from its later lines; a check
+ * stock makes only once it has read the directive (`Too many strings on
+ * transaction description`, an `open`'s booking method) it never makes of
+ * one it drops. The directive stays blank in what the engine loads.
+ */
+export function directivesAboveRefusedLineErrors(
+  files: FileMap,
+  entryPoint: string,
+  engine: LocatingModule,
+): BeancountError[] {
+  const errors: BeancountError[] = [];
+  for (const file of loadedFiles(files, entryPoint)) {
+    const written = files[file]!;
+    if (written === UNDECODABLE_SOURCE || !mayRefuseALineStart(written)) {
+      continue;
+    }
+    const ranges = directivesAboveRefusedLines(
+      withDeclarationsAsRead(written),
+      written,
+    );
+    if (ranges.length === 0) continue;
+    const lines = written.split("\n");
+    const alone: string[] = new Array<string>(lines.length).fill("");
+    /** Each 0-based line's directive, by its first line; -1 outside them. */
+    const directiveOf = new Array<number>(lines.length).fill(-1);
+    for (const [start, end] of ranges) {
+      for (let at = start; at < end; at += 1) {
+        alone[at] = lines[at]!;
+        directiveOf[at] = start;
+      }
+    }
+    const located = (
+      locatedParseErrors(
+        parseableFiles({ [file]: alone.join("\n") }, file),
+        file,
+        engine,
+      ) ?? []
+    ).filter(isEngineSyntaxError);
+    // Stock's parser drops a directive at its first syntax error, so it
+    // reports none from the directive's later lines.
+    const firstLine = new Map<number, number>();
+    for (const error of located.sort((a, b) => (a.line ?? 0) - (b.line ?? 0))) {
+      const { line } = error;
+      const directive = line === null ? -1 : (directiveOf[line - 1] ?? -1);
+      if (line === null || directive < 0) continue;
+      if (!firstLine.has(directive)) firstLine.set(directive, line);
+      if (firstLine.get(directive) === line) errors.push(error);
+    }
+  }
+  return errors;
 }
 
 /**

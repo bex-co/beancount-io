@@ -1,6 +1,7 @@
 import type { BeancountError } from "@rustledger/wasm";
 import { parseableFiles } from "../parseable-files";
 import {
+  directivesAboveRefusedLines,
   refusesLineStart,
   withoutDirectivesAboveRefusedLines,
   withoutDirectivesStockDrops,
@@ -360,6 +361,25 @@ describe("withoutDirectivesAboveRefusedLines", () => {
       "",
     ]);
     expect(out).toBe(blank(text, 2, directive.length + 1));
+  });
+
+  it("names the lines of each directive it blanks, which the engine reads alone for their errors (w31/344)", () => {
+    const text = [
+      ...COFFEE,
+      "remember to ask",
+      "2026-08-31 open Assets:Wallet USD",
+      "",
+      "remember again",
+      ...COFFEE,
+      "Amex card",
+    ].join("\n");
+    expect(directivesAboveRefusedLines(text, text)).toEqual([
+      [0, 3],
+      [7, 10],
+    ]);
+    expect(
+      directivesAboveRefusedLines(COFFEE.join("\n"), COFFEE.join("\n")),
+    ).toEqual([]);
   });
 
   it("drops the directive only straight above the first of two lines of text", () => {

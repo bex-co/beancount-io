@@ -164,12 +164,41 @@ const MAYBE_REFUSED_LINE_START =
   /^(?:(?!(?:option|plugin|include|pushtag|poptag|pushmeta|popmeta)[ \t])[^\d \t\r\n;*:!&?%#]|\d[\d,]*,)/mu;
 
 /** Whether `written` may hold a column-0 line that starts with a token stock's lexer refuses. */
-function mayRefuseALineStart(written: string): boolean {
+export function mayRefuseALineStart(written: string): boolean {
   if (MAYBE_REFUSED_LINE_START.test(written)) return true;
   for (const [line] of written.matchAll(LINE_START_MAYBE_REFUSED_DATE_RE)) {
     if (refusesLineStart(line, false)) return true;
   }
   return false;
+}
+
+/**
+ * Each dated directive of `source` (a file as the engine is handed it so far,
+ * its lines where `written`'s are), as its 0-based `[start, end)` lines, whose
+ * block ends straight above a column-0 line of `written` that starts with a
+ * token stock's lexer refuses ({@link refusesLineStart}, w31/270): those
+ * {@link withoutDirectivesAboveRefusedLines} blanks. `parse-errors.ts` hands
+ * the engine each alone, so the errors it raises on their lines are reported
+ * (w31/344).
+ */
+export function directivesAboveRefusedLines(
+  source: string,
+  written: string,
+): Array<readonly [number, number]> {
+  if (!mayRefuseALineStart(written)) return [];
+  const read = withStrayQuotesMasked(written).split("\n");
+  const ranges: Array<readonly [number, number]> = [];
+  for (const block of splitIntoBlocks(source)) {
+    const below = read[block.endLine];
+    if (
+      block.isDated &&
+      below !== undefined &&
+      refusesLineStart(below, block.endLine === read.length - 1)
+    ) {
+      ranges.push([block.startLine, block.endLine]);
+    }
+  }
+  return ranges;
 }
 
 /**
@@ -190,8 +219,11 @@ function mayRefuseALineStart(written: string): boolean {
  * `12`, `- x`, `Assets:Cash`, a tag) ends it too: the parser's error comes
  * after. rustledger 0.24.0 skips the line and keeps the directive.
  * `stockSyntaxErrors` reports stock's lexer errors on the line, which stand in
- * for the engine's parse error there, and each in the directive. Run in
- * `parseableFiles` right after the stray quotes and tag lines are read.
+ * for the engine's parse error there, and each in the directive. Stock's
+ * parser reports the directive's own first syntax error before the line
+ * drops it (`4.50 USD 2.00`), so the engine's parse errors on its lines are
+ * read from it handed alone (`directivesAboveRefusedLineErrors`, w31/344).
+ * Run in `parseableFiles` right after the stray quotes and tag lines are read.
  * `verify:rustledger` fails once the raw engine drops the directive itself,
  * which is the cue to delete this step.
  */
@@ -199,20 +231,9 @@ export function withoutDirectivesAboveRefusedLines(
   source: string,
   written: string,
 ): string {
-  if (!mayRefuseALineStart(written)) return source;
-  const read = withStrayQuotesMasked(written).split("\n");
-  let lines: string[] | undefined;
-  for (const block of splitIntoBlocks(source)) {
-    const below = read[block.endLine];
-    if (
-      !block.isDated ||
-      below === undefined ||
-      !refusesLineStart(below, block.endLine === read.length - 1)
-    ) {
-      continue;
-    }
-    lines ??= source.split("\n");
-    lines.fill("", block.startLine, block.endLine);
-  }
-  return lines === undefined ? source : lines.join("\n");
+  const ranges = directivesAboveRefusedLines(source, written);
+  if (ranges.length === 0) return source;
+  const lines = source.split("\n");
+  for (const [start, end] of ranges) lines.fill("", start, end);
+  return lines.join("\n");
 }

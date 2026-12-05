@@ -1,5 +1,9 @@
 import type { BeancountError } from "@rustledger/wasm";
-import { dropUnparsedTransactions, locateParseErrors } from "../parse-errors";
+import {
+  directivesAboveRefusedLineErrors,
+  dropUnparsedTransactions,
+  locateParseErrors,
+} from "../parse-errors";
 import type { DirectiveJson } from "@rustledger/wasm";
 
 /**
@@ -469,5 +473,135 @@ describe("parse errors on every line of a large file", () => {
     const kept = dropUnparsedTransactions(directives, refused, files);
     expect(Date.now() - started).toBeLessThan(1000);
     expect(kept).toEqual(directives.filter((_, i) => i % 10 !== 0));
+  });
+});
+
+// w31/344: a directive stock's parser drops for the column-0 line of text
+// straight below it (w31/270) is handed to the engine blank, so the engine
+// raised nothing on its lines, and a posting's `4.50 USD 2.00`, whose error
+// only the engine reports, lost its error, which stock reports. The engine is
+// stubbed: it refuses each line it is handed that `refuses` names, with the
+// message given.
+describe("directivesAboveRefusedLineErrors", () => {
+  const TRAILING =
+    "parse error: unexpected trailing tokens after posting amount";
+  const handed: Array<[string, string]> = [];
+  const engine = (refuses: Record<string, [string, string?]>) => ({
+    parseMultiFile: (files: Record<string, string>, entryPoint: string) => {
+      const text = files[entryPoint]!;
+      handed.push([entryPoint, text]);
+      return text.split("\n").flatMap((line, at) =>
+        Object.entries(refuses)
+          .filter(([written]) => line.includes(written))
+          .map(([, [message, code]]) =>
+            error({
+              message: `${entryPoint}: ${message}`,
+              code: code ?? "P0012",
+              phase: "parse",
+              file: entryPoint,
+              line: at + 1,
+              column: 3,
+            }),
+          ),
+      );
+    },
+  });
+  const COFFEE = [
+    '2026-08-31 * "qa" "coffee"', // 3
+    "  Expenses:Food:Coffee  4.50 USD 2.00", // 4
+    "  Assets:Cash", // 5
+  ];
+  const ledger = (...lines: string[]) =>
+    [
+      "2026-01-01 open Assets:Cash USD", // 1
+      "", // 2
+      ...lines,
+      "",
+      '2026-09-01 * "clean"',
+      "  Expenses:Food:Coffee  1.00 USD",
+      "  Assets:Cash",
+      "",
+    ].join("\n");
+  const found = (errors: readonly BeancountError[]) =>
+    errors.map((e) => [e.file, e.line, e.message]);
+
+  beforeEach(() => {
+    handed.length = 0;
+  });
+
+  it("hands the engine the directive alone, its lines where they are, and keeps its error (the note's repro)", () => {
+    const source = ledger(...COFFEE, "remember to ask for a receipt");
+    const errors = directivesAboveRefusedLineErrors(
+      { "main.bean": source },
+      "main.bean",
+      engine({ "4.50 USD 2.00": [TRAILING] }),
+    );
+    expect(found(errors)).toEqual([["main.bean", 4, TRAILING]]);
+    expect(handed).toEqual([
+      [
+        "main.bean",
+        source
+          .split("\n")
+          .map((line, at) => (at >= 2 && at <= 4 ? line : ""))
+          .join("\n"),
+      ],
+    ]);
+  });
+
+  it("asks the engine nothing where no directive is dropped for the line below", () => {
+    for (const source of [
+      ledger(...COFFEE),
+      ledger(...COFFEE, "", "remember to ask for a receipt"),
+      ledger(...COFFEE, "TODO ask for a receipt"),
+    ]) {
+      expect(
+        directivesAboveRefusedLineErrors(
+          { "main.bean": source },
+          "main.bean",
+          engine({ "4.50 USD 2.00": [TRAILING] }),
+        ),
+      ).toEqual([]);
+    }
+    expect(handed).toEqual([]);
+  });
+
+  it("keeps only the first line it refuses, and no check stock makes once it has read the directive", () => {
+    const errors = directivesAboveRefusedLineErrors(
+      {
+        "main.bean": ledger(
+          '2026-08-31 * "a" "b" "c"',
+          "  Expenses:Food:Coffee  4.50 USD 2.00",
+          "  Expenses:Food  1.00 USD {",
+          "  Assets:Cash",
+          "Amex card",
+          '2026-09-02 open Assets:Wallet USD "x"',
+          "remember",
+        ),
+      },
+      "main.bean",
+      engine({
+        '"c"': [
+          "parse error: too many strings on transaction description: found 3, expected at most 2 (payee and narration)",
+        ],
+        "4.50 USD 2.00": [TRAILING],
+        "1.00 USD {": ["parse error: unclosed cost specification: missing '}'"],
+        '"x"': ["invalid booking method 'x'", "P0025"],
+      }),
+    );
+    expect(found(errors)).toEqual([["main.bean", 4, TRAILING]]);
+  });
+
+  it("reads each file the entry point loads alone, under its own name", () => {
+    const errors = directivesAboveRefusedLineErrors(
+      {
+        "main.bean": 'include "coffee.bean"\n',
+        "coffee.bean": [...COFFEE, "remember", ""].join("\n"),
+        "unloaded.bean": [...COFFEE, "remember", ""].join("\n"),
+      },
+      "main.bean",
+      engine({ "4.50 USD 2.00": [TRAILING] }),
+    );
+    expect(found(errors)).toEqual([["coffee.bean", 2, TRAILING]]);
+    expect(handed.map(([file]) => file)).toEqual(["coffee.bean"]);
   });
 });

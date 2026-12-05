@@ -5223,6 +5223,79 @@ describe("a column-0 line of text that starts no entry", () => {
       ),
     ).toEqual(["1:23 Pipe symbol is deprecated.", invalid(4, 1, "remember")]);
   });
+
+  // w31/344: the engine raises its errors in a directive dropped for the line
+  // below as it reads the directive alone (`directivesAboveRefusedLineErrors`);
+  // here they are given, as the load locates them.
+  /** The scan of `lines` and the line of text below them, the engine refusing `refused` (from 1). */
+  const droppedAbove = (refused: number, ...lines: string[]) =>
+    stockSyntaxErrors(
+      { "main.bean": [...lines, "remember to ask", ""].join("\n") },
+      "main.bean",
+      [engineRefusal(refused)],
+    );
+  const ASK = [
+    invalid(4, 1, "remember"),
+    invalid(4, 10, "to"),
+    invalid(4, 13, "ask"),
+  ];
+
+  it.each<[string, string, string, string]>([
+    [
+      "a number expression's ( never closed",
+      '2026-08-30 * "Coffee qa"',
+      "  Expenses:Food  (4.50 USD",
+      "2:24 syntax error, unexpected CURRENCY",
+    ],
+    [
+      "an operator with no number after it",
+      '2026-08-30 * "Coffee qa"',
+      "  Expenses:Food  4.50 + USD",
+      "2:25 syntax error, unexpected CURRENCY, expecting PLUS or MINUS or LPAREN or NUMBER",
+    ],
+    [
+      "a number after the header's strings",
+      '2026-08-30 * "Coffee qa" 12',
+      "  Expenses:Food  4.50 USD",
+      "1:26 syntax error, unexpected NUMBER, expecting end of file or EOL or TAG or LINK",
+    ],
+  ])(
+    "keeps stock's words for the first error of a directive dropped for the line below, the engine's there giving way: %s",
+    (_, header, posting, stock) => {
+      const refused = header.endsWith(" 12") ? 1 : 2;
+      const errors = droppedAbove(refused, header, posting, "  Assets:Cash");
+      expect(
+        errors.map(
+          (e) =>
+            `${e.line}:${e.column} ${e.message.replace(/^(syntax error, [^:]*): .*$/u, "$1")}`,
+        ),
+      ).toEqual([stock, ...ASK]);
+      expect([...linesRestated(errors)]).toEqual([
+        `main.bean\u0000${refused}`,
+        "main.bean\u00004",
+      ]);
+    },
+  );
+
+  it.each([
+    "  Expenses:Food:Coffee  4.50 USD 2.00",
+    "  Expenses:Food  4.50 USD {",
+  ])(
+    "leaves the engine's error standing in a directive dropped for the line below where stock's words are not the scan's: %j",
+    (posting) => {
+      const errors = droppedAbove(
+        2,
+        '2026-08-30 * "Coffee qa"',
+        posting,
+        "  Assets:Cash",
+      );
+      expect(errors.map((e) => `${e.line}:${e.column} ${e.message}`)).toEqual(
+        ASK,
+      );
+      expect([...linesRestated(errors)]).toEqual(["main.bean\u00004"]);
+      expect(errors.some(restatesEngineParseError)).toBe(false);
+    },
+  );
 });
 
 // w31/299: a quote on a line whose first token stock's parser refuses (a

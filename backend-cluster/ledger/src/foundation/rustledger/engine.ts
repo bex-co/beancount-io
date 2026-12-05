@@ -8,6 +8,7 @@ import type {
   QueryResult,
 } from "@rustledger/wasm";
 import {
+  directivesAboveRefusedLineErrors,
   dropUnparsedTransactions,
   isParseSummary,
   locatedParseErrors,
@@ -418,9 +419,12 @@ const parseRefusals = new WeakMap<FileMap, ParseRefusal>();
  * `stockSyntaxErrors` finds an error in that the engine reads past
  * (`2026-02-01 ** "Cafe"`, `Expenses:Food:`, `5.00 USD,`, w31/274; see
  * `parse-refused-directives.ts`). A load whose engine reports a syntax error
- * is located first, so its errors are the ones the text raised. Each source
- * is scanned, located and loaded again once. The query stream rendered from a
- * booked snapshot holds no directive stock drops and is not scanned.
+ * is located first, so its errors are the ones the text raised, and each
+ * directive `parseableFiles` hands it blank for the line of text below it is
+ * read alone for its errors (`directivesAboveRefusedLineErrors`, w31/344), as
+ * stock reports its first one. Each source is scanned, located and loaded
+ * again once. The query stream rendered from a booked snapshot holds no
+ * directive stock drops and is not scanned.
  */
 function ledgerFromFiles(
   mod: RustledgerModule,
@@ -436,15 +440,18 @@ function ledgerFromFiles(
   }
   const parseable = parseableFiles(files, entryPoint);
   const ledger = mod.Ledger.fromFiles(parseable, entryPoint);
-  const errors =
-    ledger.isValid() || !ledger.getErrors().some(isParseSummary)
+  const scanned = entryPoint !== MATERIALIZED_ENTRY_POINT;
+  const errors = [
+    ...(ledger.isValid() || !ledger.getErrors().some(isParseSummary)
       ? []
-      : (locatedParseErrors(parseable, entryPoint, mod) ?? []);
+      : (locatedParseErrors(parseable, entryPoint, mod) ?? [])),
+    ...(scanned
+      ? directivesAboveRefusedLineErrors(files, entryPoint, mod)
+      : []),
+  ];
   const blanked = withoutDirectivesStockDrops(
     withoutParseRefusedDirectives(parseable, errors),
-    entryPoint === MATERIALIZED_ENTRY_POINT
-      ? new Map()
-      : directivesStockDrops(files, entryPoint, errors),
+    scanned ? directivesStockDrops(files, entryPoint, errors) : new Map(),
   );
   parseRefusals.set(files, {
     entryPoint,

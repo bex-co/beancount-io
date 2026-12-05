@@ -252,7 +252,10 @@ import {
  *    refuses the first token, stock's parser drops the dated directive
  *    straight above the line too, so the engine is handed it blank
  *    (`withoutDirectivesAboveRefusedLines`), its keys, tags and commodity go
- *    unchecked here, and each token stock's lexer refuses in it is reported;
+ *    unchecked here, and each token stock's lexer refuses in it is reported.
+ *    The engine's errors in it are those it raises reading it alone
+ *    (`directivesAboveRefusedLineErrors`, w31/344), which stand where the
+ *    scan has no words of stock's for them;
  *  - a token after a transaction's flag that the engine reads past (w31/274):
  *    a second flag, `txn`, a lone `#`, a capital or a date, spaced or
  *    written against the flag (`2026-02-01 ** "Cafe"`, `* !`, `txn *`,
@@ -2576,6 +2579,15 @@ function outerLines(
 const ENGINE_ERROR_STOCK_PARSES = /^parse error: too many strings\b/u;
 
 /**
+ * Whether `error` is a syntax error of the engine's (`P0012`) where stock's
+ * parser errs too, which drops the directive: not one stock raises only once
+ * its parser has read the directive ({@link ENGINE_ERROR_STOCK_PARSES}), so
+ * none of a directive it drops for the line below it (w31/344).
+ */
+export const isEngineSyntaxError = (error: BeancountError): boolean =>
+  error.code === "P0012" && !ENGINE_ERROR_STOCK_PARSES.test(error.message);
+
+/**
  * Each loaded file's lines, 0-based and in order, where the engine raised a
  * parse error of its own: stock's parser errs on those directives too, and
  * stays quiet after them (see {@link outerLines}).
@@ -2584,9 +2596,9 @@ function engineParseErrorLines(
   errors: readonly BeancountError[],
 ): Map<string, number[]> {
   const byFile = new Map<string, number[]>();
-  for (const { code, file, line, message } of errors) {
-    if (code !== "P0012" || !file || !line) continue;
-    if (ENGINE_ERROR_STOCK_PARSES.test(message)) continue;
+  for (const error of errors) {
+    const { file, line } = error;
+    if (!isEngineSyntaxError(error) || !file || !line) continue;
     const lines = byFile.get(file);
     if (lines) lines.push(line - 1);
     else byFile.set(file, [line - 1]);
@@ -3178,8 +3190,8 @@ function scan(
           : tagsLine);
       // A directive stock's parser drops at a column-0 line straight below
       // it whose first token its lexer refuses (w31/270), which the engine
-      // is handed blank: none of its lines is one the engine refuses then.
-      // One a stray quote blanks is read with the stray quotes (w31/266).
+      // is handed blank. One a stray quote blanks is read with the stray
+      // quotes (w31/266).
       while (
         strayAt < strayRanges.length &&
         strayRanges[strayAt]![1] <= block.startLine
@@ -3194,6 +3206,21 @@ function scan(
           readLines[block.endLine] ?? "",
           block.endLine === sourceLines.length - 1,
         );
+      // The engine's errors in such a directive are those it raises reading
+      // it alone (`directivesAboveRefusedLineErrors`, w31/344), as it loads
+      // none of it. Where the scan has stock's words for an error, they stand
+      // in for the engine's there, as before it read the directive at all;
+      // where it has none (`4.50 USD 2.00`, an unclosed `{`), the engine's
+      // stand, as for the directive with no line below it.
+      /** Whether the engine's error on 0-based `line` stands for an error the scan has stock's words for too: not in a directive dropped for the line below. */
+      const engineOwnsLine = (line: number) =>
+        !droppedBelow && engineRefusedLine(line);
+      /** In a directive dropped for the line below, the engine's error on its line at `index` gives way to the one reported there. */
+      const reportedOn = (index: number) => {
+        if (droppedBelow) {
+          restatedLines.add(`${file}\u0000${block.startLine + index + 1}`);
+        }
+      };
       // A line the engine refused itself, which it is handed blank (w31/255),
       // or any line of a directive dropped for the line below it, or for an
       // indented declaration in it, which the engine is handed blank too:
@@ -3323,10 +3350,11 @@ function scan(
             read.unread.column + 1,
           ),
         );
+        reportedOn(read.unread.index);
       } else if (
         read?.unread !== undefined &&
         failed === read.unread &&
-        (!engineRefusedLine(block.startLine + read.unread.index) ||
+        (!engineOwnsLine(block.startLine + read.unread.index) ||
           restatesLine(read.unread.index))
       ) {
         // Any other token there that the engine reads past: a second flag,
@@ -3349,6 +3377,7 @@ function scan(
             column + 1,
           ),
         );
+        reportedOn(index);
       }
       // The engine's error on the line gives way to stock's lexer errors
       // further on it, so one the engine raises itself before them is
@@ -3362,7 +3391,7 @@ function scan(
       const engineOwns =
         syntax?.unlessEngineRefuses === true &&
         !restatedOn &&
-        engineRefusedLine(
+        engineOwnsLine(
           block.startLine + syntax.index - (syntax.nextLine === true ? 1 : 0),
         );
       if (
@@ -3383,6 +3412,9 @@ function scan(
         );
         if (syntax.restates === true) restating.add(syntaxError);
         fileErrors.push(syntaxError);
+        reportedOn(syntax.index);
+        // And the line it is read from, where stock places it a line lower.
+        if (syntax.nextLine === true) reportedOn(syntax.index - 1);
       }
       for (const found of restated) {
         const lexerError = error(

@@ -36,6 +36,28 @@ jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     parseMultiFile: (files: Record<string, string>) => {
       located.push(files["main.bean"]!);
+      // A number after a posting's amount, which only the engine reports
+      // (w31/344).
+      const trailing = files["main.bean"]!.split("\n").indexOf(
+        "  Expenses:Food  10.00 USD 2.00",
+      );
+      if (trailing >= 0) {
+        return [
+          {
+            message:
+              "main.bean: parse error: unexpected trailing tokens after posting amount",
+            code: "P0012",
+            phase: "parse",
+            hint: null,
+            file: "main.bean",
+            line: trailing + 1,
+            column: 3,
+            end_line: trailing + 1,
+            end_column: 33,
+            severity: "error",
+          },
+        ];
+      }
       return files["main.bean"]!.includes("source: bank")
         ? [
             {
@@ -204,6 +226,47 @@ describe("a directive the engine refuses a line of (w31/255)", () => {
       "SELECT narration",
     );
     expect(result.rows).toEqual([["fund"]]);
+  });
+
+  it("keeps the error the engine raises reading a directive dropped for the line of text below it alone (w31/344)", async () => {
+    const lines = ledger("source: bank")
+      .replace("10.00 USD", "10.00 USD 2.00")
+      .replace("  source: bank\n", "")
+      .split("\n");
+    // The probe, then a line of text straight below it.
+    lines.splice(6, 0, "remember to ask");
+    const source = lines.join("\n");
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": source },
+      "main.bean",
+    );
+    expect(
+      snapshot.directives.map(
+        (directive) => (directive as { narration: string }).narration,
+      ),
+    ).toEqual(["fund"]);
+    expect(
+      snapshot.errors.map((error) => [error.line, error.code, error.message]),
+    ).toEqual([
+      [
+        5,
+        "P0012",
+        "parse error: unexpected trailing tokens after posting amount",
+      ],
+      [7, "P0012", "Invalid token: 'remember'"],
+      [7, "P0012", "Invalid token: 'to'"],
+      [7, "P0012", "Invalid token: 'ask'"],
+    ]);
+    expect(snapshot.valid).toBe(false);
+    // Read alone, its lines where they are; loaded blank.
+    expect(located).toEqual([
+      lines.map((line, at) => (at >= 3 && at <= 5 ? line : "")).join("\n"),
+    ]);
+    expect(new Set(built)).toEqual(
+      new Set([
+        lines.map((line, at) => (at >= 3 && at <= 5 ? "" : line)).join("\n"),
+      ]),
+    );
   });
 
   it("leaves a ledger the engine parses whole as it was, located never", async () => {

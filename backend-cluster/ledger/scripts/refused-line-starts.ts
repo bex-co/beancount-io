@@ -61,6 +61,16 @@ const REPRO_C = ledger(
   "remember to recount",
   "",
 );
+/**
+ * w31/344's repro from line 9: a coffee with a posting stock refuses, which
+ * only the engine reports, the text straight under it.
+ */
+const REFUSED_COFFEE = (posting: string) => [
+  '2026-08-31 * "qa-20261204-r23" "qa-20261204-r23 coffee"',
+  `  Expenses:Food:Coffee  ${posting}`,
+  "  Assets:Cash",
+];
+const REPRO_D = ledger(...REFUSED_COFFEE("4.50 USD 2.00"), RECEIPT, ...BALANCE);
 
 const invalid = (line: number, ...tokens: string[]) =>
   tokens.map((token) => [line, `Invalid token: '${token}'`]);
@@ -143,37 +153,84 @@ export async function verifyDirectivesAboveRefusedLines(): Promise<void> {
     "repro C: the balance above the line is dropped, so it is never checked (w31/270)",
   );
 
+  // The coffee's own error, which only the engine reports, is read from it
+  // alone, as stock reports it before the line below drops the coffee
+  // (w31/344); an unclosed `{` too, a line above stock's `unexpected EOL`
+  // as without the line below.
+  const TRAILING = "parse error: unexpected trailing tokens after posting amount";
+  const FAILED: [number, string] = [
+    14,
+    "Balance failed for Assets:Cash: expected 45.25 USD, got 49.75 USD",
+  ];
+  const d = await surfaces("refused-line-d", REPRO_D);
+  deepStrictEqual(
+    { errors: byLine(d.errors), balances: d.balances },
+    {
+      errors: byLine([
+        [10, TRAILING],
+        ...invalid(12, ...RECEIPT_TOKENS),
+        FAILED,
+      ]),
+      balances: [["Assets:Cash", units("49.75", "USD")]],
+    },
+    "repro D: the coffee's posting error, the line's invalid tokens, the coffee left out (w31/344)",
+  );
+  const unclosed = await surfaces(
+    "refused-line-d-cost",
+    ledger(...REFUSED_COFFEE("4.50 USD {"), RECEIPT, ...BALANCE),
+  );
+  deepStrictEqual(
+    byLine(unclosed.errors),
+    byLine([
+      [10, "parse error: unclosed cost specification: missing '}'"],
+      ...invalid(12, ...RECEIPT_TOKENS),
+      FAILED,
+    ]),
+    "repro D with an unclosed cost: its error stands as without the line below (w31/344)",
+  );
+  const d0 = await surfaces(
+    "refused-line-d0",
+    ledger(...REFUSED_COFFEE("4.50 USD 2.00"), ...BALANCE),
+  );
+  deepStrictEqual(
+    byLine(d0.errors),
+    byLine([[10, TRAILING], [13, FAILED[1]]]),
+    "control D0: the coffee's error with no line below it (w31/344)",
+  );
+
   // Every write preview (updateLedgerFiles' dry run on MCP and REST,
   // GraphQL's updateLedgerFile) diffs this error list.
   const { factory } = committingRepo({ "main.bean": ledger("") });
   const service = new LedgerDataService(factory as never, {} as never);
   const params = { ledgerId: "synthetic/refused-line", userId: undefined };
-  const projected = await projectNewLedgerErrors(
-    await service.checkProjectedErrors({
-      ...params,
-      overlays: [
-        {
-          path: "main.bean",
-          content: Buffer.from(REPRO_A).toString("base64"),
-        },
-      ],
-    }),
-    () => service.getErrors(params),
-  );
-  deepStrictEqual(
+  const preview = async (content: string) =>
     byLine(
-      projected.newErrors.map((error) => [
-        error.source?.lineno,
-        error.message,
-      ]),
-    ),
-    byLine([
-      ...invalid(12, ...RECEIPT_TOKENS),
-      [14, "Balance failed for Assets:Cash: expected 45.25 USD, got 49.75 USD"],
-    ]),
+      (
+        await projectNewLedgerErrors(
+          await service.checkProjectedErrors({
+            ...params,
+            overlays: [
+              {
+                path: "main.bean",
+                content: Buffer.from(content).toString("base64"),
+              },
+            ],
+          }),
+          () => service.getErrors(params),
+        )
+      ).newErrors.map((error) => [error.source?.lineno, error.message]),
+    );
+  deepStrictEqual(
+    await preview(REPRO_A),
+    byLine([...invalid(12, ...RECEIPT_TOKENS), FAILED]),
     "repro A's dry run previews stock's seven errors (w31/270)",
   );
+  deepStrictEqual(
+    await preview(REPRO_D),
+    byLine([[10, TRAILING], ...invalid(12, ...RECEIPT_TOKENS), FAILED]),
+    "repro D's dry run previews the coffee's error with the line's (w31/344)",
+  );
   console.log(
-    "✓ a column-0 line whose first token stock's lexer refuses drops the entry above it and reads stock's errors (w31/270)",
+    "✓ a column-0 line whose first token stock's lexer refuses drops the entry above it and reads stock's errors, the entry's own first error with them (w31/270, w31/344)",
   );
 }
