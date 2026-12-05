@@ -1403,8 +1403,12 @@ date` is a usage error (exit **2**) naming `date` and both ways out: add it to
 one row per account. An aggregate listed in `GROUP BY`, written out or through
 an alias or a position, is named as the aggregate (`count(*)` for `GROUP BY n`
 or `GROUP BY 2`) with the clause that remains. `= ANY(number)` names the
-operand and its type: `ANY` and `ALL` take a subquery, and `'grocery' IN tags`
-tests a set. Every BQL refusal names expressions and types as the query writes
+operand and its type: `ANY` and `ALL` take a set, a list or a subquery, and
+`'grocery' IN tags` tests a set. A member of `tags`, `links`,
+`other_accounts` or an Open's `currencies` compares as text, so
+`'grocery' = ANY(tags)`, `'Assets:Bank' = ANY(other_accounts)` and
+`'grocery' != ALL(tags)` answer, where `bean-query` refuses them for a member
+it leaves untyped. Every BQL refusal names expressions and types as the query writes
 them, and only one about a name that does not exist, or a syntax error, ends
 with the `.tables` hint.
 A function or operator that fails on a row's value is a usage error too

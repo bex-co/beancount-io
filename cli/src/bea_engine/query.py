@@ -64,7 +64,7 @@ from contextvars import ContextVar
 from decimal import ConversionSyntax, Decimal, DecimalException, InvalidOperation, localcontext
 from functools import cache, lru_cache, partial
 from pathlib import Path
-from typing import Any, NamedTuple, TextIO, get_origin
+from typing import Any, NamedTuple, TextIO, get_args, get_origin
 
 from bea_engine import protocol, stopping
 from bea_engine.paths import expand_path, is_descriptor_path
@@ -532,6 +532,8 @@ def _metadata_key(meta: Mapping[str, Any]) -> str:
 def _patch_beanquery() -> None:
     """bea's corrections to upstream's evaluation, in place before a query compiles."""
     from beanquery import query_compile, query_env, query_execute  # noqa: F401 - query_env registers functions
+    from beanquery.compiler import Compiler
+    from beanquery.parser import ast as bql
 
     _null_safe_ordering()
     for joinstr in query_compile.FUNCTIONS["joinstr"]:
@@ -539,6 +541,66 @@ def _patch_beanquery() -> None:
     for str_function in query_compile.FUNCTIONS["str"]:
         str_function.__call__ = _str
     query_execute.Unique = _MetadataUnique
+    compile_node = vars(Compiler)["_compile"]
+    for quantifier in (bql.Any, bql.All):
+        compile_node.register(quantifier, _any_or_all)
+
+
+#: Beanquery's set and list columns that it types without a member type,
+#: though each member is text: a tag, a link, an account, a currency.
+_TEXT_MEMBERS = frozenset({"tags", "links", "other_accounts", "currencies"})
+
+
+def _any_or_all(self: Any, node: Any) -> Any:
+    """Upstream's ANY and ALL, knowing that a tag, a link and an account are text (w1/524).
+
+    Upstream types `tags`, `links`, `other_accounts` and an Open's `currencies`
+    as a bare set or list, so a member's type was `object` and no comparison
+    matched it: `'food' = ANY(tags)` was refused `operator "equal(str, object)"
+    not supported` while `'food' IN tags` answered. Their members are text, as
+    upstream types those of `accounts`. A note's or a document's tags, a
+    `frozenset[str]`, are a set too. An untyped left operand is cast to the
+    members' type, as upstream casts one side of a comparison to the other's.
+    """
+    from beanquery import types
+    from beanquery.compiler import CompilationError
+    from beanquery.parser import ast as bql
+    from beanquery.query_compile import (
+        FUNCTIONS,
+        OPERATORS,
+        EvalAll,
+        EvalAny,
+        EvalColumn,
+        EvalConstantSubquery1D,
+        EvalGetter,
+        EvalQuery,
+    )
+
+    right = self._compile(node.right)
+    if isinstance(right, EvalQuery):
+        if len(right.columns) != 1:
+            raise CompilationError("subquery has too many columns", node.right)
+        right = EvalConstantSubquery1D(right)
+    # `right_dtype` and `node` are what `_any_operand_refusal` reads back.
+    right_dtype = get_origin(right.dtype) or right.dtype
+    if right_dtype not in {list, set, frozenset}:
+        raise CompilationError(f"not a list or set but {right_dtype}", node.right)
+    column = right.getter if isinstance(right, EvalGetter) else right
+    name = getattr(column, "name", type(column).__name__)
+    untyped = str if isinstance(column, EvalColumn) and name in _TEXT_MEMBERS else object
+    (member,) = get_args(right.dtype) or (untyped,)
+    left = self._compile(node.left)
+    if left.dtype is object and (cast := types.MAP.get(member)) is not None:
+        left = types.function_lookup(FUNCTIONS, cast, [left])(self.context, [left])
+    op = self._OPERATORS[node.op]
+    implementation = next((func for func in OPERATORS[op] if func.__intypes__ == [member, left.dtype]), None)
+    if implementation is None:
+        # Worded as upstream refuses `number = account`: `equal(decimal, str)`.
+        raise CompilationError(
+            f'operator "{op.__name__.lower()}({types.name(left.dtype)}, {types.name(member)})" not supported', node
+        )
+    quantified = EvalAll if type(node) is bql.All else EvalAny
+    return quantified(implementation(None, None).operator, left, right)
 
 
 #: The command a printed `.tables` or `.help` remedy runs: the ledger and mode
@@ -4088,17 +4150,20 @@ def _explained_refusal(message: str, frames: list[Any]) -> tuple[str, list[str]]
     Its wording names a hidden ORDER BY target `"None"`, a GROUP BY entry by
     its syntax tree, and an ANY operand by its Python class (w1/521). The
     frame that raised holds what the query wrote, so each is named that way.
+    ANY and ALL compile through bea's `_any_or_all` (w1/524).
     """
-    if not frames or not _in_beanquery(frames[-1]):
+    if not frames:
         return None
-    raised, scope = frames[-1].f_code.co_name, frames[-1].f_locals
-    if raised == "_select" and "targets are missing" in message:
+    raised, scope = frames[-1].f_code, frames[-1].f_locals
+    if raised is _any_or_all.__code__ and message.startswith("not a list or set"):
+        return _any_operand_refusal(scope)
+    if not _in_beanquery(frames[-1]):
+        return None
+    if raised.co_name == "_select" and "targets are missing" in message:
         return _ungrouped_refusal(scope)
-    if raised == "_compile_group_by" and "GROUP-BY expressions may not" in message:
+    if raised.co_name == "_compile_group_by" and "GROUP-BY expressions may not" in message:
         select = frames[-2].f_locals.get("node") if len(frames) > 1 else None
         return _aggregate_grouped_refusal(scope, select)
-    if raised == "_all" and message.startswith("not a list or set"):
-        return _any_operand_refusal(scope)
     return None
 
 
@@ -4216,7 +4281,6 @@ def _any_operand_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | No
     keyword = "ALL" if type(node).__name__ == "All" else "ANY"
     advice = [f"Compare with each row of a subquery instead: account = {keyword}(SELECT account WHERE number > 0)"]
     if keyword == "ANY":
-        # `'x' = ANY(tags)` itself fails: Beanquery types a tag set's members as `object`.
         advice.append("Or test whether a set such as tags holds a value with IN: 'grocery' IN tags")
     kind = _type_kind(dtype)
     named = operand if kind.lower() == operand.lower() else f"{operand} ({kind})"
