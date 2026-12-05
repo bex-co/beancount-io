@@ -109,7 +109,7 @@ describe("an emptied lot beside a held one", () => {
       ],
       ["account", "sum(position)"],
     );
-    expect(row).toBe("Assets:Broker  2 GLD, 5 GLD, 10.00 USD");
+    expect(row).toBe("Assets:Broker  5 GLD, 2 GLD, 10.00 USD");
   });
 
   it("does not take the scale of an emptied lot into the structured sum", () => {
@@ -131,5 +131,102 @@ describe("an emptied lot beside a held one", () => {
     expect(
       queryResultToShellResult(result(rows, columns)).table?.rows[0]?.[1],
     ).toEqual({});
+  });
+});
+
+/**
+ * w3/672: the engine lists an inventory's positions in the order the rows'
+ * postings came in, so a yearly income column read `USD, VACHR, IRAUSD` for one
+ * year and `IRAUSD, USD, VACHR` for the next. Stock `bean-query` (beanquery
+ * 0.2.0, `InventoryRenderer.positionsortkey`) lists every row by currency, A to
+ * Z, and a currency's lots with the larger units first. The first two rows
+ * are the engine's own cells for the note's query on the example ledger.
+ */
+describe("the order of an inventory's positions", () => {
+  const lines = (rows: unknown[][], columns: string[]) =>
+    queryResultToText(result(rows, columns))
+      .trimEnd()
+      .split("\n")
+      .slice(2)
+      .map((line) => line.trimEnd());
+
+  it("lists every row's currencies A to Z, whatever order the engine gave", () => {
+    const rows = [
+      [
+        2015,
+        inventory(
+          ["-134381.10", "USD"],
+          ["-135", "VACHR"],
+          ["-18000", "IRAUSD"],
+        ),
+      ],
+      [
+        2016,
+        inventory(
+          ["-18000", "IRAUSD"],
+          ["-129974.58", "USD"],
+          ["-130", "VACHR"],
+        ),
+      ],
+      [
+        2017,
+        inventory(["-90", "VACHR"], ["-93588.90", "USD"], ["-18500", "IRAUSD"]),
+      ],
+    ];
+    expect(lines(rows, ["y", "p"])).toEqual([
+      "2015  -18000 IRAUSD, -134381.10 USD, -135 VACHR",
+      "2016  -18000 IRAUSD, -129974.58 USD, -130 VACHR",
+      "2017  -18500 IRAUSD, -93588.90 USD, -90 VACHR",
+    ]);
+  });
+
+  it("compares currency names by code point, as stock's sort does", () => {
+    // The example ledger's assets in the order its account tree took them,
+    // and two names that a punctuation mark and a digit tell apart.
+    const [row] = lines(
+      [
+        [
+          "Assets:US",
+          inventory(
+            ["1.00", "USD"],
+            ["2", "VACHR"],
+            ["3.000", "VBMPX"],
+            ["4.000", "RGAGX"],
+            ["5", "VEA"],
+            ["6", "ITOT"],
+            ["7", "VHT"],
+            ["8", "GLD"],
+            ["9", "A.B"],
+            ["10", "A1"],
+          ),
+        ],
+      ],
+      ["account", "sum(position)"],
+    );
+    expect(row).toBe(
+      "Assets:US  9 A.B, 10 A1, 8 GLD, 6 ITOT, 4.000 RGAGX, 1.00 USD, 2 VACHR, 3.000 VBMPX, 5 VEA, 7 VHT",
+    );
+  });
+
+  it("lists a currency's lots with the larger units first, signs included", () => {
+    const [held, sold] = lines(
+      [
+        ["Assets:Broker", inventory(["2", "GLD"], ["5", "GLD"], ["3", "GLD"])],
+        [
+          "Assets:Short",
+          inventory(["-5", "GLD"], ["-2", "GLD"], ["-3.5", "GLD"]),
+        ],
+      ],
+      ["account", "sum(position)"],
+    );
+    expect(held).toBe("Assets:Broker  5 GLD, 3 GLD, 2 GLD");
+    expect(sold).toBe("Assets:Short   -2 GLD, -3.5 GLD, -5 GLD");
+  });
+
+  it("leaves the structured cell's sums as they were", () => {
+    const rows = [[2015, inventory(["-135", "VACHR"], ["-18000", "IRAUSD"])]];
+    expect(
+      queryResultToShellResult(result(rows, ["y", "p"])).table?.rows,
+    ).toEqual([[2015, { IRAUSD: "-18000", VACHR: "-135" }]]);
   });
 });

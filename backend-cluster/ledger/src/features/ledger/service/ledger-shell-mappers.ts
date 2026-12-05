@@ -556,11 +556,32 @@ function heldPositions<P extends { units: AmountValue }>(positions: P[]): P[] {
 }
 
 /**
+ * Stock's order for an inventory's positions (beanquery 0.2.0,
+ * `InventoryRenderer.positionsortkey`): by currency, A to Z by code point,
+ * then the larger units first. Stock breaks a tie on the lot's cost, which
+ * the engine's cell does not carry, so tied lots keep the engine's order.
+ */
+function compareInventoryPositions(
+  a: { units: AmountValue },
+  b: { units: AmountValue },
+): number {
+  const left = a.units.currency;
+  const right = b.units.currency;
+  if (left !== right) return left < right ? -1 : 1;
+  const leftNumber = bookedNumber(a.units.number);
+  const rightNumber = bookedNumber(b.units.number);
+  if (leftNumber === undefined || rightNumber === undefined) return 0;
+  return rightNumber.comparedTo(leftNumber) ?? 0;
+}
+
+/**
  * An inventory in the text table, with the structured cell's zero rules: an
  * emptied lot is not held, and neither is a currency whose positions net to
  * zero, so an all-zero running balance is blank like the `{}` the structured
- * result and stock show, not an invented `0 USD` (w23/200). Positions of
- * currencies that remain print as the engine wrote them.
+ * result and stock show, not an invented `0 USD` (w23/200). The positions that
+ * remain print in stock's order, not the engine's, which follows the order the
+ * rows' postings came in: a yearly income column read `USD, VACHR, IRAUSD`
+ * for one year and `IRAUSD, USD, VACHR` for the next (w3/672).
  */
 function formatInventoryText(cell: {
   positions: { units: AmountValue }[];
@@ -569,9 +590,9 @@ function formatInventoryText(cell: {
   const held = new Set(
     Object.keys(unitsToCurrencyMap(lots.map((p) => p.units))),
   );
-  const positions = lots.filter((position) =>
-    held.has(position.units.currency),
-  );
+  const positions = lots
+    .filter((position) => held.has(position.units.currency))
+    .sort(compareInventoryPositions);
   return positions.length === 0 ? "" : formatCellValue({ positions });
 }
 
