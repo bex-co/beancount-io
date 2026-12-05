@@ -13,6 +13,7 @@ dangling link or a folder is reported as such, never followed (w1/484).
 
 from __future__ import annotations
 
+import errno
 import os
 import re
 from contextlib import suppress
@@ -91,8 +92,12 @@ class AgentFilesRefused(Exception):
         return f"{why}; {unwritten}"
 
     def error(self, message: str, *, result: dict[str, Any] | None = None) -> BeaError:
-        """`message` as a permission failure (exit 3) or the catch-all (exit 1), as the export writer says it."""
-        kind = AuthError if isinstance(self.cause, PermissionError) else LedgerError
+        """`message` as a permission failure (exit 3) or the catch-all (exit 1), as the export writer says it.
+
+        A read-only file system is the filesystem refusing too (w1/529).
+        """
+        refused = isinstance(self.cause, PermissionError) or self.cause.errno == errno.EROFS
+        kind = AuthError if refused else LedgerError
         return kind(message, result=result)
 
 

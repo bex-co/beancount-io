@@ -280,8 +280,8 @@ its file list included. `--force` is the only way past the second case
 A destination the filesystem will not let the command write is a permission
 failure, exit **3**, in text and under `--json` alike: `query -o`, `format -o`
 and `treeify -o` refuse a read-only existing file rather than replacing it, and
-a new file in a directory that is not writable, naming the path and leaving
-everything as it was.
+a new file in a directory that is not writable or a path on a read-only file
+system, naming the path and leaving everything as it was.
 `price export` stages every file before any lands: a stop (SIGTERM, SIGHUP or
 Ctrl-C) or a failed write while it stages, such as a full disk, leaves the
 destination as it was, directories included, so the retry needs no `--force`.
@@ -375,7 +375,7 @@ result too, under `--json` as well; a closed one is refused naming `--output`.
 | 0 | — | Success: the documented effect happened |
 | 1 | `validation` | Ledger or validation error, and the catch-all for any other runtime failure |
 | 2 | `usage` | Bad arguments, missing target, missing extra, or input needed under `--no-input` |
-| 3 | `auth` | Authentication or permission failure |
+| 3 | `auth` | Authentication or permission failure, including a write to a read-only file system |
 | 4 | `conflict` | Conflict, or a write whose outcome is unknown |
 
 This write-outcome protection includes `init` and `price export`: if their
@@ -692,7 +692,8 @@ limit), no part of it is left behind, an `AGENTS.md` written before a refused
 the file that could not be written, and gives `bea init --existing ROOT` to
 write the pair later; `error.result` holds the
 created ledger with `agent_files` marking that file `failed` and the other
-`skipped`. A folder that refuses the write for permission exits **3**.
+`skipped`. A folder that refuses the write for permission, or sits on a
+read-only file system, exits **3**.
 
 Currency symbols follow Beancount syntax, including custom and crypto symbols;
 the CLI does not check an ISO currency registry. `init --currency US` is valid
@@ -763,7 +764,7 @@ Nothing else changes: no ledger file is written, an existing `AGENTS.md` or
 repository is created or staged. When the filesystem refuses either agent
 file, neither is left behind (as with `--agent-files`) and the command exits
 **1** with `Cannot write PATH (reason); nothing was written.` (**3** for a
-permission refusal), so a retry writes both. Claude Code reads `CLAUDE.md`, not
+permission refusal or a read-only file system), so a retry writes both. Claude Code reads `CLAUDE.md`, not
 `AGENTS.md`, so when an `AGENTS.md` is kept and no `CLAUDE.md` exists, the
 note says what to add: a `CLAUDE.md` containing exactly `@AGENTS.md`. A
 `CLAUDE.md` that exists but does not import `AGENTS.md` is named the same way.
@@ -1859,7 +1860,11 @@ Writes respect the destination file's permissions: a read-only file produces
 exit **3**, even when its directory permits replacement. This also applies to
 import and to `bea format -i`, which replaces the file itself rather than
 handing it to upstream's formatter. A read-only root can still validate a
-writable `--into` file.
+writable `--into` file. A ledger on a read-only file system (a `:ro` container
+mount, a mounted backup or disk image) is refused the same way by every
+write — `add`, `update`, `import --apply` and `format -i` alike — with exit
+**3** and `Cannot write PATH: it is on a read-only file system`, since no
+permission change can make it writable; nothing is written.
 
 Beancount books one day's transactions in line-number order, whichever file
 holds them, so an entry appended near the top of a short root books ahead of a

@@ -1762,7 +1762,7 @@ def _publish_candidate(scratch: Path, candidate: Path, file: Path) -> bool:
     except PermissionError:
         raise _RenameDenied from None
     except OSError as exc:
-        raise StagingFailed(_stage_failed(file, exc)) from exc
+        raise _stage_failed(file, exc) from exc
     return True
 
 
@@ -1777,7 +1777,7 @@ def _fill_candidate(fd: int, content: str, file: Path) -> None:
             stream.flush()
             os.fsync(stream.fileno())
     except OSError as exc:
-        raise StagingFailed(_stage_failed(file, exc)) from exc
+        raise _stage_failed(file, exc) from exc
 
 
 @contextmanager
@@ -1815,7 +1815,7 @@ def candidate_file(file: Path, content: str, *, mode: int = 0o600, _direct: bool
                     "writable before retrying. Nothing was written."
                 ) from exc
             except OSError as exc:
-                raise StagingFailed(_stage_failed(file, exc)) from exc
+                raise _stage_failed(file, exc) from exc
             fallback = False
             try:
                 _fill_candidate(fd, content, file)
@@ -1823,9 +1823,9 @@ def candidate_file(file: Path, content: str, *, mode: int = 0o600, _direct: bool
                     try:
                         _hold_candidate(fd)
                     except OSError as exc:
-                        raise StagingFailed(_stage_failed(file, exc)) from exc
+                        raise _stage_failed(file, exc) from exc
                     if not candidate.exists():
-                        raise StagingFailed(_stage_failed(file, FileNotFoundError("removed by a concurrent sweep")))
+                        raise _stage_failed(file, FileNotFoundError("removed by a concurrent sweep"))
                 elif sys.platform == "win32":
                     # An open handle blocks renaming there, so the descriptor
                     # is closed and reopened around it; the sweep deletes,
@@ -1842,12 +1842,12 @@ def candidate_file(file: Path, content: str, *, mode: int = 0o600, _direct: bool
                         try:
                             fd = os.open(candidate, os.O_RDWR)
                         except OSError as exc:
-                            raise StagingFailed(_stage_failed(file, exc)) from exc
+                            raise _stage_failed(file, exc) from exc
                 else:
                     try:
                         _hold_candidate(fd)
                     except OSError as exc:
-                        raise StagingFailed(_stage_failed(file, exc)) from exc
+                        raise _stage_failed(file, exc) from exc
                     if candidate.exists():
                         # A 64-bit token collision; the finally below cleans the scratch.
                         continue
@@ -1886,15 +1886,46 @@ def candidate_file(file: Path, content: str, *, mode: int = 0o600, _direct: bool
             return
 
 
-def _stage_failed(file: Path, exc: OSError) -> str:
+def _stage_failed(file: Path, exc: OSError) -> EngineError:
     """A staged copy the filesystem would not take (a full disk, a size limit), in bea's words.
 
     Only a permission refusal had a sentence: the rest surfaced as `OSError:
     [Errno 27] File too large`, with nothing saying the file was untouched (w5/410).
+    A read-only file system is the filesystem refusing, not a full disk: it
+    exits 3 with the same sentence `require_writable` gives (w1/529).
     """
-    return (
+    if exc.errno == errno.EROFS:
+        return read_only_refusal(file)
+    return StagingFailed(
         f"Cannot write a staged copy of {file.name} in {file.parent} "
         f"({exc.strerror or type(exc).__name__}); nothing was written."
+    )
+
+
+def on_read_only_file_system(path: Path) -> bool:
+    """Whether `path` is on a volume mounted read-only: a `:ro` container mount, a mounted backup or image.
+
+    Its mode bits still say writable, and no chmod can change that, so it is
+    told apart before the mode check. Windows has no `statvfs`.
+    """
+    if not hasattr(os, "statvfs"):
+        return False
+    try:
+        return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+    except OSError:
+        return False
+
+
+def read_only_refusal(file: Path) -> AuthError:
+    """The one refusal for a write to a read-only file system, from the pre-check or the staged copy (w1/529).
+
+    `add` and `update transaction` told the user to change permissions, which
+    a read-only mount refuses too, while the batch writes and `format -i`
+    called it a failed staged copy with the validation exit status.
+    """
+    return AuthError(
+        f"Cannot write {file}: it is on a read-only file system. Nothing was written; use a writable disk "
+        "or remount the volume read-write, then retry."
     )
 
 
@@ -6897,6 +6928,8 @@ def _only_opens(texts: list[str]) -> bool:
 
 def require_writable(file: Path) -> None:
     """Respect file permissions even though rename only needs directory access."""
+    if on_read_only_file_system(file):
+        raise read_only_refusal(file)
     if not file.stat().st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH) or not os.access(file, os.W_OK):
         raise AuthError(
             f"Ledger file is read-only or not writable: {file}. "

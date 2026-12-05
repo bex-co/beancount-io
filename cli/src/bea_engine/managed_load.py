@@ -27,6 +27,7 @@ so the portable export t005 builds reads the same bytes the load parsed.
 from __future__ import annotations
 
 import contextlib
+import errno
 import functools
 import glob
 import io
@@ -2172,9 +2173,13 @@ def _shadow(path: Path, content: str, entry: Path, managed: list[_PendingSource]
         except AuthError as exc:
             if is_candidate_file(entry):
                 raise
-            raise AuthError(
-                _staging_refused(entry, path.parent, managed, "is not writable", "Make that directory writable")
-            ) from exc
+            # A read-only mount, which no chmod makes writable (w1/529).
+            why, remedy = (
+                ("is on a read-only file system", "Copy the ledger to a writable disk")
+                if isinstance(exc.__cause__, OSError) and exc.__cause__.errno == errno.EROFS
+                else ("is not writable", "Make that directory writable")
+            )
+            raise AuthError(_staging_refused(entry, path.parent, managed, why, remedy)) from exc
         except StagingFailed as exc:
             # A full disk or quota (w5/408): the staged write's own words say
             # "nothing was written", which a read never meant to do.

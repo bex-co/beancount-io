@@ -30,7 +30,14 @@ from cli.config import package_version
 from cli.errors import AuthError, BeaError, LedgerError, UsageError, to_bea_error
 from cli.include_glob import check_glob, stray_matches, unmatchable_folder, unmatchable_include_cause
 from cli.paths import expand_path, refuse_too_long_name
-from cli.utils import atomic_write, inert_diff, inert_text, single_line
+from cli.utils import (
+    atomic_write,
+    inert_diff,
+    inert_text,
+    on_read_only_file_system,
+    read_only_refusal,
+    single_line,
+)
 
 
 def _json_mode() -> bool:
@@ -1373,9 +1380,11 @@ def require_writable_destination(destination: Path, flag: str = "--output") -> N
         existing = None
     if existing is not None and not stat.S_ISREG(existing.st_mode):
         return
+    parent = destination.parent
+    if on_read_only_file_system(destination if existing is not None else parent):
+        raise read_only_refusal(destination)
     if existing is not None and not os.access(destination, os.W_OK):
         raise AuthError(f"{flag} {destination} is read-only and cannot be replaced. Nothing was written.")
-    parent = destination.parent
     if existing is None and parent.is_dir() and not os.access(parent, os.W_OK | os.X_OK):
         raise AuthError(
             f"Cannot write {destination}: the directory {parent.resolve()} is not writable. Nothing was written."

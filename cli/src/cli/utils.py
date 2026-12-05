@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import os
 import re
 import secrets
@@ -520,6 +521,28 @@ def _unwinding_on_stop() -> Iterator[list[Path]]:
             signal.signal(number, previous)
 
 
+def on_read_only_file_system(path: Path) -> bool:
+    """Whether `path` is on a volume mounted read-only: a `:ro` container mount, a mounted backup or image.
+
+    No chmod can make it writable, so it is told apart from a permission
+    refusal and said as itself. Windows has no `statvfs`.
+    """
+    if not hasattr(os, "statvfs"):
+        return False
+    try:
+        return bool(os.statvfs(path).f_flag & os.ST_RDONLY)
+    except OSError:
+        return False
+
+
+def read_only_refusal(path: Path) -> AuthError:
+    """A write to a read-only file system refused in the words the engine uses for a ledger (w1/529)."""
+    return AuthError(
+        f"Cannot write {path}: it is on a read-only file system. Nothing was written; use a writable disk "
+        "or remount the volume read-write, then retry."
+    )
+
+
 def _stage_and_replace(
     path: Path, content: str, *, export: bool, mode: int | None, creation_mode: int, staged: list[Path]
 ) -> None:
@@ -544,6 +567,8 @@ def _stage_and_replace(
         except OSError as exc:
             if not export:
                 raise
+            if exc.errno == errno.EROFS:
+                raise read_only_refusal(path) from exc
             # A full disk refused the copy itself: the stdout sentence, "Could
             # not write output", named no file and not that nothing was written (w5/610).
             raise LedgerError(
