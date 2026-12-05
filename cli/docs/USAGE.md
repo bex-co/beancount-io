@@ -3722,8 +3722,13 @@ The configuration directory is checked before a session is created, too, so a
 folder you have to fix never costs an approval: when it is on a read-only file
 system, sits in a folder that is not writable, or is a file, `cloud login`
 exits **3** naming `credentials.json` and the reason, as every other write of a
-user file does, and opens no browser. A save that still fails after the
-approval leaves no partial file and keeps the previous login.
+user file does, and opens no browser. So does a writable folder where
+`credentials.json` itself cannot be replaced: a directory or another
+non-regular file in its place, a file marked immutable or append-only
+(`chflags`, on macOS and the BSDs), or a `credentials.json.tmp` left behind
+that bea cannot clear; the message names that file, never the folder. A save
+that still fails after the approval leaves no partial file, keeps the previous
+login, and names what refused it.
 
 `bea cloud status` reports the credential source (`file` or `environment`),
 the server it is for (`server` under `--json`), its expiry, and the account it
@@ -3807,9 +3812,11 @@ What it does, and the decisions behind it (w22/m12):
   in the dashboard under Settings → Personal access tokens, where it can be
   revoked like any other. `bea` keeps it in `git-credential.json` beside
   `credentials.json` (`0600`). When it lapses, the next Git command gets a
-  fresh one for as long as the login is valid. A configuration directory that
-  cannot hold the file is refused before a token is minted, exit **3** as for
-  `cloud login`, so no token is left valid on the server with no copy here.
+  fresh one for as long as the login is valid. A configuration directory, or a
+  `git-credential.json` in it, that cannot hold the token is refused before a
+  token is minted, exit **3** as for `cloud login`, so no token is left valid
+  on the server with no copy here; a save that still fails after the mint
+  revokes the new token again and says so.
 - **The Git address is read from the server**, from the `http_url` of the
   first ledger the account can reach, because Git may be served from another
   address than the API (`BEA_API_URL`). An account with no ledger yet exits
@@ -3839,7 +3846,12 @@ What it does, and the decisions behind it (w22/m12):
   `setup`.
 - **`bea cloud git setup --undo`** removes exactly the two config values and
   revokes the token. Signed out, it still removes the local setup, exits
-  **1**, and names the token it could not revoke.
+  **1**, and names the token it could not revoke. It first checks that it can
+  remove `git-credential.json`: in a folder it cannot write, on a read-only
+  volume, or with the file marked immutable, it exits **3**, changes neither
+  the Git config nor the server, and says "Nothing was changed". A removal
+  that still fails at the end says what was undone and which file to delete,
+  exit **3** (**1** when the token could not be revoked either).
 
 One server at a time: `setup` for a second server exits **2** until the first
 is undone. `BEA_API_URL` must name the same server in the shell where Git

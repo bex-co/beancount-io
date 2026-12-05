@@ -16,7 +16,7 @@ from cli.api.rest_client.api.ledger_v_1 import (
 )
 from cli.api.rest_client.models.create_cli_auth_session_body import CreateCliAuthSessionBody
 from cli.api.rest_client.models.create_cli_auth_session_body_client import CreateCliAuthSessionBodyClient
-from cli.auth.credentials import grant_expiry, require_private_directory, save_credentials
+from cli.auth.credentials import grant_expiry, require_private_destination, save_credentials
 from cli.config import credentials_path, package_version, settings
 from cli.errors import AuthError, UnreadableSuccess, request_id_from
 
@@ -49,9 +49,10 @@ def run_device_flow(client: AuthenticatedClient, dashboard_url: str) -> tuple[st
     the person to type into the browser. The verification URL therefore carries
     no secret — opening it, or having it opened for you, authorizes nothing.
     """
-    # Before a session exists: a folder that cannot hold the login is refused
-    # now, not after the person approved this device in the browser (w1/533).
-    require_private_directory(credentials_path())
+    # Before a session exists: a folder or file that cannot hold the login is
+    # refused now, not after the person approved this device in the browser
+    # (w1/533, w1/534).
+    require_private_destination(credentials_path())
     session = unwrap(
         call(
             create_cli_auth_session.sync_detailed,

@@ -17,7 +17,7 @@ import stat
 import subprocess
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -92,21 +92,21 @@ def _ledgers(httpx_mock: HTTPXMock, *ledgers: dict[str, object]) -> None:
     httpx_mock.add_response(method="GET", url=f"{_API}/api-gateway/v1/ledgers?limit=1", json=list(ledgers))
 
 
-def _mint(httpx_mock: HTTPXMock, key_id: str = "key_1", plaintext: str = "bcio_minted") -> None:
-    httpx_mock.add_response(
-        method="POST",
-        url=f"{_API}/api-gateway/v1/api-keys",
-        json={
-            "key": {
-                "id": key_id,
-                "name": "bea git on laptop",
-                "keyPrefix": plaintext[:13],
-                "scopes": ["ledger.read", "ledger.write"],
-                "createdAt": "2026-11-18T00:00:00Z",
-            },
-            "plaintext": plaintext,
+def _minted(key_id: str = "key_1", plaintext: str = "bcio_minted") -> dict[str, object]:
+    return {
+        "key": {
+            "id": key_id,
+            "name": "bea git on laptop",
+            "keyPrefix": plaintext[:13],
+            "scopes": ["ledger.read", "ledger.write"],
+            "createdAt": "2026-11-18T00:00:00Z",
         },
-    )
+        "plaintext": plaintext,
+    }
+
+
+def _mint(httpx_mock: HTTPXMock, key_id: str = "key_1", plaintext: str = "bcio_minted") -> None:
+    httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/api-keys", json=_minted(key_id, plaintext))
 
 
 def _revoke(httpx_mock: HTTPXMock, key_id: str = "key_1") -> None:
@@ -965,3 +965,158 @@ def test_logout_names_the_git_token_a_read_only_configuration_kept(
         f"Logged out, but the Git token 'bea git on laptop' could not be removed from {helper.state_path()} "
         "(Read-only file system); delete the file yourself."
     ) in " ".join(result.stderr.split())
+
+
+# --- the state file itself, and undoing in a folder bea cannot write (w1/534) ---
+
+
+def _said(result: object) -> str:
+    return " ".join(result.stderr.split())  # type: ignore[attr-defined]
+
+
+def test_setup_where_the_state_file_is_a_directory_mints_no_token(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path
+) -> None:
+    """The repro: the folder check passed, the server minted, then `(Is a directory)`, exit 1, token orphaned."""
+    helper.state_path().mkdir()
+    _flags(httpx_mock, selfHost=True)
+    _ledgers(httpx_mock, _ledger())
+
+    result = _setup()
+
+    assert result.exit_code == 3, result.output
+    assert (
+        f"Cannot write {helper.state_path()}: it is a directory. Nothing was written; move it out of the way, "
+        "then retry."
+    ) in _said(result)
+    assert [r.method for r in httpx_mock.get_requests()] == ["GET", "GET"]
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert helper.state_path().is_dir()
+
+
+def test_setup_whose_save_fails_after_the_mint_revokes_the_token_again(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path
+) -> None:
+    """Something put in the way between the check and the mint: the token goes back, and Git stays as it was."""
+    staged = helper.state_path().with_name("git-credential.json.tmp")
+    _flags(httpx_mock, selfHost=True)
+    _ledgers(httpx_mock, _ledger())
+
+    def minted_then_in_the_way(request: httpx.Request) -> httpx.Response:
+        staged.mkdir()
+        return httpx.Response(200, json=_minted())
+
+    httpx_mock.add_callback(minted_then_in_the_way, method="POST", url=f"{_API}/api-gateway/v1/api-keys")
+    _revoke(httpx_mock)
+
+    result = _setup()
+
+    assert result.exit_code == 3, result.output
+    assert (
+        f"Cannot write {helper.state_path()}: {staged}, where bea stages it, is a directory. Nothing was written; "
+        "move it out of the way, then retry. The Git token the server had just minted is revoked again."
+    ) in _said(result)
+    assert [(r.method, r.url.path) for r in httpx_mock.get_requests()][2:] == [
+        ("POST", "/api-gateway/v1/api-keys"),
+        ("DELETE", "/api-gateway/v1/api-keys/key_1"),
+    ]
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert not helper.state_path().exists()
+
+
+def test_get_with_a_staged_copy_in_the_way_mints_nothing(httpx_mock: HTTPXMock, signed_in: None) -> None:
+    _stored(expires_at=(datetime.now(tz=UTC) - timedelta(hours=1)).isoformat())
+    staged = helper.state_path().with_name("git-credential.json.tmp")
+    staged.mkdir()
+
+    result = _credential("get", _REQUEST)
+
+    assert (result.exit_code, result.stdout) == (0, "")
+    assert result.stderr.startswith(
+        f"bea: Cannot write {helper.state_path()}: {staged}, where bea stages it, is a directory."
+    )
+    assert result.stderr.count("\n") == 1
+    assert httpx_mock.get_requests() == []
+
+
+@pytest.mark.parametrize("json_output", [False, True], ids=["human", "json"])
+def test_undo_in_a_folder_it_cannot_write_changes_nothing(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, bea_config_dir: Path, json_output: bool
+) -> None:
+    """The repro: the Git config was edited and the token revoked, then a raw `[Errno 13]`, exit 1."""
+    if os.geteuid() == 0:
+        pytest.skip("root removes files from a 0500 folder")
+    helper.install_helper(_GIT)
+    configured = git_config.read_text()
+    stored = _stored()
+    bea_config_dir.chmod(0o500)
+    try:
+        result = _setup("--undo", json_output=json_output)
+    finally:
+        bea_config_dir.chmod(0o700)
+
+    assert result.exit_code == 3, result.output
+    refusal = (
+        f"Cannot remove {helper.state_path()}: the directory {bea_config_dir} is not writable. Nothing was changed."
+    )
+    if json_output:
+        error = json.loads(result.stderr)["error"]
+        assert (error["category"], error["message"]) == ("auth", refusal)
+    else:
+        assert refusal in _said(result)
+    assert httpx_mock.get_requests() == []
+    assert git_config.read_text() == configured
+    assert helper.load_state() == stored
+
+
+def test_undo_of_an_immutable_record_changes_nothing(
+    httpx_mock: HTTPXMock, signed_in: None, git_config: Path, immutable: Callable[[Path], None]
+) -> None:
+    helper.install_helper(_GIT)
+    configured = git_config.read_text()
+    _stored()
+    immutable(helper.state_path())
+
+    result = _setup("--undo")
+
+    assert result.exit_code == 3, result.output
+    assert (
+        f"Cannot remove {helper.state_path()}: it is marked immutable (the uchg flag). Nothing was changed; "
+        f"clear it with 'chflags nouchg {helper.state_path()}', then retry."
+    ) in _said(result)
+    assert httpx_mock.get_requests() == []
+    assert git_config.read_text() == configured
+
+
+@pytest.mark.parametrize("signed", [True, False], ids=["revoked", "signed-out"])
+def test_undo_whose_removal_fails_at_the_end_says_what_was_undone(
+    httpx_mock: HTTPXMock, git_config: Path, monkeypatch: pytest.MonkeyPatch, signed: bool
+) -> None:
+    """The folder turns unwritable after the check: the Git config and the token are said as undone, the file not."""
+    if signed:
+        save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=_API)
+        _revoke(httpx_mock)
+    helper.install_helper(_GIT)
+    _stored()
+    real_unlink = Path.unlink
+
+    def refusing(path: Path, missing_ok: bool = False) -> None:
+        if path == helper.state_path():
+            raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(path))
+        real_unlink(path, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", refusing)
+
+    result = _setup("--undo")
+
+    kept = f"could not remove {helper.state_path()} (Permission denied); delete it yourself."
+    if signed:
+        assert result.exit_code == 3, result.output
+        assert f"Removed bea from Git's sign-in for {_GIT} and revoked its token, but {kept}" in _said(result)
+        assert [r.method for r in httpx_mock.get_requests()] == ["DELETE"]
+    else:
+        assert result.exit_code == 1, result.output
+        assert "'bea git on laptop' could not be revoked" in result.stderr
+        assert _said(result).endswith(f"Also, {kept}")
+    assert git_config.read_text() == _SEEDED_CONFIG
+    assert helper.state_path().exists()

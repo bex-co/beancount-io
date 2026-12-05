@@ -154,6 +154,30 @@ def bea_config_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[
             assert not worker.is_alive(), "Update check outlived its isolated test environment"
 
 
+@pytest.fixture
+def immutable() -> Iterator[Callable[[Path], None]]:
+    """Mark a file immutable (`chflags uchg`), clearing the flag at teardown so the scratch folder can go.
+
+    Only macOS and the BSDs have file flags; elsewhere the test is skipped.
+    """
+    if not hasattr(os, "chflags"):
+        pytest.skip("no BSD file flags on this platform")
+    import stat
+
+    marked: list[Path] = []
+
+    def mark(path: Path) -> None:
+        os.chflags(path, stat.UF_IMMUTABLE)
+        marked.append(path)
+
+    yield mark
+    for path in marked:
+        try:
+            os.chflags(path, 0)
+        except OSError:
+            pass
+
+
 @dataclass
 class FakeIndex:
     """A stand-in for PyPI's JSON API: what it answers, how slowly, and who asked."""

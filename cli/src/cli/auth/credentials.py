@@ -5,6 +5,7 @@ import errno
 import json
 import os
 import re
+import shlex
 import stat
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -91,8 +92,8 @@ def write_private(path: Path, payload: str) -> None:
     failure is refused in one sentence, exit 3 for the filesystem refusing,
     with the old file as it was and no staged copy left behind.
     """
-    require_private_directory(path)
-    tmp_path = path.with_name(path.name + ".tmp")
+    _private_directory(path)
+    tmp_path = _staged_copy(path)
     try:
         tmp_path.unlink(missing_ok=True)
         fd = os.open(tmp_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, stat.S_IRUSR | stat.S_IWUSR)
@@ -109,13 +110,49 @@ def write_private(path: Path, payload: str) -> None:
         raise _unwritable(path, exc) from exc
 
 
-def require_private_directory(path: Path) -> None:
-    """Make the directory `path` is written into private to its owner (0700), or refuse as every other write does.
+def require_private_destination(path: Path) -> None:
+    """Refuse now, as `write_private` would later, when `path` could not be written.
 
-    Called on its own before a write that cannot simply be repeated — a login
-    the person already approved in the browser, a Git token the server already
-    minted — so a folder that cannot hold it is refused first (w1/533).
+    Called before a write that cannot simply be repeated — a login the person
+    already approved in the browser, a Git token the server already minted —
+    so neither is spent on a file bea cannot save (w1/533). The folder is
+    made private and checked, and so are the file and the name it is staged
+    under, which a directory or an immutable file can block in a writable
+    folder (w1/534).
     """
+    _private_directory(path)
+    if (problem := _in_the_way(path)) is not None:
+        raise AuthError(f"Cannot write {path}: {problem}")
+
+
+def require_removable(path: Path) -> None:
+    """Refuse, with nothing changed, when `path` exists and could not be deleted (w1/534).
+
+    For an undo that removes the file last, after steps a rerun cannot take
+    back: it must not get that far and then fail on the file.
+    """
+    from cli.utils import on_read_only_file_system
+
+    try:
+        found = os.lstat(path)
+    except FileNotFoundError:
+        return
+    except OSError as exc:
+        raise AuthError(f"Cannot remove {path} ({exc.strerror}). Nothing was changed.") from exc
+    directory = path.parent
+    problem: str | None
+    if on_read_only_file_system(directory):
+        problem = "it is on a read-only file system. Nothing was changed; remount the volume read-write, then retry."
+    elif not os.access(directory, os.W_OK | os.X_OK):
+        problem = f"the directory {directory} is not writable. Nothing was changed."
+    else:
+        problem = _locked(path, found, "it", "Nothing was changed")
+    if problem is not None:
+        raise AuthError(f"Cannot remove {path}: {problem}")
+
+
+def _private_directory(path: Path) -> None:
+    """Make the directory `path` is written into private to its owner (0700), or refuse as every other write does."""
     directory = path.parent
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -124,6 +161,57 @@ def require_private_directory(path: Path) -> None:
             raise PermissionError(errno.EACCES, os.strerror(errno.EACCES), str(directory))
     except OSError as exc:
         raise _unwritable(path, exc) from exc
+
+
+def _staged_copy(path: Path) -> Path:
+    """The name `write_private` stages `path` under before renaming it into place."""
+    return path.with_name(path.name + ".tmp")
+
+
+#: BSD file flags under which a file can be neither replaced nor removed, with
+#: what they mean and the name `chflags` clears each by. Only macOS and the
+#: BSDs report them (`st_flags`).
+_LOCKS = (
+    (stat.UF_IMMUTABLE, "immutable", "uchg"),
+    (stat.SF_IMMUTABLE, "immutable", "schg"),
+    (stat.UF_APPEND, "append-only", "uappnd"),
+    (stat.SF_APPEND, "append-only", "sappnd"),
+)
+
+
+def _locked(path: Path, found: os.stat_result, named: str, nothing: str) -> str | None:
+    """Why `path`, as `lstat` `found` it, can be neither replaced nor removed; None when no flag forbids it."""
+    flags = getattr(found, "st_flags", 0)
+    for bit, kind, flag in _LOCKS:
+        if flags & bit:
+            return (
+                f"{named} is marked {kind} (the {flag} flag). {nothing}; clear it with "
+                f"'chflags no{flag} {shlex.quote(str(path))}', then retry."
+            )
+    return None
+
+
+def _in_the_way(path: Path) -> str | None:
+    """Why `path` could not be put in place by renaming a staged copy over it, or None.
+
+    A writable folder is not enough: a directory or another non-regular file
+    where the file goes, a flag that forbids replacing it, or a leftover
+    staged copy that cannot be cleared refuses the write too (w1/534). A
+    symbolic link is fine, since the rename replaces the link.
+    """
+    staged = _staged_copy(path)
+    for entry, named in ((path, "it"), (staged, f"{staged}, where bea stages it,")):
+        try:
+            found = os.lstat(entry)
+        except OSError:
+            continue
+        if stat.S_ISDIR(found.st_mode):
+            return f"{named} is a directory. Nothing was written; move it out of the way, then retry."
+        if entry == path and not (stat.S_ISREG(found.st_mode) or stat.S_ISLNK(found.st_mode)):
+            return f"{named} is not a regular file. Nothing was written; move it out of the way, then retry."
+        if (locked := _locked(entry, found, named, "Nothing was written")) is not None:
+            return locked
+    return None
 
 
 def _unwritable(path: Path, exc: OSError) -> BeaError:
@@ -140,9 +228,13 @@ def _unwritable(path: Path, exc: OSError) -> BeaError:
             f"Cannot write {path}: {blocker} is not a directory. Nothing was written; point BEA_CONFIG_DIR at "
             "a directory."
         )
-    if isinstance(exc, PermissionError):
+    if isinstance(exc, PermissionError) and not os.access(blocker, os.W_OK | os.X_OK):
         return AuthError(f"Cannot write {path}: the directory {blocker} is not writable. Nothing was written.")
-    return BeaError(f"Cannot write {path} ({exc.strerror or type(exc).__name__}). Nothing was written.")
+    # The folder is writable, so what refused is the file or its staged copy, never "the directory" (w1/534).
+    if (problem := _in_the_way(path)) is not None:
+        return AuthError(f"Cannot write {path}: {problem}")
+    refused = AuthError if isinstance(exc, PermissionError) else BeaError
+    return refused(f"Cannot write {path} ({exc.strerror or type(exc).__name__}). Nothing was written.")
 
 
 #: Far beyond a token and its expiry, and small enough that a mistaken huge

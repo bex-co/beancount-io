@@ -104,7 +104,8 @@ def git_setup(
 
 
 def _undo() -> None:
-    from cli.errors import BeaError
+    from cli.auth.credentials import require_removable
+    from cli.errors import AuthError, BeaError
     from cli.utils import single_line
 
     from . import helper
@@ -117,18 +118,30 @@ def _undo() -> None:
             return
         output.success("Git was not set up through bea here; nothing changed.")
         return
+    # Before the Git config or the server changes: a record that cannot be
+    # removed would be left naming a revoked token, and every rerun would
+    # revoke again and fail the same way (w1/534).
+    require_removable(helper.state_path())
     changed = helper.remove_helper(state.git_url)
     # The token is revoked with the login when there is one for the same
     # server; without it the local copy still goes, and the message says the
     # token may live on.
     unrevoked = helper.try_revoke(_session_client(state) if state.key_id else None, state)
-    helper.clear_state()
+    kept: str | None = None
+    try:
+        helper.clear_state()
+    except OSError as error:
+        kept = f"could not remove {helper.state_path()} ({error.strerror or type(error).__name__}); delete it yourself."
     shown = single_line(state.git_url)
     if unrevoked is not None:
+        also = f" Also, {kept}" if kept else ""
         raise BeaError(
             f"Removed bea from Git's sign-in for {shown}, but the token {state.token_label} could not be revoked "
-            f"({unrevoked}). {helper.REVOKE_REMEDY}"
+            f"({unrevoked}). {helper.REVOKE_REMEDY}{also}"
         )
+    if kept is not None:
+        revoked = " and revoked its token" if state.key_id else ""
+        raise AuthError(f"Removed bea from Git's sign-in for {shown}{revoked}, but {kept}")
     if ctx.json_output:
         output.emit(
             {"git_url": state.git_url, "config_changed": changed, "token_revoked": state.key_id is not None},

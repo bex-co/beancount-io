@@ -301,11 +301,11 @@ def mint_token(client: AuthenticatedClient, state: GitSignIn) -> None:
     from cli.api.rest_client.api.ledger_v_1 import post_api_gateway_v1_api_keys as mint_api_key
     from cli.api.rest_client.models.create_api_key import CreateApiKey
     from cli.api.rest_client.models.create_api_key_scopes_item import CreateApiKeyScopesItem
-    from cli.auth.credentials import require_private_directory
+    from cli.auth.credentials import require_private_destination
 
     # Before the server mints it: a token bea could not store would stay valid,
-    # with nothing on this machine to revoke it by (w1/533).
-    require_private_directory(state_path())
+    # with nothing on this machine to revoke it by (w1/533, w1/534).
+    require_private_destination(state_path())
     expires_at = datetime.now(tz=UTC) + TOKEN_LIFETIME
     body = CreateApiKey(
         name=_device_name(),
@@ -316,7 +316,19 @@ def mint_token(client: AuthenticatedClient, state: GitSignIn) -> None:
     replaced = state.key_id
     state.key_id, state.key_name = minted.key.id, minted.key.name
     state.token, state.expires_at = minted.plaintext, expires_at.isoformat()
-    save_state(state)
+    try:
+        save_state(state)
+    except BeaError as exc:
+        # The check above passed and the save still failed: take the token
+        # back, rather than leave it valid with no record here (w1/534).
+        unrevoked = try_revoke(client, state)
+        outcome = (
+            "The Git token the server had just minted is revoked again."
+            if unrevoked is None
+            else f"The Git token {state.token_label} the server had just minted could not be revoked ({unrevoked}). "
+            f"{REVOKE_REMEDY}"
+        )
+        raise type(exc)(f"{exc} {outcome}") from exc
     if replaced:
         # A token Git reported as refused may only have been revoked or lapsed,
         # but if it is somehow still good, it must not outlive its replacement.
