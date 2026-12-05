@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { blankBlockComments } from "./bql-guard-scans";
 import { nearestCalendarDay, stockDateRefusal } from "./refused-dates";
 
 /**
@@ -29,8 +30,7 @@ import { nearestCalendarDay, stockDateRefusal } from "./refused-dates";
 const DATE_TOKEN = /(?<![\w.])(\d{4})-(\d{2})-(\d{2})/g;
 
 export function dateLiteralError(query: string): QueryResult | undefined {
-  const text = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
+  const text = blankBlockComments(query)
     .replace(/'[^']*'|"[^"]*"/g, "''")
     .replace(/;[^\n]*/g, " ");
   for (const match of text.matchAll(DATE_TOKEN)) {

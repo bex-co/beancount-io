@@ -1,5 +1,11 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
+  blankBlockComments,
+  blankStringLiterals,
+  matchesWhere,
+  numberOperandMayStart,
+} from "./bql-guard-scans";
+import {
   DATE_COLUMNS,
   DATE_FUNCTIONS,
   INT_FUNCTIONS,
@@ -107,7 +113,19 @@ const BOUNDARY_WORDS = new Set(KEYWORD_LIST);
 const INT_RE = /^\d+$/;
 const DATE_LIT_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CALL_RE = /^([A-Za-z_]\w*)\s*\(([\s\S]*)\)$/;
-const TRAILING_WORD_RE = /[A-Za-z_]\w*$/;
+/**
+ * The word that ends at `end`, as `/[A-Za-z_]\w*$/` reads it in
+ * `text.slice(0, end + 1)`, or "". Read back from `end` alone: the
+ * expression tries every offset of the text before it (w31/379).
+ */
+function trailingWord(text: string, end: number): string {
+  let start = end;
+  while (start >= 0 && /\w/.test(text[start] as string)) start -= 1;
+  for (let at = start + 1; at <= end; at += 1) {
+    if (/[A-Za-z_]/.test(text[at] as string)) return text.slice(at, end + 1);
+  }
+  return "";
+}
 
 /** One operand's class: a negated date is its own class (never fires). */
 type Side = "date" | "neg-date" | "int" | undefined;
@@ -116,9 +134,7 @@ type Side = "date" | "neg-date" | "int" | undefined;
 export function dateArithmeticError(query: string): QueryResult | undefined {
   // String literals are blanked (a `+` inside one is not syntax) and block
   // comments stripped (they may join unrelated operands) — as in w23/154.
-  const unquoted = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(blankBlockComments(query));
   if (!SELECT_STMT.test(unquoted)) return undefined;
   const shadowed = new Set(
     [...unquoted.matchAll(ALIAS_DEF)].map((m) => (m[1] as string).toLowerCase()),
@@ -128,7 +144,11 @@ export function dateArithmeticError(query: string): QueryResult | undefined {
     [plusPair, "+"],
     [minusPair, "-"],
   ] as const) {
-    for (const m of stripped.matchAll(pairs)) {
+    for (const m of matchesWhere(
+      stripped,
+      pairs,
+      numberOperandMayStart(stripped),
+    )) {
       const left = leftSide(stripped, m.index, m[1] as string, shadowed);
       const right = classify(`${m[2] as string}${m[3] as string}`, shadowed);
       if (
@@ -181,7 +201,7 @@ function stripRedundantParens(text: string): string {
         let j = offset - 1;
         while (j >= 0 && /\s/.test(whole[j] as string)) j -= 1;
         if (j >= 0 && /[A-Za-z_]/.test(whole[j] as string)) {
-          const word = TRAILING_WORD_RE.exec(whole.slice(0, j + 1))?.[0] ?? "";
+          const word = trailingWord(whole, j);
           if (!BOUNDARY_WORDS.has(word.toLowerCase())) return group;
         }
         return ` ${inner} `;
@@ -216,7 +236,7 @@ function leftSide(
     return classify(`${sign}${matched}`, shadowed);
   }
   if (/[A-Za-z_]/.test(text[j] as string)) {
-    const word = TRAILING_WORD_RE.exec(text.slice(0, j + 1))?.[0] ?? "";
+    const word = trailingWord(text, j);
     if (BOUNDARY_WORDS.has(word.toLowerCase())) {
       return classify(`${sign}${matched}`, shadowed);
     }

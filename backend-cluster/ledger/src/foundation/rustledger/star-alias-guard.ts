@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { blankStringLiterals } from "./bql-guard-scans";
 
 /**
  * `SELECT * AS <alias>` (w23/127).
@@ -20,7 +21,7 @@ const STAR_ALIAS =
 /** The query error for an aliased unqualified star, or `undefined`. */
 export function starAliasError(query: string): QueryResult | undefined {
   // String literals may narrate a query that says "select * as".
-  const unquoted = query.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(query);
   if (!STAR_ALIAS.test(unquoted)) return undefined;
   const supported = "SELECT * … (no alias), or name the columns explicitly";
   return {

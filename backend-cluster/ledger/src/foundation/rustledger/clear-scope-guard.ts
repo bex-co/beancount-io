@@ -14,14 +14,28 @@ import type { QueryResult } from "@rustledger/wasm";
  * once the engine books the transfer; the live check in
  * `scripts/verify-rustledger.ts` shows when.
  */
-const CLEAR = /\bfrom\b[\s\S]*\bclear\b/i;
+const FROM = /\bfrom\b/i;
+const CLEAR = /\bclear\b/gi;
+
+/**
+ * Whether `/\bfrom\b[\s\S]*\bclear\b/i` matches `text`: whether a
+ * `CLEAR` starts where the first `FROM` ends or later. The expression reads
+ * to the end of the text from each `FROM` (w31/379).
+ */
+function clearAfterFrom(text: string): boolean {
+  const from = FROM.exec(text);
+  if (from === null) return false;
+  let last = -1;
+  for (const clear of text.matchAll(CLEAR)) last = clear.index as number;
+  return last >= from.index + from[0].length;
+}
 
 /** The query error for a `CLEAR` scope, or `undefined`. */
 export function clearScopeError(query: string): QueryResult | undefined {
   // A string literal may name an account or narration that says "clear";
   // literals have no escapes, so the next matching quote ends one.
   const unquoted = query.replace(/'[^']*'|"[^"]*"/g, "''");
-  if (!CLEAR.test(unquoted)) return undefined;
+  if (!clearAfterFrom(unquoted)) return undefined;
   const supported =
     "SELECT sum(position) FROM <the same scope> WHERE account ~ '^(Income|Expenses):'";
   return {

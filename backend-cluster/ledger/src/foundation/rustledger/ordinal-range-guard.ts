@@ -1,4 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { blankBlockComments } from "./bql-guard-scans";
+import { itemSpans, type KeyList, keyLists } from "./bql-key-lists";
 
 /**
  * Out-of-range column ordinals in `GROUP BY` / `ORDER BY` / `PIVOT BY`
@@ -36,14 +38,26 @@ const CLAUSE = /\b(group\s+by|order\s+by|pivot\s+by)\b/gi;
 const LIST_END = /^(?:having|order\s+by|pivot\s+by|limit)\b/i;
 
 export function ordinalRangeError(query: string): QueryResult | undefined {
-  const blanked = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'[^']*'|"[^"]*"/g, "''");
-  for (const match of blanked.matchAll(CLAUSE)) {
+  const blanked = blankBlockComments(query).replace(/'[^']*'|"[^"]*"/g, "''");
+  const clauses = [...blanked.matchAll(CLAUSE)];
+  const lists = keyLists(
+    blanked,
+    clauses.map((match) => (match.index as number) + match[0].length),
+    LIST_END,
+  );
+  // The commas whose items to their list's end are judged already: for
+  // every clause (1), or for a PIVOT BY too (2). Lists that hold one share
+  // the rest of it (`bql-key-lists.ts`, w31/379).
+  const judged = new Map<number, number>();
+  for (const [index, match] of clauses.entries()) {
     const clause = (match[1] as string).toLowerCase().replace(/\s+/g, " ");
-    const items = keyList(blanked, (match.index as number) + match[0].length);
-    for (const item of items) {
-      const ordinal = /^(\d+)(?:\s+(?:asc|desc))?$/i.exec(item)?.[1];
+    const strictness = clause === "pivot by" ? 2 : 1;
+    for (const { start, end, comma } of itemSpans(lists[index] as KeyList)) {
+      if (comma !== undefined) {
+        if ((judged.get(comma) ?? 0) >= strictness) break;
+        judged.set(comma, strictness);
+      }
+      const ordinal = ordinalItem(blanked, start, end);
       if (ordinal === undefined) continue;
       if (unreliableOrdinal(ordinal)) {
         return refusal(
@@ -64,34 +78,39 @@ export function ordinalRangeError(query: string): QueryResult | undefined {
   return undefined;
 }
 
-/** The top-level comma-separated items of the key list starting at `from`. */
-function keyList(text: string, from: number): string[] {
-  const items: string[] = [];
-  let depth = 0;
-  let start = from;
-  let end = text.length;
-  for (let i = from; i < text.length; i += 1) {
-    const ch = text[i] as string;
-    if (ch === "(") depth += 1;
-    else if (ch === ")" && depth > 0) depth -= 1;
-    else if (depth === 0 && (ch === ")" || ch === ";")) {
-      end = i;
-      break;
-    } else if (depth === 0 && ch === ",") {
-      items.push(text.slice(start, i).trim());
-      start = i + 1;
-    } else if (
-      depth === 0 &&
-      /\w/.test(ch) &&
-      !/\w/.test(text[i - 1] ?? " ") &&
-      LIST_END.test(text.slice(i))
-    ) {
-      end = i;
-      break;
-    }
-  }
-  items.push(text.slice(start, end).trim());
-  return items;
+const isSpace = (ch: string | undefined): boolean =>
+  ch !== undefined && /\s/.test(ch);
+const isDigit = (ch: string | undefined): boolean =>
+  ch !== undefined && ch >= "0" && ch <= "9";
+
+/**
+ * The numeral of the item from `start` to `end`, when the item trimmed is
+ * exactly `/^(\d+)(?:\s+(?:asc|desc))?$/i`. It reads no further than the
+ * first character that rules that out, so an item that holds a nested list
+ * is not read through.
+ */
+function ordinalItem(
+  text: string,
+  start: number,
+  end: number,
+): string | undefined {
+  let at = start;
+  while (at < end && isSpace(text[at])) at += 1;
+  const from = at;
+  while (at < end && isDigit(text[at])) at += 1;
+  if (at === from) return undefined;
+  const numeral = text.slice(from, at);
+  let rest = at;
+  while (rest < end && isSpace(text[rest])) rest += 1;
+  if (rest === end) return numeral;
+  if (rest === at) return undefined;
+  const order = /^(?:asc|desc)/i.exec(
+    text.slice(rest, Math.min(end, rest + 4)),
+  );
+  if (order === null) return undefined;
+  rest += order[0].length;
+  while (rest < end && isSpace(text[rest])) rest += 1;
+  return rest === end ? numeral : undefined;
 }
 
 /**

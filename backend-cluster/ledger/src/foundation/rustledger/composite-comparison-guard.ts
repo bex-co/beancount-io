@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { blankStringLiterals } from "./bql-guard-scans";
 
 /**
  * `=` / `!=` on composite BQL values (w23/128, extended w23/152).
@@ -64,7 +65,7 @@ export function compositeComparisonError(
   query: string,
 ): QueryResult | undefined {
   // String literals may compare text that names composite columns.
-  const unquoted = query.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(query);
   if (!SELECT_STMT.test(unquoted)) return undefined;
   const shadowed = new Set(
     [...unquoted.matchAll(ALIAS_DEF)].map((m) => (m[1] as string).toLowerCase()),

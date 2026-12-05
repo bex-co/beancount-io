@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
 import { type Token, tokenize } from "./bql-tokens";
 
 /**
@@ -202,9 +203,7 @@ function onlyGroupsOrCounts(query: string): boolean {
 
 /** The query error for an `id` column mention, or `undefined`. */
 export function idColumnError(query: string): QueryResult | undefined {
-  const unquoted = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(blankBlockComments(query));
   if (!SELECT_STMT.test(unquoted)) return undefined;
   const shadowed = new Set(
     [...unquoted.matchAll(ALIAS_DEF)].map((m) =>

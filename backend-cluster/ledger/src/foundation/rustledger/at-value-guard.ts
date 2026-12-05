@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { blankStringLiterals } from "./bql-guard-scans";
 
 /**
  * `BALANCES … AT value` and `JOURNAL … AT value` (w23/020).
@@ -17,7 +18,7 @@ const AT_VALUE = /^\s*(balances|journal)\b[\s\S]*\bat\s+value\b/i;
 /** The query error for an `AT value` shorthand, or `undefined`. */
 export function atValueError(query: string): QueryResult | undefined {
   // String literals may name an account or narration that says "at value".
-  const unquoted = query.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(query);
   const statement = AT_VALUE.exec(unquoted)?.[1]?.toUpperCase();
   if (statement === undefined) return undefined;
   const supported =

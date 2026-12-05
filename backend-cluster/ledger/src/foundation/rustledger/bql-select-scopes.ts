@@ -81,7 +81,10 @@ export function selectScopes(significant: Token[]): SelectScope[] {
   for (const token of significant) {
     if (token.text === ")") {
       depth -= 1;
-      while ((open[open.length - 1]?.depth ?? -1) > depth) {
+      // A `)` past every open SELECT closes none: comparing an empty stack's
+      // -1 with a depth below it pushed `undefined` until the array outgrew
+      // memory, gigabytes and seconds later (w31/379).
+      while (open.length > 0 && (open[open.length - 1]?.depth ?? 0) > depth) {
         closed.push(open.pop() as (typeof open)[number]);
       }
     }
@@ -114,18 +117,30 @@ export type Query = { scopes: SelectScope[]; significant: Token[] };
 /** One SELECT item: its expression, and the name `AS` gives it. */
 type Item = { expr: Own[]; alias: string | undefined };
 
+/**
+ * Each SELECT's items and FROM subquery, read once: a guard reads them for
+ * each of its keys, and reading them again for each costs time that grows
+ * with the square of the query's length (w31/379).
+ */
+const itemsOf = new WeakMap<Own[], Item[]>();
+const subqueries = new WeakMap<Own[], Own[] | undefined>();
+
 /** The SELECT's items, after any `DISTINCT` or `ALL`. */
 export function selectItems(own: Own[]): Item[] {
+  const known = itemsOf.get(own);
+  if (known !== undefined) return known;
   const list = own.filter((entry) => entry.clause === "select").slice(1);
   const modifier = lower(list[0]?.token);
   if (modifier === "distinct" || modifier === "all") list.shift();
-  return splitAtCommas(list).map((expr) => {
+  const items = splitAtCommas(list).map((expr) => {
     const n = expr.length;
     const name = expr[n - 1]?.token;
     return n >= 3 && lower(expr[n - 2]?.token) === "as" && name?.kind === "word"
       ? { expr: expr.slice(0, n - 2), alias: lower(name) }
       : { expr, alias: undefined };
   });
+  itemsOf.set(own, items);
+  return items;
 }
 
 /** `entries` split at the commas `depth` parentheses deep in their SELECT. */
@@ -140,12 +155,17 @@ export function splitAtCommas(entries: Own[], depth = 0): Own[][] {
 
 /** The own tokens of the SELECT in this SELECT's `FROM (…)`, if it has one. */
 export function subqueryOf(query: Query, own: Own[]): Own[] | undefined {
+  if (subqueries.has(own)) return subqueries.get(own);
   const from = fromAt(own);
   const open = own[from + 1]?.token;
-  if (from === -1 || open?.text !== "(") return undefined;
-  const { significant, scopes } = query;
-  const first = significant[significant.indexOf(open) + 1];
-  return scopes.find((scope) => scope.own[0]?.token === first)?.own;
+  let inner: Own[] | undefined;
+  if (from !== -1 && open?.text === "(") {
+    const { significant, scopes } = query;
+    const first = significant[significant.indexOf(open) + 1];
+    inner = scopes.find((scope) => scope.own[0]?.token === first)?.own;
+  }
+  subqueries.set(own, inner);
+  return inner;
 }
 
 /**
@@ -212,19 +232,41 @@ export function textOf(query: string, expr: Own[]): string {
 
 /** The tokens inside any parentheses around the whole expression. */
 export function unwrapped(expr: Own[]): Own[] {
-  let inner = expr;
-  for (;;) {
-    const open = inner[0];
-    if (
-      inner.length < 2 ||
-      open?.token.text !== "(" ||
-      inner[inner.length - 1]?.token.text !== ")" ||
-      !inner.slice(1, -1).every((entry) => entry.rel > open.rel)
-    ) {
-      return inner;
-    }
-    inner = inner.slice(1, -1);
+  // A pair of parentheses wraps what is left when its `(` leads, its `)`
+  // ends, and everything between sits deeper than its `(`. Pairs come off
+  // from the outside while that holds. What sits between the pairs that may
+  // wrap is read once, from the inside out: reading it again for each pair
+  // costs time that grows with the square of the nesting (w31/379).
+  const n = expr.length;
+  let pairs = 0;
+  while (
+    2 * pairs + 2 <= n &&
+    expr[pairs]?.token.text === "(" &&
+    expr[n - 1 - pairs]?.token.text === ")"
+  ) {
+    pairs += 1;
   }
+  const deepest = new Array<number>(pairs);
+  let shallowest = Infinity;
+  for (let at = pairs; at < n - pairs; at += 1) {
+    shallowest = Math.min(shallowest, (expr[at] as Own).rel);
+  }
+  for (let pair = pairs - 1; pair >= 0; pair -= 1) {
+    deepest[pair] = shallowest;
+    shallowest = Math.min(
+      shallowest,
+      (expr[pair] as Own).rel,
+      (expr[n - 1 - pair] as Own).rel,
+    );
+  }
+  let peeled = 0;
+  while (
+    peeled < pairs &&
+    (deepest[peeled] as number) > (expr[peeled] as Own).rel
+  ) {
+    peeled += 1;
+  }
+  return peeled === 0 ? expr : expr.slice(peeled, n - peeled);
 }
 
 /** The index of the SELECT's own `FROM`, or -1. */

@@ -24,32 +24,40 @@ export function callSpans(query: string, name: string): CallSpan[] {
   );
   const call = new RegExp(`(?<![\\w.$])${name}\\s*\\(`, "gi");
   const calls: CallSpan[] = [];
+  let groups: Map<number, ArgSpan[]> | undefined;
   for (const match of blanked.matchAll(call)) {
     const start = match.index as number;
-    const args = splitArgs(blanked, start + match[0].length);
-    if (args !== undefined) calls.push({ start, args });
+    groups ??= parenGroups(blanked);
+    const args = groups.get(start + match[0].length - 1);
+    if (args !== undefined) calls.push({ start, args: [...args] });
   }
   return calls;
 }
 
-/** Top-level argument spans of the call whose `(` just precedes `open`. */
-function splitArgs(text: string, open: number): ArgSpan[] | undefined {
-  const spans: ArgSpan[] = [];
-  let depth = 1;
-  let start = open;
-  for (let i = open; i < text.length; i += 1) {
+/**
+ * The top-level argument spans inside each `(` that closes, keyed by the
+ * offset of the `(`, read in one pass: reading each call's parentheses from
+ * its own `(` reads a nest once for each call in it (w31/379). A `)` with no
+ * open `(` before it is skipped, as a call's own scan never reaches it.
+ */
+function parenGroups(text: string): Map<number, ArgSpan[]> {
+  const groups = new Map<number, ArgSpan[]>();
+  const open: { at: number; start: number; spans: ArgSpan[] }[] = [];
+  for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
-    if (ch === "(") depth += 1;
-    else if (ch === ")") {
-      depth -= 1;
-      if (depth === 0) {
-        spans.push({ start, end: i });
-        return spans;
-      }
-    } else if (ch === "," && depth === 1) {
-      spans.push({ start, end: i });
-      start = i + 1;
+    if (ch === "(") {
+      open.push({ at: i, start: i + 1, spans: [] });
+    } else if (ch === ")") {
+      const group = open.pop();
+      if (group === undefined) continue;
+      group.spans.push({ start: group.start, end: i });
+      groups.set(group.at, group.spans);
+    } else if (ch === ",") {
+      const group = open[open.length - 1];
+      if (group === undefined) continue;
+      group.spans.push({ start: group.start, end: i });
+      group.start = i + 1;
     }
   }
-  return undefined;
+  return groups;
 }

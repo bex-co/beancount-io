@@ -1,4 +1,5 @@
 import type { QueryResult } from "@rustledger/wasm";
+import { blankBlockComments, blankStringLiterals } from "./bql-guard-scans";
 
 /**
  * Out-of-range integer literals and constant integer overflow (w23/133),
@@ -52,12 +53,18 @@ const MAX_SCALE = 28;
 const LIMIT_NUMERAL = /\blimit\s+(\d+)(?![\w.])/gi;
 const INT_LITERAL = /(?<![\w.$])\d+(?![\w.$])/g;
 const DECIMAL_LITERAL = /(?<![\w.$])\d+\.\d+(?![\w.$])/g;
+/**
+ * A decimal or a numeral with a point, blanked before integer runs are
+ * split. One starts only where its digits do (`(?<!\d)`): no match ends
+ * inside a run of digits, so one that starts inside a run fails where the
+ * run's first digit failed. Without that, a run of digits with no point
+ * after it is read once from each of its digits (w31/379).
+ */
+export const DECIMAL_PARTS = /(?<!\d)\d+\.\d+|\.\d+|(?<!\d)\d+\./g;
 
 export function integerOverflowError(query: string): QueryResult | undefined {
   // String literals and block comments may print huge numbers as text.
-  const unquoted = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(blankBlockComments(query));
   for (const m of unquoted.matchAll(LIMIT_NUMERAL)) {
     const digits = m[1] as string;
     if (magnitudeAtLeast(digits, U32)) {
@@ -102,7 +109,7 @@ export function integerOverflowError(query: string): QueryResult | undefined {
   // Decimals blank first: without this the splitter below would tear
   // `0.5 * <huge>` into a `5 * <huge>` fragment and refuse a query
   // whose true product fits.
-  const derun = stripped.replace(/\d+\.\d+|\.\d+|\d+\./g, " ");
+  const derun = stripped.replace(DECIMAL_PARTS, " ");
   for (const run of derun.split(/[^0-9\s+\-*]+/)) {
     if (!/\d/.test(run) || !/[-+*]/.test(run)) continue;
     const overflows = runOverflows(run);
@@ -196,7 +203,11 @@ function stripZeros(digits: string): string {
 
 /** Drop insignificant trailing zeros (`503350` → `50335`). */
 function stripTrailingZeros(digits: string): string {
-  return digits.replace(/0+$/, "");
+  // Read back from the end: `/0+$/` reads on to the end from each zero of a
+  // run that does not end the numeral (w31/379).
+  let end = digits.length;
+  while (end > 0 && digits[end - 1] === "0") end -= 1;
+  return digits.slice(0, end);
 }
 
 /**

@@ -86,7 +86,7 @@ export function quotedColumnError(query: string): QueryResult | undefined {
     if (fromStart !== undefined && span.start >= fromStart && span.end <= fromEnd) {
       continue;
     }
-    if (/\bas\s*$/i.test(query.slice(0, span.start))) continue;
+    if (endsWithAs(query, span.start)) continue;
     if (known?.has(span.name) === true) {
       return {
         columns: [],
@@ -112,6 +112,21 @@ export function quotedColumnError(query: string): QueryResult | undefined {
 }
 
 /** Single-quoted literals blanked (no-escape rule), for the SELECT gate. */
+/**
+ * Whether `/\bas\s*$/i` matches `query.slice(0, end)`, read back from
+ * `end`: the expression tries every offset of the text before it, once for
+ * each quoted span (w31/379).
+ */
+function endsWithAs(query: string, end: number): boolean {
+  let at = end;
+  while (at > 0 && /\s/.test(query[at - 1] as string)) at -= 1;
+  return (
+    at >= 2 &&
+    /^as$/i.test(query.slice(at - 2, at)) &&
+    (at === 2 || !/\w/.test(query[at - 3] as string))
+  );
+}
+
 function stripLiterals(query: string): string {
   let out = "";
   let quote: string | undefined;

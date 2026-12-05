@@ -1,4 +1,10 @@
 import type { QueryResult } from "@rustledger/wasm";
+import {
+  blankBlockComments,
+  blankStringLiterals,
+  matchesWhere,
+  numberOperandMayStart,
+} from "./bql-guard-scans";
 import { STR_COLUMNS, STR_FUNCTIONS } from "./mixed-comparison-guard";
 
 /**
@@ -46,14 +52,16 @@ const plusCompared = new RegExp(
 export function stringConcatError(query: string): QueryResult | undefined {
   // String literals are rewritten to placeholders (which still count as
   // str); block comments may join unrelated operands.
-  const unquoted = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(blankBlockComments(query));
   if (!SELECT_STMT.test(unquoted)) return undefined;
   const shadowed = new Set(
     [...unquoted.matchAll(ALIAS_DEF)].map((m) => (m[1] as string).toLowerCase()),
   );
-  for (const m of unquoted.matchAll(plusCompared)) {
+  for (const m of matchesWhere(
+    unquoted,
+    plusCompared,
+    numberOperandMayStart(unquoted),
+  )) {
     if (isStr(m[1] as string, shadowed) && isStr(m[2] as string, shadowed)) {
       return {
         columns: [],

@@ -1,5 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import { type ArgSpan, callArgSpans, callSpans } from "./bql-call-args";
+import { applyEdits, type Edit } from "./bql-select-scopes";
 
 /**
  * Three stock beanquery 0.2.0 function forms rustledger 0.24.0 has no
@@ -30,42 +31,51 @@ import { type ArgSpan, callArgSpans, callSpans } from "./bql-call-args";
  * when an engine bump answers one of them itself.
  */
 export function withStockOpenMeta(query: string): string {
-  let out = query;
-  // The last call to start is the innermost of any nest, so its account
-  // holds no call this still rewrites.
-  for (let next = lastOpenMetaItem(out); next; next = lastOpenMetaItem(out)) {
-    out = out.slice(0, next.start) + next.text + out.slice(next.end);
-  }
-  return out;
-}
-
-function lastOpenMetaItem(
-  query: string,
-): { start: number; end: number; text: string } | undefined {
-  const opens = callSpans(query, "open_meta").filter(
-    ({ args }) => args.length === 1,
+  const opens = new Map(
+    callSpans(query, "open_meta")
+      .filter(({ args }) => args.length === 1)
+      .map((call) => [call.start, call.args[0] as ArgSpan]),
   );
-  if (opens.length === 0) return undefined;
-  const calls = callSpans(query, "getitem");
-  for (let at = calls.length - 1; at >= 0; at -= 1) {
-    const { start, args } = calls[at] as (typeof calls)[number];
+  if (opens.size === 0) return query;
+  // Each `getitem(open_meta(account), key)` reads `open_meta(account, key)`,
+  // the account and key trimmed. One that nests in another's account or key
+  // is rewritten inside it, so the three edits that turn one into the other
+  // touch none of another's: written all at once, they read what rewriting
+  // the innermost first and reading the query again after each read, at the
+  // cost of a pass over the query for each rewrite (w31/379).
+  const edits: Edit[] = [];
+  for (const { start, args } of callSpans(query, "getitem")) {
     if (args.length !== 2) continue;
     const [dict, key] = args as [ArgSpan, ArgSpan];
-    const text = query.slice(dict.start, dict.end);
-    const from = dict.start + (text.length - text.trimStart().length);
-    const to = dict.start + text.trimEnd().length;
-    const open = opens.find(
-      (call) => call.start === from && (call.args[0] as ArgSpan).end + 1 === to,
+    const account = opens.get(trimmedStart(query, dict));
+    if (account === undefined || account.end + 1 !== trimmedEnd(query, dict)) {
+      continue;
+    }
+    edits.push(
+      { start, end: trimmedStart(query, account), text: "open_meta(" },
+      {
+        start: trimmedEnd(query, account),
+        end: trimmedStart(query, key),
+        text: ", ",
+      },
+      { start: trimmedEnd(query, key), end: key.end + 1, text: ")" },
     );
-    if (open === undefined) continue;
-    const account = open.args[0] as ArgSpan;
-    return {
-      start,
-      end: key.end + 1,
-      text: `open_meta(${query.slice(account.start, account.end).trim()}, ${query.slice(key.start, key.end).trim()})`,
-    };
   }
-  return undefined;
+  return applyEdits(query, edits);
+}
+
+/** Where the text of `span` starts, past its leading spaces. */
+function trimmedStart(query: string, { start, end }: ArgSpan): number {
+  let at = start;
+  while (at < end && /\s/.test(query[at] as string)) at += 1;
+  return at;
+}
+
+/** Where the text of `span` ends, before its trailing spaces. */
+function trimmedEnd(query: string, { start, end }: ArgSpan): number {
+  let at = end;
+  while (at > start && /\s/.test(query[at - 1] as string)) at -= 1;
+  return at;
 }
 
 /** The refusal of a form above the engine has no equivalent of, or undefined. */

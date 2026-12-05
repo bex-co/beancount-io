@@ -1,4 +1,10 @@
 import type { QueryResult } from "@rustledger/wasm";
+import {
+  blankBlockComments,
+  blankStringLiterals,
+  type MayStart,
+  matchesWhere,
+} from "./bql-guard-scans";
 
 /**
  * Mixed-type `=` / `!=` / `IN` without coercion (w23/132).
@@ -168,8 +174,24 @@ export const PASSTHROUGH_FUNCTIONS = new Set([
 ]);
 
 const ALIAS_DEF = /\bas\s+([A-Za-z_]\w*)/gi;
-const IN_LIST =
-  /\b((?:\d{4}-\d{2}-\d{2}|\w[\w.]*(?:\s*\([^()]*\))?))\s+(not\s+)?in\s*\(([^()]*)\)/gi;
+// A name starts only at the first word character of its run of word
+// characters and dots (`(?<!\w\.*)`): one that starts later in the run ends
+// where the first one ends, so it fails where the first one failed. A date
+// may still start after a dot (`x.2026-01-01 IN (…)`), where a name cannot
+// end. Without this, `1.1.1.…` is read once from each of its digits
+// (w31/379).
+export const IN_LIST =
+  /\b((?:\d{4}-\d{2}-\d{2}|(?<!\w\.*)\w[\w.]*(?:\s*\([^()]*\))?))\s+(not\s+)?in\s*\(([^()]*)\)/gi;
+
+const NUMBER = String.raw`(?:\d+(?:\.\d+)?|\.\d+)`;
+const OPERAND = String.raw`(?:''|\d{4}-\d{2}-\d{2}|[+-]?${NUMBER}(?:\s*[-+*/%]\s*[+-]?${NUMBER})*|true|false|null|(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?(?:\s*\([^()]*\))?)`;
+const EQUALS = String.raw`(?:!=|(?<![<>=!])=(?!=))`;
+export const COMPARED = new RegExp(
+  String.raw`(${OPERAND})\s*(${EQUALS})\s*(${OPERAND})`,
+  "gi",
+);
+/** What follows the left operand of a {@link COMPARED} match. */
+const COMPARED_REST = new RegExp(String.raw`\s*${EQUALS}\s*${OPERAND}`, "iy");
 
 type OperandClass = ScalarClass | "composite" | "null" | "unknown";
 
@@ -179,9 +201,7 @@ const PREDICATE_OPERATOR = /[<>=!~]|\b(?:and|or|not|in|is|like|between)\b/i;
 /** The query error for a mixed-type comparison, or `undefined`. */
 export function mixedComparisonError(query: string): QueryResult | undefined {
   // String literals and block comments may compare mixed text.
-  const unquoted = query
-    .replace(/\/\*[\s\S]*?\*\//g, " ")
-    .replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''");
+  const unquoted = blankStringLiterals(blankBlockComments(query));
   const shadowed = new Set(
     [...unquoted.matchAll(ALIAS_DEF)].map((m) =>
       (m[1] as string).toLowerCase(),
@@ -220,13 +240,11 @@ export function mixedComparisonError(query: string): QueryResult | undefined {
     if (next === stripped) break;
     stripped = next;
   }
-  const OPERAND = String.raw`(?:''|\d{4}-\d{2}-\d{2}|[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:\s*[-+*/%]\s*[+-]?(?:\d+(?:\.\d+)?|\.\d+))*|true|false|null|(?<![\w.])[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?(?:\s*\([^()]*\))?)`;
-  const EQUALS = String.raw`(?:!=|(?<![<>=!])=(?!=))`;
-  const compared = new RegExp(
-    String.raw`(${OPERAND})\s*(${EQUALS})\s*(${OPERAND})`,
-    "gi",
-  );
-  for (const m of stripped.matchAll(compared)) {
+  for (const m of matchesWhere(
+    stripped,
+    COMPARED,
+    comparisonMayStart(stripped),
+  )) {
     const left = classify(m[1] as string);
     const right = classify(m[3] as string);
     if (left === "unknown" || right === "unknown") continue;
@@ -240,6 +258,112 @@ export function mixedComparisonError(query: string): QueryResult | undefined {
     }
   }
   return undefined;
+}
+
+const isDigit = (ch: string | undefined): boolean =>
+  ch !== undefined && ch >= "0" && ch <= "9";
+const isSpace = (ch: string | undefined): boolean =>
+  ch !== undefined && /\s/.test(ch);
+/** What a number operand of {@link COMPARED} is written with. */
+const isNumberChar = (ch: string | undefined): boolean =>
+  ch !== undefined && (/[\d.+\-*/%]/.test(ch) || isSpace(ch));
+
+/**
+ * Where a {@link COMPARED} match may start (w31/379). Anything but a digit,
+ * a sign or a `.` is tried as written. Those three can start only a date or
+ * a number, written in the characters of {@link isNumberChar}, and one can
+ * match only where the run of those characters it starts in ends on a
+ * digit, with spaces at most before an `=` or `!=` and a right operand
+ * there. Then it matches when what it starts reads as a whole number
+ * operand to the end of that run, which one pass back over the run tells
+ * for each of its offsets. Without this, an expression such as `1-1-1-…` is
+ * read to its end once from each of its digits and signs.
+ */
+export function comparisonMayStart(text: string): MayStart {
+  let runFrom = 0;
+  let runEnd = 0;
+  let reads: Uint8Array | undefined;
+  return (at) => {
+    const ch = text[at];
+    if (!isDigit(ch) && ch !== "+" && ch !== "-" && ch !== ".") return true;
+    if (at >= runEnd) {
+      runFrom = at;
+      runEnd = at;
+      while (runEnd < text.length && isNumberChar(text[runEnd])) runEnd += 1;
+      let end = runEnd;
+      while (isSpace(text[end - 1])) end -= 1;
+      COMPARED_REST.lastIndex = end;
+      reads =
+        isDigit(text[end - 1]) && COMPARED_REST.test(text)
+          ? wholeNumberOperands(text, at, end)
+          : undefined;
+    }
+    return reads?.[at - runFrom] === 1;
+  };
+}
+
+/**
+ * For each offset from `from` to `end`, 1 where the text from it to `end`
+ * reads as a whole number operand of {@link COMPARED},
+ * `[+-]?N(?:\s*[-+*\/%]\s*[+-]?N)*` with `N` `\d+(?:\.\d+)?|\.\d+` (a date
+ * reads as one too). A number can end only where a digit run ends, so it
+ * reads from each offset with what was read from the offsets after it.
+ */
+function wholeNumberOperands(
+  text: string,
+  from: number,
+  end: number,
+): Uint8Array {
+  const size = end - from + 1;
+  /** Offset of the first non-digit at or after each offset. */
+  const digitsEnd = new Int32Array(size);
+  /** Offset of the first non-space at or after each offset. */
+  const nonSpace = new Int32Array(size);
+  /** Reads `(?:\s*[-+*\/%]\s*[+-]?N)*` to `end`. */
+  const rest = new Uint8Array(size);
+  /** Reads `N` and then {@link rest}. */
+  const number = new Uint8Array(size);
+  /** Reads `[+-]?N` and then {@link rest}. */
+  const whole = new Uint8Array(size);
+  digitsEnd[size - 1] = end;
+  nonSpace[size - 1] = end;
+  rest[size - 1] = 1;
+  const at = (offset: number) => offset - from;
+  for (let i = end - 1; i >= from; i -= 1) {
+    const ch = text[i];
+    if (isDigit(ch)) {
+      digitsEnd[at(i)] =
+        isDigit(text[i + 1]) && i + 1 < end
+          ? (digitsEnd[at(i + 1)] as number)
+          : i + 1;
+    } else {
+      digitsEnd[at(i)] = i;
+    }
+    nonSpace[at(i)] = isSpace(ch) ? (nonSpace[at(i + 1)] as number) : i;
+    if (isDigit(ch)) {
+      const digits = digitsEnd[at(i)] as number;
+      number[at(i)] =
+        rest[at(digits)] === 1 ||
+        (text[digits] === "." &&
+          digits + 1 < end &&
+          isDigit(text[digits + 1]) &&
+          rest[at(digitsEnd[at(digits + 1)] as number)] === 1)
+          ? 1
+          : 0;
+    } else if (ch === "." && i + 1 < end && isDigit(text[i + 1])) {
+      number[at(i)] = rest[at(digitsEnd[at(i + 1)] as number)] as number;
+    }
+    const operator = nonSpace[at(i)] as number;
+    if (operator < end && /[-+*/%]/.test(text[operator] as string)) {
+      const next = nonSpace[at(operator + 1)] as number;
+      if (next < end) {
+        const signed = text[next] === "+" || text[next] === "-";
+        rest[at(i)] = number[at(signed ? next + 1 : next)] as number;
+      }
+    }
+    whole[at(i)] = number[at(ch === "+" || ch === "-" ? i + 1 : i)] as number;
+  }
+  return whole;
 }
 
 function mixedError(detail: string): QueryResult {
