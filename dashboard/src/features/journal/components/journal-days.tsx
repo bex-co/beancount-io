@@ -17,7 +17,8 @@ import {
 import { Amount } from "@/common/components/amount";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useFormatNumber } from "@/common/hooks/use-format-number";
-import { fractionDigitsOf } from "@/common/lib/format/format-number";
+import { useFormatLedgerNumber } from "@/common/hooks/use-format-ledger-number";
+import { currencyMinorDigits } from "@/common/lib/format/format-number";
 import {
   absDecimalNumber,
   negateDecimalNumber,
@@ -162,6 +163,7 @@ export function TransactionAmount({
 }) {
   const { t } = useTranslations();
   const formatNumber = useFormatNumber();
+  const formatLedgerNumber = useFormatLedgerNumber();
   // A sale's proceeds, gain or loss, and fees tell different stories. Leave
   // them to the posting list, except when a filter gives the amount a scope.
   const reducesCostedPosition =
@@ -218,9 +220,13 @@ export function TransactionAmount({
           >
             <Amount>
               {incoming ? "+" : ""}
-              {/* The currency's own minor units (4,500.00 USD), as the
-                  Overview writes amounts. */}
-              {formatNumber(shown, amount.currency, fractionDigitsOf(shown))}
+              {/* A currency's own minor units (4,500.00 USD), as the
+                  Overview writes amounts. A commodity has none: it keeps the
+                  ledger's digits, trailing zeros included (-1,200.00
+                  IRAUSD), as its postings and the register do. */}
+              {currencyMinorDigits(amount.currency) === undefined
+                ? formatLedgerNumber(shown)
+                : formatNumber(shown, amount.currency)}
               <span
                 className={
                   quietPrimaryOnPhone

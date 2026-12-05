@@ -251,6 +251,37 @@ describe.each(["lines", "days"] as const)(
       expectIsolatedAmount(row(gainSale.narration!), "+3,665.05 USD");
     });
 
+    // A commodity has no minor units: the row writes the digits the ledger
+    // holds, as the posting and the account register beside it do.
+    it.each([
+      ["en", "-1,200.00 IRAUSD", "+5.00 VACHR"],
+      ["de", "-1.200,00 IRAUSD", "+5,00 VACHR"],
+    ] as const)(
+      "keeps a commodity's trailing zeros in %s",
+      async (language, filtered, earned) => {
+        const pretax = "Assets:US:Federal:PreTax401k";
+        const payroll = transaction("Payroll", [
+          posting(cash, "2700.00"),
+          posting("Income:Salary", "-4000.00"),
+          posting("Expenses:Payroll:Tax", "1300.00"),
+          posting(pretax, "-1200.00", "IRAUSD"),
+          posting("Expenses:Taxes:PreTax401k", "1200.00", "IRAUSD"),
+        ]);
+        await renderTable(layout, [{ directive: payroll }], language, {
+          accountFilter: pretax,
+        });
+        expectIsolatedAmount(screen.getByRole("table"), filtered);
+        cleanup();
+
+        const accrual = transaction("Vacation accrual", [
+          posting("Assets:Vacation", "5.00", "VACHR"),
+          posting("Income:Vacation", "-5.00", "VACHR"),
+        ]);
+        await renderTable(layout, [{ directive: accrual }], language);
+        expectIsolatedAmount(screen.getByRole("table"), earned);
+      },
+    );
+
     it.each([
       ["Return to card", "Liabilities:CreditCard:Visa", "12.00", "+12.00 USD"],
       ["Return to bank", cash, "7.00", "+7.00 USD"],
