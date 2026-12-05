@@ -1623,7 +1623,9 @@ group merged from lots costed in different currencies shows the latest of
 their quotes, and of two quotes from one day, the quote of the lot whose cost
 currency sorts first. Under a conversion, a position bought with a price but no
 cost that values into the same currencies as a costed group shares its row, and
-the row's cost basis is then null (w31/314).
+the row's cost basis is then null (w31/314). A lot bought at a zero cost, such
+as an airdrop written `100 QAUNI {0 USD}`, is held at a cost basis of 0 USD and
+valued at its quote like any other lot (w31/354).
 
 When an explicit currency `conversion` did not reach everything, the summary
 also carries `missingPrices`: one `{from, to}` leg per currency that stayed

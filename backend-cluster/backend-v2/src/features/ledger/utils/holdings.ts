@@ -140,6 +140,25 @@ function moneyIn(cell: BqlCell | undefined, currency: string): string | null {
   }
 }
 
+/**
+ * A lot's book value in its cost currency. The money map drops a zero amount,
+ * and stock beanquery's `cost(sum(position))` is an empty inventory there too,
+ * so a lot bought at a zero cost (an airdrop at `{0 USD}`) reads `{}`: a basis
+ * of 0, as `bea` sums it, not a row to skip (w31/354). A sold lot reads `{}`
+ * as well; its empty units cell is what leaves it out.
+ */
+function basisIn(cell: BqlCell | undefined, held: string): string | null {
+  if (
+    typeof cell === "object" &&
+    cell !== null &&
+    !Array.isArray(cell) &&
+    !Object.hasOwn(cell, held)
+  ) {
+    return "0";
+  }
+  return moneyIn(cell, held);
+}
+
 /** A quote cell (Decimal renders as a JSON number) as a decimal string. */
 function quoteIn(cell: BqlCell | undefined): string | null {
   if (typeof cell === "number") {
@@ -300,7 +319,7 @@ export function valueHoldingRows(params: {
         typeof commodity !== "string" ||
         typeof held !== "string" ||
         moneyIn(row[at("units")], commodity) === null ||
-        moneyIn(row[at("book_value")], held) === null
+        basisIn(row[at("book_value")], held) === null
       ) {
         return [...row, "", "", "", "", ""];
       }
@@ -603,7 +622,7 @@ export function composeHoldings(params: {
       continue;
     }
     const units = moneyIn(row[at("units")], commodity);
-    const basis = moneyIn(row[at("book_value")], held);
+    const basis = basisIn(row[at("book_value")], held);
     if (units === null || basis === null) continue;
     const unitsBN = new BigNumber(units);
     // A lot with no units left is sold. Its group is left out only when

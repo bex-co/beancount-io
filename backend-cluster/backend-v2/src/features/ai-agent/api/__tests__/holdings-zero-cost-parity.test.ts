@@ -1,0 +1,289 @@
+import "reflect-metadata";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { buildSchema } from "type-graphql";
+import { graphql } from "graphql";
+import { LedgerFinanceQueryResolver } from "@/features/ledger/api/resolvers/ledger-finance-resolver.query";
+import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-service";
+import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import { assembleMcpRegistry } from "@/server/api/composition-root";
+import {
+  startV1TestServer,
+  pinnedReadToken,
+} from "@/server/rest/__tests__/v1-test-server";
+import type { AppConfig } from "@/config/config";
+import type { AppLayers } from "@/foundation/composition";
+import type { McpRequestContext } from "../mcp-context";
+
+jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
+  ...jest.requireActual("@/features/ledger/utils/authorize-ledger"),
+  authorizeLedger: jest.fn().mockResolvedValue({}),
+}));
+
+/**
+ * w31/354. A lot bought at a zero cost (an airdrop, `100 QAUNI {0 USD}`) has
+ * an empty `cost(sum(position))`, in the ledger service's money map as in
+ * stock beanquery's inventory, and holdings left it out on every surface:
+ * beside 10 QAUNI bought at 5.00 USD, REST, MCP and GraphQL read 10 QAUNI
+ * worth 75 USD where `bea report holdings` reads 110 QAUNI worth 825.00 USD.
+ * The stub answers each BQL read with the ledger service's own rows for the
+ * note's repro (run in process), and the expected figures are `bea`'s on the
+ * same text, its trailing zeros aside.
+ */
+const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
+const envelope = (data: unknown) => ({ data: { success: true, data } });
+
+const CRYPTO = "Assets:Qa20261205r1:Crypto";
+const BANK = "Assets:Qa20261205r1:Bank";
+const DETAIL_COLUMNS = [
+  "account",
+  "currency",
+  "cost_currency",
+  "cost_number",
+  "cost_date",
+  "cost_label",
+  "units",
+  "book_value",
+];
+const AIRDROP = [
+  CRYPTO,
+  "QAUNI",
+  "USD",
+  "0",
+  "2026-08-30",
+  null,
+  { QAUNI: "100" },
+  {},
+];
+const BUY = [
+  CRYPTO,
+  "QAUNI",
+  "USD",
+  "5.00",
+  "2026-08-31",
+  null,
+  { QAUNI: "10" },
+  { USD: "50.00" },
+];
+const CASH = [
+  BANK,
+  "USD",
+  null,
+  null,
+  null,
+  "",
+  { USD: "-50.00" },
+  { USD: "-50.00" },
+];
+const PRICES = [["2026-08-31", "QAUNI", { USD: "7.50" }, "USD"]];
+
+let resolver: LedgerFinanceQueryResolver;
+let schemaPromise: ReturnType<typeof buildSchema> | undefined;
+
+async function fixture(detail: unknown[][]) {
+  const table = (columns: string[], rows: unknown[][]) => ({
+    types: columns.map((name) => ({ name, dtype: "str" })),
+    rows,
+  });
+  const queryShellPost = jest.fn(
+    async (_o: string, _n: string, { query }: { query: string }) =>
+      envelope({
+        result: query.includes("FROM prices")
+          ? table(["date", "currency", "amount", "quote"], PRICES)
+          : query.includes("currency(price)")
+            ? table(["price_currency"], [[null]])
+            : table(DETAIL_COLUMNS, detail),
+      }),
+  );
+  const reports = {
+    getLedgerOptions: async () =>
+      envelope({
+        operating_currency: ["USD"],
+        name_assets: "Assets",
+        name_liabilities: "Liabilities",
+        name_equity: "Equity",
+        name_income: "Income",
+        name_expenses: "Expenses",
+      }),
+  };
+  const factory = {
+    getPublicApiClient: jest
+      .fn()
+      .mockResolvedValue({ reports, shell: { queryShellPost } }),
+  };
+  const services = {
+    ledgerFinance: new LedgerFinanceService(factory as never, {} as never),
+  };
+  resolver = new LedgerFinanceQueryResolver(services.ledgerFinance);
+  schemaPromise ??= buildSchema({
+    resolvers: [LedgerFinanceQueryResolver],
+    container: { get: () => resolver },
+    globalMiddlewares: [graphqlScopeMiddleware("enforce")],
+    validate: true,
+  });
+  const schema = await schemaPromise;
+  const rest = await startV1TestServer(
+    { services } as unknown as AppLayers,
+    config,
+    { apiKeys: false },
+  );
+  rest.setIdentity(pinnedReadToken);
+  const server = assembleMcpRegistry(
+    { identity: pinnedReadToken, services } as unknown as McpRequestContext,
+    config,
+  );
+  const client = new Client({ name: "holdings-zero-cost", version: "1" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([client.connect(a), server.connect(b)]);
+
+  type Money = { number: string; currency: string } | null;
+  type Group = {
+    account?: string | null;
+    accounts?: string[] | null;
+    commodity: string;
+    units: Money;
+    average: Money;
+    basis: Money;
+    market: Money;
+    price: Money;
+  };
+  type Read = { groups: Group[]; totals: unknown; valuation: unknown };
+  const fromSnake = (body: {
+    groups: Record<string, Money & string & string[]>[];
+    totals: unknown;
+    valuation: unknown;
+  }): Read => ({
+    groups: body.groups.map((group) => ({
+      account: group.account ?? null,
+      accounts: group.accounts ?? null,
+      commodity: group.commodity,
+      units: group.units,
+      average: group.average_cost,
+      basis: group.cost_basis,
+      market: group.market_value,
+      price: group.price,
+    })),
+    totals: body.totals,
+    valuation: body.valuation,
+  });
+
+  /** One holdings read on each surface, in one shape. */
+  const holdings = async (groupBy: "account" | "commodity") => {
+    const query = new URLSearchParams({
+      account: "Assets:Qa20261205r1",
+      groupBy,
+    });
+    const response = await fetch(
+      `${rest.url}/api-gateway/v1/ledgers/alice/main/holdings?${query}`,
+    );
+    expect(response.status).toBe(200);
+    const resource = await client.readResource({
+      uri: `beancount://alice/main/holdings?${query}`,
+    });
+    const content = resource.contents[0]!;
+    if (!("text" in content)) throw new Error("Expected JSON");
+    const money = "{ number currency }";
+    const gql = await graphql({
+      schema,
+      source: `query($a: String, $g: String) { getLedgerHoldings(ledgerId: "alice/main", account: $a, groupBy: $g) { groups { account accounts commodity units ${money} averageCost ${money} costBasis ${money} marketValue ${money} price ${money} } totals valuation } }`,
+      variableValues: { a: "Assets:Qa20261205r1", g: groupBy },
+      contextValue: { identity: pinnedReadToken },
+    });
+    expect(gql.errors).toBeUndefined();
+    const data = (
+      gql.data as {
+        getLedgerHoldings: {
+          groups: (Record<string, Money> & {
+            account: string | null;
+            accounts: string[] | null;
+            commodity: string;
+          })[];
+          totals: unknown;
+          valuation: unknown;
+        };
+      }
+    ).getLedgerHoldings;
+    return {
+      rest: fromSnake((await response.json()) as never),
+      mcp: fromSnake(JSON.parse(content.text) as never),
+      gql: {
+        groups: data.groups.map((group) => ({
+          account: group.account,
+          accounts: group.accounts,
+          commodity: group.commodity,
+          units: group.units!,
+          average: group.averageCost!,
+          basis: group.costBasis!,
+          market: group.marketValue!,
+          price: group.price!,
+        })),
+        totals: data.totals,
+        valuation: data.valuation,
+      },
+    };
+  };
+
+  return {
+    holdings,
+    close: async () => {
+      await client.close();
+      await server.close();
+      await rest.close();
+    },
+  };
+}
+
+const usd = (number: string) => ({ number, currency: "USD" });
+const alike = (read: unknown) => ({ rest: read, mcp: read, gql: read });
+
+describe.each([
+  {
+    ledger: "airdropped QAUNI beside QAUNI bought at 5.00 USD",
+    detail: [CASH, AIRDROP, BUY],
+    units: "110",
+    average: "0.4545454545454545454545454545",
+    basis: "50",
+    market: "825",
+  },
+  {
+    ledger: "airdropped QAUNI alone",
+    detail: [AIRDROP],
+    units: "100",
+    average: "0",
+    basis: "0",
+    market: "750",
+  },
+])("holdings of $ledger", ({ detail, units, average, basis, market }) => {
+  let f: Awaited<ReturnType<typeof fixture>>;
+  beforeAll(async () => {
+    f = await fixture(detail);
+  });
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it.each(["account", "commodity"] as const)(
+    "count the zero-cost lot under %s grouping on REST, MCP and GraphQL, as bea does",
+    async (groupBy) => {
+      expect(await f.holdings(groupBy)).toEqual(
+        alike({
+          groups: [
+            {
+              account: groupBy === "account" ? CRYPTO : null,
+              accounts: groupBy === "commodity" ? [CRYPTO] : null,
+              commodity: "QAUNI",
+              units: { number: units, currency: "QAUNI" },
+              average: usd(average),
+              basis: usd(basis),
+              market: usd(market),
+              price: usd("7.5"),
+            },
+          ],
+          totals: { cost_basis: { USD: basis }, market_value: { USD: market } },
+          valuation: "complete",
+        }),
+      );
+    },
+  );
+});

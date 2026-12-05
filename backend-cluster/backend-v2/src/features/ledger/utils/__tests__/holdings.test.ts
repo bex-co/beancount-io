@@ -1993,6 +1993,261 @@ describe("composeHoldings", () => {
         expect(result.missing_prices).toEqual([{ from: "EUR", to: "USD" }]);
       });
     });
+
+    // w31/354: the engine's `cost(sum(position))` of a lot bought at
+    // `{0 USD}` (an airdrop, a gift) is `{}`, as stock beanquery's is an
+    // empty inventory. `bea report holdings` holds the lot at a basis of
+    // 0 USD; the composer left it out, so 100 airdropped QAUNI beside 10
+    // bought at 5 USD read 10 QAUNI worth 75 USD. Rows and answers are the
+    // engine's and `bea`'s on the same ledgers.
+    describe("a lot bought at zero cost", () => {
+      const zero = (account: string, units: string, held = "USD"): Cell[] => [
+        account,
+        "QAUNI",
+        held,
+        "0",
+        "2026-08-30",
+        null,
+        map("QAUNI", units),
+        {},
+      ];
+      const bought = lot(
+        "Assets:Crypto",
+        "QAUNI",
+        "USD",
+        "5.00",
+        "2026-08-31",
+        "10",
+        "50.00",
+      );
+      const QAUNI: Cell[] = ["2026-08-31", "QAUNI", map("USD", "7.50"), "USD"];
+      const scope = (groupBy: "account" | "commodity", accounts: string[]) =>
+        groupBy === "account" ? { account: accounts[0]! } : { accounts };
+
+      it.each(["account", "commodity"] as const)(
+        "holds a %s group of it alone at a basis of 0",
+        (groupBy) => {
+          const result = compose(
+            [zero("Assets:Crypto", "100")],
+            [QAUNI],
+            groupBy,
+          );
+          expect(result.groups).toEqual([
+            {
+              ...scope(groupBy, ["Assets:Crypto"]),
+              commodity: "QAUNI",
+              units: { number: "100", currency: "QAUNI" },
+              average_cost: { number: "0", currency: "USD" },
+              cost_basis: { number: "0", currency: "USD" },
+              market_value: { number: "750", currency: "USD" },
+              price: { number: "7.5", currency: "USD" },
+            },
+          ]);
+          expect(result.totals).toEqual({
+            cost_basis: { USD: "0" },
+            market_value: { USD: "750" },
+          });
+          expect(result.cost_basis_complete).toBe(true);
+          expect(result.valuation).toBe("complete");
+        },
+      );
+
+      it.each(["account", "commodity"] as const)(
+        "adds it to a costed lot of the same commodity in a %s group",
+        (groupBy) => {
+          const result = compose(
+            [zero("Assets:Crypto", "100"), bought],
+            [QAUNI],
+            groupBy,
+          );
+          expect(result.groups).toEqual([
+            {
+              ...scope(groupBy, ["Assets:Crypto"]),
+              commodity: "QAUNI",
+              units: { number: "110", currency: "QAUNI" },
+              average_cost: {
+                number: "0.4545454545454545454545454545",
+                currency: "USD",
+              },
+              cost_basis: { number: "50", currency: "USD" },
+              market_value: { number: "825", currency: "USD" },
+              price: { number: "7.5", currency: "USD" },
+            },
+          ]);
+          expect(result.totals).toEqual({
+            cost_basis: { USD: "50" },
+            market_value: { USD: "825" },
+          });
+        },
+      );
+
+      it("merges it across accounts under commodity grouping", () => {
+        const wallet = lot(
+          "Assets:Wallet",
+          "QAUNI",
+          "USD",
+          "2.50",
+          "2026-08-31",
+          "3",
+          "7.50",
+        );
+        const rows = [
+          zero("Assets:Crypto", "100"),
+          zero("Assets:Wallet", "7"),
+          wallet,
+        ];
+        expect(compose(rows, [QAUNI], "commodity").groups).toEqual([
+          {
+            accounts: ["Assets:Crypto", "Assets:Wallet"],
+            commodity: "QAUNI",
+            units: { number: "110", currency: "QAUNI" },
+            average_cost: {
+              number: "0.06818181818181818181818181818",
+              currency: "USD",
+            },
+            cost_basis: { number: "7.5", currency: "USD" },
+            market_value: { number: "825", currency: "USD" },
+            price: { number: "7.5", currency: "USD" },
+          },
+        ]);
+        expect(
+          compose(rows, [QAUNI], "account").groups.map((group) => [
+            group.account,
+            group.units.number,
+            group.cost_basis,
+            group.average_cost,
+          ]),
+        ).toEqual([
+          [
+            "Assets:Crypto",
+            "100",
+            { number: "0", currency: "USD" },
+            { number: "0", currency: "USD" },
+          ],
+          [
+            "Assets:Wallet",
+            "10",
+            { number: "7.5", currency: "USD" },
+            { number: "0.75", currency: "USD" },
+          ],
+        ]);
+      });
+
+      it("converts its basis and quote under a conversion", () => {
+        // `bea report holdings -x EUR` with `price USD 0.90 EUR`.
+        const result = compose(
+          [zero("Assets:Crypto", "100"), bought],
+          [QAUNI, ["2026-08-31", "USD", map("EUR", "0.90"), "EUR"]],
+          "account",
+          "EUR",
+        );
+        expect(result.groups).toEqual([
+          {
+            account: "Assets:Crypto",
+            commodity: "QAUNI",
+            units: { number: "110", currency: "QAUNI" },
+            average_cost: {
+              number: "0.4090909090909090909090909091",
+              currency: "EUR",
+            },
+            cost_basis: { number: "45", currency: "EUR" },
+            market_value: { number: "742.5", currency: "EUR" },
+            price: { number: "6.75", currency: "EUR" },
+          },
+        ]);
+        expect(result.valuation).toBe("complete");
+      });
+
+      it("merges zero-cost lots costed in two currencies under a conversion", () => {
+        // 100 QAUNI {0 USD} and 50 QAUNI {0 EUR}, EUR at 1.10 USD.
+        const result = compose(
+          [zero("Assets:Crypto", "50", "EUR"), zero("Assets:Crypto", "100")],
+          [QAUNI, ["2026-08-31", "EUR", map("USD", "1.10"), "USD"]],
+          "account",
+        );
+        expect(result.groups).toEqual([
+          {
+            account: "Assets:Crypto",
+            commodity: "QAUNI",
+            units: { number: "150", currency: "QAUNI" },
+            average_cost: { number: "0", currency: "USD" },
+            cost_basis: { number: "0", currency: "USD" },
+            market_value: { number: "1125", currency: "USD" },
+            price: { number: "7.5", currency: "USD" },
+          },
+        ]);
+      });
+
+      it("values it at its zero cost when it has no quote", () => {
+        const result = compose([zero("Assets:Crypto", "100")], [], "account");
+        expect(result.groups[0]).toMatchObject({
+          units: { number: "100", currency: "QAUNI" },
+          cost_basis: { number: "0", currency: "USD" },
+          market_value: { number: "0", currency: "USD" },
+          price: null,
+        });
+        expect(result.valuation).toBe("partial");
+        expect(result.missing_prices).toEqual([{ from: "QAUNI", to: "USD" }]);
+      });
+
+      it("takes in uncosted units of its commodity, as a costed lot does", () => {
+        // 5 QAUNI bought `@ 7.00 USD` beside the airdrop: one row of 105.
+        const uncosted: Cell[] = [
+          "Assets:Crypto",
+          "QAUNI",
+          null,
+          null,
+          null,
+          "",
+          map("QAUNI", "5"),
+          map("QAUNI", "5"),
+        ];
+        const result = compose(
+          [uncosted, zero("Assets:Crypto", "100")],
+          [QAUNI],
+          "account",
+        );
+        expect(result.groups).toEqual([
+          {
+            account: "Assets:Crypto",
+            commodity: "QAUNI",
+            units: { number: "105", currency: "QAUNI" },
+            average_cost: null,
+            cost_basis: null,
+            market_value: { number: "787.5", currency: "USD" },
+            price: { number: "7.5", currency: "USD" },
+          },
+        ]);
+      });
+
+      it.each(["account", "commodity"] as const)(
+        "still leaves out a %s group whose zero-cost lot is sold",
+        (groupBy) => {
+          const sold: Cell[] = [...zero("Assets:Crypto", "100")];
+          sold[6] = {};
+          const result = compose([sold], [QAUNI], groupBy);
+          expect(result.groups).toEqual([]);
+          expect(result.totals).toEqual({ cost_basis: {}, market_value: {} });
+        },
+      );
+
+      it("gets its quote from valueHoldingRows", () => {
+        const valued = valueHoldingRows({
+          columns: LOT_COLUMNS,
+          rows: [zero("Assets:Crypto", "100")],
+          prices: [QAUNI],
+          conversionTarget: "USD",
+          asOf: "2026-11-18",
+        });
+        expect(valued.rows[0]!.slice(LOT_COLUMNS.length)).toEqual([
+          "7.5",
+          "",
+          "",
+          "2026-08-31",
+          "",
+        ]);
+      });
+    });
   });
 
   it("answers empty holdings with complete valuation", () => {
