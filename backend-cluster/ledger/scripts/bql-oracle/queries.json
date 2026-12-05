@@ -1983,5 +1983,71 @@
     "ledger": "set-group-by.bean",
     "source": "w31/351",
     "query": "SELECT account, count(*) AS n WHERE 'Assets:Cash' IN other_accounts GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "posting-accounts-column",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT date, account, accounts"
+  },
+  {
+    "id": "posting-accounts-postings",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT date, account, accounts FROM #postings"
+  },
+  {
+    "id": "posting-accounts-from-filter",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT account, accounts FROM year = 2026 WHERE narration = 'Sell across both lots'"
+  },
+  {
+    "id": "posting-accounts-alias",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT narration, account, accounts AS a WHERE date = 2026-01-07"
+  },
+  {
+    "id": "posting-accounts-member",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT date, account WHERE 'Assets:Broker' IN accounts AND 'Assets:Bank' NOT IN accounts"
+  },
+  {
+    "id": "posting-accounts-distinct",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT DISTINCT accounts"
+  },
+  {
+    "id": "posting-accounts-distinct-limit",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT DISTINCT accounts WHERE date >= 2026-01-07 LIMIT 2"
+  },
+  {
+    "id": "posting-accounts-distinct-items",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT DISTINCT date, accounts WHERE date >= 2026-01-05 ORDER BY date"
+  },
+  {
+    "id": "posting-accounts-nested",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT count(*) AS n FROM (SELECT date, accounts WHERE 'Assets:Fifo' IN accounts)"
+  },
+  {
+    "id": "posting-accounts-subquery",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT accounts FROM (SELECT accounts WHERE date = 2026-01-07)"
+  },
+  {
+    "id": "posting-accounts-joinstr",
+    "ledger": "other-accounts.bean",
+    "source": "w31/352",
+    "query": "SELECT joinstr(accounts) AS j WHERE date = 2026-01-07"
   }
 ]

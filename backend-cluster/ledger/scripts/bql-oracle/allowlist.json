@@ -586,6 +586,16 @@
     "note": "On a ledger where a transaction names one account on two postings, the engine leaves that account out of other_accounts and lists the others once per posting. The query path answers a membership test, length() and a plain other_accounts column as stock, and refuses every other read, joinstr() included, naming those forms; stock answers 'Assets:Broker,Expenses:Fees'. The refusal goes when the engine fills the column as stock does (upstream)."
   },
   {
+    "id": "posting-accounts-subquery",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/352.md"
+    ],
+    "note": "On a ledger where a transaction names one account on two postings, the engine's default table lists that account once per posting in accounts. The query path answers a membership test, length(), and a plain accounts column of the outer SELECT, DISTINCT included, as stock, and refuses the column read through a FROM (SELECT ...), whose cells it cannot place, naming those forms and FROM #postings; stock answers each transaction's set. The refusal goes when the engine lists each account once on the default table (upstream)."
+  },
+  {
     "id": "parse-date-column-two-digit",
     "differences": [
       "outcome"

@@ -246,6 +246,10 @@ import {
   withStockOtherAccounts,
 } from "./stock-other-accounts";
 import {
+  postingAccountsError,
+  withStockPostingAccounts,
+} from "./stock-posting-accounts";
+import {
   entryAccountsError,
   entryAccountsOf,
   type EntryAccounts,
@@ -2304,7 +2308,8 @@ export async function queryLedgerFilesResultInProcess(
           mixedComparisonError(query) ??
           // Last: a guard above names a composite comparison more exactly.
           entryAccountsError(query) ??
-          otherAccountsError(query, () => repeatedAccountsIn(ledger));
+          otherAccountsError(query, () => repeatedAccountsIn(ledger)) ??
+          postingAccountsError(query, () => repeatedAccountsIn(ledger));
         if (refused !== undefined) return refused;
         // After the guards, which read the user's spelling (w31/209).
         const run = (text: string) => queryAsStock(mod, ledger, text);
@@ -2340,14 +2345,15 @@ export async function queryLedgerFilesResultInProcess(
  * differently read as stock reads them: `GROUP BY` and `DISTINCT` keys
  * (w31/235), `cost_label` (w31/209), `parent()` and `leaf()` (w31/210),
  * `accounts` on `#entries` (w31/249), the `findfirst()` match (w31/253), the
- * zero `only()` reads (w31/254), `other_accounts` of a transaction that
- * names an account twice (w31/304), a short year in a one-argument
- * `parse_date()` (w31/327), and the `date_part` fields, `date_trunc` units,
- * `getitem(open_meta(account), key)` and `#entries` `has_account()` stock
- * reads and the engine refuses (w31/328). If the rewritten query fails, the
- * query runs again as written but for `parse_date()`, so the error reads the
- * user's spelling and no year comes out before 100. If it succeeds, it keeps
- * the column names the engine gives the query as written.
+ * zero `only()` reads (w31/254), `other_accounts` and `accounts` of a
+ * transaction that names an account twice (w31/304, w31/352), a short year
+ * in a one-argument `parse_date()` (w31/327), and the `date_part` fields,
+ * `date_trunc` units, `getitem(open_meta(account), key)` and `#entries`
+ * `has_account()` stock reads and the engine refuses (w31/328). If the
+ * rewritten query fails, the query runs again as written but for
+ * `parse_date()`, so the error reads the user's spelling and no year comes
+ * out before 100. If it succeeds, it keeps the column names the engine gives
+ * the query as written.
  * The engine names an unaliased column after its expression, and the user
  * wrote `parent(account)`. Those names come from the same query on an empty
  * ledger, which evaluates no row. Only a PIVOT BY takes columns from the
@@ -2368,15 +2374,20 @@ function queryAsStock(
   const others = withStockOtherAccounts(entries.query, () =>
     repeatedAccountsIn(ledger),
   );
+  const accounts = withStockPostingAccounts(others.query, () =>
+    repeatedAccountsIn(ledger),
+  );
+  // `accounts` fills its cells by their visible place, after the others
+  // drop the hidden columns they add.
   const finish = (result: QueryResult) =>
-    dates.finish(entries.finish(others.finish(result)));
+    accounts.finish(dates.finish(entries.finish(others.finish(result))));
   const rewritten = withStockHasAccount(
     withStockOnly(
       withStockFindfirst(
         withStockParentLeaf(
           withStockCostLabel(
             withStockGroupKeys(
-              withStockOpenMeta(withStockDateFields(others.query)),
+              withStockOpenMeta(withStockDateFields(accounts.query)),
             ),
           ),
         ),

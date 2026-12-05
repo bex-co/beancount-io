@@ -1,12 +1,13 @@
 import type { DirectiveJson, QueryResult } from "@rustledger/wasm";
-import { rowsAfterFrom, tokenize } from "./bql-tokens";
+import { tokenize } from "./bql-tokens";
 import {
   answersItems,
   applyEdits,
   CLAUSES,
+  declaresAlias,
   type Edit,
-  fromAt,
   isMention,
+  lengthAt,
   lower,
   type Member,
   memberAt,
@@ -14,6 +15,8 @@ import {
   type Own,
   ordersByOrdinal,
   plainItemAt,
+  type PostingRows,
+  postingRowsOf,
   readsAlias,
   selectScopes,
   starItem,
@@ -341,12 +344,6 @@ function filled(
   };
 }
 
-/**
- * The postings tables: `FROM #postings` dedupes the engine's members, the
- * default table (no `FROM`, or a `FROM` filter) keeps one per posting.
- */
-type PostingRows = "default" | "postings";
-
 /** A `length(other_accounts)` call over `rows`. */
 type LengthCall = { start: number; end: number; rows: PostingRows };
 
@@ -383,7 +380,7 @@ function planOtherAccounts(query: string): Plan {
   let nested = false;
   let starOverSubquery = false;
   for (const { top, own } of selectScopes(significant)) {
-    const rows = rowsOf(own);
+    const rows = postingRowsOf(own);
     if (rows === "other") continue;
     const mentions = own.flatMap((_, at) =>
       isMention(own, at, "other_accounts") ? [at] : [],
@@ -416,7 +413,10 @@ function planOtherAccounts(query: string): Plan {
       items.push(item);
     }
     // The rewrite reads the posting's own `account` and `id`.
-    if (edits > 0 && (aliases(own, "account") || aliases(own, "id"))) {
+    if (
+      edits > 0 &&
+      (declaresAlias(own, "account") || declaresAlias(own, "id"))
+    ) {
       return REFUSE;
     }
     if (
@@ -456,46 +456,6 @@ function planOtherAccounts(query: string): Plan {
     return NONE;
   }
   return { kind: "answer", members, lengths, fill };
-}
-
-function rowsOf(own: Own[]): PostingRows | "subquery" | "other" {
-  const from = fromAt(own);
-  if (from === -1) return "default";
-  const first = own[from + 1]?.token;
-  if (first?.text === "(") return "subquery";
-  const table = first?.text === "#" ? own[from + 2]?.token : first;
-  if (lower(table) === "postings") return "postings";
-  // A filter that opens with a literal (`FROM 'x' IN tags`) keeps postings.
-  if (first !== undefined && first.kind === "string") return "default";
-  const target = own.slice(from + 1).map(({ token }) => token);
-  return rowsAfterFrom(target, 0) === "postings" ? "default" : "other";
-}
-
-/** The `length(other_accounts)` call around `own[at]`, if it is one. */
-function lengthAt(
-  own: Own[],
-  at: number,
-): { start: number; end: number } | undefined {
-  const name = own[at - 2]?.token;
-  const close = own[at + 1]?.token;
-  if (
-    name === undefined ||
-    lower(name) !== "length" ||
-    own[at - 1]?.token.text !== "(" ||
-    own[at - 3]?.token.text === "." ||
-    close?.text !== ")"
-  ) {
-    return undefined;
-  }
-  return { start: name.start, end: close.end };
-}
-
-/** Whether the SELECT declares the alias `name`. */
-function aliases(own: Own[], name: string): boolean {
-  return own.some(
-    ({ token }, at) =>
-      lower(token) === "as" && lower(own[at + 1]?.token) === name,
-  );
 }
 
 /** Where the outermost SELECT list ends: its first clause, a `;`, or the end. */

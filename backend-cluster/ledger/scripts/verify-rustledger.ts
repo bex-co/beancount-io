@@ -1520,6 +1520,115 @@ async function verifyStockOtherAccounts(): Promise<void> {
 }
 
 /**
+ * The engine's default table lists a posting's `accounts` once per posting of
+ * its transaction (w31/352), where stock and the engine's own `#postings`
+ * list each account once. The query path drops the repeats from a plain
+ * column, keeps alike `DISTINCT` rows once, and reads `length()` by the
+ * transaction's postings `id` (`stock-posting-accounts.ts`), and the BQL
+ * oracle pins the answers against stock. The raw check turns red once the
+ * engine lists each account once, and the rewrite and its refusal can go then.
+ */
+async function verifyStockPostingAccounts(): Promise<void> {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Cash USD",
+      "2026-01-01 open Assets:Bank USD",
+      "2026-01-01 open Expenses:Travel USD",
+      '2026-01-02 * "Broker" "Fee split"',
+      "  Expenses:Travel  5.00 USD",
+      "  Assets:Cash  -2.00 USD",
+      "  Assets:Cash  -3.00 USD",
+      '2026-01-03 * "Taxi"',
+      "  Expenses:Travel  4.00 USD",
+      "  Assets:Cash",
+      '2026-01-04 * "Card"',
+      "  Expenses:Travel  6.00 USD",
+      "  Assets:Bank",
+      "",
+    ].join("\n"),
+  };
+  const raw = await withLedger(files, "main.bean", (ledger) => ({
+    column: ledger.query("SELECT accounts, length(accounts) WHERE date = 2026-01-02")
+      .rows,
+    postings: ledger.query(
+      "SELECT accounts, length(accounts) FROM #postings WHERE date = 2026-01-02",
+    ).rows,
+  }));
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.column)),
+    [
+      [["Expenses:Travel", "Assets:Cash", "Assets:Cash"], 3],
+      [["Expenses:Travel", "Assets:Cash", "Assets:Cash"], 3],
+      [["Expenses:Travel", "Assets:Cash", "Assets:Cash"], 3],
+    ],
+    "the raw engine no longer lists an account once per posting in the default table's accounts, so the accounts rewrite may be removable",
+  );
+  deepStrictEqual(
+    JSON.parse(JSON.stringify(raw.postings)),
+    [
+      [["Assets:Cash", "Expenses:Travel"], 2],
+      [["Assets:Cash", "Expenses:Travel"], 2],
+      [["Assets:Cash", "Expenses:Travel"], 2],
+    ],
+    "the raw engine's #postings no longer lists each account once, which the accounts refusal names as the form that answers",
+  );
+  const piped = async (query: string) =>
+    JSON.parse(
+      JSON.stringify(
+        (await queryLedgerFilesResult(files, "main.bean", query)).rows,
+      ),
+    ) as unknown;
+  deepStrictEqual(
+    {
+      column: await piped(
+        "SELECT date, account, accounts, length(accounts) AS n",
+      ),
+      distinct: await piped("SELECT DISTINCT accounts LIMIT 2"),
+    },
+    {
+      column: [
+        ["2026-01-02", "Expenses:Travel", ["Assets:Cash", "Expenses:Travel"], 2],
+        ["2026-01-02", "Assets:Cash", ["Assets:Cash", "Expenses:Travel"], 2],
+        ["2026-01-02", "Assets:Cash", ["Assets:Cash", "Expenses:Travel"], 2],
+        ["2026-01-03", "Expenses:Travel", ["Assets:Cash", "Expenses:Travel"], 2],
+        ["2026-01-03", "Assets:Cash", ["Assets:Cash", "Expenses:Travel"], 2],
+        ["2026-01-04", "Expenses:Travel", ["Assets:Bank", "Expenses:Travel"], 2],
+        ["2026-01-04", "Assets:Bank", ["Assets:Bank", "Expenses:Travel"], 2],
+      ],
+      distinct: [
+        [["Assets:Cash", "Expenses:Travel"]],
+        [["Assets:Bank", "Expenses:Travel"]],
+      ],
+    },
+    "the query path reads accounts of a transaction that names an account twice as stock",
+  );
+  const shell = new LedgerShellService(
+    singleFileRepoFactory(files["main.bean"]) as never,
+    {} as never,
+  );
+  const { text } = await shell.queryShellText({
+    ledgerId: "synthetic/posting-accounts",
+    userId: undefined,
+    query: "SELECT account, accounts WHERE date = 2026-01-02",
+  });
+  deepStrictEqual(
+    text
+      .split("\n")
+      .slice(2, 5)
+      .map((line) => line.trimEnd()),
+    [
+      "Expenses:Travel  Assets:Cash  Expenses:Travel",
+      "Assets:Cash      Assets:Cash  Expenses:Travel",
+      "Assets:Cash      Assets:Cash  Expenses:Travel",
+    ],
+    "the text table prints stock's accounts of a transaction that names an account twice",
+  );
+  console.log(
+    "✓ accounts on the default table lists each account of the transaction once, as stock (w31/352)",
+  );
+}
+
+/**
  * The engine reads `parent()` of a one-component name as NULL and `leaf('')`
  * as `''` (w31/164), where stock reads `''` and NULL, so the query path runs
  * both through `parent-leaf-functions.ts` (w31/210). The BQL oracle pins the
@@ -11942,6 +12051,8 @@ poptag #qa-pushed
   await verifyStockEntryAccounts();
   // w31/304: the engine leaves a repeated account out of other_accounts.
   await verifyStockOtherAccounts();
+  // w31/352: the engine's default table lists accounts once per posting.
+  await verifyStockPostingAccounts();
   // w31/253: the engine's findfirst() matches anywhere and ignores case.
   await verifyStockFindfirst();
   // w31/254: the engine reads only() of a zero sum as NULL.

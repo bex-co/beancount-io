@@ -1,0 +1,238 @@
+import type { DirectiveJson, QueryResult } from "@rustledger/wasm";
+import { repeatedAccountsOf } from "../stock-other-accounts";
+import {
+  postingAccountsError,
+  withStockPostingAccounts,
+} from "../stock-posting-accounts";
+
+/**
+ * w31/352: the engine's default table lists a posting's `accounts` once per
+ * posting of its transaction. The answers are pinned against stock beanquery
+ * by the BQL oracle (`scripts/bql-oracle/`, `source: w31/352`); these pin the
+ * rewrite's text, the cells and rows it fixes, and the reads it refuses.
+ */
+const transaction = (...accounts: string[]) =>
+  ({
+    type: "transaction",
+    date: "2026-01-02",
+    flag: "*",
+    tags: [],
+    links: [],
+    postings: accounts.map((account) => ({ account })),
+  }) as unknown as DirectiveJson;
+
+const DIRECTIVES = [
+  {
+    type: "open",
+    date: "2026-01-01",
+    account: "Assets:Broker",
+    currencies: [],
+  },
+  transaction("Assets:Broker", "Assets:Bank"),
+  transaction("Assets:Broker", "Assets:Broker"),
+  transaction("Assets:Broker", "Expenses:Fees", "Assets:Broker"),
+  transaction("Expenses:Food", "Expenses:Food", "Assets:Cash", "Assets:Cash"),
+] as DirectiveJson[];
+
+const REPEATS = repeatedAccountsOf(DIRECTIVES);
+const NO_REPEATS = repeatedAccountsOf(DIRECTIVES.slice(0, 2));
+const rewrite = (query: string) =>
+  withStockPostingAccounts(query, () => REPEATS).query;
+
+/** `length(accounts)` less the repeats of transactions 2 and 3 (one each) and 4 (two). */
+const LENGTH =
+  "int(length(accounts) - 1 * int(str(id) ~ '^[23]$') - 2 * int(str(id) ~ '^4$'))";
+
+const answer = (columns: string[], rows: unknown[][]): QueryResult =>
+  ({ columns, rows, errors: [] }) as unknown as QueryResult;
+
+describe("withStockPostingAccounts", () => {
+  it.each([
+    [
+      "SELECT date, length(accounts) AS n WHERE year = 2026",
+      `SELECT date, ${LENGTH} AS n WHERE year = 2026`,
+    ],
+    [
+      "SELECT count(*) FROM year = 2026 WHERE LENGTH( accounts ) > 2",
+      `SELECT count(*) FROM year = 2026 WHERE ${LENGTH} > 2`,
+    ],
+    [
+      "SELECT count(*) FROM (SELECT length(accounts) AS n) WHERE n = 2",
+      `SELECT count(*) FROM (SELECT ${LENGTH} AS n) WHERE n = 2`,
+    ],
+    // DISTINCT keeps alike rows once after the fill, so its LIMIT moves there.
+    [
+      "SELECT DISTINCT accounts WHERE year = 2026 LIMIT 3",
+      "SELECT DISTINCT accounts WHERE year = 2026 ",
+    ],
+    // A plain column is filled from the engine's own cell.
+    [
+      "SELECT date, accounts ORDER BY date LIMIT 3",
+      "SELECT date, accounts ORDER BY date LIMIT 3",
+    ],
+    // A membership test reads the members alike, repeated or not.
+    [
+      "SELECT date WHERE 'Assets:Broker' IN accounts",
+      "SELECT date WHERE 'Assets:Broker' IN accounts",
+    ],
+    [
+      "SELECT date WHERE account NOT IN accounts",
+      "SELECT date WHERE account NOT IN accounts",
+    ],
+    // #postings and #entries list each account once.
+    [
+      "SELECT length(accounts) FROM #postings",
+      "SELECT length(accounts) FROM #postings",
+    ],
+    [
+      "SELECT length(accounts) FROM #entries",
+      "SELECT length(accounts) FROM #entries",
+    ],
+  ])("%s", (query, expected) => {
+    expect(rewrite(query)).toBe(expected);
+  });
+
+  it("leaves every query as written when no transaction names an account twice", () => {
+    for (const query of [
+      "SELECT length(accounts)",
+      "SELECT account, accounts",
+      "SELECT DISTINCT accounts LIMIT 2",
+    ]) {
+      const { query: out, finish } = withStockPostingAccounts(
+        query,
+        () => NO_REPEATS,
+      );
+      expect(out).toBe(query);
+      const result = answer(["accounts"], [[["A", "A"]]]);
+      expect(finish(result)).toBe(result);
+    }
+  });
+
+  it("reads the transactions only when the query reads the column", () => {
+    const repeats = jest.fn(() => REPEATS);
+    for (const query of [
+      "SELECT date, account WHERE year = 2026",
+      "SELECT date WHERE 'Assets:Cash' IN accounts",
+      "SELECT joinstr(other_accounts)",
+      "SELECT accounts FROM #postings",
+      "SELECT * WHERE year = 2026",
+    ]) {
+      withStockPostingAccounts(query, repeats);
+    }
+    expect(repeats).not.toHaveBeenCalled();
+  });
+
+  it("lists each member of a plain column once, in name order", () => {
+    const { finish } = withStockPostingAccounts(
+      "SELECT date, accounts AS a, account",
+      () => REPEATS,
+    );
+    expect(
+      finish(
+        answer(
+          ["date", "a", "account"],
+          [
+            ["2026-01-02", ["Assets:Broker", "Assets:Broker"], "Assets:Broker"],
+            [
+              "2026-01-02",
+              ["Expenses:Food", "Expenses:Food", "Assets:Cash", "Assets:Cash"],
+              "Assets:Cash",
+            ],
+            ["2026-01-02", ["Assets:Broker", "Assets:Bank"], "Assets:Bank"],
+            ["2026-01-02", null, "Assets:Bank"],
+          ],
+        ),
+      ).rows,
+    ).toEqual([
+      ["2026-01-02", ["Assets:Broker"], "Assets:Broker"],
+      ["2026-01-02", ["Assets:Cash", "Expenses:Food"], "Assets:Cash"],
+      ["2026-01-02", ["Assets:Bank", "Assets:Broker"], "Assets:Bank"],
+      ["2026-01-02", null, "Assets:Bank"],
+    ]);
+  });
+
+  it("keeps alike DISTINCT rows once, the first, and then applies the LIMIT", () => {
+    const { finish } = withStockPostingAccounts(
+      "SELECT DISTINCT accounts LIMIT 2",
+      () => REPEATS,
+    );
+    expect(
+      finish(
+        answer(
+          ["accounts"],
+          [
+            [["Expenses:Food", "Expenses:Food", "Assets:Cash", "Assets:Cash"]],
+            [["Expenses:Food", "Assets:Cash"]],
+            [["Assets:Broker", "Assets:Broker"]],
+            [["Assets:Broker"]],
+            [["Assets:Bank", "Assets:Broker"]],
+          ],
+        ),
+      ).rows,
+    ).toEqual([[["Assets:Cash", "Expenses:Food"]], [["Assets:Broker"]]]);
+  });
+
+  it("keeps the rows of a query without DISTINCT that read alike", () => {
+    const { finish } = withStockPostingAccounts(
+      "SELECT accounts",
+      () => REPEATS,
+    );
+    expect(
+      finish(
+        answer(
+          ["accounts"],
+          [[["Assets:Broker", "Assets:Broker"]], [["Assets:Broker"]]],
+        ),
+      ).rows,
+    ).toEqual([[["Assets:Broker"]], [["Assets:Broker"]]]);
+  });
+});
+
+describe("postingAccountsError", () => {
+  it.each([
+    "SELECT joinstr(accounts)",
+    "SELECT findfirst('Assets', accounts)",
+    "SELECT str(accounts)",
+    "SELECT date WHERE accounts = accounts",
+    "SELECT date, accounts ORDER BY accounts",
+    "SELECT date, accounts ORDER BY 2",
+    "SELECT date, accounts AS a ORDER BY a",
+    "SELECT date, Accounts, count(*) GROUP BY date",
+    "SELECT *, accounts",
+    "SELECT accounts FROM (SELECT accounts WHERE year = 2026)",
+    "SELECT length(accounts) FROM (SELECT accounts)",
+    "SELECT a FROM (SELECT accounts AS a)",
+    "SELECT * FROM (SELECT date, accounts)",
+    "SELECT count(*) FROM (SELECT DISTINCT accounts)",
+    "SELECT payee AS id, length(accounts)",
+  ])("refuses %s", (query) => {
+    const error = postingAccountsError(query, () => REPEATS);
+    expect(error?.errors[0]?.message).toContain(
+      "accounts is not supported in this form on this ledger",
+    );
+    expect(error?.errors[0]?.message).toContain("FROM #postings");
+  });
+
+  it.each([
+    "SELECT date, account, accounts",
+    "SELECT date, accounts AS a WHERE year = 2026 ORDER BY date DESC LIMIT 2",
+    "SELECT DISTINCT date, accounts ORDER BY date LIMIT 3",
+    "SELECT date WHERE 'Assets:Cash' IN accounts",
+    "SELECT date WHERE account NOT IN accounts",
+    "SELECT length(accounts) AS n, count(*) GROUP BY n",
+    "SELECT count(*) FROM (SELECT date, accounts) WHERE 'Assets:Cash' IN accounts",
+    "SELECT date FROM (SELECT date, accounts)",
+    "SELECT joinstr(accounts) FROM #postings",
+    "SELECT accounts FROM (SELECT accounts FROM #postings)",
+    "SELECT joinstr(accounts) FROM #entries",
+    "SELECT joinstr(other_accounts)",
+  ])("answers %s", (query) => {
+    expect(postingAccountsError(query, () => REPEATS)).toBeUndefined();
+  });
+
+  it("refuses nothing on a ledger whose transactions name each account once", () => {
+    expect(
+      postingAccountsError("SELECT joinstr(accounts)", () => NO_REPEATS),
+    ).toBeUndefined();
+  });
+});

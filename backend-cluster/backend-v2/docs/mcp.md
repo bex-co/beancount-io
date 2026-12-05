@@ -2096,6 +2096,18 @@ refuses any other read of the column (`joinstr()`, `findfirst()`, `GROUP BY`,
 work. See the
 [ledger notes](../../ledger/README.md#bql-other_accounts-of-a-transaction-that-names-an-account-twice).
 
+`accounts` lists each account of the transaction once, as in stock, when a
+transaction names one account on two or more postings: a payment split over
+two cash postings reads `Assets:Cash  Expenses:Travel` on each of its rows,
+and `length(accounts)` reads 2. The engine itself repeated the account on the
+default table (no `FROM`, or a `FROM` filter); `FROM #postings` and
+`#entries` were right. On a ledger with such a transaction the query path
+answers a membership test, `length(accounts)`, and a plain `accounts` column,
+`SELECT DISTINCT` included, and refuses any other read of the column on the
+default table (`joinstr()`, `findfirst()`, `ORDER BY`, a subquery's column)
+with `BAD_USER_INPUT` naming those forms and `FROM #postings`. See the
+[ledger notes](../../ledger/README.md#bql-accounts-of-a-transaction-that-names-an-account-twice).
+
 `GROUP BY` on a set column (`tags`, `links`, `other_accounts` or `accounts`),
 by name, alias or ordinal, is refused with `BAD_USER_INPUT`, as stock refuses
 it (`GROUP-BY a non-hashable type is not supported`). The engine itself keyed a

@@ -5,10 +5,10 @@ import type {
 } from "@rustledger/wasm";
 
 /**
- * Wiring test (w31/304): the engine reads `other_accounts` of a transaction
- * that names an account twice as stock does, from the parsed ledger's own
- * booked postings, refuses the reads it cannot answer before they run, and
- * keeps the column names of the query as written. The live answers are pinned
+ * Wiring test (w31/304, w31/352): the engine reads `other_accounts` and
+ * `accounts` of a transaction that names an account twice as stock does,
+ * from the parsed ledger's own booked postings, refuses the reads it cannot
+ * answer before they run, and keeps the column names of the query as written. The live answers are pinned
  * against stock beanquery by the BQL oracle in `verify:rustledger`. Here the
  * loader is stubbed and records what it runs.
  */
@@ -172,5 +172,89 @@ describe("query other_accounts of a transaction that names an account twice", ()
     mockEngine.answer = () => ({ columns: ["n"], rows: [[2]], errors: [] });
     await run("SELECT count(*) AS n WHERE account = 'Assets:Broker'");
     expect(mockEngine.directiveReads).toBe(0);
+  });
+});
+
+describe("query accounts of a transaction that names an account twice", () => {
+  beforeEach(() => {
+    mockRan.length = 0;
+    mockEngine.directiveReads = 0;
+    mockEngine.directives = BROKER;
+    clearQueryLedgerCache();
+  });
+
+  it("lists each account of a plain column once, running the query as written", async () => {
+    mockEngine.answer = () => ({
+      columns: ["account", "accounts"],
+      rows: [
+        ["Assets:Broker", ["Assets:Broker", "Assets:Bank"]],
+        ["Assets:Broker", ["Assets:Broker", "Assets:Broker"]],
+      ],
+      errors: [],
+    });
+    const result = await run("SELECT account, accounts");
+    expect(mockRan).toEqual(["SELECT account, accounts"]);
+    expect(result.rows).toEqual([
+      ["Assets:Broker", ["Assets:Bank", "Assets:Broker"]],
+      ["Assets:Broker", ["Assets:Broker"]],
+    ]);
+  });
+
+  it("reads length() as stock under the name the query wrote", async () => {
+    mockEngine.answer = () => ({
+      columns: ["int(length(accounts) - 1 * int(...))"],
+      rows: [[2], [1]],
+      errors: [],
+    });
+    mockEngine.names = ["length(accounts)"];
+    const result = await run("SELECT length(accounts)");
+    expect(mockRan).toEqual([
+      "SELECT int(length(accounts) - 1 * int(str(id) ~ '^1$'))",
+    ]);
+    expect(result.columns).toEqual(["length(accounts)"]);
+  });
+
+  it("keeps alike DISTINCT rows once and applies the LIMIT after", async () => {
+    mockEngine.answer = () => ({
+      columns: ["accounts"],
+      rows: [
+        [["Assets:Broker", "Assets:Broker"]],
+        [["Assets:Broker"]],
+        [["Assets:Bank", "Assets:Broker"]],
+      ],
+      errors: [],
+    });
+    mockEngine.names = ["accounts"];
+    const result = await run("SELECT DISTINCT accounts LIMIT 1");
+    expect(mockRan).toEqual(["SELECT DISTINCT accounts "]);
+    expect(result.rows).toEqual([[["Assets:Broker"]]]);
+  });
+
+  it("refuses a read it cannot answer before the query runs", async () => {
+    const result = await run("SELECT joinstr(accounts)");
+    expect(mockRan).toEqual([]);
+    expect(result.errors[0]?.message).toMatch(
+      /^accounts is not supported in this form on this ledger/,
+    );
+  });
+
+  it("runs every query as written when each transaction names an account once", async () => {
+    mockEngine.directives = BROKER.slice(0, 1);
+    const rows = [[["Assets:Broker", "Assets:Bank"]]];
+    mockEngine.answer = () => ({ columns: ["accounts"], rows, errors: [] });
+    for (const query of [
+      "SELECT joinstr(accounts) AS j",
+      "SELECT length(accounts)",
+      "SELECT DISTINCT accounts LIMIT 1",
+    ]) {
+      await run(query);
+    }
+    expect(mockRan).toEqual([
+      "SELECT joinstr(accounts) AS j",
+      "SELECT length(accounts)",
+      "SELECT DISTINCT accounts LIMIT 1",
+    ]);
+    const result = await run("SELECT accounts");
+    expect(result.rows).toEqual(rows);
   });
 });

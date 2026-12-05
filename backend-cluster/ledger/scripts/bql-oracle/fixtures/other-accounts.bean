@@ -27,6 +27,10 @@ option "operating_currency" "USD"
   Assets:Cash  5.00 USD
   Assets:Cash  -5.00 USD
 
+2026-01-07 * "Shop" "Plain shop"
+  Expenses:Food:Groceries  5.00 USD
+  Assets:Cash
+
 2026-01-08 * "Broker" "Buy lot 1"
   Assets:Fifo  5 VTI {100.00 USD}
   Assets:Bank  -500.00 USD

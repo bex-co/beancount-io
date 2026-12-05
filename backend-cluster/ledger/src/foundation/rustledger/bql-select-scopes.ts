@@ -1,10 +1,11 @@
-import type { Token } from "./bql-tokens";
+import { rowsAfterFrom, type Token } from "./bql-tokens";
 
 /**
  * A query read one SELECT at a time, for the rewrites that answer a set
  * column the engine reads differently from stock (`entry-accounts.ts`,
- * `stock-other-accounts.ts`): which SELECT a token belongs to, which clause
- * it sits in, and the item shapes those rewrites can answer.
+ * `stock-other-accounts.ts`, `stock-posting-accounts.ts`): which SELECT a
+ * token belongs to, which clause it sits in, and the item shapes those
+ * rewrites can answer.
  */
 
 type Clause =
@@ -114,6 +115,26 @@ export function fromAt(own: Own[]): number {
   );
 }
 
+/**
+ * The postings tables: `FROM #postings` dedupes the engine's set members, the
+ * default table (no `FROM`, or a `FROM` filter) keeps one per posting.
+ */
+export type PostingRows = "default" | "postings";
+
+/** Whether a SELECT reads postings, a subquery's rows, or another table's. */
+export function postingRowsOf(own: Own[]): PostingRows | "subquery" | "other" {
+  const from = fromAt(own);
+  if (from === -1) return "default";
+  const first = own[from + 1]?.token;
+  if (first?.text === "(") return "subquery";
+  const table = first?.text === "#" ? own[from + 2]?.token : first;
+  if (lower(table) === "postings") return "postings";
+  // A filter that opens with a literal (`FROM 'x' IN tags`) keeps postings.
+  if (first !== undefined && first.kind === "string") return "default";
+  const target = own.slice(from + 1).map(({ token }) => token);
+  return rowsAfterFrom(target, 0) === "postings" ? "default" : "other";
+}
+
 /** Whether `own[at]` reads the column `name` (not a call, alias or field). */
 export function isMention(own: Own[], at: number, name: string): boolean {
   const token = own[at]?.token;
@@ -202,7 +223,16 @@ export function plainItemAt(
 
 /** Whether the SELECT answers row by row, so a cell can be filled by its id. */
 export function answersItems(own: Own[]): boolean {
-  if (lower(own[1]?.token) === "distinct" || starItem(own)) return false;
+  return lower(own[1]?.token) !== "distinct" && keepsRows(own);
+}
+
+/**
+ * Whether each answer row is one input row with the SELECT's items as its
+ * columns, `DISTINCT` aside: no `*`, `GROUP BY`, `HAVING`, `PIVOT BY` or
+ * aggregate.
+ */
+export function keepsRows(own: Own[]): boolean {
+  if (starItem(own)) return false;
   return !own.some(
     ({ token, rel, clause }, at) =>
       (rel === 0 &&
@@ -222,6 +252,33 @@ export function starItem(own: Own[]): boolean {
       token.text === "*" &&
       startsItem(own[at - 1]?.token) &&
       endsItem(own[at + 1]?.token),
+  );
+}
+
+/** The `length(<column>)` call around the column at `own[at]`, if it is one. */
+export function lengthAt(
+  own: Own[],
+  at: number,
+): { start: number; end: number } | undefined {
+  const name = own[at - 2]?.token;
+  const close = own[at + 1]?.token;
+  if (
+    name === undefined ||
+    lower(name) !== "length" ||
+    own[at - 1]?.token.text !== "(" ||
+    own[at - 3]?.token.text === "." ||
+    close?.text !== ")"
+  ) {
+    return undefined;
+  }
+  return { start: name.start, end: close.end };
+}
+
+/** Whether the SELECT declares the alias `name`. */
+export function declaresAlias(own: Own[], name: string): boolean {
+  return own.some(
+    ({ token }, at) =>
+      lower(token) === "as" && lower(own[at + 1]?.token) === name,
   );
 }
 

@@ -348,8 +348,10 @@ expression over it (`upper(joinstr(tags))`, `length(joinstr(tags))`).
 because the engine compares `Assets:Cash, Income:Salary`. Test membership
 instead (`WHERE 'Assets:Cash' IN other_accounts`), which agrees with stock.
 On a ledger where a transaction names one account on two postings,
-`joinstr(other_accounts)` is refused (see "BQL `other_accounts` of a
-transaction that names an account twice" below).
+`joinstr(other_accounts)` is refused, and so is `joinstr(accounts)` on the
+default table (see "BQL `other_accounts` of a transaction that names an
+account twice" and "BQL `accounts` of a transaction that names an account
+twice" below).
 
 The members keep the engine's order. Stock sorts `other_accounts` by name,
 and the engine joins it in posting order. In a transaction whose postings are
@@ -616,6 +618,64 @@ its "raw engine no longer leaves a repeated account out" check once an engine
 bump fills the column as stock does, and its id check if the postings ids or
 booked postings stop matching the parsed ledger. The rewrite and the refusal
 can go with the bump.
+
+## BQL `accounts` of a transaction that names an account twice
+
+Stock beanquery gives each posting its transaction's accounts, each once
+(`get_entry_accounts`, a set). The pinned engine does the same on
+`FROM #postings` and `#entries`, but on the default table (no `FROM`, or a
+`FROM` filter) keeps one member per posting, the defect "BQL `other_accounts`
+of a transaction that names an account twice" above found in
+`other_accounts`. So a payment split over two cash postings
+(`Expenses:Travel  5.00 USD`, `Assets:Cash  -2.00 USD`, `Assets:Cash  -3.00
+USD`) read `Assets:Cash  Assets:Cash  Expenses:Travel` on each of its rows,
+and `length(accounts)` read 3 where stock's set has 2. A buy written in one
+brokerage account read `Assets:Broker  Assets:Broker`, and a sale booked
+against two lots repeated its account the same way. A membership test was
+right: `'Assets:Cash' IN accounts` reads the members alike, repeated or not.
+
+The engine's list holds every account of the transaction, so the service drops
+the repeats (`stock-posting-accounts.ts`, w31/352). On a ledger where some
+transaction names an account twice, after the guards, in a SELECT over the
+default table:
+
+- `'Assets:Cash' IN accounts`, `NOT IN`, and a membership test with any left
+  side run as written.
+- `length(accounts)` reads the set's size in every clause: the repeats of
+  each such transaction are taken off, matched by its postings `id` with one
+  regex over `str(id)`, as for `other_accounts`.
+- A plain `accounts` column of the outer SELECT, aliased or not, with no
+  `GROUP BY`, `HAVING`, `PIVOT BY` or aggregate, lists each member once, in
+  name order. Under `SELECT DISTINCT`, the rows that then read alike are kept
+  once, the first, as stock keeps them, and a `LIMIT` counts the rows after
+  that, so the query runs without its `LIMIT` and the service applies it. A
+  subquery's plain column passes through when the outer query neither reads
+  it nor selects `*`.
+- Any other read is refused before the query runs, because the engine would
+  evaluate it over its own list: `joinstr()`, `findfirst()`, `ORDER BY` on the
+  column, its alias or ordinal read elsewhere, `DISTINCT` in a subquery, and
+  the column read through a `FROM (SELECT …)`. The error names the forms above
+  and `FROM #postings`, which lists each account once and answers them all.
+  `GROUP BY accounts` is refused on every ledger (see "BQL `GROUP BY` and
+  `DISTINCT` keys" above).
+
+Stock 0.2.0 itself fails on `length()`, `joinstr()` and `findfirst()` of this
+column: it types it `typing.Set[str]`, which its function lookup cannot read
+(`AttributeError: __mro__`). `length(accounts)` answers here, as it already did
+on every other ledger, with the set's size. Stock answers the column read
+through a subquery, and that refusal is the one allowlisted difference.
+
+A ledger whose transactions name each account once is queried as written, so
+nothing is refused there. The plain column and `DISTINCT` cost nothing the
+engine can measure. `length()` reads every row's id, and the engine's cost for
+a regex grows with the pattern's length: over 100,000 postings,
+`SELECT date, account, length(accounts)` took 0.7 s with 4,167 such
+transactions and 1.8 s when all 25,000 were (in process, Node 22), where the
+column alone took 0.3 s. The oracle queries `posting-accounts-*` (fixture
+`other-accounts.bean`) pin the answers against stock. `yarn verify:rustledger`
+fails its "raw engine no longer lists an account once per posting" check once
+an engine bump lists each account once, and the rewrite and the refusal can go
+then.
 
 ## BQL `findfirst()`
 
