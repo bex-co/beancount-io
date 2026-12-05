@@ -2163,5 +2163,59 @@
     "ledger": "zero-scale.bean",
     "source": "w31/357",
     "query": "BALANCES"
+  },
+  {
+    "id": "inventory-cost-balance",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT date, account, position, balance, cost(balance) AS c WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-cost-last-balance",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT cost(last(balance)) WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-last-cost-balance",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT last(cost(balance)) WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-cost-units-sum",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT cost(units(sum(position))) WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-cost-sum-units",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT account, cost(sum(units(position))) WHERE account ~ 'Wise' GROUP BY account"
+  },
+  {
+    "id": "inventory-cost-value-sum",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT cost(value(sum(position))) WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-cost-emptied-currency",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT account, cost(sum(position)) WHERE account = 'Assets:Qa:Cash' GROUP BY account"
+  },
+  {
+    "id": "inventory-cost-one-currency-balance",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT date, cost(balance) WHERE account ~ 'Broker'"
+  },
+  {
+    "id": "inventory-sum-cost-position",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/358",
+    "query": "SELECT account, sum(cost(position)) WHERE account ~ '^Assets:Qa:' GROUP BY account ORDER BY account"
   }
 ]

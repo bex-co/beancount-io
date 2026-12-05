@@ -1,12 +1,17 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
-  fromAt,
+  columnName,
   lower,
   type Own,
-  type SelectScope,
+  type Query,
+  selectItems,
   selectScopes,
+  splitAtCommas,
+  subqueryColumn,
+  subqueryOf,
+  unwrapped,
 } from "./bql-select-scopes";
-import { type Token, tokenize } from "./bql-tokens";
+import { tokenize } from "./bql-tokens";
 
 /**
  * `GROUP BY` over a column stock beanquery cannot hash (w23/129, w31/351).
@@ -60,11 +65,6 @@ const SET_COLUMNS: ReadonlyMap<string, readonly [string, string]> = new Map([
   ["accounts", ["'Assets:Cash'", "'Liabilities:Card'"]],
 ] as const);
 
-/** The query's SELECTs, and its tokens to find a subquery's SELECT by. */
-type Query = { scopes: SelectScope[]; significant: Token[] };
-
-type Item = { expr: Own[]; alias: string | undefined };
-
 /** The query error for a `GROUP BY` on an inventory or a set, or `undefined`. */
 export function inventoryGroupByError(query: string): QueryResult | undefined {
   if (!/\bgroup\b/i.test(query)) return undefined;
@@ -86,29 +86,6 @@ function groupKeys(own: Own[]): Own[][] {
   const clause = own.filter((entry) => entry.clause === "group");
   if (lower(clause[1]?.token) !== "by") return [];
   return splitAtCommas(clause.slice(2));
-}
-
-/** The SELECT's items, after any `DISTINCT` or `ALL`. */
-function selectItems(own: Own[]): Item[] {
-  const list = own.filter((entry) => entry.clause === "select").slice(1);
-  const modifier = lower(list[0]?.token);
-  if (modifier === "distinct" || modifier === "all") list.shift();
-  return splitAtCommas(list).map((expr) => {
-    const n = expr.length;
-    const name = expr[n - 1]?.token;
-    return n >= 3 && lower(expr[n - 2]?.token) === "as" && name?.kind === "word"
-      ? { expr: expr.slice(0, n - 2), alias: lower(name) }
-      : { expr, alias: undefined };
-  });
-}
-
-function splitAtCommas(entries: Own[]): Own[][] {
-  const parts: Own[][] = [[]];
-  for (const entry of entries) {
-    if (entry.rel === 0 && entry.token.text === ",") parts.push([]);
-    else parts[parts.length - 1]?.push(entry);
-  }
-  return parts;
 }
 
 /** The inventory or set column a `GROUP BY` key reads, or `undefined`. */
@@ -143,56 +120,9 @@ function rowColumn(query: Query, own: Own[], name: string): string | undefined {
       ? name
       : undefined;
   }
-  const items = selectItems(inner);
-  const named = items.find((item) => item.alias === name);
-  if (named !== undefined) return itemColumn(query, inner, named.expr);
-  const passed = items.some(
-    ({ expr, alias }) =>
-      alias === undefined &&
-      (columnName(expr) === name ||
-        (expr.length === 1 && expr[0]?.token.text === "*")),
-  );
-  return passed ? rowColumn(query, inner, name) : undefined;
-}
-
-/** The own tokens of the SELECT in this SELECT's `FROM (…)`, if it has one. */
-function subqueryOf(query: Query, own: Own[]): Own[] | undefined {
-  const from = fromAt(own);
-  const open = own[from + 1]?.token;
-  if (from === -1 || open?.text !== "(") return undefined;
-  const { significant, scopes } = query;
-  const first = significant[significant.indexOf(open) + 1];
-  return scopes.find((scope) => scope.own[0]?.token === first)?.own;
-}
-
-/** The column a bare or `table.`-prefixed name reads, lowercased. */
-function columnName(expr: Own[]): string | undefined {
-  const inner = unwrapped(expr);
-  const last = inner[inner.length - 1]?.token;
-  if (last?.kind !== "word") return undefined;
-  if (inner.length === 1) return lower(last);
-  return inner.length === 3 &&
-    inner[0]?.token.kind === "word" &&
-    inner[1]?.token.text === "."
-    ? lower(last)
-    : undefined;
-}
-
-/** The tokens inside any parentheses around the whole expression. */
-function unwrapped(expr: Own[]): Own[] {
-  let inner = expr;
-  for (;;) {
-    const open = inner[0];
-    if (
-      inner.length < 2 ||
-      open?.token.text !== "(" ||
-      inner[inner.length - 1]?.token.text !== ")" ||
-      !inner.slice(1, -1).every((entry) => entry.rel > open.rel)
-    ) {
-      return inner;
-    }
-    inner = inner.slice(1, -1);
-  }
+  const read = subqueryColumn(inner, name);
+  if (read === "passed") return rowColumn(query, inner, name);
+  return read === undefined ? undefined : itemColumn(query, inner, read);
 }
 
 function refusal(column: string): QueryResult {

@@ -1,0 +1,34 @@
+option "operating_currency" "USD"
+
+2026-08-30 open Assets:Qa:Broker
+2026-08-30 open Assets:Qa:Wise
+2026-08-30 open Assets:Qa:Cash
+2026-08-30 open Equity:Qa
+2026-08-30 open Expenses:Qa:Travel
+
+2026-08-30 price EUR 1.10 USD
+
+2026-08-30 * "Wise" "funding"
+  Assets:Qa:Wise  400.00 EUR
+  Assets:Qa:Wise  670.00 USD
+  Equity:Qa
+
+2026-08-31 * "Broker" "buy"
+  Assets:Qa:Broker  2 QAVTI {150.00 USD}
+  Equity:Qa  -300.00 USD
+
+2026-09-01 price QAVTI 200.00 USD
+
+; Cash holds EUR beside USD, then spends the EUR: 970.00 USD is left.
+2026-09-02 * "Opening"
+  Assets:Qa:Cash  1000.00 USD
+  Assets:Qa:Cash  100.00 EUR
+  Equity:Qa
+
+2026-09-05 * "Hotel" "Berlin"
+  Assets:Qa:Cash  -100.00 EUR
+  Expenses:Qa:Travel  100.00 EUR
+
+2026-09-06 * "Cafe" "lunch"
+  Assets:Qa:Cash  -30.00 USD
+  Expenses:Qa:Travel  30.00 USD

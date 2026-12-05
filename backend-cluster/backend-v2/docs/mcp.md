@@ -2034,7 +2034,12 @@ An inventory with nothing left is blank (`{}` structured). Neither form shows
 a lot's cost, because the engine's inventory cell carries none, where stock
 prints `3 VTI {110.00 USD}`. For costs, select `position` per posting (each
 lot with its cost and date, `3 VTI {110.00 USD, 2026-01-03}`), or
-`cost(sum(position))` for the total cost (`330.00 USD`).
+`cost(sum(position))` for the total cost (`330.00 USD`). The engine answers the
+cost of an inventory as one amount, so a `cost(…)` of an inventory whose lots
+cost in more than one currency (`cost(balance)` of `400.00 EUR, 670.00 USD`,
+or a USD balance beside a currency that has netted to zero ahead of it) is
+refused with `BAD_USER_INPUT`, naming `sum(cost(position))`, which returns one
+amount per currency.
 
 A selected `description` cell joins the payee and narration with ` | ` and
 leaves out an empty one, as stock does: `* "Shop" ""` reads `Shop`,

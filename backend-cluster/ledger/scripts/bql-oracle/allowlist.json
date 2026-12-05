@@ -757,5 +757,95 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "The pinned engine keeps a cost-less position that nets to zero at the places it had (0.000 USD), so the next amount takes them on: an inventory cell reads BALANCES -21.750 USD and 50.000 USD where stock's Inventory, which removes a zero position, reads -21.75 USD and 50.00 USD. The places are the only difference; the value is the same. The padding figure and the journal, Entry Context and report balances read stock's places (w31/357); BQL inventory cells need the engine. Upstream rustledger keeps a cost-less zero position on purpose (#2385), so no release fixes it yet. Stock names the column after the SELECT it expands to (SUM((position))); the engine names it balance (w31/268)."
+  },
+  {
+    "id": "inventory-cost-balance",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1070.00 EUR for 400.00 EUR beside 670.00 USD), so the query path refuses cost(balance) where stock answers one amount per currency (400.00 EUR, 670.00 USD), naming sum(cost(position)) (w31/358). A running balance is checked against cost(position) over the same rows."
+  },
+  {
+    "id": "inventory-cost-last-balance",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1370.00 EUR), so the query path refuses cost(last(balance)) where stock answers one amount per currency (400.00 EUR, 970.00 USD), naming sum(cost(position)) (w31/358). A running balance is checked against cost(position) over the same rows."
+  },
+  {
+    "id": "inventory-last-cost-balance",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1370.00 EUR), so the query path refuses cost(balance) where stock answers one amount per currency (400.00 EUR, 970.00 USD), naming sum(cost(position)) (w31/358). A running balance is checked against cost(position) over the same rows."
+  },
+  {
+    "id": "inventory-cost-units-sum",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1072.00 EUR), so the query path refuses cost(units(sum(position))) where stock answers one amount per currency (2 QAVTI, 400.00 EUR, 670.00 USD), naming sum(cost(position)) (w31/358). No probe checks a units() of an inventory, so it is refused as it stands."
+  },
+  {
+    "id": "inventory-cost-sum-units",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1070.00 EUR), so the query path refuses cost(sum(units(position))) where stock answers one amount per currency (400.00 EUR, 670.00 USD), naming sum(cost(position)) (w31/358). Each group is checked against sum(cost(units(position)))."
+  },
+  {
+    "id": "inventory-cost-value-sum",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine returns the cost of an inventory as one Amount, every currency's cost added up under one currency's name (here 1510.0000 USD, valuing the EUR too), so the query path refuses cost(value(sum(position))) where stock answers one amount per currency (1070.00 USD, 400.00 EUR), naming sum(cost(position)) (w31/358). No probe checks a value() of an inventory, so it is refused as it stands."
+  },
+  {
+    "id": "inventory-cost-emptied-currency",
+    "differences": [
+      "dtype",
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Answered, as stock answers it, because every position that still holds units costs in one currency: the EUR the account spent nets to zero after the USD it still holds, so it does not name the sum. The engine returns the cost of an inventory as one Amount where stock returns an Inventory, so the column is typed Amount and the cell is one amount (970.00 USD) where stock lists one (970.00 USD). The value is the same (w31/358)."
+  },
+  {
+    "id": "inventory-cost-one-currency-balance",
+    "differences": [
+      "dtype",
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/358.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Answered, as stock answers it, because every position that still holds units costs in one currency: the lot's units are QAVTI and its cost is USD. The engine returns the cost of an inventory as one Amount where stock returns an Inventory, so the column is typed Amount and the cell is one amount (300.00 USD) where stock lists one (300.00 USD). The value is the same (w31/358)."
   }
 ]

@@ -246,6 +246,42 @@ once the engine signs the column; `yarn verify:rustledger` fails its "raw engine
 still reads a reduction's and a short's cost column without its sign" check when
 it does.
 
+## BQL `cost()` of an inventory
+
+Stock beanquery returns the cost of an inventory as an inventory, one amount
+per currency: `cost(balance)` of `400.00 EUR, 670.00 USD` reads
+`(670.00 USD, 400.00 EUR)`. The pinned engine returns one Amount, every
+position's cost added up under the currency of the inventory's first position,
+`1070.00 EUR`. A position that has netted to zero still counts as the first: a
+USD balance after 5 VACHR were spent reads `855.83 VACHR`. The Amount is right
+only when every position that still holds units costs in the currency the
+first one names.
+
+The shell checks each `cost(…)` of an inventory against a query the engine
+answers per currency, and refuses the query when any row would be wrong
+(`… holds more than one currency here …`, w23/012, w31/358), naming
+`sum(cost(position))`:
+
+- `cost(sum(…))` of a posting's value (`position`, `units(position)`), in any
+  clause or call: its SELECT runs again with `sum(cost(…))` added, and each
+  group is checked. `cost(sum(position))` of an account that spent its EUR
+  after the USD it still holds answers `970.00 USD`; the same account with the
+  EUR written first is refused, because the emptied EUR would name the sum.
+- `cost(balance)`, `cost(last(balance))`, `last(cost(balance))`: `balance` is
+  the running sum of the rows' postings, so `cost(position)` over the SELECT's
+  own `FROM` and `WHERE` checks every running balance, whichever rows the
+  query shows.
+- Any other inventory (`units(…)`, `value(…)`, `convert(…)` or
+  `filter_currency(…)` of one, `sum(balance)`, `account_balance`, a subquery
+  column that is an inventory) has no such check and is refused as written.
+
+An answered cost is typed `Amount`, where stock types it `Inventory`; the value
+is the same. `sum(cost(position))` is the spelling that always answers, one
+amount per currency (`GROUP BY account` for one row per account). The refusals
+go once the engine costs an inventory per currency; `yarn verify:rustledger`
+fails its "raw engine still adds a balance's currencies under one" check when it
+does.
+
 ## BQL `balances.discrepancy`
 
 The pinned engine leaves `balances.discrepancy` NULL even for a failing

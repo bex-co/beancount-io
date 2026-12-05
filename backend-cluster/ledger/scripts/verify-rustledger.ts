@@ -11357,6 +11357,116 @@ async function main(): Promise<void> {
     "a single-currency cost(sum(position)) is still answered",
   );
 
+  // w31/358: the engine costs any inventory the same way, `balance` and the
+  // other spellings too, and a currency that has netted to zero still names
+  // the sum when it comes first. The query path checks each against a probe
+  // the engine answers per currency.
+  const mixedFiles: FileMap = {
+    "main.bean": [
+      "2026-08-30 open Assets:Qa:Broker",
+      "2026-08-30 open Assets:Qa:Wise",
+      "2026-08-30 open Equity:Qa",
+      '2026-08-30 * "Wise" "funding"',
+      "  Assets:Qa:Wise  400.00 EUR",
+      "  Assets:Qa:Wise  670.00 USD",
+      "  Equity:Qa",
+      '2026-08-31 * "Broker" "buy"',
+      "  Assets:Qa:Broker  2 QAVTI {150.00 USD}",
+      "  Equity:Qa  -300.00 USD",
+      "",
+    ].join("\n"),
+  };
+  const rawBalanceCost = await withLedger(mixedFiles, "main.bean", (ledger) =>
+    ledger.query("SELECT cost(balance) WHERE account ~ 'Qa:'"),
+  );
+  assert(
+    JSON.stringify(rawBalanceCost.rows) ===
+      JSON.stringify([
+        [{ number: "400.00", currency: "EUR" }],
+        [{ number: "1070.00", currency: "EUR" }],
+        [{ number: "1370.00", currency: "EUR" }],
+      ]),
+    "raw engine still adds a balance's currencies under one in cost(balance) (w31/358)",
+  );
+  for (const query of [
+    "SELECT date, account, position, balance, cost(balance) AS c WHERE account ~ 'Qa:'",
+    "SELECT cost(last(balance)) WHERE account ~ 'Qa:'",
+    "SELECT last(cost(balance)) WHERE account ~ 'Qa:'",
+    "SELECT cost(units(sum(position))) WHERE account ~ 'Qa:'",
+    "SELECT cost(sum(units(position))) WHERE account ~ 'Qa:'",
+    "SELECT cost(value(sum(position))) WHERE account ~ 'Qa:'",
+    "SELECT account, cost(sum(units(position))) WHERE account ~ 'Wise' GROUP BY account",
+  ]) {
+    const refused = await queryLedgerFilesResult(mixedFiles, "main.bean", query);
+    assert(
+      refused.rows.length === 0 &&
+        refused.errors[0]?.message.includes("sum(cost(position))") === true,
+      `the query path refuses ${query} and names sum(cost(position)) (w31/358)`,
+    );
+  }
+  const oneBalanceCost = await queryLedgerFilesResult(
+    mixedFiles,
+    "main.bean",
+    "SELECT cost(balance), cost(last(balance)) WHERE account ~ 'Broker'",
+  );
+  assert(
+    JSON.stringify(oneBalanceCost.rows) ===
+      JSON.stringify([
+        [
+          { number: "300.00", currency: "USD" },
+          { number: "300.00", currency: "USD" },
+        ],
+      ]),
+    "a one-currency cost(balance) is still answered (w31/358)",
+  );
+  const emptiedCurrency = (first: string, second: string) => ({
+    "main.bean": [
+      "2026-01-01 open Assets:Cash",
+      "2026-01-01 open Equity:Opening",
+      "2026-01-01 open Expenses:Travel",
+      '2026-01-03 * "Opening"',
+      `  Assets:Cash  ${first}`,
+      `  Assets:Cash  ${second}`,
+      "  Equity:Opening",
+      '2026-01-05 * "Hotel"',
+      "  Assets:Cash  -100.00 EUR",
+      "  Expenses:Travel  100.00 EUR",
+      '2026-01-06 * "Cafe"',
+      "  Assets:Cash  -30.00 USD",
+      "  Expenses:Travel  30.00 USD",
+      "",
+    ].join("\n"),
+  });
+  const usdFirst = emptiedCurrency("1000.00 USD", "100.00 EUR");
+  const eurFirst = emptiedCurrency("100.00 EUR", "1000.00 USD");
+  const sumCost =
+    "SELECT account, cost(sum(position)) WHERE account = 'Assets:Cash' GROUP BY account";
+  const rawEmptied = await withLedger(eurFirst, "main.bean", (ledger) =>
+    ledger.query(sumCost),
+  );
+  assert(
+    JSON.stringify(rawEmptied.rows) ===
+      JSON.stringify([
+        ["Assets:Cash", { number: "970.00", currency: "EUR" }],
+      ]),
+    "raw engine still names a USD sum after an emptied first EUR (w31/358)",
+  );
+  const emptiedAfter = await queryLedgerFilesResult(usdFirst, "main.bean", sumCost);
+  assert(
+    emptiedAfter.errors.length === 0 &&
+      JSON.stringify(emptiedAfter.rows) ===
+        JSON.stringify([
+          ["Assets:Cash", { number: "970.00", currency: "USD" }],
+        ]),
+    "cost(sum(position)) beside a currency emptied after it answers (w31/358)",
+  );
+  const emptiedBefore = await queryLedgerFilesResult(eurFirst, "main.bean", sumCost);
+  assert(
+    emptiedBefore.rows.length === 0 &&
+      emptiedBefore.errors[0]?.message.includes("netted to zero") === true,
+    "cost(sum(position)) named by an emptied first currency is refused (w31/358)",
+  );
+
   // w23/015: a position cell names its lot the way Beancount writes it.
   const lotQuery = await queryLedgerFilesResult(
     {

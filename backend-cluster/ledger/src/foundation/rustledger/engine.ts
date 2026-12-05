@@ -210,7 +210,7 @@ import { filesWithStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns"
 import { filesWithPostingCommentsIndented } from "./posting-comments";
 import { reportUndecodableSources } from "./undecodable-sources";
 import { withGlobIncludesRead } from "./glob-includes";
-import { collapsedCostOfSumError } from "./cost-of-sum-guard";
+import { collapsedInventoryCostError } from "./inventory-cost-guard";
 import { unresolvedNameError } from "./unresolved-name-guard";
 import { integerOverflowError } from "./integer-overflow-guard";
 import { windowFromError } from "./window-from-guard";
@@ -2340,7 +2340,7 @@ export async function queryLedgerFilesResultInProcess(
           return result;
         return (
           groupByCoverageError(query) ??
-          collapsedCostOfSumError(query, result, run) ??
+          collapsedInventoryCostError(query, result, run) ??
           unresolvedNameError(query, result, run) ??
           // The engine lists BALANCES by name, stock by account type (w31/268).
           withStockBalancesOrder(query, result, () =>

@@ -108,6 +108,97 @@ export function selectScopes(significant: Token[]): SelectScope[] {
   return [...closed, ...open].map(({ top, own }) => ({ top, own }));
 }
 
+/** The query's SELECTs, and its tokens to find a subquery's SELECT by. */
+export type Query = { scopes: SelectScope[]; significant: Token[] };
+
+/** One SELECT item: its expression, and the name `AS` gives it. */
+type Item = { expr: Own[]; alias: string | undefined };
+
+/** The SELECT's items, after any `DISTINCT` or `ALL`. */
+export function selectItems(own: Own[]): Item[] {
+  const list = own.filter((entry) => entry.clause === "select").slice(1);
+  const modifier = lower(list[0]?.token);
+  if (modifier === "distinct" || modifier === "all") list.shift();
+  return splitAtCommas(list).map((expr) => {
+    const n = expr.length;
+    const name = expr[n - 1]?.token;
+    return n >= 3 && lower(expr[n - 2]?.token) === "as" && name?.kind === "word"
+      ? { expr: expr.slice(0, n - 2), alias: lower(name) }
+      : { expr, alias: undefined };
+  });
+}
+
+/** `entries` split at the commas `depth` parentheses deep in their SELECT. */
+export function splitAtCommas(entries: Own[], depth = 0): Own[][] {
+  const parts: Own[][] = [[]];
+  for (const entry of entries) {
+    if (entry.rel === depth && entry.token.text === ",") parts.push([]);
+    else parts[parts.length - 1]?.push(entry);
+  }
+  return parts;
+}
+
+/** The own tokens of the SELECT in this SELECT's `FROM (…)`, if it has one. */
+export function subqueryOf(query: Query, own: Own[]): Own[] | undefined {
+  const from = fromAt(own);
+  const open = own[from + 1]?.token;
+  if (from === -1 || open?.text !== "(") return undefined;
+  const { significant, scopes } = query;
+  const first = significant[significant.indexOf(open) + 1];
+  return scopes.find((scope) => scope.own[0]?.token === first)?.own;
+}
+
+/**
+ * What the name `name` reads from the subquery `inner`: the expression of the
+ * item it aliases, `passed` when the subquery hands its own `name` on (a bare
+ * column or `*`), or `undefined` when its rows have no such column.
+ */
+export function subqueryColumn(
+  inner: Own[],
+  name: string,
+): Own[] | "passed" | undefined {
+  const items = selectItems(inner);
+  const named = items.find((item) => item.alias === name);
+  if (named !== undefined) return named.expr;
+  const passed = items.some(
+    ({ expr, alias }) =>
+      alias === undefined &&
+      (columnName(expr) === name ||
+        (expr.length === 1 && expr[0]?.token.text === "*")),
+  );
+  return passed ? "passed" : undefined;
+}
+
+/** The column a bare or `table.`-prefixed name reads, lowercased. */
+export function columnName(expr: Own[]): string | undefined {
+  const inner = unwrapped(expr);
+  const last = inner[inner.length - 1]?.token;
+  if (last?.kind !== "word") return undefined;
+  if (inner.length === 1) return lower(last);
+  return inner.length === 3 &&
+    inner[0]?.token.kind === "word" &&
+    inner[1]?.token.text === "."
+    ? lower(last)
+    : undefined;
+}
+
+/** The tokens inside any parentheses around the whole expression. */
+export function unwrapped(expr: Own[]): Own[] {
+  let inner = expr;
+  for (;;) {
+    const open = inner[0];
+    if (
+      inner.length < 2 ||
+      open?.token.text !== "(" ||
+      inner[inner.length - 1]?.token.text !== ")" ||
+      !inner.slice(1, -1).every((entry) => entry.rel > open.rel)
+    ) {
+      return inner;
+    }
+    inner = inner.slice(1, -1);
+  }
+}
+
 /** The index of the SELECT's own `FROM`, or -1. */
 export function fromAt(own: Own[]): number {
   return own.findIndex(

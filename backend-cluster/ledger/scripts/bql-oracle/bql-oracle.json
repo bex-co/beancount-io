@@ -5795,6 +5795,279 @@
       ],
       "source": "w23/165"
     },
+    "inventory-cost-balance": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "balance"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "c"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT date, account, position, balance, cost(balance) AS c WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          "2026-08-30",
+          "Assets:Qa:Wise",
+          [
+            [
+              "400.00",
+              "EUR"
+            ],
+            null
+          ],
+          [
+            "400.00 EUR"
+          ],
+          [
+            "400.00 EUR"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Assets:Qa:Wise",
+          [
+            [
+              "670.00",
+              "USD"
+            ],
+            null
+          ],
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ],
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Assets:Qa:Broker",
+          [
+            [
+              "2",
+              "QAVTI"
+            ],
+            [
+              "150.00",
+              "USD",
+              "2026-08-31",
+              null
+            ]
+          ],
+          [
+            "2 QAVTI {150.00 USD, 2026-08-31}",
+            "400.00 EUR",
+            "670.00 USD"
+          ],
+          [
+            "400.00 EUR",
+            "970.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-cost-emptied-currency": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "cost(sum(position))"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT account, cost(sum(position)) WHERE account = 'Assets:Qa:Cash' GROUP BY account",
+      "rows": [
+        [
+          "Assets:Qa:Cash",
+          [
+            "970.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-cost-last-balance": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "cost(last(balance))"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT cost(last(balance)) WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "400.00 EUR",
+            "970.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-cost-one-currency-balance": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "cost(balance)"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT date, cost(balance) WHERE account ~ 'Broker'",
+      "rows": [
+        [
+          "2026-08-31",
+          [
+            "300.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-cost-sum-units": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "cost(sum(units(position)))"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT account, cost(sum(units(position))) WHERE account ~ 'Wise' GROUP BY account",
+      "rows": [
+        [
+          "Assets:Qa:Wise",
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-cost-units-sum": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "cost(units(sum(position)))"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT cost(units(sum(position))) WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "2 QAVTI",
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-cost-value-sum": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "cost(value(sum(position)))"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT cost(value(sum(position))) WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "1070.00 USD",
+            "400.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-last-cost-balance": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "last(cost(balance))"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT last(cost(balance)) WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "400.00 EUR",
+            "970.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
+    "inventory-sum-cost-position": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "sum(cost(position))"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT account, sum(cost(position)) WHERE account ~ '^Assets:Qa:' GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Qa:Broker",
+          [
+            "300.00 USD"
+          ]
+        ],
+        [
+          "Assets:Qa:Cash",
+          [
+            "970.00 USD"
+          ]
+        ],
+        [
+          "Assets:Qa:Wise",
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/358"
+    },
     "joinstr-distinct": {
       "columns": [
         {
@@ -14330,5 +14603,5 @@
       "source": "w31/357"
     }
   },
-  "sourceHash": "4d748e070126f38d9342f10f06c40b9050595b454b046d3d940eba5abd9b0655"
+  "sourceHash": "263c8b939137ff75765aa2dbf0d4fe13bbf292603f8edd782b708d8a5ffca7bc"
 }
