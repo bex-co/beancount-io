@@ -431,13 +431,89 @@ def _joinstr(self: Any, row: Any) -> str | None:
     return ",".join(values)
 
 
+def _str(self: Any, row: Any) -> str | None:
+    """Upstream `str()`, with a metadata dictionary reading as its cell does (w1/517).
+
+    Upstream is Python's `str()`, whose text of a metadata dictionary carries
+    the loader's `filename`, `lineno` and `__tolerances__` keys. That made
+    every posting's and directive's text unique, so `GROUP BY str(meta)` — the
+    recipe bea's own refusals give for metadata — grouped nothing, and each
+    group printed the ledger's absolute path. The text is now the cell's:
+    the keys the author wrote, as one-line JSON. Where a row was written
+    stays in the `filename` and `lineno` columns, and `meta('KEY')` still
+    reads any key. Like `joinstr`, this holds for `--source` too, which gives
+    the same refusals.
+    """
+    from beanquery.query_env import str_
+
+    value = self.operands[0](row)
+    if value is None:
+        return None
+    return _metadata_cell(value) if type(value) is dict else str_(value)
+
+
+#: True while a `--source` query runs: its rows print the loader's keys, so
+#: its DISTINCT keeps comparing them.
+_NATIVE_QUERY: ContextVar[bool] = ContextVar("bea_native_query", default=False)
+
+
+class _MetadataUnique:
+    """Upstream's DISTINCT, comparing a metadata cell by the keys it shows (w1/517).
+
+    Upstream compares the raw dictionary, whose loader keys differ on every
+    directive and posting: `SELECT DISTINCT entry.meta` printed
+    `{"category": "groceries"}` once per transaction, and `DISTINCT meta FROM
+    entries` could not hash the `__tolerances__` dictionary at all. Here a
+    metadata column is compared by its user keys in sorted order, so one row
+    stands for each distinct set of keys and values; every other column
+    compares as upstream's does. A `--source` query keeps upstream's rows.
+    """
+
+    def __init__(self, columns: Sequence[Any]) -> None:
+        from beanquery import hashable
+        from beanquery.cursor import Column
+        from beanquery.sources.beancount import Metadata
+
+        native = _NATIVE_QUERY.get()
+        self.metadata = frozenset(
+            index for index, column in enumerate(columns) if not native and column.datatype in (dict, Metadata)
+        )
+        self.wrap = hashable.make(
+            [Column(column.name, str) if index in self.metadata else column for index, column in enumerate(columns)]
+        )
+
+    def __call__(self, iterable: Iterable[tuple[Any, ...]]) -> Iterator[tuple[Any, ...]]:
+        # `obj` and `__call__` are what `_distinct_unhashable` reads back.
+        seen: set[Any] = set()
+        for obj in iterable:
+            key = (
+                tuple(_distinct_text(value) if index in self.metadata else value for index, value in enumerate(obj))
+                if self.metadata
+                else obj
+            )
+            hashed = self.wrap(key)
+            if hashed not in seen:
+                seen.add(hashed)
+                yield obj
+
+
+def _distinct_text(value: Any) -> Any:
+    """A metadata cell's user keys as text DISTINCT can compare: key order and loader keys aside."""
+    if type(value) is not dict:
+        return value
+    return json.dumps(protocol._jsonable(_user_metadata(value)), ensure_ascii=False, sort_keys=True)
+
+
 def _patch_beanquery() -> None:
     """bea's corrections to upstream's evaluation, in place before a query compiles."""
-    from beanquery import query_compile, query_env  # noqa: F401 - importing query_env registers joinstr
+    from beanquery import query_compile, query_env, query_execute  # noqa: F401 - query_env registers functions
 
     _null_safe_ordering()
     for joinstr in query_compile.FUNCTIONS["joinstr"]:
         joinstr.__call__ = _joinstr
+    for str_function in query_compile.FUNCTIONS["str"]:
+        str_function.__call__ = _str
+    query_execute.Unique = _MetadataUnique
 
 
 #: The command a printed `.tables` or `.help` remedy runs: the ledger and mode
@@ -2846,7 +2922,11 @@ def _compiled(
             # it refused it. A cache hit never warns, so ensure the runtime
             # guard sees compilation too, as regex_reads_otherwise does.
             re.purge()
-            return run()
+            native_token = _NATIVE_QUERY.set(native)
+            try:
+                return run()
+            finally:
+                _NATIVE_QUERY.reset(native_token)
     except FutureWarning as exc:
         raise protocol.UsageError(
             f"Cannot run this BQL query: Python's regex reads a pattern differently from what it says ({exc}). "
@@ -2935,8 +3015,9 @@ def _compiled(
         ungroupable = _ungroupable_columns(exc)
         if ungroupable is not None:
             raise _implicit_group_error(ungroupable, ledger_errors()) from None
-        # `SELECT DISTINCT meta` hashes result rows after `execute_select`
-        # builds them, so the same unhashable column fails one frame deeper.
+        # DISTINCT hashes result rows after `execute_select` builds them, so
+        # the same unhashable column fails one frame deeper: `DISTINCT meta
+        # FROM entries` under `--source`, which compares the raw dictionary.
         distinct = _distinct_unhashable(exc)
         if distinct is not None:
             raise _distinct_error(distinct, ledger_errors()) from None
@@ -3017,9 +3098,9 @@ def _distinct_unhashable(exc: TypeError) -> list[tuple[str, str]] | None:
 
     DISTINCT wraps the result rows after `execute_select` builds them, so the
     TypeError rises while hashing the wrapper — deepest in generated code —
-    from Beanquery's `Unique.__call__`, which holds the row, while the
-    `execute_select` frame up the chain holds the query and the result
-    indexes that name each position.
+    from `_MetadataUnique.__call__`, bea's stand-in for Beanquery's `Unique`,
+    which holds the row, while the `execute_select` frame up the chain holds
+    the query and the result indexes that name each position.
     """
     if "unhashable type" not in str(exc):
         return None
@@ -3032,9 +3113,7 @@ def _distinct_unhashable(exc: TypeError) -> list[tuple[str, str]] | None:
         (
             frame
             for frame in frames
-            if frame.f_code.co_name == "__call__"
-            and Path(frame.f_code.co_filename).name == "query_execute.py"
-            and isinstance(frame.f_locals.get("obj"), tuple)
+            if frame.f_code is _MetadataUnique.__call__.__code__ and isinstance(frame.f_locals.get("obj"), tuple)
         ),
         None,
     )

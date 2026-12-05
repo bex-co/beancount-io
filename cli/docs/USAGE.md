@@ -1180,7 +1180,12 @@ cell is the JSON output's object written on one line
 (`{"fee-rate": "0.00000001", "settled": "2026-01-07", "cleared": true}`), so
 it parses as JSON and never shows a Python `Decimal('1E-8')` or
 `datetime.date(...)`; a text or CSV directive cell is the directive's
-Beancount text, one line per table row in text. Text-table numbers, `-m`
+Beancount text, one line per table row in text. BQL's `str(meta)` and
+`str(entry.meta)` are that same one-line text, so `GROUP BY str(entry.meta)`
+counts each set of written keys once, and `SELECT DISTINCT entry.meta` lists
+each set once, in any key order (under `--source` DISTINCT compares the
+loader's keys too, as `bean-query` does); the `filename` and `lineno` columns
+still say where a row was written. Text-table numbers, `-m`
 included, are fixed-point (`0.00000001` and `1500`, never `1E-8` or
 `1.5E+3`), aligned on the decimal point, with columns padded by display
 width so CJK text keeps its row aligned, and a NaN or an infinity prints
@@ -1381,7 +1386,8 @@ as `other_accounts` joins in its own order.
 A column selected beside an aggregate with no `GROUP BY` is grouped by
 implicitly, so one BQL cannot hash — `other_accounts`, `balance`, `meta` — is
 the same usage error (exit **2**), named with its type:
-`SELECT joinstr(other_accounts), count(*)` or `str(meta)` groups by its text.
+`SELECT joinstr(other_accounts), count(*)` or `str(meta)` groups by its text,
+which for metadata is the cell's text: the keys the ledger writes.
 
 An empty result prints `(no rows)` on stderr, as an empty `bea list` prints
 `No transactions found.` (or its type's notice) there, so a `> file` or `| head`

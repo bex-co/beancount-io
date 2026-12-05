@@ -108,8 +108,17 @@ def test_group_by_accounts_gets_accounts_advice(tmp_path: Path) -> None:
     assert "joinstr(tags)" not in result.stderr
 
 
-def test_distinct_meta_names_the_column_and_recipe(tmp_path: Path) -> None:
+def test_distinct_meta_answers(tmp_path: Path) -> None:
+    # Compared by its written keys, the metadata hashes (w1/517).
     result = _query(tmp_path, "SELECT DISTINCT meta FROM entries")
+    assert result.returncode == 0, result.stderr
+    assert '{"ref": "A-12"}' in result.stdout
+
+
+def test_native_distinct_meta_names_the_column_and_recipe(tmp_path: Path) -> None:
+    # `--source` compares the raw dictionary, as `bean-query` does, and its
+    # `__tolerances__` dictionary cannot be hashed.
+    result = _bea(tmp_path, "query", "--source", str(_ledger(tmp_path)), "SELECT DISTINCT meta FROM entries")
     assert result.returncode == 2, result.stdout
     assert "BQL cannot use DISTINCT on meta (dict)" in result.stderr
     assert "SELECT DISTINCT str(meta)" in result.stderr
