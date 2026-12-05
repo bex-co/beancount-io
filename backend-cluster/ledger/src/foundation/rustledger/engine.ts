@@ -94,6 +94,7 @@ import { totalRoundingErrors } from "./total-rounding";
 import { openAutoAccounts, withoutUnbookedAutoOpens } from "./auto-accounts";
 import { checkCurrencyAccounts } from "./currency-accounts";
 import { reportPreOpenUses } from "./pre-open-uses";
+import { oncePerAccountPerEntry } from "./inactive-account-errors";
 import { orderMetaAsWritten } from "./meta-order";
 import {
   keepOwnMetaOverPushed,
@@ -927,7 +928,8 @@ async function transformedValidationErrors(
   // A renderer defect must not replace trustworthy errors from the original
   // parse with validation over a partial synthetic stream.
   if (snapshot.errors.some((error) => error.phase === "parse")) return null;
-  return snapshot.errors
+  // Each entry has its own line here, a plugin's copies too (w31/338).
+  return oncePerAccountPerEntry(snapshot.errors)
     .filter(
       (error) =>
         error.phase === "validate" && !isDocumentValidationError(error),
@@ -1300,7 +1302,9 @@ async function parseLedgerFilesUncached(
   // posting against its holdings undated (w31/260). Before any plugin copies
   // one, as stock books before plugins run.
   dateNoneBookedLots(directives, files, entryPoint);
-  let errors = [...located, ...unavailablePlugins];
+  // The engine checks each posting against its account's open and close;
+  // stock reports each account an entry names once (w31/338).
+  let errors = [...oncePerAccountPerEntry(located), ...unavailablePlugins];
   let paddingTransactions = raw.paddingTransactions;
   // Beancount finds `option "documents"` files before any plugin (w21/738).
   const discovered = discoverDocuments(

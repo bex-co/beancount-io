@@ -70,8 +70,8 @@ export function closeTreeSeesAutoOpens(
  * each open child of a closed account. The engine validates the closes it
  * parsed, before its plugins run, so money moved into a child closed this way
  * with no error, where bean-check reports "Invalid reference to inactive
- * account" (w21/737). Each such posting gets the error an explicit close
- * raises (E1003, once per posting), on its transaction's first line.
+ * account" (w21/737). Each such transaction gets the error an explicit close
+ * raises (E1003, once per account it posts to), on its first line.
  *
  * A close sorts after the day's other entries, so a posting on the close date
  * is still allowed, as Beancount allows it. And `close_tree` closes every
@@ -134,10 +134,11 @@ export function inactiveAfterGeneratedCloses(
 }
 
 /**
- * The error a close raises for each posting dated after it, on its
- * transaction's first line, for closes the engine did not check: `closedOn`
- * holds each such account's close date. Stock validates what booking kept,
- * so a transaction it refused or failed to book raises none (w31/325).
+ * The error a close raises for each transaction dated after it, on its first
+ * line, for closes the engine did not check: `closedOn` holds each such
+ * account's close date. Stock raises it once per account a transaction posts
+ * to, however many of its postings do (w31/338). Stock validates what booking
+ * kept, so a transaction it refused or failed to book raises none (w31/325).
  */
 export function postingsAfterCloses(
   directives: readonly DirectiveJson[],
@@ -152,23 +153,24 @@ export function postingsAfterCloses(
     if (directive.type !== "transaction" || isUnbookedDirective(directive)) {
       continue;
     }
-    const late = directive.postings.filter((posting) => {
-      const closed = closedOn.get(posting.account);
+    const named = new Set(directive.postings.map((posting) => posting.account));
+    // Stock reads the accounts an entry names as a set (w31/338).
+    const late = [...named].filter((account) => {
+      const closed = closedOn.get(account);
       return closed !== undefined && directive.date > closed;
     });
     if (late.length === 0) continue;
-    const account = late[0]!.account;
-    const named = new Set(directive.postings.map((posting) => posting.account));
+    const first = late[0]!;
     const at =
-      locate(directive.date, (line) => POSTING.exec(line)?.[1] === account) ??
+      locate(directive.date, (line) => POSTING.exec(line)?.[1] === first) ??
       // A leg currency_accounts added is on no line of its transaction; the
       // postings it was added to are (w31/313).
       locate(directive.date, (line) =>
         named.has(POSTING.exec(line)?.[1] ?? ""),
       );
-    for (const posting of late) {
+    for (const account of late) {
       errors.push({
-        message: `Posting to inactive account ${posting.account} on ${directive.date} (closed on ${closedOn.get(posting.account)})`,
+        message: `Posting to inactive account ${account} on ${directive.date} (closed on ${closedOn.get(account)})`,
         code: "E1003",
         phase: "validate",
         hint: null,

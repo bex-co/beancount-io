@@ -61,7 +61,9 @@ describe("inactiveAfterGeneratedCloses", () => {
       ),
     );
 
-  it("refuses each posting after a close the source does not write", () => {
+  // w31/338: stock names an account once per transaction, however many of
+  // its postings go there, so "Late" is one error, as bean-check 3.2.3 says.
+  it("refuses each transaction after a close the source does not write, once per account", () => {
     expect(
       check([
         close("Assets:Broker"),
@@ -73,13 +75,13 @@ describe("inactiveAfterGeneratedCloses", () => {
           "Assets:Cash",
         ]),
       ]),
-    ).toEqual(
-      Array(2).fill([
+    ).toEqual([
+      [
         "E1003",
         6,
         "Posting to inactive account Assets:Broker:VTI on 2024-05-01 (closed on 2024-04-01)",
-      ]),
-    );
+      ],
+    ]);
   });
 
   // w31/325: stock validates what booking kept; a transaction it refuses or
@@ -162,13 +164,13 @@ describe("inactiveAfterGeneratedCloses", () => {
           "main.bean",
         ),
       ),
-    ).toEqual(
-      Array(2).fill([
+    ).toEqual([
+      [
         "E1003",
         6,
         "Posting to inactive account Assets:Broker:VTI on 2024-05-01 (closed on 2024-04-01)",
-      ]),
-    );
+      ],
+    ]);
     expect(
       located(
         inactiveAfterGeneratedCloses(

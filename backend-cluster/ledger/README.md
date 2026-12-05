@@ -1250,11 +1250,11 @@ not opened until …`, and a write that added such a note was refused. The open
 now moves to that first use and leads its day, and the engine's errors there
 are dropped; a close `close_tree` adds is no use, as stock's plugin never sees
 it. A close dated before the account's first posting closes it from then, so
-each posting after it is `Posting to inactive account` and a pad after it
-`Invalid reference to inactive account`, as stock reports them. An account the
-source opens keeps its `open`, and a note before it stays an error. `yarn
-verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins stock's errors,
-the open's date, and a preview that adds such a note.
+each transaction that posts to it after is `Posting to inactive account` and a
+pad after it `Invalid reference to inactive account`, as stock reports them.
+An account the source opens keeps its `open`, and a note before it stays an
+error. `yarn verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins
+stock's errors, the open's date, and a preview that adds such a note.
 
 Stock books before any plugin runs, so its `auto_accounts` reads no posting of
 a transaction it refuses before booking or fails to book (w31/325,
@@ -1278,8 +1278,8 @@ on the ledger's earliest date, as stock's does, but the engine's checks read a
 the source writes (w31/313, `currency-accounts.ts`). Each read `… was never
 opened` or `Invalid reference to unknown account`, and a write that added one
 was refused. Those errors are dropped, and a close of such an account is
-checked as the engine checks any other: each posting after it is `Posting to
-inactive account`, on its transaction's line, and a second close is `already
+checked as the engine checks any other: each transaction that posts to it after
+is `Posting to inactive account`, on its line, and a second close is `already
 closed`. The engine's checks also skipped a pad into or out of one, so the
 balance after it failed against the padding the stream serves; the pad
 recheck now counts that padding (`pad-recheck.ts`). Two differences remain:
@@ -1289,6 +1289,26 @@ engine appends them all, and stock marks each transaction it rewrites
 verify:rustledger` (`scripts/currency-account-directives.ts`) pins stock's
 errors for each directive, BQL's padded balance, and a preview that adds a
 balance, note and close.
+
+An entry names each account that is not open on its date once, as stock's
+`validate_active_accounts` reads an entry's accounts as a set (w31/338,
+`inactive-account-errors.ts`). The engine checks each posting, so a
+transaction that posted to an unopened or closed account twice read `Account …
+was never opened` or `Posting to inactive account …` twice on its line, every
+error count carried the copy, a write preview listed it twice, and a write
+that only changed how many times one transaction names such an account was
+refused, or one that moved a posting to another transaction let through. The
+engine's errors are kept once per code, line and account where each entry still
+has a line of its own: over the source, and over a plugin's transformed stream
+before its lines are read back, so each copy `amortize_over` makes keeps its
+error, as stock reports one for each. An amount and an interpolated posting
+before the open are one error. A close the engine does not check
+(`postingsAfterCloses`) raises one per account too. Against stock 3.2.3 on 500
+random ledgers of opens, closes, `close_tree` and repeated postings, the
+accounts and lines of these errors matched on 112 and now on 315, and none that
+matched differs; the rest differ only where a close names an account never
+opened. `yarn verify:rustledger` (`scripts/inactive-account-errors.ts`) pins
+the MCP QA repro, the controls, `amortize_over`'s copies and both previews.
 
 The snapshot leaves out each close `close_tree` drops (w31/310,
 `withoutDroppedCloses` in `generated-closes.ts`). Stock keeps a written close
