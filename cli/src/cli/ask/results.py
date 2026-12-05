@@ -18,9 +18,9 @@ wrong answers rather than cosmetics:
   refuses with `request entity too large` (w3/448).
 
 So the tool asks the engine for rows and columns (`--format json`) and renders
-them here: a row count, the relation and its grain, cells whose zero is visible,
-footnotes for the two mistakes the shape of BQL invites, and a documented
-truncation budget that the model is told about so it can disclose it.
+them here: a row count, the relation and what one of its rows is, cells whose
+zero is visible, footnotes for the two mistakes the shape of BQL invites, and a
+documented truncation budget that the model is told about so it can disclose it.
 
 Rendering from typed rows rather than from the text table is what makes the zero
 legible at all: an empty Inventory and an empty tag set are both `[]` on the
@@ -46,17 +46,38 @@ MAX_CHARS = 12_000
 #: Room kept for the "…(N chars cut)" marker on a row cut to fit.
 _CUT_MARKER_ROOM = 32
 
-#: The relations a BQL query may name. `FROM` in this dialect takes either one
-#: of these (optionally `#`-prefixed or quoted) or an entry filter expression —
-#: the prompt used to claim it is never a table name, which is how the model was
-#: steered off the only correct entry count.
-TABLES = ("entries", "postings", "accounts", "balances", "prices", "documents", "commodities")
+#: The relations a BQL query may name, each with what one of its rows is.
+#: `FROM` in this dialect takes either one of these (optionally `#`-prefixed or
+#: quoted), a parenthesized subquery, or an entry filter expression — the prompt
+#: used to claim it is never a table name, which is how the model was steered off
+#: the only correct entry count.
+TABLES = {
+    "entries": "entry",
+    "postings": "posting",
+    "accounts": "account",
+    "balances": "balance",
+    "prices": "price",
+    "documents": "document",
+    "commodities": "commodity",
+}
+#: What `table_named` answers for `FROM (SELECT …)`: its rows are the inner
+#: query's, so no table's grain or count warning applies to them.
+SUBQUERY = "subquery"
 
 _FROM_TABLE = re.compile(r'(?i)\bFROM\s+["#]*(' + "|".join(TABLES) + r')\b["]*')
+_FROM_SUBQUERY = re.compile(r"(?i)\bFROM\s*\(\s*SELECT\b")
 _COUNTING = re.compile(r"(?i)\bcount\s*\(")
+#: An aggregate makes a row a group even without `GROUP BY`: beanquery groups
+#: the other selected columns implicitly, or makes the whole result one group.
+_GROUPING = re.compile(r"(?i)\bGROUP\s+BY\b|\b(?:count|sum|first|last|min|max)\s*\(")
+_DISTINCT = re.compile(r"(?i)\bSELECT\s+DISTINCT\b")
+_KEYWORD = re.compile(r"\s*([A-Za-z]+)")
 
-#: Said once per result, where the mistake is made rather than in the prompt.
+#: Said once per result, where the mistake is made rather than in the prompt —
+#: and only where it holds: a `GROUP BY`, an aggregate or `DISTINCT` returns
+#: groups or values, and calling those rows postings miscounted them (w1/530).
 _POSTINGS_GRAIN = "one row per posting, so a transaction with two postings is two rows"
+_BALANCES_GRAIN = "one row per account, not per posting: each row sums that account's postings"
 _COUNT_FOOTNOTE = (
     "Note: over the postings table count(*) counts postings, not transactions. "
     "For a number of entries use: SELECT count(*) FROM #entries WHERE type = 'transaction'."
@@ -114,10 +135,35 @@ def _code_only(query: str) -> str:
     return "".join(out)
 
 
+def statement_keyword(query: str) -> str:
+    """The statement's leading keyword in upper case (`SELECT`, `BALANCES`, `PRINT`…), or ''."""
+    match = _KEYWORD.match(_code_only(query))
+    return match.group(1).upper() if match else ""
+
+
 def table_named(query: str) -> str:
     """Which relation this query reads, for stating the grain of a row."""
-    match = _FROM_TABLE.search(_code_only(query))
+    code = _code_only(query)
+    match = _FROM_TABLE.search(code)
+    nested = _FROM_SUBQUERY.search(code)
+    if nested is not None and (match is None or nested.start() < match.start()):
+        return SUBQUERY
     return match.group(1).lower() if match else "postings"
+
+
+def _row_grain(query: str, table: str) -> str:
+    """What one result row of `query` over `table` is, or '' when there is nothing true to add."""
+    if table == SUBQUERY:
+        return ""
+    if statement_keyword(query) == "BALANCES":
+        return _BALANCES_GRAIN
+    code = _code_only(query)
+    one = TABLES[table]
+    if _GROUPING.search(code):
+        return f"one row per group, not per {one}: each row aggregates the {table} it groups"
+    if _DISTINCT.search(code):
+        return f"one row per distinct value of the selected columns, not per {one}"
+    return _POSTINGS_GRAIN if table == "postings" else ""
 
 
 def format_result(query: str, answer: Mapping[str, Any]) -> str:
@@ -131,15 +177,17 @@ def format_result(query: str, answer: Mapping[str, Any]) -> str:
     names = [str(column.get("name", "?")) for column in columns]
     types = [str(column.get("type", "")) for column in columns]
     table = table_named(query)
-    grain = f" ({_POSTINGS_GRAIN})" if table == "postings" else ""
+    source = "a subquery" if table == SUBQUERY else f"the {table} table"
+    grain = _row_grain(query, table)
+    if grain:
+        source += f" ({grain})"
 
     if not rows:
         return (
-            f"0 row(s) from the {table} table{grain}. "
-            "No row matched this query — that is an empty result, not an error and not a zero."
+            f"0 row(s) from {source}. No row matched this query — that is an empty result, not an error and not a zero."
         )
 
-    header = f"{len(rows)} row(s) from the {table} table{grain}."
+    header = f"{len(rows)} row(s) from {source}."
     lines = [header, " | ".join(names) if names else "(no columns)"]
     # The budget is spent in whole rows: a cut row would read as a real value
     # the model could quote. The one exception is a first row that alone is
@@ -178,7 +226,7 @@ def format_result(query: str, answer: Mapping[str, Any]) -> str:
         )
     if zeroed:
         lines.append(_ZERO_FOOTNOTE)
-    if table == "postings" and _COUNTING.search(query):
+    if table == "postings" and _COUNTING.search(_code_only(query)):
         lines.append(_COUNT_FOOTNOTE)
     return "\n".join(lines)
 

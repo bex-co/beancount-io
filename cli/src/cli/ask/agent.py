@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from cli import output
-from cli.ask.results import format_result
+from cli.ask.results import format_result, statement_keyword
 from cli.ask.skills import MAX_BODY, AgentSkill, build_skills_index_prompt
 from cli.engine import launch
 from cli.errors import BeaError, LedgerError, error_from_body, redirect_error, request_id_from
@@ -59,8 +59,10 @@ Use the write_directive tool to append beancount directives to the ledger file w
 
 BQL (Beancount Query Language) is SQL-like but NOT standard SQL. Key rules:
 
-The default table is postings — one row per posting, so a transaction with two
-postings is two rows. `FROM #entries` selects whole entries instead (one row per
+The default table is postings. An unaggregated query over it returns one row
+per posting, so a transaction with two postings is two rows; GROUP BY or an
+aggregate (sum, count, …) returns one row per group, and DISTINCT one row per
+distinct value. `FROM #entries` selects whole entries instead (one row per
 directive, with a `type` column); `#postings`, `accounts`, `balances` and
 `prices` are the other relations. Counting the default table counts postings.
 Columns: date, account, number, currency, position, payee, narration, tags, flag.
@@ -105,13 +107,14 @@ Every transaction balances, so an unfiltered sum(position) — over the whole
 ledger, or filtered only by date or by currency — is zero by construction. A
 result of 0 means the matched postings cancelled out, not that the ledger is
 empty: re-run it restricted to the accounts the question is about before
-concluding anything. Each result tells you how many rows it has; "0 row(s)"
-means nothing matched, and a cell reading 0 is a real zero.
+concluding anything. Each result tells you how many rows it has and what one
+row is; "0 row(s)" means nothing matched, and a cell reading 0 is a real zero.
 
 Other functions: year(date), month(date), root(account), leaf(account), units(position), cost(position)
 FROM also takes temporal modifiers instead of a relation: FROM OPEN ON <date> /
-FROM CLOSE [ON <date>] / FROM CLEAR. BALANCES and JOURNAL run as statements
-too; PRINT and dot commands do not.
+FROM CLOSE [ON <date>] / FROM CLEAR. BALANCES (one row per account) and
+JOURNAL (one row per posting) run as statements too; PRINT and dot commands do
+not — select the columns you need FROM #entries instead of PRINT.
 
 Prefer aggregates to enumeration: a result is truncated past a few hundred rows,
 and a total, a GROUP BY or a date range answers most questions. When a result
@@ -628,9 +631,11 @@ def make_agent(
     def run_bql_query(ctx: RunContext[BqlDeps], query: str) -> str:
         """Run one BQL (Beancount Query Language) statement against the user's ledger: SELECT, BALANCES or JOURNAL.
 
-        PRINT and dot commands are not run. Returns the rows with a row count; a result past
-        200 rows or about 12,000 characters is cut and ends with a truncation line. An invalid
-        query or an invalid ledger comes back as an error to fix and retry.
+        PRINT and dot commands are not run: select from #entries instead of PRINT. Returns the
+        rows with a row count and what one row is: one per posting for an unaggregated postings
+        query, one per group with GROUP BY or an aggregate, one per value with DISTINCT. A result
+        past 200 rows or about 12,000 characters is cut and ends with a truncation line. An
+        invalid query or an invalid ledger comes back as an error to fix and retry.
 
         Args:
             query: The BQL statement, e.g. SELECT account, sum(position) GROUP BY account.
@@ -642,6 +647,12 @@ def make_agent(
             # `ValueError`), and BQL could not parse it anyway (w5/744). A
             # query too long for argv goes on stdin, still refused here first.
             raise ModelRetry("The query contains a NUL byte, which Beancount cannot parse. Send the query without it.")
+        if statement_keyword(query) == "PRINT":
+            # Refused as described: PRINT answers whole directives, one
+            # `ROW(*)` cell each, which the rows-and-grain rendering would label
+            # as postings, and a bare PRINT spends the result budget on the
+            # whole ledger (w1/530).
+            raise ModelRetry(_PRINT_REFUSAL)
         try:
             # Rows and columns, not the rendered table: the row count, a visible
             # zero and a bounded result all need the typed shape (`ask.results`).
@@ -763,6 +774,15 @@ def make_agent(
         return body
 
     return agent
+
+
+#: What the BQL tool answers a `PRINT`: the query that gives the same entries as rows.
+_PRINT_REFUSAL = (
+    "PRINT is not run by this tool: it prints whole directives, not rows. Select the columns "
+    "you need from the entries table instead, e.g. SELECT date, type, payee, narration "
+    "FROM #entries WHERE narration ~ 'rent' (a PRINT's FROM filter becomes the WHERE clause); "
+    "for amounts and accounts, select from the default postings table."
+)
 
 
 def _query_failure(exc: BeaError) -> str:

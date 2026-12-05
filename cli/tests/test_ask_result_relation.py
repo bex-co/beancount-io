@@ -35,7 +35,8 @@ def test_a_posting_count_keeps_its_warning_and_an_entry_count_does_not() -> None
     postings = format_result("SELECT count(*) WHERE narration ~ 'from entries'", COUNT)
     entries = format_result("SELECT count(*) FROM /* source */ #entries WHERE type = 'transaction'", COUNT)
 
-    assert postings.startswith("1 row(s) from the postings table (one row per posting")
+    # A count is one group of the rows it counts, not one of them (w1/530).
+    assert postings.startswith("1 row(s) from the postings table (one row per group, not per posting")
     assert "count(*) counts postings, not transactions" in postings
-    assert entries.startswith("1 row(s) from the entries table.")
+    assert entries.startswith("1 row(s) from the entries table (one row per group, not per entry")
     assert "counts postings" not in entries
