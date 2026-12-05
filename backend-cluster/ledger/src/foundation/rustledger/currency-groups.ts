@@ -1,4 +1,5 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import BigNumber from "bignumber.js";
 import { mayLeaveGroupUnfilled, partlyUnfilled } from "./auto-postings";
 import {
   averageAccounts,
@@ -10,6 +11,7 @@ import {
   bookErrorEntryKey,
   locateBookErrors,
   reducedAccount,
+  reduction,
   transactionEntryKey,
   unbookedTransactions,
 } from "./book-errors";
@@ -21,6 +23,7 @@ import {
 import { restoreEntrySortOrder } from "./entry-sort-order";
 import {
   postingCurrencies,
+  postingDecimals,
   type PostingCurrencies,
 } from "./posting-syntax-errors";
 import {
@@ -58,15 +61,23 @@ import {
 /** An indented comment: the transaction goes on past it. */
 const COMMENTED_OUT = "  ;";
 
-/** Whether a posting with a cost spec is a sale that failed. */
-type Fails = (posting: PostingCurrencies) => boolean;
+/**
+ * The sale a refusal is about: an account it may be in, and its commodity or
+ * the units it asks for, where the error names them. Only a posting at cost
+ * that reduces the account's holdings is a sale (w31/355).
+ */
+interface Sale {
+  in: (account: string) => boolean;
+  commodity?: string;
+  requested?: BigNumber;
+}
 
 /** A transaction refused for a sale, on its first line. */
 interface Refusal {
   file: string;
   line: number;
   errors: BeancountError[];
-  fails: Fails[];
+  sales: Sale[];
   /**
    * The date and narration it shares with other transactions the engine
    * refused, and how many share them: placed by order, they are booked
@@ -75,7 +86,15 @@ interface Refusal {
   twins?: { key: string; count: number };
 }
 
-type Posting = { line: number; read: PostingCurrencies };
+/** A posting line's currencies, and its units number where it writes one. */
+type Read = PostingCurrencies & { number?: BigNumber };
+type Posting = { line: number; read: Read };
+
+const readPosting = (line: string): Read | undefined => {
+  const read = postingCurrencies(line);
+  const number = read && postingDecimals(line)?.units.number?.value;
+  return read && (number === undefined ? read : { ...read, number });
+};
 
 const placed = (
   error: BeancountError,
@@ -133,7 +152,7 @@ function refusals(
   const add = (
     directive: DirectiveJson,
     error: BeancountError,
-    fails: Fails,
+    sale: Sale,
     twins?: Refusal["twins"],
   ) => {
     const known = found.get(directive);
@@ -145,14 +164,14 @@ function refusals(
         file: error.file,
         line: error.line,
         errors: [error],
-        fails: [fails],
+        sales: [sale],
         twins,
       });
     } else if (known.file !== error.file || known.line !== error.line) {
       found.set(directive, undefined);
     } else {
       known.errors.push(error);
-      known.fails.push(fails);
+      known.sales.push(sale);
       known.twins ??= twins;
     }
   };
@@ -177,10 +196,10 @@ function refusals(
     const located = locateBookErrors(errors, files, entryPoint);
     const seen = new Map<string, number>();
     errors.forEach((error, index) => {
-      const account = reducedAccount(error);
+      const reduced = reduction(error);
       const key = bookErrorEntryKey(error);
       const list = key === undefined ? undefined : transactions.get(key);
-      if (!account || !list || list.length !== named.get(key!)) return;
+      if (!reduced || !list || list.length !== named.get(key!)) return;
       const nth = seen.get(key!) ?? 0;
       seen.set(key!, nth + 1);
       // Stock lists the AVERAGE refusal of the same sale alone (w31/202).
@@ -188,22 +207,27 @@ function refusals(
       add(
         list[nth]!,
         located[index]!,
-        (posting) => posting.account === account,
+        {
+          in: (account) => account === reduced.account,
+          commodity: reduced.commodity,
+          requested:
+            reduced.requested === undefined
+              ? undefined
+              : new BigNumber(reduced.requested),
+        },
         list.length > 1 ? { key: key!, count: list.length } : undefined,
       );
     });
   }
   average.refused.forEach((directive, index) =>
-    add(directive, average.errors[index]!, (posting) =>
-      average.accounts.has(posting.account),
-    ),
+    add(directive, average.errors[index]!, {
+      in: (account) => average.accounts.has(account),
+    }),
   );
   reduced.refused.forEach((directive, index) =>
-    add(
-      directive,
-      reduced.errors[index]!,
-      (posting) => posting.account === reduced.accounts[index],
-    ),
+    add(directive, reduced.errors[index]!, {
+      in: (account) => account === reduced.accounts[index],
+    }),
   );
   return found;
 }
@@ -304,6 +328,99 @@ export function failedCurrencyGroups(
   };
 }
 
+/** Those of `postings` that `keep` takes, or all of them where it takes none. */
+const narrowed = (
+  postings: Posting[],
+  keep: (posting: Posting) => boolean,
+): Posting[] => {
+  const kept = postings.filter(keep);
+  return kept.length > 0 ? kept : postings;
+};
+
+/** A refused transaction's postings, in the groups stock books them in. */
+interface Grouped {
+  refusal: Refusal;
+  postings: Posting[];
+  groups: Map<Posting, string>;
+  /** Those whose cost currency is left to the account's lots. */
+  unsettled: Posting[];
+}
+
+/** The postings at cost that `sale` may be, by its account and commodity. */
+const named = (grouped: Grouped, sale: Sale): Posting[] =>
+  narrowed(
+    grouped.postings.filter(
+      ({ read }) => read.cost !== undefined && sale.in(read.account),
+    ),
+    ({ read }) =>
+      sale.commodity === undefined ||
+      read.units === undefined ||
+      read.units === sale.commodity,
+  );
+
+/**
+ * Whether `grouped`'s failed group is read off the accounts' positions: a
+ * cost currency it leaves to the lots, or a sale that may be postings of two
+ * groups. Most failed sales are the one posting at cost in their account.
+ */
+const readsPositions = (grouped: Grouped): boolean =>
+  grouped.unsettled.length > 0 ||
+  grouped.refusal.sales.some(
+    (sale) =>
+      new Set(
+        named(grouped, sale).map((posting) => grouped.groups.get(posting)),
+      ).size > 1,
+  );
+
+/**
+ * The one group of `grouped`'s failed sales, against `held`, the accounts'
+ * positions before it where {@link readsPositions}: `undefined` when the
+ * sales are in two groups or in none, or the transaction has no other group.
+ * A cost currency left out takes the one cost currency of the account's lots
+ * (none, or two, and the transaction stays refused whole).
+ *
+ * A sale is a posting at cost in an account its refusal names, in the
+ * commodity the error names where it names one, that reduces the account's
+ * positions, as stock reads a reduction: a buy in another currency group of
+ * the same account is booked with that group (w31/355). Of two such sales,
+ * the one of the units a `Not enough units` error asks for is it. Each test
+ * narrows the postings only where one passes it, so a sale the text or the
+ * error does not tell apart (a units currency left out, an error about a
+ * commodity no posting holds) leaves every posting it may be.
+ */
+function failedGroup(
+  grouped: Grouped,
+  held: ReturnType<typeof lotsHeld> | undefined,
+): string | undefined {
+  for (const posting of grouped.unsettled) {
+    const [currency, ...others] = held!.costCurrencies(posting.read.account);
+    if (currency === undefined || others.length > 0) return undefined;
+    grouped.groups.set(posting, currency);
+  }
+  const reduces = ({ read }: Posting) =>
+    held === undefined ||
+    read.units === undefined ||
+    (read.number !== undefined &&
+      held.reducedBy(read.account, read.units, read.number));
+  const failed = new Set<string>();
+  for (const sale of grouped.refusal.sales) {
+    let sales = narrowed(named(grouped, sale), reduces);
+    sales = narrowed(
+      sales,
+      ({ read }) =>
+        sale.requested !== undefined &&
+        read.number?.abs().eq(sale.requested) === true,
+    );
+    for (const posting of sales) failed.add(grouped.groups.get(posting)!);
+  }
+  const [group, ...others] = failed;
+  return group === undefined ||
+    others.length > 0 ||
+    new Set(grouped.groups.values()).size < 2
+    ? undefined
+    : group;
+}
+
 /**
  * The transactions that a sale failing in one currency group refuses whole
  * where stock books their other groups, in `directives` (one booking of
@@ -345,42 +462,44 @@ function failedSaleGroups(
       ? averageBookingErrors(inOrder(), files, entryPoint, errors)
       : { errors: [], refused: [], superseded: new Set<BeancountError>() };
 
-  const index = indexBlocks(files);
-  const read = new Map<
-    DirectiveJson,
-    {
-      refusal: Refusal;
-      postings: Posting[];
-      groups: Map<Posting, string>;
-      unsettled: Posting[];
+  // The transactions refused: by the engine, for AVERAGE, and with a cost
+  // stock cannot categorize, which the engine may have booked (w31/198).
+  // They hold nothing.
+  let refused: Set<DirectiveJson> | undefined;
+  const unbooked = () => {
+    if (refused !== undefined) return refused;
+    refused = new Set([
+      ...unbookedTransactions(errors, directives),
+      ...average.refused,
+    ]);
+    for (const directive of costCurrencyRefusals(
+      inOrder(),
+      errors,
+      files,
+      entryPoint,
+      refused,
+    ).refused) {
+      refused.add(directive);
     }
-  >();
+    return refused;
+  };
+
+  const index = indexBlocks(files);
+  const read = new Map<DirectiveJson, Grouped>();
   // A posting at cost that reduces a position held without a cost and
   // matches no lot fails its group, the transaction's others booked (w31/203).
-  // The transactions refused otherwise hold nothing.
   let reduced: Parameters<typeof refusals>[5] = {
     accounts: [],
     errors: [],
     refused: [],
   };
   if (holdsUncosted) {
-    const unbooked = new Set([
-      ...unbookedTransactions(errors, directives),
-      ...average.refused,
-    ]);
-    costCurrencyRefusals(
-      inOrder(),
-      errors,
-      files,
-      entryPoint,
-      unbooked,
-    ).refused.forEach((directive) => unbooked.add(directive));
     reduced = uncostedReductionRefusals(
       inOrder(),
       errors,
       files,
       entryPoint,
-      unbooked,
+      unbooked(),
     );
   }
   if (
@@ -401,61 +520,29 @@ function failedSaleGroups(
   for (const [directive, refusal] of found) {
     if (refusal === undefined) continue;
     const block = index.at(refusal.file, refusal.line);
-    const postings = block && transactionPostings(block, postingCurrencies);
+    const postings = block && transactionPostings(block, readPosting);
     const grouped = postings && groupsOf(postings);
     if (grouped)
       read.set(directive, { refusal, postings: postings!, ...grouped });
   }
   if (read.size === 0) return undefined;
 
-  // The rest take the cost currency of the account's lots, as booked so far,
-  // without the transactions refused: those found, and those with a cost
-  // stock cannot categorize, which the engine may have booked (w31/198).
-  if ([...read.values()].some(({ unsettled }) => unsettled.length > 0)) {
-    const unbooked = new Set([
-      ...unbookedTransactions(errors, directives),
-      ...average.refused,
-    ]);
-    for (const directive of costCurrencyRefusals(
-      inOrder(),
-      errors,
-      files,
-      entryPoint,
-      unbooked,
-    ).refused) {
-      unbooked.add(directive);
-    }
-    const held = lotsHeld();
-    for (const directive of inOrder()) {
-      const grouped = read.get(directive);
-      for (const posting of grouped?.unsettled ?? []) {
-        const [currency, ...others] = held.costCurrencies(posting.read.account);
-        if (currency === undefined || others.length > 0) {
-          read.delete(directive);
-          break;
-        }
-        grouped!.groups.set(posting, currency);
-      }
-      if (!unbooked.has(directive)) held.book(directive);
-    }
+  // Each transaction's failed group, read where it needs them off the
+  // accounts' positions before it, as booked so far without the transactions
+  // refused: the rest take the cost currency of the account's lots, and a
+  // sale reduces them.
+  const failedGroups = new Map<DirectiveJson, string>();
+  const held = [...read.values()].some(readsPositions) ? lotsHeld() : undefined;
+  const skipped = held && unbooked();
+  for (const directive of held ? inOrder() : read.keys()) {
+    const grouped = read.get(directive);
+    const group = grouped && failedGroup(grouped, held);
+    if (group !== undefined) failedGroups.set(directive, group);
+    if (held && !skipped!.has(directive)) held.book(directive);
   }
-
-  // The failed sales' one group, for each transaction that has another.
-  const failing = [...read.values()].flatMap((grouped) => {
-    const failed = new Set(
-      grouped.postings.flatMap((posting) =>
-        posting.read.cost !== undefined &&
-        grouped.refusal.fails.some((fails) => fails(posting.read))
-          ? [grouped.groups.get(posting)]
-          : [],
-      ),
-    );
-    const [group, ...others] = failed;
-    return group === undefined ||
-      others.length > 0 ||
-      new Set(grouped.groups.values()).size < 2
-      ? []
-      : [{ ...grouped, group }];
+  const failing = [...read].flatMap(([directive, grouped]) => {
+    const group = failedGroups.get(directive);
+    return group === undefined ? [] : [{ ...grouped, group }];
   });
   const twins = new Map<string, number>();
   for (const { refusal } of failing) {

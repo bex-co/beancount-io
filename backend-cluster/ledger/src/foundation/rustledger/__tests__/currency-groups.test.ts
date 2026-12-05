@@ -485,3 +485,306 @@ describe("a currency group a posting with a currency and no number fails beside 
     ).toBeUndefined();
   });
 });
+
+// w31/355: the failed sale is a reduction, not every posting at cost in its
+// account. A buy of a EUR fund in the brokerage account that sells a USD
+// share is booked with the EUR group, as stock books it, where the sale's
+// account alone put both groups in the failed set and refused the whole
+// transaction.
+describe("a failed sale beside a posting at cost in another group of its account", () => {
+  const priced = (
+    number: string,
+    commodity: string,
+    cost: string,
+    currency: string,
+  ): Posting => ({
+    account: "Assets:Broker",
+    units: { number, currency: commodity },
+    cost: {
+      number: { kind: "per_unit", value: cost },
+      currency,
+      date: "2026-08-30",
+    },
+  });
+  /** `lots` bought in `method`, then `sale`; the engine refused the sale. */
+  function switched(
+    method: string,
+    lots: string[],
+    sale: string[],
+    held: Posting[],
+    refused: Posting[],
+  ) {
+    const text = [
+      `2026-08-30 open Assets:Broker "${method}"`,
+      "2026-08-30 open Assets:Usd",
+      "2026-08-30 open Assets:Eur",
+      "",
+      '2026-08-30 * "buy"',
+      ...lots,
+      "",
+      '2026-08-31 * "switch"',
+      ...sale,
+      "",
+      "2026-09-01 balance Assets:Broker  4 QARB",
+      "",
+    ].join("\n");
+    return {
+      files: { "main.bean": text },
+      directives: [
+        open("Assets:Broker", method),
+        transaction("2026-08-30", "buy", held),
+        transaction("2026-08-31", "switch", refused),
+      ],
+    };
+  }
+  const BUY_TWO = [
+    "  Assets:Broker  2 QARA {10.00 USD}",
+    "  Assets:Usd  -20.00 USD",
+  ];
+  const HELD_TWO = [
+    priced("2", "QARA", "10.00", "USD"),
+    leg("Assets:Usd", "-20.00", "USD"),
+  ];
+  const FUND = [
+    "  Assets:Broker  4 QARB {25.00 EUR}",
+    "  Assets:Eur  -100.00 EUR",
+  ];
+  const FUND_READ = [
+    { account: "Assets:Broker", units: { number: "4", currency: "QARB" } },
+    leg("Assets:Eur", "-100.00", "EUR"),
+  ];
+  /** The switch and its four postings, as `files` holds them. */
+  const theSwitch = (files: Record<string, string>) => {
+    const text = lines(files["main.bean"]!);
+    const from = text.indexOf('2026-08-31 * "switch"');
+    return text.slice(from, from + 5);
+  };
+  /** `message` on the switch's first line in `files`. */
+  const onSwitch = (message: string, files: Record<string, string>) => [
+    {
+      ...bookError(message),
+      file: "main.bean",
+      line: lines(files["main.bean"]!).indexOf('2026-08-31 * "switch"') + 1,
+      column: 1,
+    },
+  ];
+
+  it("books the fund bought in EUR where the USD sale is too large", () => {
+    const tooLarge =
+      'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "switch")';
+    const { files, directives } = switched(
+      "FIFO",
+      BUY_TWO,
+      [
+        "  Assets:Broker  -3 QARA {} @ 12.00 USD",
+        "  Assets:Usd  36.00 USD",
+        ...FUND,
+      ],
+      HELD_TWO,
+      [
+        { account: "Assets:Broker", units: { number: "-3", currency: "QARA" } },
+        leg("Assets:Usd", "36.00", "USD"),
+        ...FUND_READ,
+      ],
+    );
+    const found = failedCurrencyGroups(
+      directives,
+      [bookError(tooLarge)],
+      files,
+      "main.bean",
+    );
+    expect(theSwitch(found!.files)).toEqual([
+      '2026-08-31 * "switch"',
+      "  ;",
+      "  ;",
+      ...FUND,
+    ]);
+    expect(found!.errors).toEqual(onSwitch(tooLarge, files));
+  });
+
+  it("books it where a STRICT sale matches two lots", () => {
+    const ambiguous =
+      'Ambiguous lot match for QARA: 2 lots match in Assets:Broker (2026-08-31, "switch")';
+    const { files, directives } = switched(
+      "STRICT",
+      [
+        "  Assets:Broker  2 QARA {10.00 USD}",
+        "  Assets:Broker  2 QARA {11.00 USD}",
+        "  Assets:Usd  -42.00 USD",
+      ],
+      [
+        "  Assets:Broker  -1 QARA {} @ 12.00 USD",
+        "  Assets:Usd  12.00 USD",
+        ...FUND,
+      ],
+      [
+        priced("2", "QARA", "10.00", "USD"),
+        priced("2", "QARA", "11.00", "USD"),
+        leg("Assets:Usd", "-42.00", "USD"),
+      ],
+      [
+        { account: "Assets:Broker", units: { number: "-1", currency: "QARA" } },
+        leg("Assets:Usd", "12.00", "USD"),
+        ...FUND_READ,
+      ],
+    );
+    const found = failedCurrencyGroups(
+      directives,
+      [bookError(ambiguous)],
+      files,
+      "main.bean",
+    );
+    expect(theSwitch(found!.files)).toEqual([
+      '2026-08-31 * "switch"',
+      "  ;",
+      "  ;",
+      ...FUND,
+    ]);
+    expect(found!.errors).toEqual(onSwitch(ambiguous, files));
+  });
+
+  it("books a fund bought in USD where a sale priced in EUR matches no lot", () => {
+    const noLot =
+      'No matching lot for QARA in Assets:Broker (2026-08-31, "switch")';
+    const { files, directives } = switched(
+      "FIFO",
+      BUY_TWO,
+      [
+        "  Assets:Broker  -1 QARA {} @ 12.00 EUR",
+        "  Assets:Eur  12.00 EUR",
+        "  Assets:Broker  4 QARB {25.00 USD}",
+        "  Assets:Usd  -100.00 USD",
+      ],
+      HELD_TWO,
+      [
+        { account: "Assets:Broker", units: { number: "-1", currency: "QARA" } },
+        leg("Assets:Eur", "12.00", "EUR"),
+        { account: "Assets:Broker", units: { number: "4", currency: "QARB" } },
+        leg("Assets:Usd", "-100.00", "USD"),
+      ],
+    );
+    const found = failedCurrencyGroups(
+      directives,
+      [bookError(noLot)],
+      files,
+      "main.bean",
+    );
+    expect(theSwitch(found!.files)).toEqual([
+      '2026-08-31 * "switch"',
+      "  ;",
+      "  ;",
+      "  Assets:Broker  4 QARB {25.00 USD}",
+      "  Assets:Usd  -100.00 USD",
+    ]);
+    expect(found!.errors).toEqual(onSwitch(noLot, files));
+  });
+
+  it("books it beside a sale refused for AVERAGE booking", () => {
+    const { files, directives } = switched(
+      "AVERAGE",
+      BUY_TWO,
+      [
+        "  Assets:Broker  -1 QARA {} @ 12.00 USD",
+        "  Assets:Usd  12.00 USD",
+        ...FUND,
+      ],
+      HELD_TWO,
+      // The engine books the sale at the average, and the fund.
+      [
+        {
+          ...priced("-1", "QARA", "10.00", "USD"),
+          price: { number: "12.00", currency: "USD" },
+        },
+        leg("Assets:Usd", "12.00", "USD"),
+        {
+          ...priced("4", "QARB", "25.00", "EUR"),
+          cost: {
+            ...priced("4", "QARB", "25.00", "EUR").cost!,
+            date: "2026-08-31",
+          },
+        },
+        leg("Assets:Eur", "-100.00", "EUR"),
+      ],
+    );
+    const found = failedCurrencyGroups(directives, [], files, "main.bean");
+    expect(theSwitch(found!.files)).toEqual([
+      '2026-08-31 * "switch"',
+      "  ;",
+      "  ;",
+      ...FUND,
+    ]);
+    expect(found!.errors.map(({ line, message }) => [line, message])).toEqual([
+      [onSwitch("", files)[0]!.line, "AVERAGE method is not supported"],
+    ]);
+  });
+
+  it("takes the sale of the units a Not enough units error asks for, of two", () => {
+    // A EUR share sold within its lot is booked with the fee.
+    const tooLarge =
+      'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "switch")';
+    const { files, directives } = switched(
+      "FIFO",
+      [
+        ...BUY_TWO,
+        "  Assets:Broker  5 QARC {8.00 EUR}",
+        "  Assets:Eur  -40.00 EUR",
+      ],
+      [
+        "  Assets:Broker  -3 QARA {} @ 12.00 USD",
+        "  Assets:Usd  36.00 USD",
+        "  Assets:Broker  -1 QARC {} @ 9.00 EUR",
+        "  Assets:Eur  9.00 EUR",
+      ],
+      [
+        ...HELD_TWO,
+        priced("5", "QARC", "8.00", "EUR"),
+        leg("Assets:Eur", "-40.00", "EUR"),
+      ],
+      [
+        { account: "Assets:Broker", units: { number: "-3", currency: "QARA" } },
+        leg("Assets:Usd", "36.00", "USD"),
+        { account: "Assets:Broker", units: { number: "-1", currency: "QARC" } },
+        leg("Assets:Eur", "9.00", "EUR"),
+      ],
+    );
+    const found = failedCurrencyGroups(
+      directives,
+      [bookError(tooLarge)],
+      files,
+      "main.bean",
+    );
+    expect(theSwitch(found!.files)).toEqual([
+      '2026-08-31 * "switch"',
+      "  ;",
+      "  ;",
+      "  Assets:Broker  -1 QARC {} @ 9.00 EUR",
+      "  Assets:Eur  9.00 EUR",
+    ]);
+  });
+
+  it("leaves two sales of the commodity an error names, in two groups, refused whole", () => {
+    // Either could be the one no lot matches.
+    const noLot =
+      'No matching lot for QARA in Assets:Broker (2026-08-31, "switch")';
+    const { files, directives } = switched(
+      "FIFO",
+      BUY_TWO,
+      [
+        "  Assets:Broker  -1 QARA {} @ 12.00 USD",
+        "  Assets:Usd  12.00 USD",
+        "  Assets:Broker  -1 QARA {25.00 EUR}",
+        "  Assets:Eur  25.00 EUR",
+      ],
+      HELD_TWO,
+      [
+        { account: "Assets:Broker", units: { number: "-1", currency: "QARA" } },
+        leg("Assets:Usd", "12.00", "USD"),
+        { account: "Assets:Broker", units: { number: "-1", currency: "QARA" } },
+        leg("Assets:Eur", "25.00", "EUR"),
+      ],
+    );
+    expect(
+      failedCurrencyGroups(directives, [bookError(noLot)], files, "main.bean"),
+    ).toBeUndefined();
+  });
+});

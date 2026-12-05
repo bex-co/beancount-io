@@ -9,6 +9,9 @@
  * the EUR account failed beside the sale's own error. The ledger now books
  * the source again with the failed group's postings commented out.
  *
+ * A fund bought at cost into the sale's account in another currency is no
+ * sale, and its group is booked too (w31/355).
+ *
  * The answers below are stock `bean-check` and `bean-query` 3.2.3's on the
  * same text, the engine's error words aside: stock says `Not enough lots to
  * reduce`, `No position matches` and `Ambiguous matches`.
@@ -109,6 +112,93 @@ const PRICED = ledger("FIFO", [
   "  Expenses:Fees  3 EUR @ 1.10 USD",
   "  Assets:Eur  -3 EUR @ 1.10 USD",
 ]).replace("balance Assets:Eur  -3 EUR", "balance Assets:Eur  0 EUR");
+
+/**
+ * A USD share sold where it cannot be, beside a fund bought at cost in
+ * another currency into the same account (w31/355): the fund's group is
+ * booked, as stock books it, and the balances on it pass.
+ */
+const switched = (
+  method: string,
+  lots: string[],
+  sale: string[],
+  cash = "2026-09-01 balance Assets:Eur  -100.00 EUR",
+) =>
+  [
+    `2026-08-30 open Assets:Broker "${method}"`,
+    "2026-08-30 open Assets:Usd",
+    "2026-08-30 open Assets:Eur",
+    "2026-08-30 open Income:Gains",
+    "2026-08-30 open Expenses:Fees",
+    "",
+    '2026-08-30 * "buy"',
+    ...lots,
+    "",
+    '2026-08-31 * "sale"',
+    ...sale,
+    "",
+    "2026-09-01 balance Assets:Broker  4 QARB",
+    cash,
+    "",
+  ].join("\n");
+
+const TWO_HELD = [
+  "  Assets:Broker  2 QARA {10.00 USD}",
+  "  Assets:Usd  -20.00 USD",
+];
+const FUND = [
+  "  Assets:Broker  4 QARB {25.00 EUR}",
+  "  Assets:Eur  -100.00 EUR",
+];
+
+/** Each failed sale beside the fund, and the engine's words for it. */
+const SWITCHES = {
+  "too-large": {
+    source: switched("FIFO", TWO_HELD, [
+      "  Assets:Broker  -3 QARA {} @ 12.00 USD",
+      "  Assets:Usd  36.00 USD",
+      ...FUND,
+    ]),
+    error:
+      'Not enough units in Assets:Broker: requested 3, available 2; not enough to reduce (2026-08-31, "sale")',
+  },
+  strict: {
+    source: switched(
+      "STRICT",
+      [
+        "  Assets:Broker  1 QARA {10.00 USD}",
+        "  Assets:Broker  1 QARA {11.00 USD}",
+        "  Assets:Usd  -21.00 USD",
+      ],
+      ["  Assets:Broker  -1 QARA {} @ 12.00 USD", "  Assets:Usd  12.00 USD", ...FUND],
+    ),
+    error:
+      'Ambiguous lot match for QARA: 2 lots match in Assets:Broker (2026-08-31, "sale")',
+  },
+  // Priced in EUR, the sale weighs in EUR: the fund is bought in USD.
+  "no-lot": {
+    source: switched(
+      "FIFO",
+      TWO_HELD,
+      [
+        "  Assets:Broker  -1 QARA {} @ 12.00 EUR",
+        "  Assets:Eur  12.00 EUR",
+        "  Assets:Broker  4 QARB {25.00 USD}",
+        "  Assets:Usd  -100.00 USD",
+      ],
+      "2026-09-01 balance Assets:Usd  -120.00 USD",
+    ),
+    error: 'No matching lot for QARA in Assets:Broker (2026-08-31, "sale")',
+  },
+  average: {
+    source: switched("AVERAGE", TWO_HELD, [
+      "  Assets:Broker  -1 QARA {} @ 12.00 USD",
+      "  Assets:Usd  12.00 USD",
+      ...FUND,
+    ]),
+    error: "AVERAGE method is not supported",
+  },
+};
 
 type Tree = {
   account: string;
@@ -278,7 +368,32 @@ export async function verifyCurrencyGroups(): Promise<void> {
     },
     "a fee priced into the failed sale's group is refused with it, as stock (w31/201)",
   );
+  // The fund bought at cost into the sale's account is no sale: its group is
+  // booked, and the balances on it pass, as stock 3.2.3 gives them (w31/355).
+  const usd = { strict: "-21.00", "no-lot": "-120.00" } as Record<string, string>;
+  for (const [name, { source, error }] of Object.entries(SWITCHES)) {
+    const cash = usd[name] ?? "-20.00";
+    const inUsd = name === "no-lot";
+    deepStrictEqual(
+      await surfaces(`switch-${name}`, source),
+      {
+        errors: [[name === "strict" ? 12 : 11, error]],
+        notBooked: [],
+        sale: ["Assets:Broker 4", inUsd ? "Assets:Usd -100.00" : "Assets:Eur -100.00"],
+        trial: {
+          "Assets:Broker": { QARA: "2", QARB: "4" },
+          ...(inUsd ? {} : { "Assets:Eur": { EUR: "-100.00" } }),
+          "Assets:Usd": { USD: cash },
+        },
+        balances: [
+          ...(inUsd ? [] : [["Assets:Eur", units("-100.00", "EUR")]]),
+          ["Assets:Usd", units(cash, "USD")],
+        ],
+      },
+      `a failed sale (${name}) beside a fund bought at cost into its account in another currency keeps the fund booked, as stock (w31/355)`,
+    );
+  }
   console.log(
-    "✓ a sale that fails in one currency group keeps the transaction's other groups booked, as stock (w31/201)",
+    "✓ a sale that fails in one currency group keeps the transaction's other groups booked, as stock (w31/201, w31/355)",
   );
 }

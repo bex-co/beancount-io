@@ -46,22 +46,38 @@ export function bookErrorEntryKey(error: BeancountError): string | undefined {
   return match ? entryKey(match[1], unescape(match[2])) : undefined;
 }
 
-/** The engine's errors for a reduction it cannot book, and the account each names. */
+/**
+ * The engine's errors for a reduction it cannot book, the account each names,
+ * and the commodity where it names one. `Not enough units` names none, but
+ * the units the sale asks for (`requested 3.50`, its posting's number).
+ */
 const REDUCTIONS = [
-  /^No matching lot for \S+ in (\S+) \(/u,
-  /^Ambiguous lot match for \S+: \d+ lots match in (\S+) \(/u,
-  /^Not enough units in (\S+): requested /u,
+  /^No matching lot for (?<commodity>\S+) in (?<account>\S+) \(/u,
+  /^Ambiguous lot match for (?<commodity>\S+): \d+ lots match in (?<account>\S+) \(/u,
+  /^Not enough units in (?<account>\S+): requested (?:(?<requested>\d+(?:\.\d+)?)(?=, available ))?/u,
 ];
 
-/** The account an engine `BOOK` error for a reduction names. */
-export function reducedAccount(error: BeancountError): string | undefined {
+/** What an engine `BOOK` error for a reduction names: its account, and its commodity or the units it asks for. */
+export function reduction(
+  error: BeancountError,
+): { account: string; commodity?: string; requested?: string } | undefined {
   if (error.code !== "BOOK") return undefined;
   for (const pattern of REDUCTIONS) {
-    const account = pattern.exec(error.message.trim())?.[1];
-    if (account !== undefined) return account;
+    const groups = pattern.exec(error.message.trim())?.groups;
+    if (groups === undefined) continue;
+    const { account, commodity, requested } = groups;
+    return {
+      account: account!,
+      ...(commodity === undefined ? {} : { commodity }),
+      ...(requested === undefined ? {} : { requested }),
+    };
   }
   return undefined;
 }
+
+/** The account an engine `BOOK` error for a reduction names. */
+export const reducedAccount = (error: BeancountError): string | undefined =>
+  reduction(error)?.account;
 
 /** The engine's interpolation errors that name the posting they could not fill. */
 const NAMED_POSTINGS = [

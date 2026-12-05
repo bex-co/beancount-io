@@ -832,6 +832,18 @@ export function lotsHeld() {
     /** The currencies of `account`'s positions so far, at cost or not. */
     currencies: (account: string): Set<string> =>
       new Set(positions(account).map(({ currency }) => currency)),
+    /**
+     * Whether `number` units of `currency` reduce `account`'s positions so
+     * far, as stock's `Inventory.is_reduced_by` reads them: a position in
+     * that currency, at cost or not, has the other sign.
+     */
+    reducedBy: (account: string, currency: string, number: BigNumber) =>
+      !number.isZero() &&
+      positions(account).some(
+        (position) =>
+          position.currency === currency &&
+          position.units.isNegative() !== number.isNegative(),
+      ),
     /** Add a booked transaction's postings to the positions. */
     book: (directive: DirectiveJson): void => {
       if (directive.type !== "transaction") return;

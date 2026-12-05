@@ -2432,6 +2432,41 @@ two lots and an `AVERAGE` sale, each with a EUR fee, and a fee priced into the
 sale's group; it fails its raw-engine check once the engine books the other
 groups itself, the cue to drop the rule.
 
+The failed sale is a reduction, not every posting at cost in its account
+(w31/355). The account alone put a buy into the same account in the failed
+set too, so a transaction that sold a USD share one unit too many and bought a
+EUR fund into the same brokerage account had two failed groups and was refused
+whole, and a later `balance … 4 QARB` failed beside the sale's error, where
+stock books the fund. A posting is now the failed sale only when it is at cost
+in the account the refusal names, in the commodity the error names (`No
+matching lot for QARA`, `Ambiguous lot match for QARA`), and reduces the
+account's positions before the transaction as stock's `is_reduced_by` reads
+them: a position in that commodity, at cost or not, has the other sign. The
+positions are the booked stream's, without the transactions refused. Of two
+such sales left, `Not enough units … requested 3` takes the one of 3 units.
+Each test narrows the postings only where one passes it, so where the error
+does not tell (two sales of the commodity it names in two groups, either of
+which could match no lot) every posting it may be stays in the failed set, and
+the transaction stays refused whole. A failed sale that is its account's one
+posting at cost skips the positions.
+
+Checked against stock 3.2.3 on 2,800 random ledgers, 1,500 of a sale too
+large, of no lot, ambiguous or from an `AVERAGE` position beside buys, short
+sales and other sales at cost in the same account in one to three currencies,
+and the 1,300 of the run that found it: the booked postings and error lines of
+2,430 match stock (2,209 before), and none that matched differs. Two that
+differed before differ another way: a posting of zero units at a cost, which
+stock never reads as a sale and the engine refuses, now leaves out its group
+alone, and stock's `Amount is zero` on it with it; and a transaction in an
+account the ledger had already booked apart from stock is read against
+positions stock does not hold. With 400 such sales in 20,000 transactions, the
+transactions now booked twice, a parse takes 0.82 s instead of 0.48 s; a fee
+in another account is unchanged. `yarn verify:rustledger`
+(`scripts/currency-groups.ts`) pins stock's error, the Entry Context, the
+trial balance and BQL for a sale too large, a STRICT sale matching two lots, a
+sale of no lot and an `AVERAGE` sale, each beside a fund bought into the sale's
+account in another currency.
+
 ## Booking: an AVERAGE sale the engine also refuses
 
 Stock books a currency group's sales in turn and stops at the first that
