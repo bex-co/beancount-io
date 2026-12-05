@@ -1396,6 +1396,17 @@ so `meta AS m` reads `meta`.
 `str(meta)` groups by its text, which for metadata is the cell's text: the
 keys the ledger writes, sorted. A directive gets no such recipe, since its
 text carries the ledger's path and line numbers.
+A query that groups or aggregates can select and order by only what it groups
+by, or an aggregate. `SELECT account, sum(position) GROUP BY account ORDER BY
+date` is a usage error (exit **2**) naming `date` and both ways out: add it to
+`GROUP BY`, or order by an aggregate of it, `ORDER BY max(date)`, which keeps
+one row per account. An aggregate listed in `GROUP BY`, written out or through
+an alias or a position, is named as the aggregate (`count(*)` for `GROUP BY n`
+or `GROUP BY 2`) with the clause that remains. `= ANY(number)` names the
+operand and its type: `ANY` and `ALL` take a subquery, and `'grocery' IN tags`
+tests a set. Every BQL refusal names expressions and types as the query writes
+them, and only one about a name that does not exist, or a syntax error, ends
+with the `.tables` hint.
 
 An empty result prints `(no rows)` on stderr, as an empty `bea list` prints
 `No transactions found.` (or its type's notice) there, so a `> file` or `| head`

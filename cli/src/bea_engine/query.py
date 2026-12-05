@@ -3175,11 +3175,7 @@ def _explicit_ungroupable(exc: Exception) -> tuple[str, str] | None:
     frame holds the target the clause resolved to and that target's type,
     and the `_select` frame that called it the parsed query, which spells it.
     """
-    frames: list[Any] = []
-    tb = exc.__traceback__
-    while tb is not None:
-        frames.append(tb.tb_frame)
-        tb = tb.tb_next
+    frames = _traceback_frames(exc)
     position = next(
         (
             at
@@ -3213,6 +3209,8 @@ def _type_kind(dtype: type) -> str:
     """
     from beanquery.sources.beancount import Metadata
 
+    if dtype is type(None):
+        return "NULL"
     return "dict" if dtype is Metadata else dtype.__name__
 
 
@@ -3238,11 +3236,7 @@ def _distinct_unhashable(exc: TypeError) -> list[tuple[str, str]] | None:
     """
     if "unhashable type" not in str(exc):
         return None
-    frames: list[Any] = []
-    tb = exc.__traceback__
-    while tb is not None:
-        frames.append(tb.tb_frame)
-        tb = tb.tb_next
+    frames = _traceback_frames(exc)
     inner = next(
         (
             frame
@@ -3303,11 +3297,7 @@ def _function_over_set(exc: AttributeError) -> tuple[str, str] | None:
     frame that called it still has the parsed node, whose operands name the
     columns in the same positions.
     """
-    frames: list[Any] = []
-    tb = exc.__traceback__
-    while tb is not None:
-        frames.append(tb.tb_frame)
-        tb = tb.tb_next
+    frames = _traceback_frames(exc)
     lookup = next(
         (
             frame
@@ -3712,6 +3702,8 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
     """
     if "non-hashable" in str(exc) and (grouped := _explicit_ungroupable(exc)) is not None:
         return _group_error([grouped], ledger_errors, implicit=False)
+    frames = _traceback_frames(exc)
+    message, advice = _explained_refusal(str(exc), frames) or (_as_written(str(exc), frames), [])
     details = []
     position = getattr(getattr(exc, "parseinfo", None), "pos", None)
     if isinstance(position, int) and 0 <= position <= len(query_string):
@@ -3719,10 +3711,214 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
     details.extend(_column_suggestions(str(exc), conn))
     if "non-hashable" in str(exc) and (columns := _set_columns(query_string)):
         details.extend(_set_column_advice(columns))
-    # Not the interactive shell: under `--json` or without a terminal `bea query`
-    # with no argument is itself a usage error, and `.tables` runs one-shot (w5/198).
-    details.append(f"Run {_REMEDY.get()()} .tables to list what you can query.")
-    return protocol.UsageError(f"Cannot run this BQL query: {exc}.", details=details, ledger_errors=ledger_errors)
+    details.extend(advice)
+    if _names_something_missing(exc):
+        # Not the interactive shell: under `--json` or without a terminal `bea query`
+        # with no argument is itself a usage error, and `.tables` runs one-shot (w5/198).
+        details.append(f"Run {_REMEDY.get()()} .tables to list what you can query.")
+    return protocol.UsageError(f"Cannot run this BQL query: {message}.", details=details, ledger_errors=ledger_errors)
+
+
+def _traceback_frames(exc: BaseException) -> list[Any]:
+    """The frames an exception passed through, outermost first: the last is the one that raised it."""
+    frames: list[Any] = []
+    tb = exc.__traceback__
+    while tb is not None:
+        frames.append(tb.tb_frame)
+        tb = tb.tb_next
+    return frames
+
+
+def _in_beanquery(frame: Any) -> bool:
+    return "beanquery" in Path(frame.f_code.co_filename).parts
+
+
+def _names_something_missing(exc: Exception) -> bool:
+    """Whether listing the tables can help: a name the query uses does not exist, or the parser could not read it.
+
+    Every other refusal is about a query whose names all exist, such as an
+    ungrouped ORDER BY column, and the hint sent its reader off to list
+    tables that were never the problem (w1/521).
+    """
+    from beanquery.compiler import CompilationError
+
+    if not isinstance(exc, CompilationError):
+        return True
+    return re.search(r"not found in table|does not exist|has no attribute", str(exc)) is not None
+
+
+def _as_written(message: str, frames: list[Any]) -> str:
+    """Beanquery's message with each syntax tree or Python class it formats spelled in BQL's terms.
+
+    A refusal formats the node or the type it holds, so `PIVOT BY column
+    Column(name='x')` or `<class 'decimal.Decimal'>` reached the user (w1/521).
+    The frame that formatted it still holds the node, whose text is the
+    query's own, and the type, which reads as a refusal names a column's type.
+    """
+    from beanquery.parser import ast as bql
+
+    for frame in reversed(frames):
+        if not _in_beanquery(frame):
+            continue
+        for value in frame.f_locals.values():
+            if isinstance(value, bql.Node) and (text := _spelled(value)) is not None:
+                message = message.replace(repr(value), text)
+            elif isinstance(value, type) and str(value) in message:
+                message = message.replace(str(value), _type_kind(value))
+    return message
+
+
+def _spelled(node: Any) -> str | None:
+    """A parsed BQL expression as the query writes it; a position is its number."""
+    if isinstance(node, int) and not isinstance(node, bool):
+        return str(node)
+    text = getattr(node, "text", None)
+    return text.strip() if isinstance(text, str) and text.strip() else None
+
+
+def _explained_refusal(message: str, frames: list[Any]) -> tuple[str, list[str]] | None:
+    """The refusal, and what to write instead, for a compile error Beanquery words in its internals.
+
+    Its wording names a hidden ORDER BY target `"None"`, a GROUP BY entry by
+    its syntax tree, and an ANY operand by its Python class (w1/521). The
+    frame that raised holds what the query wrote, so each is named that way.
+    """
+    if not frames or not _in_beanquery(frames[-1]):
+        return None
+    raised, scope = frames[-1].f_code.co_name, frames[-1].f_locals
+    if raised == "_select" and "targets are missing" in message:
+        return _ungrouped_refusal(scope)
+    if raised == "_compile_group_by" and "GROUP-BY expressions may not" in message:
+        select = frames[-2].f_locals.get("node") if len(frames) > 1 else None
+        return _aggregate_grouped_refusal(scope, select)
+    if raised == "_all" and message.startswith("not a list or set"):
+        return _any_operand_refusal(scope)
+    return None
+
+
+def _ungrouped_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+    """A query that groups or aggregates, selecting or ordering by what it does not group by.
+
+    An ORDER BY expression no SELECT target names is compiled as a hidden
+    target, whose name is None, and Beanquery's refusal printed that name.
+    `order_spec` pairs each ORDER BY entry with its target, which finds it.
+    """
+    select, targets = scope.get("node"), scope.get("c_targets") or []
+    grouped = list(scope.get("group_indexes") or [])
+    order = list(scope.get("order_spec") or [])
+    missing = sorted(set(scope.get("non_aggregate_indexes") or ()) - set(grouped))
+    order_by = [_spelled(spec.column) for spec in getattr(select, "order_by", None) or []]
+    if not missing or len(order) != len(order_by) or any(index >= len(targets) for index in missing):
+        return None
+    selected: dict[str, None] = {}
+    ordered: dict[str, None] = {}
+    for index in missing:
+        if getattr(targets[index], "name", None) is not None:
+            selected[_grouped_spelling(select, grouped, index) or targets[index].name] = None
+            continue
+        spelled = next((entry for entry, (at, _) in zip(order_by, order, strict=True) if at == index), None)
+        if spelled is None:
+            return None
+        ordered[spelled] = None
+
+    def them(names: Mapping[str, None]) -> str:
+        return "it" if len(names) == 1 else "them"
+
+    clauses = [f"selects {_listed(list(selected))}"] if selected else []
+    if ordered:
+        clauses.append(f"orders by {_listed(list(ordered))}")
+    advice = ["A query that groups or aggregates can select and order by only what it groups by, or an aggregate."]
+    group_by = getattr(select, "group_by", None)
+    if group_by is not None:
+        listed = [_spelled(column) for column in group_by.columns]
+    else:
+        listed = [_grouped_spelling(select, grouped, index) or targets[index].name for index in grouped]
+    known = [column for column in listed if isinstance(column, str)]
+    if len(known) == len(listed):
+        having = _spelled(getattr(group_by, "having", None))
+        clause = ", ".join(dict.fromkeys([*known, *selected, *ordered])) + (f" HAVING {having}" if having else "")
+        advice.append(f"Group by {them({**selected, **ordered})} as well: GROUP BY {clause}")
+    if selected:
+        advice.append(
+            f"Or select an aggregate of {them(selected)} instead: {', '.join(f'max({name})' for name in selected)}"
+        )
+    if ordered and all(entry is not None for entry in order_by):
+        entries = [
+            (f"max({entry})" if index in missing else str(entry)) + (" DESC" if descending else "")
+            for entry, (index, descending) in zip(order_by, order, strict=True)
+        ]
+        advice.append(f"Or order by an aggregate of {them(ordered)} instead: ORDER BY {', '.join(entries)}")
+    return f"it {' and '.join(clauses)}, which it does not group by", advice
+
+
+def _aggregate_grouped_refusal(scope: Mapping[str, Any], select: Any) -> tuple[str, list[str]] | None:
+    """A GROUP BY entry that is an aggregate, written out or reached through an alias or a position.
+
+    Beanquery named the entry by its syntax tree, or an alias and a position
+    by themselves; both are named here by the aggregate they stand for.
+    """
+    column, index = scope.get("column"), scope.get("index")
+    grouped = list(scope.get("group_indexes") or [])
+    spelled = _grouped_spelling(select, grouped, index) if isinstance(index, int) else None
+    spelled = spelled or _spelled(column)
+    columns = list(getattr(getattr(select, "group_by", None), "columns", None) or [])
+    if spelled is None or not columns:
+        return None
+    # Each entry before the failing one resolved to a target, recorded in
+    # `group_indexes`; the failing one only once it was found to be one.
+    failing = len(grouped) - (1 if isinstance(index, int) else 0)
+    targets = scope.get("c_targets") or []
+    kept = [
+        _spelled(entry)
+        for at, entry in enumerate(columns)
+        if at != failing and (at < failing or not _aggregates(entry, targets))
+    ]
+    known = [entry for entry in kept if isinstance(entry, str)]
+    advice = ["GROUP BY lists the columns rows are grouped on; an aggregate is computed once for each group."]
+    if not kept:
+        advice.append("Leave GROUP BY out, or list the columns to group rows on instead.")
+    elif len(known) == len(kept):
+        having = _spelled(getattr(select.group_by, "having", None))
+        clause = ", ".join(known) + (f" HAVING {having}" if having else "")
+        advice.append(f"Group by the other columns only: GROUP BY {clause}")
+    return f"GROUP BY cannot list {spelled}, an aggregate", advice
+
+
+def _aggregates(entry: Any, targets: Sequence[Any]) -> bool:
+    """Whether a GROUP BY entry names an aggregate: by position, by a target's name, or by calling one."""
+    from beanquery.parser import ast as bql
+    from beanquery.query_compile import FUNCTIONS, EvalAggregator
+
+    if isinstance(entry, int):
+        return 0 < entry <= len(targets) and bool(targets[entry - 1].is_aggregate)
+    named = {target.name: target for target in targets if target.name is not None}
+    if isinstance(entry, bql.Column) and entry.name in named:
+        return bool(named[entry.name].is_aggregate)
+    return any(
+        isinstance(node, bql.Function)
+        and any(isinstance(cls, type) and issubclass(cls, EvalAggregator) for cls in FUNCTIONS.get(node.fname, ()))
+        for node in bql.walk(entry)
+    )
+
+
+def _any_operand_refusal(scope: Mapping[str, Any]) -> tuple[str, list[str]] | None:
+    """ANY or ALL over a value that is not a set, a list or a subquery, named with its type."""
+    node, dtype = scope.get("node"), scope.get("right_dtype")
+    operand = _spelled(getattr(node, "right", None))
+    if operand is None or not isinstance(dtype, type):
+        return None
+    keyword = "ALL" if type(node).__name__ == "All" else "ANY"
+    advice = [f"Compare with each row of a subquery instead: account = {keyword}(SELECT account WHERE number > 0)"]
+    if keyword == "ANY":
+        # `'x' = ANY(tags)` itself fails: Beanquery types a tag set's members as `object`.
+        advice.append("Or test whether a set such as tags holds a value with IN: 'grocery' IN tags")
+    kind = _type_kind(dtype)
+    named = operand if kind.lower() == operand.lower() else f"{operand} ({kind})"
+    return f"{keyword} needs a set, a list or a subquery, not {named}", advice
+
+
+def _listed(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _display_width(text: str) -> int:
