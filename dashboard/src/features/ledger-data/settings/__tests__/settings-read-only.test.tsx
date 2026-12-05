@@ -30,6 +30,7 @@ vi.mock("@/common/lib/errors/error-message", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
+  useHydrated: () => true,
 }));
 
 vi.mock("sonner", () => ({

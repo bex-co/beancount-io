@@ -18,6 +18,7 @@ const {
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
+  useHydrated: () => true,
 }));
 
 vi.mock("@/common/hooks/use-is-authenticated", () => ({

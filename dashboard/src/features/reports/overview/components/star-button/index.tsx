@@ -4,7 +4,7 @@ import { Star } from "lucide-react";
 import { useStarLedger } from "./use-star-ledger";
 import { useUnstarLedger } from "./use-unstar-ledger";
 import { useState, useEffect } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useHydrated, useNavigate } from "@tanstack/react-router";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
 import { useSafeReturnPath } from "@/common/hooks/use-safe-return-path";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -26,6 +26,8 @@ export function StarButton({
 }: StarButtonProps) {
   const { t } = useTranslations();
   const navigate = useNavigate();
+  // A click before hydration reaches no handler and is lost (w3/674).
+  const hydrated = useHydrated();
   const { starLedger, loading: starLoading } = useStarLedger(ledgerId);
   const { unstarLedger, loading: unstarLoading } = useUnstarLedger(ledgerId);
   const [localIsStarred, setLocalIsStarred] = useState(initialIsStarred);
@@ -73,6 +75,7 @@ export function StarButton({
       variant="outline"
       size="sm"
       onClick={handleClick}
+      disabled={!hydrated}
       loading={loading}
       className={className}
     >

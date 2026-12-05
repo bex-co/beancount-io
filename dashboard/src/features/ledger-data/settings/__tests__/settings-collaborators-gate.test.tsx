@@ -22,6 +22,7 @@ vi.unmock("react-i18next");
 vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "books" }),
   useNavigate: () => vi.fn(),
+  useHydrated: () => true,
   Link: ({ children, to }: { children: ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),

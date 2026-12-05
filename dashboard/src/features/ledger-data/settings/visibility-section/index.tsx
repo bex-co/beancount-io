@@ -35,6 +35,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { LedgerAdminPermission } from "@/common/components/ledger-permission/admin";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
+import { useHydrated } from "@tanstack/react-router";
 
 function buildEmbedCode(
   shareableUrl: string,
@@ -91,6 +92,8 @@ export function VisibilitySection({
     getOriginSnapshot,
     getOriginServerSnapshot,
   );
+  // The copy buttons act only from their click handlers (w3/674).
+  const hydrated = useHydrated();
   const copiedUrlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copiedCodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -286,6 +289,7 @@ export function VisibilitySection({
                   variant="outline"
                   size="icon"
                   onClick={handleCopyUrl}
+                  disabled={!hydrated}
                   className="shrink-0"
                   aria-label={t("page.settings.copyShareableUrl")}
                 >
@@ -312,6 +316,7 @@ export function VisibilitySection({
                   variant="outline"
                   size="icon"
                   onClick={handleCopyCode}
+                  disabled={!hydrated}
                   className="shrink-0"
                   aria-label={t("page.settings.copyEmbedCode")}
                 >

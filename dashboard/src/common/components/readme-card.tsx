@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useHydrated } from "@tanstack/react-router";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
 import type { InitialLedgerReadme } from "@/common/lib/ledger-readme";
 import { MarkdownRenderer } from "@/common/components/markdown-renderer";
@@ -32,6 +33,9 @@ export function ReadmeCard({
   collapse,
 }: ReadmeCardProps) {
   const fileNavigate = useFileNavigate();
+  // Edit navigates from a click handler, which a click before hydration
+  // never reaches: it stays unavailable until then (w3/674).
+  const hydrated = useHydrated();
   const { t } = useTranslations();
   const { content, loading } = useLedgerReadme(ledgerId, initialReadme, path);
   const [expanded, setExpanded] = useState(false);
@@ -67,6 +71,7 @@ export function ReadmeCard({
             <Button
               variant="ghost"
               size="icon-sm"
+              disabled={!hydrated}
               onClick={() =>
                 fileNavigate(ledgerId, "file", path, { editMode: true })
               }
@@ -99,10 +104,11 @@ export function ReadmeCard({
         </div>
         <LedgerWritePermission>
           <button
+            disabled={!hydrated}
             onClick={() =>
               fileNavigate(ledgerId, "file", path, { editMode: true })
             }
-            className="p-1 rounded hover:bg-muted transition-colors"
+            className="p-1 rounded hover:bg-muted transition-colors disabled:pointer-events-none disabled:opacity-50"
             title={t("common.edit")}
           >
             <Pencil className="h-3.5 w-3.5 cursor-pointer" />
