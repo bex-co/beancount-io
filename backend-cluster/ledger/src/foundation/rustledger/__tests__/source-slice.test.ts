@@ -1576,6 +1576,112 @@ describe("an edit with whitespace or a comment around the entry", () => {
   });
 });
 
+// w31/346: a read serves a CRLF entry split on `\n`, so its last line keeps its
+// `\r`. Sent back as served, that text was stored `\r\r\n`: not a no-op, and
+// a parse error on the engine that refused every edit an agent made of it.
+describe("an entry's served text sent back", () => {
+  const COFFEE = [
+    '2026-08-30 * "qa" "coffee"',
+    "  Expenses:Food:Coffee  4.50 USD",
+    "  Assets:Cash",
+  ];
+  const OPEN_BANK = "2026-08-31 open Assets:Bank";
+  const ledger = (
+    eol: string,
+    end: string,
+    body = [...COFFEE, "", OPEN_BANK],
+  ) => `${["2026-01-01 open Assets:Cash USD", "", ...body].join(eol)}${end}`;
+  const coffeeBlock = (fileText: string) =>
+    splitIntoBlocks(fileText).find((block) =>
+      block.text.startsWith("2026-08-30"),
+    )!;
+
+  it.each([
+    ["a CRLF file", ledger("\r\n", "\r\n")],
+    ["a CRLF file with no final newline", ledger("\r\n", "")],
+    [
+      "a CRLF file that ends on a transaction and no newline",
+      ledger("\r\n", "", [OPEN_BANK, "", ...COFFEE]),
+    ],
+    ["a CRLF file whose last line ends in a lone CR", ledger("\r\n", "\r")],
+    ["an LF file", ledger("\n", "\n")],
+    ["an LF file with no final newline", ledger("\n", "")],
+  ])("writes nothing for any entry of %s", (_name, fileText) => {
+    const blocks = splitIntoBlocks(fileText);
+    expect(blocks).toHaveLength(3);
+    for (const { text, startLine, endLine } of blocks) {
+      expect([
+        text,
+        replaceSliceInFile(fileText, startLine, endLine, text) === fileText,
+      ]).toEqual([text, true]);
+    }
+  });
+
+  it("stores an edit of it in CRLF, under the checksum a fresh read serves", () => {
+    const fileText = ledger("\r\n", "\r\n");
+    const block = coffeeBlock(fileText);
+    expect(block.text.endsWith("Assets:Cash\r")).toBe(true);
+    const incoming = block.text.replace("4.50", "4.75");
+    const next = replaceSliceInFile(
+      fileText,
+      block.startLine,
+      block.endLine,
+      incoming,
+    );
+    expect(next).toBe(fileText.replace("4.50", "4.75"));
+    expect(next).not.toContain("\r\r");
+    const stored = normalizeSliceReplacement(
+      incoming,
+      replacementLineEnding(fileText, block.startLine, block.endLine),
+    );
+    expect(
+      sliceSha256(
+        servedReplacementSlice(
+          next,
+          block.startLine,
+          stored.split("\n").length,
+        ) ?? servedSliceText(stored),
+      ),
+    ).toBe(sliceSha256(coffeeBlock(next).text));
+  });
+
+  it("stores CRLF text in an LF file's own line endings", () => {
+    const fileText = ledger("\n", "\n");
+    const block = coffeeBlock(fileText);
+    const crlf = `${COFFEE.join("\r\n")}\r`;
+    expect(
+      replaceSliceInFile(fileText, block.startLine, block.endLine, crlf),
+    ).toBe(fileText);
+  });
+
+  it("gives a one-line entry with no line ending of its own the line ending above it", () => {
+    const fileText = ledger("\r\n", "");
+    const block = splitIntoBlocks(fileText).at(-1)!;
+    expect(block.text).toBe(OPEN_BANK);
+    expect(
+      replaceSliceInFile(
+        fileText,
+        block.startLine,
+        block.endLine,
+        `${OPEN_BANK}\n  note: "x"`,
+      ),
+    ).toBe(fileText.replace(OPEN_BANK, `${OPEN_BANK}\r\n  note: "x"`));
+  });
+
+  it("keeps a carriage return inside a line or a string", () => {
+    expect(
+      normalizeSliceReplacement('2026-08-30 note Assets:Cash "a\rb"\r', "\r\n"),
+    ).toBe('2026-08-30 note Assets:Cash "a\rb"');
+    expect(
+      normalizeSliceReplacement("2026-08-30 open Assets:Cash\r USD\r", "\r\n"),
+    ).toBe("2026-08-30 open Assets:Cash\r USD");
+    // Spaces closing the last line are its own and stay.
+    expect(normalizeSliceReplacement("a\r\n  b  \r", "\r\n")).toBe(
+      "a\r\n  b  ",
+    );
+  });
+});
+
 // w21/845: a balance assertion checks the account and every subaccount.
 describe("entryBalances for an assertion on a parent account", () => {
   const deposit: DirectiveJson = {

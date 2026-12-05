@@ -1180,12 +1180,21 @@ export function deleteSliceFromFile(
 }
 
 /**
- * The line ending a block of kept-end lines uses: CRLF when its first line
- * ends that way, else LF. A CRLF file's lines end `\r\n`, and the split on
- * `\n` that serves a slice leaves the `\r` on each line (w21/252).
+ * The line ending the block `[startLine, endLine)` of kept-end `lines` uses:
+ * CRLF when its first ended line ends that way, else LF. A CRLF file's lines
+ * end `\r\n`, and the split on `\n` that serves a slice leaves the `\r` on
+ * each line (w21/252). A block with no line ending of its own, a one-line
+ * entry on the last line of a file that ends without one, takes the ending of
+ * the line above it (w31/346).
  */
-function blockLineEnding(blockLines: readonly string[]): "\r\n" | "\n" {
-  const ended = blockLines.find((line) => line.endsWith("\n"));
+function blockLineEnding(
+  lines: readonly string[],
+  startLine: number,
+  endLine: number,
+): "\r\n" | "\n" {
+  const ended =
+    lines.slice(startLine, endLine).find((line) => line.endsWith("\n")) ??
+    lines[startLine - 1];
   return ended?.endsWith("\r\n") ? "\r\n" : "\n";
 }
 
@@ -1196,6 +1205,12 @@ function blockLineEnding(blockLines: readonly string[]): "\r\n" | "\n" {
  * and a trailing newline in the new text cannot leave a blank line (w21/252).
  * Return after the last posting leaves an indent-only line, which was stored
  * as a stray "  " line between entries (w21/813).
+ *
+ * A final `\r` is part of that line ending too. A read serves a CRLF entry
+ * with its last line's `\r` ({@link servedSliceText}), and an edit that sent
+ * that text back stored the line as `\r\r\n`: the entry's own text was not
+ * a no-op, and the engine refused it as a parse error (w31/346). A `\r`
+ * inside a line or a string is the line's own and stays.
  */
 export function normalizeSliceReplacement(
   newContent: string,
@@ -1203,7 +1218,7 @@ export function normalizeSliceReplacement(
 ): string {
   return newContent
     .replace(/^(?:[ \t]*\r?\n)+/u, "")
-    .replace(/(?:\r?\n[ \t]*)+$/u, "")
+    .replace(/(?:\r?\n[ \t]*)*\r?$/u, "")
     .replace(/\r?\n/gu, eol);
 }
 
@@ -1432,6 +1447,8 @@ export function slicesWithPushScopes(
  * the block's own line ending is kept (CRLF stays CRLF) and trailing newlines
  * in `newContent` are trimmed first, where fava appended one `"\n"` after
  * whatever it was given and left a CRLF entry mixed and a blank line behind.
+ * The block's last line keeps its own end too: on the last line of a file that
+ * ends without a newline, the entry's own text added one (w31/346).
  */
 export function replaceSliceInFile(
   fileText: string,
@@ -1440,10 +1457,12 @@ export function replaceSliceInFile(
   newContent: string,
 ): string {
   const lines = splitKeepEnds(fileText);
-  const eol = blockLineEnding(lines.slice(startLine, endLine));
+  const eol = blockLineEnding(lines, startLine, endLine);
+  const last = lines[endLine - 1] ?? "\n";
+  const end = last.endsWith("\n") ? eol : last.endsWith("\r") ? "\r" : "";
   const kept = [
     ...lines.slice(0, startLine),
-    `${normalizeSliceReplacement(newContent, eol)}${eol}`,
+    `${normalizeSliceReplacement(newContent, eol)}${end}`,
     ...lines.slice(endLine),
   ];
   return kept.join("");
@@ -1455,7 +1474,7 @@ export function replacementLineEnding(
   startLine: number,
   endLine: number,
 ): "\r\n" | "\n" {
-  return blockLineEnding(splitKeepEnds(fileText).slice(startLine, endLine));
+  return blockLineEnding(splitKeepEnds(fileText), startLine, endLine);
 }
 
 /**
