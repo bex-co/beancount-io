@@ -23,6 +23,7 @@ import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const canonical =
@@ -225,7 +226,7 @@ describe("transaction lookup adapter parity", () => {
     async ({ transaction }) => {
       const f = await fixture(transaction);
       const narration = transaction.narration!;
-      const query = `?${new URLSearchParams({ narration })}`;
+      const query = `?${resourceQuery({ narration })}`;
       try {
         expect(await f.mcp(`${base}${query}`)).toEqual(transaction);
         expect(await f.mcp(`${base}/${encodeURIComponent(narration)}`)).toEqual(
@@ -298,6 +299,31 @@ describe("transaction lookup adapter parity", () => {
       expect(f.check).not.toHaveBeenCalled();
       expect(f.factory.getPublicApiClient).not.toHaveBeenCalled();
       expect(f.reports.getLedgerNarrationTransactions).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
+
+  // w31/349: the query form read a raw `+` as a space while the path alias
+  // kept it, so the two spellings of one read looked up different narrations.
+  it("reads A+B the same on both resource forms, REST's %2B and GraphQL", async () => {
+    const transaction = { ...blank, narration: "A+B" };
+    const f = await fixture(transaction);
+    try {
+      expect(await f.mcp(`${base}?narration=A+B`)).toEqual(transaction);
+      expect(await f.mcp(`${base}/A+B`)).toEqual(transaction);
+      const response = await f.rest("?narration=A%2BB");
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(transaction);
+      const gql = await f.gql("narration", "A+B");
+      expect(gql.errors).toBeUndefined();
+      expect(f.reports.getLedgerNarrationTransactions.mock.calls).toEqual(
+        Array.from({ length: 4 }, () => [
+          "alice",
+          "main",
+          { narration: "A+B" },
+        ]),
+      );
     } finally {
       await f.close();
     }

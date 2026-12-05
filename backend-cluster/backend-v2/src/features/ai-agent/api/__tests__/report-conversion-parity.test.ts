@@ -18,6 +18,7 @@ import {
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 jest.mock("@/features/ledger/utils/authorize-ledger", () => ({
   ...jest.requireActual("@/features/ledger/utils/authorize-ledger"),
@@ -148,7 +149,7 @@ async function fixture() {
     const account = opts?.account ?? ACCOUNT;
     const params: Record<string, string> = { account, conversion };
     if (opts?.time) params.time = opts.time;
-    const query = new URLSearchParams(params);
+    const query = resourceQuery(params);
     const response = await fetch(
       `${rest.url}/api-gateway/v1/ledgers/alice/main/register?${query}`,
     );
@@ -159,7 +160,7 @@ async function fixture() {
           ? { account: null, rows: restBody.rows }
           : restBody.rows.at(-1).balance
         : restBody.error.code;
-    const mcpQuery = new URLSearchParams({
+    const mcpQuery = resourceQuery({
       conversion,
       ...(opts?.time ? { time: opts.time } : {}),
     });
@@ -229,11 +230,11 @@ async function fixture() {
 
   /** Each surface's refusal of a holdings or register read: its status or code, message, and whole body. */
   const refusal = async (read: "holdings" | "register", conversion: string) => {
-    const query = new URLSearchParams({ conversion });
+    const query = resourceQuery({ conversion });
     const response = await fetch(
       read === "holdings"
         ? `${rest.url}/api-gateway/v1/ledgers/alice/main/holdings?${query}`
-        : `${rest.url}/api-gateway/v1/ledgers/alice/main/register?${new URLSearchParams({ account: ACCOUNT, conversion })}`,
+        : `${rest.url}/api-gateway/v1/ledgers/alice/main/register?${resourceQuery({ account: ACCOUNT, conversion })}`,
     );
     const restBody = await response.json();
     const mcpError = await client

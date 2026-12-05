@@ -21,6 +21,7 @@ import type { AppLayers } from "@/foundation/composition";
 import type { EventPublic } from "@/foundation/fava";
 import type { Identity } from "@/server/api/identity";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const base = "beancount://alice/main/events";
@@ -39,7 +40,7 @@ const events: EventPublic[] = [
 ];
 type Selection = { account?: string; filter?: string; time?: string };
 const queryOf = (selection: Selection) => {
-  const query = new URLSearchParams(selection).toString();
+  const query = resourceQuery(selection);
   return query ? `?${query}` : "";
 };
 let resolver: LedgerDataQueryResolver;

@@ -22,6 +22,7 @@ import {
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const balance = { USD: "9007199254740993.12", EUR: "-45.60" };
@@ -230,7 +231,7 @@ describe("statement adapter contracts", () => {
       // `shape=fava` is the chart payload this test has always pinned; the
       // default is now the agent summary (w2/m28:t002), covered below. It is
       // a REST/MCP switch only — GraphQL keeps the one payload it always had.
-      const uri = `${entry.path}?${new URLSearchParams({ ...query, shape: "fava" })}`;
+      const uri = `${entry.path}?${resourceQuery({ ...query, shape: "fava" })}`;
       const response = await f.rest(uri);
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual(entry.payload);
@@ -416,7 +417,7 @@ describe("statement adapter contracts", () => {
         filter: params.filter,
         time: params.time,
       };
-      const path = `documents?${new URLSearchParams(query)}`;
+      const path = `documents?${resourceQuery(query)}`;
       expect(await (await f.rest(path)).json()).toEqual([f.document]);
       expect(await f.mcp(path)).toEqual([f.document]);
       const args = Object.entries(query)
@@ -511,7 +512,7 @@ describe("a relayed refusal of a value that holds a quote", () => {
       );
       const expected = `${lead} "${value.slice(0, 120)}…${rule}`;
       try {
-        const path = `${entry.path}?${new URLSearchParams({ [key]: value })}`;
+        const path = `${entry.path}?${resourceQuery({ [key]: value })}`;
         const rest = await f.rest(path);
         expect(rest.status).toBe(400);
         const body = await rest.json();

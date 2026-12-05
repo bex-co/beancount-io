@@ -25,6 +25,7 @@ import {
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const entry = {
@@ -150,7 +151,7 @@ const query = {
   customSubtypes: [],
 };
 const encode = (query: Record<string, unknown>) =>
-  new URLSearchParams(
+  resourceQuery(
     Object.fromEntries(
       Object.entries(query).map(([key, value]) => [
         key,
@@ -864,6 +865,42 @@ describe("documented filter examples", () => {
         expect(call[2]).toMatchObject({ filter });
       }
       const [first, ...others] = f.journal.getJournal.mock.calls;
+      for (const call of others) expect(call).toEqual(first);
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+/**
+ * w31/349. A resource URI read its query as form encoding, so `time=month+1`,
+ * the form every `time` template description offers, reached the ledger as
+ * `month 1`, and a filter regex `.+` as `. `, which matched nothing. Read as
+ * RFC 3986, a raw `+` is a plus: the resource reads what the tool's JSON
+ * argument, REST's `%2B` and GraphQL's string carry.
+ */
+describe("a `+` in a resource URI", () => {
+  it.each([
+    ["time", "month+1"],
+    ["filter", 'payee:"ACME.+"'],
+  ])("reads %s=%s as the tool, REST and GraphQL do", async (name, value) => {
+    const f = await fixture();
+    try {
+      const params = { [name]: value };
+      const tool = await f.tool(params);
+      expect(tool.isError).toBeFalsy();
+      const rest = await f.rest(`journal?${encode(params)}`);
+      expect(rest.status).toBe(200);
+      // As an agent writes it by hand, and as RFC 6570 expansion writes it.
+      await f.mcp(`journal?${name}=${value}`);
+      await f.mcp(`journal?${encode(params)}`);
+      const gql = await f.gql(
+        `getLedgerJournal(ledgerId: "alice/main", query: { ${gqlInput(params)} }) { total }`,
+      );
+      expect(gql.errors).toBeUndefined();
+      expect(f.journal.getJournal).toHaveBeenCalledTimes(5);
+      const [first, ...others] = f.journal.getJournal.mock.calls;
+      expect(first[2]).toMatchObject(params);
       for (const call of others) expect(call).toEqual(first);
     } finally {
       await f.close();

@@ -22,6 +22,7 @@ import { RESOURCE_SCHEME } from "../mcp-resources";
 import { ForbiddenError } from "@/shared/errors";
 import type { AppConfig } from "@/config/config";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const LEDGER = "alice/main";
@@ -137,9 +138,7 @@ const uriFor = (read: (typeof ANALYSIS_READS)[number]) => {
       ([key]) => !read.uriPath.includes(`{${key}}`),
     ),
   );
-  return Object.keys(query).length
-    ? `${path}?${new URLSearchParams(query)}`
-    : path;
+  return Object.keys(query).length ? `${path}?${resourceQuery(query)}` : path;
 };
 
 /**
@@ -183,7 +182,7 @@ describe("ledger analysis reads", () => {
       const { client, close } = await connect(context);
       try {
         const response = await fetch(
-          `${rest.url}/api-gateway/v1/ledgers/alice/main/${read.segment}?${new URLSearchParams(queryFor(read))}`,
+          `${rest.url}/api-gateway/v1/ledgers/alice/main/${read.segment}?${resourceQuery(queryFor(read))}`,
         );
         expect(response.status).toBe(200);
         const viaRest: unknown = await response.json();

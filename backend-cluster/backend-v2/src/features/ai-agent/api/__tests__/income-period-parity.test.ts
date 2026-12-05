@@ -17,6 +17,7 @@ import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factor
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 /**
  * w6/005. The income-statement summary called August's results August 31's,
@@ -207,7 +208,7 @@ async function fixture(selection: Selection) {
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(a), server.connect(b)]);
   const path = (query: Record<string, string>) =>
-    `statements/income-statement?${new URLSearchParams({
+    `statements/income-statement?${resourceQuery({
       ...(selection.time === undefined ? {} : { time: selection.time }),
       ...query,
     })}`;

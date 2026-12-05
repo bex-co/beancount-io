@@ -1747,8 +1747,17 @@ resource template advertises each read's accepted names. For example:
 beancount://alice/books/interval-totals?time=2026&interval=month&conversion=USD
 ```
 
-Encode path values and query values using standard URL encoding. Some required
-arguments occupy a path position, such as
+Encode path values and query values once, as RFC 3986 percent-encoding
+(`encodeURIComponent`) writes them, not as form encoding. A resource URI is an
+RFC 3986 URI and each template an RFC 6570 expression, so in a path or a query
+a `+` is a plus: `time=month+1` and a filter regex such as
+`filter=narration:"Rent.+"` read as written, and so does `%2B`. A space is
+`%20` (a raw space also reads as one), never `+`. A `#` starts a fragment,
+which no resource takes, so a tag in a query value is written `%23`, as in
+`journal?filter=%23trip`; a raw `#` is refused with that hint. REST's query
+string is form encoding, where a `+` reads as a space, so a client that writes
+a plus as `%2B` and a space as `%20` sends the same values to both. Some
+required arguments occupy a path position, such as
 `account-report/Expenses%3AGroceries?time=2026`. Unknown or repeated query
 parameters are refused before the report runs.
 
@@ -2305,9 +2314,9 @@ other scheme, answers `NOT_FOUND` (`-32002`) with a hint naming
 prompt answers `BAD_USER_INPUT` (`-32602`) naming the argument. A resource URI
 that matches a template but is malformed — an unknown or repeated query
 parameter, a `#` fragment, or invalid percent encoding — also answers
-`BAD_USER_INPUT` (`-32602`), with a hint naming what the template accepts, and
-so does a string that does not parse as a URI at all, with a hint giving the
-`beancount://` shape.
+`BAD_USER_INPUT` (`-32602`), with a hint naming what the template accepts (for
+a `#` after the `?`, that a tag is written `%23`), and so does a string that
+does not parse as a URI at all, with a hint giving the `beancount://` shape.
 
 A refusal quotes at most 120 characters of any value it echoes: a longer
 value, words and all, ends in `…` (w31/284), and so does one that holds the

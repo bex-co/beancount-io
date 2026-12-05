@@ -21,6 +21,7 @@ import type {
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
 import type { McpRequestContext } from "../mcp-context";
+import { resourceQuery } from "./resource-query";
 
 /**
  * w6/006. A balance sheet filtered to one transfer has empty aggregates — the
@@ -125,7 +126,7 @@ async function fixture(
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(a), server.connect(b)]);
   const path = (query: Record<string, string>) =>
-    `statements/balance-sheet?${new URLSearchParams({ ...scope, ...query })}`;
+    `statements/balance-sheet?${resourceQuery({ ...scope, ...query })}`;
   const readRest = (query: Record<string, string>) =>
     fetch(`${rest.url}/api-gateway/v1/ledgers/alice/main/${path(query)}`);
   const readResource = (query: Record<string, string>) =>

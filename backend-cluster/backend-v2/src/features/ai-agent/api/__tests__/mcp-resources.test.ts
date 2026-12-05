@@ -557,6 +557,59 @@ describe("a malformed resource URI", () => {
     }
   });
 
+  // w31/349: after the `?`, a `#` is nearly always a tag the caller meant to
+  // filter by. "Drop the `#` fragment" led an agent to read the unfiltered
+  // journal as the tagged one; the hint says to write it as `%23` instead.
+  it.each([
+    `${RESOURCE_SCHEME}://alice/main/journal?filter=#trip`,
+    `${RESOURCE_SCHEME}://alice/main/journal?limit=5&filter=#trip`,
+    `${RESOURCE_SCHEME}://alice/main/statements/income-statement?filter=-#nope`,
+    `${TRIAL}?time=2026#`,
+  ])("refuses %s with a hint that writes the `#` as %23", async (uri) => {
+    const { client, close } = await connect(
+      ctx(contentOf("main.beancount", "")),
+    );
+    try {
+      const error = await client
+        .readResource({ uri })
+        .then(() => undefined)
+        .catch((caught: unknown) => caught as McpError);
+      expect(error?.code).toBe(JSON_RPC_INVALID_PARAMS);
+      expect(error?.data).toMatchObject({
+        code: "BAD_USER_INPUT",
+        message: "Resource fragments are not supported",
+        hint: expect.stringContaining("`filter=%23trip`"),
+      });
+      expect((error?.data as { hint: string }).hint).not.toMatch(/drop/i);
+    } finally {
+      await close();
+    }
+  });
+
+  it.each([
+    `${RESOURCE_SCHEME}://alice/main/errors#qa`,
+    `${FILE_URI}#`,
+    // A `?` inside the fragment is not a query.
+    `${RESOURCE_SCHEME}://alice/main/errors#a?b=1`,
+  ])("still says to drop a fragment after the path in %s", async (uri) => {
+    const { client, close } = await connect(
+      ctx(contentOf("main.beancount", "")),
+    );
+    try {
+      const error = await client
+        .readResource({ uri })
+        .then(() => undefined)
+        .catch((caught: unknown) => caught as McpError);
+      expect(error?.data).toMatchObject({
+        code: "BAD_USER_INPUT",
+        message: "Resource fragments are not supported",
+        hint: expect.stringContaining("Drop the `#` fragment"),
+      });
+    } finally {
+      await close();
+    }
+  });
+
   // w31/142: commas are encoded before the SDK matcher for simple path
   // variables; `{+path}` already took them, and still reads the same file.
   it.each(["a,b.beancount", "a%2Cb.beancount"])(
@@ -577,6 +630,80 @@ describe("a malformed resource URI", () => {
       }
     },
   );
+});
+
+/**
+ * w31/349. A resource URI is an RFC 3986 URI and its template an RFC 6570
+ * expression, whose expansion writes a plus as `%2B` and a space as `%20`.
+ * The query was read as form encoding instead, so `time=month+1` — the form
+ * every `time` template description offers — read `month 1`, a filter regex
+ * `.+` read `. ` and matched nothing, and `narration=A+B` read `A B` while the
+ * path alias `narration-transactions/A+B` read `A+B`.
+ */
+describe("a resource query value is read as RFC 3986, not form encoding", () => {
+  const JOURNAL = `${RESOURCE_SCHEME}://alice/main/journal`;
+  const journalContext = () => {
+    const getJournal = jest.fn(async () => ({
+      total: 0,
+      data: [],
+      is_empty: true,
+    }));
+    const base = ctx(contentOf("main.beancount", ""));
+    const context = {
+      ...base,
+      services: { ...base.services, ledgerJournal: { getJournal } },
+    } as unknown as McpRequestContext;
+    return { context, getJournal };
+  };
+
+  it.each([
+    ["time=month+1", { time: "month+1" }],
+    ["time=month%2B1", { time: "month+1" }],
+    ['filter=narration:"Rent.+"', { filter: 'narration:"Rent.+"' }],
+    ["filter=payee:%22ACME.%2B%22", { filter: 'payee:"ACME.+"' }],
+    ["filter=%23trip", { filter: "#trip" }],
+    ["filter=AT%26T+Disney+", { filter: "AT&T+Disney+" }],
+    // A space is still a space, raw or as `%20`.
+    ["filter=Whole Foods", { filter: "Whole Foods" }],
+    ["filter=Whole%20Foods", { filter: "Whole Foods" }],
+    // `URLSearchParams` skipped empty pairs; so does the matcher.
+    ["time=month+1&&limit=5&", { time: "month+1", limit: 5 }],
+  ])("reads journal?%s as written", async (query, expected) => {
+    const { context, getJournal } = journalContext();
+    const { client, close } = await connect(context);
+    try {
+      await client.readResource({ uri: `${JOURNAL}?${query}` });
+      expect(getJournal).toHaveBeenCalledWith(
+        expect.objectContaining({ query: expect.objectContaining(expected) }),
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  it("reads A+B the same on both narration-transactions forms", async () => {
+    const getNarrationTransactions = jest.fn(async () => null);
+    const base = ctx(contentOf("main.beancount", ""));
+    const context = {
+      ...base,
+      services: { ...base.services, ledgerData: { getNarrationTransactions } },
+    } as unknown as McpRequestContext;
+    const { client, close } = await connect(context);
+    try {
+      for (const uri of [
+        `${RESOURCE_SCHEME}://alice/main/narration-transactions?narration=A+B`,
+        `${RESOURCE_SCHEME}://alice/main/narration-transactions/A+B`,
+      ]) {
+        await client.readResource({ uri });
+      }
+      expect(getNarrationTransactions.mock.calls).toEqual([
+        [expect.objectContaining({ narration: "A+B" })],
+        [expect.objectContaining({ narration: "A+B" })],
+      ]);
+    } finally {
+      await close();
+    }
+  });
 });
 
 /**

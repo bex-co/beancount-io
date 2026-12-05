@@ -66,23 +66,41 @@ export class QueryResourceTemplate extends UriTemplate {
         "Percent-encode each path segment as UTF-8 (`encodeURIComponent`) and read it again.",
       );
     }
-    // WHATWG `new URL(uri).hash` is `""` for a bare trailing `#`, so check the
-    // raw URI too; per RFC 3986 a literal `#` only begins a fragment (encoded
-    // `%23` stays valid in paths and query values) (w31/063).
-    if (url.hash || uri.includes("#"))
+    // Per RFC 3986 a literal `#` only begins a fragment, and no resource takes
+    // one; an encoded `%23` stays valid in paths and query values. WHATWG
+    // `new URL(uri).hash` is `""` for a bare trailing `#`, so read the raw URI
+    // (w31/063). After the `?`, a `#` is nearly always a tag the caller meant
+    // to filter by, and dropping it reads the unfiltered report as the
+    // filtered one, so that hint says how to write it instead (w31/349).
+    const fragmentAt = uri.indexOf("#");
+    if (fragmentAt !== -1) {
+      const queryAt = uri.indexOf("?");
       refuseUri(
         "Resource fragments are not supported",
-        "Drop the `#` fragment; a resource URI takes a path and an optional query only.",
+        queryAt !== -1 && queryAt < fragmentAt
+          ? "Write a `#` inside a query value as `%23`, as in `filter=%23trip` for the tag `trip`; a raw `#` starts a fragment, which a resource URI does not take."
+          : "Drop the `#` fragment; a resource URI takes a path and an optional query only.",
       );
-    // `URLSearchParams` keeps an invalid `%XX` literally and maps invalid UTF-8
-    // to U+FFFD, so a truncated or double-encoded filter read as a different
-    // value and answered an empty success; the path refuses the same input
-    // above (w1/201, w23/231).
+    }
+    // Query names and values are percent-decoded as RFC 3986 reads them, the
+    // way the path is: `+` is a plus and only `%20` (or a raw space) is a
+    // space. The templates are RFC 6570 `{?…}` expressions, whose expansion
+    // writes a plus as `%2B` and a space as `%20`. `URLSearchParams` parses
+    // form encoding instead, so `time=month+1` read `month 1` and a filter
+    // regex `.+` matched nothing (w31/349). It also kept an invalid `%XX`
+    // literally and mapped invalid UTF-8 to U+FFFD, so a truncated or
+    // double-encoded filter answered an empty success; the path refuses the
+    // same input above (w1/201, w23/231).
+    const query: [string, string][] = [];
     for (const pair of url.search.slice(1).split("&")) {
+      // `URLSearchParams` skipped an empty pair (`?a=1&&b=2`, a trailing `&`).
+      if (!pair) continue;
       const [rawName, ...rest] = pair.split("=");
       try {
-        decodeURIComponent(rawName.replace(/\+/g, " "));
-        decodeURIComponent(rest.join("=").replace(/\+/g, " "));
+        query.push([
+          decodeURIComponent(rawName),
+          decodeURIComponent(rest.join("=")),
+        ]);
       } catch {
         refuseUri(
           `Invalid URI encoding in resource parameter ${rawName}`,
@@ -90,7 +108,7 @@ export class QueryResourceTemplate extends UriTemplate {
         );
       }
     }
-    for (const [name, value] of url.searchParams) {
+    for (const [name, value] of query) {
       if (!this.queryNames.includes(name) || name in variables) {
         refuseUri(
           `Unknown or repeated resource parameter: ${name}`,
