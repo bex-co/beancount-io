@@ -1,6 +1,7 @@
 import { INCLUDE_SOURCE_DESCRIPTION } from "@/features/ledger/utils/include-source-description";
 import { z } from "zod";
 import { JOURNAL_FILTER_DESCRIPTION } from "@/features/ledger/utils/journal-filter-description";
+import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { JOURNAL_KINDS } from "@/features/ledger/utils/journal-kinds";
 import { logger } from "@/shared/logger";
 import type { ToolContext } from "../tools/types";
@@ -132,7 +133,8 @@ export const listLedgerEntriesInput = z.object({
     .string()
     .optional()
     .describe(
-      "Time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total.",
+      "Time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. " +
+        RELATIVE_TIME_DESCRIPTION,
     ),
   // The published schema lists the kinds; matching ignores case, so the
   // service, not the schema, refuses an unknown one (w23/006).

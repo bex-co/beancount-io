@@ -137,7 +137,11 @@ def sync_detailed(
             parentheses group. Quote a value that starts with a digit or holds anything but letters,
             digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
             quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -192,7 +196,11 @@ def sync(
             parentheses group. Quote a value that starts with a digit or holds anything but letters,
             digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
             quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -242,7 +250,11 @@ async def asyncio_detailed(
             parentheses group. Quote a value that starts with a digit or holds anything but letters,
             digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
             quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -295,7 +307,11 @@ async def asyncio(
             parentheses group. Quote a value that starts with a digit or holds anything but letters,
             digits, `_` and `-`: `account:"Assets:Bank:Checking"`, `"AT&T"`, `date:"2026"`. Single
             quotes work too; a quoted value cannot contain its own quote mark. Example: #travel.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

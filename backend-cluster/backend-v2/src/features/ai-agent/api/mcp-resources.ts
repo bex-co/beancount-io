@@ -6,6 +6,7 @@ import { tempAssetDownloadQuery } from "@/features/s3/api/temp-asset-routes";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { SUMMARY_PRECISION_DESCRIPTION } from "@/features/ledger/utils/report-summaries";
 import { REPORT_INTERVAL_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
+import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import {
   bankAccountQuery,
   unsyncedTransactionsQuery,
@@ -435,8 +436,21 @@ const SUBTYPE_QUERY_KEYS = [
   "customSubtypes",
 ] as const;
 
-/** The resource fragment: every template this feature contributes to the registry. */
-export const MCP_RESOURCES: readonly McpResourceDescriptor[] = [
+/**
+ * A template has no per-parameter descriptions, so every read that takes
+ * `time` says in its own which date the relative words resolve against, as
+ * REST says on the query parameter and GraphQL on the argument (w31/339).
+ */
+const TIME_HINT = `\`time\`: ${RELATIVE_TIME_DESCRIPTION}`;
+
+const withTimeHint = (
+  descriptor: McpResourceDescriptor,
+): McpResourceDescriptor =>
+  descriptor.queryNames?.includes("time")
+    ? { ...descriptor, description: `${descriptor.description} ${TIME_HINT}` }
+    : descriptor;
+
+const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
   {
     name: "transactionCategorySuggestions",
     title: "Transaction Category Suggestions",
@@ -883,6 +897,10 @@ export const MCP_RESOURCES: readonly McpResourceDescriptor[] = [
     },
   },
 ];
+
+/** The resource fragment: every template this feature contributes to the registry. */
+export const MCP_RESOURCES: readonly McpResourceDescriptor[] =
+  RESOURCE_DESCRIPTORS.map(withTimeHint);
 
 /** One concrete entry for `resources/list`. */
 export interface ListedMcpResource {

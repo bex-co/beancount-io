@@ -9,6 +9,7 @@ import {
 } from "@/features/ai-agent/api/mcp-resources";
 import { JOURNAL_READS } from "@/features/ledger/api/rest/v1/journal-reads";
 import { PLAINTEXT_JOURNAL_SCOPE } from "@/features/ledger/utils/plaintext-journal-scope";
+import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
 import type { AppConfig } from "@/config/config";
 import type { Identity } from "../identity";
@@ -177,9 +178,10 @@ describe("journal template descriptions (w23/142)", () => {
       "List the ledger's source files",
     );
     // The plaintext journal takes no subtype filters, so none rides on it, but
-    // it states what its text holds (w23/239) after the bare summary.
+    // it states what its text holds (w23/239) after the bare summary, and,
+    // since it takes `time`, whose date the relative words read (w31/339).
     expect(byName.get("ledgerPlaintextJournal")).toBe(
-      `Read Beancount journal text with account, time, and expression filters. ${PLAINTEXT_JOURNAL_SCOPE}`,
+      `Read Beancount journal text with account, time, and expression filters. ${PLAINTEXT_JOURNAL_SCOPE} \`time\`: ${RELATIVE_TIME_DESCRIPTION}`,
     );
   });
 });

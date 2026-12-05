@@ -48,11 +48,25 @@ describe("buildInstructions", () => {
     }
   });
 
-  it("stays under 1,500 characters; it is paid on every session", () => {
-    expect(buildInstructions(base).length).toBeLessThan(1500);
+  // 1,650 since w31/339 stated whose date the relative `time` words and BQL
+  // `today()` read: measured at 1,626 characters unpinned (+152; the text sat
+  // 26 under 1,500). No read takes the caller's date or zone (w21/857), so
+  // this line is the one place every session learns that `day` can be the
+  // user's tomorrow, before a period it names comes back empty.
+  it("stays under 1,650 characters; it is paid on every session", () => {
+    expect(buildInstructions(base).length).toBeLessThan(1650);
     expect(
       buildInstructions({ ...base, ledgerScope: "alice/personal" }).length,
-    ).toBeLessThan(1500);
+    ).toBeLessThan(1650);
+  });
+
+  it("says relative time words and BQL today() resolve on the server's UTC date (w31/339)", () => {
+    for (const identity of [base, { ...base, ledgerScope: "alice/personal" }]) {
+      const text = buildInstructions(identity);
+      expect(text).toContain(
+        "Relative `time` words (day, month, year…) and BQL `today()` resolve on the server's UTC date, not the user's; explicit dates such as 2026-12-04 are fixed.",
+      );
+    }
   });
 
   it("describes per-operation user and credential budgets and separate metered transport", () => {

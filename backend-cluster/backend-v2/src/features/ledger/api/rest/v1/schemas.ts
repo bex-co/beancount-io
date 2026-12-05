@@ -1,5 +1,6 @@
 import { z } from "@/shared/zod-openapi-setup";
 import { JOURNAL_FILTER_DESCRIPTION } from "@/features/ledger/utils/journal-filter-description";
+import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { PREVIEW_FLAG_DESCRIPTION } from "@/features/ledger/utils/preview-flag-description";
 import { createLedgerId } from "@/shared/str";
 import {
@@ -119,7 +120,7 @@ export const filterQuerySchema = z
       example: "#travel",
     }),
     time: z.string().optional().openapi({
-      description: "Fava time expression",
+      description: FAVA_TIME_DESCRIPTION,
       example: "2026",
     }),
   })

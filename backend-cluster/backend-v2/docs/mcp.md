@@ -1532,6 +1532,22 @@ on `postings-per-account` selects matching entries and counts every posting on
 those entries, including counterpart accounts; zero-count accounts are omitted
 and rows are sorted by account name.
 
+A `time` value names a period the way Fava does: a year (`2026`), month
+(`2026-12`), day (`2026-12-04`), quarter, fiscal year, or a range of two of
+them (`2026-11-01 - 2026-11-30`). The relative words (`day`, `week`, `month`,
+`quarter`, `year`, `fiscal_year`, `fiscal_quarter`, alone or with `+N`/`-N` as
+in `month-1`) resolve against the server's date, and the server runs in UTC.
+Fava reads them against the date of the machine it runs on, which for Fava is
+the user's own; here no read takes the caller's date or time zone. So in an
+evening west of UTC `day` is the user's tomorrow (at 17:11 PST on 2026-12-04,
+`time=day` reads 2026-12-05), on the last evening of a month `month` is the
+next month, and in a morning east of UTC `day` is the user's yesterday. The
+period comes back empty or wrong with a `200`. A caller that knows the user's
+date names the period by explicit dates instead. REST, GraphQL, the
+`listLedgerEntries` tool and every resource template that takes `time` say the
+same in their descriptions, and the server instructions carry it in one line
+(w31/339).
+
 `entries-count` leaves out managed price feed directives, the `price` entries a
 `https://beancount.io/prices/<ALIAS>` include supplies: the plan limit reads this
 report, and a feed must not look like it consumed the directive allowance
@@ -1949,6 +1965,11 @@ first N of M lines (B of T bytes) …]` line. The lead line then reads
 `LIMIT` or a narrower `WHERE` to see the rest; `runBqlQueryStructured` stops at
 the same 1,000 rows (`truncated: true`, no total).
 REST and GraphQL `queryShellText` return the full text.
+
+BQL `today()` is the server's date in UTC too, so in an evening west of UTC it
+is the user's tomorrow. To ask about the user's day, write the date as a
+literal (`WHERE date = 2026-12-04`); both BQL tools, the REST query route and
+GraphQL `queryShell` / `queryShellText` say so in their descriptions (w31/339).
 
 A zero-row result renders as the empty string on every surface — no
 headers, no marker — which is what stock beanquery prints (nothing), so

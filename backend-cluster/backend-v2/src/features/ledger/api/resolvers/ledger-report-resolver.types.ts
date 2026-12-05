@@ -4,6 +4,7 @@ import {
   BALANCE_CONVERSION_DESCRIPTION,
   REPORT_INTERVAL_DESCRIPTION,
 } from "@/features/ledger/utils/report-conversion";
+import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 
 // Shared args/types used by both LedgerFinanceQueryResolver and LedgerDataQueryResolver.
 // Defined here once to avoid TypeGraphQL duplicate-type errors.
@@ -16,7 +17,7 @@ export class BaseQueryArgs {
   @Field(() => String, { nullable: true })
   filter?: string;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, { nullable: true, description: FAVA_TIME_DESCRIPTION })
   time?: string;
 }
 

@@ -194,7 +194,11 @@ def sync_detailed(
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts
             them — so a single-day journal still lists them. Use directiveTypes to ask for
-            transactions alone.
+            transactions alone. Relative words (day, week, month, quarter, year, fiscal_year,
+            fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in
+            UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a
+            morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04,
+            2026-11-01 - 2026-11-30.
         filter_account (str | Unset):
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):
@@ -295,7 +299,11 @@ def sync(
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts
             them — so a single-day journal still lists them. Use directiveTypes to ask for
-            transactions alone.
+            transactions alone. Relative words (day, week, month, quarter, year, fiscal_year,
+            fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in
+            UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a
+            morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04,
+            2026-11-01 - 2026-11-30.
         filter_account (str | Unset):
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):
@@ -391,7 +399,11 @@ async def asyncio_detailed(
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts
             them — so a single-day journal still lists them. Use directiveTypes to ask for
-            transactions alone.
+            transactions alone. Relative words (day, week, month, quarter, year, fiscal_year,
+            fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in
+            UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a
+            morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04,
+            2026-11-01 - 2026-11-30.
         filter_account (str | Unset):
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):
@@ -490,7 +502,11 @@ async def asyncio(
             range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved
             as report context (with their real dates) and appear in every window, and `total` counts
             them — so a single-day journal still lists them. Use directiveTypes to ask for
-            transactions alone.
+            transactions alone. Relative words (day, week, month, quarter, year, fiscal_year,
+            fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in
+            UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a
+            morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04,
+            2026-11-01 - 2026-11-30.
         filter_account (str | Unset):
         filterAccount (str | Unset): Alias of filter_account, as GraphQL spells it.
         limit (int | Unset):

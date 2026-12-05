@@ -3,6 +3,7 @@ import { assertNoNulDeep } from "@/shared/assert-no-nul";
 import { booleanQuery, intQuery } from "@/server/rest/v1-schemas";
 import { INCLUDE_SOURCE_DESCRIPTION } from "@/features/ledger/utils/include-source-description";
 import { JOURNAL_FILTER_DESCRIPTION } from "@/features/ledger/utils/journal-filter-description";
+import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { JOURNAL_KINDS } from "@/features/ledger/utils/journal-kinds";
 import {
   resolveFilterAccount,
@@ -32,7 +33,8 @@ const filters = z
           "The window clamps by Fava's TimeFilter: pre-window `open` directives are " +
           "preserved as report context (with their real dates) and appear in every " +
           "window, and `total` counts them — so a single-day journal still lists " +
-          "them. Use directiveTypes to ask for transactions alone.",
+          "them. Use directiveTypes to ask for transactions alone. " +
+          RELATIVE_TIME_DESCRIPTION,
       ),
   })
   .strict();

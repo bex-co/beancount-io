@@ -1,5 +1,6 @@
 import { JOURNAL_READS } from "./journal-reads";
 import { z } from "@/shared/zod-openapi-setup";
+import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { ledgerIdOf, ledgerPathSchema } from "./schemas";
 import { json } from "@/server/rest/v1-schemas";
 import { v1Route } from "@/server/rest/v1-route";
@@ -56,10 +57,13 @@ export const statementQuerySchema = z
   .object({
     account: z.string().optional(),
     filter: z.string().optional(),
-    time: z.string().optional().openapi({
-      description: "Reporting period as a Fava time expression",
-      example: "2026-01-01 - 2026-12-31",
-    }),
+    time: z
+      .string()
+      .optional()
+      .openapi({
+        description: `Reporting period as a Fava time expression. ${RELATIVE_TIME_DESCRIPTION}`,
+        example: "2026-01-01 - 2026-12-31",
+      }),
     conversion: z.string().optional().openapi({
       description: BALANCE_CONVERSION_DESCRIPTION,
       example: "USD",

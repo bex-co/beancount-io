@@ -9,6 +9,7 @@ import {
   Query,
   Resolver,
 } from "type-graphql";
+import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import { filterNullish } from "@/shared/tools";
@@ -583,7 +584,11 @@ export class LedgerDataQueryResolver {
   })
   async getLedgerAccountLastEntries(
     @Arg("ledgerId", () => String) ledgerId: string,
-    @Arg("time", () => String, { nullable: true }) time: string | undefined,
+    @Arg("time", () => String, {
+      nullable: true,
+      description: FAVA_TIME_DESCRIPTION,
+    })
+    time: string | undefined,
     @Arg("filter", () => String, { nullable: true }) filter: string | undefined,
     @Arg("account", () => String, { nullable: true })
     account: string | undefined,
@@ -610,7 +615,11 @@ export class LedgerDataQueryResolver {
   })
   async getLedgerEntriesCountPerType(
     @Arg("ledgerId", () => String) ledgerId: string,
-    @Arg("time", () => String, { nullable: true }) time: string | undefined,
+    @Arg("time", () => String, {
+      nullable: true,
+      description: FAVA_TIME_DESCRIPTION,
+    })
+    time: string | undefined,
     @Arg("filter", () => String, { nullable: true }) filter: string | undefined,
     @Arg("account", () => String, { nullable: true })
     account: string | undefined,
@@ -636,7 +645,11 @@ export class LedgerDataQueryResolver {
   })
   async getLedgerPostingsPerAccount(
     @Arg("ledgerId", () => String) ledgerId: string,
-    @Arg("time", () => String, { nullable: true }) time: string | undefined,
+    @Arg("time", () => String, {
+      nullable: true,
+      description: FAVA_TIME_DESCRIPTION,
+    })
+    time: string | undefined,
     @Arg("filter", () => String, { nullable: true }) filter: string | undefined,
     @Arg("account", () => String, { nullable: true })
     account: string | undefined,

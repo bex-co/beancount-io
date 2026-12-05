@@ -9035,7 +9035,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/query": {
       "post": {
         "summary": "Run a BQL query",
-        "description": "Runs a Beancount Query Language statement against the ledger. `Accept: application/json` returns a typed table; `Accept: text/plain` returns the shell's own text rendering. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes.",
+        "description": "Runs a Beancount Query Language statement against the ledger. `Accept: application/json` returns a typed table; `Accept: text/plain` returns the shell's own text rendering. The query travels in a POST body end to end, so long queries have no URL-length ceiling, up to 262144 bytes. today() is the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it; for the user's date, write it as a literal such as 2026-12-04.",
         "tags": [
           "Ledger v1"
         ],
@@ -9252,10 +9252,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone."
+              "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30."
             },
             "required": false,
-            "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone.",
+            "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -9536,10 +9536,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone."
+              "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30."
             },
             "required": false,
-            "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone.",
+            "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -9754,10 +9754,10 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone."
+              "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30."
             },
             "required": false,
-            "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone.",
+            "description": "Fava time expression: a day (2026-09-05), month (2026-09), year, or range. The window clamps by Fava's TimeFilter: pre-window `open` directives are preserved as report context (with their real dates) and appear in every window, and `total` counts them — so a single-day journal still lists them. Use directiveTypes to ask for transactions alone. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -10378,11 +10378,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Reporting period as a Fava time expression",
+              "description": "Reporting period as a Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026-01-01 - 2026-12-31"
             },
             "required": false,
-            "description": "Reporting period as a Fava time expression",
+            "description": "Reporting period as a Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -15284,11 +15284,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           }
@@ -16212,11 +16212,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Reporting period as a Fava time expression",
+              "description": "Reporting period as a Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026-01-01 - 2026-12-31"
             },
             "required": false,
-            "description": "Reporting period as a Fava time expression",
+            "description": "Reporting period as a Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -16429,11 +16429,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           }
@@ -16607,11 +16607,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -16981,11 +16981,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -17159,11 +17159,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -17359,11 +17359,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -17585,11 +17585,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           },
@@ -17796,11 +17796,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           }
@@ -17974,11 +17974,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           }
@@ -18152,11 +18152,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Fava time expression",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
               "example": "2026"
             },
             "required": false,
-            "description": "Fava time expression",
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
             "name": "time",
             "in": "query"
           }

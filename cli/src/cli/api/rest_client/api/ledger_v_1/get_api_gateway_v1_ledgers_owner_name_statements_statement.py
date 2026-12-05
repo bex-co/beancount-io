@@ -158,7 +158,11 @@ def sync_detailed(
             to render Example: balance-sheet.
         account (str | Unset):
         filter_ (str | Unset):
-        time (str | Unset): Reporting period as a Fava time expression Example: 2026-01-01 -
+        time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
+            month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)
+            resolve against the server's date in UTC, which is the user's tomorrow in an evening west
+            of UTC and their yesterday in a morning east of it. For the user's own period, pass
+            explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026-01-01 -
             2026-12-31.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
@@ -230,7 +234,11 @@ def sync(
             to render Example: balance-sheet.
         account (str | Unset):
         filter_ (str | Unset):
-        time (str | Unset): Reporting period as a Fava time expression Example: 2026-01-01 -
+        time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
+            month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)
+            resolve against the server's date in UTC, which is the user's tomorrow in an evening west
+            of UTC and their yesterday in a morning east of it. For the user's own period, pass
+            explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026-01-01 -
             2026-12-31.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
@@ -297,7 +305,11 @@ async def asyncio_detailed(
             to render Example: balance-sheet.
         account (str | Unset):
         filter_ (str | Unset):
-        time (str | Unset): Reporting period as a Fava time expression Example: 2026-01-01 -
+        time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
+            month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)
+            resolve against the server's date in UTC, which is the user's tomorrow in an evening west
+            of UTC and their yesterday in a morning east of it. For the user's own period, pass
+            explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026-01-01 -
             2026-12-31.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
@@ -367,7 +379,11 @@ async def asyncio(
             to render Example: balance-sheet.
         account (str | Unset):
         filter_ (str | Unset):
-        time (str | Unset): Reporting period as a Fava time expression Example: 2026-01-01 -
+        time (str | Unset): Reporting period as a Fava time expression. Relative words (day, week,
+            month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1)
+            resolve against the server's date in UTC, which is the user's tomorrow in an evening west
+            of UTC and their yesterday in a morning east of it. For the user's own period, pass
+            explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026-01-01 -
             2026-12-31.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`

@@ -16,6 +16,7 @@ import type {
   ShellQueryResult,
 } from "@/features/ledger/service/ledger-shell-service";
 import { BQL_SIZE_DESCRIPTION } from "@/features/ledger/utils/bql-size-description";
+import { BQL_TODAY_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 
 // Type for row cells - can be string, number, boolean, null or object
 type RowCell = string | number | boolean | null | Record<string, unknown>;
@@ -108,7 +109,7 @@ export class LedgerShellQueryResolver {
 
   @AllowAnonymous()
   @Query(() => QueryResult, {
-    description: "Execute a shell query on a ledger. " + BQL_SIZE_DESCRIPTION,
+    description: `Execute a shell query on a ledger. ${BQL_SIZE_DESCRIPTION} ${BQL_TODAY_DESCRIPTION}`,
     nullable: true,
   })
   public async queryShell(
@@ -127,7 +128,9 @@ export class LedgerShellQueryResolver {
   @Query(() => QueryShellTextResult, {
     description:
       "Execute a shell query on a ledger and return plain text output. " +
-      BQL_SIZE_DESCRIPTION,
+      BQL_SIZE_DESCRIPTION +
+      " " +
+      BQL_TODAY_DESCRIPTION,
     nullable: true,
   })
   public async queryShellText(

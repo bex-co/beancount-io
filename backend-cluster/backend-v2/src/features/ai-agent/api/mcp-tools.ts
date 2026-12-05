@@ -11,6 +11,7 @@ import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { assertValidReceiptInsertInput } from "@/features/ledger/utils/receipt-insert-validation";
 import { assertTempAssetKey } from "@/features/s3/temp-asset-key";
 import { BQL_SIZE_DESCRIPTION } from "@/features/ledger/utils/bql-size-description";
+import { BQL_TODAY_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import {
   SOURCE_SLICE_OPERATION_OUTPUTS,
   SOURCE_SLICE_OPERATION_SCHEMAS,
@@ -381,7 +382,9 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     annotations: READ_ONLY,
     description:
       "Execute BQL and return the typed table (column names, types, and rows) or structured text result. At most 1000 rows; truncated flags a cut. Uses the same query contract as REST JSON and GraphQL queryShell. " +
-      BQL_SIZE_DESCRIPTION,
+      BQL_SIZE_DESCRIPTION +
+      " " +
+      BQL_TODAY_DESCRIPTION,
     inputSchema: bqlQueryInputSchema.extend({ ledger: ledgerSelection }),
     outputSchema: mcpOutputSchema(structuredBqlOutputSchema),
     execute: withLedger(executeStructuredBqlQuery),

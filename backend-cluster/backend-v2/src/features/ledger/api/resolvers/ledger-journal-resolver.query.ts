@@ -9,6 +9,10 @@ import {
   Query,
   Resolver,
 } from "type-graphql";
+import {
+  FAVA_TIME_DESCRIPTION,
+  RELATIVE_TIME_DESCRIPTION,
+} from "@/features/ledger/utils/relative-time-description";
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import { GraphQLJSONObject } from "graphql-scalars";
@@ -86,7 +90,8 @@ class JournalQueryInput {
   @Field(() => String, {
     nullable: true,
     description:
-      "Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total.",
+      "Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. " +
+      RELATIVE_TIME_DESCRIPTION,
   })
   time?: string;
 
@@ -193,7 +198,7 @@ class PlaintextJournalQueryInput {
   })
   filter?: string;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, { nullable: true, description: FAVA_TIME_DESCRIPTION })
   time?: string;
 
   @Field(() => Int, {
@@ -234,7 +239,8 @@ class AccountJournalQueryInput {
   @Field(() => String, {
     nullable: true,
     description:
-      "Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total.",
+      "Fava time expression, e.g. 2026-08. Pre-window `open` directives are preserved as context and counted in total. " +
+      RELATIVE_TIME_DESCRIPTION,
   })
   time?: string;
 

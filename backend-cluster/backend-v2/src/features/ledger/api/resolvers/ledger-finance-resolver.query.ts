@@ -8,6 +8,7 @@ import {
   Query,
   Resolver,
 } from "type-graphql";
+import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { AllowAnonymous } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import { filterNullish } from "@/shared/tools";
@@ -289,7 +290,7 @@ class RegisterArgs {
   @Field(() => String)
   account: string;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, { nullable: true, description: FAVA_TIME_DESCRIPTION })
   time?: string;
 
   // No default: an omitted conversion values in the operating currency
@@ -397,7 +398,7 @@ class CapitalGainsArgs {
   @Field(() => String, { nullable: true })
   account?: string;
 
-  @Field(() => String, { nullable: true })
+  @Field(() => String, { nullable: true, description: FAVA_TIME_DESCRIPTION })
   time?: string;
 
   @Field(() => String, { nullable: true })

@@ -6,6 +6,7 @@ import { toolOutputSchema } from "./types";
 import { runToolSafely } from "../utils/run-tool";
 import { BQL_ROW_COUNT, BQL_TRUNCATED } from "./bql-result-metadata";
 import { BQL_SIZE_DESCRIPTION } from "@/features/ledger/utils/bql-size-description";
+import { BQL_TODAY_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 
 const toolLogger = logger.child({ module: "tool:bql-query" });
 
@@ -18,6 +19,8 @@ export const description =
   "Unlike bean-query, getprice() and convert() chain one hop through a third currency when the pair has no price either way: with VTI and EUR priced in USD, getprice('VTI', 'EUR') answers a rate, not NULL, and convert() turns VTI into EUR. " +
   "Output past 1,000 lines or 100 KB is cut and ends with a truncation line; add LIMIT or a narrower WHERE to see the rest. " +
   BQL_SIZE_DESCRIPTION +
+  " " +
+  BQL_TODAY_DESCRIPTION +
   " " +
   "Reference: https://beancount.github.io/docs/beancount_query_language/";
 

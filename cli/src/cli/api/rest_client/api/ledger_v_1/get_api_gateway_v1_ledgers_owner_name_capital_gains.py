@@ -140,7 +140,11 @@ def sync_detailed(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset): Restrict to one account and its children Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         from_date (str | Unset): Sales on or after YYYY-MM-DD Example: 2024-01-01.
         to_date (str | Unset): Sales on or before YYYY-MM-DD Example: 2024-12-31.
 
@@ -199,7 +203,11 @@ def sync(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset): Restrict to one account and its children Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         from_date (str | Unset): Sales on or after YYYY-MM-DD Example: 2024-01-01.
         to_date (str | Unset): Sales on or before YYYY-MM-DD Example: 2024-12-31.
 
@@ -253,7 +261,11 @@ async def asyncio_detailed(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset): Restrict to one account and its children Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         from_date (str | Unset): Sales on or after YYYY-MM-DD Example: 2024-01-01.
         to_date (str | Unset): Sales on or before YYYY-MM-DD Example: 2024-12-31.
 
@@ -310,7 +322,11 @@ async def asyncio(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str | Unset): Restrict to one account and its children Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         from_date (str | Unset): Sales on or after YYYY-MM-DD Example: 2024-01-01.
         to_date (str | Unset): Sales on or before YYYY-MM-DD Example: 2024-12-31.
 

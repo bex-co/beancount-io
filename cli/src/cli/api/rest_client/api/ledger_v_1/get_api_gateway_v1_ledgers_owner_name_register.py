@@ -130,7 +130,11 @@ def sync_detailed(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str): The account to list: a parent account or a regular expression Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         conversion (str | Unset): Convert money columns to this currency, or `units` for each
             row's held currencies (default: the operating currency when the ledger declares exactly
             one) Example: USD.
@@ -182,7 +186,11 @@ def sync(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str): The account to list: a parent account or a regular expression Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         conversion (str | Unset): Convert money columns to this currency, or `units` for each
             row's held currencies (default: the operating currency when the ledger declares exactly
             one) Example: USD.
@@ -229,7 +237,11 @@ async def asyncio_detailed(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str): The account to list: a parent account or a regular expression Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         conversion (str | Unset): Convert money columns to this currency, or `units` for each
             row's held currencies (default: the operating currency when the ledger declares exactly
             one) Example: USD.
@@ -279,7 +291,11 @@ async def asyncio(
         name (str): Ledger (repository) name Example: main-ledger.
         account (str): The account to list: a parent account or a regular expression Example:
             Assets:Bank:Checking.
-        time (str | Unset): Fava time expression Example: 2026.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
         conversion (str | Unset): Convert money columns to this currency, or `units` for each
             row's held currencies (default: the operating currency when the ledger declares exactly
             one) Example: USD.

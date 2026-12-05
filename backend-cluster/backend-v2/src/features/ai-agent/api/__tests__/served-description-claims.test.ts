@@ -132,7 +132,9 @@ it("says summary amounts are exact only to 15 significant digits", () => {
 // w31/222. A ledger with a `fiscal-year-end` groups reports by fiscal year
 // and quarter. A template carries no parameter descriptions, so each read
 // that takes `interval` names the fiscal values and when they apply; the
-// trial balance takes no interval and says nothing of one.
+// trial balance takes no interval and says nothing of one. It does take
+// `time`, whose relative words include a bare fiscal_year (w31/339), so the
+// check is on the interval hint's own spellings.
 it("names the fiscal intervals wherever a read takes interval", () => {
   const takesInterval = [...served.templates.entries()].filter(([, template]) =>
     /[{,]interval[,}]/.test(template),
@@ -149,7 +151,8 @@ it("names the fiscal intervals wherever a read takes interval", () => {
     expect(template).toContain("`fiscal_quarter`");
     expect(template).toContain("`fiscal-year-end`");
   }
-  expect(served.templates.get("ledgerTrialBalance")).not.toContain(
-    "fiscal_year",
-  );
+  const trial = served.templates.get("ledgerTrialBalance");
+  expect(trial).not.toContain("`interval`");
+  expect(trial).not.toContain("`fiscal_year`");
+  expect(trial).not.toContain("`fiscal-year-end`");
 });

@@ -360,9 +360,18 @@ describe("MCP tool list", () => {
     // REST and GraphQL publish too, and the only place an agent that only reads
     // tools learns that an omitted day is the server's UTC date, already the
     // user's tomorrow in the Americas' evening, so it must send the local date.
+    //
+    // 138 KB since w31/339 said whose date the relative `time` words and BQL
+    // `today()` read: measured at 140,859 bytes (+749). The list sat 178 bytes
+    // under 137 KB. The sentences are the shared RELATIVE_TIME_DESCRIPTION
+    // (on listLedgerEntries' `time`) and BQL_TODAY_DESCRIPTION (on both BQL
+    // tools) that REST and GraphQL publish too. No read takes the caller's date
+    // or zone (w21/857), so they are the only place an agent that only reads
+    // tools learns that `day` can be the user's tomorrow and an empty period
+    // is not proof of no spending.
     const { tools } = await listToolsRaw();
     const bytes = Buffer.byteLength(JSON.stringify(tools), "utf8");
-    expect(bytes).toBeLessThan(137 * 1024);
+    expect(bytes).toBeLessThan(138 * 1024);
   });
 
   // w23/173: the schema keeps both spellings of an alias pair optional (the
