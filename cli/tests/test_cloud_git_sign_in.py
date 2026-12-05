@@ -998,12 +998,11 @@ def test_setup_whose_save_fails_after_the_mint_revokes_the_token_again(
     httpx_mock: HTTPXMock, signed_in: None, git_config: Path
 ) -> None:
     """Something put in the way between the check and the mint: the token goes back, and Git stays as it was."""
-    staged = helper.state_path().with_name("git-credential.json.tmp")
     _flags(httpx_mock, selfHost=True)
     _ledgers(httpx_mock, _ledger())
 
     def minted_then_in_the_way(request: httpx.Request) -> httpx.Response:
-        staged.mkdir()
+        helper.state_path().mkdir()
         return httpx.Response(200, json=_minted())
 
     httpx_mock.add_callback(minted_then_in_the_way, method="POST", url=f"{_API}/api-gateway/v1/api-keys")
@@ -1013,30 +1012,34 @@ def test_setup_whose_save_fails_after_the_mint_revokes_the_token_again(
 
     assert result.exit_code == 3, result.output
     assert (
-        f"Cannot write {helper.state_path()}: {staged}, where bea stages it, is a directory. Nothing was written; "
-        "move it out of the way, then retry. The Git token the server had just minted is revoked again."
+        f"Cannot write {helper.state_path()}: it is a directory. Nothing was written; move it out of the way, "
+        "then retry. The Git token the server had just minted is revoked again."
     ) in _said(result)
     assert [(r.method, r.url.path) for r in httpx_mock.get_requests()][2:] == [
         ("POST", "/api-gateway/v1/api-keys"),
         ("DELETE", "/api-gateway/v1/api-keys/key_1"),
     ]
     assert git_config.read_text() == _SEEDED_CONFIG
-    assert not helper.state_path().exists()
+    assert helper.state_path().is_dir() and list(helper.state_path().iterdir()) == []
 
 
-def test_get_with_a_staged_copy_in_the_way_mints_nothing(httpx_mock: HTTPXMock, signed_in: None) -> None:
+def test_get_mints_past_a_staged_copy_an_older_bea_left_in_the_way(httpx_mock: HTTPXMock, signed_in: None) -> None:
+    """bea 0.5.0 staged as `git-credential.json.tmp`, where a leftover refused the mint (w1/534).
+
+    Every write stages under a name of its own now (w1/535), so nothing left there is in the way.
+    """
     _stored(expires_at=(datetime.now(tz=UTC) - timedelta(hours=1)).isoformat())
     staged = helper.state_path().with_name("git-credential.json.tmp")
     staged.mkdir()
+    _mint(httpx_mock, key_id="key_2", plaintext="bcio_second")
+    _revoke(httpx_mock, key_id="key_1")
 
     result = _credential("get", _REQUEST)
 
-    assert (result.exit_code, result.stdout) == (0, "")
-    assert result.stderr.startswith(
-        f"bea: Cannot write {helper.state_path()}: {staged}, where bea stages it, is a directory."
-    )
-    assert result.stderr.count("\n") == 1
-    assert httpx_mock.get_requests() == []
+    assert (result.exit_code, result.stdout, result.stderr) == (0, "username=bea\npassword=bcio_second\n", "")
+    state = helper.load_state()
+    assert state is not None and (state.key_id, state.token) == ("key_2", "bcio_second")
+    assert staged.is_dir()
 
 
 @pytest.mark.parametrize("json_output", [False, True], ids=["human", "json"])
@@ -1120,3 +1123,288 @@ def test_undo_whose_removal_fails_at_the_end_says_what_was_undone(
         assert _said(result).endswith(f"Also, {kept}")
     assert git_config.read_text() == _SEEDED_CONFIG
     assert helper.state_path().exists()
+
+
+# --- Git commands run side by side (w1/535) ----------------------------------
+
+
+def _lapsed() -> str:
+    return (datetime.now(tz=UTC) - timedelta(hours=1)).isoformat()
+
+
+class _KeyServer:
+    """A loopback API that mints `k1`, `k2`, ... and records what it minted and revoked."""
+
+    def __init__(self, url: str, helpers: int) -> None:
+        self.url = url
+        self.minted: list[str] = []
+        self.revoked: list[str] = []
+        #: Every helper has read the lapsed record before any goes on.
+        self.all_read = threading.Barrier(helpers, timeout=120)
+
+
+@pytest.fixture
+def key_server() -> Iterator[_KeyServer]:
+    guard = threading.Lock()
+    server_state: list[_KeyServer] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def _answer(self, status: int, body: object) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def do_GET(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler's spelling
+            try:
+                server_state[0].all_read.wait()
+            except threading.BrokenBarrierError:
+                self._answer(503, {})
+                return
+            self._answer(200, {})
+
+        def do_POST(self) -> None:  # noqa: N802
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            with guard:
+                minted = server_state[0].minted
+                minted.append(f"k{len(minted) + 1}")
+                key = minted[-1]
+            self._answer(200, _minted(key, f"fake-{key}"))
+
+        def do_DELETE(self) -> None:  # noqa: N802
+            key = self.path.rsplit("/", 1)[-1]
+            with guard:
+                server_state[0].revoked.append(key)
+            self._answer(200, {**_minted(key, f"fake-{key}")["key"], "revokedAt": "2026-12-05T00:00:00Z"})
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    server_state.append(_KeyServer(f"http://127.0.0.1:{server.server_port}", helpers=3))
+    worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    worker.start()
+    try:
+        yield server_state[0]
+    finally:
+        server.shutdown()
+        server.server_close()
+        worker.join(timeout=5)
+
+
+#: `bea cloud git credential get`, held back after its first read of the record
+#: until every helper started with it has read it too.
+_RACING_HELPER = """
+import http.client, sys
+from cli.commands.cloud.git import helper
+
+read, seen, port = helper.load_state, [], int(sys.argv[1])
+
+def load_state():
+    state = read()
+    if not seen:
+        seen.append(state)
+        barrier = http.client.HTTPConnection("127.0.0.1", port, timeout=120)
+        barrier.request("GET", "/barrier")
+        barrier.getresponse().read()
+    return state
+
+helper.load_state = load_state
+sys.argv = ["bea", "cloud", "git", "credential", "get"]
+from cli.entry import main
+main()
+"""
+
+
+def _child_env() -> dict[str, str]:
+    env = {key: value for key, value in os.environ.items() if not key.lower().endswith("_proxy")}
+    env.update(PYTHONPATH=str(ROOT / "src"), NO_PROXY="*", BEA_NO_UPDATE_NOTIFIER="1")
+    return env
+
+
+def test_parallel_git_commands_after_the_token_lapsed_mint_one_token_and_all_get_it(
+    key_server: _KeyServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The repro: each helper minted its own token, Git got tokens bea never recorded, and logout revoked one.
+
+    Three `credential get` processes all read the lapsed record before any
+    goes on, which is the race at its widest, whatever the host's timing.
+    """
+    monkeypatch.setenv("BEA_API_URL", key_server.url)
+    save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=key_server.url)
+    _stored(api_url=key_server.url, key_id="k0", token="fake-k0", expires_at=_lapsed())
+    port = key_server.url.rsplit(":", 1)[1]
+    request = tmp_path / "request"
+    request.write_text(_REQUEST)
+
+    helpers = []
+    for _ in range(3):
+        # Each reads Git's request at once, from a file of its own, as Git sends it.
+        with request.open() as stdin:
+            helpers.append(
+                subprocess.Popen(
+                    [sys.executable, "-c", _RACING_HELPER, port],
+                    env=_child_env(),
+                    stdin=stdin,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                )
+            )
+    answers = [process.communicate(timeout=300) for process in helpers]
+
+    assert [stderr for _, stderr in answers] == ["", "", ""], answers
+    assert [stdout for stdout, _ in answers] == ["username=bea\npassword=fake-k1\n"] * 3
+    assert key_server.minted == ["k1"]
+    assert key_server.revoked == ["k0"]
+    state = helper.load_state()
+    assert state is not None and (state.key_id, state.token) == ("k1", "fake-k1")
+
+
+def test_erase_keeps_a_token_another_helper_stored_after_it_read_the_record(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Git refused the old token while another Git command's helper replaced it: the new one is not forgotten."""
+    _stored()
+    replacement = helper.GitSignIn(
+        api_url=_API,
+        git_url=_GIT,
+        key_id="key_2",
+        key_name="bea git on laptop",
+        token="bcio_replaced",
+        expires_at=(datetime.now(tz=UTC) + timedelta(days=90)).isoformat(),
+    )
+    read = helper.load_state
+    reads: list[helper.GitSignIn | None] = []
+
+    def replaced_right_after_the_first_read() -> helper.GitSignIn | None:
+        state = read()
+        if not reads:
+            helper.save_state(replacement)
+        reads.append(state)
+        return state
+
+    monkeypatch.setattr(helper, "load_state", replaced_right_after_the_first_read)
+
+    result = _credential("erase", "protocol=https\nhost=git.example.test\nusername=bea\npassword=bcio_stored\n\n")
+
+    assert (result.exit_code, result.stdout, result.stderr) == (0, "", "")
+    assert read() == replacement
+
+
+_HOLD = """
+import sys
+from cli.commands.cloud.git import helper
+from cli.utils import exclusive_lock
+
+with exclusive_lock(helper.lock_path()):
+    print("held", flush=True)
+    sys.stdin.read()
+"""
+
+
+@pytest.fixture
+def held_elsewhere(bea_config_dir: Path) -> Iterator[None]:
+    """Git's sign-in, held by another process for as long as the test runs."""
+    bea_config_dir.mkdir(parents=True, exist_ok=True)
+    holder = subprocess.Popen(
+        [sys.executable, "-c", _HOLD], env=_child_env(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert holder.stdout is not None and holder.stdout.readline() == "held\n"
+        yield
+    finally:
+        holder.communicate(timeout=60)
+
+
+@pytest.mark.parametrize("operation", ["get", "erase", "setup", "undo", "logout"])
+def test_a_change_that_waits_too_long_for_another_bea_gives_up_having_changed_nothing(
+    operation: str,
+    held_elsewhere: None,
+    httpx_mock: HTTPXMock,
+    signed_in: None,
+    git_config: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A helper stuck mid-mint must not hang every Git command behind it, nor leave the next one guessing."""
+    monkeypatch.setattr(helper, "LOCK_WAIT", 0.2)
+    helper.install_helper(_GIT)
+    configured = git_config.read_text()
+    stored = _stored(expires_at=_lapsed()) if operation in {"get", "setup"} else _stored()
+    session = (helper.state_path().parent / "credentials.json").read_bytes()
+
+    if operation == "get":
+        result = _credential("get", _REQUEST)
+    elif operation == "erase":
+        result = _credential("erase", "protocol=https\nhost=git.example.test\nusername=bea\npassword=bcio_stored\n\n")
+    elif operation == "setup":
+        _flags(httpx_mock, selfHost=True)
+        _ledgers(httpx_mock, _ledger())
+        result = _setup()
+    elif operation == "undo":
+        result = _setup("--undo")
+    else:
+        result = CliRunner().invoke(app, ["cloud", "logout"])
+
+    busy = (
+        f"Timed out after 0.2 seconds waiting for another bea to finish with Git's sign-in (it holds "
+        f"{helper.lock_path()}). Nothing was changed; retry once it has finished."
+    )
+    if operation in {"get", "erase"}:
+        # Git's helper exits 0 whatever happens, with the reason on one line, and Git prompts.
+        assert (result.exit_code, result.stdout, result.stderr) == (0, "", f"bea: {busy}\n")
+    else:
+        assert result.exit_code == 4, result.output
+        assert busy in _said(result)
+    assert [r.method for r in httpx_mock.get_requests()] == (["GET", "GET"] if operation == "setup" else [])
+    assert helper.load_state() == stored
+    assert git_config.read_text() == configured
+    assert (helper.state_path().parent / "credentials.json").read_bytes() == session
+
+
+def test_logout_holds_gits_sign_in_until_the_login_is_gone(
+    httpx_mock: HTTPXMock, signed_in: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A helper waiting on logout then finds no login to mint with, rather than a token logout never revokes."""
+    from cli.auth import credentials
+    from cli.utils import LockBusy, exclusive_lock
+
+    _stored()
+    _revoke(httpx_mock)
+    held: list[tuple[str, bool]] = []
+
+    def busy() -> bool:
+        try:
+            with exclusive_lock(helper.lock_path(), wait=0):
+                return False
+        except LockBusy:
+            return True
+
+    def revoked(request: httpx.Request) -> httpx.Response:
+        held.append(("session revoked", busy()))
+        return httpx.Response(200, json={"success": True})
+
+    httpx_mock.add_callback(revoked, method="POST", url=f"{_API}/api-gateway/v1/logout")
+    clear = credentials.clear_credentials
+
+    def cleared() -> None:
+        held.append(("login removed", busy()))
+        clear()
+
+    monkeypatch.setattr(credentials, "clear_credentials", cleared)
+
+    result = CliRunner().invoke(app, ["cloud", "logout"])
+
+    assert result.exit_code == 0, result.output
+    assert held == [("session revoked", True), ("login removed", True)]
+    assert not busy()
+
+
+def test_a_live_token_is_answered_without_the_lock(signed_in: None) -> None:
+    """Git asks on every fetch and push: the usual answer reads the record and nothing else."""
+    _stored()
+
+    result = _credential("get", _REQUEST)
+
+    assert result.stdout == "username=bea\npassword=bcio_stored\n"
+    assert not helper.lock_path().exists()

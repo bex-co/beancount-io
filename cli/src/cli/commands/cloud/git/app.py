@@ -42,7 +42,10 @@ def git_setup(
 
     ensure_git_available("bea cloud git setup")
     if undo:
-        _undo()
+        # Held until the record is gone: a Git command's helper that waited
+        # then finds no registration to mint a token for (w1/535).
+        with helper.lock_if_set_up():
+            _undo()
         return
 
     from cli.api.client import authenticated_client
@@ -56,25 +59,26 @@ def git_setup(
     # Settings already refused a value that names no server.
     api_url = server_identity(settings().api_url) or settings().api_url
 
-    state = helper.load_state()
-    if state is not None and not (same_server(state.api_url, api_url) and same_server(state.git_url, git_url)):
-        # One registration at a time: the token and the Git config entry of the
-        # server set up before would otherwise be orphaned without a word.
-        from cli.errors import UsageError
+    with helper.state_lock():
+        state = helper.load_state()
+        if state is not None and not (same_server(state.api_url, api_url) and same_server(state.git_url, git_url)):
+            # One registration at a time: the token and the Git config entry of the
+            # server set up before would otherwise be orphaned without a word.
+            from cli.errors import UsageError
 
-        raise UsageError(
-            f"Git is already set up for another server, {single_line(state.git_url)}. Run 'bea cloud git setup "
-            "--undo' while signed in to that server (or with it unreachable, to remove the local setup only), "
-            "then run setup again. Nothing was changed."
-        )
-    if state is None:
-        state = helper.GitSignIn(api_url=api_url, git_url=git_url)
-    minted = state.live_token() is None
-    if minted:
-        # Before the Git config changes: a server that refuses the token leaves
-        # Git exactly as it was.
-        helper.mint_token(client, state)
-    changed = helper.install_helper(git_url)
+            raise UsageError(
+                f"Git is already set up for another server, {single_line(state.git_url)}. Run 'bea cloud git setup "
+                "--undo' while signed in to that server (or with it unreachable, to remove the local setup only), "
+                "then run setup again. Nothing was changed."
+            )
+        if state is None:
+            state = helper.GitSignIn(api_url=api_url, git_url=git_url)
+        minted = state.live_token() is None
+        if minted:
+            # Before the Git config changes: a server that refuses the token leaves
+            # Git exactly as it was.
+            helper.mint_token(client, state)
+        changed = helper.install_helper(git_url)
 
     if ctx.json_output:
         output.emit(
@@ -233,17 +237,33 @@ def _get(request: dict[str, str]) -> str | None:
 
     from . import helper
 
-    client = _session_client(state)
-    if client is None:
-        raise AuthError("Not signed in, so Git gets no password from bea. Run 'bea cloud login' and try again.")
-    helper.mint_token(client, state)
-    return state.token
+    with helper.state_lock():
+        # Read again: the helper of another Git command run alongside this one
+        # may have minted while this one waited, and Git gets that token rather
+        # than a second one bea would keep no record of (w1/535).
+        state = _registered(request)
+        if state is None:
+            return None
+        if (token := state.live_token()) is not None:
+            return token
+        client = _session_client(state)
+        if client is None:
+            raise AuthError("Not signed in, so Git gets no password from bea. Run 'bea cloud login' and try again.")
+        helper.mint_token(client, state)
+        return state.token
 
 
 def _erase(request: dict[str, str]) -> None:
     """Git says the server refused this password: forget it, so the next `get` mints another."""
     from . import helper
 
-    state = _registered(request)
-    if state is not None and state.token and request.get("password") == state.token:
-        helper.forget_token(state, revoked=False)
+    def refused() -> GitSignIn | None:
+        state = _registered(request)
+        return state if state is not None and state.token and request.get("password") == state.token else None
+
+    if refused() is None:
+        return
+    with helper.state_lock():
+        # Read again: a token another helper stored meanwhile is not the one Git refused (w1/535).
+        if (state := refused()) is not None:
+            helper.forget_token(state, revoked=False)

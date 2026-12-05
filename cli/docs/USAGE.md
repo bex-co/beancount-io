@@ -3724,11 +3724,12 @@ system, sits in a folder that is not writable, or is a file, `cloud login`
 exits **3** naming `credentials.json` and the reason, as every other write of a
 user file does, and opens no browser. So does a writable folder where
 `credentials.json` itself cannot be replaced: a directory or another
-non-regular file in its place, a file marked immutable or append-only
-(`chflags`, on macOS and the BSDs), or a `credentials.json.tmp` left behind
-that bea cannot clear; the message names that file, never the folder. A save
-that still fails after the approval leaves no partial file, keeps the previous
-login, and names what refused it.
+non-regular file in its place, or a file marked immutable or append-only
+(`chflags`, on macOS and the BSDs); the message names that file, never the
+folder. A save that still fails after the approval leaves no partial file,
+keeps the previous login, and names what refused it. Every save stages under
+a name of its own beside the file, so two bea commands saving at once both
+succeed and leave one whole file.
 
 `bea cloud status` reports the credential source (`file` or `environment`),
 the server it is for (`server` under `--json`), its expiry, and the account it
@@ -3812,7 +3813,11 @@ What it does, and the decisions behind it (w22/m12):
   in the dashboard under Settings → Personal access tokens, where it can be
   revoked like any other. `bea` keeps it in `git-credential.json` beside
   `credentials.json` (`0600`). When it lapses, the next Git command gets a
-  fresh one for as long as the login is valid. A configuration directory, or a
+  fresh one for as long as the login is valid. Git commands run side by side
+  (parallel fetches, `git submodule update --jobs`, an editor's background
+  fetch) share it: one mints the replacement while the others wait, then hand
+  Git that same token, so `bea cloud logout` revokes every token Git was given.
+  A configuration directory, or a
   `git-credential.json` in it, that cannot hold the token is refused before a
   token is minted, exit **3** as for `cloud login`, so no token is left valid
   on the server with no copy here; a save that still fails after the mint
@@ -3869,6 +3874,14 @@ answers only for the registered address, exits **0** whatever happens, and
 reports a problem (signed out, server unreachable) as one line on stderr so
 Git falls back to its prompt. `erase`, which Git sends when the server refused
 the password, forgets the stored token so the next `get` mints another.
+
+Minting, `erase`, `setup`, `setup --undo` and `logout` change Git's sign-in one
+at a time, under a lock on `git-credential.json.lock` beside the token, and
+each reads the token again once it holds the lock. A `bea` that waits more
+than 90 seconds for another to finish gives up, changes nothing, and says so:
+the helper on its one stderr line, so Git prompts; `setup`, `--undo` and
+`logout` with exit **4**. A Git command whose token is still valid takes no
+lock.
 
 ## Cloud: hosted ledgers
 

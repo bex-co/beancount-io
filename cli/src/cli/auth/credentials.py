@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import stat
+import tempfile
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -91,21 +92,27 @@ def write_private(path: Path, payload: str) -> None:
     write-then-chmod sequence leaks the token under a permissive umask. A
     failure is refused in one sentence, exit 3 for the filesystem refusing,
     with the old file as it was and no staged copy left behind.
+
+    Every write stages under a name of its own (`mkstemp`: O_EXCL, 0600).
+    Under one shared name, two writers at once removed each other's staged
+    copy, one put the other's token in place, and the other failed saying
+    "Nothing was written" (w1/535).
     """
     _private_directory(path)
-    tmp_path = _staged_copy(path)
     try:
-        tmp_path.unlink(missing_ok=True)
-        fd = os.open(tmp_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, stat.S_IRUSR | stat.S_IWUSR)
+        fd, staged = tempfile.mkstemp(prefix=f"{path.name}.", suffix=".tmp", dir=path.parent)
+    except OSError as exc:
+        raise _unwritable(path, exc) from exc
+    try:
         try:
             with os.fdopen(fd, "w") as fh:
                 fh.write(payload)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp_path, path)
+            os.replace(staged, path)
         finally:
             with contextlib.suppress(OSError):
-                tmp_path.unlink(missing_ok=True)
+                os.unlink(staged)
     except OSError as exc:
         raise _unwritable(path, exc) from exc
 
@@ -116,9 +123,9 @@ def require_private_destination(path: Path) -> None:
     Called before a write that cannot simply be repeated — a login the person
     already approved in the browser, a Git token the server already minted —
     so neither is spent on a file bea cannot save (w1/533). The folder is
-    made private and checked, and so are the file and the name it is staged
-    under, which a directory or an immutable file can block in a writable
-    folder (w1/534).
+    made private and checked, and so is the file, which a directory or an
+    immutable file can block in a writable folder (w1/534). The staged copy
+    needs no check: its name is new on every write (w1/535).
     """
     _private_directory(path)
     if (problem := _in_the_way(path)) is not None:
@@ -163,11 +170,6 @@ def _private_directory(path: Path) -> None:
         raise _unwritable(path, exc) from exc
 
 
-def _staged_copy(path: Path) -> Path:
-    """The name `write_private` stages `path` under before renaming it into place."""
-    return path.with_name(path.name + ".tmp")
-
-
 #: BSD file flags under which a file can be neither replaced nor removed, with
 #: what they mean and the name `chflags` clears each by. Only macOS and the
 #: BSDs report them (`st_flags`).
@@ -195,23 +197,19 @@ def _in_the_way(path: Path) -> str | None:
     """Why `path` could not be put in place by renaming a staged copy over it, or None.
 
     A writable folder is not enough: a directory or another non-regular file
-    where the file goes, a flag that forbids replacing it, or a leftover
-    staged copy that cannot be cleared refuses the write too (w1/534). A
-    symbolic link is fine, since the rename replaces the link.
+    where the file goes, or a flag that forbids replacing it, refuses the
+    write too (w1/534). A symbolic link is fine, since the rename replaces
+    the link.
     """
-    staged = _staged_copy(path)
-    for entry, named in ((path, "it"), (staged, f"{staged}, where bea stages it,")):
-        try:
-            found = os.lstat(entry)
-        except OSError:
-            continue
-        if stat.S_ISDIR(found.st_mode):
-            return f"{named} is a directory. Nothing was written; move it out of the way, then retry."
-        if entry == path and not (stat.S_ISREG(found.st_mode) or stat.S_ISLNK(found.st_mode)):
-            return f"{named} is not a regular file. Nothing was written; move it out of the way, then retry."
-        if (locked := _locked(entry, found, named, "Nothing was written")) is not None:
-            return locked
-    return None
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return None
+    if stat.S_ISDIR(found.st_mode):
+        return "it is a directory. Nothing was written; move it out of the way, then retry."
+    if not (stat.S_ISREG(found.st_mode) or stat.S_ISLNK(found.st_mode)):
+        return "it is not a regular file. Nothing was written; move it out of the way, then retry."
+    return _locked(path, found, "it", "Nothing was written")
 
 
 def _unwritable(path: Path, exc: OSError) -> BeaError:
@@ -230,7 +228,7 @@ def _unwritable(path: Path, exc: OSError) -> BeaError:
         )
     if isinstance(exc, PermissionError) and not os.access(blocker, os.W_OK | os.X_OK):
         return AuthError(f"Cannot write {path}: the directory {blocker} is not writable. Nothing was written.")
-    # The folder is writable, so what refused is the file or its staged copy, never "the directory" (w1/534).
+    # The folder is writable, so what refused is the file, never "the directory" (w1/534).
     if (problem := _in_the_way(path)) is not None:
         return AuthError(f"Cannot write {path}: {problem}")
     refused = AuthError if isinstance(exc, PermissionError) else BeaError

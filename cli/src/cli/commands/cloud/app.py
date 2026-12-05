@@ -154,10 +154,9 @@ def cloud_logout() -> None:
         )
         return
 
-    from cli.api.client import bearer_client, call, unwrap_or_none
-    from cli.api.rest_client.api.ledger_v_1 import logout
+    from cli.api.client import bearer_client
     from cli.auth.credentials import ForeignCredentials, UnusableCredentials, clear_credentials, load_credentials
-    from cli.config import credentials_path
+    from cli.commands.cloud.git import helper
     from cli.errors import AuthError, BeaError
 
     try:
@@ -187,9 +186,10 @@ def cloud_logout() -> None:
     if creds is None:
         # No session is left to revoke a Git token with. A token still on this
         # disk leaves it unrevoked, and that is a failure.
-        git = _git_sign_in()
-        if git is not None and git.token and (git_left := _sign_git_out(None, git)) is not None:
-            raise BeaError(f"Already logged out, but {git_left}")
+        with helper.lock_if_set_up():
+            git = _git_sign_in()
+            if git is not None and git.token and (git_left := _sign_git_out(None, git)) is not None:
+                raise BeaError(f"Already logged out, but {git_left}")
         output.success("Already logged out.")
         if git is not None:
             # Only the id of a token this disk no longer holds: this logout
@@ -201,13 +201,25 @@ def cloud_logout() -> None:
                 "'bea cloud logout', which revokes it."
             )
         return
-    import httpx
-
-    from cli.errors import ConflictError, GatewayTimeout, UnreadableSuccess, to_bea_error
-
     # Built before the request: a malformed BEA_API_URL is a usage error with
     # the credential kept, not a "failed revocation" after deleting it (w5/521).
     client = bearer_client(creds.token)
+    # Held until the login is gone: a Git command's helper that waited then
+    # finds no login to mint another token with (w1/535).
+    with helper.lock_if_set_up():
+        _end_session(client)
+
+
+def _end_session(client: AuthenticatedClient) -> None:
+    """Revoke Git's token and the session, then remove the stored login, and say how each went."""
+    import httpx
+
+    from cli.api.client import call, unwrap_or_none
+    from cli.api.rest_client.api.ledger_v_1 import logout
+    from cli.auth.credentials import clear_credentials
+    from cli.config import credentials_path
+    from cli.errors import BeaError, ConflictError, GatewayTimeout, UnreadableSuccess, to_bea_error
+
     # First, while the session can still revoke it: the token `cloud git setup`
     # minted for Git, which must not outlive the login (w22/m12).
     git = _git_sign_in()

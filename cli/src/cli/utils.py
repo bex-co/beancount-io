@@ -7,6 +7,7 @@ import secrets
 import shlex
 import stat
 import sys
+import time
 import unicodedata
 import warnings
 from collections.abc import Iterator
@@ -592,13 +593,23 @@ def _stage_and_replace(
         candidate.unlink(missing_ok=True)
 
 
+class LockBusy(Exception):
+    """Another process held the lock for longer than the caller would wait."""
+
+
+#: How often a bounded `exclusive_lock` tries again.
+_LOCK_POLL_SECONDS = 0.05
+
+
 @contextmanager
-def exclusive_lock(lock: Path) -> Iterator[None]:
+def exclusive_lock(lock: Path, *, wait: float | None = None) -> Iterator[None]:
     """Hold the exclusive advisory lock on `lock` across a read-modify-write.
 
     An atomic replace keeps a file whole but still loses an update when two
     processes read the same old contents. The lock file is created if missing
-    and never removed, so every waiter locks the same inode.
+    and never removed, so every waiter locks the same inode. With `wait`, give
+    up after that many seconds and raise `LockBusy`: a holder that is stuck
+    must not hang a caller someone is waiting on.
     """
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(fd, "r+b") as stream:
@@ -608,12 +619,25 @@ def exclusive_lock(lock: Path) -> Iterator[None]:
             if not os.fstat(stream.fileno()).st_size:
                 stream.write(b"\0")
                 stream.flush()
-            stream.seek(0)
-            msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
         else:
             import fcntl
 
-            fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
+        deadline = None if wait is None else time.monotonic() + wait
+        while True:
+            try:
+                if sys.platform == "win32":
+                    stream.seek(0)
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if deadline is None else msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | (0 if deadline is None else fcntl.LOCK_NB))
+                break
+            except OSError as exc:
+                # Only a lock held elsewhere is waited out; Windows does not tell it apart.
+                if deadline is None or (sys.platform != "win32" and not isinstance(exc, BlockingIOError)):
+                    raise
+                if time.monotonic() >= deadline:
+                    raise LockBusy(lock) from exc
+            time.sleep(_LOCK_POLL_SECONDS)
         try:
             yield
         finally:

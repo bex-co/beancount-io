@@ -18,6 +18,7 @@ import json
 import os
 import stat
 import sys
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,11 @@ def _approved_at_the_first_poll(httpx_mock: HTTPXMock) -> None:
 
 def _message(result: Any) -> str:
     return " ".join(result.stderr.split())
+
+
+def _staged_copies(config: Path) -> list[Path]:
+    """What `write_private` stages under, a name of its own on every write (w1/535)."""
+    return sorted(config.glob("credentials.json.*.tmp"))
 
 
 # ── Each folder that cannot hold the login, and the words it is refused in ──
@@ -144,7 +150,7 @@ def test_login_refuses_a_folder_that_cannot_hold_it_before_any_request(
     assert httpx_mock.get_requests() == []
     assert opened == []
     assert not (config / "credentials.json").exists()
-    assert not (config / "credentials.json.tmp").exists()
+    assert _staged_copies(config) == []
 
 
 def test_a_login_the_disk_still_refuses_keeps_the_old_login_and_no_staged_copy(
@@ -215,12 +221,52 @@ def test_a_private_write_that_fails_leaves_the_old_file_and_no_staged_copy(
     assert [entry.name for entry in bea_config_dir.iterdir()] == ["git-credential.json"]
 
 
+def test_two_private_writes_at_once_both_succeed_and_leave_one_whole_file(
+    bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Both writers hold a staged copy before either renames it, the race at its widest (w1/535).
+
+    Under one shared staging name, the second removed the first one's copy,
+    the first renamed the second's token into place, and the second failed
+    with "Nothing was written" over a file that had changed.
+    """
+    path = bea_config_dir / "git-credential.json"
+    write_private(path, json.dumps({"token": "synthetic-old"}))
+    both_staged = threading.Barrier(2, timeout=60)
+    fsync = os.fsync
+
+    def synced_once_both_have_staged(fd: int) -> None:
+        fsync(fd)
+        both_staged.wait()
+
+    monkeypatch.setattr(os, "fsync", synced_once_both_have_staged)
+    payloads = [json.dumps({"token": f"synthetic-{writer}"}) for writer in ("first", "second")]
+    failures: list[BaseException] = []
+
+    def write(payload: str) -> None:
+        try:
+            write_private(path, payload)
+        except BaseException as exc:  # noqa: BLE001 - reported by the assertion below
+            failures.append(exc)
+
+    writers = [threading.Thread(target=write, args=(payload,)) for payload in payloads]
+    for writer in writers:
+        writer.start()
+    for writer in writers:
+        writer.join(timeout=120)
+
+    assert failures == []
+    assert path.read_text() in payloads
+    assert stat.S_IMODE(path.stat().st_mode) == stat.S_IRUSR | stat.S_IWUSR
+    assert [entry.name for entry in bea_config_dir.iterdir()] == ["git-credential.json"]
+
+
 # ── The file itself, in a folder that is writable (w1/534) ──
 #
 # The folder check passed for each of these, then the grant was spent on a
-# write that failed at the file: a directory or a FIFO in its place, an
-# immutable file, a staged copy left behind as a directory. Two of them were
-# blamed on "the directory … is not writable", which it was not.
+# write that failed at the file: a directory or a FIFO in its place, or an
+# immutable file. The last was blamed on "the directory … is not writable",
+# which it was not.
 
 
 def _a_directory_in_its_place(config: Path, mark: Callable[[Path], None]) -> str:
@@ -234,12 +280,6 @@ def _a_fifo_in_its_place(config: Path, mark: Callable[[Path], None]) -> str:
     return "it is not a regular file. Nothing was written; move it out of the way, then retry."
 
 
-def _a_staged_copy_left_as_a_directory(config: Path, mark: Callable[[Path], None]) -> str:
-    staged = config / "credentials.json.tmp"
-    staged.mkdir(parents=True)
-    return f"{staged}, where bea stages it, is a directory. Nothing was written; move it out of the way, then retry."
-
-
 def _an_immutable_file(config: Path, mark: Callable[[Path], None]) -> str:
     save_credentials("synthetic-old-login", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
     stored = config / "credentials.json"
@@ -250,31 +290,14 @@ def _an_immutable_file(config: Path, mark: Callable[[Path], None]) -> str:
     )
 
 
-def _an_immutable_staged_copy(config: Path, mark: Callable[[Path], None]) -> str:
-    config.mkdir()
-    staged = config / "credentials.json.tmp"
-    staged.write_text("left behind\n")
-    mark(staged)
-    return (
-        f"{staged}, where bea stages it, is marked immutable (the uchg flag). Nothing was written; clear it with "
-        f"'chflags nouchg {staged}', then retry."
-    )
-
-
 Destination = Callable[[Path, Callable[[Path], None]], str]
-_FLAGGED = {_an_immutable_file, _an_immutable_staged_copy}
+_FLAGGED = {_an_immutable_file}
 
 
 @pytest.mark.parametrize(
     "destination",
-    [
-        _a_directory_in_its_place,
-        _a_fifo_in_its_place,
-        _a_staged_copy_left_as_a_directory,
-        _an_immutable_file,
-        _an_immutable_staged_copy,
-    ],
-    ids=["directory", "fifo", "staged-directory", "immutable", "immutable-staged"],
+    [_a_directory_in_its_place, _a_fifo_in_its_place, _an_immutable_file],
+    ids=["directory", "fifo", "immutable"],
 )
 def test_login_refuses_a_file_it_could_not_replace_before_any_request(
     destination: Destination,
@@ -303,20 +326,10 @@ def _never(path: Path) -> None:
     raise AssertionError("this case marks no file")
 
 
-@pytest.mark.parametrize(
-    ("left", "kind"),
-    [("credentials.json", "link"), ("credentials.json.tmp", "file")],
-    ids=["symlink", "stale-staged-file"],
-)
-def test_what_the_rename_replaces_or_the_writer_clears_is_not_refused(
-    bea_config_dir: Path, tmp_path: Path, left: str, kind: str
-) -> None:
-    """A link in the file's place is replaced, not followed; a staged file left behind is removed first."""
+def test_a_link_in_the_files_place_is_replaced_not_refused(bea_config_dir: Path, tmp_path: Path) -> None:
+    """The rename replaces the link rather than following it."""
     bea_config_dir.mkdir()
-    if kind == "link":
-        (bea_config_dir / left).symlink_to(tmp_path / "elsewhere.json")
-    else:
-        (bea_config_dir / left).write_text("left behind\n")
+    (bea_config_dir / "credentials.json").symlink_to(tmp_path / "elsewhere.json")
     path = bea_config_dir / "credentials.json"
 
     require_private_destination(path)
@@ -327,17 +340,43 @@ def test_what_the_rename_replaces_or_the_writer_clears_is_not_refused(
     assert sorted(entry.name for entry in bea_config_dir.iterdir()) == ["credentials.json"]
 
 
+@pytest.mark.parametrize("left", ["file", "directory", "immutable"])
+def test_what_an_older_bea_left_staged_no_longer_stands_in_the_way(
+    left: str, bea_config_dir: Path, request: pytest.FixtureRequest, httpx_mock: HTTPXMock, opened: list[str]
+) -> None:
+    """bea 0.5.0 staged every write as `credentials.json.tmp`; a leftover there refused the login (w1/534).
+
+    Each write now stages under a name of its own (w1/535), so whatever is
+    left under the old name is neither in the way nor bea's to touch.
+    """
+    bea_config_dir.mkdir()
+    staged = bea_config_dir / "credentials.json.tmp"
+    if left == "directory":
+        staged.mkdir()
+    else:
+        staged.write_text("left behind\n")
+        if left == "immutable":
+            request.getfixturevalue("immutable")(staged)
+    _approved_at_the_first_poll(httpx_mock)
+
+    result = CliRunner().invoke(app, ["cloud", "login"])
+
+    assert result.exit_code == 0, result.output
+    assert json.loads((bea_config_dir / "credentials.json").read_text())["token"] == "synthetic-new-login"
+    assert staged.is_dir() if left == "directory" else staged.read_text() == "left behind\n"
+    assert sorted(entry.name for entry in bea_config_dir.iterdir()) == ["credentials.json", "credentials.json.tmp"]
+
+
 def test_a_directory_put_in_the_way_after_the_check_is_named_after_the_approval(
     bea_config_dir: Path, httpx_mock: HTTPXMock, opened: list[str]
 ) -> None:
     """Between the check and the grant: the save names what refused it, not the writable folder."""
     save_credentials("synthetic-old-login", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
     stored = bea_config_dir / "credentials.json"
-    before = stored.read_bytes()
-    staged = bea_config_dir / "credentials.json.tmp"
 
     def in_the_way(request: httpx.Request) -> httpx.Response:
-        staged.mkdir()
+        stored.unlink()
+        stored.mkdir()
         return httpx.Response(200, json={"status": "AUTHORIZED"})
 
     httpx_mock.add_response(
@@ -361,8 +400,8 @@ def test_a_directory_put_in_the_way_after_the_check_is_named_after_the_approval(
 
     assert result.exit_code == 3, result.output
     assert (
-        f"Cannot write {stored}: {staged}, where bea stages it, is a directory. Nothing was written; move it out "
-        "of the way, then retry."
+        f"Cannot write {stored}: it is a directory. Nothing was written; move it out of the way, then retry."
     ) in _message(result)
     assert "not writable" not in result.stderr
-    assert stored.read_bytes() == before
+    assert stored.is_dir() and list(stored.iterdir()) == []
+    assert _staged_copies(bea_config_dir) == []

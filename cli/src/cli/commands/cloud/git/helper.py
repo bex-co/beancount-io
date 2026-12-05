@@ -14,11 +14,14 @@ and the Git proxy takes only tokens and passwords.
 
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
 import shlex
 import shutil
 import sys
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -41,6 +44,10 @@ _HELPER_ARGUMENTS = "cloud git credential"
 _OURS = re.compile(rf" {re.escape(_HELPER_ARGUMENTS)}$")
 #: Where a token `bea` could not revoke is revoked by hand.
 REVOKE_REMEDY = "Revoke it in the dashboard under Settings → Personal access tokens."
+#: How long a change to Git's sign-in waits for another `bea` to finish one:
+#: past the two 30-second requests a mint or a logout holds it across, short
+#: of hanging Git for good behind a helper that is stuck (w1/535).
+LOCK_WAIT = 90.0
 
 
 @dataclass
@@ -111,6 +118,54 @@ def load_state() -> GitSignIn | None:
     if not fields["api_url"] or not fields["git_url"]:
         return None
     return GitSignIn(**fields)  # type: ignore[arg-type]
+
+
+def lock_path() -> Path:
+    """The file every change to `git-credential.json` locks. Never removed, so every waiter locks the same one."""
+    path = state_path()
+    return path.with_name(f"{path.name}.lock")
+
+
+@contextlib.contextmanager
+def state_lock() -> Iterator[None]:
+    """Hold Git's sign-in still: the read, mint and save of the token, and every other change to its record (w1/535).
+
+    Git runs a helper per Git command, so parallel fetches after the token
+    lapsed all read the lapsed record at once. Each minted its own token, Git
+    was handed tokens bea never recorded, and `cloud logout` revoked only the
+    one saved last. Whoever holds this reads the record again first, so a
+    helper that waited hands Git the token the first one stored.
+
+    A configuration folder the lock file cannot be created or locked in goes
+    on without it: the change then meets the same folder and is refused in
+    the words every write uses. A wait past `LOCK_WAIT` ends in a
+    `ConflictError`, with nothing changed.
+    """
+    from cli.errors import ConflictError
+    from cli.utils import LockBusy, exclusive_lock
+
+    lock = lock_path()
+    with contextlib.ExitStack() as held:
+        try:
+            held.enter_context(exclusive_lock(lock, wait=LOCK_WAIT))
+        except LockBusy as exc:
+            raise ConflictError(
+                f"Timed out after {LOCK_WAIT:g} seconds waiting for another bea to finish with Git's sign-in "
+                f"(it holds {lock}). Nothing was changed; retry once it has finished."
+            ) from exc
+        except OSError:
+            pass
+        yield
+
+
+@contextlib.contextmanager
+def lock_if_set_up() -> Iterator[None]:
+    """`state_lock()` when Git is set up here; a machine it never was gets no lock file."""
+    if not os.path.lexists(state_path()):
+        yield
+        return
+    with state_lock():
+        yield
 
 
 def save_state(state: GitSignIn) -> None:
@@ -296,7 +351,10 @@ def _device_name() -> str:
 
 
 def mint_token(client: AuthenticatedClient, state: GitSignIn) -> None:
-    """Mint this machine's Git token and store it, then retire the token it replaces."""
+    """Mint this machine's Git token and store it, then retire the token it replaces.
+
+    Callers hold `state_lock()` and read `state` under it, so one lapse mints one token.
+    """
     from cli.api.client import call, unwrap
     from cli.api.rest_client.api.ledger_v_1 import post_api_gateway_v1_api_keys as mint_api_key
     from cli.api.rest_client.models.create_api_key import CreateApiKey

@@ -152,7 +152,7 @@ class TestSaveLoadClear:
         assert "bea cloud login" in str(caught.value)
         assert "BEA_TOKEN" not in str(caught.value)
         assert path.read_bytes() == original
-        assert not path.with_name(path.name + ".tmp").exists()
+        assert sorted(entry.name for entry in bea_config_dir.iterdir()) == ["credentials.json"]
 
     def test_save_and_load(self, bea_config_dir: Path) -> None:
         save_credentials("my-token", "2099-01-01T00:00:00Z", api_url=DEFAULT_API_URL)
@@ -177,7 +177,7 @@ class TestSaveLoadClear:
         cred_path = bea_config_dir / "credentials.json"
         assert stat.S_IMODE(cred_path.stat().st_mode) == stat.S_IRUSR | stat.S_IWUSR
         assert stat.S_IMODE(bea_config_dir.stat().st_mode) == stat.S_IRWXU
-        assert not cred_path.with_name(cred_path.name + ".tmp").exists()
+        assert sorted(entry.name for entry in bea_config_dir.iterdir()) == ["credentials.json"]
 
     def test_save_tightens_existing_loose_file(self, bea_config_dir: Path) -> None:
         cred_path = _write_stored(bea_config_dir, "old-token", "2099-01-01T00:00:00Z")
