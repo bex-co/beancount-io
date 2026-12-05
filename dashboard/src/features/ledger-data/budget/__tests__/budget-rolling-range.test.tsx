@@ -188,12 +188,51 @@ describe("Budget's Last 12 months range", () => {
     );
   });
 
-  it("keeps the other spans' fixed filters", async () => {
+  it("asks for the calendar years as explicit ranges", async () => {
     const user = userEvent.setup();
     await mountPage();
     await user.click(filterButton("Time span", "Last year"));
-    await waitFor(() => expect(requestedTime()).toBe("year-1"));
+    await waitFor(() =>
+      expect(requestedTime()).toBe("2025-01-01 - 2025-12-31"),
+    );
     await user.click(filterButton("Time span", "This year"));
-    await waitFor(() => expect(requestedTime()).toBe("year"));
+    await waitFor(() =>
+      expect(requestedTime()).toBe("2026-01-01 - 2026-12-31"),
+    );
+  });
+});
+
+/**
+ * This year and Last year are the reader's calendar years, not the server's:
+ * the relative `year` / `year-1` resolve on its UTC date, a day ahead of Los
+ * Angeles on New Year's Eve evening (w31/340).
+ */
+describe("Budget's calendar years on New Year's Eve in Los Angeles", () => {
+  const originalTz = process.env.TZ;
+  beforeEach(() => {
+    process.env.TZ = "America/Los_Angeles";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 2026-12-31 16:30 in Los Angeles, already 2027 in UTC.
+    vi.setSystemTime(new Date("2027-01-01T00:30:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    process.env.TZ = originalTz;
+  });
+
+  it("asks for 2026 under This year and 2025 under Last year", async () => {
+    const user = userEvent.setup();
+    await mountPage();
+    await user.click(filterButton("Time span", "This year"));
+    await waitFor(() =>
+      expect(requestedTime()).toBe("2026-01-01 - 2026-12-31"),
+    );
+    // The dates said beside the control are the ones asked for.
+    expect(screen.getAllByText("2026-01-01 – 2026-12-31")[0]).toBeVisible();
+
+    await user.click(filterButton("Time span", "Last year"));
+    await waitFor(() =>
+      expect(requestedTime()).toBe("2025-01-01 - 2025-12-31"),
+    );
   });
 });

@@ -43,6 +43,14 @@ function getLast12MonthsRange(): string {
   return `${format(start, "yyyy-MM-dd")} - ${format(end, "yyyy-MM-dd")}`;
 }
 
+/**
+ * A whole calendar year as an explicit range. The page names the year from
+ * the browser's date, never through the relative `year` / `year-1`, which the
+ * server resolves on its own UTC date: near New Year those charted the year
+ * before or after the reader's (w31/340, as mobile's w21/148).
+ */
+const calendarYearRange = (year: number) => `${year}-01-01 - ${year}-12-31`;
+
 /** The loaded page's shape: its card of filters and summary rows, then a budget. */
 function BudgetLoadingSkeleton() {
   return (
@@ -190,18 +198,16 @@ export default function LedgerBudgetPage() {
     setSelectedTimeSpan(span);
   };
 
-  const timeFilter = useMemo(() => {
-    switch (selectedTimeSpan) {
-      case "this-year":
-        return "year";
-      case "last-year":
-        return "year-1";
-      case "last-12-months":
-        return rollingRange;
-      default:
-        return undefined;
-    }
-  }, [selectedTimeSpan, rollingRange]);
+  const today = format(new Date(), "yyyy-MM-dd");
+  const thisYear = Number(today.slice(0, 4));
+  const timeFilter =
+    selectedTimeSpan === "this-year"
+      ? calendarYearRange(thisYear)
+      : selectedTimeSpan === "last-year"
+        ? calendarYearRange(thisYear - 1)
+        : selectedTimeSpan === "last-12-months"
+          ? rollingRange
+          : undefined;
 
   // A saved budget can replace its dialog opener when the list refreshes.
   // Keep track of where focus belongs once the replacement is mounted.
@@ -239,29 +245,17 @@ export default function LedgerBudgetPage() {
         | Array<{ date?: string }>
         | undefined
     )?.[0]?.date ?? null;
-  const today = format(new Date(), "yyyy-MM-dd");
   const quietDay = budgetSummaryDay(today, dataThrough);
   // A span that begins after the entries end (This year or Last 12 months
   // on a ledger that stopped) holds no period with data: it is read for
   // today, as a live ledger is, and the note says why it is empty.
   const spanStart =
-    selectedTimeSpan === "this-year"
-      ? `${today.slice(0, 4)}-01-01`
-      : selectedTimeSpan === "last-12-months"
-        ? rollingRange?.slice(0, 10)
-        : undefined;
+    selectedTimeSpan === "last-year" ? undefined : timeFilter?.slice(0, 10);
   const spanAfterEntries = spanStart !== undefined && quietDay < spanStart;
   const asOf = spanAfterEntries ? today : quietDay;
-  // What the chosen span means in dates, said beside the control.
-  const thisYear = Number(today.slice(0, 4));
-  const spanDates =
-    selectedTimeSpan === "this-year"
-      ? `${thisYear}-01-01 – ${thisYear}-12-31`
-      : selectedTimeSpan === "last-year"
-        ? `${thisYear - 1}-01-01 – ${thisYear - 1}-12-31`
-        : selectedTimeSpan === "last-12-months" && rollingRange
-          ? rollingRange.replace(" - ", " – ")
-          : undefined;
+  // What the chosen span means in dates, said beside the control: the very
+  // range the cards ask for.
+  const spanDates = timeFilter?.replace(" - ", " – ");
   // A date in running text never breaks at its hyphens ("2025-" / "09-30").
   const wholeDate = (day: string) => day.replace(/-/g, "-\u2060");
   const summaryNote = [

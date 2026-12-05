@@ -244,19 +244,19 @@ describe("the header target for a dated period (w4/184)", () => {
 
   it("shows no target while last year's read is pending", () => {
     mockRead({ loading: true });
-    renderDining("year-1");
+    renderDining("2025-01-01 - 2025-12-31");
     expect(headerTarget()).toBe("—");
   });
 
   it("shows no target when last year's read fails", () => {
     mockRead({ error: new Error("unavailable") });
-    renderDining("year-1");
+    renderDining("2025-01-01 - 2025-12-31");
     expect(headerTarget()).toBe("—");
   });
 
   it("names the first target after last year once the read settles", () => {
     mockRead({ data: { getLedgerIntervalTotals: LAST_YEAR } });
-    renderDining("year-1");
+    renderDining("2025-01-01 - 2025-12-31");
     expect(headerTarget()).toBe("—");
     expect(screen.getByText(/No target yet.*Jan 1, 2026/)).toBeInTheDocument();
   });
@@ -292,13 +292,13 @@ describe("period data across a time-span change", () => {
     );
 
     mockRead({ loading: true });
-    view.rerender(diningCard("year"));
+    view.rerender(diningCard("2026-01-01 - 2026-12-31"));
     expect(
       screen.queryByRole("table", { name: "Expenses:Dining USD Period data" }),
     ).not.toBeInTheDocument();
 
     mockRead({ data: { getLedgerIntervalTotals: YEAR } });
-    view.rerender(diningCard("year"));
+    view.rerender(diningCard("2026-01-01 - 2026-12-31"));
     expect(screen.getByText("Period data").closest("details")).toHaveAttribute(
       "open",
     );
@@ -315,9 +315,9 @@ describe("period data across a time-span change", () => {
     expect(summary.closest("details")).not.toHaveAttribute("open");
 
     mockRead({ loading: true });
-    view.rerender(diningCard("year"));
+    view.rerender(diningCard("2026-01-01 - 2026-12-31"));
     mockRead({ data: { getLedgerIntervalTotals: YEAR } });
-    view.rerender(diningCard("year"));
+    view.rerender(diningCard("2026-01-01 - 2026-12-31"));
     expect(
       screen.getByText("Period data").closest("details"),
     ).not.toHaveAttribute("open");

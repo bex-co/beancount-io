@@ -19,6 +19,7 @@ import {
   budgetGroupDirection,
   budgetHeadlinePeriod,
   budgetHistoryAsRead,
+  budgetSpanEnded,
   budgetVariance,
   calculateBudgetForInterval,
   getIntervalStart,
@@ -83,7 +84,8 @@ export function useBudgetSnapshot({
   accounts?: readonly BudgetAccountSpan[];
 }) {
   const formatNum = useFormatNumber();
-  const asOf = asOfDay ?? format(new Date(), "yyyy-MM-dd");
+  const today = format(new Date(), "yyyy-MM-dd");
+  const asOf = asOfDay ?? today;
   const chartInterval = group.interval.toLowerCase() as ChartInterval;
 
   const { exact: currentBudgetValue, currency: budgetCurrency } = useMemo(
@@ -224,7 +226,9 @@ export function useBudgetSnapshot({
   // The headline describes the period containing `asOf`, not whichever
   // bucket the selected span happens to end on: "This year" ends in
   // December, and a rolling window clips (and so prorates) the current month.
-  const spanEnded = time === "year-1";
+  // The span's end is weighed against today, not `asOf`: Last year on a
+  // ledger that stopped in its October has still ended.
+  const spanEnded = budgetSpanEnded(time, today);
   // A span that ended ("Last year") is summarised by its period holding the
   // summarised day when it has one — a ledger that stopped in October is
   // read for its last whole month, not for the empty December after it —

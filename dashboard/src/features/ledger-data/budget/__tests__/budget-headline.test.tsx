@@ -190,7 +190,7 @@ describe("Budget card headline on 2026-10-15", () => {
   });
 
   it.each([
-    ["This year", "year", monthEnds("2026-01", "2026-12")],
+    ["This year", "2026-01-01 - 2026-12-31", monthEnds("2026-01", "2026-12")],
     [
       "Last 12 months",
       "2025-10-16 - 2026-10-15",
@@ -204,7 +204,7 @@ describe("Budget card headline on 2026-10-15", () => {
   });
 
   it("Last year describes its final period without borrowing a later target", () => {
-    renderCard("year-1", monthEnds("2025-01", "2025-12"));
+    renderCard("2025-01-01 - 2025-12-31", monthEnds("2025-01", "2025-12"));
     expect(valueAfter("Budget")).toBe("—");
     expect(valueAfter("Latest actual")).toBe("0 USD");
     expect(screen.getByText(/No target yet.*Aug 27, 2026/)).toBeVisible();
@@ -224,7 +224,7 @@ describe("Budget periods that ended before the first target", () => {
     },
     {
       label: "Last year",
-      time: "year-1",
+      time: "2025-01-01 - 2025-12-31",
       asOf: "2026-11-20",
       end: "2025-12-31",
       periodName: "December 2025",

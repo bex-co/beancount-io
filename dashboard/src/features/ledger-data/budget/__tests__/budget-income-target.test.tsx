@@ -61,7 +61,7 @@ function renderDecember(entries: BudgetEntry[], incomeRoot = "Income") {
       conversion="AT_COST"
       primaryCurrency="USD"
       incomeRoot={incomeRoot}
-      time="year-1"
+      time="2025-01-01 - 2025-12-31"
       onDelete={vi.fn()}
     />,
   );

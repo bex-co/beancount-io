@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   budgetGroupDirection,
   budgetHistoryAsRead,
+  budgetSpanEnded,
   calculateBudgetForInterval,
   groupBudgetEntries,
   readSparseBalanceAmount,
@@ -351,5 +352,28 @@ describe("budgetAmountForAccount", () => {
     ["-0.00", "Income:Salary", "Income", "0.00"],
   ])("stores %s for %s (root %j) as %s", (typed, account, root, stored) => {
     expect(budgetAmountForAccount(typed, account, root)).toBe(stored);
+  });
+});
+
+describe("budgetSpanEnded", () => {
+  it.each([
+    ["Last year", "2025-01-01 - 2025-12-31", "2026-01-01", true],
+    [
+      "Last year on its own last day",
+      "2025-01-01 - 2025-12-31",
+      "2025-12-31",
+      false,
+    ],
+    ["This year", "2026-01-01 - 2026-12-31", "2026-12-31", false],
+    [
+      "a rolling year chosen today",
+      "2025-12-04 - 2026-12-04",
+      "2026-12-04",
+      false,
+    ],
+    ["All time", undefined, "2026-12-04", false],
+    ["a relative word", "year-1", "2026-12-04", false],
+  ])("%s", (_, time, today, ended) => {
+    expect(budgetSpanEnded(time, today)).toBe(ended);
   });
 });

@@ -169,6 +169,10 @@ function expectHistories(accounts: string[]) {
   }
 }
 
+/** Last year as the page asks for it: the reader's previous calendar year. */
+const lastYear = new Date().getFullYear() - 1;
+const LAST_YEAR_RANGE = `${lastYear}-01-01 - ${lastYear}-12-31`;
+
 const monthlyAccounts = entries
   .filter((entry) => entry.values[1] === "monthly")
   .map((entry) => entry.values[0] as string);
@@ -190,7 +194,7 @@ function expectRetainedFilters() {
         accountName: "Expenses:Rent",
         interval: "monthly",
         conversion: "units",
-        time: "year-1",
+        time: LAST_YEAR_RANGE,
       }),
     }),
   );
@@ -292,7 +296,7 @@ describe("Budget search Clear focus on the owning page", () => {
             variables: expect.objectContaining({
               accountName: "Expenses:Travel",
               interval: "yearly",
-              time: "year-1",
+              time: LAST_YEAR_RANGE,
             }),
           }),
         );

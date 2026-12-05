@@ -340,6 +340,19 @@ export function calculateBudgetForInterval(
 }
 
 /**
+ * Whether a Budget time filter names a span that is over: an explicit range
+ * (`2025-01-01 - 2025-12-31`) whose last day is before `today`, as "Last
+ * year" is. This year and a rolling year still run; All time never ends.
+ */
+export function budgetSpanEnded(
+  time: string | undefined,
+  today: string,
+): boolean {
+  const end = time?.match(/^\d{4}-\d{2}-\d{2} - (\d{4}-\d{2}-\d{2})$/)?.[1];
+  return end !== undefined && end < today;
+}
+
+/**
  * The period a Budget card's headline describes, as its inclusive end date and
  * the index of the interval-totals bucket that covers it (`null` when no
  * bucket does, i.e. nothing was posted in it).
