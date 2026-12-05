@@ -7,7 +7,10 @@
  * one that only changes the closed account's figure, is not refused for it.
  * The engine also read `commodity_attr`'s config itself: a tuple or set of
  * values checked nothing, an empty value counted as set, and a value with a
- * comma or a number was refused (w31/238).
+ * comma or a number was refused (w31/238). Declared beside `check_closing`,
+ * a failed `closing: TRUE` balance on an account closed later went on the
+ * close line as a second copy of check_drained's error, where bean-check
+ * reports it at `<check_closing>:0` (w31/367).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -252,6 +255,110 @@ async function verifyStockPlacement(): Promise<void> {
   );
 }
 
+/**
+ * w31/367: each failure of check_closing's balance keeps the engine's words
+ * and no line, as without check_drained; check_drained's is on the close.
+ */
+async function verifyCheckClosingBeside(): Promise<void> {
+  const plugins = (...names: string[]) =>
+    names.map((name) => `plugin "beancount.plugins.${name}"`);
+  /** 500 borrowed, then 100 repaid on `marked` and marked closing. */
+  const loan = (marked: string, ...rest: string[]) => [
+    "2026-01-01 open Assets:Cash",
+    "2026-01-01 open Assets:Loan",
+    "2026-01-01 open Equity:Opening",
+    '2026-01-02 * "borrow"',
+    "  Assets:Loan  -500 USD",
+    "  Equity:Opening",
+    `${marked} * "repay part"`,
+    "  Assets:Loan  100 USD",
+    "    closing: TRUE",
+    "  Assets:Cash",
+    ...rest,
+  ];
+  const more = (date: string, amount: string) => [
+    `${date} * "repay more"`,
+    `  Assets:Loan  ${amount} USD`,
+    "  Assets:Cash",
+  ];
+  const close = "2026-01-16 close Assets:Loan";
+  const unplaced = (got: string) =>
+    `null Balance failed for Assets:Loan: expected 0 USD, got -${got} USD`;
+  const onClose = (line: number, got: string) =>
+    `${line} Balance failed for 'Assets:Loan': expected 0 USD != accumulated -${got} USD (${got} too little)`;
+  const both = plugins("check_closing", "check_drained");
+  const repro = loan("2026-01-03", close);
+  const rows: [string, string[], string[]][] = [
+    ["the repro", [...both, ...repro], [unplaced("400"), onClose(13, "400")]],
+    [
+      "check_drained declared first",
+      [...plugins("check_drained", "check_closing"), ...repro],
+      [unplaced("400"), onClose(13, "400")],
+    ],
+    [
+      "pedantic",
+      [
+        ...plugins("check_closing", "pedantic"),
+        "2026-01-01 commodity USD",
+        ...repro,
+      ],
+      [unplaced("400"), onClose(14, "400")],
+    ],
+    [
+      "check_closing alone",
+      [...plugins("check_closing"), ...repro],
+      [unplaced("400")],
+    ],
+    ["no close", [...both, ...loan("2026-01-03")], [unplaced("400")]],
+    [
+      "more repaid before the close",
+      [...both, ...loan("2026-01-03", ...more("2026-01-05", "150"), close)],
+      [unplaced("400"), onClose(16, "250")],
+    ],
+    [
+      "the rest repaid before the close",
+      [...both, ...loan("2026-01-03", ...more("2026-01-05", "400"), close)],
+      [unplaced("400")],
+    ],
+    // check_closing's balance falls on the close date: a check_drained
+    // after it sees it and drains nothing there.
+    [
+      "marked the day before the close",
+      [...both, ...loan("2026-01-15", ...more("2026-01-16", "50"), close)],
+      [unplaced("400")],
+    ],
+    [
+      "marked the day before the close, check_drained declared first",
+      [
+        ...plugins("check_drained", "check_closing"),
+        ...loan("2026-01-15", ...more("2026-01-16", "50"), close),
+      ],
+      [unplaced("400"), onClose(16, "350")],
+    ],
+    // Each run of check_drained skips the currency a balance on the close
+    // date checks; the engine drains once per run.
+    [
+      "check_drained twice on a close whose own date's balance holds the money",
+      [
+        ...plugins("check_drained", "check_drained"),
+        ...BODY,
+        "2026-08-30 balance Assets:Cash 49.75 USD",
+        "2026-08-30 close Assets:Cash",
+      ],
+      [],
+    ],
+  ];
+  for (const [what, lines, expected] of rows) {
+    const got = (await placed(lines)).map((line) => line.split("\n", 1)[0]);
+    if (JSON.stringify(got) !== JSON.stringify(expected)) {
+      fail(`${what}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(got)}`);
+    }
+  }
+  console.log(
+    "✓ beside check_drained, check_closing's failed balance keeps no line, as bean-check's <check_closing>:0, and check_drained's stays on the close; its balance on the close date skips the drain only for a check_drained declared after it, and each run skips a currency the close date's balance checks (w31/367)",
+  );
+}
+
 const MAIN = [
   'plugin "beancount.plugins.check_drained"',
   "plugin \"beancount.plugins.commodity_attr\" \"{'name': None}\"",
@@ -322,5 +429,6 @@ async function verifyKnownErrors(): Promise<void> {
 
 export async function verifyDrainedAndCommodityAttrErrors(): Promise<void> {
   await verifyStockPlacement();
+  await verifyCheckClosingBeside();
   await verifyKnownErrors();
 }

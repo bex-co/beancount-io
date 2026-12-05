@@ -1727,6 +1727,30 @@ engine's `check_drained` on a close stock keeps: a currency only a balance
 names, or one posted only after the close. `yarn verify:rustledger`
 (`scripts/close-tree-drains-and-notes.ts`) pins both over the live engine.
 
+`check_drained`'s failures sit on the account's `close` line, in stock's
+words (w31/156). Declared beside `check_closing`, a failed `closing: TRUE`
+balance on an account closed later went there too, as a second copy of
+check_drained's error, though stock reports it at `<check_closing>:0`: the
+engine words and places both plugins' balances alike (w31/367). The two are
+now told apart by figure: each balance fails with what the account and its
+sub-accounts held at the end of the day before it, so walking an account's
+marked postings and drained closes by date, check_closing's take their
+failures, which keep the engine's words and no line, as without
+`check_drained` (`closingBalances` in `check-drained.ts`). Of one day's,
+which read alike, check_closing's is listed first, as stock's line 0 sorts.
+Stock's `check_drained` skips a currency a balance on the close date
+checks (w31/158); a check_closing balance there counts only for a
+`check_drained` declared after it, which sees it, and each run skips it, so
+a second `check_drained` no longer leaves one of the engine's two drains on
+the close line. Against stock 3.2.3 on 1,600 random ledgers that close
+accounts with `closing` markers before, on and after the close, pads,
+sub-accounts, `close_tree`, `pedantic` and either plugin order, the
+`Balance failed` errors differed on 1,214 and now on 115. In 114 of those
+the engine already gave a figure or count of its own; in the last, whose
+pad names a closed sub-account, a stale engine failure the old rule happened
+to drop now shows. `yarn verify:rustledger`
+(`scripts/drained-and-attr-errors.ts`) pins stock's lines.
+
 `sellgains` reads stock's figures where the engine's stream loses them
 (w31/207, `sell-gains.ts`). Stock infers the plugin's tolerance only from the
 postings the ledger wrote: booking marks an interpolated one `__automatic__`

@@ -129,6 +129,7 @@ import {
 } from "./generated-closes";
 import { reconcileCheckCommodityErrors } from "./check-commodity";
 import {
+  closingBalances,
   reconcileCheckDrainedErrors,
   withoutDroppedCloseDrains,
 } from "./check-drained";
@@ -1995,13 +1996,11 @@ async function parseLedgerFilesUncached(
   // padding copies its pad's and balance's, so each copy keeps their order
   // and claims no written entry of its own (w31/350).
   orderMetaAsWritten(directives, files, entryPoint);
+  // The transactions stock's balances count.
+  const counted = (transaction: DirectiveJson) =>
+    !uncounted.has(transaction) && !isUnbookedDirective(transaction);
   // At stock's places: a position that netted to zero passes none on (w31/357).
-  withStockPaddingNumbers(
-    directives,
-    padding.balances,
-    (transaction) =>
-      !uncounted.has(transaction) && !isUnbookedDirective(transaction),
-  );
+  withStockPaddingNumbers(directives, padding.balances, counted);
   directives = mergePaddingTransactions(
     directives,
     padding.paddingTransactions,
@@ -2010,12 +2009,29 @@ async function parseLedgerFilesUncached(
   );
   // After the pad recheck, whose second run reports the engine's words again:
   // the balances stock never drains leave with their failures (w31/311).
+  // check_closing's failures are told from check_drained's first, and stay
+  // where stock puts them, nowhere (w31/367).
+  const closing = closingBalances(
+    errors,
+    directives,
+    closingPostings,
+    counted,
+    files,
+    entryPoint,
+  );
   ({ directives, errors } = withoutDroppedCloseDrains(
     directives,
     errors,
     droppedDrains,
+    closing.failed,
   ));
-  errors = reconcileCheckDrainedErrors(errors, directives, files, entryPoint);
+  errors = reconcileCheckDrainedErrors(
+    errors,
+    directives,
+    files,
+    entryPoint,
+    closing,
+  );
   // Stock allows one balance figure per account, currency and day, counting
   // the plugins' zero balances, raw mode too (w31/193).
   errors = [

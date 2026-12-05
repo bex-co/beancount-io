@@ -1,5 +1,9 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { reconcileCheckDrainedErrors } from "../check-drained";
+import {
+  closingBalances,
+  reconcileCheckDrainedErrors,
+  withoutDroppedCloseDrains,
+} from "../check-drained";
 import { reconcileCoherentCostErrors } from "../coherent-cost";
 import { reconcileCommodityAttrErrors } from "../commodity-attr";
 import { reconcileLeafOnlyErrors } from "../leafonly";
@@ -422,6 +426,272 @@ describe("reconcileCheckDrainedErrors", () => {
     expect(locate([engine("49.75")], undeclared)).toEqual([
       [null, engine("49.75").message],
     ]);
+  });
+});
+
+/**
+ * w31/367: with both plugins declared, a failed `closing: TRUE` balance on an
+ * account that is closed later went on the close line as a second copy of
+ * check_drained's error. bean-check 3.2.3 reports it at `<check_closing>:0`;
+ * here it keeps the engine's words and no place, as it does without
+ * check_drained.
+ */
+describe("check_closing's failures beside check_drained's", () => {
+  const plugins = (...names: string[]) =>
+    names.map((name) => `plugin "beancount.plugins.${name}"`);
+  const body = ["2026-01-01 open Assets:Loan", "2026-01-16 close Assets:Loan"];
+  const both = [...plugins("check_closing", "check_drained"), ...body];
+  const failure = (
+    got: string,
+    account = "Assets:Loan",
+    currency = "USD",
+  ): BeancountError => ({
+    ...pluginError(
+      `Balance failed for ${account}: expected 0 ${currency}, got ${got} ${currency}\n  note: directive was synthesized by a plugin (no source location in your files)`,
+    ),
+    code: "E2001",
+    phase: "validate",
+  });
+  const close = (
+    date = "2026-01-16",
+    account = "Assets:Loan",
+  ): DirectiveJson => ({
+    type: "close",
+    date,
+    account,
+  });
+  const move = (
+    date: string,
+    number: string,
+    account = "Assets:Loan",
+    currency = "USD",
+  ): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: "",
+    tags: [],
+    links: [],
+    postings: [{ account, units: { number, currency } }],
+  });
+  const zero = (date: string, account = "Assets:Loan"): DirectiveJson => ({
+    type: "balance",
+    date,
+    account,
+    amount: { number: "0", currency: "USD" },
+  });
+  const marked = (date: string, account = "Assets:Loan") => ({
+    date,
+    account,
+    currency: "USD",
+  });
+  /** The repro: 500 borrowed, 100 repaid and marked, then the close. */
+  const repro = [
+    move("2026-01-02", "-500"),
+    move("2026-01-03", "100"),
+    zero("2026-01-04"),
+    close(),
+    zero("2026-01-17"),
+  ];
+  const reconcile = (
+    lines: string[],
+    errors: BeancountError[],
+    directives: DirectiveJson[],
+    marks = [marked("2026-01-03")],
+    counts: (transaction: DirectiveJson) => boolean = () => true,
+  ) => {
+    const files = { "main.bean": lines.join("\n") };
+    const closing = closingBalances(
+      errors,
+      directives,
+      marks,
+      counts,
+      files,
+      "main.bean",
+    );
+    return placed(
+      reconcileCheckDrainedErrors(
+        errors,
+        directives,
+        files,
+        "main.bean",
+        closing,
+      ),
+    );
+  };
+  const onClose = (got: string, line = 4, account = "Assets:Loan") => [
+    line,
+    `Balance failed for '${account}': expected 0 USD != accumulated ${got} USD (${got.replace("-", "")} too ${got.startsWith("-") ? "little" : "much"})`,
+  ];
+  const unplaced = (got: string, account = "Assets:Loan") => [
+    null,
+    failure(got, account).message,
+  ];
+
+  it("leaves the marked posting's failure unlocated, and check_drained's on the close", () => {
+    expect(reconcile(both, [failure("-400"), failure("-400")], repro)).toEqual([
+      unplaced("-400"),
+      onClose("-400"),
+    ]);
+    // Declared the other way round, and with pedantic's check_drained.
+    for (const order of [
+      plugins("check_drained", "check_closing"),
+      plugins("pedantic", "check_closing"),
+      plugins("check_closing", "pedantic"),
+    ]) {
+      expect(
+        reconcile(
+          [...order, ...body],
+          [failure("-400"), failure("-400")],
+          repro,
+        ),
+      ).toEqual([unplaced("-400"), onClose("-400")]);
+    }
+  });
+
+  it("changes nothing without check_drained or without the close", () => {
+    const alone = [...plugins("check_closing"), ...body];
+    expect(reconcile(alone, [failure("-400")], repro)).toEqual([
+      unplaced("-400"),
+    ]);
+    expect(reconcile(both, [failure("-400")], repro.slice(0, 3))).toEqual([
+      unplaced("-400"),
+    ]);
+  });
+
+  it("tells the two apart by figure, whichever the engine lists first", () => {
+    const repaid = [...repro, move("2026-01-05", "150")];
+    expect(reconcile(both, [failure("-400"), failure("-250")], repaid)).toEqual(
+      [unplaced("-400"), onClose("-250")],
+    );
+    expect(reconcile(both, [failure("-250"), failure("-400")], repaid)).toEqual(
+      [onClose("-250"), unplaced("-400")],
+    );
+    // Drained by the close: only the marked posting's balance fails.
+    const drained = [...repro, move("2026-01-05", "400")];
+    expect(reconcile(both, [failure("-400")], drained)).toEqual([
+      unplaced("-400"),
+    ]);
+  });
+
+  it("counts a sub-account's postings, and skips a transaction the engine does not count", () => {
+    const child = move("2026-01-02", "150", "Assets:Loan:Sub");
+    expect(
+      reconcile(both, [failure("-250"), failure("-250")], [child, ...repro]),
+    ).toEqual([unplaced("-250"), onClose("-250")]);
+    const refused = move("2026-01-02", "-1000");
+    expect(
+      reconcile(
+        both,
+        [failure("-400"), failure("-400")],
+        [refused, ...repro],
+        undefined,
+        (transaction) => transaction !== refused,
+      ),
+    ).toEqual([unplaced("-400"), onClose("-400")]);
+  });
+
+  it("lists one day's check_closing failure first, as stock does", () => {
+    const sameDay = [
+      move("2026-01-02", "-500"),
+      move("2026-01-16", "100"),
+      close(),
+      zero("2026-01-17"),
+      zero("2026-01-17"),
+    ];
+    expect(
+      reconcile(both, [failure("-400"), failure("-400")], sameDay, [
+        marked("2026-01-16"),
+      ]),
+    ).toEqual([unplaced("-400"), onClose("-400")]);
+  });
+
+  it("drains no income or expense account, so its marked failure stays unlocated", () => {
+    const fee = [
+      ...plugins("check_closing", "check_drained"),
+      "2026-01-01 open Expenses:Fee",
+      "2026-01-16 close Expenses:Fee",
+    ];
+    // Marked after the close, at the figure the close held.
+    const directives = [
+      move("2026-01-03", "100", "Expenses:Fee"),
+      close("2026-01-16", "Expenses:Fee"),
+      move("2026-01-18", "50", "Expenses:Fee"),
+      move("2026-01-20", "-50", "Expenses:Fee"),
+    ];
+    expect(
+      reconcile(fee, [failure("100", "Expenses:Fee")], directives, [
+        marked("2026-01-20", "Expenses:Fee"),
+      ]),
+    ).toEqual([unplaced("100", "Expenses:Fee")]);
+  });
+
+  it("skips the drain for a marked balance on the close date only for a check_drained after check_closing", () => {
+    // Marked the day before the close: check_closing's balance falls on it.
+    const eve = [
+      move("2026-01-02", "-500"),
+      move("2026-01-15", "100"),
+      move("2026-01-16", "50"),
+      zero("2026-01-16"),
+      close(),
+      zero("2026-01-17"),
+    ];
+    const errors = [failure("-400"), failure("-350")];
+    const marks = [marked("2026-01-15")];
+    expect(reconcile(both, errors, eve, marks)).toEqual([unplaced("-400")]);
+    const after = [...plugins("check_drained", "check_closing"), ...body];
+    expect(reconcile(after, errors, eve, marks)).toEqual([
+      unplaced("-400"),
+      onClose("-350"),
+    ]);
+    // A balance written there checks it for either.
+    const written = [...eve, zero("2026-01-16")];
+    expect(reconcile(after, errors, written, marks)).toEqual([
+      unplaced("-400"),
+    ]);
+  });
+
+  it("drops a drain a written balance on the close date checks once per run", () => {
+    const twice = [...plugins("check_drained", "check_drained"), ...body];
+    const directives = [
+      move("2026-01-02", "-500"),
+      zero("2026-01-16"),
+      close(),
+      zero("2026-01-17"),
+      zero("2026-01-17"),
+    ];
+    // The written balance's own failure is located, and stays.
+    const written = { ...failure("-500"), file: "main.bean", line: 9 };
+    expect(
+      reconcile(
+        twice,
+        [written, failure("-500"), failure("-500")],
+        directives,
+        [],
+      ),
+    ).toEqual([[9, written.message]]);
+  });
+
+  it("keeps check_closing's failure where close_tree's drain leaves", () => {
+    const extra = zero("2026-01-17");
+    const directives = [...repro.slice(0, 4), move("2026-01-05", "150"), extra];
+    const errors = [failure("-400"), failure("-250")];
+    const files = { "main.bean": both.join("\n") };
+    const closing = closingBalances(
+      errors,
+      directives,
+      [marked("2026-01-03")],
+      () => true,
+      files,
+      "main.bean",
+    );
+    const left = withoutDroppedCloseDrains(
+      directives,
+      errors,
+      new Set([extra]),
+      closing.failed,
+    );
+    expect(left.errors).toEqual([errors[0]]);
   });
 });
 
