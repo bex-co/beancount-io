@@ -1,5 +1,5 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
-import { errorsHiddenByUnusedPads } from "../pad-recheck";
+import { errorsHiddenByUnusedPads, withoutPads } from "../pad-recheck";
 
 /** The errors a re-check adds. */
 const added = async (...args: Parameters<typeof errorsHiddenByUnusedPads>) =>
@@ -1012,5 +1012,40 @@ describe("errorsHiddenByUnusedPads", () => {
       expect(reparse).not.toHaveBeenCalled();
       expect(result).toEqual({ added: [], cleared: [] });
     });
+  });
+});
+
+// w31/371: a raw-mode balance step with no pad step before it checks the
+// ledger as it is written, with no padding.
+describe("withoutPads", () => {
+  it("blanks every pad in every file, keeping each other line", () => {
+    const files = {
+      "main.bean": [
+        "2026-01-01 open Assets:Cash",
+        "2026-02-01 pad Assets:Cash Equity:Open",
+        '  note: "filled"',
+        "2026/02/03\tpad Assets:Cash Equity:Open",
+        '2026-02-04 note Assets:Cash "pad Assets:Cash"',
+        'include "other.bean"',
+      ].join("\n"),
+      "other.bean": "2026-03-01 pad Assets:Cash Equity:Open\n",
+    };
+    expect(withoutPads(files)).toEqual({
+      "main.bean": [
+        "2026-01-01 open Assets:Cash",
+        "",
+        "",
+        "",
+        '2026-02-04 note Assets:Cash "pad Assets:Cash"',
+        'include "other.bean"',
+      ].join("\n"),
+      "other.bean": "\n",
+    });
+  });
+
+  it("is undefined when no file writes a pad", () => {
+    expect(
+      withoutPads({ "main.bean": "2026-01-01 open Assets:Cash\n" }),
+    ).toBeUndefined();
   });
 });

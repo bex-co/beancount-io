@@ -2,6 +2,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { indexBlocks, type BlockIndex } from "./block-index";
 import { directiveToText } from "./journal-serialize";
 import { padLocator, unusedPadError } from "./pad-tolerance";
+import { SOURCE_DATE } from "./source-date";
 
 type Pad = Extract<DirectiveJson, { type: "pad" }>;
 type Balance = Extract<DirectiveJson, { type: "balance" }>;
@@ -264,6 +265,28 @@ function withoutBlocks(
     for (let at = block.startLine; at < block.endLine; at += 1) lines[at] = "";
   }
   return lines.join("\n");
+}
+
+/** A block that is a `pad`: its date, any spelling the lexer reads, and the keyword. */
+const PAD_BLOCK = new RegExp(String.raw`^${SOURCE_DATE}[ \t]+pad[ \t]`, "u");
+
+/**
+ * `files` with every `pad` blanked, every other line number kept, or
+ * `undefined` when no file writes one: the ledger as a balance check sees it
+ * before any padding (w31/371).
+ */
+export function withoutPads(files: FileMap): FileMap | undefined {
+  const index = indexBlocks(files);
+  let blanked: FileMap | undefined;
+  for (const [file, source] of Object.entries(files)) {
+    const starts = [...index.blocks(file)]
+      .filter((block) => block.isDated && PAD_BLOCK.test(block.text))
+      .map((block) => block.startLine + 1);
+    if (starts.length === 0) continue;
+    blanked ??= { ...files };
+    blanked[file] = withoutBlocks(index, file, source, starts);
+  }
+  return blanked;
 }
 
 /** What tells two reports of one error apart: its code, words and place. */

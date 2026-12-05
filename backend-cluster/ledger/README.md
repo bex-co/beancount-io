@@ -1224,6 +1224,44 @@ appended transaction only. `yarn verify:rustledger` pins every directive
 kind against stock 3.2.3 (`verifyPushmetaOnTransactionsAlone`,
 `scripts/entry-move.ts`).
 
+## `option "plugin_processing_mode" "raw"`
+
+Stock's loader runs three steps of its own around a ledger's plugins:
+`beancount.ops.documents` before them, `beancount.ops.pad` and
+`beancount.ops.balance` after. Raw mode runs only the plugins the entry
+point declares, so a raw-mode ledger finds no `option "documents"` files and
+checks no document file, inserts no padding and checks no balance, unless it
+names a step as a plugin: `plugin "beancount.ops.pad"`. The engine accepts
+the option and runs all three steps, so the parse leaves out each one the
+ledger does not name (`ops-plugins.ts`, w21/656). Hosted also refused the
+three names as unknown plugins, so a ledger that turned padding and balance
+checks back on read two plugin errors, no padding, and no failed balance
+(w31/371).
+
+| Step named in raw mode | What runs |
+| --- | --- |
+| none | no padding, no pad or balance errors (E2001–E2004), no document discovery, no missing root or file (E7006, E8001) |
+| `beancount.ops.pad` | the padding and the pad errors (E2003, E2004) |
+| `beancount.ops.balance` | the balance verdicts (E2001, E2002), checked with no padding |
+| `beancount.ops.pad`, then `beancount.ops.balance` | both, as in the default mode |
+| `beancount.ops.balance`, then `beancount.ops.pad` | the padding, with every balance checked before it |
+| `beancount.ops.documents` | discovery, the missing root and the missing file |
+
+A balance checked before padding is checked on the source with its pads
+blanked (`withoutPads`, `pad-recheck.ts`). Unknown accounts and duplicate
+balances are validation, which raw mode runs. A step named with a config
+runs nothing, and reports stock's error for each of its functions
+(`Error applying plugin "beancount.ops.pad": pad() takes 2 positional
+arguments but 3 were given`). MCP, REST and GraphQL read the same check.
+
+Two differences remain. In the default mode stock runs a named step a
+second time at its line, so `plugin "beancount.ops.pad"` adds an `Unused Pad
+entry` and `plugin "beancount.ops.balance"` repeats a failure; the parse
+runs each step once and reads the line clean. And a step runs where the
+engine runs it, not at its place among the other plugins. `yarn
+verify:rustledger` (`scripts/raw-plugin-steps.ts`) pins each declaration
+against stock 3.2.3.
+
 ## A position that nets to zero: its decimal places
 
 Stock's `Inventory` removes a position whose units net to zero, so the next

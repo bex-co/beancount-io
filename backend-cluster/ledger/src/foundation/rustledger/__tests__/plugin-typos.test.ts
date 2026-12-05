@@ -99,7 +99,6 @@ describe("refusedPlugin", () => {
       "foo.noduplicates",
       "foo.unrealized",
       "my_plugins.rules",
-      "beancount.ops.pad",
       "beancount.plugins.auto_accounts.extra",
     ]) {
       expect(refusedPlugin(name)).toEqual({
@@ -107,6 +106,21 @@ describe("refusedPlugin", () => {
         hint: null,
       });
     }
+  });
+
+  // w31/371: Beancount's own steps, which a raw-mode ledger names to run.
+  it("leaves Beancount's own documents, pad and balance steps alone", () => {
+    for (const name of [
+      "beancount.ops.documents",
+      "beancount.ops.pad",
+      "beancount.ops.balance",
+    ]) {
+      expect(refusedPlugin(name)).toBeNull();
+    }
+    expect(refusedPlugin("beancount.ops.pads")).toEqual({
+      message: unknown("beancount.ops.pads"),
+      hint: 'Did you mean "beancount.ops.pad"?',
+    });
   });
 
   it("points a misspelled package at the shipped module it is near", () => {

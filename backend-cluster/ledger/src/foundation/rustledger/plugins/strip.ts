@@ -1,4 +1,5 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
+import { OPS_PLUGIN_FUNCTIONS } from "../ops-plugins";
 import { refusedPlugin } from "../plugin-typos";
 import { withStockBookingMethods } from "../stock-booking-methods";
 import { decodeStringLiteral, scanDirectives } from "./collect-plugins";
@@ -97,6 +98,11 @@ export function currencyAccountsBase(config: string): string {
  * - A name stock Beancount cannot import (see {@link refusedPlugin}) is
  *   blanked, so the engine's native plugin of that name never runs, and
  *   reported as an error on its line (w31/172).
+ * - One of Beancount's own steps (`beancount.ops.pad`, `.balance`,
+ *   `.documents`) is blanked: the engine pads, checks and finds documents
+ *   itself, and the parse leaves out what raw mode does not run
+ *   (`opsSteps`). With a config, stock calls each of the step's functions
+ *   with an argument it does not take, and reports each failure (w31/371).
  * - `currency_accounts` with no config is blanked and reported: stock's
  *   plugin requires its config and fails, where the engine ran it with the
  *   default base. A config that is not a valid account name
@@ -122,6 +128,20 @@ export function stripUnavailablePlugins(
       const refused = refusedPlugin(name);
       if (refused !== null) {
         report(refused.message, refused.hint, line);
+        return "";
+      }
+      const steps = OPS_PLUGIN_FUNCTIONS.get(name);
+      if (steps !== undefined) {
+        if (rawConfig !== undefined) {
+          for (const step of steps) {
+            errors.push(
+              pluginError(
+                `Error applying plugin "${name}": ${step}() takes 2 positional arguments but 3 were given`,
+                { file: entryPoint, line },
+              ),
+            );
+          }
+        }
         return "";
       }
       if (name !== CURRENCY_ACCOUNTS) return null;

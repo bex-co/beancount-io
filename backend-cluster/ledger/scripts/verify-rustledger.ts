@@ -174,6 +174,7 @@ import { verifyPadAtCost } from "./pad-at-cost";
 import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
 import { verifyUnbookedChecks } from "./unbooked-checks";
 import { verifyPadVerdicts } from "./pad-verdicts";
+import { verifyRawPluginSteps } from "./raw-plugin-steps";
 import { verifyRefusedLots } from "./refused-lots";
 import { verifyCurrencyGroups } from "./currency-groups";
 import { verifyUncostedReductions } from "./uncosted-reductions";
@@ -12517,6 +12518,7 @@ poptag #qa-pushed
   await verifyPadToleranceMultiplier();
   await verifyUnbookedChecks();
   await verifyPadVerdicts();
+  await verifyRawPluginSteps();
   await verifyCostCurrencyInference();
   await verifyUnitsCurrencyInference();
   await verifyRefusedLots();

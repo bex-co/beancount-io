@@ -3,7 +3,6 @@ import {
   isRawPluginProcessing,
   locateOptionErrors,
   reconcileOptionErrors,
-  withoutPadAndBalanceChecks,
 } from "../option-validation";
 
 // w21/308: Beancount's own default `account_previous_balances` and
@@ -261,14 +260,5 @@ describe("raw plugin processing", () => {
         "main.bean",
       ),
     ).toBe(false);
-  });
-
-  it("drops only the pad and balance-check errors", () => {
-    const coded = (code: string) => ({ ...error(code), code });
-    expect(
-      withoutPadAndBalanceChecks(
-        ["E2001", "E2002", "E2003", "E2004", "E1001", "E7002"].map(coded),
-      ).map((kept) => kept.code),
-    ).toEqual(["E1001", "E7002"]);
   });
 });

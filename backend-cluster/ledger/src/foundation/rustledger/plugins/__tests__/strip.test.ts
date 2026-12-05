@@ -222,6 +222,53 @@ describe("stripUnavailablePlugins", () => {
     ]);
   });
 
+  // w31/371: the engine pads, checks and finds documents itself, and refused
+  // these names; the parse runs each step only where stock does.
+  it("blanks Beancount's own steps with no error, and reports one with a config", () => {
+    const files = {
+      "main.bean": [
+        'plugin "beancount.ops.documents"',
+        'plugin "beancount.ops.pad"',
+        'plugin "beancount.ops.balance"',
+        'plugin "beancount.ops.documents" "x"',
+        'plugin "beancount.ops.balance" ""',
+        "2026-01-01 open Assets:Cash",
+      ].join("\n"),
+    };
+
+    const result = stripUnavailablePlugins(files, "main.bean");
+    expect(result.strippedFiles["main.bean"].split("\n")).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "",
+      "2026-01-01 open Assets:Cash",
+    ]);
+    expect(
+      result.errors.map(({ code, line, message }) => ({ code, line, message })),
+    ).toEqual([
+      {
+        code: null,
+        line: 4,
+        message:
+          'Error applying plugin "beancount.ops.documents": process_documents() takes 2 positional arguments but 3 were given',
+      },
+      {
+        code: null,
+        line: 4,
+        message:
+          'Error applying plugin "beancount.ops.documents": verify_document_files_exist() takes 2 positional arguments but 3 were given',
+      },
+      {
+        code: null,
+        line: 5,
+        message:
+          'Error applying plugin "beancount.ops.balance": check() takes 2 positional arguments but 3 were given',
+      },
+    ]);
+  });
+
   // w31/237: a config written one key per line is one directive, which the
   // engine ran when only its first line was read.
   it("blanks every line of a refused plugin written over several, reporting its first", () => {

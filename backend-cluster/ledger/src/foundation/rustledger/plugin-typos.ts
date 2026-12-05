@@ -1,3 +1,5 @@
+import { OPS_PLUGIN_FUNCTIONS } from "./ops-plugins";
+
 const BUILTIN_PREFIX = "beancount.plugins.";
 const FAVA_PREFIX = "fava.plugins.";
 
@@ -23,6 +25,9 @@ const SHIPPED_PLUGINS = [
   "unique_prices",
 ].map((module) => `${BUILTIN_PREFIX}${module}`);
 
+/** What stock imports and runs: those modules and its own steps' (w31/371). */
+const KNOWN_PLUGINS = [...SHIPPED_PLUGINS, ...OPS_PLUGIN_FUNCTIONS.keys()];
+
 /** Edit distance between two short names. */
 function distance(left: string, right: string): number {
   let row = Array.from({ length: right.length + 1 }, (_, i) => i);
@@ -43,8 +48,9 @@ function distance(left: string, right: string): number {
 /**
  * Why Beancount.io refuses `plugin "<name>"`, or `null` when it leaves the
  * line to run. Beancount imports the name as a Python module, so it can run
- * only `beancount.plugins.<m>` for a module it ships; any other name is
- * `Error importing`. The engine instead runs a native plugin of that name,
+ * only `beancount.plugins.<m>` for a module it ships, or one of its own
+ * steps' `beancount.ops` modules, which a ledger names to run them under raw
+ * plugin processing (w31/371); any other name is `Error importing`. The engine instead runs a native plugin of that name,
  * bare or under `beancount.plugins.` (`rename_accounts`, `effective_date`,
  * `noduplicates`), so a line stock refuses read clean and changed every
  * report (w31/172). It also runs one chosen by the last segment of any other
@@ -59,7 +65,7 @@ export function refusedPlugin(
   name: string,
 ): { message: string; hint: string | null } | null {
   if (name.startsWith(FAVA_PREFIX)) return null;
-  if (SHIPPED_PLUGINS.includes(name)) return null;
+  if (KNOWN_PLUGINS.includes(name)) return null;
   // A bare name is compared as the `beancount.plugins.` name it stands for.
   const qualified = name.includes(".") ? name : `${BUILTIN_PREFIX}${name}`;
   if (qualified === `${BUILTIN_PREFIX}unrealized`) {
@@ -68,7 +74,7 @@ export function refusedPlugin(
       hint: "The Balance Sheet's At Market Value view shows unrealized gains under Equity:Unrealized by default.",
     };
   }
-  const nearest = SHIPPED_PLUGINS.map(
+  const nearest = KNOWN_PLUGINS.map(
     (known) => [known, distance(qualified, known)] as const,
   ).sort((left, right) => left[1] - right[1])[0];
   return {

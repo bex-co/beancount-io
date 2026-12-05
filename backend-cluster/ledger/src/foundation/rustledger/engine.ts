@@ -27,6 +27,7 @@ import {
   errorKey,
   errorsHiddenByUnusedPads,
   padsPaddedFrom,
+  withoutPads,
 } from "./pad-recheck";
 import { countsRefused, withBalanceVerdictsOf } from "./unbooked-checks";
 import { withBalanceErrorDates } from "./balance-error-dates";
@@ -195,12 +196,12 @@ import {
   unbookedTransactions,
   withoutUnbookedTransactions,
 } from "./book-errors";
+import { locateOptionErrors, reconcileOptionErrors } from "./option-validation";
 import {
-  isRawPluginProcessing,
-  locateOptionErrors,
-  reconcileOptionErrors,
-  withoutPadAndBalanceChecks,
-} from "./option-validation";
+  opsSteps,
+  withoutSkippedSteps,
+  withUnpaddedBalanceVerdicts,
+} from "./ops-plugins";
 import { isDocumentValidationError } from "./document-validation";
 import {
   locateIncludeAndPluginErrors,
@@ -1341,6 +1342,9 @@ async function parseLedgerFilesUncached(
 ): Promise<LedgerSnapshot> {
   const files = filesAsStockLexes(source);
   const declared = collectLedgerPlugins(files[entryPoint]);
+  // Beancount's own documents, pad and balance steps: under raw plugin
+  // processing only those the ledger names run (w21/656, w31/371).
+  const steps = opsSteps(files, entryPoint);
   const applyTs =
     options.applyTsPlugins !== false &&
     declared.some((name) => name.startsWith("fava.plugins."));
@@ -1432,13 +1436,16 @@ async function parseLedgerFilesUncached(
   // stock reports each account an entry names once (w31/338).
   let errors = [...oncePerAccountPerEntry(located), ...unavailablePlugins];
   let paddingTransactions = raw.paddingTransactions;
-  // Beancount finds `option "documents"` files before any plugin (w21/738).
-  const discovered = discoverDocuments(
-    directives,
-    files[entryPoint],
-    entryPoint,
-    options.repoPaths,
-  );
+  // Beancount finds `option "documents"` files before any plugin (w21/738),
+  // in its documents step, which raw mode runs only when the ledger names it.
+  const discovered = steps.documents
+    ? discoverDocuments(
+        directives,
+        files[entryPoint],
+        entryPoint,
+        options.repoPaths,
+      )
+    : { documents: [], errors: [], reported: new Set<string>() };
   errors = [...errors, ...discovered.errors];
 
   // rustledger 0.21's Document JSON omits inline tags/links. Recover them from
@@ -1577,7 +1584,10 @@ async function parseLedgerFilesUncached(
   // The WASM engine has no filesystem, so its `document`/`option "documents"`
   // existence checks always fail. Reconcile them against the real repo file
   // inventory (`repoPaths`), then recompute validity from the resulting errors.
-  errors = reconcileDocumentErrors(errors, options.repoPaths);
+  // Both checks are the documents step's.
+  errors = steps.documents
+    ? reconcileDocumentErrors(errors, options.repoPaths)
+    : errors.filter((error) => !isDocumentValidationError(error));
   errors = locateOptionErrors(reconcileOptionErrors(errors), files, entryPoint);
   // Beancount refuses a sale from an AVERAGE position; rustledger books it.
   // Refused, the sale is not booked, so no balance counts it (w31/183).
@@ -1873,10 +1883,7 @@ async function parseLedgerFilesUncached(
   let checkedFiles = engineFiles;
   // The stream a plugin transformed, so checked (w31/343).
   let checkedStream: readonly DirectiveJson[] = directives;
-  if (isRawPluginProcessing(files, entryPoint)) {
-    paddingTransactions = [];
-    errors = withoutPadAndBalanceChecks(errors);
-  } else {
+  if (steps.pad || steps.balance) {
     // The engine pads and checks balances without the postings of an account
     // before its open, or never opened; Beancount reads every one (w31/343).
     // The padding and the balance verdicts come from the source with each
@@ -1936,6 +1943,8 @@ async function parseLedgerFilesUncached(
       uncounted = refused;
     }
   }
+  // No padding without the pad step.
+  if (!steps.pad) paddingTransactions = [];
   // The inferred balance tolerance scales with the ledger's
   // `tolerance_multiplier`, as stock's `get_balance_tolerance` does; the
   // option lives in the entry point alone (w31/103), like the transaction
@@ -1962,37 +1971,44 @@ async function parseLedgerFilesUncached(
     // Nor against the lots the account holds at cost (w31/194).
     ...padAtCostErrors(directives, padding.balances, errors, files, entryPoint),
   ];
-  if (!isRawPluginProcessing(files, entryPoint)) {
-    const transformed = directives;
+  // The engine's errors for the source the balances were checked against,
+  // with pads blanked (`blanked`), or for the stream a plugin transformed with
+  // `removed` swapped for `standIns`. Checked again as the first pass was: the
+  // blanked source has no amortize_over or forecast copies, so every balance
+  // on an account a plugin moved failed against the untransformed postings
+  // (w21/704).
+  const recheck = (
+    blanked: FileMap,
+    removed: readonly DirectiveJson[],
+    standIns: readonly DirectiveJson[],
+  ): Promise<readonly BeancountError[] | null> => {
+    if (!validatedTransformed) {
+      return snapshotBookedInStockOrder(blanked, entryPoint).then(
+        (booked) =>
+          booked?.errors ??
+          withLedger(blanked, entryPoint, (ledger) =>
+            withGlobIncludesRead(ledger.getErrors()),
+          ),
+      );
+    }
+    // Every used pad can be removed (w31/014): look each up once. A stream
+    // that does not render (null) leaves the first run's verdicts.
+    const gone = new Set<DirectiveJson>([...removed, ...uncounted]);
+    return transformedValidationErrors(
+      [
+        ...checkedStream.filter((directive) => !gone.has(directive)),
+        ...standIns,
+      ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
+      files[entryPoint],
+    );
+  };
+  if (steps.pad) {
     const hidden = await errorsHiddenByUnusedPads(
-      transformed,
+      directives,
       padding.paddingTransactions,
       checkedFiles,
       errors,
-      // Checked again as the first pass was: the blanked source has no
-      // amortize_over or forecast copies, so every balance on an account a
-      // plugin moved failed against the untransformed postings (w21/704).
-      (blanked, removed, standIns) => {
-        if (!validatedTransformed) {
-          return snapshotBookedInStockOrder(blanked, entryPoint).then(
-            (booked) =>
-              booked?.errors ??
-              withLedger(blanked, entryPoint, (ledger) =>
-                withGlobIncludesRead(ledger.getErrors()),
-              ),
-          );
-        }
-        // Every used pad can be removed (w31/014): look each up once. A
-        // stream that does not render (null) leaves the first run's verdicts.
-        const gone = new Set<DirectiveJson>([...removed, ...uncounted]);
-        return transformedValidationErrors(
-          [
-            ...checkedStream.filter((directive) => !gone.has(directive)),
-            ...standIns,
-          ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)),
-          files[entryPoint],
-        );
-      },
+      recheck,
       currencyAccounts.unchecked,
       entryPoint,
     );
@@ -2002,6 +2018,19 @@ async function parseLedgerFilesUncached(
       ...hidden.added,
     ];
   }
+  // Under raw mode, a balance step declared above the pad step, or without
+  // one, checks every balance before any padding (w31/371).
+  const pads = steps.unpaddedBalances
+    ? checkedStream.filter((directive) => directive.type === "pad")
+    : [];
+  const unpadded = pads.length > 0 ? withoutPads(checkedFiles) : undefined;
+  if (unpadded !== undefined) {
+    const verdicts = await recheck(unpadded, pads, []);
+    if (verdicts !== null) {
+      errors = withUnpaddedBalanceVerdicts(errors, verdicts);
+    }
+  }
+  errors = withoutSkippedSteps(errors, steps);
   // The engine's meta is a hash map; show it as written (w21/778). Before the
   // padding copies its pad's and balance's, so each copy keeps their order
   // and claims no written entry of its own (w31/350).
