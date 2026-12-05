@@ -1563,7 +1563,7 @@ after a cost spec (w31/220). Each row names the file whose rule finds it:
 | Code | Construct | Stock's message | Source |
 | --- | --- | --- | --- |
 | `SYNTAX` | an unquoted booking method on `open` (`open Assets:Stock ABC STRICT`) | `syntax error, unexpected CURRENCY` | `stock-syntax-errors.ts` |
-| `DUPLICATE_COMMODITY` | a second `commodity` directive for a currency, on the later one | `Duplicate commodity directives for 'ZZZ'` | `stock-syntax-errors.ts` |
+| `DUPLICATE_COMMODITY` | a second `commodity` directive for a currency, on the later one by date, then line, then stock's load order (breadth first), whatever its file | `Duplicate commodity directives for 'ZZZ'` | `stock-syntax-errors.ts` |
 | `DUPLICATE_METADATA` | one metadata key twice on a transaction, or on a posting, at the transaction's line | `Duplicate metadata field on entry`, `Duplicate posting metadata field` | `stock-syntax-errors.ts` |
 | `NEGATIVE_PRICE` | a negative per-unit or total price (`10 EUR @ -1.10 USD`), on the posting's line | `Negative prices are not allowed: -1.10 USD (see …)` | `posting-syntax-errors.ts` |
 | `COST_MERGE` | a merge cost (`-5 HOOL {*}`), on the posting's line | `Cost merging is not supported yet`, `Duplicate merge-cost spec` | `posting-syntax-errors.ts` |
@@ -1628,6 +1628,22 @@ plugins (`noduplicates`, `coherent_cost`, `sellgains` and others) and its other
 pad checks refuse where the engine does not, and those are not listed here.
 The plugin checks read the booked stream as stock's plugins do, so they skip
 every transaction the ledger refuses (below).
+
+A second `open` or `close` of an account (the engine's `E1002` and `E1003`) and
+a transaction `noduplicates` refuses sit on the copy stock flags: the later one
+by date, then line, then stock's load order (breadth first), whatever its file
+(w31/374, `repeated-opens-closes.ts`, `noduplicates.ts`). The engine flagged
+the copy it loads later, so with one day's copies in two files the error
+pointed at another copy than `bean-check` whenever the included file's sat on
+a lower line, and lines written above the earlier copy moved it between files.
+The wording stays the engine's. Checked against stock 3.2.3 on 540 random
+ledgers with one day's copies in two to four files (nested includes, ties on
+one line, two days), each before and after a write of 1 to 40 comment lines:
+every duplicate `open`, `close`, transaction, `commodity` and `note` error sits
+where stock's does, where 310 of 600 `open`, `close` and transaction checks
+differed before, and 5 `commodity` checks with copies on one line of two
+files that stock loads in another order than the engine. `yarn verify:rustledger` (`scripts/cross-file-duplicates.ts`)
+pins stock's places and the write gate's verdict.
 
 A transaction that failed to book moves no pad and no balance, as in stock,
 which books before its pad plugin and its balance checks run (w31/195). The

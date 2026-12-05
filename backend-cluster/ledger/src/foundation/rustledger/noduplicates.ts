@@ -7,7 +7,7 @@ import { unescapeStringLiteral } from "./custom-strings";
 import { DIRECTIVE_SORT_ORDER } from "./entry-sort-order";
 import { stockTokenAt } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { includeTraversalOrder, loadedFiles, PushScopes } from "./source-slice";
+import { PushScopes, stockLoadOrder } from "./source-slice";
 
 /** rustledger's `noduplicates` error, raised for each later copy. */
 const DUPLICATE = /^Duplicate transaction: (\d{4}-\d{2}-\d{2}) "(.*)"$/u;
@@ -33,10 +33,16 @@ const identity = (text: string) =>
 
 /**
  * Puts each `noduplicates` error on the copy it is about, as bean-check does:
- * the day's transactions with that narration, in include order, that repeat
- * an earlier one, in turn. The engine raised them without a location, so the
- * Notifications row could not be opened (w21/740). Its wording is kept:
- * Beancount's prints both entries' internals.
+ * the day's transactions with that narration that repeat an earlier one, in
+ * turn. The engine raised them without a location, so the Notifications row
+ * could not be opened (w21/740). Its wording is kept: Beancount's prints both
+ * entries' internals.
+ *
+ * Beancount reads a day's transactions by line, then in the order it loaded
+ * their files (`entry_sortkey`), whatever file they are in. Read in include
+ * order, a copy in an included file on a lower line than one in `main.bean`
+ * took the error from the copy bean-check flags, and lines written above the
+ * earlier copy moved it between files (w31/374).
  */
 export function locateDuplicateErrors(
   errors: readonly BeancountError[],
@@ -47,15 +53,15 @@ export function locateDuplicateErrors(
     return [...errors];
   }
   const index = indexBlocks(files);
-  const order = includeTraversalOrder(files, entryPoint);
+  const order = stockLoadOrder(files, entryPoint);
   const copies = new Map<string, { file: string; line: number }[]>();
   const copiesOf = (date: string, narration: string) => {
     const key = `${date}\u0000${narration}`;
-    let found = copies.get(key);
-    if (found !== undefined) return found;
-    found = [];
-    const seen = new Set<string>();
-    for (const file of order) {
+    const cached = copies.get(key);
+    if (cached !== undefined) return cached;
+    const day: { file: string; line: number; rank: number; text: string }[] =
+      [];
+    order.forEach((file, rank) => {
       for (const block of index.blocks(file)) {
         const header = block.text.split("\n", 1)[0]!;
         if (
@@ -64,11 +70,17 @@ export function locateDuplicateErrors(
         ) {
           continue;
         }
-        const text = identity(block.text);
-        if (seen.has(text)) found.push({ file, line: block.startLine + 1 });
-        seen.add(text);
+        const line = block.startLine + 1;
+        day.push({ file, line, rank, text: identity(block.text) });
       }
-    }
+    });
+    day.sort((a, b) => a.line - b.line || a.rank - b.rank);
+    const seen = new Set<string>();
+    const found = day.filter(({ text }) => {
+      if (seen.has(text)) return true;
+      seen.add(text);
+      return false;
+    });
     copies.set(key, found);
     return found;
   };
@@ -342,11 +354,11 @@ interface Compared {
  * transactions only, so a duplicated balance, note or event read as healthy
  * where bean-check refuses it (w21/847), and a custom (a budget among them),
  * query, pad or document too (w31/373). A balance compares as its source text
- * does; the others by the fields stock hashes ({@link fieldsHash}). Files go in
- * load order; Beancount's own wording prints both entries' internals, so this
- * names the type and the repeated line. A run after `check_drained` compares
- * its zero balances too, each on its close's line, so a written `0` balance
- * the day after a close repeats one (w31/205).
+ * does; the others by the fields stock hashes ({@link fieldsHash}). Files go
+ * in stock's load order; Beancount's own wording prints both entries'
+ * internals, so this names the type and the repeated line. A run after
+ * `check_drained` compares its zero balances too, each on its close's line,
+ * so a written `0` balance the day after a close repeats one (w31/205).
  */
 export function duplicateEntryErrors(
   files: FileMap,
@@ -356,10 +368,11 @@ export function duplicateEntryErrors(
   const runs = checkRuns("noduplicates", directives, files, entryPoint);
   if (runs.length === 0) return [];
   const index = indexBlocks(files);
-  // Beancount compares the sorted entries (date, type rank, line), so the copy
-  // it flags is the later one by that order, whichever file it is in.
+  // Beancount compares the sorted entries (date, type rank, line, then the
+  // order it loaded their files, breadth first), so the copy it flags is the
+  // later one by that order, whichever file it is in.
   const found: Compared[] = [];
-  for (const file of loadedFiles(files, entryPoint)) {
+  for (const file of stockLoadOrder(files, entryPoint)) {
     // A file's pushed tags tag its own notes and documents, no included file's.
     const scopes = new PushScopes();
     for (const block of index.blocks(file)) {

@@ -185,6 +185,53 @@ describe("locateDuplicateErrors", () => {
       ),
     ).toEqual([[5, engine.message]]);
   });
+
+  // w31/374: stock reads a day's transactions by line, then in the order it
+  // loaded their files, whatever file they are in; the include order put the
+  // error on the included file's copy.
+  const copy = [
+    '2024-01-03 * "Shop" "Dup"',
+    "  Assets:Cash  1 USD",
+    "  Equity:Opening",
+  ];
+  const located = (files: Record<string, string>) =>
+    locateDuplicateErrors(
+      [pluginError('Duplicate transaction: 2024-01-03 "Dup"')],
+      files,
+      "main.bean",
+    ).map((error) => `${error.file}:${error.line}`);
+
+  it("puts the error on the copy with the higher line, whatever its file", () => {
+    const main = [
+      'plugin "beancount.plugins.noduplicates"',
+      'include "other.bean"',
+      "",
+      ...copy,
+    ].join("\n");
+    expect(
+      located({ "main.bean": main, "other.bean": copy.join("\n") }),
+    ).toEqual(["main.bean:4"]);
+    // Lines written above the included copy make it the later one.
+    expect(
+      located({
+        "main.bean": main,
+        "other.bean": ["; one", "; two", "; three", ...copy].join("\n"),
+      }),
+    ).toEqual(["other.bean:4"]);
+  });
+
+  it("breaks a tie on one line by stock's load order, breadth first", () => {
+    // main loads a and b, a loads c: stock reads main, a, b, c.
+    expect(
+      located({
+        "main.bean":
+          'plugin "beancount.plugins.noduplicates"\ninclude "a.bean"\ninclude "b.bean"\n',
+        "a.bean": 'include "c.bean"\n',
+        "b.bean": ["; b", ...copy].join("\n"),
+        "c.bean": ["; c", ...copy].join("\n"),
+      }),
+    ).toEqual(["c.bean:2"]);
+  });
 });
 
 describe("reconcileCoherentCostErrors", () => {

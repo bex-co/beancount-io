@@ -52,6 +52,23 @@ describe("duplicateEntryErrors", () => {
     ]);
   });
 
+  // w31/374: stock loads main, a, b, then c (breadth first), so of copies on
+  // one line of b and c, c's is the later.
+  it("breaks a tie on one line by stock's load order", () => {
+    const files = {
+      "main.bean":
+        'plugin "beancount.plugins.noduplicates"\ninclude "a.bean"\ninclude "b.bean"\n',
+      "a.bean": 'include "c.bean"\n',
+      "b.bean": '; b\n2024-01-03 note Assets:Cash "hi"\n',
+      "c.bean": '; c\n2024-01-03 note Assets:Cash "hi"\n',
+    };
+    expect(
+      duplicateEntryErrors(files, "main.bean").map(
+        (error) => `${error.file}:${error.line}`,
+      ),
+    ).toEqual(["c.bean:2"]);
+  });
+
   // w31/107: stock's lexer reads `2024/01/02` and `2024-1-2` as dates, and
   // bean-check 3.2.3 holds a slash-dated balance a copy of its dash twin.
   it.each(["2024/01/02", "2024-1-2"])(

@@ -127,6 +127,20 @@ describe("a second commodity directive for one currency", () => {
     ]);
   });
 
+  // w31/374: of one day's copies on one line of two files, stock flags the
+  // one in the file it loaded later, breadth first: main, a, b, then c.
+  it("breaks a tie on one line by stock's load order", () => {
+    expect(
+      check('include "a.bean"\ninclude "b.bean"\n', {
+        "a.bean": 'include "c.bean"\n',
+        "b.bean": "; b\n2026-01-01 commodity ZZZ\n",
+        "c.bean": "; c\n2026-01-01 commodity ZZZ\n",
+      }),
+    ).toEqual([
+      "c.bean:2 DUPLICATE_COMMODITY Duplicate commodity directives for 'ZZZ'",
+    ]);
+  });
+
   it("leaves different currencies, and a commodity with metadata, alone", () => {
     expect(
       check(

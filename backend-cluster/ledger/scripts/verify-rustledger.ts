@@ -171,6 +171,7 @@ import { verifyDeepExpressions } from "./deep-expressions";
 import { verifyBareNumberTokens } from "./bare-number-tokens";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyRepeatedEntries } from "./repeated-entries";
+import { verifyCrossFileDuplicates } from "./cross-file-duplicates";
 import { verifyPadAtCost } from "./pad-at-cost";
 import { verifyPadToleranceMultiplier } from "./pad-tolerance-multiplier";
 import { verifyUnbookedChecks } from "./unbooked-checks";
@@ -12577,6 +12578,7 @@ poptag #qa-pushed
   await verifyStockAccountNames();
   await verifyDuplicateBalances();
   await verifyRepeatedEntries();
+  await verifyCrossFileDuplicates();
   await verifyPadAtCost();
   await verifyPadToleranceMultiplier();
   await verifyUnbookedChecks();

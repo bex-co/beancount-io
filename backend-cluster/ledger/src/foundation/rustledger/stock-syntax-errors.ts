@@ -30,6 +30,7 @@ import {
   endsInsideString,
   loadedFiles,
   type SourceBlock,
+  stockLoadOrder,
   strayQuoteLineRanges,
 } from "./source-slice";
 import { refusesLineStart } from "./parse-refused-directives";
@@ -3581,12 +3582,24 @@ function scan(
     );
   }
 
-  // Stock walks the sorted entries (date, then line) and flags each later
-  // directive for a currency it has already seen, whichever file it is in.
+  // Stock walks the sorted entries (date, then line, then the order it
+  // loaded their files, breadth first) and flags each later directive for a
+  // currency it has already seen, whichever file it is in (w31/374). The load
+  // order is read only for a currency declared twice.
+  const declaredTwice =
+    new Set(commodities.map((entry) => entry.currency)).size <
+    commodities.length;
+  const rankOf = new Map(
+    declaredTwice
+      ? stockLoadOrder(files, entryPoint).map((file, rank) => [file, rank])
+      : [],
+  );
+  const rank = (file: string) => rankOf.get(file) ?? 0;
   commodities.sort(
     (a, b) =>
       (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
       a.line - b.line ||
+      rank(a.file) - rank(b.file) ||
       a.seq - b.seq,
   );
   const seen = new Set<string>();
