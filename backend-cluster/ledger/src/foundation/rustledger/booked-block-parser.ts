@@ -2,6 +2,7 @@ import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { withCustomStringsRead } from "./custom-strings";
 import { deepExpressions } from "./deep-expressions";
 import { loadRustledger, type RustledgerModule } from "./loader";
+import { withPostingCommentsIndented } from "./posting-comments";
 import { withStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
 
 export type BookedBlockParser = (text: string) => DirectiveJson[];
@@ -23,9 +24,13 @@ export function bookedBlockParserFromModule(
     // A number expression nested past the engine's stack would overflow it,
     // and the full parse drops its directive (w31/293).
     if (deepExpressions(text).length > 0) return [];
-    // Each stray `\r` read as the space stock reads it as (w31/347).
+    // Each stray `\r` read as the space stock reads it as (w31/347), and
+    // each comment or key under a posting that would end its metadata
+    // indented into it (w31/348), as the full parse reads them.
     const files: FileMap = {
-      [BLOCK_ENTRY_POINT]: withStrayCarriageReturnsAsSpaces(text),
+      [BLOCK_ENTRY_POINT]: withPostingCommentsIndented(
+        withStrayCarriageReturnsAsSpaces(text),
+      ),
     };
     const ledger = mod.Ledger.fromFiles(files, BLOCK_ENTRY_POINT);
     try {

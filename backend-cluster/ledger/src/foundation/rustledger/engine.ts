@@ -203,6 +203,7 @@ import {
   withPercentFlagCells,
 } from "./parseable-files";
 import { filesWithStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
+import { filesWithPostingCommentsIndented } from "./posting-comments";
 import { reportUndecodableSources } from "./undecodable-sources";
 import { withGlobIncludesRead } from "./glob-includes";
 import { collapsedCostOfSumError } from "./cost-of-sum-guard";
@@ -401,6 +402,20 @@ export async function withLedger<T>(
 type DirectiveReader = (directives: DirectiveJson[]) => DirectiveJson[];
 
 /**
+ * `source` written as stock reads it where the engine reads it otherwise, one
+ * line for one: each stray `\r` as the space stock reads it as (w31/347),
+ * then each comment or key under a posting that would end its metadata for
+ * the engine indented into the posting, where stock keeps the metadata
+ * (w31/348). The engine and every scan that stands in for stock's parser read
+ * that text.
+ */
+function filesAsStockLexes(source: FileMap): FileMap {
+  return filesWithPostingCommentsIndented(
+    filesWithStrayCarriageReturnsAsSpaces(source),
+  );
+}
+
+/**
  * What a load of a source found that stock's parser drops: the engine's
  * located parse errors, and the source handed to the engine with each dated
  * directive they or `stockSyntaxErrors` refuse blank, `null` when none is
@@ -433,8 +448,7 @@ function ledgerFromFiles(
   source: FileMap,
   entryPoint: string,
 ): Ledger {
-  // Each stray `\r` read as the space stock reads it as (w31/347).
-  const files = filesWithStrayCarriageReturnsAsSpaces(source);
+  const files = filesAsStockLexes(source);
   const known = parseRefusals.get(files);
   if (known?.entryPoint === entryPoint) {
     return mod.Ledger.fromFiles(
@@ -1231,9 +1245,7 @@ async function parseLedgerFilesUncached(
   entryPoint: string,
   options: ParseLedgerOptions = {},
 ): Promise<LedgerSnapshot> {
-  // Each stray `\r` read as the space stock reads it as, by the engine and by
-  // every scan that stands in for stock's parser (w31/347).
-  const files = filesWithStrayCarriageReturnsAsSpaces(source);
+  const files = filesAsStockLexes(source);
   const declared = collectLedgerPlugins(files[entryPoint]);
   const applyTs =
     options.applyTsPlugins !== false &&
@@ -2083,8 +2095,7 @@ export async function queryLedgerFilesResultInProcess(
   entryPoint: string,
   query: string,
 ): Promise<QueryResult> {
-  // Each stray `\r` read as the space stock reads it as (w31/347).
-  const files = filesWithStrayCarriageReturnsAsSpaces(source);
+  const files = filesAsStockLexes(source);
   // The engine's PRINT loses costs, prices and metadata: print the entries
   // stock keeps from the snapshot instead (w31/322).
   if (isPlainPrint(query)) {

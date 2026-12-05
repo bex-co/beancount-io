@@ -307,11 +307,13 @@ describe("a posting with a currency and no number beside a blank one", () => {
       "SELECT account",
     );
     expect(queried).toHaveLength(1);
+    // Each line commented out reads one column past the posting above it,
+    // where the engine reads no end to that posting's metadata (w31/348).
     expect(queried[0]!.split("\n").slice(5)).toEqual([
       '2026-08-24 * "trip"',
       "  Expenses:Hotel  100.00 EUR",
-      "  ;",
-      "  ;",
+      "   ;",
+      "   ;",
       "  Liabilities:Card",
     ]);
   });

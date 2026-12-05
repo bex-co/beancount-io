@@ -110,6 +110,7 @@ import { verifyProjectedIncludes } from "./projected-includes";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyServedCrlfSource } from "./served-crlf-source";
 import { verifyStrayCarriageReturns } from "./stray-carriage-returns";
+import { verifyPostingComments } from "./posting-comments";
 import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyCrossFilePadSource } from "./cross-file-pad-source";
 import { verifyPreOpenPads } from "./pre-open-pads";
@@ -11934,6 +11935,7 @@ poptag #qa-pushed
   await verifySlashDatedEntries();
   await verifyServedCrlfSource();
   await verifyStrayCarriageReturns();
+  await verifyPostingComments();
   await verifyProjectedIncludes();
   await verifyProjectedDocuments();
   await verifyKnownLotErrors();
