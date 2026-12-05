@@ -43,8 +43,16 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
   },
   {
     rule: "the same error in another file",
-    before: at("Duplicate open", "main.bean", 3),
-    after: at("Duplicate open", "txns/2026.bean", 3),
+    before: at(
+      "Invalid reference to unknown account 'Expenses:Nowhere'",
+      "main.bean",
+      3,
+    ),
+    after: at(
+      "Invalid reference to unknown account 'Expenses:Nowhere'",
+      "txns/2026.bean",
+      3,
+    ),
     matches: false,
   },
   {
@@ -475,5 +483,89 @@ export const MATCHING_MESSAGES: readonly MatchingCase[] = [
       97,
     ),
     matches: false,
+  },
+  {
+    rule: "a second commodity directive, in another file (w31/374)",
+    before: at("Duplicate commodity directives for 'QAR8DUP'", "main.bean", 9),
+    after: at(
+      "Duplicate commodity directives for 'QAR8DUP'",
+      "qa-20261205-r8.bean",
+      13,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a second commodity directive for another currency (w31/374)",
+    before: at("Duplicate commodity directives for 'QAR8DUP'", "main.bean", 9),
+    after: at("Duplicate commodity directives for 'HOOL'", "main.bean", 9),
+    matches: false,
+  },
+  {
+    rule: "a second open, in another file (w31/374)",
+    before: at(
+      "Account Assets:Qa20261205R8:Dup is already open (opened on 2026-01-01)",
+      "main.bean",
+      10,
+    ),
+    after: at(
+      "Account Assets:Qa20261205R8:Dup is already open (opened on 2026-01-01)",
+      "qa-20261205-r8.bean",
+      14,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a second open of another account (w31/374)",
+    before: at(
+      "Account Assets:Qa20261205R8:Dup is already open (opened on 2026-01-01)",
+      "main.bean",
+      10,
+    ),
+    after: at(
+      "Account Assets:Qa20261205R8:Other is already open (opened on 2026-01-01)",
+      "main.bean",
+      10,
+    ),
+    matches: false,
+  },
+  {
+    rule: "a second close, in another file (w31/374)",
+    before: at(
+      "Account Assets:Qa20261205R8:Dup already closed",
+      "main.bean",
+      12,
+    ),
+    after: at(
+      "Account Assets:Qa20261205R8:Dup already closed",
+      "other.bean",
+      30,
+    ),
+    matches: true,
+  },
+  {
+    rule: "a repeated transaction, in another file (w31/374)",
+    before: at(
+      'Duplicate transaction: 2026-01-01 "Groceries"',
+      "main.bean",
+      20,
+    ),
+    after: at('Duplicate transaction: 2026-01-01 "Groceries"', "other.bean", 7),
+    matches: true,
+  },
+  {
+    rule: "a repeated transaction of another day (w31/374)",
+    before: at(
+      'Duplicate transaction: 2026-01-01 "Groceries"',
+      "main.bean",
+      20,
+    ),
+    after: at('Duplicate transaction: 2026-01-02 "Groceries"', "main.bean", 20),
+    matches: false,
+  },
+  {
+    rule: "the twin pad a later one leaves unused, in another file (w31/374)",
+    before: at("Unused Pad entry", "main.bean", 15),
+    after: at("Unused Pad entry", "other.bean", 4),
+    matches: true,
   },
 ];

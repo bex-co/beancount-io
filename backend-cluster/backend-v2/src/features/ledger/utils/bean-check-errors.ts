@@ -154,6 +154,14 @@ const MIXED_ACCOUNT =
  * - "Duplicate balance assertion with different amounts", on each later
  *   balance of the day by line, whatever its file (w31/193, w31/208). The
  *   message names no account or day.
+ * - A second commodity directive for a currency ("Duplicate commodity
+ *   directives for 'X'"), a second open ("Account X is already open (opened
+ *   on …)") or close ("Account X already closed") of an account, and
+ *   `noduplicates`' "Duplicate transaction: …", on the later copy by date and
+ *   line, whatever its file, and "Unused Pad entry", which names no account,
+ *   on the earlier of one day's two pads of an account. Lines written above
+ *   the earlier copy moved each to the other copy's file, and a valid write
+ *   was refused (w31/374).
  */
 const PLACED_ACROSS_FILES = [
   MIXED_ACCOUNT,
@@ -161,6 +169,11 @@ const PLACED_ACROSS_FILES = [
   /^Disagreeing price entries$/,
   /^Duplicate entry: /,
   /^Duplicate balance assertion with different amounts$/,
+  /^Duplicate commodity directives for '[^']*'$/,
+  /^Account \S+ is already open \(opened on \d{4}-\d{2}-\d{2}\)$/,
+  /^Account \S+ already closed$/,
+  /^Duplicate transaction: /,
+  /^Unused Pad entry$/,
 ];
 
 /** Whether an error with this matching message matches in any file. */

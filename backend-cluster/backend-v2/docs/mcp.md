@@ -479,8 +479,15 @@ its file, so lines written above one price move it to the other's file. Its
 message names no pair or day, so it matches on the message alone.
 `noduplicates`' `Duplicate entry: …` for any entry but a transaction or a
 price sits on the later copy by date and line, so lines written above one
-copy move it. A second currency held both ways, a second disagreeing pair or
-day, or a third copy still counts. `moveEntrySources` matches an
+copy move it. So do a second `commodity` directive for a currency
+(`Duplicate commodity directives for '<currency>'`), a second `open` or
+`close` of an account (`Account <account> is already open (opened on …)`,
+`Account <account> already closed`) and `noduplicates`' `Duplicate
+transaction: …`, while `Unused Pad entry` sits on the earlier of one day's
+two pads of an account, which lines written above it move the same way. Each
+of those matches on its message in any file too (w31/374). A second currency
+held both ways, a second disagreeing pair or day, or a third copy still
+counts. `moveEntrySources` matches an
 error inside a moved entry in `toPath`, where the entry goes, so moving an
 entry that already has an error reports none as new; a second copy of its
 message, or an error the move causes elsewhere such as a balance assertion

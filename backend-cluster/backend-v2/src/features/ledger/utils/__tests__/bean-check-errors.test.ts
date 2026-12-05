@@ -2,6 +2,7 @@ import {
   atCurrentLines,
   atLinesBeforeEdits,
   diffBeanCheckErrors,
+  toWriteValidation,
 } from "@/features/ledger/utils/bean-check-errors";
 import { MATCHING_MESSAGES, type MatchedError } from "./matching-messages";
 
@@ -486,6 +487,49 @@ describe("diffBeanCheckErrors with a plugin error a write moves to another file"
         [figure("main.bean:8"), second],
       ),
     ).toEqual([second]);
+  });
+
+  // w31/374: a same-day duplicate in two files sits on the copy with the
+  // higher line, so ten comment lines above the included copy move a
+  // duplicate commodity and a second open from main.bean into it. The lists
+  // are the ledger service's for that write; the commit was refused with
+  // VALIDATION_FAILED.
+  const COMMODITY = "Duplicate commodity directives for 'QAR8DUP'";
+  const OPEN =
+    "Account Assets:Qa20261205R8:Dup is already open (opened on 2026-01-01)";
+
+  it("is not new when lines written above the earlier copy move it to the other file", () => {
+    const validation = toWriteValidation(
+      [error(COMMODITY, "main.bean:9"), error(OPEN, "main.bean:10")],
+      [
+        error(COMMODITY, "qa-20261205-r8.bean:13"),
+        error(OPEN, "qa-20261205-r8.bean:14"),
+      ],
+    );
+    expect([validation.newErrors, validation.valid]).toEqual([[], true]);
+  });
+
+  it("counts a third copy as new", () => {
+    const third = error(COMMODITY, "main.bean:12");
+    expect(
+      diffBeanCheckErrors(
+        [error(COMMODITY, "main.bean:9")],
+        [error(COMMODITY, "qa-20261205-r8.bean:13"), third],
+      ),
+    ).toEqual([third]);
+  });
+
+  it.each([
+    'Duplicate transaction: 2026-01-02 "Groceries"',
+    "Account Assets:Old already closed",
+    "Unused Pad entry",
+  ])("is not new when %s moves to the other file", (message) => {
+    expect(
+      diffBeanCheckErrors(
+        [error(message, "main.bean:11")],
+        [error(message, "dup.bean:13")],
+      ),
+    ).toEqual([]);
   });
 });
 
