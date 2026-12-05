@@ -79,3 +79,155 @@ describe("duplicateEntryErrors", () => {
     );
   });
 });
+
+/** Each error as `[file:line, message]`. */
+const shown = (files: Record<string, string>) =>
+  duplicateEntryErrors(files, "main.bean").map((error) => [
+    `${error.file}:${error.line}`,
+    error.message,
+  ]);
+const main = (...lines: string[]) => ({
+  "main.bean": [
+    'plugin "beancount.plugins.noduplicates"',
+    "2020-01-01 open Assets:Cash USD",
+    "2020-01-01 open Equity:Opening",
+    ...lines,
+    "",
+  ].join("\n"),
+});
+
+// w31/373: bean-check 3.2.3 refuses a repeated custom (a budget too), query,
+// pad or document as well; the answers below are its own on the same text.
+describe("duplicateEntryErrors on a custom, query, pad or document", () => {
+  it("flags each on its later copy, a document after the day's other entries", () => {
+    const files = main(
+      '2026-01-07 document Assets:Cash "main.bean"',
+      '2026-01-07 document Assets:Cash "main.bean"',
+      '2026-01-01 custom "budget" Expenses:Food "monthly" 100.00 USD',
+      '2026-01-01 custom "budget" Expenses:Food "monthly" 100.00 USD',
+      '2026-01-02 query "food" "SELECT account WHERE account ~ \'Food\'"',
+      '2026-01-02 query "food" "SELECT account WHERE account ~ \'Food\'"',
+      "2026-01-05 pad Assets:Cash Equity:Opening",
+      '  source: "statement"',
+      "2026-01-05 pad Assets:Cash Equity:Opening ; again",
+      '2026-01-07 custom "note-ish" "x"',
+    );
+    expect(shown(files)).toEqual([
+      [
+        "main.bean:7",
+        'Duplicate entry: Custom: 2026-01-01 custom "budget" Expenses:Food "monthly" 100.00 USD',
+      ],
+      [
+        "main.bean:9",
+        'Duplicate entry: Query: 2026-01-02 query "food" "SELECT account WHERE account ~ \'Food\'"',
+      ],
+      [
+        "main.bean:12",
+        "Duplicate entry: Pad: 2026-01-05 pad Assets:Cash Equity:Opening",
+      ],
+      [
+        "main.bean:5",
+        'Duplicate entry: Document: 2026-01-07 document Assets:Cash "main.bean"',
+      ],
+    ]);
+  });
+
+  it("compares a custom directive's values in any order, as written", () => {
+    expect(
+      shown(
+        main(
+          '2026-01-01 custom "budget" Assets:Cash "monthly" 1,000.50 USD',
+          '2026-01-01 custom "budget" "monthly" Assets:Cash 1000.50 USD',
+          '2026-01-02 custom "z" 2026/1/5 TRUE',
+          '2026-01-02 custom "z" TRUE 2026-01-05',
+          // An amount, then a number: not the same two values.
+          '2026-01-03 custom "x" 1 2 USD',
+          '2026-01-03 custom "x" 2 1 USD',
+          // A string is not the account it spells, nor 1.0 the number 1.00.
+          '2026-01-04 custom "x" "Assets:Cash" 1.0',
+          '2026-01-04 custom "x" Assets:Cash 1.00',
+          // One value twice is not that value once.
+          '2026-01-05 custom "x" "a" "a"',
+          '2026-01-05 custom "x" "a"',
+        ),
+      ).map(([at]) => at),
+    ).toEqual(["main.bean:5", "main.bean:7"]);
+  });
+
+  it("names a document's file from the folder of the file that declares it", () => {
+    const files = {
+      ...main(
+        'include "sub/b.bean"',
+        'include "other/b.bean"',
+        '2026-01-03 document Assets:Cash "./a.pdf" #y #x',
+        '2026-01-03 document Assets:Cash "a.pdf" #x #y',
+        '2026-01-04 document Assets:Cash "x.pdf"',
+      ),
+      // `../x.pdf` here is main's `x.pdf`; `r.pdf` in each folder is two files.
+      "sub/b.bean":
+        '2026-01-04 document Assets:Cash "../x.pdf"\n2026-01-06 document Assets:Cash "r.pdf"\n',
+      "other/b.bean": '2026-01-06 document Assets:Cash "r.pdf"\n',
+    };
+    expect(shown(files).map(([at]) => at)).toEqual([
+      "main.bean:7",
+      "main.bean:8",
+    ]);
+  });
+
+  it("gives a note or a document the tags a pushtag holds there", () => {
+    const files = main(
+      "pushtag #trip",
+      '2026-01-02 note Assets:Cash "hi"',
+      '2026-01-02 document Assets:Cash "x.pdf"',
+      "poptag #trip",
+      '2026-01-02 note Assets:Cash "hi"',
+      '2026-01-02 document Assets:Cash "x.pdf"',
+      '2026-01-02 note Assets:Cash "hi" #trip',
+    );
+    expect(shown(files).map(([at]) => at)).toEqual(["main.bean:10"]);
+  });
+
+  // Stock's hash feeds the fields one after another and leaves out the type.
+  it("holds a pad, an event and a query with the same two fields one entry", () => {
+    expect(
+      shown(
+        main(
+          '2026-01-05 event "Assets:Cash" "Equity:Opening"',
+          "2026-01-05 pad Assets:Cash Equity:Opening",
+          '2026-01-06 query "q" "SELECT 1"',
+          '2026-01-06 event "q" "SELECT 1"',
+          '2026-01-07 event "ab" "c"',
+          '2026-01-07 event "a" "bc"',
+          '2026-01-08 query "a" "b"',
+          '2026-01-08 custom "a" "b"',
+        ),
+      ),
+    ).toEqual([
+      [
+        "main.bean:5",
+        "Duplicate entry: Pad: 2026-01-05 pad Assets:Cash Equity:Opening",
+      ],
+      [
+        "main.bean:7",
+        'Duplicate entry: Event: 2026-01-06 event "q" "SELECT 1"',
+      ],
+      ["main.bean:9", 'Duplicate entry: Event: 2026-01-07 event "a" "bc"'],
+    ]);
+  });
+
+  // Stock drops a directive its grammar does not read; it repeats nothing.
+  it("leaves out a header stock's grammar does not read", () => {
+    expect(
+      shown(
+        main(
+          '2026-01-01 custom "x" NULL',
+          '2026-01-01 custom "x" NULL',
+          '2026-01-03 query "a" "b" "c"',
+          '2026-01-03 query "a" "b" "c"',
+          '2026-01-04 note Assets:Cash "hi" Assets:Cash',
+          '2026-01-04 note Assets:Cash "hi" Assets:Cash',
+        ),
+      ),
+    ).toEqual([]);
+  });
+});

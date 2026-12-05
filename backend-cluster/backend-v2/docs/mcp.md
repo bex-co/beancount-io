@@ -477,10 +477,10 @@ one in another file, or deleting the first one, moves it. `unique_prices`'
 `Disagreeing price entries` sits on the day's first price by line, whatever
 its file, so lines written above one price move it to the other's file. Its
 message names no pair or day, so it matches on the message alone.
-`noduplicates`' `Duplicate entry: …` for a balance, note or event sits on
-the later copy by date and line, so lines written above one copy move it. A
-second currency held both ways, a second disagreeing pair or day, or a third
-copy still counts. `moveEntrySources` matches an
+`noduplicates`' `Duplicate entry: …` for any entry but a transaction or a
+price sits on the later copy by date and line, so lines written above one
+copy move it. A second currency held both ways, a second disagreeing pair or
+day, or a third copy still counts. `moveEntrySources` matches an
 error inside a moved entry in `toPath`, where the entry goes, so moving an
 entry that already has an error reports none as new; a second copy of its
 message, or an error the move causes elsewhere such as a balance assertion
