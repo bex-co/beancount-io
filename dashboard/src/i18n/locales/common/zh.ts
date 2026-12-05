@@ -712,6 +712,11 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "按标签、收款人等筛选...",
     description: "Placeholder for filter input with tags and payees",
   },
+  "component.markFilterLink.filterJournal": {
+    message: "按 {mark} 筛选流水账",
+    description:
+      "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message: "{ledgerName}{sectionName}的详细分解，按账户和商品列示",
     description: "Description for hierarchy list with dynamic section name",

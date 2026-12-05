@@ -740,6 +740,11 @@ const ukCommon: Record<string, TranslationEntry> = {
     message: "Фільтрувати за тегом, отримувачем, ...",
     description: "Placeholder for filter input with tags and payees",
   },
+  "component.markFilterLink.filterJournal": {
+    message: "Фільтрувати журнал за {mark}",
+    description:
+      "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message:
       "Детальна розбивка {ledgerName} {sectionName} за рахунками та товарами",

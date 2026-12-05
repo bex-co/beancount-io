@@ -732,6 +732,11 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "فیلتر بر اساس برچسب، دریافت‌کننده، ...",
     description: "Placeholder for filter input with tags and payees",
   },
+  "component.markFilterLink.filterJournal": {
+    message: "فیلتر دفتر روزنامه بر اساس {mark}",
+    description:
+      "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message: "تجزیه تفصیلی {ledgerName} {sectionName} بر اساس حساب و کالا",
     description: "Description for hierarchy list with dynamic section name",

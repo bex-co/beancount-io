@@ -31,11 +31,14 @@ export async function renderLedgerNavigation(
     component: () => content,
   });
   const destinations = [
+    "journal",
     "errors",
     "account/$accountName",
     "files/tree/$branch/$",
     "files/blob/$branch/$",
-  ].map((path) => createRoute({ getParentRoute: () => ledger, path }));
+  ]
+    .filter((path) => path !== source)
+    .map((path) => createRoute({ getParentRoute: () => ledger, path }));
   const router = createRouter({
     routeTree: root.addChildren([
       ledger.addChildren([sourceRoute, ...destinations]),

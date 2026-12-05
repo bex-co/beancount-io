@@ -734,6 +734,11 @@ const deCommon: Record<string, TranslationEntry> = {
     message: "Nach Tag, Zahlungsempfänger filtern...",
     description: "Placeholder for filter input with tags and payees",
   },
+  "component.markFilterLink.filterJournal": {
+    message: "Journal nach {mark} filtern",
+    description:
+      "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message:
       "Detaillierte Aufschlüsselung {ledgerName} {sectionName} nach Konto und Rohstoff",

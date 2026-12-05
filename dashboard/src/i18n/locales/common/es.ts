@@ -735,6 +735,11 @@ const esCommon: Record<string, TranslationEntry> = {
     message: "Filtrar por etiqueta, beneficiario, ...",
     description: "Placeholder for filter input with tags and payees",
   },
+  "component.markFilterLink.filterJournal": {
+    message: "Filtrar el diario por {mark}",
+    description:
+      "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message:
       "Desglose detallado de {ledgerName} {sectionName} por cuenta y materia prima",

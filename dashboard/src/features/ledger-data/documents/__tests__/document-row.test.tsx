@@ -104,4 +104,109 @@ describe("DocumentRow", () => {
     );
     expect(onActivate).toHaveBeenCalledTimes(1);
   });
+
+  it("links each tag and link to the Journal filtered by it, not to the file", async () => {
+    const user = userEvent.setup();
+    const onActivate = vi.fn();
+
+    const { router } = await renderLedgerNavigation(
+      <table>
+        <tbody>
+          <DocumentRow
+            ledgerOwner="alice"
+            ledgerName="books"
+            document={{
+              __typename: "Document",
+              filename: "receipts/coffee.pdf",
+              account: "Expenses:Food",
+              date: "2024-01-01",
+              tags: ["receipt"],
+              links: ["invoice-7"],
+              meta: null,
+            }}
+            onActivate={onActivate}
+          />
+        </tbody>
+      </table>,
+      "documents",
+      // A filter left over from another page gives way to the mark; the
+      // shared time filter stays.
+      '?time=2026&filter=payee:"Cafe"',
+    );
+
+    const journalSearch = (control: HTMLElement) => {
+      const url = new URL(
+        control.getAttribute("href")!,
+        "https://example.test",
+      );
+      expect(url.pathname).toBe("/ledger/alice/books/journal");
+      return Object.fromEntries(url.searchParams);
+    };
+    const tag = screen.getByRole("link", {
+      name: "Filter Journal by #receipt",
+    });
+    const link = screen.getByRole("link", {
+      name: "Filter Journal by ^invoice-7",
+    });
+    expect(tag).toHaveTextContent("#receipt");
+    expect(link).toHaveTextContent("^invoice-7");
+    expect(journalSearch(tag)).toEqual({ time: "2026", filter: "#receipt" });
+    expect(journalSearch(link)).toEqual({ time: "2026", filter: "^invoice-7" });
+
+    // A new-tab click stays a new-tab click and opens nothing in place.
+    fireEvent.click(tag, { metaKey: true });
+    expect(onActivate).not.toHaveBeenCalled();
+
+    await user.click(tag);
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/ledger/alice/books/journal",
+      ),
+    );
+    expect(router.state.location.search).toEqual({
+      time: 2026,
+      filter: "#receipt",
+    });
+    expect(onActivate).not.toHaveBeenCalled();
+  });
+
+  it("reaches a link mark from the keyboard and opens the Journal with Enter", async () => {
+    const user = userEvent.setup();
+    const onActivate = vi.fn();
+
+    const { router } = await renderLedgerNavigation(
+      <table>
+        <tbody>
+          <DocumentRow
+            ledgerOwner="alice"
+            ledgerName="books"
+            document={{
+              __typename: "Document",
+              filename: "receipts/coffee.pdf",
+              account: "Expenses:Food",
+              date: "2024-01-01",
+              tags: ["receipt"],
+              links: ["invoice-7"],
+              meta: null,
+            }}
+            onActivate={onActivate}
+          />
+        </tbody>
+      </table>,
+      "documents",
+    );
+
+    await user.tab(); // filename
+    await user.tab(); // #receipt
+    await user.tab(); // ^invoice-7
+    expect(
+      screen.getByRole("link", { name: "Filter Journal by ^invoice-7" }),
+    ).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ filter: "^invoice-7" }),
+    );
+    expect(router.state.location.pathname).toBe("/ledger/alice/books/journal");
+    expect(onActivate).not.toHaveBeenCalled();
+  });
 });

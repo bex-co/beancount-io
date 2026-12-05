@@ -22,6 +22,7 @@ import {
   TableRow,
 } from "@/common/components/ui/table";
 import { Badge } from "@/common/components/ui/badge";
+import { MarkFilterLink } from "@/common/components/mark-filter-link";
 import { Skeleton } from "@/common/components/ui/skeleton";
 import { formatDateISO } from "@/common/lib/format/format-date-iso";
 import { createLedgerId } from "@/common/lib/utils/encode";
@@ -81,8 +82,17 @@ export function DocumentRow({
         <div className="flex flex-wrap gap-1">
           {document.tags && document.tags.length > 0 ? (
             document.tags.map((tag, tagIndex) => (
-              <Badge key={tagIndex} variant="secondary" className="text-xs">
-                {tag}
+              <Badge
+                key={tagIndex}
+                asChild
+                variant="secondary"
+                className="text-xs"
+              >
+                <MarkFilterLink
+                  mark={`#${tag}`}
+                  ledgerOwner={ledgerOwner}
+                  ledgerName={ledgerName}
+                />
               </Badge>
             ))
           ) : (
@@ -94,8 +104,17 @@ export function DocumentRow({
         <div className="flex flex-wrap gap-1">
           {document.links && document.links.length > 0 ? (
             document.links.map((link, linkIndex) => (
-              <Badge key={linkIndex} variant="outline" className="text-xs">
-                {link}
+              <Badge
+                key={linkIndex}
+                asChild
+                variant="outline"
+                className="text-xs"
+              >
+                <MarkFilterLink
+                  mark={`^${link}`}
+                  ledgerOwner={ledgerOwner}
+                  ledgerName={ledgerName}
+                />
               </Badge>
             ))
           ) : (

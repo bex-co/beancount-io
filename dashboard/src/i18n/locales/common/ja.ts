@@ -727,6 +727,11 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "タグ、支払先などでフィルター...",
     description: "Placeholder for filter input with tags and payees",
   },
+  "component.markFilterLink.filterJournal": {
+    message: "{mark} で仕訳帳を絞り込む",
+    description:
+      "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message: "{ledgerName}の{sectionName}の勘定科目・商品別の詳細内訳",
     description: "Description for hierarchy list with dynamic section name",

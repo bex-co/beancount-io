@@ -739,6 +739,11 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Фильтр по тегу, получателю платежа, ...",
     description: "Placeholder for filter input with tags and payees",
   },
+  "component.markFilterLink.filterJournal": {
+    message: "Фильтровать журнал по {mark}",
+    description:
+      "Accessible name and tooltip of a #tag or ^link badge that opens the Journal filtered by it; {mark} is the tag or link, prefix included",
+  },
   "page.reports.hierarchyListDescription": {
     message:
       "Подробная разбивка {ledgerName} {sectionName} по счетам и товарам",
