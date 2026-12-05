@@ -211,6 +211,7 @@ import { filesWithPostingCommentsIndented } from "./posting-comments";
 import { reportUndecodableSources } from "./undecodable-sources";
 import { withGlobIncludesRead } from "./glob-includes";
 import { collapsedInventoryCostError } from "./inventory-cost-guard";
+import { convertedInventoryValueError } from "./inventory-value-guard";
 import { unresolvedNameError } from "./unresolved-name-guard";
 import { integerOverflowError } from "./integer-overflow-guard";
 import { windowFromError } from "./window-from-guard";
@@ -2341,6 +2342,7 @@ export async function queryLedgerFilesResultInProcess(
         return (
           groupByCoverageError(query) ??
           collapsedInventoryCostError(query, result, run) ??
+          convertedInventoryValueError(query, result, run) ??
           unresolvedNameError(query, result, run) ??
           // The engine lists BALANCES by name, stock by account type (w31/268).
           withStockBalancesOrder(query, result, () =>

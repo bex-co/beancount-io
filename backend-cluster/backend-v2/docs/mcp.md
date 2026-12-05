@@ -2041,6 +2041,21 @@ or a USD balance beside a currency that has netted to zero ahead of it) is
 refused with `BAD_USER_INPUT`, naming `sum(cost(position))`, which returns one
 amount per currency.
 
+`value(…)` of an inventory, with or without a date, answers as stock does,
+valuing each lot at its market price in its cost currency and keeping every
+other currency as it is, or is refused with `BAD_USER_INPUT` naming
+`sum(value(position))` (`sum(value(position, <date>))` for a dated call). The
+engine converts every currency an inventory that holds a lot can price into
+that lot's cost currency, so `value(sum(position))` of
+`670.00 USD, 400.00 EUR` beside `2 QAVTI {150.00 USD}` priced at
+`200.00 USD` read `1510.0000 USD` where stock reads
+`(1070.00 USD, 400.00 EUR)`. A `value(sum(position))` grouped so that no group
+holds a lot beside another priced currency (`GROUP BY account` of a brokerage
+account that holds only its lots and their cost currency, or by `currency`
+and `cost_currency`), `value(balance)` of such rows, and a subquery's column
+over them still answer. See the
+[ledger notes](../../ledger/README.md#bql-value-of-an-inventory).
+
 A selected `description` cell joins the payee and narration with ` | ` and
 leaves out an empty one, as stock does: `* "Shop" ""` reads `Shop`,
 `* "" "Rent"` reads `Rent`, and `* "" ""` reads `""`. A filter, grouping or

@@ -847,5 +847,60 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "Answered, as stock answers it, because every position that still holds units costs in one currency: the lot's units are QAVTI and its cost is USD. The engine returns the cost of an inventory as one Amount where stock returns an Inventory, so the column is typed Amount and the cell is one amount (300.00 USD) where stock lists one (300.00 USD). The value is the same (w31/358)."
+  },
+  {
+    "id": "inventory-value-sum",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/360.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(sum(position)) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position)) (w31/360). Each group is checked against sum(value(position))."
+  },
+  {
+    "id": "inventory-value-sum-dated",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/360.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(sum(position), 2026-09-01) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position, 2026-09-01)) (w31/360). Each group is checked against sum(value(position, 2026-09-01))."
+  },
+  {
+    "id": "inventory-value-balance",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/360.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD on the last row, the 400.00 EUR at 1.10 USD), so the query path refuses value(balance) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position)) (w31/360). Every running balance is checked against the running sum of value(position) over the same rows."
+  },
+  {
+    "id": "inventory-value-last-balance-dated",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/360.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(last(balance), 2026-09-01) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position, 2026-09-01)) (w31/360). Every running balance is checked against the running sum of value(position, 2026-09-01) over the same rows."
+  },
+  {
+    "id": "inventory-value-subquery",
+    "differences": [
+      "outcome"
+    ],
+    "references": [
+      ".pm/w31/done/360.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine values an inventory that holds a lot by converting every currency it can price into that lot's cost currency (here 1510.0000 USD, the 400.00 EUR at 1.10 USD), so the query path refuses value(b) where stock values only the lot and keeps the euros (1070.00 USD, 400.00 EUR), naming sum(value(position)) (w31/360). The subquery's sum(position) column is checked on the subquery's own groups."
   }
 ]

@@ -271,9 +271,12 @@ answers per currency, and refuses the query when any row would be wrong
   the running sum of the rows' postings, so `cost(position)` over the SELECT's
   own `FROM` and `WHERE` checks every running balance, whichever rows the
   query shows.
+- A subquery column that is one of those (`cost(t) FROM (SELECT sum(position)
+  AS t …)`, `cost(b) FROM (SELECT balance AS b …)`) is checked the same way on
+  the subquery's own groups or rows (w31/360).
 - Any other inventory (`units(…)`, `value(…)`, `convert(…)` or
-  `filter_currency(…)` of one, `sum(balance)`, `account_balance`, a subquery
-  column that is an inventory) has no such check and is refused as written.
+  `filter_currency(…)` of one, `sum(balance)`, `account_balance`, an alias)
+  has no such check and is refused as written.
 
 An answered cost is typed `Amount`, where stock types it `Inventory`; the value
 is the same. `sum(cost(position))` is the spelling that always answers, one
@@ -281,6 +284,54 @@ amount per currency (`GROUP BY account` for one row per account). The refusals
 go once the engine costs an inventory per currency; `yarn verify:rustledger`
 fails its "raw engine still adds a balance's currencies under one" check when it
 does.
+
+## BQL `value()` of an inventory
+
+Stock beanquery values an inventory position by position
+(`beancount.core.convert.get_value`): a position held at cost becomes its
+market value in its cost currency, and every other position keeps its units.
+The pinned engine values an inventory that holds a lot by converting every
+position it can price into the cost currency of one lot it holds. Cash of
+`670.00 USD, 400.00 EUR` beside `2 QAVTI {150.00 USD}` priced at
+`200.00 USD` reads `value(sum(position))` `1510.0000 USD`, where stock reads
+`(1070.00 USD, 400.00 EUR)`; an inventory with lots in two cost currencies
+reads in one of them. A currency with no price to the lot's stays as it is,
+and an inventory without a lot converts nothing. `value(position)` is right.
+
+The shell checks each `value(…)` of an inventory, with or without a date,
+against the engine's `value(position)`, and refuses the query when any row
+would differ (`… holds a lot at cost beside another currency here …`,
+w31/360), naming `sum(value(position))` (`sum(value(position, <date>))` for a
+dated call):
+
+- `value(sum(…))` of a posting's value, in any clause or call: its SELECT runs
+  again with `value(sum(…))` and `sum(value(…))` added, and the two must agree
+  in every group. `SELECT account, value(sum(position)) … GROUP BY account`
+  answers wherever no account holds a lot beside a currency the lot's could
+  price, as the dashboard's holdings statements, grouped by commodity and
+  cost currency, always do.
+- `value(balance)`, `value(last(balance))`, `last(value(balance))`:
+  `value(balance)` and `value(position)` over the SELECT's own `FROM` and
+  `WHERE`; every running balance must be the running sum of its postings'
+  values, whichever rows the query shows.
+- A subquery column that is one of those is checked on the subquery's own
+  groups or rows.
+- `units(…)`, `value(…)` and `convert(…)` of an inventory hold no lot and are
+  left alone, and so is the engine's `value(…, 'USD')`, a conversion stock
+  does not have (`value-target-guard.ts` judges its target, w23/184).
+- Any other inventory (`filter_currency(…)` or `min(…)` of one,
+  `sum(balance)`, `account_balance`, an alias) has no such check and is
+  refused as written.
+
+A date argument that names no column (`2026-08-31`, `today()`) is kept in the
+check. One that does (`date`, `max(date)`) varies by row, so the check prices
+at the latest prices instead: the engine converts a currency only through a
+price, and the latest prices hold every pair ever priced, so a check that finds
+no conversion there clears every date. The refusals go once the engine values an inventory position by position;
+`yarn verify:rustledger` fails its "raw engine still converts an inventory's
+euros into its lot's currency" check when it does. `BALANCES … AT value`,
+refused because the engine ignores the clause (w23/020), names
+`SELECT account, sum(value(position)) GROUP BY account` for the same reason.
 
 ## BQL `balances.discrepancy`
 

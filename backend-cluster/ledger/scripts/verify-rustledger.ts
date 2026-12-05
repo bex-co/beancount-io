@@ -11510,6 +11510,132 @@ async function main(): Promise<void> {
       emptiedBefore.errors[0]?.message.includes("netted to zero") === true,
     "cost(sum(position)) named by an emptied first currency is refused (w31/358)",
   );
+  // w31/360: a subquery's inventory column is checked on the subquery's rows.
+  const subqueryCost = await queryLedgerFilesResult(
+    mixedFiles,
+    "main.bean",
+    "SELECT cost(b) FROM (SELECT balance AS b WHERE account ~ 'Broker')",
+  );
+  assert(
+    subqueryCost.errors.length === 0 &&
+      JSON.stringify(subqueryCost.rows) ===
+        JSON.stringify([[{ number: "300.00", currency: "USD" }]]),
+    "a one-currency cost() of a subquery's balance answers (w31/360)",
+  );
+  const subqueryCosts = await queryLedgerFilesResult(
+    mixedFiles,
+    "main.bean",
+    "SELECT cost(t) FROM (SELECT sum(position) AS t WHERE account ~ 'Qa:')",
+  );
+  assert(
+    subqueryCosts.rows.length === 0 &&
+      subqueryCosts.errors[0]?.message.includes("sum(cost(position))") ===
+        true,
+    "cost() of a subquery's sum over two currencies is refused (w31/360)",
+  );
+
+  // w31/360: the engine values an inventory that holds a lot by converting
+  // every currency it can price into that lot's cost currency; stock values
+  // the lot and keeps the euros. The query path checks each value() of an
+  // inventory against value(position).
+  const valueFiles: FileMap = {
+    "main.bean": [
+      mixedFiles["main.bean"],
+      "2026-08-30 price EUR 1.10 USD",
+      "2026-09-01 price QAVTI 200.00 USD",
+      "",
+    ].join("\n"),
+  };
+  const rawValue = await withLedger(valueFiles, "main.bean", (ledger) =>
+    ledger.query("SELECT value(sum(position)) WHERE account ~ 'Qa:'"),
+  );
+  assert(
+    JSON.stringify(rawValue.rows) ===
+      JSON.stringify([
+        [{ positions: [{ units: { number: "1510.0000", currency: "USD" } }] }],
+      ]),
+    "raw engine still converts an inventory's euros into its lot's currency in value(sum(position)) (w31/360)",
+  );
+  for (const query of [
+    "SELECT value(sum(position)) AS v WHERE account ~ 'Qa:'",
+    "SELECT value(sum(position), 2026-09-01) WHERE account ~ 'Qa:'",
+    "SELECT value(sum(position), today()) WHERE account ~ 'Qa:'",
+    "SELECT date, account, value(balance) WHERE account ~ 'Qa:'",
+    "SELECT date, value(balance, date) WHERE account ~ 'Qa:'",
+    "SELECT value(last(balance), 2026-09-01) WHERE account ~ 'Qa:'",
+    "SELECT last(value(balance)) WHERE account ~ 'Qa:'",
+    "SELECT value(b) FROM (SELECT sum(position) AS b WHERE account ~ 'Qa:')",
+    "SELECT value(b) FROM (SELECT balance AS b WHERE account ~ 'Qa:')",
+  ]) {
+    const refused = await queryLedgerFilesResult(valueFiles, "main.bean", query);
+    assert(
+      refused.rows.length === 0 &&
+        refused.errors[0]?.hint?.includes("sum(value(position") === true,
+      `the query path refuses ${query} and names sum(value(position)) (w31/360)`,
+    );
+  }
+  const valuedByPosition = await queryLedgerFilesResult(
+    valueFiles,
+    "main.bean",
+    "SELECT sum(value(position)) AS v WHERE account ~ 'Qa:'",
+  );
+  assert(
+    valuedByPosition.errors.length === 0 &&
+      JSON.stringify(valuedByPosition.rows) ===
+        JSON.stringify([
+          [
+            {
+              positions: [
+                { units: { number: "400.00", currency: "EUR" } },
+                { units: { number: "1070.00", currency: "USD" } },
+              ],
+            },
+          ],
+        ]),
+    "sum(value(position)) answers stock's two amounts (w31/360)",
+  );
+  const oneValue = await queryLedgerFilesResult(
+    valueFiles,
+    "main.bean",
+    "SELECT account, value(sum(position)) AS v WHERE account ~ 'Qa:' GROUP BY account ORDER BY account",
+  );
+  assert(
+    oneValue.errors.length === 0 &&
+      JSON.stringify(oneValue.rows) ===
+        JSON.stringify([
+          [
+            "Assets:Qa:Broker",
+            { positions: [{ units: { number: "400.00", currency: "USD" } }] },
+          ],
+          [
+            "Assets:Qa:Wise",
+            {
+              positions: [
+                { units: { number: "400.00", currency: "EUR" } },
+                { units: { number: "670.00", currency: "USD" } },
+              ],
+            },
+          ],
+        ]),
+    "value(sum(position)) of an account whose lot stands alone answers (w31/360)",
+  );
+  const oneBalanceValue = await queryLedgerFilesResult(
+    valueFiles,
+    "main.bean",
+    "SELECT date, value(balance), value(balance, 2026-09-01) WHERE account ~ 'Broker'",
+  );
+  assert(
+    oneBalanceValue.errors.length === 0 &&
+      JSON.stringify(oneBalanceValue.rows) ===
+        JSON.stringify([
+          [
+            "2026-08-31",
+            { positions: [{ units: { number: "400.00", currency: "USD" } }] },
+            { positions: [{ units: { number: "400.00", currency: "USD" } }] },
+          ],
+        ]),
+    "a one-currency value(balance) is still answered, with and without a date (w31/360)",
+  );
 
   // w23/015: a position cell names its lot the way Beancount writes it.
   const lotQuery = await queryLedgerFilesResult(
@@ -11623,18 +11749,18 @@ async function main(): Promise<void> {
   );
   assert(
     guardedAtValue.rows.length === 0 &&
-      guardedAtValue.errors[0]?.message.includes("value(sum(position))") ===
+      guardedAtValue.errors[0]?.message.includes("sum(value(position))") ===
         true,
-    "the query path refuses BALANCES AT value and names value(sum(position))",
+    "the query path refuses BALANCES AT value and names sum(value(position))",
   );
   const valued = await queryLedgerFilesResult(
     lotFiles,
     "main.bean",
-    "SELECT account, value(sum(position)) WHERE account ~ 'Broker' GROUP BY account",
+    "SELECT account, sum(value(position)) WHERE account ~ 'Broker' GROUP BY account",
   );
   assert(
     JSON.stringify(valued.rows).includes('"number":"480.00","currency":"USD"'),
-    "value(sum(position)) values the holding at market, as the refusal says",
+    "sum(value(position)) values the holding at market, as the refusal says",
   );
   const windowed = await queryLedgerFilesResult(
     lotFiles,

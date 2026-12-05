@@ -1,21 +1,20 @@
 import type { QueryResult } from "@rustledger/wasm";
 import BigNumber from "bignumber.js";
 import {
-  applyEdits,
-  callOf,
-  columnName,
-  type Edit,
-  lower,
   type Own,
   type Query,
-  selectItems,
   selectScopes,
-  subqueryColumn,
-  subqueryOf,
   textOf,
-  unwrapped,
 } from "./bql-select-scopes";
 import { tokenize } from "./bql-tokens";
+import {
+  failed,
+  type Inventory,
+  inventoryCalls,
+  isInventory,
+  probeGroups,
+  probeRows,
+} from "./inventory-calls";
 
 /**
  * `cost()` of an inventory (w23/012, w31/358).
@@ -43,51 +42,17 @@ import { tokenize } from "./bql-tokens";
  *   sum of the postings up to it, so `cost(position)` over the SELECT's own
  *   FROM and WHERE, in the engine's order, gives each running balance's cost
  *   per currency. Every one is checked, whichever rows the query shows.
+ * - A subquery's column that is one of those is checked on the subquery's
+ *   own groups or rows (w31/360).
  * - Any other inventory argument has no such probe and is refused as it
  *   stands: `units(…)`, `value(…)`, `convert(…)` or `filter_currency(…)` of
- *   one, `sum(balance)`, the engine's `account_balance`, or a subquery's
- *   column that is an inventory.
+ *   one, `sum(balance)`, the engine's `account_balance`, or an alias.
  *
  * Remove once the engine costs an inventory per currency; the live checks in
  * `scripts/verify-rustledger.ts` show when.
  */
 
-/** A `cost(…)` argument that is an inventory, and how it can be checked. */
-type Inventory =
-  | { kind: "sum"; own: Own[]; of: Own[] }
-  | { kind: "balance"; own: Own[] }
-  | { kind: "unchecked" };
-
 type CostCall = { text: string; inventory: Inventory };
-
-const UNCHECKED: Inventory = { kind: "unchecked" };
-
-/** Functions that return an inventory when their first argument is one. */
-const INVENTORY_FUNCTIONS: ReadonlySet<string> = new Set([
-  "units",
-  "value",
-  "convert",
-  "filter_currency",
-  "neg",
-  "abs",
-  "first",
-  "last",
-  "min",
-  "max",
-  "any_value",
-  "only",
-]);
-
-/** Clauses where a name reads the SELECT's own alias first. */
-const ALIAS_CLAUSES: ReadonlySet<string> = new Set([
-  "group",
-  "having",
-  "order",
-  "pivot",
-]);
-
-const isInventory = (cell: unknown): cell is { positions: unknown[] } =>
-  Array.isArray((cell as { positions?: unknown } | null)?.positions);
 
 /**
  * The query error for a `cost(…)` of an inventory whose answer would add
@@ -106,9 +71,15 @@ export function collapsedInventoryCostError(
   if (tokens === undefined) return undefined;
   const significant = tokens.filter((token) => token.kind !== "space");
   const parsed: Query = { scopes: selectScopes(significant), significant };
-  const calls = inventoryCosts(query, parsed);
+  const calls: CostCall[] = inventoryCalls(query, parsed, "cost").filter(
+    ({ args }) => args.length === 1,
+  );
   if (calls.length === 0) return undefined;
-  const unchecked = calls.find((call) => call.inventory.kind === "unchecked");
+  // Every other inventory call can hold several currencies.
+  const unchecked = calls.find(
+    ({ inventory }) =>
+      inventory.kind === "unchecked" || inventory.kind === "call",
+  );
   if (unchecked !== undefined) return refusal(unchecked.text, false);
   for (const own of new Set(
     calls.flatMap(({ inventory }) =>
@@ -137,109 +108,6 @@ export function collapsedInventoryCostError(
   return undefined;
 }
 
-/** Every `cost(…)` call, in every SELECT, whose argument is an inventory. */
-function inventoryCosts(query: string, parsed: Query): CostCall[] {
-  const calls: CostCall[] = [];
-  for (const { own } of parsed.scopes) {
-    own.forEach((entry, at) => {
-      if (
-        lower(entry.token) !== "cost" ||
-        own[at + 1]?.token.text !== "(" ||
-        own[at - 1]?.token.text === "."
-      ) {
-        return;
-      }
-      const end = closeAt(own, at + 1);
-      const call = end === -1 ? undefined : callOf(own.slice(at, end + 1));
-      const [argument] = call?.args ?? [];
-      if (call?.args.length !== 1 || argument === undefined) return;
-      const inventory = argumentInventory(parsed, own, argument, entry.clause);
-      if (inventory === undefined) return;
-      const close = own[end]?.token.end as number;
-      calls.push({ text: query.slice(entry.token.start, close), inventory });
-    });
-  }
-  return calls;
-}
-
-/** The index of the `)` that closes the `(` at `own[open]`, or -1. */
-function closeAt(own: Own[], open: number): number {
-  const depth = own[open]?.rel;
-  for (let at = open + 1; at < own.length; at += 1) {
-    const entry = own[at] as Own;
-    if (entry.rel === depth && entry.token.text === ")") return at;
-  }
-  return -1;
-}
-
-/**
- * The inventory a `cost(…)` argument is. In `GROUP BY`, `HAVING`, `ORDER BY`
- * and `PIVOT BY` a bare name reads the SELECT's alias first, as the engine
- * reads it.
- */
-function argumentInventory(
-  query: Query,
-  own: Own[],
-  argument: Own[],
-  clause: string,
-): Inventory | undefined {
-  const name = columnName(argument);
-  if (ALIAS_CLAUSES.has(clause) && name !== undefined) {
-    const named = selectItems(own).find((item) => item.alias === name);
-    if (named !== undefined) {
-      return inventoryOf(query, own, named.expr) && UNCHECKED;
-    }
-  }
-  return inventoryOf(query, own, argument);
-}
-
-/** The inventory an expression is, or `undefined` when it is not one. */
-function inventoryOf(
-  query: Query,
-  own: Own[],
-  expr: Own[],
-): Inventory | undefined {
-  const inner = unwrapped(expr);
-  const call = callOf(inner);
-  if (call === undefined) {
-    const name = columnName(inner);
-    return name === undefined ? undefined : columnInventory(query, own, name);
-  }
-  const [first] = call.args;
-  if (first === undefined) return undefined;
-  const of = inventoryOf(query, own, first);
-  if (call.name === "sum") {
-    if (call.args.length !== 1) return undefined;
-    return of === undefined ? { kind: "sum", own, of: first } : UNCHECKED;
-  }
-  if (of === undefined || !INVENTORY_FUNCTIONS.has(call.name)) return undefined;
-  const picksRow = call.name === "first" || call.name === "last";
-  return picksRow && of.kind === "balance" ? of : UNCHECKED;
-}
-
-/**
- * The inventory the column `name` is in the SELECT's rows: the running
- * `balance`, or over a `FROM (SELECT …)`, an inventory the subquery hands on.
- */
-function columnInventory(
-  query: Query,
-  own: Own[],
-  name: string,
-): Inventory | undefined {
-  const inner = subqueryOf(query, own);
-  if (inner === undefined) {
-    if (name === "balance") return { kind: "balance", own };
-    return name === "account_balance" ? UNCHECKED : undefined;
-  }
-  const read = subqueryColumn(inner, name);
-  if (read === undefined) return undefined;
-  const of =
-    read === "passed"
-      ? columnInventory(query, inner, name)
-      : inventoryOf(query, inner, read);
-  return of && UNCHECKED;
-}
-
 /**
  * The refusal for the first `cost(sum(X))` of one SELECT that is wrong in a
  * group, or `undefined`: that SELECT, run on its own with `sum(cost(X))` added
@@ -251,24 +119,8 @@ function wrongSum(
   sums: { text: string; of: Own[] }[],
   run: (query: string) => QueryResult,
 ): QueryResult | undefined {
-  const first = own[0] as Own;
-  const start = first.token.start;
-  const lastItem = own.filter((entry) => entry.clause === "select").pop();
-  const pivot = own.filter((entry) => entry.clause === "pivot");
-  const at = (lastItem ?? first).token.end - start;
-  const added = sums.map(({ of }) => `, sum(cost(${textOf(query, of)}))`);
-  const edits: Edit[] = [{ start: at, end: at, text: added.join("") }];
-  const [pivotStart] = pivot;
-  const pivotEnd = pivot[pivot.length - 1];
-  if (pivotStart !== undefined && pivotEnd !== undefined) {
-    edits.push({
-      start: pivotStart.token.start - start,
-      end: pivotEnd.token.end - start,
-      text: "",
-    });
-  }
-  const end = (own[own.length - 1] as Own).token.end;
-  const probe = run(applyEdits(query.slice(start, end), edits));
+  const added = sums.map(({ of }) => `sum(cost(${textOf(query, of)}))`);
+  const probe = probeGroups(query, own, added, run);
   if (failed(probe)) return refusal((sums[0] as { text: string }).text, false);
   const offset = probe.columns.length - sums.length;
   const wrong = sums.find((_, index) =>
@@ -290,16 +142,7 @@ function balancesCorrect(
   own: Own[],
   run: (query: string) => QueryResult,
 ): boolean | undefined {
-  const rows = own.filter(
-    (entry) => entry.clause === "from" || entry.clause === "where",
-  );
-  const [from] = rows;
-  const last = rows[rows.length - 1];
-  const probe = run(
-    from === undefined || last === undefined
-      ? "SELECT cost(position)"
-      : `SELECT cost(position) ${query.slice(from.token.start, last.token.end)}`,
-  );
+  const probe = probeRows(query, own, ["cost(position)"], run);
   if (failed(probe)) return undefined;
   const running = new Map<string, BigNumber>();
   let label: string | undefined;
@@ -338,10 +181,6 @@ function oneLabel(positions: unknown[]): boolean {
       (typeof number === "string" && new BigNumber(number).isZero())
     );
   });
-}
-
-function failed(result: QueryResult): boolean {
-  return result.errors.some((error) => error.severity === "error");
 }
 
 function refusal(call: string, checked: boolean): QueryResult {

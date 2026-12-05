@@ -3,9 +3,9 @@ import { atValueError } from "../at-value-guard";
 /** w23/020: the engine answers `AT value` shorthands in units. */
 describe("atValueError", () => {
   it.each([
-    ["BALANCES AT value", "value(sum(position))"],
-    ["balances at VALUE where account ~ 'Broker'", "value(sum(position))"],
-    ["  BALANCES FROM year = 2021 AT value", "value(sum(position))"],
+    ["BALANCES AT value", "sum(value(position))"],
+    ["balances at VALUE where account ~ 'Broker'", "sum(value(position))"],
+    ["  BALANCES FROM year = 2021 AT value", "sum(value(position))"],
     ["JOURNAL 'Assets:Broker' AT value", "value(balance)"],
   ])("refuses %p, naming %s", (query, supported) => {
     const refused = atValueError(query);

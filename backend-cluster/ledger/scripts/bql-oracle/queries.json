@@ -2271,5 +2271,59 @@
     "ledger": "inventory-cost.bean",
     "source": "w31/359",
     "query": "SELECT only('USD', units(balance)) AS o, count(*) AS n WHERE account ~ 'Qa:' GROUP BY o"
+  },
+  {
+    "id": "inventory-value-sum",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT value(sum(position)) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-value-sum-dated",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT value(sum(position), 2026-09-01) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-value-balance",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT date, account, value(balance) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-value-last-balance-dated",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT value(last(balance), 2026-09-01) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-value-subquery",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT value(b) AS v FROM (SELECT sum(position) AS b WHERE account ~ 'Qa:(Wise|Broker)')"
+  },
+  {
+    "id": "inventory-sum-value-position",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT sum(value(position)) AS v WHERE account ~ 'Qa:(Wise|Broker)'"
+  },
+  {
+    "id": "inventory-value-per-account",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT account, value(sum(position)) AS v WHERE account ~ '^Assets:Qa:' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "inventory-value-subquery-per-account",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT account, value(b) AS v FROM (SELECT account, sum(position) AS b WHERE account ~ '^Assets:Qa:' GROUP BY account) ORDER BY account"
+  },
+  {
+    "id": "inventory-value-one-currency-balance",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/360",
+    "query": "SELECT date, value(balance) AS v, value(balance, 2026-09-01) AS d WHERE account ~ 'Broker'"
   }
 ]

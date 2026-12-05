@@ -339,6 +339,62 @@ describe("collapsedInventoryCostError", () => {
     });
   });
 
+  describe("a subquery's inventory column (w31/360)", () => {
+    it.each([
+      [
+        "SELECT cost(b) FROM (SELECT balance AS b WHERE account ~ 'Qa:')",
+        "cost(b)",
+        "SELECT cost(position) WHERE account ~ 'Qa:'",
+      ],
+      [
+        "SELECT cost(balance) FROM (SELECT * FROM postings)",
+        "cost(balance)",
+        "SELECT cost(position) FROM postings",
+      ],
+      [
+        "SELECT cost(last(b)) FROM (SELECT date, balance AS b) WHERE date > 2026-01-01",
+        "cost(last(b))",
+        "SELECT cost(position)",
+      ],
+    ])("checks %p on the subquery's running balances", (query, call, probe) => {
+      const run = jest.fn(() => costs(["400.00", "EUR"], ["670.00", "USD"]));
+      refusedWith(collapsedInventoryCostError(query, answered, run), call);
+      expect(run).toHaveBeenCalledWith(probe);
+    });
+
+    it("answers a subquery's balance in one currency", () => {
+      expect(
+        collapsedInventoryCostError(
+          "SELECT cost(b) FROM (SELECT balance AS b WHERE account ~ 'Broker')",
+          answered,
+          () => costs(["300.00", "USD"]),
+        ),
+      ).toBeUndefined();
+    });
+
+    it.each([
+      [[inventory(["300.00", "USD"])], undefined],
+      [[inventory(["400.00", "EUR"], ["670.00", "USD"])], "cost(total)"],
+    ])("checks a subquery's sum on its groups (%#)", (cells, call) => {
+      const run = jest.fn(() =>
+        result(
+          ["account", "total", "sum(cost(position))"],
+          [["Assets:Qa", inventory(["1", "USD"]), ...cells]],
+        ),
+      );
+      const refused = collapsedInventoryCostError(
+        "SELECT account, cost(total) FROM (SELECT account, sum(position) AS total GROUP BY account)",
+        answered,
+        run,
+      );
+      if (call === undefined) expect(refused).toBeUndefined();
+      else refusedWith(refused, call);
+      expect(run).toHaveBeenCalledWith(
+        "SELECT account, sum(position) AS total, sum(cost(position)) GROUP BY account",
+      );
+    });
+  });
+
   it.each([
     ["SELECT cost(units(sum(position)))", "cost(units(sum(position)))"],
     ["SELECT cost(value(sum(position)))", "cost(value(sum(position)))"],
@@ -354,11 +410,9 @@ describe("collapsedInventoryCostError", () => {
     ["SELECT cost(max(balance))", "cost(max(balance))"],
     ["SELECT cost(sum(balance))", "cost(sum(balance))"],
     ["SELECT cost(account_balance)", "cost(account_balance)"],
-    ["SELECT cost(b) FROM (SELECT balance AS b)", "cost(b)"],
-    ["SELECT cost(balance) FROM (SELECT * FROM postings)", "cost(balance)"],
     [
-      "SELECT cost(total) FROM (SELECT account, sum(position) AS total GROUP BY account)",
-      "cost(total)",
+      "SELECT cost(sum(total)) FROM (SELECT account, sum(position) AS total GROUP BY account)",
+      "cost(sum(total))",
     ],
     [
       "SELECT account, sum(position) AS s GROUP BY account ORDER BY cost(s)",

@@ -6274,6 +6274,247 @@
       ],
       "source": "w31/358"
     },
+    "inventory-sum-value-position": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT sum(value(position)) AS v WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "1070.00 USD",
+            "400.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-balance": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT date, account, value(balance) AS v WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          "2026-08-30",
+          "Assets:Qa:Wise",
+          [
+            "400.00 EUR"
+          ]
+        ],
+        [
+          "2026-08-30",
+          "Assets:Qa:Wise",
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ],
+        [
+          "2026-08-31",
+          "Assets:Qa:Broker",
+          [
+            "1070.00 USD",
+            "400.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-last-balance-dated": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT value(last(balance), 2026-09-01) AS v WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "1070.00 USD",
+            "400.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-one-currency-balance": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "d"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT date, value(balance) AS v, value(balance, 2026-09-01) AS d WHERE account ~ 'Broker'",
+      "rows": [
+        [
+          "2026-08-31",
+          [
+            "400.00 USD"
+          ],
+          [
+            "400.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-per-account": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT account, value(sum(position)) AS v WHERE account ~ '^Assets:Qa:' GROUP BY account ORDER BY account",
+      "rows": [
+        [
+          "Assets:Qa:Broker",
+          [
+            "400.00 USD"
+          ]
+        ],
+        [
+          "Assets:Qa:Cash",
+          [
+            "970.00 USD"
+          ]
+        ],
+        [
+          "Assets:Qa:Wise",
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-subquery": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT value(b) AS v FROM (SELECT sum(position) AS b WHERE account ~ 'Qa:(Wise|Broker)')",
+      "rows": [
+        [
+          [
+            "1070.00 USD",
+            "400.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-subquery-per-account": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT account, value(b) AS v FROM (SELECT account, sum(position) AS b WHERE account ~ '^Assets:Qa:' GROUP BY account) ORDER BY account",
+      "rows": [
+        [
+          "Assets:Qa:Broker",
+          [
+            "400.00 USD"
+          ]
+        ],
+        [
+          "Assets:Qa:Cash",
+          [
+            "970.00 USD"
+          ]
+        ],
+        [
+          "Assets:Qa:Wise",
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-sum": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT value(sum(position)) AS v WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "1070.00 USD",
+            "400.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
+    "inventory-value-sum-dated": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "v"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT value(sum(position), 2026-09-01) AS v WHERE account ~ 'Qa:(Wise|Broker)'",
+      "rows": [
+        [
+          [
+            "1070.00 USD",
+            "400.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/360"
+    },
     "joinstr-distinct": {
       "columns": [
         {
@@ -14809,5 +15050,5 @@
       "source": "w31/357"
     }
   },
-  "sourceHash": "29eeb27efbe88fe8b104af04174e4425525c58d6ceafd6e1a4bbeea1a2123bea"
+  "sourceHash": "202f3d5dd883a78cc17bdad7789ca239131c3644e1d8c0da0bf63542f7ff6900"
 }

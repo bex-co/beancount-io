@@ -6,8 +6,10 @@ import type { QueryResult } from "@rustledger/wasm";
  * rustledger 0.24.0 ignores the clause and returns units — `{VHT: 4}` where
  * beanquery returns `{USD: 480.00}` — so a table labelled as market values was
  * a holdings count. Refused before the query runs, naming the `value()` form
- * the engine does evaluate. Not a rewrite: the user's query is never answered
- * with another query's rows. Remove once the engine honours the clause; the
+ * the engine does evaluate: `sum(value(position))` for BALANCES, which values
+ * each posting as stock does where `value(sum(position))` of an account that
+ * holds a lot beside foreign cash converts the cash (w31/360). Not a rewrite:
+ * the user's query is never answered with another query's rows. Remove once the engine honours the clause; the
  * live check in `scripts/verify-rustledger.ts` shows when.
  */
 const AT_VALUE = /^\s*(balances|journal)\b[\s\S]*\bat\s+value\b/i;
@@ -20,7 +22,7 @@ export function atValueError(query: string): QueryResult | undefined {
   if (statement === undefined) return undefined;
   const supported =
     statement === "BALANCES"
-      ? "SELECT account, value(sum(position)) GROUP BY account"
+      ? "SELECT account, sum(value(position)) GROUP BY account"
       : "SELECT date, account, value(position), value(balance) WHERE account ~ '…'";
   return {
     columns: [],
