@@ -2,6 +2,7 @@ import type { QueryResult } from "@rustledger/wasm";
 import BigNumber from "bignumber.js";
 import {
   applyEdits,
+  callOf,
   columnName,
   type Edit,
   lower,
@@ -9,9 +10,9 @@ import {
   type Query,
   selectItems,
   selectScopes,
-  splitAtCommas,
   subqueryColumn,
   subqueryOf,
+  textOf,
   unwrapped,
 } from "./bql-select-scopes";
 import { tokenize } from "./bql-tokens";
@@ -169,23 +170,6 @@ function closeAt(own: Own[], open: number): number {
     if (entry.rel === depth && entry.token.text === ")") return at;
   }
   return -1;
-}
-
-/** The function name and arguments when the expression is one call. */
-function callOf(expr: Own[]): { name: string; args: Own[][] } | undefined {
-  const [head, open] = expr;
-  const close = expr[expr.length - 1];
-  if (
-    expr.length < 3 ||
-    head?.token.kind !== "word" ||
-    open?.token.text !== "(" ||
-    close?.token.text !== ")"
-  ) {
-    return undefined;
-  }
-  const body = expr.slice(2, -1);
-  if (!body.every((entry) => entry.rel > open.rel)) return undefined;
-  return { name: lower(head.token), args: splitAtCommas(body, open.rel + 1) };
 }
 
 /**
@@ -354,14 +338,6 @@ function oneLabel(positions: unknown[]): boolean {
       (typeof number === "string" && new BigNumber(number).isZero())
     );
   });
-}
-
-function textOf(query: string, expr: Own[]): string {
-  const first = expr[0];
-  const last = expr[expr.length - 1];
-  return first === undefined || last === undefined
-    ? ""
-    : query.slice(first.token.start, last.token.end);
 }
 
 function failed(result: QueryResult): boolean {

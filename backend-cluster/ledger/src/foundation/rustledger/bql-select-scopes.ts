@@ -182,6 +182,34 @@ export function columnName(expr: Own[]): string | undefined {
     : undefined;
 }
 
+/** The function name and arguments when the expression is one call. */
+export function callOf(
+  expr: Own[],
+): { name: string; args: Own[][] } | undefined {
+  const [head, open] = expr;
+  const close = expr[expr.length - 1];
+  if (
+    expr.length < 3 ||
+    head?.token.kind !== "word" ||
+    open?.token.text !== "(" ||
+    close?.token.text !== ")"
+  ) {
+    return undefined;
+  }
+  const body = expr.slice(2, -1);
+  if (!body.every((entry) => entry.rel > open.rel)) return undefined;
+  return { name: lower(head.token), args: splitAtCommas(body, open.rel + 1) };
+}
+
+/** The text of `query` an expression spans, as written. */
+export function textOf(query: string, expr: Own[]): string {
+  const first = expr[0];
+  const last = expr[expr.length - 1];
+  return first === undefined || last === undefined
+    ? ""
+    : query.slice(first.token.start, last.token.end);
+}
+
 /** The tokens inside any parentheses around the whole expression. */
 export function unwrapped(expr: Own[]): Own[] {
   let inner = expr;

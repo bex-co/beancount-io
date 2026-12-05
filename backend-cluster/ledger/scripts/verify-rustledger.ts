@@ -8183,6 +8183,50 @@ async function main(): Promise<void> {
       ),
     "the query path refuses GROUP BY account_balance",
   );
+  // An inventory a call computes (w31/359): the raw engine collapses
+  // GROUP BY units(balance) into one group too, while DISTINCT finds each
+  // value. The query path refuses it as stock does, and the BQL oracle pins
+  // the refusal (`inventory-group-by-*`). Red once the engine keys an
+  // inventory by its positions: the call arm of the guard can go then.
+  const rawUnitsGroups = await withLedger(FILES, "main.beancount", (ledger) => ({
+    grouped: ledger.query(
+      "SELECT units(balance), count(*) FROM postings GROUP BY units(balance)",
+    ).rows.length,
+    distinct:
+      ledger.query("SELECT DISTINCT units(balance) FROM postings").rows.length >
+      1,
+  }));
+  deepStrictEqual(
+    rawUnitsGroups,
+    { grouped: 1, distinct: true },
+    "the raw engine no longer collapses GROUP BY units(balance) into one group, so the call arm of inventory-group-by-guard.ts may be removable",
+  );
+  const guardedUnitsGroups = await queryLedgerFilesResult(
+    FILES,
+    "main.beancount",
+    "SELECT units(balance) AS u, count(*) FROM postings GROUP BY u",
+  );
+  assert(
+    guardedUnitsGroups.rows.length === 0 &&
+      guardedUnitsGroups.errors.some(
+        (e) =>
+          e.severity === "error" &&
+          e.message.startsWith(
+            "GROUP-BY a non-hashable type is not supported: units(balance) is an inventory",
+          ),
+      ),
+    "the query path refuses GROUP BY an alias of units(balance)",
+  );
+  const positionUnitsGroups = await queryLedgerFilesResult(
+    FILES,
+    "main.beancount",
+    "SELECT units(position), count(*) FROM postings GROUP BY units(position)",
+  );
+  assert(
+    positionUnitsGroups.rows.length > 1 &&
+      !positionUnitsGroups.errors.some((e) => e.severity === "error"),
+    "the query path still answers GROUP BY units(position), an amount",
+  );
   // Set GROUP BY (w31/351): the raw engine keys a set by the order its
   // members were written in, so one tag set written in two orders reads as
   // two groups, while DISTINCT finds it once. The query path refuses the

@@ -2217,5 +2217,59 @@
     "ledger": "inventory-cost.bean",
     "source": "w31/358",
     "query": "SELECT account, sum(cost(position)) WHERE account ~ '^Assets:Qa:' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "inventory-group-by-units-alias",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT units(balance) AS u, count(*) AS n WHERE account ~ 'Qa:' GROUP BY u"
+  },
+  {
+    "id": "inventory-group-by-value-ordinal",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT value(balance) AS v, count(*) AS n GROUP BY 1"
+  },
+  {
+    "id": "inventory-group-by-filter-currency",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT filter_currency(balance, 'USD') AS f, count(*) AS n GROUP BY f"
+  },
+  {
+    "id": "inventory-group-by-cost-one-currency",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT cost(balance) AS c, count(*) AS n WHERE currency = 'USD' GROUP BY c"
+  },
+  {
+    "id": "inventory-group-by-convert-beside-scalar",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT payee, count(*) AS n GROUP BY payee, convert(balance, 'USD')"
+  },
+  {
+    "id": "inventory-group-by-subquery-alias",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT u, count(*) AS n FROM (SELECT units(balance) AS u) GROUP BY u"
+  },
+  {
+    "id": "inventory-group-by-units-position",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT units(position) AS u, count(*) AS n WHERE account ~ 'Qa:' GROUP BY u"
+  },
+  {
+    "id": "inventory-group-by-distinct-units",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT DISTINCT units(balance) WHERE account ~ 'Qa:'"
+  },
+  {
+    "id": "inventory-group-by-only-units",
+    "ledger": "inventory-cost.bean",
+    "source": "w31/359",
+    "query": "SELECT only('USD', units(balance)) AS o, count(*) AS n WHERE account ~ 'Qa:' GROUP BY o"
   }
 ]

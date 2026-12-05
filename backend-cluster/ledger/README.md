@@ -519,7 +519,7 @@ postings with no subquery:
   as a `GROUP BY` of every item's key. Both keep the first of each set of
   equal rows, in order;
 - strings, dates, accounts and integers group as written, as they did. A
-  set is refused (below).
+  set and an inventory are refused (below).
 
 Each number a key reads adds about 0.1 s per 100,000 postings (in process,
 Node 22). It runs after the guards, on the text the engine executes. A key the
@@ -550,6 +550,26 @@ inventory into one group. The oracle queries `set-group-by-*` (fixture
 `yarn verify:rustledger` checks that `SELECT DISTINCT tags` answers one row per
 set, and fails its "raw engine no longer splits one tag set" check once an
 engine bump keys a set by its members. The set refusal can go then.
+
+A `GROUP BY` on an inventory a call computes is refused the same way
+(w31/359). Stock refuses any key whose value is an inventory: `units`, `cost`,
+`value`, `convert` or `filter_currency` of `balance`, of `account_balance`, or
+of another such call. The engine collapses `units(balance)`, `value(balance)`
+and `filter_currency(balance, 'USD')` into one group (on the public example
+ledger, `SELECT units(balance) AS u, count(*) WHERE account ~ 'ETrade' GROUP BY u`
+read one row of 83 where `SELECT DISTINCT units(balance)` finds 74), and splits
+`cost(balance)` and `convert(balance, 'USD')` into groups that print alike.
+The query path refuses the call by expression, alias, ordinal and through a
+`FROM (SELECT …)`, beside a scalar key too, with stock's reason, naming
+`SELECT DISTINCT` and a scalar key. The same calls over a position or an
+amount (`units(position)`, `cost(position)`) return an amount and still group,
+and so does a scalar read of an inventory call (`only('USD', units(balance))`,
+`empty(units(balance))`). `neg()`, `abs()` and `possign()` of an inventory are
+left to the engine, which refuses them in any clause. The oracle queries
+`inventory-group-by-*` (fixture `inventory-cost.bean`) pin the refusals and
+the answering forms against stock. `yarn verify:rustledger` fails its "raw
+engine no longer collapses GROUP BY units(balance)" check once an engine bump
+keys an inventory by its positions. The call refusal can go then.
 
 ## BQL `ORDER BY` on amounts, positions and inventories
 

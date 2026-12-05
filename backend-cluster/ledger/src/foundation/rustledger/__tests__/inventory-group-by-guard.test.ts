@@ -67,6 +67,7 @@ describe("inventoryGroupByError", () => {
     "SELECT balance FROM postings",
     // Calls group by scalar results (loud on the engine either way).
     "SELECT str(balance), count(*) FROM postings GROUP BY str(balance)",
+    "SELECT count(*) FROM postings GROUP BY empty(units(balance))",
     // An AS alias rebinds the name; the engine groups the alias correctly.
     "SELECT payee AS balance, count(*) FROM postings GROUP BY balance",
     // The words inside a string literal are not the clause.
@@ -170,6 +171,140 @@ describe("inventoryGroupByError", () => {
     "SELECT count(*) GROUP BY tags_seen",
     "SELECT narration WHERE narration = 'GROUP BY tags'",
   ])("leaves set query %p alone", (query) => {
+    expect(inventoryGroupByError(query)).toBeUndefined();
+  });
+
+  /**
+   * w31/359: an inventory a call computes keys its groups no better than the
+   * column: one group, or groups that print alike. Stock refuses each.
+   */
+  it.each([
+    // The repro rows: by alias, by expression, by ordinal.
+    [
+      "SELECT units(balance) AS u, count(*) AS n WHERE account ~ 'ETrade' GROUP BY u",
+      "units(balance)",
+    ],
+    [
+      "SELECT units(balance), count(*) GROUP BY units(balance)",
+      "units(balance)",
+    ],
+    ["SELECT units(balance), count(*) GROUP BY 1", "units(balance)"],
+    ["SELECT value(balance), count(*) GROUP BY 1", "value(balance)"],
+    [
+      "SELECT value(balance, 2026-09-01) AS v, count(*) GROUP BY v",
+      "value(balance, 2026-09-01)",
+    ],
+    ["SELECT cost(balance), count(*) GROUP BY 1", "cost(balance)"],
+    [
+      "SELECT convert(balance, 'USD'), count(*) GROUP BY 1",
+      "convert(balance, 'USD')",
+    ],
+    [
+      "SELECT convert(balance, 'USD', 2026-09-01), count(*) GROUP BY 1",
+      "convert(balance, 'USD', 2026-09-01)",
+    ],
+    [
+      "SELECT filter_currency(balance, 'USD'), count(*) GROUP BY 1",
+      "filter_currency(balance, 'USD')",
+    ],
+    // A scalar key beside it does not rescue it.
+    ["SELECT payee, count(*) GROUP BY payee, units(balance)", "units(balance)"],
+    ["SELECT payee, units(balance), count(*) GROUP BY 1, 2", "units(balance)"],
+    ["SELECT payee, count(*) GROUP BY 1, value(balance)", "value(balance)"],
+    [
+      "SELECT payee, count(*) FROM #postings GROUP BY payee, value(balance)",
+      "value(balance)",
+    ],
+    // Any case, a table prefix, parentheses, nesting.
+    ["select count(*) group by UNITS(Balance)", "UNITS(Balance)"],
+    ["SELECT count(*) GROUP BY (units(balance))", "units(balance)"],
+    [
+      "SELECT p.payee, count(*) FROM postings p GROUP BY units(p.balance)",
+      "units(p.balance)",
+    ],
+    [
+      "SELECT units(convert(balance, 'USD')), count(*) GROUP BY 1",
+      "units(convert(balance, 'USD'))",
+    ],
+    [
+      "SELECT units(account_balance), count(*) GROUP BY 1",
+      "units(account_balance)",
+    ],
+    // An alias that shadows a scalar column reads the aliased call.
+    [
+      "SELECT units(balance) AS payee, count(*) GROUP BY payee",
+      "units(balance)",
+    ],
+    // Through a subquery: its alias for the call, or its balance column.
+    [
+      "SELECT u, count(*) FROM (SELECT units(balance) AS u) GROUP BY u",
+      "units(balance)",
+    ],
+    [
+      "SELECT b, count(*) FROM (SELECT units(balance) AS b) GROUP BY 1",
+      "units(balance)",
+    ],
+    [
+      "SELECT units(b), count(*) FROM (SELECT balance AS b) GROUP BY 1",
+      "units(b)",
+    ],
+    [
+      "SELECT units(u), count(*) FROM (SELECT convert(balance, 'USD') AS u) GROUP BY 1",
+      "units(u)",
+    ],
+    [
+      "SELECT units(balance), count(*) FROM (SELECT * FROM postings) GROUP BY 1",
+      "units(balance)",
+    ],
+    [
+      "SELECT * FROM (SELECT cost(balance) AS c, count(*) GROUP BY c) LIMIT 5",
+      "cost(balance)",
+    ],
+  ])("refuses the inventory call in %p", (query, call) => {
+    const refused = inventoryGroupByError(query);
+    expect(refused?.rows).toEqual([]);
+    expect(refused?.errors[0]).toMatchObject({
+      severity: "error",
+      phase: "query",
+      message: `GROUP-BY a non-hashable type is not supported: ${call} is an inventory, and stock beanquery refuses to group by one. This query engine would key its groups wrongly, putting every row in one group or splitting rows into groups that print alike. List each inventory once with SELECT DISTINCT ${call}, or group by a scalar key such as account instead.`,
+      hint: `Replace GROUP BY ${call} with SELECT DISTINCT ${call} or a scalar group key.`,
+    });
+  });
+
+  it.each([
+    // The forms the refusal names, and DISTINCT through a subquery.
+    "SELECT DISTINCT units(balance) WHERE account ~ 'ETrade'",
+    "SELECT count(*) FROM (SELECT DISTINCT units(balance) AS u WHERE account ~ 'ETrade')",
+    "SELECT account, count(*) GROUP BY account",
+    // The same calls over a position or an amount return an amount.
+    "SELECT units(position), count(*) GROUP BY units(position)",
+    "SELECT units(position) AS u, count(*) GROUP BY u",
+    "SELECT cost(position), count(*) GROUP BY 1",
+    "SELECT convert(position, 'USD'), count(*) GROUP BY 1",
+    "SELECT value(position), count(*) GROUP BY 1",
+    "SELECT convert(units(position), 'USD'), count(*) GROUP BY 1",
+    "SELECT count(*) GROUP BY units(position), payee",
+    "SELECT u, count(*) FROM (SELECT units(position) AS u) GROUP BY u",
+    // An alias that rebinds balance to an amount groups by the amount.
+    "SELECT units(position) AS balance, count(*) GROUP BY balance",
+    // A scalar result of an inventory call.
+    "SELECT only('USD', units(balance)) AS o, count(*) GROUP BY o",
+    "SELECT empty(value(balance)), count(*) GROUP BY 1",
+    "SELECT count(*) GROUP BY number(only('USD', convert(balance, 'USD')))",
+    // An inventory call selected or ordered, but not grouped.
+    "SELECT account, units(balance) ORDER BY account",
+    "SELECT account, count(*) GROUP BY account ORDER BY account",
+    // A call over a set, or over a name no column holds.
+    "SELECT count(*) GROUP BY units(tags)",
+    "SELECT count(*) GROUP BY units(balances)",
+    "SELECT units(b), count(*) FROM (SELECT payee AS b) GROUP BY 1",
+    // neg(), abs() and possign() of an inventory the engine refuses itself.
+    "SELECT neg(balance), count(*) GROUP BY 1",
+    "SELECT abs(balance), count(*) GROUP BY 1",
+    "SELECT possign(balance, account), count(*) GROUP BY 1",
+    // A call's name inside a string literal.
+    "SELECT narration WHERE narration = 'GROUP BY units(balance)'",
+  ])("leaves inventory call query %p alone", (query) => {
     expect(inventoryGroupByError(query)).toBeUndefined();
   });
 });

@@ -2125,6 +2125,17 @@ set once, and `WHERE 'trip' IN tags AND 'work' IN tags` counts and totals the
 rows that hold both. See the
 [ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
 
+`GROUP BY` on an inventory, the `balance` column or a call that returns one
+(`units`, `cost`, `value`, `convert` or `filter_currency` of `balance` or of
+another such call), by expression, alias or ordinal, is refused with
+`BAD_USER_INPUT`, as stock refuses it. The engine itself put every row in one
+group (`GROUP BY units(balance)` read one row of 83 on the example ledger's
+ETrade postings, where `SELECT DISTINCT units(balance)` finds 74) or split
+rows into groups that print alike. `SELECT DISTINCT units(balance)` lists each
+inventory once; `GROUP BY units(position)` and other calls over a posting's
+amount still group. See the
+[ledger notes](../../ledger/README.md#bql-group-by-and-distinct-keys).
+
 `ORDER BY` on an amount (`units(position)`, `weight`, `cost(position)`,
 `price`, or an alias or ordinal of one) orders by currency, then number, as
 stock does, so with a `300.00 EUR` hotel and a `45.00 USD` coffee

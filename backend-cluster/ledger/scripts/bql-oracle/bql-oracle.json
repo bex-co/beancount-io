@@ -6013,6 +6013,212 @@
       ],
       "source": "w31/358"
     },
+    "inventory-group-by-convert-beside-scalar": {
+      "error": "compile",
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT payee, count(*) AS n GROUP BY payee, convert(balance, 'USD')",
+      "source": "w31/359"
+    },
+    "inventory-group-by-cost-one-currency": {
+      "error": "compile",
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT cost(balance) AS c, count(*) AS n WHERE currency = 'USD' GROUP BY c",
+      "source": "w31/359"
+    },
+    "inventory-group-by-distinct-units": {
+      "columns": [
+        {
+          "dtype": "Inventory",
+          "name": "units(balance)"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT DISTINCT units(balance) WHERE account ~ 'Qa:'",
+      "rows": [
+        [
+          [
+            "400.00 EUR"
+          ]
+        ],
+        [
+          [
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ],
+        [
+          [
+            "2 QAVTI",
+            "400.00 EUR",
+            "670.00 USD"
+          ]
+        ],
+        [
+          [
+            "1670.00 USD",
+            "2 QAVTI",
+            "400.00 EUR"
+          ]
+        ],
+        [
+          [
+            "1670.00 USD",
+            "2 QAVTI",
+            "500.00 EUR"
+          ]
+        ],
+        [
+          [
+            "1640.00 USD",
+            "2 QAVTI",
+            "500.00 EUR"
+          ]
+        ]
+      ],
+      "source": "w31/359"
+    },
+    "inventory-group-by-filter-currency": {
+      "error": "compile",
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT filter_currency(balance, 'USD') AS f, count(*) AS n GROUP BY f",
+      "source": "w31/359"
+    },
+    "inventory-group-by-only-units": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "o"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT only('USD', units(balance)) AS o, count(*) AS n WHERE account ~ 'Qa:' GROUP BY o",
+      "rows": [
+        [
+          [
+            "0",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "670.00",
+            "USD"
+          ],
+          2
+        ],
+        [
+          [
+            "1670.00",
+            "USD"
+          ],
+          5
+        ],
+        [
+          [
+            "1640.00",
+            "USD"
+          ],
+          1
+        ]
+      ],
+      "source": "w31/359"
+    },
+    "inventory-group-by-subquery-alias": {
+      "error": "compile",
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT u, count(*) AS n FROM (SELECT units(balance) AS u) GROUP BY u",
+      "source": "w31/359"
+    },
+    "inventory-group-by-units-alias": {
+      "error": "compile",
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT units(balance) AS u, count(*) AS n WHERE account ~ 'Qa:' GROUP BY u",
+      "source": "w31/359"
+    },
+    "inventory-group-by-units-position": {
+      "columns": [
+        {
+          "dtype": "Amount",
+          "name": "u"
+        },
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT units(position) AS u, count(*) AS n WHERE account ~ 'Qa:' GROUP BY u",
+      "rows": [
+        [
+          [
+            "400.00",
+            "EUR"
+          ],
+          1
+        ],
+        [
+          [
+            "670.00",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "2",
+            "QAVTI"
+          ],
+          1
+        ],
+        [
+          [
+            "1000.00",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "100.00",
+            "EUR"
+          ],
+          2
+        ],
+        [
+          [
+            "-100.00",
+            "EUR"
+          ],
+          1
+        ],
+        [
+          [
+            "-30.00",
+            "USD"
+          ],
+          1
+        ],
+        [
+          [
+            "30.00",
+            "USD"
+          ],
+          1
+        ]
+      ],
+      "source": "w31/359"
+    },
+    "inventory-group-by-value-ordinal": {
+      "error": "compile",
+      "ledger": "inventory-cost.bean",
+      "query": "SELECT value(balance) AS v, count(*) AS n GROUP BY 1",
+      "source": "w31/359"
+    },
     "inventory-last-cost-balance": {
       "columns": [
         {
@@ -14603,5 +14809,5 @@
       "source": "w31/357"
     }
   },
-  "sourceHash": "263c8b939137ff75765aa2dbf0d4fe13bbf292603f8edd782b708d8a5ffca7bc"
+  "sourceHash": "29eeb27efbe88fe8b104af04174e4425525c58d6ceafd6e1a4bbeea1a2123bea"
 }
