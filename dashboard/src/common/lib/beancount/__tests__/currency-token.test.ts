@@ -14,6 +14,11 @@ describe("isCurrencyToken", () => {
     "X-1",
     "/ESZ24",
     "A".repeat(24),
+    // w31/378: Beancount 3 and the ledger read a currency of any length.
+    "A".repeat(25),
+    "QA20261205RLONGCURRENCYTOKEN",
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789ABCD",
+    "/QAESZ26",
   ])("accepts %s", (value) => {
     expect(isCurrencyToken(value)).toBe(true);
   });
@@ -30,7 +35,8 @@ describe("isCurrencyToken", () => {
     "USD-",
     "US D",
     "/6E",
-    "A".repeat(25),
+    "/",
+    `${"A".repeat(39)}-`,
   ])("refuses %j", (value) => {
     expect(isCurrencyToken(value)).toBe(false);
   });
