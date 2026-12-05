@@ -1386,11 +1386,16 @@ them in the set's own order, which can list one combination twice. A list such
 as `other_accounts` joins in its own order. `str(tags)` and `str(links)` keep
 `bean-query`'s text, `frozenset({'bike', 'car'})`, with the members sorted the
 same way, so grouping by it also gives one count per combination.
-A column selected beside an aggregate with no `GROUP BY` is grouped by
-implicitly, so one BQL cannot hash — `other_accounts`, `balance`, `meta` — is
-the same usage error (exit **2**), named with its type:
-`SELECT joinstr(other_accounts), count(*)` or `str(meta)` groups by its text,
-which for metadata is the cell's text: the keys the ledger writes, sorted.
+Grouping by a column BQL cannot hash — `other_accounts`, `balance`, `meta`,
+`entry.meta`, or a directive such as `entry` — is a usage error (exit **2**)
+naming the column as the query writes it, with its type, whether `GROUP BY`
+lists it (by name, alias or position) or it is grouped implicitly, selected
+beside an aggregate with no `GROUP BY`. An alias is named by its expression,
+so `meta AS m` reads `meta`.
+`SELECT joinstr(other_accounts), count(*) GROUP BY joinstr(other_accounts)` or
+`str(meta)` groups by its text, which for metadata is the cell's text: the
+keys the ledger writes, sorted. A directive gets no such recipe, since its
+text carries the ledger's path and line numbers.
 
 An empty result prints `(no rows)` on stderr, as an empty `bea list` prints
 `No transactions found.` (or its type's notice) there, so a `> file` or `| head`

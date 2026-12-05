@@ -3036,10 +3036,11 @@ def _compiled(
             raise _scalar_subquery_error(ledger_errors()) from None
         # Beside an aggregate with no GROUP BY, every other column is grouped
         # by implicitly, and nothing checks it can be hashed until the first
-        # row is aggregated (w5/260).
-        ungroupable = _ungroupable_columns(exc)
+        # row is aggregated (w5/260). A directive passes the compile-time
+        # check in either form and fails here too (w1/520).
+        ungroupable = _ungroupable_columns(exc, statement)
         if ungroupable is not None:
-            raise _implicit_group_error(ungroupable, ledger_errors()) from None
+            raise _group_error(ungroupable[0], ledger_errors(), implicit=ungroupable[1]) from None
         # DISTINCT hashes result rows after `execute_select` builds them, so
         # the same unhashable column fails one frame deeper: `DISTINCT meta
         # FROM entries` under `--source`, which compares the raw dictionary.
@@ -3078,13 +3079,17 @@ def _scalar_subquery_error(ledger_errors: list[str]) -> protocol.UsageError:
     )
 
 
-def _ungroupable_columns(exc: TypeError) -> list[tuple[str, str]] | None:
-    """The implicitly grouped `(column, type)` pairs Beanquery's aggregation could not hash.
+def _ungroupable_columns(exc: TypeError, statement: str) -> tuple[list[tuple[str, str]], bool] | None:
+    """The grouped `(column, type)` pairs Beanquery's aggregation could not hash, and whether implicitly.
 
     None unless the TypeError is that failure: an unhashable group key inside
-    Beanquery's `execute_select`. The explicit `GROUP BY` form is refused when
-    it compiles, with the column's name; here the name is read back from the
-    frame that failed, since only the row's values say which column it was.
+    Beanquery's `execute_select`. A column whose type cannot hash is refused
+    when it compiles; one that fails here is grouped implicitly, beside an
+    aggregate with no `GROUP BY`, or is a directive, which compiles as a
+    hashable tuple and fails on the metadata dictionary inside it, listed in
+    `GROUP BY` or not (w1/520). The name is read back from the frame that
+    failed, since only the row's values say which column it was, and spelled
+    as the statement writes it.
     """
     if "unhashable type" not in str(exc):
         return None
@@ -3099,12 +3104,116 @@ def _ungroupable_columns(exc: TypeError) -> list[tuple[str, str]] | None:
     scope = tb.tb_frame.f_locals
     query, key = scope.get("query"), scope.get("key") or ()
     targets = getattr(query, "c_targets", None) or []
+    grouped = list(getattr(query, "group_indexes", None) or [])
+    select = _select_of(statement, targets)
     found: list[tuple[str, str]] = []
-    for index, value in zip(getattr(query, "group_indexes", None) or [], key, strict=False):
-        name = getattr(targets[index], "name", None) if index < len(targets) else None
-        if isinstance(name, str) and not isinstance(value, Hashable) and (name, type(value).__name__) not in found:
+    # The key holds each grouped target once, in SELECT order, whatever order
+    # GROUP BY lists them in.
+    for index, value in zip(sorted(set(grouped)), key, strict=False):
+        if not _unhashable(value):
+            continue
+        name = _grouped_spelling(select, grouped, index)
+        if name is None and index < len(targets):
+            name = getattr(targets[index], "name", None)
+        if isinstance(name, str) and (name, type(value).__name__) not in found:
             found.append((name, type(value).__name__))
-    return found
+    return found, getattr(select, "group_by", None) is None
+
+
+def _unhashable(value: Any) -> bool:
+    """Whether hashing this value fails: a directive is a `Hashable` tuple whose metadata is not."""
+    try:
+        hash(value)
+    except TypeError:
+        return True
+    return False
+
+
+def _select_of(statement: str, targets: Sequence[Any]) -> Any:
+    """The parsed SELECT, outer query or subquery, whose columns are these compiled targets, or None."""
+    try:
+        from beanquery.compiler import get_target_name
+        from beanquery.parser import ast, parse
+
+        parsed = parse(statement)
+    except Exception:  # noqa: BLE001 - a dot command or an AST; the compiled names stand in
+        return None
+    names = [target.name for target in targets if target.name is not None]
+    for node in ast.walk(parsed):
+        if isinstance(node, ast.Select) and isinstance(node.targets, list):
+            if [get_target_name(target) for target in node.targets] == names:
+                return node
+    return None
+
+
+def _grouped_spelling(select: Any, grouped: list[int], index: int) -> str | None:
+    """How the query writes the expression its `index`-th compiled target groups by.
+
+    A SELECT target is spelled by its expression, not its alias, so the recipe
+    built from it runs: `str(meta)` for `meta AS m`, which `str(m)` would not.
+    A `GROUP BY` expression no target names was compiled as a hidden target
+    after them; `grouped` lists the targets in `GROUP BY` order, which finds
+    its clause.
+    """
+    targets = getattr(select, "targets", None)
+    if isinstance(targets, list) and 0 <= index < len(targets):
+        text = getattr(getattr(targets[index], "expression", None), "text", None)
+        return text.strip() if isinstance(text, str) and text.strip() else None
+    columns = getattr(getattr(select, "group_by", None), "columns", None) or []
+    if index in grouped and grouped.index(index) < len(columns):
+        text = getattr(columns[grouped.index(index)], "text", None)
+        return text.strip() if isinstance(text, str) and text.strip() else None
+    return None
+
+
+def _explicit_ungroupable(exc: Exception) -> tuple[str, str] | None:
+    """The `(column, type)` a `GROUP BY` lists that Beanquery refused to hash as it compiled, or None.
+
+    Beanquery names the clause by its syntax tree (`"Attribute(operand=
+    Column(name='entry'), name='meta')"`, or `"1"` for a position), which the
+    implicit form's refusal never showed (w1/520). Its `_compile_group_by`
+    frame holds the target the clause resolved to and that target's type,
+    and the `_select` frame that called it the parsed query, which spells it.
+    """
+    frames: list[Any] = []
+    tb = exc.__traceback__
+    while tb is not None:
+        frames.append(tb.tb_frame)
+        tb = tb.tb_next
+    position = next(
+        (
+            at
+            for at, frame in enumerate(frames)
+            if frame.f_code.co_name == "_compile_group_by" and Path(frame.f_code.co_filename).parent.name == "beanquery"
+        ),
+        None,
+    )
+    if position is None:
+        return None
+    scope = frames[position].f_locals
+    index, targets = scope.get("index"), scope.get("new_targets") or []
+    dtype = getattr(scope.get("c_expr"), "dtype", None)
+    if not isinstance(index, int) or not 0 <= index < len(targets) or not isinstance(dtype, type):
+        return None
+    select = frames[position - 1].f_locals.get("node") if position > 0 else None
+    grouped = list(scope.get("group_indexes") or [])
+    name = _grouped_spelling(select, grouped, index) or getattr(targets[index], "name", None)
+    if not isinstance(name, str):
+        return None
+    # Declared a set, `other_accounts` holds a sorted list per posting, which
+    # is how the implicit form names it.
+    return name, "list" if name == "other_accounts" else _type_kind(dtype)
+
+
+def _type_kind(dtype: type) -> str:
+    """The word a refusal uses for a column's declared type: what its values' type is called.
+
+    The implicit form names a value's type (`dict`, `Inventory`), so a
+    metadata column, declared as Beanquery's `Metadata`, reads `dict` here.
+    """
+    from beanquery.sources.beancount import Metadata
+
+    return "dict" if dtype is Metadata else dtype.__name__
 
 
 def _kind_of(value: Any) -> str:
@@ -3248,16 +3357,33 @@ def _function_over_set_error(applied: tuple[str, str], ledger_errors: list[str])
     )
 
 
-def _implicit_group_error(columns: list[tuple[str, str]], ledger_errors: list[str]) -> protocol.UsageError:
+def _group_error(columns: list[tuple[str, str]], ledger_errors: list[str], *, implicit: bool) -> protocol.UsageError:
+    """The explained refusal for grouping by a column BQL cannot hash, listed in `GROUP BY` or not.
+
+    Both forms name the column as the query spells it, with its type, and
+    the text to group by instead: the explicit one printed Beanquery's syntax
+    tree and a `.tables` hint, though every column existed (w1/520).
+    """
+    from beancount.core.data import ALL_DIRECTIVES
+
     named = ", ".join(f"{name} ({kind})" for name, kind in columns) or "a selected column"
-    details = ["A column selected beside an aggregate is grouped by, as if it were listed in GROUP BY."]
+    details = []
+    if implicit:
+        details.append("A column selected beside an aggregate is grouped by, as if it were listed in GROUP BY.")
+    directives = {directive.__name__ for directive in ALL_DIRECTIVES}
+    sets = [name for name, kind in columns if kind == "set" and name in ("tags", "links")]
+    if sets:
+        details.extend(_set_column_advice(sets))
     for name, kind in columns:
-        # `joinstr` reads a list and `str` most other values; no function can
-        # read the parameterized set behind `accounts`, so it gets no recipe.
-        if kind != "set":
+        # `joinstr` reads a list and `str` most other values. No function can
+        # read the parameterized set behind `accounts`, and a directive's text
+        # carries the ledger's path and line numbers, so they get no recipe.
+        if kind not in ("set", *directives):
             wrapped = f"joinstr({name})" if kind == "list" else f"str({name})"
             details.append(f"Group by its text instead: SELECT {wrapped}, ... GROUP BY {wrapped}")
-    details.append("Or select it without the aggregate.")
+    details.append(
+        "Or select it without the aggregate." if implicit else "Or select it without GROUP BY or an aggregate."
+    )
     return protocol.UsageError(
         f"Cannot run this BQL query: BQL cannot group by {named}, which it cannot hash.",
         details=details,
@@ -3584,6 +3710,8 @@ def _usage_error(exc: Exception, query_string: str, conn: Any, ledger_errors: li
     Beanquery reports 'syntax error' with a byte offset and nothing else, which
     for a long query says only that one of its characters is wrong.
     """
+    if "non-hashable" in str(exc) and (grouped := _explicit_ungroupable(exc)) is not None:
+        return _group_error([grouped], ledger_errors, implicit=False)
     details = []
     position = getattr(getattr(exc, "parseinfo", None), "pos", None)
     if isinstance(position, int) and 0 <= position <= len(query_string):

@@ -110,13 +110,14 @@ def test_the_recipe_it_names_runs(tmp_path: Path) -> None:
     assert sorted(json.loads(result.stdout)["data"]["rows"]) == [["Assets:Cash", 1], ["Expenses:Food", 1]]
 
 
-def test_the_explicit_group_by_control_is_unchanged(tmp_path: Path) -> None:
+def test_the_explicit_group_by_form_names_the_column_the_same_way(tmp_path: Path) -> None:
+    # It printed Beanquery's `"Column(name='other_accounts')"` until w1/520.
     result = _bea(tmp_path, "--file", _ledger(tmp_path), "query", f"{QUERY} GROUP BY other_accounts")
     assert result.returncode == 2, result.stdout + result.stderr
     assert result.stderr.splitlines()[0] == (
-        "Error: Cannot run this BQL query: GROUP-BY a non-hashable type is not supported: "
-        "\"Column(name='other_accounts')\"."
+        "Error: Cannot run this BQL query: BQL cannot group by other_accounts (list), which it cannot hash."
     )
+    assert "as if it were listed" not in result.stderr
 
 
 def test_hashable_columns_beside_an_aggregate_still_group(tmp_path: Path) -> None:
