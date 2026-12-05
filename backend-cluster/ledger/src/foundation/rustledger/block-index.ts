@@ -163,6 +163,44 @@ export function everyCloseLocation(
   return everyAccountLocation(files, entryPoint, CLOSE, index);
 }
 
+/**
+ * Every dated `close` of each account, in the order Beancount's validation
+ * reads them: by date, then line, then include order. It keeps the first and
+ * reports each later one as a duplicate.
+ */
+export function datedCloseLocations(
+  files: FileMap,
+  entryPoint: string,
+  index: BlockIndex = indexBlocks(files),
+): Map<string, Array<{ file: string; line: number; date: string }>> {
+  const dated = new Map<
+    string,
+    Array<{ file: string; line: number; date: string }>
+  >();
+  for (const [account, written] of everyCloseLocation(
+    files,
+    entryPoint,
+    index,
+  )) {
+    dated.set(
+      account,
+      written
+        .map((at) => ({
+          ...at,
+          date: sourceDateOf(index.at(at.file, at.line)?.text ?? ""),
+        }))
+        .filter(
+          (at): at is { file: string; line: number; date: string } =>
+            at.date !== undefined,
+        )
+        .sort((a, b) =>
+          a.date === b.date ? a.line - b.line : a.date < b.date ? -1 : 1,
+        ),
+    );
+  }
+  return dated;
+}
+
 /** Where every `open` of each account is written, in include order. */
 export function everyOpenLocation(
   files: FileMap,

@@ -1,11 +1,11 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import {
-  everyCloseLocation,
+  datedCloseLocations,
   indexBlocks,
   openLocations,
   type BlockIndex,
 } from "./block-index";
-import { postingsAfterCloses } from "./generated-closes";
+import { alreadyClosed, postingsAfterCloses } from "./generated-closes";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { currencyAccountsBase } from "./plugins/strip";
 import { sourceDateOf } from "./source-date";
@@ -103,37 +103,14 @@ export function checkCurrencyAccounts(
     unchecked.add(account!);
     return false;
   });
-  const closes = everyCloseLocation(files, entryPoint, index);
+  const closes = datedCloseLocations(files, entryPoint, index);
   const closedOn = new Map<string, string>();
   const again: BeancountError[] = [];
   for (const account of unchecked) {
-    const dated = (closes.get(account) ?? [])
-      .map((at) => ({
-        ...at,
-        date: sourceDateOf(index.at(at.file, at.line)?.text ?? ""),
-      }))
-      .filter(
-        (at): at is { file: string; line: number; date: string } =>
-          at.date !== undefined,
-      )
-      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-    const [first, ...later] = dated;
+    const [first, ...later] = closes.get(account) ?? [];
     if (first === undefined) continue;
     closedOn.set(account, first.date);
-    for (const { file, line } of later) {
-      again.push({
-        message: `Account ${account} already closed`,
-        code: "E1003",
-        phase: "validate",
-        hint: null,
-        file,
-        line,
-        column: 1,
-        end_line: null,
-        end_column: null,
-        severity: "error",
-      });
-    }
+    again.push(...later.map((at) => alreadyClosed(account, at)));
   }
   return {
     errors: [

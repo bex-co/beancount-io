@@ -128,6 +128,67 @@ export async function verifyAutoAccountsFirstUse(): Promise<void> {
       ],
       "2025-01-03 Assets:Cash",
     ],
+    // A close after the first is stock's "Duplicate close directive", where
+    // the engine read the account never opened by then (w31/366).
+    [
+      "a close repeated",
+      "auto_accounts",
+      ["2026-01-05 close Assets:Cash", "2026-01-14 close Assets:Cash"],
+      [[3, "Account Assets:Cash already closed"]],
+      "2026-01-05 Assets:Cash",
+    ],
+    [
+      "a close repeated before the first posting",
+      "auto_accounts",
+      [
+        "2026-01-05 close Assets:Cash",
+        "2026-01-07 close Assets:Cash",
+        '2026-01-10 * "Pay"',
+        "  Assets:Cash  5 USD",
+        "  Income:Pay",
+      ],
+      [
+        [3, "Account Assets:Cash already closed"],
+        [
+          4,
+          "Posting to inactive account Assets:Cash on 2026-01-10 (closed on 2026-01-05)",
+        ],
+      ],
+      "2026-01-05 Assets:Cash",
+    ],
+    [
+      "a close on each side of the first posting",
+      "auto_accounts",
+      [
+        "2026-01-05 close Assets:Cash",
+        '2026-01-10 * "Pay"',
+        "  Assets:Cash  5 USD",
+        "  Income:Pay",
+        "2026-01-14 close Assets:Cash",
+      ],
+      [
+        [6, "Account Assets:Cash already closed"],
+        [
+          3,
+          "Posting to inactive account Assets:Cash on 2026-01-10 (closed on 2026-01-05)",
+        ],
+      ],
+      "2026-01-05 Assets:Cash",
+    ],
+    // The engine checks the closes of an account it opened first itself.
+    [
+      "two closes after the first posting",
+      "auto_accounts",
+      [
+        '2026-01-02 * "Pay"',
+        "  Assets:Cash  5 USD",
+        "  Income:Pay",
+        "2026-01-05 close Assets:Cash",
+        "2026-01-14 close Assets:Cash",
+      ],
+      [[6, "Account Assets:Cash already closed"]],
+      "2026-01-02 Assets:Cash",
+    ],
   ];
   for (const [what, plugin, body, errors, opened] of cases) {
     const found = await read(plugin, body);
@@ -154,7 +215,21 @@ export async function verifyAutoAccountsFirstUse(): Promise<void> {
   if (added.length > 0) {
     fail(`a preview that adds the note adds ${JSON.stringify(added)}`);
   }
+  const closed = [
+    'plugin "beancount.plugins.auto_accounts"',
+    "2026-01-05 close Assets:Cash",
+  ];
+  const again = await preview(
+    closed.join("\n"),
+    [...closed, "2026-01-14 close Assets:Cash"].join("\n"),
+    "auto-accounts-closed-twice",
+  );
+  try {
+    deepStrictEqual(again, ["Account Assets:Cash already closed"]);
+  } catch {
+    fail(`a preview that closes the account again adds ${JSON.stringify(again)}`);
+  }
   console.log(
-    "✓ auto_accounts opens an account on its first note, document or close, and a preview that adds such a note adds no error (w31/309)",
+    "✓ auto_accounts opens an account on its first note, document or close, a preview that adds such a note adds no error (w31/309), and one that closes it again adds one (w31/366)",
   );
 }

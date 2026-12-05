@@ -575,6 +575,273 @@ describe("openAutoAccounts before close_tree", () => {
 });
 
 /**
+ * w31/366: the engine reads a close before its own open as a close of an
+ * account never opened, and the first close after that open as the
+ * account's first. Once auto_accounts opened the account on its first use,
+ * that error went with the rest, so a second close read clean. bean-check
+ * 3.2.3 reports each close after the first, by date, as "Duplicate close
+ * directive"; hosted says it in the engine's words for an account it opened
+ * itself. The inputs are what the live engine hands `openAutoAccounts` for
+ * each ledger.
+ */
+describe("openAutoAccounts on an account closed twice", () => {
+  const close = (date: string): DirectiveJson => ({
+    type: "close",
+    date,
+    account: "Assets:Cash",
+  });
+  const pay = (date: string): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: "Pay",
+    tags: [],
+    links: [],
+    postings: [
+      { account: "Assets:Cash", units: { number: "5", currency: "USD" } },
+      { account: "Income:Pay", units: { number: "-5", currency: "USD" } },
+    ],
+  });
+  const payLines = (date: string) => [
+    `${date} * "Pay"`,
+    "  Assets:Cash  5 USD",
+    "  Income:Pay",
+  ];
+  const never = (line: number) =>
+    engineError("Account Assets:Cash was never opened", line);
+  const again = (line: number) => [
+    "E1003",
+    line,
+    "Account Assets:Cash already closed",
+  ];
+  const inactive = (line: number, on: string, closed: string) => [
+    "E1003",
+    line,
+    `Posting to inactive account Assets:Cash on ${on} (closed on ${closed})`,
+  ];
+
+  it("reports the second close of an account only closes name", () => {
+    const { directives, errors } = run(
+      [
+        AUTO,
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        "2026-01-14 close Assets:Cash",
+      ],
+      [close("2026-01-05"), close("2026-01-14")],
+      [never(3), never(5)],
+    );
+    expect(opens(directives)).toEqual([["2026-01-05", "Assets:Cash"]]);
+    expect(located(errors)).toEqual([again(5)]);
+  });
+
+  it("reports both closes before its first posting, and the posting", () => {
+    const { errors } = run(
+      [
+        AUTO,
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        "2026-01-07 close Assets:Cash",
+        "",
+        ...payLines("2026-01-10"),
+      ],
+      [
+        close("2026-01-05"),
+        close("2026-01-07"),
+        open("2026-01-10", "Assets:Cash"),
+        open("2026-01-10", "Income:Pay"),
+        pay("2026-01-10"),
+      ],
+      [never(3), never(5)],
+    );
+    expect(located(errors)).toEqual([
+      again(5),
+      inactive(7, "2026-01-10", "2026-01-05"),
+    ]);
+  });
+
+  // The engine reads the close after its open as the account's first.
+  it("reports a close after the posting the engine opened it on", () => {
+    const { errors } = run(
+      [
+        AUTO,
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        ...payLines("2026-01-10"),
+        "",
+        "2026-01-14 close Assets:Cash",
+      ],
+      [
+        close("2026-01-05"),
+        open("2026-01-10", "Assets:Cash"),
+        open("2026-01-10", "Income:Pay"),
+        pay("2026-01-10"),
+        close("2026-01-14"),
+      ],
+      [never(3)],
+    );
+    expect(located(errors)).toEqual([
+      again(9),
+      inactive(5, "2026-01-10", "2026-01-05"),
+    ]);
+  });
+
+  it("keeps the engine's own error, once, beside the one it missed", () => {
+    const { errors } = run(
+      [
+        AUTO,
+        "",
+        '2026-01-02 note Assets:Cash "n"',
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        ...payLines("2026-01-10"),
+        "",
+        "2026-01-14 close Assets:Cash",
+        "",
+        "2026-01-20 close Assets:Cash",
+      ],
+      [
+        {
+          type: "note",
+          date: "2026-01-02",
+          account: "Assets:Cash",
+          comment: "n",
+        },
+        close("2026-01-05"),
+        open("2026-01-10", "Assets:Cash"),
+        open("2026-01-10", "Income:Pay"),
+        pay("2026-01-10"),
+        close("2026-01-14"),
+        close("2026-01-20"),
+      ],
+      [
+        unknown("Assets:Cash", 3),
+        never(5),
+        {
+          ...never(13),
+          message: "Account Assets:Cash already closed",
+          code: "E1003",
+        },
+      ],
+    );
+    expect(located(errors)).toEqual([
+      again(13),
+      again(11),
+      inactive(7, "2026-01-10", "2026-01-05"),
+    ]);
+  });
+
+  // Stock keeps the earliest close, wherever it is written.
+  it("reports each close after the first by date, not as written", () => {
+    const { errors } = run(
+      [
+        AUTO,
+        "",
+        "2026-01-14 close Assets:Cash",
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        "2026-01-09 close Assets:Cash",
+      ],
+      [close("2026-01-05"), close("2026-01-09"), close("2026-01-14")],
+      [never(5), never(7), never(3)],
+    );
+    expect(located(errors)).toEqual([again(7), again(3)]);
+  });
+
+  // Stock sorts a day's closes by line, whichever file holds them.
+  it("reports a close in an included file at its own line", () => {
+    const files = {
+      "main.bean": [
+        AUTO,
+        'include "closes.bean"',
+        "",
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        "2026-01-14 close Assets:Cash",
+      ].join("\n"),
+      "closes.bean": ["", "2026-01-05 close Assets:Cash"].join("\n"),
+    };
+    const { errors } = openAutoAccounts(
+      [close("2026-01-05"), close("2026-01-05"), close("2026-01-14")],
+      [{ ...never(2), file: "closes.bean" }, never(5), never(7)],
+      files,
+      "main.bean",
+    );
+    expect(
+      errors.map((error) => [error.file, error.line, error.message]),
+    ).toEqual([
+      ["main.bean", 5, "Account Assets:Cash already closed"],
+      ["main.bean", 7, "Account Assets:Cash already closed"],
+    ]);
+  });
+
+  it("leaves the engine's error where it opened the account before both closes", () => {
+    const engine = [
+      {
+        ...never(9),
+        message: "Account Assets:Cash already closed",
+        code: "E1003",
+      },
+    ];
+    const { errors } = run(
+      [
+        AUTO,
+        "",
+        ...payLines("2026-01-02"),
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        "2026-01-14 close Assets:Cash",
+      ],
+      [
+        open("2026-01-02", "Assets:Cash"),
+        open("2026-01-02", "Income:Pay"),
+        pay("2026-01-02"),
+        close("2026-01-05"),
+        close("2026-01-14"),
+      ],
+      engine,
+    );
+    expect(errors).toEqual(engine);
+  });
+
+  // Declared before auto_accounts, close_tree drops every close of an
+  // account the source does not open: stock reads no close at all.
+  it("reports no close close_tree dropped", () => {
+    const { errors } = run(
+      [
+        'plugin "beancount.plugins.close_tree"',
+        AUTO,
+        "",
+        '2026-01-01 note Assets:Cash "n"',
+        "",
+        "2026-01-05 close Assets:Cash",
+        "",
+        "2026-01-14 close Assets:Cash",
+      ],
+      [
+        {
+          type: "note",
+          date: "2026-01-01",
+          account: "Assets:Cash",
+          comment: "n",
+        },
+        close("2026-01-05"),
+        close("2026-01-14"),
+      ],
+      [unknown("Assets:Cash", 4), never(6), never(8)],
+    );
+    expect(errors).toEqual([]);
+  });
+});
+
+/**
  * w31/325: stock books before any plugin runs, so its auto_accounts reads no
  * posting of a transaction it refuses before booking or fails to book. The
  * engine's opened each account such a transaction names, on its date.

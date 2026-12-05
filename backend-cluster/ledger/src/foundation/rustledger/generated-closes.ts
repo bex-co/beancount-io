@@ -134,6 +134,27 @@ export function inactiveAfterGeneratedCloses(
 }
 
 /**
+ * The engine's error at a close of `account` after its first, at that
+ * close's line: Beancount's "Duplicate close directive", for a close the
+ * engine did not check.
+ */
+export const alreadyClosed = (
+  account: string,
+  at: { file: string; line: number },
+): BeancountError => ({
+  message: `Account ${account} already closed`,
+  code: "E1003",
+  phase: "validate",
+  hint: null,
+  file: at.file,
+  line: at.line,
+  column: 1,
+  end_line: null,
+  end_column: null,
+  severity: "error",
+});
+
+/**
  * The error a close raises for each transaction dated after it, on its first
  * line, for closes the engine did not check: `closedOn` holds each such
  * account's close date. Stock raises it once per account a transaction posts

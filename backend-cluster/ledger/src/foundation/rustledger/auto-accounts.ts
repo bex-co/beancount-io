@@ -1,17 +1,20 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import {
   closeLocations,
+  datedCloseLocations,
   entryLocator,
   indexBlocks,
   openLocations,
   type BlockIndex,
 } from "./block-index";
 import {
+  alreadyClosed,
   closeTreeKeeps,
   closeTreeSeesAutoOpens,
   POSTING,
   postingsAfterCloses,
 } from "./generated-closes";
+import { errorKey } from "./pad-recheck";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 
@@ -252,7 +255,9 @@ function withTreeCloses(
  * error a close raises. `auto` runs it too (w31/155). `noUse` holds the
  * entries stock's plugin never sees: the zero balances the engine drained
  * after a close close_tree drops (w31/311). Nor does it read a transaction
- * stock refuses (w31/325).
+ * stock refuses (w31/325). Each close after an account's first is "already
+ * closed", as the engine reports one for an account it opened itself
+ * (w31/366).
  */
 export function openAutoAccounts(
   directives: readonly DirectiveJson[],
@@ -352,6 +357,21 @@ export function openAutoAccounts(
       closedEarly.set(directive.account, directive.date);
     }
   }
+  // The engine read each close before its own open as a close of an account
+  // never opened, dropped above, and the first after it as the first close.
+  // Stock reports every close after the first, by date, as a duplicate
+  // (w31/366): each gets the engine's words for one of its own accounts,
+  // where the engine did not already report it.
+  const raised = new Set(errors.map(errorKey));
+  const closes = datedCloseLocations(files, entryPoint, index);
+  const duplicates = [...firstUse.keys()]
+    .filter(seen)
+    .flatMap((account) =>
+      (closes.get(account) ?? [])
+        .slice(1)
+        .map((at) => alreadyClosed(account, at)),
+    )
+    .filter((error) => !raised.has(errorKey(error)));
   return {
     directives: withOpens,
     errors: [
@@ -359,6 +379,7 @@ export function openAutoAccounts(
         const account = unopened(error);
         return account === undefined || !firstUse.has(account);
       }),
+      ...duplicates,
       ...postingsAfterCloses(withOpens, closedEarly, files, entryPoint),
     ],
   };

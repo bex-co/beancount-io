@@ -1595,8 +1595,17 @@ it. A close dated before the account's first posting closes it from then, so
 each transaction that posts to it after is `Posting to inactive account` and a
 pad after it `Invalid reference to inactive account`, as stock reports them.
 An account the source opens keeps its `open`, and a note before it stays an
-error. `yarn verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins
-stock's errors, the open's date, and a preview that adds such a note.
+error. The engine read each close before its own open as a close of an
+account never opened, so once that error was dropped a second close read
+clean, where stock reports `Duplicate close directive` (w31/366). Each close
+of such an account after its first, by date and then line, is now `Account …
+already closed` at its line, the engine's words for one of its own accounts;
+a close the engine already reports keeps its one error. Against stock 3.2.3
+on 1,500 random `auto_accounts` ledgers of repeated closes, the error lines
+matched on 950 and now on 1,280, and none that matched differs. `yarn
+verify:rustledger` (`scripts/auto-accounts-first-use.ts`) pins stock's errors,
+the open's date, a preview that adds such a note, and one that closes the
+account again.
 
 Stock books before any plugin runs, so its `auto_accounts` reads no posting of
 a transaction it refuses before booking or fails to book (w31/325,
