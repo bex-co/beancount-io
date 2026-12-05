@@ -725,18 +725,32 @@ interface ILedgerJournalService {
   }): Promise<UpdateSliceResult>;
 }
 
-/** `extra` placed among the dated `entries`: after the others of its day. */
-function mergeByDate(
-  entries: readonly DirectiveJson[],
-  extra: readonly DirectiveJson[],
+/**
+ * {@link clampDirectives} over a stream that may hold transactions the engine
+ * could not book. Each one is clamped as a copy with no postings, as stock
+ * keeps a sale whose booking fails, so it is in no opening balance, transfer
+ * or conversion. The original then takes the copy's place, so a journal still
+ * lists one dated inside the window where it falls, with the postings to fix
+ * (w21/678, w31/376).
+ */
+function clampListingUnbooked(
+  directives: readonly DirectiveJson[],
+  begin: string,
+  end: string,
+  accounts: ReportAccounts["clamp"],
 ): DirectiveJson[] {
-  const merged = [...entries];
-  for (const directive of extra) {
-    let at = merged.length;
-    while (at > 0 && merged[at - 1]!.date > directive.date) at--;
-    merged.splice(at, 0, directive);
-  }
-  return merged;
+  const originals = new Map<DirectiveJson, DirectiveJson>();
+  const kept = directives.map((directive) => {
+    if (directive.type !== "transaction" || !isUnbookedDirective(directive)) {
+      return directive;
+    }
+    const empty: DirectiveJson = { ...directive, postings: [] };
+    originals.set(empty, directive);
+    return empty;
+  });
+  return clampDirectives(kept, begin, end, accounts).map(
+    (directive) => originals.get(directive) ?? directive,
+  );
 }
 
 export class LedgerJournalService implements ILedgerJournalService {
@@ -995,7 +1009,16 @@ export class LedgerJournalService implements ILedgerJournalService {
     }
   }
 
-  /** Apply Fava `get_filtered`, including TimeFilter's clamp semantics. */
+  /**
+   * Apply Fava `get_filtered`: the report-stream account filter, then the
+   * advanced filter, then — when `time` is set — CLAMP the stream (Fava's
+   * TimeFilter runs `summarize.clamp_opt`, synthesizing the opening-balance /
+   * retained-earnings / conversion entries) rather than plain-truncating, so
+   * the account journal's running balance starts from the pre-window opening
+   * balance. Both journals read through here, so a transaction that failed
+   * booking is in neither one's opening balance (w31/376). Maps a bad
+   * `time`/`filter` to a 400.
+   */
   private async clampForJournal(
     directives: DirectiveJson[],
     opts: {
@@ -1014,61 +1037,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       if (!opts.time) return filtered;
       const range = parseDateRange(opts.time, opts.fiscalYearEnd);
       if (!range) throw new TimeFilterParseError(opts.time);
-      // A transaction that failed booking is in no opening balance, but it is
-      // still listed where it falls in the window (w21/678).
-      const clamped = clampDirectives(
-        filtered.filter((directive) => !isUnbookedDirective(directive)),
-        range.begin,
-        range.end,
-        opts.clamp,
-      );
-      const listed = filtered.filter(
-        (directive) =>
-          isUnbookedDirective(directive) &&
-          directive.date >= range.begin &&
-          directive.date < range.end,
-      );
-      return listed.length === 0 ? clamped : mergeByDate(clamped, listed);
-    } catch (error) {
-      if (
-        error instanceof TimeFilterParseError ||
-        error instanceof AdvancedFilterParseError
-      ) {
-        throw new BadUserInputError(error.message);
-      }
-      throw error;
-    }
-  }
-
-  /**
-   * Apply optional report-stream AccountFilter, then the advanced filter, then
-   * — when `time` is set — CLAMP the stream (Fava's TimeFilter runs
-   * `summarize.clamp_opt`, synthesizing the opening-balance / retained-earnings
-   * / conversion entries) rather than plain-truncating. The account journal's
-   * running balance MUST start from the pre-window opening balance; a plain
-   * truncate would restart it from zero inside the window.
-   * Target-account selection stays in {@link accountJournalItems}, so the whole
-   * stream is clamped here. Maps a bad `time`/`filter` to a 400.
-   */
-  private async clampForAccountJournal(
-    directives: DirectiveJson[],
-    opts: {
-      filter_account?: string;
-      filter?: string;
-      time?: string;
-      fiscalYearEnd?: FiscalYearEndOption;
-      clamp: ReportAccounts["clamp"];
-    },
-  ): Promise<DirectiveJson[]> {
-    try {
-      const filtered = await filterDirectivesAsync(directives, {
-        account: opts.filter_account,
-        filter: opts.filter,
-      });
-      if (!opts.time) return filtered;
-      const range = parseDateRange(opts.time, opts.fiscalYearEnd);
-      if (!range) throw new TimeFilterParseError(opts.time);
-      return clampDirectives(filtered, range.begin, range.end, opts.clamp);
+      return clampListingUnbooked(filtered, range.begin, range.end, opts.clamp);
     } catch (error) {
       if (
         error instanceof TimeFilterParseError ||
@@ -1390,9 +1359,10 @@ export class LedgerJournalService implements ILedgerJournalService {
     );
     // Clamp (not truncate) on `time` so the running balance carries the opening
     // balance into the window; honors the ledger's fiscal-year-end + clamp
-    // account names.
-    const filtered = await this.clampForAccountJournal(snapshot.directives, {
-      filter_account: query.filter_account || undefined,
+    // account names. Target-account selection stays in accountJournalItems,
+    // so the whole stream is clamped here.
+    const filtered = await this.clampForJournal(snapshot.directives, {
+      account: query.filter_account || undefined,
       filter: query.filter || undefined,
       time: query.time || undefined,
       fiscalYearEnd: snapshot.fiscalYearEnd,

@@ -220,6 +220,84 @@ describe("the account journal of a ledger with a sale that failed booking", () =
 });
 
 /**
+ * w31/376: with a `time` window, the account journal clamped the sale into
+ * its opening balances, so cash opened 600 high and the broker 5 VTI short.
+ * Each expected opening is Fava 1.31's `account_journal` over the same
+ * window; the hosted journal also lists the sale inside the window, on
+ * purpose, with no change to the balance.
+ */
+describe("the account journal of a ledger with a sale that failed booking, in a time window", () => {
+  beforeEach(() => configure(fixture()));
+  const journal = () => new LedgerJournalService(factory as never, {} as never);
+  const rows = async (account: string, conversion: string, time: string) =>
+    (
+      await journal().getAccountJournal({
+        ...params,
+        query: { account, conversion, time },
+      })
+    ).items.map((row) => {
+      const entry = row.entry as { narration?: string; not_booked?: boolean };
+      return {
+        narration: entry.narration,
+        not_booked: entry.not_booked ?? false,
+        change: row.change,
+        balance: row.balance,
+      };
+    });
+
+  it("opens a window after the sale on the cash it never moved", async () => {
+    const [opening] = await rows("Assets:BrCash", "units", "2026-04");
+    expect(opening).toEqual({
+      narration: "Opening balance for 'Assets:BrCash' (Summarization)",
+      not_booked: false,
+      change: { USD: "4000.00" },
+      balance: { USD: "4000.00" },
+    });
+  });
+
+  it("opens the broker on the 10 VTI it still holds, in units and at cost", async () => {
+    const [units] = await rows("Assets:Broker", "units", "2026-04");
+    expect(units.balance).toEqual({ VTI: "10" });
+    const [cost] = await rows("Assets:Broker", "at_cost", "2026-04");
+    expect(cost.balance).toEqual({ USD: "1000.00" });
+  });
+
+  it("lists a sale inside the window, moving no balance", async () => {
+    const [sale, opening] = await rows("Assets:BrCash", "units", "2026-03");
+    expect(sale).toEqual({
+      narration: "QA Sell",
+      not_booked: true,
+      change: {},
+      balance: { USD: "4000.00" },
+    });
+    expect(opening.balance).toEqual({ USD: "4000.00" });
+  });
+
+  it("lists the sale where it falls among the day's entries, as without a window", async () => {
+    const coffee = txn("2026-03-01", "QA Coffee", [
+      units("Expenses:Fees", "5.00", "USD"),
+      units("Assets:BrCash", "-5.00", "USD"),
+    ]);
+    configure([...fixture(), coffee]);
+    const narrations = async (time?: string) =>
+      (
+        await journal().getJournal({ ...params, query: { time, limit: 100 } })
+      ).data
+        .map((item) => item.narration)
+        .filter(
+          (narration) => narration === "QA Sell" || narration === "QA Coffee",
+        );
+    expect(await narrations("2026-03")).toEqual(await narrations());
+    expect(await narrations()).toEqual(["QA Coffee", "QA Sell"]);
+    const [later, sale] = await rows("Assets:BrCash", "units", "2026-03");
+    expect([later.balance, sale.balance]).toEqual([
+      { USD: "3995.00" },
+      { USD: "4000.00" },
+    ]);
+  });
+});
+
+/**
  * w31/312: the account page, Cash Flow, Budget, Statistics and Accounts read
  * through `LedgerDataService` and `LedgerAccountService`, which still counted
  * the sale. Every expected value is Fava 1.31's on the same ledger: stock

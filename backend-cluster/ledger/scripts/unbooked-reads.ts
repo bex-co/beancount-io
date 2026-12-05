@@ -7,7 +7,9 @@
  * 649.75 USD where the trial balance, BQL and Fava read 49.75.
  *
  * The expected values are Fava 1.31's on the same text (BQL `count(account)`
- * for the Accounts page's posting counts, which Fava does not serve).
+ * for the Accounts page's posting counts, which Fava does not serve). With a
+ * `time` window the account journal opened on cash and broker balances that
+ * counted the sale (w31/376).
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
@@ -15,6 +17,7 @@ import { deepStrictEqual } from "node:assert";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import { LedgerFinanceService } from "@/features/ledger/service/ledger-finance-service";
+import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { singleFileRepoFactory } from "./single-file-repo";
 
 const IDS = { ledgerId: "synthetic/unbooked-reads", userId: undefined };
@@ -160,7 +163,61 @@ export async function verifyUnbookedReads(): Promise<void> {
     fava("account-directives"),
   );
 
+  // A window opens on the balances without the sale. Inside its month the
+  // hosted journal also lists it and the refused lunch, on purpose, at the
+  // balance as it stood; Fava lists neither (w31/376).
+  const journal = new LedgerJournalService(factory, {} as never);
+  const balances = async (account: string, conversion: string, time: string) =>
+    (
+      await journal.getAccountJournal({
+        ...IDS,
+        query: { account, conversion, time },
+      })
+    ).items
+      .map((row) => [
+        (row.entry as { not_booked?: boolean }).not_booked === true,
+        row.balance,
+      ])
+      .reverse();
+  const windowed = (read: string) =>
+    `${read} opens on the balance without the sale, as Fava 1.31 does (w31/376)`;
+  deepStrictEqual(
+    await balances("Assets:Cash", "units", "2026-10"),
+    [
+      [false, {}],
+      [false, usd("49.75")],
+    ],
+    windowed("the cash journal after the sale's month"),
+  );
+  deepStrictEqual(
+    await balances("Assets:Cash", "units", "2026-09"),
+    [
+      [false, {}],
+      [false, usd("49.75")],
+      [true, usd("49.75")],
+      [true, usd("49.75")],
+    ],
+    windowed("the cash journal of the sale's month"),
+  );
+  deepStrictEqual(
+    [
+      await balances("Assets:Broker", "units", "2026-10"),
+      await balances("Assets:Broker", "at_cost", "2026-10"),
+    ],
+    [
+      [
+        [false, {}],
+        [false, { QAVTIR: "10" }],
+      ],
+      [
+        [false, {}],
+        [false, usd("1000.00")],
+      ],
+    ],
+    windowed("the broker journal after the sale's month"),
+  );
+
   console.log(
-    "✓ the account page, interval totals, last entries and posting counts read a sale that failed booking as stock keeps it (w31/312)",
+    "✓ the account page, interval totals, last entries, posting counts and a windowed account journal read a sale that failed booking as stock keeps it (w31/312, w31/376)",
   );
 }
