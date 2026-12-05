@@ -9,6 +9,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@apollo/client/react";
 import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
 import {
+  emptyOpenAccountDraft,
+  openAccountInput,
+  type OpenAccountFormData,
+} from "@/common/lib/beancount/open-account-schema";
+import { OpenAccountOptionFields } from "@/common/components/open-account-options";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -26,16 +32,10 @@ import {
   FormMessage,
 } from "@/common/components/ui/form";
 import { DatePicker } from "@/common/components/ui/date-picker";
-import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { useOpenAccountSchema } from "@/common/hooks/use-open-account-schema";
 import { useWriteOutcome } from "@/common/hooks/use-write-outcome";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
-
-type OpenAccountFormData = {
-  date: string;
-  account: string;
-};
 
 interface OpenAccountDialogProps {
   open: boolean;
@@ -63,15 +63,12 @@ export function OpenAccountDialog({
 
   const form = useForm<OpenAccountFormData>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      date: todayIsoDate(),
-      account: "",
-    },
+    defaultValues: emptyOpenAccountDraft(),
     mode: "onChange",
   });
 
   const resetForm = () => {
-    form.reset({ date: todayIsoDate(), account: "" });
+    form.reset(emptyOpenAccountDraft());
     setError(null);
   };
 
@@ -100,11 +97,7 @@ export function OpenAccountDialog({
             entries: [
               {
                 type: LedgerEntryType.Open,
-                open: {
-                  date: data.date,
-                  account: data.account,
-                  currencies: [],
-                },
+                open: openAccountInput(data),
               },
             ],
           }),
@@ -199,6 +192,11 @@ export function OpenAccountDialog({
                     <FormMessage />
                   </FormItem>
                 )}
+              />
+
+              <OpenAccountOptionFields
+                control={form.control}
+                disabled={pending}
               />
 
               <div className="flex justify-end gap-2 pt-2">

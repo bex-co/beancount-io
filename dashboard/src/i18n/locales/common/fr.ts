@@ -1278,6 +1278,32 @@ const frCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "Devises",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "Facultatif. Les seules devises que le compte peut détenir, par exemple USD ou EUR, séparées par des virgules. Laissez vide pour toutes les autoriser.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "Méthode de comptabilisation",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "Valeur par défaut du livre",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message:
+      "Facultatif. La façon dont une vente choisit les lots qu’elle réduit.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default frCommon;

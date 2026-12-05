@@ -1253,6 +1253,31 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "通貨",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "任意。この口座が保有できる通貨を、USD や EUR のようにカンマ区切りで指定します。空欄のままにすると、どの通貨も保有できます。",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "ロットの消込方法",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "台帳の既定値",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "任意。売却時にどのロットを減らすかを決めます。",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default jaCommon;

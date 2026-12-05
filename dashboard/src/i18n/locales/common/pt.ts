@@ -1269,6 +1269,31 @@ const ptCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "Moedas",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "Opcional. As únicas moedas que a conta pode manter, como USD ou EUR, separadas por vírgulas. Deixe vazio para permitir qualquer uma.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "Método de contabilização",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "Padrão do livro",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "Opcional. Como uma venda escolhe quais lotes reduz.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default ptCommon;

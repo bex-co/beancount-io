@@ -68,6 +68,8 @@ export function useOpenAccountSchema(ledgerId: string) {
             }),
           invalid: accountProblemMessage(t),
           exists: accountExistsMessage(t),
+          invalidCurrency: (value) =>
+            t("common.errors.invalidCurrency", { value }),
         },
         existing,
       ),

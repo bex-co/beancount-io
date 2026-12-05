@@ -1247,6 +1247,31 @@ const koCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "통화",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "선택 사항. 이 계정이 보유할 수 있는 통화만 USD, EUR처럼 쉼표로 구분해 입력합니다. 비워 두면 모든 통화를 허용합니다.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "로트 처리 방식",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "원장 기본값",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "선택 사항. 매도 시 어떤 로트를 줄일지 정합니다.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default koCommon;

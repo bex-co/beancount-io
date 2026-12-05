@@ -4,6 +4,12 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@apollo/client/react";
 import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
+import {
+  emptyOpenAccountDraft,
+  openAccountInput,
+  type OpenAccountFormData,
+} from "@/common/lib/beancount/open-account-schema";
+import { OpenAccountOptionFields } from "@/common/components/open-account-options";
 import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
@@ -16,7 +22,6 @@ import {
   FormMessage,
 } from "@/common/components/ui/form";
 import { DatePicker } from "@/common/components/ui/date-picker";
-import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { track } from "@/common/analytics";
@@ -48,18 +53,13 @@ export function OpenAccountForm({
 
   const { accountPrefixes, schema } = useOpenAccountSchema(ledgerId);
 
-  type FormData = {
-    date: string;
-    account: string;
-  };
-
-  const form = useForm<FormData>({
+  const form = useForm<OpenAccountFormData>({
     resolver: zodResolver(schema),
-    defaultValues: { date: todayIsoDate(), account: "" },
+    defaultValues: emptyOpenAccountDraft(),
     mode: "onChange",
   });
 
-  const onSubmit = async (data: FormData) => {
+  const onSubmit = async (data: OpenAccountFormData) => {
     setError(null);
     try {
       const result = await entryWrite.send(() =>
@@ -69,18 +69,14 @@ export function OpenAccountForm({
             entries: [
               {
                 type: LedgerEntryType.Open,
-                open: {
-                  date: data.date,
-                  account: data.account,
-                  currencies: [],
-                },
+                open: openAccountInput(data),
               },
             ],
           }),
         }),
       );
       if (result.data?.bulkEntries.success) {
-        form.reset({ date: todayIsoDate(), account: "" });
+        form.reset(emptyOpenAccountDraft());
         track("directive_added", { directive_type: "open" });
         onSuccess?.();
         return true;
@@ -149,6 +145,13 @@ export function OpenAccountForm({
                   <FormMessage />
                 </FormItem>
               )}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
+            <OpenAccountOptionFields
+              control={form.control}
+              disabled={pending}
             />
           </div>
 

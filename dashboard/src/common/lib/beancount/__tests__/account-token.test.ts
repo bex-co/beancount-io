@@ -66,11 +66,15 @@ describe("isCompleteAccountToken", () => {
   });
 });
 
+/** An open with neither currencies nor a booking method, as both forms start. */
+const NO_OPTIONS = { currencies: "", booking: "" } as const;
+
 describe("buildOpenAccountSchema", () => {
   const prefixes = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
   const schema = buildOpenAccountSchema(prefixes, {
     required: "required",
     mustStartWith: "prefix",
+    invalidCurrency: (code) => `currency:${code}`,
     needsChild: (root) => `child:${root}`,
     invalid: (problem) =>
       "component" in problem
@@ -81,10 +85,15 @@ describe("buildOpenAccountSchema", () => {
 
   it("blocks malformed tokens before a mutation can be prepared", () => {
     expect(
-      schema.safeParse({ date: "2026-10-20", account: "Assets:" }).success,
+      schema.safeParse({
+        ...NO_OPTIONS,
+        date: "2026-10-20",
+        account: "Assets:",
+      }).success,
     ).toBe(false);
     expect(
       schema.safeParse({
+        ...NO_OPTIONS,
         date: "2026-10-20",
         account: "Assets:Emergency Fund",
       }).error?.issues[0]?.message,
@@ -93,11 +102,15 @@ describe("buildOpenAccountSchema", () => {
 
   it("keeps the configured-prefix rule and accepts valid names", () => {
     expect(
-      schema.safeParse({ date: "2026-10-20", account: "Foo:Bar" }).error
-        ?.issues[0]?.message,
+      schema.safeParse({
+        ...NO_OPTIONS,
+        date: "2026-10-20",
+        account: "Foo:Bar",
+      }).error?.issues[0]?.message,
     ).toBe("prefix");
     expect(
       schema.safeParse({
+        ...NO_OPTIONS,
         date: "2026-10-20",
         account: "Assets:QaSyntaxDraft",
       }).success,
@@ -107,7 +120,11 @@ describe("buildOpenAccountSchema", () => {
   it.each(["Assets", "Expenses"])(
     "asks for a child of the configured root %s",
     (account) => {
-      const parsed = schema.safeParse({ date: "2026-10-20", account });
+      const parsed = schema.safeParse({
+        ...NO_OPTIONS,
+        date: "2026-10-20",
+        account,
+      });
       expect(parsed.success).toBe(false);
       expect(parsed.error?.issues.map(({ message }) => message)).toEqual([
         `child:${account}`,
@@ -118,17 +135,23 @@ describe("buildOpenAccountSchema", () => {
   it("keeps a joined or numbered name exactly as written", () => {
     for (const account of ["Assets:Bank:فارسی\u200Cحساب", "Assets:Qa\u2163"]) {
       expect(
-        schema.safeParse({ date: "2026-10-23", account }).data?.account,
+        schema.safeParse({ ...NO_OPTIONS, date: "2026-10-23", account }).data
+          ?.account,
       ).toBe(account);
     }
   });
 
   it("allows correcting a rejected value into a valid account", () => {
     expect(
-      schema.safeParse({ date: "2026-10-20", account: "Assets::Cash" }).success,
+      schema.safeParse({
+        ...NO_OPTIONS,
+        date: "2026-10-20",
+        account: "Assets::Cash",
+      }).success,
     ).toBe(false);
     expect(
       schema.safeParse({
+        ...NO_OPTIONS,
         date: "2026-10-20",
         account: "Assets:Emergency-Fund",
       }).success,
@@ -140,6 +163,7 @@ describe("account name reasons (w0/017)", () => {
   const schema = buildOpenAccountSchema(["Assets", "Expenses"], {
     required: "required",
     mustStartWith: "prefix",
+    invalidCurrency: (code) => `currency:${code}`,
     needsChild: (root) => `child:${root}`,
     invalid: (problem) =>
       "component" in problem
@@ -148,7 +172,8 @@ describe("account name reasons (w0/017)", () => {
     exists: () => "exists",
   });
   const message = (account: string) =>
-    schema.safeParse({ date: "2026-10-20", account }).error?.issues[0]?.message;
+    schema.safeParse({ ...NO_OPTIONS, date: "2026-10-20", account }).error
+      ?.issues[0]?.message;
 
   it("names the actual reason instead of one catch-all", () => {
     expect(message("Assets:bank")).toBe("component-start:bank");
@@ -206,6 +231,7 @@ describe("accounts the ledger already opens (w3/557)", () => {
     {
       required: "required",
       mustStartWith: "prefix",
+      invalidCurrency: (code) => `currency:${code}`,
       needsChild: (root) => `child:${root}`,
       invalid: (problem) => problem.kind,
       exists: (account, { openedAt, closedAt }) =>
@@ -216,7 +242,8 @@ describe("accounts the ledger already opens (w3/557)", () => {
     existing,
   );
   const message = (account: string) =>
-    schema.safeParse({ date: "2026-10-20", account }).error?.issues[0]?.message;
+    schema.safeParse({ ...NO_OPTIONS, date: "2026-10-20", account }).error
+      ?.issues[0]?.message;
 
   it("refuses an open account and names its open date", () => {
     expect(message("Assets:Cash")).toBe("open:Assets:Cash:2026-01-01");
@@ -228,15 +255,22 @@ describe("accounts the ledger already opens (w3/557)", () => {
 
   it("accepts a new child of an existing account", () => {
     expect(
-      schema.safeParse({ date: "2026-10-20", account: "Assets:Cash:Wallet" })
-        .success,
+      schema.safeParse({
+        ...NO_OPTIONS,
+        date: "2026-10-20",
+        account: "Assets:Cash:Wallet",
+      }).success,
     ).toBe(true);
   });
 
   it("compares names exactly, leaving a case-different root to the prefix rule", () => {
     expect(message("assets:cash")).toBe("prefix");
     expect(
-      schema.safeParse({ date: "2026-10-20", account: "Assets:CASH" }).success,
+      schema.safeParse({
+        ...NO_OPTIONS,
+        date: "2026-10-20",
+        account: "Assets:CASH",
+      }).success,
     ).toBe(true);
   });
 });

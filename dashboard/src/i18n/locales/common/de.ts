@@ -1271,6 +1271,31 @@ const deCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "Währungen",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "Optional. Die einzigen Währungen, die das Konto enthalten darf, z. B. USD oder EUR, durch Kommas getrennt. Leer lassen, um alle zuzulassen.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "Buchungsmethode",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "Standard des Hauptbuchs",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "Optional. Wie ein Verkauf auswählt, welche Lose er abbaut.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default deCommon;

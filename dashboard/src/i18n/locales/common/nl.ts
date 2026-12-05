@@ -1264,6 +1264,31 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "Valuta’s",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "Optioneel. De enige valuta’s die de rekening mag bevatten, zoals USD of EUR, gescheiden door komma’s. Laat leeg om alle toe te staan.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "Boekingsmethode",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "Standaard van het grootboek",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "Optioneel. Hoe een verkoop kiest welke loten hij vermindert.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default nlCommon;

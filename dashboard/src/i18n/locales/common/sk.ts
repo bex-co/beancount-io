@@ -1276,6 +1276,31 @@ const skCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "Meny",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "Voliteľné. Jediné meny, ktoré môže účet obsahovať, napríklad USD alebo EUR, oddelené čiarkami. Ak pole necháte prázdne, povolené sú všetky.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "Metóda účtovania lotov",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "Predvolené pre knihu",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "Voliteľné. Ako predaj vyberá, ktoré loty zníži.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default skCommon;

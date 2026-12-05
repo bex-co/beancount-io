@@ -1275,6 +1275,31 @@ const ukCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "Валюти",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "Необов’язково. Єдині валюти, які може містити рахунок, наприклад USD або EUR, через кому. Залиште порожнім, щоб дозволити будь-які.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "Метод списання лотів",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "За замовчуванням для книги",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "Необов’язково. Як продаж вибирає, які лоти зменшити.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default ukCommon;

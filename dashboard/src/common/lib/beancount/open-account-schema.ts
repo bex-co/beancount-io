@@ -1,5 +1,57 @@
 import { z } from "zod";
+import { BookingMethod, type LedgerOpenInput } from "@/graphql/definitions";
+import { todayIsoDate } from "@/common/components/ui/date-picker-utils";
 import { accountTokenProblem, type AccountTokenProblem } from "./account-token";
+import { isCurrencyToken } from "./currency-token";
+
+/**
+ * The booking methods an `open` may name, in the order the API lists them and
+ * `bea add open --booking` offers them. AVERAGE is not among them: the API
+ * refuses it, because beancount cannot reduce a position booked that way.
+ */
+export const OPEN_BOOKING_METHODS: readonly BookingMethod[] = [
+  BookingMethod.Strict,
+  BookingMethod.StrictWithSize,
+  BookingMethod.None,
+  BookingMethod.Fifo,
+  BookingMethod.Lifo,
+  BookingMethod.Hifo,
+];
+
+/** What both Open Account forms hold. */
+export interface OpenAccountFormData {
+  date: string;
+  account: string;
+  /** The commodities the account may hold, as typed; empty allows any. */
+  currencies: string;
+  /** Empty leaves the ledger's `booking_method` option in force. */
+  booking: BookingMethod | "";
+}
+
+/** A new draft: today, no name, unrestricted, the ledger's booking. */
+export function emptyOpenAccountDraft(): OpenAccountFormData {
+  return { date: todayIsoDate(), account: "", currencies: "", booking: "" };
+}
+
+/** The codes a typed list names, split at commas and spaces, each once. */
+export function currencyList(text: string): string[] {
+  return [...new Set(text.split(/[\s,]+/).filter(Boolean))];
+}
+
+/**
+ * The `open` a form writes. An account is unrestricted unless currencies were
+ * typed, and books by the ledger's default unless a method was chosen; neither
+ * is sent otherwise (w3/669).
+ */
+export function openAccountInput(data: OpenAccountFormData): LedgerOpenInput {
+  const currencies = currencyList(data.currencies);
+  return {
+    date: data.date,
+    account: data.account,
+    ...(currencies.length > 0 ? { currencies } : {}),
+    ...(data.booking ? { booking: data.booking } : {}),
+  };
+}
 
 /** An account the ledger already opens, as the Accounts directory lists it. */
 export interface ExistingAccount {
@@ -17,6 +69,8 @@ export function buildOpenAccountSchema(
     invalid: (problem: AccountTokenProblem) => string;
     /** Message for a name the ledger already opens, open or closed. */
     exists: (account: string, existing: ExistingAccount) => string;
+    /** Message for a typed code that is not a commodity, such as `usd`. */
+    invalidCurrency: (code: string) => string;
   },
   existing: ReadonlyMap<string, ExistingAccount> = new Map(),
 ) {
@@ -52,6 +106,16 @@ export function buildOpenAccountSchema(
           });
         }
       }),
+    currencies: z.string().superRefine((val, ctx) => {
+      const code = currencyList(val).find((code) => !isCurrencyToken(code));
+      if (code !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          message: messages.invalidCurrency(code),
+        });
+      }
+    }),
+    booking: z.union([z.literal(""), z.enum(BookingMethod)]),
   });
 }
 

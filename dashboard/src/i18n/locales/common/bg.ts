@@ -1262,6 +1262,31 @@ const bgCommon: Record<string, TranslationEntry> = {
     description:
       "Control at the bottom of the ledger sidebar's icon rail that expands it to show its labels",
   },
+  "common.openAccount.currencies": {
+    message: "Валути",
+    description:
+      "Label of the optional Open Account field naming the only commodities a new account may hold",
+  },
+  "common.openAccount.currenciesHint": {
+    message:
+      "По избор. Единствените валути, които сметката може да съдържа, например USD или EUR, разделени със запетаи. Оставете празно, за да са позволени всички.",
+    description:
+      "Help under the Open Account currencies field; left empty, the account is opened without a currency constraint",
+  },
+  "common.openAccount.booking": {
+    message: "Метод на осчетоводяване",
+    description:
+      "Label of the optional Open Account select choosing how sales reduce the account's lots (Beancount's booking method)",
+  },
+  "common.openAccount.bookingDefault": {
+    message: "По подразбиране за книгата",
+    description:
+      "Booking method choice that writes no method, so the ledger's own default applies",
+  },
+  "common.openAccount.bookingHint": {
+    message: "По избор. Как продажбата избира кои партиди да намали.",
+    description: "Help under the Open Account booking method select",
+  },
 };
 
 export default bgCommon;

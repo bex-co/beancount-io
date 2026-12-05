@@ -108,6 +108,9 @@ describe("New Entry field labels (w3/498)", () => {
   it("names every Open Account field", () => {
     render(<OpenAccountForm ledgerId="owner/ledger" />);
 
-    expectLabelled(["Date", "Account"]);
+    expectLabelled(["Date", "Account", "Currencies"]);
+    expect(
+      screen.getByRole("combobox", { name: "Booking method" }),
+    ).toBeInTheDocument();
   });
 });
