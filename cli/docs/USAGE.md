@@ -1408,7 +1408,9 @@ operand and its type: `ANY` and `ALL` take a set, a list or a subquery, and
 `other_accounts` or an Open's `currencies` compares as text, so
 `'grocery' = ANY(tags)`, `'Assets:Bank' = ANY(other_accounts)` and
 `'grocery' != ALL(tags)` answer, where `bean-query` refuses them for a member
-it leaves untyped. Every BQL refusal names expressions and types as the query writes
+it leaves untyped. `<=` and `>=` before `ANY` or `ALL` compare as `<` and `>`
+do, so `'travel' <= ALL(tags)` answers where `bean-query` 0.2.0 reads it as a
+call to a function named `all`. Every BQL refusal names expressions and types as the query writes
 them, and only one about a name that does not exist, or a syntax error, ends
 with the `.tables` hint.
 A function or operator that fails on a row's value is a usage error too

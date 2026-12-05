@@ -534,6 +534,7 @@ def _patch_beanquery() -> None:
     from beanquery import query_compile, query_env, query_execute  # noqa: F401 - query_env registers functions
     from beanquery.compiler import Compiler
     from beanquery.parser import ast as bql
+    from beanquery.parser.parser import BQLParser, tatsumasu
 
     _null_safe_ordering()
     for joinstr in query_compile.FUNCTIONS["joinstr"]:
@@ -544,6 +545,28 @@ def _patch_beanquery() -> None:
     compile_node = vars(Compiler)["_compile"]
     for quantifier in (bql.Any, bql.All):
         compile_node.register(quantifier, _any_or_all)
+    BQLParser._op_ = tatsumasu()(_op_)
+
+
+#: The comparisons ANY and ALL take, each longer token before the one it starts with.
+_QUANTIFIED_OPERATORS = ("<=", "<", ">=", ">", "=", "!=", "~", "!~", "?~")
+
+
+def _op_(self: Any) -> None:
+    """Upstream's `op` rule, trying `<=` before `<` and `>=` before `>` (w1/525).
+
+    Beanquery 0.2.0 tried `<` first, so in `'a' <= ANY(tags)` it matched `<`,
+    failed on the `=`, and read the comparison as `<=` against a call to a
+    function named `any`: the query was refused `no function matches
+    "any(set)"` while `'a' < ANY(tags)` answered. Upstream's 69ca05df6 puts
+    each longer token first; this is that rule. TatSu names a rule after its
+    function, hence `_op_`.
+    """
+    with self._choice():
+        for token in _QUANTIFIED_OPERATORS:
+            with self._option():
+                self._token(token)
+        self._error("expecting one of: '!=' '!~' '<' '<=' '=' '>' '>=' '?~' '~'")
 
 
 #: Beanquery's set and list columns that it types without a member type,
