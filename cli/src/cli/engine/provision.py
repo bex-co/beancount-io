@@ -425,6 +425,9 @@ SPAWN_LIMITS = {
     errno.ENFILE: "the system's open-file table is full",
     errno.EAGAIN: "the process limit is reached (ulimit -u)",
     errno.ENOMEM: "there is not enough memory to start it",
+    # Helper arguments past a few KiB already travel on stdin (w1/518), so
+    # what is left is an environment or a native's own arguments.
+    errno.E2BIG: "its arguments and environment exceed the system's ARG_MAX limit",
 }
 
 

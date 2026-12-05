@@ -89,7 +89,10 @@ def run_engine_argv(argv: Sequence[str], *, interactive: bool = False, ledger: P
     command, env = helper_command()
     ledger = ledger or _ledger_argument(argv)
     if not interactive:
-        return _spawn([*command, *argv], env, ledger=ledger)
+        line, stdin = _delivered(command, argv, None)
+        return _spawn(line, env, ledger=ledger, stdin=stdin)
+    # A session reads its terminal, so its arguments never move to stdin;
+    # they are paths and options the shell already passed to `bea` itself.
     with _terminal_child_owns_interrupts():
         return _spawn([*command, *argv], env, ledger=ledger)
 
@@ -490,7 +493,8 @@ def capture_engine(argv: Sequence[str]) -> subprocess.CompletedProcess[str]:
     """
     refuse_unusable_engine()
     command, env = helper_command()
-    return _run_helper([*command, *argv], env, None)
+    line, stdin = _delivered(command, argv, None)
+    return _run_helper(line, env, stdin)
 
 
 def captured_status(completed: subprocess.CompletedProcess[str], *, ledger: Path | str | None = None) -> int:
@@ -621,12 +625,14 @@ def helper_json(
     `stdin` carries a request the argument list cannot hold — a batch of
     transactions for `bea-engine add --request -`. Nothing is read back from
     stdin, so there is no deadlock to worry about: the child gets the whole
-    request and then answers.
+    request and then answers. `args` themselves go there too when they are
+    too long for an argument list (`_delivered`).
     """
     command, env = helper_command()
     if env_extra:
         env = {**(env if env is not None else os.environ), **env_extra}
-    completed = _run_helper([*command, *args], env, stdin, writes=writes, pass_fds=pass_fds)
+    line, request = _delivered(command, args, stdin)
+    completed = _run_helper(line, env, request, writes=writes, pass_fds=pass_fds)
 
     envelope = _parse(completed, args, writes=writes)
     if not envelope.get("ok"):
@@ -1107,6 +1113,34 @@ def _module_command(python: Path) -> list[str]:
     return [str(python), "-P", "-m", "bea_engine"]
 
 
+#: The helper's whole command line when its arguments follow on stdin
+#: (`bea_engine.protocol.ARGUMENTS_ON_STDIN`).
+_ARGUMENTS_ON_STDIN = "--arguments-on-stdin"
+
+#: Bytes of helper arguments past which they travel on stdin. Far below every
+#: system's limit — Linux holds one argument to 128 KiB, macOS the arguments
+#: and environment together to 1 MiB, Windows a command line to 32,767
+#: characters — and far above the paths and options a person types.
+_ARGUMENT_BUDGET = 8 * 1024
+
+
+def _delivered(command: list[str], args: Sequence[str], stdin: str | None) -> tuple[list[str], str | None]:
+    """The helper's command line and stdin, with arguments too long for a command line moved to stdin.
+
+    A query piped to `bea query` and the files `bea format` walked in a folder
+    were passed as arguments, so a 1.2 MB query or 9,000 files under a long
+    path failed with a raw `[Errno 7] Argument list too long` naming the
+    engine's interpreter (w1/518). Past `_ARGUMENT_BUDGET` the arguments go as
+    one JSON line ahead of whatever the command reads from stdin itself, and
+    the helper restores them before parsing: `--` still ends the options, and
+    the command cannot tell the difference.
+    """
+    size = sum(len(arg.encode("utf-8", "surrogatepass")) + 1 for arg in args)
+    if size <= _ARGUMENT_BUDGET:
+        return [*command, *args], stdin
+    return [*command, _ARGUMENTS_ON_STDIN], json.dumps(list(args)) + "\n" + (stdin or "")
+
+
 def _helper_env(source_root: Path | None = None) -> dict[str, str] | None:
     """Expose bundled helper sources only to child interpreters.
 
@@ -1176,6 +1210,7 @@ def _spawn(
     renamed: str | None = None,
     ledger: Path | str | None = None,
     cwd: Path | None = None,
+    stdin: str | None = None,
 ) -> int:
     """Run a child with the caller's streams and working directory, and report its status.
 
@@ -1192,13 +1227,22 @@ def _spawn(
     `renamed` is the `bea` command an upstream program answers for: its stderr
     is then relayed with the program's name replaced in usage lines. `ledger`
     is the one the child reads, so a crash can name the amount that caused it.
-    `cwd` replaces the working directory when set.
+    `cwd` replaces the working directory when set. `stdin` is text the child
+    reads in place of ours: its arguments, when they are too long for a
+    command line (`_delivered`).
     """
     rename = (Path(command[0]).name, renamed) if renamed else None
     if _stream_is_captured(sys.stdout) or _stream_is_captured(sys.stderr):
         try:
             captured = subprocess.run(
-                command, env=env, cwd=cwd, capture_output=True, encoding="utf-8", errors="replace", check=False
+                command,
+                env=env,
+                cwd=cwd,
+                input=stdin,
+                capture_output=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
             )
         except OSError as exc:
             failure = _spawn_failure(command, exc)
@@ -1220,7 +1264,7 @@ def _spawn(
                     # bypass our stdout relay could reorder flushed writes.
                     stderr = stdout
             returncode = _run_inherited(
-                command, env, stderr, stdout=stdout, deaf_to_interrupt=deaf_to_interrupt, cwd=cwd
+                command, env, stderr, stdout=stdout, deaf_to_interrupt=deaf_to_interrupt, cwd=cwd, stdin=stdin
             )
         if failures:
             if failures[0].errno == errno.EPIPE:
@@ -1250,6 +1294,7 @@ def _run_inherited(
     stdout: int | None = None,
     deaf_to_interrupt: bool = False,
     cwd: Path | None = None,
+    stdin: str | None = None,
 ) -> int:
     """`subprocess.run` on our own streams, except a request to stop us stops the child too.
 
@@ -1264,19 +1309,40 @@ def _run_inherited(
     The child also stays in our process group, because it may own the terminal,
     and Ctrl-C is left alone: the terminal delivers it to the child directly —
     unless the child is `deaf_to_interrupt`, when ours alone ends the run.
+
+    `stdin` is written to the child's stdin in place of ours. Its output never
+    comes back through this thread, so the write cannot wait on it.
     """
+    piped = subprocess.PIPE if stdin is not None else None
     with (
         _stop_passed_on() as attach,
         _interrupt_withheld(deaf_to_interrupt) as hear_interrupts,
-        _popen(command, env=env, stdout=stdout, stderr=stderr, cwd=cwd) as child,
+        _popen(command, env=env, stdin=piped, stdout=stdout, stderr=stderr, cwd=cwd) as child,
     ):
         attach(child)
         try:
             hear_interrupts()
+            if stdin is not None:
+                _write_and_close(child, stdin)
             return child.wait()
         except BaseException:
             child.kill()
             raise
+
+
+def _write_and_close(child: subprocess.Popen[Any], text: str) -> None:
+    """Hand `text` to the child's stdin and close it; one that exits without reading it reports that itself."""
+    assert child.stdin is not None
+    try:
+        child.stdin.write(text.encode("utf-8", "surrogateescape"))
+    except BrokenPipeError:
+        pass
+    finally:
+        # Closed here, or `Popen`'s exit would flush what is left into the closed pipe and raise.
+        try:
+            child.stdin.close()
+        except BrokenPipeError:
+            pass
 
 
 @contextmanager

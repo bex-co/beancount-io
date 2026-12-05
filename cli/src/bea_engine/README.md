@@ -23,6 +23,13 @@ path and resolves every `include` against it. The helper reads and writes only
 the paths it is given, inherits the caller's working directory, and never
 prompts: there is no interactive mode and no terminal detection.
 
+Arguments too long for a command line (a large piped query, a folder of
+thousands of files to format) arrive another way: the whole command line is
+`--arguments-on-stdin`, and the first line of stdin holds the real arguments as
+one JSON array of strings. They are parsed exactly as argv would be, and the
+rest of stdin is still the command's own (`--request -`). The frontend switches
+to this once the arguments pass a few KiB, far below any system's limit.
+
 **stdout** carries exactly one JSON object per invocation and nothing else.
 While a command body runs, descriptor 1 points at stderr, so a ledger plugin
 or importer that prints cannot corrupt it:

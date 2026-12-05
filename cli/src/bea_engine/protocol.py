@@ -244,6 +244,31 @@ def notice(message: str) -> None:
     print(f"{NOTICE_PREFIX}{message}", file=sys.stderr, flush=True)
 
 
+#: The whole command line when the real arguments follow on stdin instead.
+#: `cli.engine.launch` sends it for arguments too long for an argument list.
+ARGUMENTS_ON_STDIN = "--arguments-on-stdin"
+
+
+def arguments_from_stdin() -> list[str]:
+    """The arguments sent as one JSON array on stdin's first line (w1/518).
+
+    An argument list has a system limit — on Linux 128 KiB for one argument —
+    and a query piped to `bea query`, or the files `bea format` walked in a
+    folder, can pass it. stdin has no limit. Only that line is read, so a
+    command that reads stdin itself (`--request -`) still gets the rest.
+    """
+    line = sys.stdin.buffer.readline()
+    try:
+        arguments = json.loads(line)
+    except ValueError:
+        arguments = None
+    if isinstance(arguments, list) and all(isinstance(argument, str) for argument in arguments):
+        return arguments
+    error = UsageError(f"{ARGUMENTS_ON_STDIN} needs a JSON array of strings on the first line of stdin.")
+    _write(_failure("usage", error))
+    raise SystemExit(error.exit_code)
+
+
 def _failure(command: str, exc: EngineError) -> dict[str, Any]:
     error: dict[str, Any] = {
         "category": exc.category,

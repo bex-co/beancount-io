@@ -639,7 +639,8 @@ def make_agent(
             raise ModelRetry("The query is empty. Send a BQL SELECT statement.")
         if "\x00" in query:
             # A NUL cannot cross into the helper's argv (`Popen` raises
-            # `ValueError`), and BQL could not parse it anyway (w5/744).
+            # `ValueError`), and BQL could not parse it anyway (w5/744). A
+            # query too long for argv goes on stdin, still refused here first.
             raise ModelRetry("The query contains a NUL byte, which Beancount cannot parse. Send the query without it.")
         try:
             # Rows and columns, not the rendered table: the row count, a visible

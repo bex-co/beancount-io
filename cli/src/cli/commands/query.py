@@ -68,7 +68,8 @@ def _stdin_query() -> str:
         raise UsageError(decode_error_message("stdin", exc, data)) from exc
     if "\x00" in text:
         # BOM-less UTF-16 decodes as UTF-8 with a NUL beside every ASCII byte;
-        # a query can never hold one (it travels to the engine as an argument).
+        # a query can never hold one (BQL cannot parse it, and a short query
+        # travels to the engine as an argument, which cannot carry one).
         raise UsageError("'stdin' looks like UTF-16 text; re-save the query as UTF-8 and retry.")
     return text
 

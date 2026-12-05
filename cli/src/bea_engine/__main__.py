@@ -23,6 +23,9 @@ from bea_engine.main import app
 # Unwind staged files and locks before reporting the shell's signal status.
 _previous_handlers = stopping.install()
 try:
+    if sys.argv[1:] == [protocol.ARGUMENTS_ON_STDIN]:
+        # Too long for an argument list: the same arguments, parsed the same way (w1/518).
+        sys.argv[1:] = protocol.arguments_from_stdin()
     # Let the outer parser raise its own argument errors so they get the
     # same trustworthy envelope as command failures. A missing envelope is
     # still an unknown write outcome: user code can itself invoke Click and
