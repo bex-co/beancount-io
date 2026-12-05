@@ -1339,6 +1339,70 @@ describe("the headline currency", () => {
 });
 
 /**
+ * w31/364. `docs/mcp.md` said an empty summary under a strategy reads USD.
+ * When nothing, the accounts included, names a currency, every summary falls
+ * back to the explicit currency requested, else the ledger's first operating
+ * currency, and only then to USD; these cases pin the order the guide states.
+ */
+describe("a summary whose balances name no currency", () => {
+  const date = "2026-02-28";
+  const sheet = {
+    net_worth_data: [{ date, balance: {} }],
+    assets_data: [],
+    liabilities_data: [],
+    equity_data: [],
+    assets_hierarchy_data: node("Assets", {}),
+    liabilities_hierarchy_data: node("Liabilities", {}),
+    equity_hierarchy_data: node("Equity", {}),
+  };
+  const statement: IncomeStatementDataPublic = {
+    net_profit_data: [{ date, balance: {} }],
+    income_data: [],
+    expenses_data: [],
+    income_hierarchy_data: node("Income", {}),
+    expenses_hierarchy_data: node("Expenses", {}),
+  };
+  const overview = {
+    ...sheet,
+    income_data: [],
+    expenses_data: [],
+    income_interval_data: [],
+    expenses_interval_data: [],
+    income_hierarchy_data: node("Income", {}),
+    expenses_hierarchy_data: node("Expenses", {}),
+  } as unknown as OverviewPublic;
+  const intervals = [
+    { date, balance: {}, account_balances: {} },
+  ] as DateAndBalanceWithAccountBalancePublic[];
+  const currencies = (conversion: string | undefined, operating: string[]) => [
+    summarizeBalanceSheet(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      sheet as any,
+      conversion,
+      operating,
+    ).currency,
+    summarizeIncomeStatement(statement, conversion, undefined, operating)
+      .currency,
+    summarizeIntervalTotals(intervals, conversion, operating).currency,
+    summarizeOverview(overview, conversion, operating).currency,
+  ];
+
+  it.each([undefined, "units", "at_cost", "at_value", "units_by_cost"])(
+    "reads the ledger's first operating currency with conversion=%s",
+    (conversion) => {
+      expect(currencies(conversion, ["EUR", "USD"])).toEqual(
+        Array(4).fill("EUR"),
+      );
+      expect(currencies(conversion, [])).toEqual(Array(4).fill("USD"));
+    },
+  );
+
+  it("reads an explicit currency ahead of the operating one", () => {
+    expect(currencies("GBP", ["EUR"])).toEqual(Array(4).fill("GBP"));
+  });
+});
+
+/**
  * w31/147. The design comment bounded a summary's rounding by magnitude, "past
  * 2^53", but a double holds about 15 significant digits at any size: an
  * 18-decimal token and a tens-of-trillions USD balance both rounded with no

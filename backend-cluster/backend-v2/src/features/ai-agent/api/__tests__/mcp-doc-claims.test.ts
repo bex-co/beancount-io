@@ -250,6 +250,9 @@ const STALE = [
   "still returns the SDK's own refusal",
   // w31/111: the MCP archive route takes an MCP OAuth token at any size.
   "cannot fetch an archive larger than the cap",
+  // w31/364: a summary whose aggregates name no currency reads its accounts
+  // (w31/362), and an empty one falls back to the operating currency first.
+  "use the USD fallback",
 ];
 
 let served: Served;

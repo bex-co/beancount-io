@@ -1649,10 +1649,32 @@ only when something stayed unconverted; it is absent for `units`, `at_cost`,
 `shape=fava` payloads and GraphQL return the chart data unchanged: their
 currency-keyed balances already show which currencies were not converted.
 
-Income-statement and overview summaries use the currency observed in their
-reported balances. When those maps contain no currency, valuation strategies
-(`units`, `at_cost`, `at_value`, `units_by_cost`) use the USD fallback; an explicit currency such
-as `EUR` remains the fallback requested.
+Every summary picks its one `currency` from the currencies its balances name.
+It reads its aggregates first: the net-worth series and the Assets total on the
+balance sheet, the net-profit series and the Income total on the income
+statement, each interval's total in interval totals, and the net-worth series
+on the overview. A transfer or a reclassification can cancel every aggregate
+while its accounts still move, so when no aggregate names a currency, the three
+summaries with a `byAccount` read their accounts' own balances instead: Assets,
+Liabilities and Equity on the balance sheet (w6/006), Income and Expenses on the
+income statement (w31/362), and each interval's accounts in interval totals
+(w6/004). The overview reads its series alone. From that evidence a summary
+takes an explicit currency `conversion` that the evidence carries or the ledger
+declares as an operating currency; else the first operating currency the
+evidence carries; else the currency the most balances name, ties broken by name
+(w1/216). An operating currency is a fallback, not evidence: on a USD ledger, a
+period whose only entry moves 40 EUR from `Expenses:Travel` to `Expenses:Meals`
+nets to nothing in every total, yet reads `currency: "EUR"` with both accounts
+in `byAccount` under `units`, `at_cost`, `at_value` or an omitted conversion,
+rather than as an empty USD summary (w31/362). Only when nothing, the accounts
+included, names a currency, as in a period with no postings, does a summary
+fall back: to the explicit currency requested, else the ledger's first
+operating currency, else `USD`, and never to a strategy name such as `units`.
+An explicit `?conversion=USD` keeps USD ahead of the accounts' EUR, so on a
+ledger with no EUR price the same period reads in `USD` with an empty
+`byAccount`, and `missingPrices` names `{"from": "EUR", "to": "USD"}` although
+the EUR nets to zero; the overview's `missingPrices` reads its Assets and
+Liabilities accounts the same way (w31/363).
 
 With `shape=fava`, statement and overview payloads retain the ledger service's
 snake-case field names on REST/MCP. GraphQL exposes camel-case equivalents, including
