@@ -1669,7 +1669,7 @@ def _write_export(output: Path, text: str) -> None:
     handled. The frontend has its own `cli.utils.atomic_write` for the JSON
     path.
     """
-    from bea_engine.ledger.write import candidate_file, release_candidate
+    from bea_engine.ledger.write import candidate_file, on_read_only_file_system, read_only_refusal, release_candidate
 
     try:
         status = output.stat()
@@ -1685,7 +1685,10 @@ def _write_export(output: Path, text: str) -> None:
         mode = stat.S_IMODE(status.st_mode)
         if not os.access(output, os.W_OK):
             # The rename would succeed in a writable directory; a read-only
-            # export is refused the way the frontend's JSON writer refuses it.
+            # export is refused the way the frontend's JSON writer refuses it,
+            # a read-only mount included (w1/532).
+            if on_read_only_file_system(output):
+                raise read_only_refusal(output)
             raise protocol.AuthError(f"Output file {output} is read-only and cannot be replaced. Nothing was written.")
     with candidate_file(output, text, mode=0o666 if mode is None else 0o600) as candidate:
         if mode is not None:

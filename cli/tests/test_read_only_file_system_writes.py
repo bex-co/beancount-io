@@ -6,7 +6,12 @@ which such a mount refuses too, while `add transactions`, `import --apply`,
 `update transactions --apply` and `format -i` called it a staged copy that
 could not be written, with the validation exit status 1. CI cannot mount a
 volume, so the mount is simulated where bea meets it: `statvfs` reports
-`ST_RDONLY`, `access` denies writing, and creating a file answers `EROFS`.
+`ST_RDONLY`, `access` denies writing, and creating a file or directory answers
+`EROFS`.
+
+`init`, `price export`, `doctor roundtrip`, the write lock and the engine
+install directory kept the permission wording, "make the directory writable",
+which a read-only mount refuses too (w1/532).
 """
 
 from __future__ import annotations
@@ -20,10 +25,13 @@ from typing import Any
 
 import pytest
 
-from bea_engine import importing, managed_load, protocol
+from bea_engine import importing, initiating, managed_load, protocol, query
 from bea_engine.ledger import adding, formatting, updating
 from bea_engine.ledger import write as ledger_write
 from cli import agent_guidance, errors, output, utils
+from cli.commands import doctor
+from cli.commands import init as init_command
+from cli.engine import provision
 
 pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="statvfs and EROFS are POSIX")
 
@@ -64,7 +72,7 @@ def _mount_read_only(
         real = os.path.realpath(os.fsdecode(path))
         return real == root or real.startswith(root + os.sep)
 
-    real_statvfs, real_access, real_open = os.statvfs, os.access, os.open
+    real_statvfs, real_access, real_open, real_mkdir = os.statvfs, os.access, os.open, os.mkdir
 
     def read_only_statvfs(path: Any) -> Any:
         status = real_statvfs(path)
@@ -80,11 +88,17 @@ def _mount_read_only(
             raise OSError(errno.EROFS, os.strerror(errno.EROFS), os.fsdecode(path))
         return real_open(path, flags, *args, **kwargs)
 
+    def refusing_mkdir(path: Any, *args: Any, **kwargs: Any) -> None:
+        if within(path):
+            raise OSError(errno.EROFS, os.strerror(errno.EROFS), os.fsdecode(path))
+        real_mkdir(path, *args, **kwargs)
+
     if statvfs:
         monkeypatch.setattr(os, "statvfs", read_only_statvfs)
         monkeypatch.setattr(os, "access", no_write_access)
     if create:
         monkeypatch.setattr(os, "open", refusing_open)
+        monkeypatch.setattr(os, "mkdir", refusing_mkdir)
 
 
 @pytest.fixture
@@ -241,3 +255,174 @@ def test_agent_files_on_a_read_only_mount_are_a_permission_refusal(tmp_path: Pat
 
     assert isinstance(error, errors.AuthError)
     assert str(error) == f"Cannot write {tmp_path / 'AGENTS.md'} (Read-only file system); nothing was written."
+
+
+def _contents(directory: Path) -> dict[str, bytes | None]:
+    return {
+        str(path.relative_to(directory)): path.read_bytes() if path.is_file() else None
+        for path in sorted(directory.rglob("*"))
+    }
+
+
+@pytest.mark.parametrize("where", ["existing-directory", "new-directory"])
+def test_init_refuses_a_read_only_mount_before_the_first_question(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    # "make the directory writable before retrying" cannot work there (w1/532).
+    mount = (tmp_path / "mount").resolve()
+    mount.mkdir()
+    file = (mount if where == "existing-directory" else mount / "books") / "main.bean"
+    _mount_read_only(monkeypatch, mount)
+
+    with pytest.raises(errors.AuthError) as refused:
+        init_command._refuse_uncreatable(file)
+
+    assert refused.value.exit_code == 3
+    assert str(refused.value) == REFUSAL.format(file=file)
+
+
+@pytest.mark.parametrize("where", ["existing-directory", "new-directory"])
+def test_the_engine_creates_no_ledger_on_a_read_only_mount(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    # Past the frontend's check, `mkdir` answered EROFS as a failed ledger, exit 1.
+    mount = (tmp_path / "mount").resolve()
+    mount.mkdir()
+    file = (mount if where == "existing-directory" else mount / "books") / "main.bean"
+    _mount_read_only(monkeypatch, mount)
+
+    with pytest.raises(protocol.AuthError) as refused:
+        initiating.answer(file, currency="USD", date="2026-01-01")
+
+    assert str(refused.value) == REFUSAL.format(file=file)
+    monkeypatch.undo()
+    assert list(mount.iterdir()) == []
+
+
+@pytest.mark.parametrize("where", ["beside", "output", "force-over-a-snapshot", "staged-copy"])
+def test_price_export_refuses_a_read_only_mount(books: Path, monkeypatch: pytest.MonkeyPatch, where: str) -> None:
+    main = books / "main.bean"
+    target = books / "main-export" if where == "beside" else books / "snapshot"
+    if where == "force-over-a-snapshot":
+        managed_load.export_portable(main, target, offline=True)
+    before = _contents(books)
+    _mount_read_only(monkeypatch, books, statvfs=where != "staged-copy")
+
+    with pytest.raises(protocol.AuthError) as refused:
+        managed_load.export_portable(
+            main,
+            None if where == "beside" else target,
+            force=where == "force-over-a-snapshot",
+            offline=True,
+        )
+
+    assert refused.value.exit_code == 3
+    assert str(refused.value) == REFUSAL.format(file=target)
+    monkeypatch.undo()
+    assert _contents(books) == before
+
+
+def test_doctor_roundtrip_names_the_read_only_mount(books: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = _contents(books)
+    _mount_read_only(monkeypatch, books)
+
+    with pytest.raises(errors.AuthError) as refused:
+        doctor._private_roundtrip_artifacts(str(books / "main.bean"))
+
+    assert str(refused.value) == (
+        f"doctor roundtrip writes scratch copies beside the ledger, and {books} is on a read-only file system. "
+        "Copy the ledger to a writable disk and retry. Nothing was written."
+    )
+    monkeypatch.undo()
+    assert _contents(books) == before
+
+
+@pytest.mark.parametrize("where", ["no-lock-directory", "existing-lock-file"])
+def test_the_write_lock_on_a_read_only_cache_home(
+    books: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str
+) -> None:
+    # `docker run --read-only`: "Make it a writable directory", or "Remove it"
+    # for a lock file already there, cannot work.
+    cache = (tmp_path / "read-only-cache").resolve()
+    cache.mkdir()
+    monkeypatch.setenv("XDG_CACHE_HOME", str(cache))
+    main = books / "main.bean"
+    if where == "existing-lock-file":
+        with ledger_write.lock_file(main):
+            pass
+        assert list((cache / "bea" / "locks").iterdir())
+    _mount_read_only(monkeypatch, cache)
+
+    with pytest.raises(protocol.AuthError) as refused:
+        with ledger_write.lock_file(main):
+            pass
+
+    assert str(refused.value) == (
+        f"Cannot take the write lock: the lock directory {cache / 'bea' / 'locks'} is on a read-only file system. "
+        "Set XDG_CACHE_HOME to a directory on a writable disk, or remount the volume read-write, then retry. "
+        "Nothing was written."
+    )
+
+
+def test_the_engine_install_directory_on_a_read_only_mount(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    data = (tmp_path / "read-only-data").resolve()
+    data.mkdir()
+    monkeypatch.setenv("BEA_ENGINE_DIR", str(data / "engine"))
+    _mount_read_only(monkeypatch, data)
+
+    with pytest.raises(errors.AuthError) as refused:
+        with provision.provisioning_lock(data / "engine"):
+            pass
+
+    assert refused.value.exit_code == 3
+    assert str(refused.value) == (
+        f"Cannot install the Beancount engine: the directory {data} is on a read-only file system. "
+        "Set BEA_ENGINE_DIR to a directory on a writable disk, or remount the volume read-write, then retry."
+    )
+
+
+def test_a_batch_update_stopped_by_a_read_only_include(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # An earlier file is already rewritten, so the refusal counts rows (w5/1040)
+    # and must not end with "Change its permissions" on a read-only mount.
+    # Staged copies are validated first, so a volume read-only from the start
+    # is refused before any write; this one turned read-only between the two,
+    # as ext4's `errors=remount-ro` does, and only `statvfs` says so.
+    books = (tmp_path / "books").resolve()
+    (books / "shared").mkdir(parents=True)
+    main = books / "main.bean"
+    main.write_text('option "operating_currency" "USD"\ninclude "a.bean"\ninclude "shared/b.bean"\n')
+    opens = "2026-01-01 open Assets:Cash USD\n2026-01-01 open Expenses:Travel USD\n"
+    opens += "2026-01-01 open Expenses:Uncategorized USD\n"
+    txn = '2026-01-0{day} ! "{ref}"\n  ref: "{ref}"\n  Expenses:Uncategorized 10 USD\n  Assets:Cash\n'
+    (books / "a.bean").write_text(opens + txn.format(day=2, ref="R1"))
+    shared = books / "shared" / "b.bean"
+    shared.write_text(txn.format(day=3, ref="R2"))
+    before = shared.read_bytes()
+    _mount_read_only(monkeypatch, books / "shared", create=False)
+    rows = [{"id": ref, "account": "Expenses:Uncategorized=Expenses:Travel", "flag": "*"} for ref in ("R1", "R2")]
+
+    with pytest.raises(protocol.AuthError) as refused:
+        updating.answer(main, "transactions", {"rows": rows}, apply=True)
+
+    assert str(refused.value) == (
+        f"Cannot write {shared}: it is on a read-only file system. 1 of 2 rows were already written (rows 1); "
+        "rows 2 were not. Use a writable disk or remount the volume read-write, then retry them."
+    )
+    assert refused.value.result is not None
+    assert refused.value.result["written_rows"] == [0]
+    monkeypatch.undo()
+    assert shared.read_bytes() == before
+    assert "Expenses:Travel  10 USD" in (books / "a.bean").read_text()
+
+
+def test_the_engine_query_export_over_a_file_on_a_read_only_mount(books: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exported = books / "q.csv"
+    exported.write_text("old\n")
+    _mount_read_only(monkeypatch, books)
+
+    with pytest.raises(protocol.AuthError) as refused:
+        query._write_export(exported, "new\n")
+
+    assert str(refused.value) == REFUSAL.format(file=exported)
+    monkeypatch.undo()
+    assert exported.read_text() == "old\n"

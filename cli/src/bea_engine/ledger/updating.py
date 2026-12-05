@@ -2010,10 +2010,22 @@ def _transactions(
                 unwritten = sorted(
                     plan.index for plan in plans if plan.index not in written_rows and plan.index not in reasons
                 )
+                # A read-only mount, which no chmod makes writable (w1/532).
+                refused, remedy = (
+                    (
+                        f"Cannot write {target}: it is on a read-only file system.",
+                        "Use a writable disk or remount the volume read-write, then retry them.",
+                    )
+                    if ledger_write.on_read_only_file_system(target)
+                    else (
+                        f"Ledger file is read-only or not writable: {target}.",
+                        "Change its permissions and retry them.",
+                    )
+                )
                 raise protocol.AuthError(
-                    f"Ledger file is read-only or not writable: {target}. {len(written_rows)} of {len(rows)} rows "
+                    f"{refused} {len(written_rows)} of {len(rows)} rows "
                     f"were already written (rows {', '.join(str(i + 1) for i in sorted(written_rows))}); rows "
-                    f"{', '.join(str(i + 1) for i in unwritten)} were not. Change its permissions and retry them.",
+                    f"{', '.join(str(i + 1) for i in unwritten)} were not. {remedy}",
                     result={
                         "written": len(written_rows),
                         "written_rows": sorted(written_rows),

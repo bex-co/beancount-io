@@ -418,6 +418,9 @@ def _make_parent(file: Path) -> list[Path]:
         ) from exc
     except OSError as exc:
         _remove_created(created)
+        if exc.errno == errno.EROFS:
+            # As the staged copy says it for an existing directory (w1/532).
+            raise ledger_write.read_only_refusal(file) from exc
         if exc.errno in _USAGE_ERRNOS:
             blocker = _blocking_component(parent, exc.errno)
             raise UsageError(

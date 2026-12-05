@@ -84,6 +84,12 @@ _PROVISION_LOCK_POLL_SECONDS = 0.05
 def _unwritable_engine_dir(root: Path, exc: OSError) -> AuthError:
     """The exit-3 refusal for a data directory bea cannot install into."""
     variable = paths.DIR_ENV if os.environ.get(paths.DIR_ENV) else "XDG_DATA_HOME"
+    if exc.errno == errno.EROFS:
+        # No chmod makes a read-only mount writable (w1/532).
+        return AuthError(
+            f"Cannot install the Beancount engine: the directory {root.parent} is on a read-only file system. "
+            f"Set {variable} to a directory on a writable disk, or remount the volume read-write, then retry."
+        )
     return AuthError(
         f"Cannot install the Beancount engine: the directory {root.parent} cannot be created or is not "
         f"writable ({exc.strerror or exc}). Make it a writable directory or set {variable} to one before retrying."

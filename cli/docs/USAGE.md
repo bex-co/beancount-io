@@ -1862,9 +1862,12 @@ import and to `bea format -i`, which replaces the file itself rather than
 handing it to upstream's formatter. A read-only root can still validate a
 writable `--into` file. A ledger on a read-only file system (a `:ro` container
 mount, a mounted backup or disk image) is refused the same way by every
-write — `add`, `update`, `import --apply` and `format -i` alike — with exit
-**3** and `Cannot write PATH: it is on a read-only file system`, since no
-permission change can make it writable; nothing is written.
+write — `add`, `update`, `import --apply`, `format -i`, `init` and
+`price export` alike — with exit **3** and `Cannot write PATH: it is on a
+read-only file system`, since no permission change can make it writable;
+nothing is written. `doctor roundtrip`, whose scratch copies go beside the
+ledger, the write lock directory and the engine install directory also name a
+read-only file system as such instead of asking for a writable directory.
 
 Beancount books one day's transactions in line-number order, whichever file
 holds them, so an entry appended near the top of a short root books ahead of a
@@ -2031,7 +2034,9 @@ a directory the writer can read: on Windows, or on a filesystem without it,
 writers must share `XDG_CACHE_HOME` to be serialized. When the lock directory
 cannot be created or written — a read-only cache
 root, a file in the way — the write is refused with exit **3** naming it;
-make it writable or set `XDG_CACHE_HOME`. A lock file that is not a regular
+make it writable or set `XDG_CACHE_HOME`. On a read-only file system (`docker
+run --read-only`) the refusal says so and asks for `XDG_CACHE_HOME` on a
+writable disk. A lock file that is not a regular
 file (a directory, a named pipe) is refused the same way, naming the lock file;
 remove it and retry. A writer that finds either lock held
 waits for it, but not forever: after about a second it prints `Waiting up to 60

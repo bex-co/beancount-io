@@ -35,7 +35,7 @@ from cli.amounts import parse_decimal_number, ungrouped
 from cli.completion import fixed_values
 from cli.errors import AuthError, ConflictError, UsageError
 from cli.paths import expand_path
-from cli.utils import inert_text, parse_date, shell_path
+from cli.utils import inert_text, on_read_only_file_system, parse_date, read_only_refusal, shell_path
 
 # Must match `bea_engine.initiating.ACCOUNTS` — the engine builds the template;
 # the frontend only uses this list to validate interactive opening balances.
@@ -116,6 +116,9 @@ def _refuse_uncreatable(file: Path) -> None:
     except OSError:
         # Unstatable: the engine's creation check reports it (w5/793, w5/795).
         return
+    if on_read_only_file_system(blocker):
+        # A read-only mount, where "make the directory writable" cannot work (w1/532).
+        raise read_only_refusal(file)
     if blocker == parent:
         raise AuthError(
             f"Cannot stage a copy of {file.name} in {parent}: the directory is not writable. bea validates a "

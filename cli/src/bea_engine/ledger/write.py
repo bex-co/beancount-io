@@ -1591,6 +1591,14 @@ def lock_file(file: Path, *, deciding: bool = False) -> Iterator[None]:
                 directory.mkdir(mode=0o700, parents=True, exist_ok=True)
                 fd, made = _open_lock(path)
             except OSError as exc:
+                if exc.errno == errno.EROFS:
+                    # A read-only cache home (`docker run --read-only`), where
+                    # neither chmod nor removing the lock file can work (w1/532).
+                    raise AuthError(
+                        f"Cannot take the write lock: the lock directory {directory} is on a read-only file "
+                        "system. Set XDG_CACHE_HOME to a directory on a writable disk, or remount the volume "
+                        "read-write, then retry. Nothing was written."
+                    ) from exc
                 try:
                     found: int | None = os.stat(path).st_mode
                 except OSError:

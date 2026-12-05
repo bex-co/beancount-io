@@ -2492,7 +2492,7 @@ def export_portable(
     source refuses the export naming it, unless `allow_errors` carries the
     marker alone.
     """
-    from bea_engine.ledger.write import LedgerSnapshot
+    from bea_engine.ledger.write import LedgerSnapshot, on_read_only_file_system, read_only_refusal
     from bea_engine.protocol import AuthError, LedgerError, UsageError
 
     loaded = load_with_sources(
@@ -2844,9 +2844,11 @@ def export_portable(
     # read-only directory surfaced as a raw `PermissionError: [Errno 13]` from
     # the first `mkdir`, with exit 1 as if the ledger had failed validation; it
     # is the filesystem refusing (exit 3), said before anything is written
-    # (w5/279).
+    # (w5/279). A read-only mount says so: no chmod makes it writable (w1/532).
     for dest in [*planned, *folders]:
         if dest.is_file() and not os.access(dest, os.W_OK):
+            if on_read_only_file_system(dest):
+                raise read_only_refusal(target)
             raise AuthError(
                 f"Cannot export into {target}: {dest} is read-only and cannot be replaced. Nothing was written."
             )
@@ -2859,6 +2861,8 @@ def export_portable(
                 "Nothing was written."
             )
         if not dest.exists() and holder is not None and not os.access(holder, os.W_OK | os.X_OK):
+            if on_read_only_file_system(holder):
+                raise read_only_refusal(target)
             raise AuthError(
                 f"Cannot export into {target}: the directory {holder.resolve()} is not writable. Nothing was written."
             )
@@ -2907,6 +2911,8 @@ def export_portable(
                     directory.rmdir()
         if not isinstance(exc, OSError):
             raise
+        if exc.errno == errno.EROFS and not written:
+            raise read_only_refusal(target) from exc
         # The checks above cannot see everything (a full disk, a directory
         # locked mid-run), so a failed write still says how far it got.
         done = (

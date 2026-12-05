@@ -627,7 +627,14 @@ def _private_roundtrip_artifacts(ledger: str) -> list[Path]:
             # any other (a too-long name, no space) names the scratch file (w5/770).
             for made in created:
                 made.unlink(missing_ok=True)
-            if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            if exc.errno == errno.EROFS:
+                # No chmod makes a read-only mount writable (w1/532); a read
+                # that stages copies says the same (w1/529).
+                raise AuthError(
+                    f"doctor roundtrip writes scratch copies beside the ledger, and {path.parent} is on a "
+                    "read-only file system. Copy the ledger to a writable disk and retry. Nothing was written."
+                ) from None
+            if exc.errno in (errno.EACCES, errno.EPERM):
                 raise AuthError(
                     f"doctor roundtrip writes scratch copies beside the ledger, and {path.parent} is not "
                     "writable. Nothing was written."
