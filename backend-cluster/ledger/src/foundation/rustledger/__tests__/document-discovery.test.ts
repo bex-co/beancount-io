@@ -107,7 +107,7 @@ describe("discoverDocuments", () => {
     expect(discover(path, undefined, "")).toEqual({
       documents: [],
       errors: [],
-      misdated: new Set(),
+      reported: new Set(),
     });
     expect(
       discoverDocuments(
@@ -116,7 +116,7 @@ describe("discoverDocuments", () => {
         "main.beancount",
         undefined,
       ),
-    ).toEqual({ documents: [], errors: [], misdated: new Set() });
+    ).toEqual({ documents: [], errors: [], reported: new Set() });
   });
 });
 
@@ -271,7 +271,7 @@ describe("a discovered document dated before its account opens", () => {
   const source = `option "title" "Books"\n${OPTION}`;
 
   it("is an inactive reference on the option that found it, naming the file", () => {
-    const { errors, misdated } = discover(
+    const { errors, reported } = discover(
       statement,
       opened("2024-03-01"),
       source,
@@ -291,21 +291,70 @@ describe("a discovered document dated before its account opens", () => {
         `Invalid reference to inactive account 'Assets:Bank:Checking' (document "${statement[0]}")`,
       ],
     ]);
-    expect([...misdated]).toEqual(["Assets:Bank:Checking"]);
+    expect([...reported]).toEqual(["Assets:Bank:Checking"]);
   });
 
-  it("is fine on or after the open, and left to an unopened account's other uses", () => {
-    expect(discover(statement, opened("2024-02-01"), source).errors).toEqual(
-      [],
+  it("is fine on or after the open", () => {
+    const { errors, reported } = discover(
+      statement,
+      opened("2024-02-01"),
+      source,
     );
-    const unopened = discover(statement, [
-      {
-        type: "note",
-        date: "2024-01-05",
-        account: "Assets:Bank:Checking",
-        comment: "",
-      },
+    expect(errors).toEqual([]);
+    expect(reported.size).toBe(0);
+  });
+});
+
+// w31/342: a statement of an account no entry opens raised nothing, where
+// bean-check reports it beside the account's other uses, on line 0.
+describe("a discovered document of an account never opened", () => {
+  const note = (date: string): DirectiveJson => ({
+    type: "note",
+    date,
+    account: "Liabilities:Card",
+    comment: "card statement arrived",
+  });
+  const statements = [
+    "docs/Liabilities/Card/2026-02-01.statement.pdf",
+    "docs/Liabilities/Card/2026-03-01.statement.pdf",
+  ];
+  const source =
+    'option "operating_currency" "USD"\noption "documents" "docs"\n';
+
+  it("is an unknown reference on the option that found it, one per file", () => {
+    const { documents, errors, reported } = discover(
+      statements,
+      [open("Assets:Cash", "2026-01-01"), note("2026-01-01")],
+      source,
+      "main.bean",
+    );
+    expect(documents.map((document) => document.date)).toEqual([
+      "2026-02-01",
+      "2026-03-01",
     ]);
-    expect(unopened.errors).toEqual([]);
+    expect(
+      errors.map((error) => [
+        error.code,
+        error.file,
+        error.line,
+        error.column,
+        error.message,
+      ]),
+    ).toEqual(
+      statements.map((path) => [
+        "E1001",
+        "main.bean",
+        2,
+        1,
+        `Invalid reference to unknown account 'Liabilities:Card' (document "${path}")`,
+      ]),
+    );
+    expect([...reported]).toEqual(["Liabilities:Card"]);
+  });
+
+  it("is so whether the document comes before the account's other uses or after", () => {
+    expect(
+      discover(statements.slice(0, 1), [note("2026-03-05")], source).errors,
+    ).toHaveLength(1);
   });
 });

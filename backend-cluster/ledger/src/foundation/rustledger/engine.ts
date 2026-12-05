@@ -1416,11 +1416,12 @@ async function parseLedgerFilesUncached(
           (error) =>
             error.phase !== "validate" || isDocumentValidationError(error),
         ),
-        // Discovery placed a misdated document's error already (w21/758).
+        // Discovery placed the error of a document dated before its
+        // account's open, or of one never opened, already (w21/758, w31/342).
         ...revalidated.filter(
           (error) =>
             error.file !== null ||
-            ![...discovered.misdated].some(
+            ![...discovered.reported].some(
               (account) =>
                 error.message ===
                 `Invalid reference to unknown account '${account}'`,

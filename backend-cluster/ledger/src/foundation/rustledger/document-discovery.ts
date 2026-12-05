@@ -35,11 +35,13 @@ const normalize = (path: string) =>
  * come back in date order, for {@link mergeDiscoveredDocuments}.
  *
  * A document dated before its account opens is an inactive reference, as
- * Beancount validates it; the engine had validated before discovery, so it
- * raised nothing (w21/758). Its error names the file and sits on the
- * `option "documents"` line that found it (bean-check gives that file's line
- * 0). `misdated` names those accounts: a revalidation after the fava plugins
- * reports them again, unlocated.
+ * Beancount validates it, and one of an account never opened an unknown one;
+ * the engine had validated before discovery, so it raised nothing (w21/758,
+ * w31/342). Each error names the file and sits on the `option "documents"`
+ * line that found it (bean-check gives that file's line 0). `reported` names
+ * those accounts: a revalidation after the fava plugins reports them again,
+ * unlocated. auto_accounts, which opens an account on its first use, this
+ * document included, clears both (`openAutoAccounts`).
  *
  * A root that does not exist raises Beancount's `Document root '<root>' does
  * not exist` on its option line, naming the root by repository path. The engine
@@ -56,16 +58,16 @@ export function discoverDocuments(
 ): {
   documents: DirectiveJson[];
   errors: BeancountError[];
-  misdated: ReadonlySet<string>;
+  reported: ReadonlySet<string>;
 } {
   const source = entryPointSource ?? "";
   const roots = [...source.matchAll(DOCUMENTS_OPTION)].map((match) => ({
     root: normalize(posix.join(posix.dirname(entryPoint), match[1]!)),
     line: source.slice(0, match.index).split("\n").length,
   }));
-  const misdated = new Set<string>();
+  const reported = new Set<string>();
   if (roots.length === 0 || repoPaths === undefined) {
-    return { documents: [], errors: [], misdated };
+    return { documents: [], errors: [], reported };
   }
   const accounts = new Set(directives.flatMap(directiveAccounts));
   const openedOn = new Map<string, string>();
@@ -119,14 +121,13 @@ export function discoverDocuments(
       };
       markGeneratedDirective(document);
       found.push(document);
-      // An account never opened is reported for its other uses, or opened
-      // by auto_accounts on its first one.
       const opened = openedOn.get(account);
-      if (opened !== undefined && document.date < opened) {
-        misdated.add(account);
+      if (opened === undefined || document.date < opened) {
+        reported.add(account);
+        const state = opened === undefined ? "unknown" : "inactive";
         errors.push({
           ...pluginError(
-            `Invalid reference to inactive account '${account}' (document "${path}")`,
+            `Invalid reference to ${state} account '${account}' (document "${path}")`,
             { code: "E1001", file: entryPoint, line },
           ),
           column: 1,
@@ -135,7 +136,7 @@ export function discoverDocuments(
     }
   }
   found.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  return { documents: found, errors, misdated };
+  return { documents: found, errors, reported };
 }
 
 /**

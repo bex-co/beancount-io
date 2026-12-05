@@ -17,10 +17,16 @@ import { isUnbookedDirective } from "./plugins/provenance";
 
 type Open = Extract<DirectiveJson, { type: "open" }>;
 
-/** The engine's two ways of saying an account was never opened. */
+/**
+ * The engine's two ways of saying an account was never opened, and
+ * discovery's for an `option "documents"` file of an account never opened or
+ * opened after it (w31/342): auto_accounts opens it on its first use, that
+ * file included.
+ */
 const UNOPENED = [
   /^Account (\S+) was never opened$/u,
   /^Invalid reference to unknown account '(.+)'$/u,
+  /^Invalid reference to (?:unknown|inactive) account '([^']+)' \(document ".*"\)$/u,
 ];
 
 /**

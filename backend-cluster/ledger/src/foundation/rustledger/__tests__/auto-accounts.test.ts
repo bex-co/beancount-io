@@ -724,3 +724,121 @@ describe("withoutUnbookedAutoOpens", () => {
     expect(keep(SPLIT, stream)).toBe(stream);
   });
 });
+
+/**
+ * w31/342: `option "documents"` discovery reports a statement of an account
+ * never opened, or opened after it, on the option's line. Stock's
+ * auto_accounts runs after discovery and opens the account on its first
+ * use, the statement included, so bean-check 3.2.3 reads either clean.
+ */
+describe("openAutoAccounts after option documents discovery", () => {
+  const path = "docs/Liabilities/Card/2026-02-01.statement.pdf";
+  const statement: DirectiveJson = {
+    type: "document",
+    date: "2026-02-01",
+    account: "Liabilities:Card",
+    path,
+  };
+  const discovered = (state: "unknown" | "inactive"): BeancountError => ({
+    ...engineError(
+      `Invalid reference to ${state} account 'Liabilities:Card' (document "${path}")`,
+      1,
+    ),
+    phase: "plugin",
+  });
+  const charge: DirectiveJson = {
+    type: "transaction",
+    date: "2026-03-01",
+    flag: "*",
+    narration: "Charge",
+    tags: [],
+    links: [],
+    postings: [
+      { account: "Liabilities:Card", units: { number: "-1", currency: "USD" } },
+      { account: "Assets:Cash", units: { number: "1", currency: "USD" } },
+    ],
+  };
+  const chargeLines = [
+    '2026-03-01 * "Charge"',
+    "  Liabilities:Card  -1 USD",
+    "  Assets:Cash",
+  ];
+
+  it("opens an account only a note names on its first use, and drops both errors", () => {
+    const { directives, errors } = run(
+      [
+        'option "documents" "docs"',
+        AUTO,
+        "2026-01-01 open Assets:Cash",
+        '2026-01-01 note Liabilities:Card "card statement arrived"',
+      ],
+      [
+        open("2026-01-01", "Assets:Cash"),
+        {
+          type: "note",
+          date: "2026-01-01",
+          account: "Liabilities:Card",
+          comment: "card statement arrived",
+        },
+        statement,
+      ],
+      [unknown("Liabilities:Card", 4), discovered("unknown")],
+    );
+    expect(errors).toEqual([]);
+    // Leading its day, as stock's plugin adds it.
+    expect(opens(directives)).toEqual([
+      ["2026-01-01", "Liabilities:Card"],
+      ["2026-01-01", "Assets:Cash"],
+    ]);
+  });
+
+  it("opens one first charged after the statement on the statement", () => {
+    const { directives, errors } = run(
+      [
+        'option "documents" "docs"',
+        AUTO,
+        "2026-01-01 open Assets:Cash",
+        ...chargeLines,
+      ],
+      [
+        open("2026-01-01", "Assets:Cash"),
+        statement,
+        open("2026-03-01", "Liabilities:Card"),
+        charge,
+      ],
+      [discovered("inactive")],
+    );
+    expect(errors).toEqual([]);
+    expect(directives.map((entry) => entry.type)).toEqual([
+      "open",
+      "open",
+      "document",
+      "transaction",
+    ]);
+    expect(opens(directives)).toEqual([
+      ["2026-01-01", "Assets:Cash"],
+      ["2026-02-01", "Liabilities:Card"],
+    ]);
+  });
+
+  it("keeps a written open after the statement, and its error", () => {
+    const stream = [
+      open("2026-01-01", "Assets:Cash"),
+      statement,
+      open("2026-03-01", "Liabilities:Card"),
+    ];
+    const misdated = discovered("inactive");
+    expect(
+      run(
+        [
+          'option "documents" "docs"',
+          AUTO,
+          "2026-01-01 open Assets:Cash",
+          "2026-03-01 open Liabilities:Card",
+        ],
+        stream,
+        [misdated],
+      ),
+    ).toEqual({ directives: stream, errors: [misdated] });
+  });
+});

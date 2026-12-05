@@ -3436,6 +3436,59 @@ async function verifyDocumentDiscovery(): Promise<void> {
       `a statement before its account's open is refused once, located (got ${JSON.stringify(shown)})`,
     );
   }
+  // w31/342: a statement of an account never opened raised nothing, and with
+  // a fava plugin an unlocated "unknown account". bean-check reports the
+  // note and the statement; auto_accounts opens the account on its first
+  // use, the statement included, and reads both clean.
+  const card = "docs/Liabilities/Card/2026-02-01.statement.pdf";
+  const cardLedger = (plugins: string, uses: string) =>
+    parseLedgerFiles(
+      {
+        "main.bean": `option "operating_currency" "USD"\noption "documents" "docs"\n${plugins}2026-01-01 open Assets:Cash USD\n${uses}`,
+      },
+      "main.bean",
+      { today: "2099-01-01", repoPaths: ["main.bean", card] },
+    );
+  const noted = '2026-01-01 note Liabilities:Card "card statement arrived"\n';
+  for (const plugin of ["", 'plugin "fava.plugins.link_documents"\n']) {
+    const unopened = await cardLedger(plugin, noted);
+    const shown = unopened.errors
+      .map((e) => `${e.file}:${e.line} ${e.code} ${e.message}`)
+      .sort();
+    deepStrictEqual(
+      shown,
+      [
+        `main.bean:2 E1001 Invalid reference to unknown account 'Liabilities:Card' (document "${card}")`,
+        `main.bean:${plugin ? 5 : 4} E1001 Invalid reference to unknown account 'Liabilities:Card'`,
+      ].sort(),
+      `a statement of an account never opened is refused once, located (${plugin || "no plugin"})`,
+    );
+  }
+  const charged = '2026-03-01 * "Charge"\n  Liabilities:Card  -1 USD\n  Assets:Cash\n';
+  for (const [uses, firstUse] of [
+    [noted, "2026-01-01"],
+    [charged, "2026-02-01"],
+  ] as const) {
+    const auto = await cardLedger(
+      'plugin "beancount.plugins.auto_accounts"\nplugin "fava.plugins.link_documents"\n',
+      uses,
+    );
+    deepStrictEqual(
+      auto.errors.map((e) => e.message),
+      [],
+      `auto_accounts opens the statement's account (first use ${firstUse})`,
+    );
+    deepStrictEqual(
+      auto.directives.flatMap((d) =>
+        d.type === "open" && d.account === "Liabilities:Card" ? [d.date] : [],
+      ),
+      [firstUse],
+      "on its first use, the statement included",
+    );
+  }
+  console.log(
+    "✓ a discovered statement of an account never opened is reported, located (w31/342)",
+  );
   // w31/021: a mistyped root is reported, through the fava plugins' second
   // validation too, and a ledger in a subfolder resolves its root from there.
   for (const plugin of ["", 'plugin "fava.plugins.tag_discovered_documents"\n']) {
