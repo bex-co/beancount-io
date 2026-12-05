@@ -120,6 +120,107 @@ function foldForSearch(text: string): string {
 }
 
 /**
+ * The Python-only spellings JavaScript reads as other text, translated the
+ * way the ledger's `python-pattern.ts` (w31/278) translates them so a value
+ * the ledger honors selects the same postings here. `\A` and `\Z` are the
+ * letters A and Z to `new RegExp` — `\AFood` selected `Expenses:AFood`,
+ * which the ledger refuses — and `{,n}` is literal text, while `(?#…)`
+ * comments and `(?x)` whitespace never reach the match. A scoped `(?i:…)`,
+ * `(?s:…)` or `(?m:…)` is already a plain group here: the match ignores
+ * case throughout, and account names hold no newlines for `s` or `m` to
+ * change. Only outside a character class: Python refuses `[\A]`, so a value
+ * the ledger honors never leans on one, and classes travel verbatim.
+ *
+ * A `(?x:…)` scoped group, octal escapes past `\377`, and the constructs
+ * both engines refuse need the ledger's full parser; those still fall back
+ * to literal equality below, as before.
+ */
+function translatePythonOnly(source: string): string {
+  let rest = source;
+  // A global `(?x)` (alone or with the no-op `i`, `m`, `s`) turns verbose
+  // mode on for the rest; `(?i)` and friends without `x` keep today's path.
+  const verbosePrefix = /^\(\?([imsx]*)\)/u.exec(rest);
+  const verbose = verbosePrefix !== null && verbosePrefix[1].includes("x");
+  if (verbosePrefix !== null && verbose)
+    rest = rest.slice(verbosePrefix[0].length);
+  let out = "";
+  let inClass = false;
+  let classOpen = false;
+  let index = 0;
+  const take = (length: number): void => {
+    out += rest.slice(index, index + length);
+    index += length;
+  };
+  while (index < rest.length) {
+    const char = rest[index];
+    // An escape travels whole: `\A` is only an anchor outside one, and an
+    // escaped space or `#` stays literal in verbose mode.
+    if (char === "\\" && index + 1 < rest.length) {
+      const next = rest[index + 1];
+      if (!inClass && (next === "A" || next === "Z")) {
+        out += next === "A" ? "^" : "$";
+      } else {
+        out += char + next;
+      }
+      index += 2;
+      continue;
+    }
+    if (!inClass) {
+      if (rest.startsWith("(?#", index)) {
+        const end = rest.indexOf(")", index + 3);
+        if (end === -1) throw new Error(`unclosed (?# comment in ${source}`);
+        index = end + 1;
+        continue;
+      }
+      if (
+        rest.startsWith("(?i:", index) ||
+        rest.startsWith("(?s:", index) ||
+        rest.startsWith("(?m:", index)
+      ) {
+        out += "(?:";
+        index += 4;
+        continue;
+      }
+      if (char === "{") {
+        const bounded = /^\{,(\d+)\}/u.exec(rest.slice(index));
+        if (bounded) {
+          out += `{0,${bounded[1]}}`;
+          index += bounded[0].length;
+          continue;
+        }
+      }
+      // In verbose mode an unescaped space or `#` comment never reaches
+      // the match; both stay meaningful inside a class or an escape.
+      if (verbose && (char === "#" || " \t\n\r\v\f".includes(char))) {
+        if (char === "#") {
+          const newline = rest.indexOf("\n", index);
+          index = newline === -1 ? rest.length : newline;
+        } else {
+          index += 1;
+        }
+        continue;
+      }
+      if (char === "[") {
+        inClass = true;
+        classOpen = true;
+        take(1);
+        continue;
+      }
+    } else if (char === "]" && !classOpen) {
+      inClass = false;
+      take(1);
+      continue;
+    } else {
+      classOpen = false;
+      take(1);
+      continue;
+    }
+    take(1);
+  }
+  return out;
+}
+
+/**
  * Compile a pattern the way the ledger does after folding: Fava accepts a few
  * Python-only constructs its `re` compiles, so translate the common ones
  * instead of degrading to literal equality. Returns null when the pattern
@@ -128,7 +229,7 @@ function foldForSearch(text: string): string {
  */
 function compilePattern(pattern: string): RegExp | null {
   try {
-    return new RegExp(pattern, "i");
+    return new RegExp(translatePythonOnly(pattern), "i");
   } catch (originalError) {
     let source = pattern;
     const flags = new Set(["i"]);
@@ -137,6 +238,7 @@ function compilePattern(pattern: string): RegExp | null {
       for (const flag of inlineFlags[1]) flags.add(flag);
       source = source.slice(inlineFlags[0].length);
     }
+    source = translatePythonOnly(source);
     source = source
       .replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/gu, "(?<$1>")
       .replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/gu, "\\k<$1>");
