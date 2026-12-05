@@ -17,6 +17,7 @@ import {
 import { getConfigurationError } from "@/common/lib/errors/configuration-error";
 import { toast } from "sonner";
 import { AiCfoUpgradePanel } from "@/common/components/ai-cfo-upgrade-panel";
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useIsAuthenticated } from "@/common/hooks/use-is-authenticated";
@@ -74,7 +75,14 @@ export function AgentPageImpl() {
   const { sessionId, startNewSession } = useAgentSession("ai-agent-session");
 
   const [input, setInput] = useState(() => initialQuestion?.trim() ?? "");
+  // The question this page offered: the linked one (`q`, which a reload
+  // brings back) or a chosen starter prompt. A question typed here, or a
+  // staged file, is lost by leaving, so leaving asks first (w3/675).
+  const [offeredInput, setOfferedInput] = useState(input);
   const [stagedFiles, setStagedFiles] = useState<StagedFile[]>([]);
+  const unsentInput =
+    (input.trim() !== "" && input.trim() !== offeredInput) ||
+    stagedFiles.length > 0;
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const isAutoScrollingRef = useRef(false);
@@ -468,6 +476,7 @@ export function AgentPageImpl() {
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col">
+      <PageDraftGuard dirty={unsentInput} />
       {!hasConversation ? (
         <div
           ref={messagesContainerRef}
@@ -510,6 +519,7 @@ export function AgentPageImpl() {
                       type="button"
                       onClick={() => {
                         setInput(text);
+                        setOfferedInput(text);
                         requestAnimationFrame(() => {
                           const el = composerInputRef.current;
                           if (!el) return;

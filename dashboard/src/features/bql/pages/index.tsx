@@ -1,4 +1,5 @@
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { RelatedLinks } from "@/common/components/related-links";
 import {
   useState,
@@ -49,9 +50,15 @@ export default function LedgerQueryPage() {
   });
   const urlQuery = searchParams.query;
 
-  const [queryText, setQueryText] = useState(() =>
-    urlQuery?.trim() ? urlQuery.trim() : DEFAULT_QUERY,
-  );
+  const openingQuery = () =>
+    urlQuery?.trim() ? urlQuery.trim() : DEFAULT_QUERY;
+  const [queryText, setQueryText] = useState(openingQuery);
+  // The last text this page put in the editor itself: the opening or linked
+  // query, a run, a chosen snippet. Editor text that differs from it was
+  // typed here and is lost by leaving, so leaving asks first (w3/675).
+  const [pageQuery, setPageQuery] = useState(openingQuery);
+  const typedQuery =
+    queryText.trim() !== "" && queryText.trim() !== pageQuery.trim();
   const isDarkTheme = useIsDarkTheme();
   // Signed-in history is keyed by user id: one browser can serve several
   // users in turn, and sign-out must not leak queries to the next visitor.
@@ -196,12 +203,15 @@ export default function LedgerQueryPage() {
       const q = rawQuery.trim();
       // Mark as executed so the URL useEffect won't re-execute it
       executedQueriesRef.current.add(q);
+      setPageQuery(q);
 
-      // Update URL for bookmarkability
+      // Update URL for bookmarkability. The page stays, with the editor and
+      // whatever is typed next, so this is no departure to ask about.
       void navigate({
         to: ".",
         search: { query: q },
         replace: true,
+        ignoreBlocker: true,
       });
 
       // Execute query
@@ -228,6 +238,7 @@ export default function LedgerQueryPage() {
         return;
       }
       setQueryText(q);
+      setPageQuery(q);
       void executeRef.current(q);
     }
   }, [urlQuery, ledgerId]);
@@ -464,6 +475,7 @@ export default function LedgerQueryPage() {
                       "$1",
                     );
                     setQueryText(clean);
+                    setPageQuery(clean);
                     editorRef.current?.focus();
                   }}
                 >
@@ -473,6 +485,8 @@ export default function LedgerQueryPage() {
           </div>
         </div>
       )}
+
+      <PageDraftGuard dirty={typedQuery} />
 
       <RelatedLinks
         links={[

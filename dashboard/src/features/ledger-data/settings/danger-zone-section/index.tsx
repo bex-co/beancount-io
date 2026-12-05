@@ -74,6 +74,8 @@ export function DangerZoneSection({
         fetchPolicy: "network-only",
       });
 
+      // The ledger is gone, and with it any unsaved General settings edit:
+      // nothing is left to ask about (w3/675).
       const ledgers = ledgersData?.listLedgers || [];
       if (ledgers.length > 0) {
         const firstLedger = ledgers[0];
@@ -81,9 +83,10 @@ export function DangerZoneSection({
         void navigate({
           to: "/ledger/$ledgerOwner/$ledgerName",
           params: { ledgerOwner, ledgerName },
+          ignoreBlocker: true,
         });
       } else {
-        void navigate({ to: "/auth/welcome" });
+        void navigate({ to: "/auth/welcome", ignoreBlocker: true });
       }
     } catch (error) {
       toast.error(formatError(error));

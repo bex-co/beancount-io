@@ -1,3 +1,4 @@
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { PageHeader } from "@/common/components/page-header";
 import { RelatedLinks } from "@/common/components/related-links";
 import { getLedgerFilesRootPath } from "@/common/hooks/use-file-navigate";
@@ -353,6 +354,9 @@ const UploadFilesPage = () => {
 
   return (
     <div className="h-full flex flex-col space-y-4">
+      {/* Chosen files are the draft; the message travels with them. A batch
+          in flight keeps uploading when the reader moves on (w4/305). */}
+      <PageDraftGuard dirty={selectedFiles.length > 0 && !isUploading} />
       <PageHeader
         title={t("ledgerEditor.uploadFiles")}
         description={t("common.pageDescription.uploadFiles", {

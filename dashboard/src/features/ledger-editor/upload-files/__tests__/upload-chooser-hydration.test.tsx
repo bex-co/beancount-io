@@ -15,6 +15,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   // The real useHydrated: false on the server and through hydration's first
   // pass, true once hydrated.
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+  // Rendered without a router; the page guards unsaved input with one.
+  useBlocker: () => ({ status: "idle" }),
   useParams: () => ({
     ledgerOwner: "owner",
     ledgerName: "books",

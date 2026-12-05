@@ -34,6 +34,7 @@ import {
   slugifyLedgerName,
 } from "@/common/lib/beancount/ledger-name";
 import { LengthCounter } from "@/common/components/length-counter";
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 
 /**
  * The ledger service's two rename refusals worth naming, recognized by its
@@ -151,6 +152,8 @@ export function GeneralSettingsSection({
           to: `/ledger/$ledgerOwner/$ledgerName/settings`,
           params: { ledgerOwner, ledgerName: newLedgerName },
           replace: true,
+          // The saved name's own address, not a departure from the edits.
+          ignoreBlocker: true,
         });
       } else {
         toast.success(t("page.settings.settingsUpdated"));
@@ -189,6 +192,8 @@ export function GeneralSettingsSection({
 
   return (
     <Card>
+      {/* A save in flight is not unsaved input: its edits are on their way. */}
+      <PageDraftGuard dirty={isAdmin && hasChanges && !updatingLedger} />
       <CardHeader>
         <CardTitle>
           <h2>{t("page.settings.generalSettings")}</h2>

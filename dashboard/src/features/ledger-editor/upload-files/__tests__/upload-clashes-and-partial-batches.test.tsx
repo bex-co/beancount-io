@@ -9,6 +9,8 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
+  // The page guards unsaved input with a router blocker (w3/675).
+  useBlocker: () => ({ status: "idle" }),
   useHydrated: () => true,
   useParams: () => ({
     ledgerOwner: "owner",

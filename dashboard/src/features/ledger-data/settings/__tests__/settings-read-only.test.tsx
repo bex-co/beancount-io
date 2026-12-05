@@ -29,6 +29,8 @@ vi.mock("@/common/lib/errors/error-message", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  // The page guards unsaved input with a router blocker (w3/675).
+  useBlocker: () => ({ status: "idle" }),
   useNavigate: () => vi.fn(),
   useHydrated: () => true,
 }));

@@ -30,7 +30,11 @@ vi.mock("@/common/lib/errors/error-message", () => ({
   useErrorMessage: () => () => "generic",
 }));
 
-vi.mock("@tanstack/react-router", () => ({ useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => vi.fn(),
+  // The page guards unsaved input with a router blocker (w3/675).
+  useBlocker: () => ({ status: "idle" }),
+}));
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 

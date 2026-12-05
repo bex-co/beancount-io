@@ -162,7 +162,8 @@ export function CollaboratorsSection({ ledgerId }: { ledgerId: string }) {
         awaitRefetchQueries: true,
       });
       toast.success(t("collaboration.leftLedgerSuccess"));
-      void navigate({ to: "/ledger" });
+      // No longer this ledger's member: an unsaved settings edit is moot.
+      void navigate({ to: "/ledger", ignoreBlocker: true });
     } catch (error) {
       toast.error(t("collaboration.failedToLeaveLedger"), {
         description: formatError(error),

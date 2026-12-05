@@ -1,16 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { DiscardDraftDialog } from "@/common/components/discard-draft-dialog";
 import { DraftNavigationGuard } from "@/common/components/draft-navigation-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
-import { Button } from "@/common/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/common/components/ui/dialog";
-import { useTranslations } from "@/common/hooks/use-translations";
 
 /**
  * Leaving a dialog that holds a typed draft asks first; an untouched one
@@ -26,16 +17,12 @@ export function useDiscardDraftGuard(
   dirty: boolean,
   navigation?: { writing: boolean },
 ) {
-  const { t } = useTranslations();
   const writing = navigation?.writing;
   const [pending, setPending] = useState<{
     leave: () => void;
     stay?: () => void;
     returnFocusTo?: HTMLElement | null;
   } | null>(null);
-  // Where focus was when leaving was asked for, for Keep editing to return to.
-  const origin = useRef<HTMLElement | null>(null);
-  const keeping = useRef(false);
   const cancelNavigation = useRef<(() => void) | null>(null);
   useEffect(() => () => cancelNavigation.current?.(), []);
 
@@ -66,7 +53,6 @@ export function useDiscardDraftGuard(
   }, []);
 
   const keep = () => {
-    keeping.current = true;
     pending?.stay?.();
     setPending(null);
   };
@@ -77,47 +63,16 @@ export function useDiscardDraftGuard(
       {writing !== undefined && (dirty || writing) && (
         <DraftNavigationGuard writing={writing} confirm={confirmNavigation} />
       )}
-      <Dialog open={pending !== null} onOpenChange={(next) => !next && keep()}>
-        <DialogContent
-          className="sm:max-w-md"
-          onOpenAutoFocus={() => {
-            const active = document.activeElement;
-            origin.current =
-              pending?.returnFocusTo ??
-              (active instanceof HTMLElement ? active : null);
-          }}
-          onCloseAutoFocus={(event) => {
-            if (!keeping.current) return;
-            keeping.current = false;
-            if (origin.current?.isConnected) {
-              event.preventDefault();
-              origin.current.focus();
-            }
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{t("common.discardDraftTitle")}</DialogTitle>
-            <DialogDescription>
-              {t("common.discardDraftDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
-            <Button variant="outline" onClick={keep}>
-              {t("common.keepEditing")}
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                const leave = pending?.leave;
-                setPending(null);
-                leave?.();
-              }}
-            >
-              {t("common.discardDraft")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DiscardDraftDialog
+        open={pending !== null}
+        returnFocusTo={pending?.returnFocusTo}
+        onKeep={keep}
+        onDiscard={() => {
+          const leave = pending?.leave;
+          setPending(null);
+          leave?.();
+        }}
+      />
     </>
   );
 

@@ -1,0 +1,160 @@
+/**
+ * A query typed on the Query page and not run yet was lost to Back or a
+ * reload without a word (w3/675). The page now asks first, as New Entry does
+ * (w5/1166); the query it opened with, a snippet and a query just run are
+ * not drafts and leave at once.
+ */
+import {
+  ApolloClient,
+  ApolloLink,
+  InMemoryCache,
+  Observable,
+} from "@apollo/client";
+import { ApolloProvider } from "@apollo/client/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { QueryShellQuery } from "@/graphql/definitions";
+import {
+  pressBack,
+  reloadIsWarned,
+  renderAfterJournal,
+} from "@/test/render-after-journal";
+import LedgerQueryPage from "../index";
+
+vi.mock("@/common/components/monaco-editor", () => ({
+  MonacoEditor: ({
+    ariaLabel,
+    value,
+    onChange,
+  }: {
+    ariaLabel: string;
+    value: string;
+    onChange: (value: string) => void;
+  }) => (
+    <textarea
+      aria-label={ariaLabel}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
+}));
+vi.mock("@/common/hooks/use-ledger", () => ({
+  useLedger: () => ({ ledgerName: "books" }),
+}));
+vi.mock("@/common/hooks/use-root-context", () => ({
+  useRootContext: () => ({ userProfile: null }),
+}));
+vi.mock("@/common/hooks/use-theme", () => ({ useIsDarkTheme: () => false }));
+vi.mock("@/common/analytics", () => ({ track: vi.fn() }));
+
+const TYPED = "SELECT account WHERE number > 0";
+
+function renderQuery(url: string) {
+  const client = new ApolloClient({
+    cache: new InMemoryCache(),
+    link: new ApolloLink(
+      () =>
+        new Observable((observer) => {
+          const data: QueryShellQuery = {
+            queryShell: {
+              __typename: "QueryResult",
+              resultType: "table",
+              table: {
+                __typename: "QueryResultTable",
+                types: [
+                  { __typename: "QueryColumn", name: "value", dtype: "int" },
+                ],
+                rows: [[1]],
+                t: "table",
+              },
+              text: null,
+            },
+          };
+          observer.next({ data });
+          observer.complete();
+        }),
+    ),
+  });
+  return renderAfterJournal(
+    {
+      path: "/ledger/$ledgerOwner/$ledgerName/query",
+      component: LedgerQueryPage,
+      validateSearch: (search) => ({
+        query: typeof search.query === "string" ? search.query : undefined,
+      }),
+    },
+    url,
+    (router) => <ApolloProvider client={client}>{router}</ApolloProvider>,
+  );
+}
+
+beforeEach(() => {
+  const storage = new Map<string, string>();
+  vi.mocked(localStorage.getItem).mockImplementation(
+    (key) => storage.get(key) ?? null,
+  );
+  vi.mocked(localStorage.setItem).mockImplementation((key, value) => {
+    storage.set(key, value);
+  });
+});
+
+describe("Query page draft on Back and reload", () => {
+  it("asks before Back or a reload throws away a typed query", async () => {
+    const user = userEvent.setup();
+    await renderQuery("/ledger/alice/books/query");
+    const editor = screen.getByRole("textbox", { name: "BQL query" });
+    // A snippet is the page's own text, not the reader's.
+    await user.click(
+      screen.getByRole("button", { name: "select * from entries" }),
+    );
+    expect(editor).toHaveValue("select * from entries");
+    expect(reloadIsWarned()).toBe(false);
+
+    await user.clear(editor);
+    await user.type(editor, TYPED);
+    expect(reloadIsWarned()).toBe(true);
+
+    pressBack();
+    expect(
+      await screen.findByRole("dialog", { name: "Discard what you typed?" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/ledger/alice/books/query"),
+    );
+    expect(editor).toHaveValue(TYPED);
+    await waitFor(() => expect(editor).toHaveFocus());
+
+    pressBack();
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(
+      await screen.findByRole("heading", { name: "Journal" }),
+    ).toBeVisible();
+  });
+
+  it("runs a typed query and leaves after it without asking", async () => {
+    const user = userEvent.setup();
+    const router = await renderQuery(
+      `/ledger/alice/books/query?query=${encodeURIComponent("SELECT 1")}`,
+    );
+    const editor = screen.getByRole("textbox", { name: "BQL query" });
+    expect(editor).toHaveValue("SELECT 1");
+    expect(reloadIsWarned()).toBe(false);
+
+    await user.clear(editor);
+    await user.type(editor, TYPED);
+    await user.click(screen.getByRole("button", { name: "Execute Query" }));
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({ query: TYPED }),
+    );
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(reloadIsWarned()).toBe(false);
+
+    pressBack();
+    expect(
+      await screen.findByRole("heading", { name: "Journal" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

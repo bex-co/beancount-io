@@ -405,6 +405,17 @@ function renderAt(url: string) {
 
 /** Another writer commits; the indicator's next poll notices it. */
 async function remoteCommit(text = REMOTE) {
+  // The indicator takes the first head it reads as its baseline one task
+  // later. A commit before then would become that baseline and never show.
+  await waitFor(() =>
+    expect(
+      client.readQuery({
+        query: GetLatestLedgerCommitDocument,
+        variables: { ledgerId: LEDGER_ID },
+      }),
+    ).not.toBeNull(),
+  );
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   server.head = "c2";
   server.file = { sha: "s2", text };
   await act(async () => {

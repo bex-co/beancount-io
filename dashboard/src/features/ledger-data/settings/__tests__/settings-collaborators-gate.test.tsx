@@ -20,6 +20,8 @@ vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
 vi.mock("@tanstack/react-router", () => ({
+  // The page guards unsaved input with a router blocker (w3/675).
+  useBlocker: () => ({ status: "idle" }),
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "books" }),
   useNavigate: () => vi.fn(),
   useHydrated: () => true,

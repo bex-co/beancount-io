@@ -34,6 +34,8 @@ const monacoHarness = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  // The page guards unsaved input with a router blocker (w3/675).
+  useBlocker: () => ({ status: "idle" }),
   useParams: () => ({
     ledgerOwner: routeParams.ledgerOwner,
     ledgerName: routeParams.ledgerName,
@@ -322,6 +324,7 @@ describe("LedgerQueryPage", () => {
       to: ".",
       search: { query: "select account limit 2" },
       replace: true,
+      ignoreBlocker: true,
     });
   });
 
@@ -428,6 +431,7 @@ describe("LedgerQueryPage", () => {
       to: ".",
       search: { query: "select 'n-2' as label limit 1" },
       replace: true,
+      ignoreBlocker: true,
     });
     // History and the editor follow the text that ran.
     expect(
