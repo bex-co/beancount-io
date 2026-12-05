@@ -278,12 +278,13 @@ function rootBalances(
 /**
  * The balances a summary chooses its currency from.
  *
- * Transfers can cancel every aggregate while their accounts still move, and
- * a currency read off nothing falls back to whatever was requested — a
- * strategy name or a currency the data never carries — so every account then
- * reads as zero and disappears (w6/004, w6/006). The aggregates keep their
- * policy whenever they name a currency; only when none does are the
- * accounts' own balances consulted.
+ * Transfers and reclassifications can cancel every aggregate while their
+ * accounts still move, and a currency read off nothing falls back to whatever
+ * was requested or to the operating currency — a strategy name, or a currency
+ * the period never touched — so every account then reads as zero and
+ * disappears (w6/004, w6/006, w31/362). The aggregates keep their policy
+ * whenever they name a currency; only when none does are the accounts' own
+ * balances consulted. Every summary with a `byAccount` goes through here.
  */
 function currencyEvidence(
   aggregates: readonly Balance[],
@@ -442,10 +443,16 @@ export function summarizeIncomeStatement(
   operating: readonly string[] = [],
 ): IncomeStatementSummary {
   const currency = resolveCurrency(
-    [
-      ...data.net_profit_data.map((point) => point.balance),
-      data.income_hierarchy_data?.balance_children ?? {},
-    ],
+    currencyEvidence(
+      [
+        ...data.net_profit_data.map((point) => point.balance),
+        data.income_hierarchy_data?.balance_children ?? {},
+      ],
+      () => [
+        ...ownBalances(data.income_hierarchy_data),
+        ...ownBalances(data.expenses_hierarchy_data),
+      ],
+    ),
     requestedCurrency(conversion),
     operating,
   );

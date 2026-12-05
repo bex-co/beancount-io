@@ -216,6 +216,22 @@ describe("summarizeBalanceSheet", () => {
       );
     });
 
+    // w31/362: the operating currency is a fallback, not evidence. A USD
+    // ledger's EUR-only transfer reads in EUR, as its accounts hold it.
+    it.each([
+      ["units", "units"],
+      ["at_cost", "cost"],
+      ["at_value", "latest-price"],
+      [undefined, "latest-price"],
+    ])(
+      "reads a USD ledger's EUR-only transfer in EUR with conversion=%s",
+      (conversion, valuation) => {
+        expect(
+          summarizeBalanceSheet(transfer("EUR"), conversion, ["USD"]),
+        ).toEqual(summary("EUR", valuation));
+      },
+    );
+
     it("honours a requested currency the accounts do carry", () => {
       const mixed = transfer("USD");
       mixed.assets_hierarchy_data.children[0].children[0].balance = {
@@ -418,6 +434,115 @@ describe("summarizeIncomeStatement", () => {
       { account: "Income:Salary", balance: -100 },
       { account: "Expenses:Food", balance: 60 },
     ]);
+  });
+
+  /**
+   * w31/362. A period whose only entry moves 40 EUR between two expense (or
+   * two income) accounts nets to nothing: the net-profit point and both roots
+   * are empty maps. The currency then fell back to the operating USD, both
+   * accounts read as zero there, and `byAccount` came back empty — while
+   * interval totals and the balance sheet already read the accounts (w6/004,
+   * w6/006).
+   */
+  describe("when a reclassification cancels every aggregate", () => {
+    const day = "2026-09-15";
+    const reclass = (
+      root: "Income" | "Expenses",
+      currency: string,
+      amount = "40.00",
+    ): IncomeStatementDataPublic => {
+      const moved = node(root, {}, [
+        node(`${root}:Qa`, {}, [
+          node(`${root}:Qa:Meals`, { [currency]: amount }),
+          node(`${root}:Qa:Travel`, { [currency]: `-${amount}` }),
+          node(`${root}:Qa:Unused`, {}),
+        ]),
+      ]);
+      return {
+        net_profit_data: [{ date: day, balance: {} }],
+        income_data: [],
+        expenses_data: [],
+        income_hierarchy_data: root === "Income" ? moved : node("Income", {}),
+        expenses_hierarchy_data:
+          root === "Expenses" ? moved : node("Expenses", {}),
+      };
+    };
+    const summary = (root: string, currency: string, amount = 40) => ({
+      period: { from: null, to: day, time: day },
+      currency,
+      income: 0,
+      expenses: 0,
+      net: -0,
+      byAccount: [
+        { account: `${root}:Qa:Meals`, balance: amount },
+        { account: `${root}:Qa:Travel`, balance: -amount },
+      ],
+    });
+
+    it.each(
+      (["Expenses", "Income"] as const).flatMap((root) =>
+        [undefined, "units", "at_cost", "at_value"].map(
+          (conversion) => [root, conversion] as const,
+        ),
+      ),
+    )(
+      "keeps a USD ledger's EUR %s reclassification with conversion=%s",
+      (root, conversion) => {
+        expect(
+          summarizeIncomeStatement(reclass(root, "EUR"), conversion, day, [
+            "USD",
+          ]),
+        ).toEqual(summary(root, "EUR"));
+      },
+    );
+
+    it("keeps the same reclassification in the operating currency", () => {
+      expect(
+        summarizeIncomeStatement(
+          reclass("Expenses", "USD", "12.00"),
+          "units",
+          day,
+          ["USD"],
+        ),
+      ).toEqual(summary("Expenses", "USD", 12));
+    });
+
+    it("honours a requested currency the accounts carry", () => {
+      expect(
+        summarizeIncomeStatement(reclass("Expenses", "EUR"), "EUR", day, [
+          "USD",
+        ]),
+      ).toEqual(summary("Expenses", "EUR"));
+    });
+
+    it("keeps a requested operating currency ahead of the accounts' evidence", () => {
+      // The precedence is unchanged: an explicit operating currency is what
+      // the caller asked for, and the EUR rows hold nothing in it.
+      expect(
+        summarizeIncomeStatement(reclass("Expenses", "EUR"), "USD", day, [
+          "USD",
+        ]),
+      ).toMatchObject({ currency: "USD", net: -0, byAccount: [] });
+    });
+
+    it("keeps the aggregate policy whenever an aggregate names a currency", () => {
+      // A USD lunch elsewhere in the period names USD, so the EUR
+      // reclassification is left to the existing single-currency rule.
+      const withLunch = reclass("Expenses", "EUR");
+      withLunch.net_profit_data = [{ date: day, balance: { USD: "12" } }];
+      withLunch.expenses_hierarchy_data.children.push(
+        node("Expenses:Food", { USD: "12" }),
+      );
+      withLunch.expenses_hierarchy_data.balance_children = { USD: "12" };
+      expect(
+        summarizeIncomeStatement(withLunch, "units", day, ["USD"]),
+      ).toMatchObject({
+        currency: "USD",
+        expenses: 12,
+        net: -12,
+        byAccount: [{ account: "Expenses:Food", balance: 12 }],
+      });
+    });
   });
 });
 

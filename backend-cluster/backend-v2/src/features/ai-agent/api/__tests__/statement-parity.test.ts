@@ -436,6 +436,187 @@ describe("statement adapter contracts", () => {
   });
 });
 
+/**
+ * w31/362. On a USD ledger, a day whose only entry moves 40 EUR from Travel to
+ * Meals nets to nothing: the net-profit point and the roots are empty maps.
+ * The income statement fell back to USD, read both accounts as zero there and
+ * dropped them, on REST and MCP alike, while interval totals and the balance
+ * sheet read the accounts' own currency (w6/004, w6/006). GraphQL returns the
+ * raw payload, which must not change.
+ */
+describe("a zero-net statement in a non-operating currency", () => {
+  const day = "2026-09-15";
+  const leaf = (account: string, value: Record<string, string>) => ({
+    account,
+    balance: value,
+    balance_children: {},
+    children: [],
+    has_txns: true,
+  });
+  const root = (account: string, children: ReturnType<typeof leaf>[] = []) => ({
+    account,
+    balance: {},
+    balance_children: {},
+    children,
+    has_txns: false,
+  });
+  const moved = (prefix: string, currency: string, amount: string) => [
+    leaf(`${prefix}:Meals`, { [currency]: amount }),
+    leaf(`${prefix}:Travel`, { [currency]: `-${amount}` }),
+  ];
+  const reclass = (
+    top: "Income" | "Expenses",
+    currency = "EUR",
+    amount = "40.00",
+  ) => ({
+    net_profit_data: [{ date: day, balance: {} }],
+    income_data: [],
+    expenses_data: [],
+    income_hierarchy_data: root(
+      "Income",
+      top === "Income" ? moved("Income:Qa", currency, amount) : [],
+    ),
+    expenses_hierarchy_data: root(
+      "Expenses",
+      top === "Expenses" ? moved("Expenses:Qa", currency, amount) : [],
+    ),
+  });
+  const rows = (prefix: string, amount = 40) => [
+    { account: `${prefix}:Meals`, balance: amount },
+    { account: `${prefix}:Travel`, balance: -amount },
+  ];
+  /** The REST and MCP answers, asserted equal before either is returned. */
+  const read = async (f: Awaited<ReturnType<typeof fixture>>, path: string) => {
+    const response = await f.rest(path);
+    expect(response.status).toBe(200);
+    const mcp = await f.mcp(path);
+    expect(await response.json()).toEqual(mcp);
+    return mcp;
+  };
+  const incomePath = (conversion?: string, shape?: string) =>
+    `statements/income-statement?${resourceQuery({
+      time: day,
+      ...(conversion === undefined ? {} : { conversion }),
+      ...(shape === undefined ? {} : { shape }),
+    })}`;
+
+  it.each(
+    (["Expenses", "Income"] as const).flatMap((top) =>
+      [undefined, "units", "at_cost", "at_value"].map(
+        (conversion) => [top, conversion] as const,
+      ),
+    ),
+  )(
+    "keeps a USD ledger's EUR %s reclassification with conversion=%s",
+    async (top, conversion) => {
+      const f = await fixture();
+      f.reports.getLedgerIncomeStatement.mockResolvedValue(
+        envelope(reclass(top)),
+      );
+      try {
+        expect(await read(f, incomePath(conversion))).toEqual({
+          period: { from: null, to: day, time: day },
+          currency: "EUR",
+          income: 0,
+          expenses: 0,
+          net: 0,
+          byAccount: rows(`${top}:Qa`),
+        });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each([
+    ["USD", undefined, "12.00", 12],
+    ["EUR", "EUR", "40.00", 40],
+  ])(
+    "keeps the controls: a %s reclassification with conversion=%s",
+    async (currency, conversion, amount, value) => {
+      const f = await fixture();
+      f.reports.getLedgerIncomeStatement.mockResolvedValue(
+        envelope(reclass("Expenses", currency, amount)),
+      );
+      try {
+        expect(await read(f, incomePath(conversion))).toMatchObject({
+          currency,
+          byAccount: rows("Expenses:Qa", value),
+        });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("leaves the raw and GraphQL income statements untouched", async () => {
+    const f = await fixture();
+    const payload = reclass("Expenses");
+    f.reports.getLedgerIncomeStatement.mockResolvedValue(envelope(payload));
+    try {
+      expect(await read(f, incomePath("units", "fava"))).toEqual(payload);
+      const gql = await f.gql(
+        `getLedgerIncomeStatement(ledgerId: "alice/main", time: "${day}", conversion: "units") {
+          netProfitData { date balance }
+          expensesHierarchyData { account balance balanceChildren children }
+        }`,
+      );
+      expect(gql.errors).toBeUndefined();
+      expect(gql.data?.getLedgerIncomeStatement).toEqual({
+        netProfitData: payload.net_profit_data,
+        expensesHierarchyData: {
+          account: "Expenses",
+          balance: {},
+          balanceChildren: {},
+          children: payload.expenses_hierarchy_data.children.map((child) => ({
+            account: child.account,
+            balance: child.balance,
+            balanceChildren: child.balance_children,
+            children: [],
+            hasTxns: child.has_txns,
+          })),
+        },
+      });
+    } finally {
+      await f.close();
+    }
+  });
+
+  it.each([undefined, "units", "at_cost", "at_value"])(
+    "reads the balance sheet's EUR-only transfer in EUR with conversion=%s",
+    async (conversion) => {
+      const f = await fixture();
+      f.reports.getLedgerBalanceSheet.mockResolvedValue(
+        envelope({
+          net_worth_data: [{ date: day, balance: {} }],
+          assets_data: [],
+          liabilities_data: [],
+          equity_data: [],
+          assets_hierarchy_data: root(
+            "Assets",
+            moved("Assets:Bank", "EUR", "40.00"),
+          ),
+          liabilities_hierarchy_data: root("Liabilities"),
+          equity_hierarchy_data: root("Equity"),
+        }),
+      );
+      try {
+        const path = `statements/balance-sheet?${resourceQuery({
+          time: day,
+          ...(conversion === undefined ? {} : { conversion }),
+        })}`;
+        expect(await read(f, path)).toMatchObject({
+          currency: "EUR",
+          netWorth: 0,
+          byAccount: rows("Assets:Bank"),
+        });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+});
+
 describe("report refusals", () => {
   it.each([
     [
