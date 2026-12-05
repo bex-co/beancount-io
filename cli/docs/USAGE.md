@@ -3883,6 +3883,17 @@ the helper on its one stderr line, so Git prompts; `setup`, `--undo` and
 `logout` with exit **4**. A Git command whose token is still valid takes no
 lock.
 
+On macOS and Linux the lock needs only read access to
+`git-credential.json.lock`, so one left read-only, or a directory in its
+place, still serves and is left as it is. In a configuration folder bea can
+write, a lock file it cannot open or lock at all (another user's it cannot
+read, a named pipe) is never gone around: the change is refused, exit **3**,
+naming the lock file, with nothing minted or changed (the helper says so on
+its one stderr line, and Git prompts); move the file out of the way and retry.
+A configuration folder the lock file cannot be created in, because the folder
+itself cannot be written, goes on without the lock as before; what the change
+writes there is checked as every write is.
+
 ## Cloud: hosted ledgers
 
 ```bash norun

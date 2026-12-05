@@ -15,11 +15,13 @@ and the Git proxy takes only tokens and passwords.
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import re
 import shlex
 import shutil
+import stat
 import sys
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass
@@ -136,12 +138,18 @@ def state_lock() -> Iterator[None]:
     one saved last. Whoever holds this reads the record again first, so a
     helper that waited hands Git the token the first one stored.
 
-    A configuration folder the lock file cannot be created or locked in goes
-    on without it: the change then meets the same folder and is refused in
-    the words every write uses. A wait past `LOCK_WAIT` ends in a
-    `ConflictError`, with nothing changed.
+    On POSIX the lock needs only read access to its file, so a read-only one
+    or a directory in its place still holds Git commands back. A lock file
+    that cannot be created because the configuration folder itself cannot be
+    written (a read-only volume, a folder that is not writable) goes on
+    without it, as before: what the change writes there meets the checks
+    every write makes (w1/533). In a folder bea can write, a lock it still
+    cannot take refuses the change instead, with nothing changed and the lock
+    file named (`AuthError`): the record could be saved there, so going on
+    let parallel helpers each mint a token again (w1/536). A wait past
+    `LOCK_WAIT` ends in a `ConflictError`, with nothing changed.
     """
-    from cli.errors import ConflictError
+    from cli.errors import AuthError, ConflictError
     from cli.utils import LockBusy, exclusive_lock
 
     lock = lock_path()
@@ -153,9 +161,47 @@ def state_lock() -> Iterator[None]:
                 f"Timed out after {LOCK_WAIT:g} seconds waiting for another bea to finish with Git's sign-in "
                 f"(it holds {lock}). Nothing was changed; retry once it has finished."
             ) from exc
-        except OSError:
-            pass
+        except OSError as exc:
+            if (trouble := _lock_trouble(lock, exc)) is not None:
+                raise AuthError(f"Cannot take the lock on Git's sign-in: {trouble}") from exc
         yield
+
+
+def _lock_trouble(lock: Path, exc: OSError) -> str | None:
+    """What kept `exc`'s lock on `lock` from being taken, or None when its folder cannot be written at all."""
+    from cli.utils import on_read_only_file_system
+
+    folder = lock.parent
+    if (
+        exc.errno == errno.EROFS
+        or not folder.is_dir()
+        or on_read_only_file_system(folder)
+        or not os.access(folder, os.W_OK | os.X_OK)
+    ):
+        return None
+    reason = exc.strerror or type(exc).__name__
+    try:
+        found = os.stat(lock)
+    except OSError:
+        return f"{lock} cannot be created ({reason}). Nothing was changed."
+    what = "cannot be opened" if isinstance(exc, PermissionError) else "cannot be locked"
+    if (kind := _not_a_file(found.st_mode)) is not None:
+        what = f"is {kind} and {what}"
+    elif hasattr(os, "geteuid") and found.st_uid != os.geteuid():
+        # A helper once run under `sudo` with the same HOME leaves one like this.
+        what = f"belongs to another user and {what}"
+    return f"{lock} {what} ({reason}). Nothing was changed; move it out of the way, then retry."
+
+
+def _not_a_file(mode: int) -> str | None:
+    """What sits at a path instead of a regular file, or None when it is one."""
+    if stat.S_ISREG(mode):
+        return None
+    if stat.S_ISDIR(mode):
+        return "a directory"
+    if stat.S_ISFIFO(mode):
+        return "a named pipe"
+    return "not a regular file"
 
 
 @contextlib.contextmanager

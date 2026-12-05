@@ -1224,17 +1224,8 @@ def _child_env() -> dict[str, str]:
     return env
 
 
-def test_parallel_git_commands_after_the_token_lapsed_mint_one_token_and_all_get_it(
-    key_server: _KeyServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The repro: each helper minted its own token, Git got tokens bea never recorded, and logout revoked one.
-
-    Three `credential get` processes all read the lapsed record before any
-    goes on, which is the race at its widest, whatever the host's timing.
-    """
-    monkeypatch.setenv("BEA_API_URL", key_server.url)
-    save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=key_server.url)
-    _stored(api_url=key_server.url, key_id="k0", token="fake-k0", expires_at=_lapsed())
+def _race(key_server: _KeyServer, tmp_path: Path) -> list[tuple[str, str]]:
+    """Three `credential get` processes at a lapsed token, held until all have read the record: (stdout, stderr)."""
     port = key_server.url.rsplit(":", 1)[1]
     request = tmp_path / "request"
     request.write_text(_REQUEST)
@@ -1253,7 +1244,32 @@ def test_parallel_git_commands_after_the_token_lapsed_mint_one_token_and_all_get
                     text=True,
                 )
             )
-    answers = [process.communicate(timeout=300) for process in helpers]
+    return [process.communicate(timeout=300) for process in helpers]
+
+
+@pytest.mark.parametrize("lock_file", [None, "read-only", "directory"], ids=["none-yet", "read-only", "directory"])
+def test_parallel_git_commands_after_the_token_lapsed_mint_one_token_and_all_get_it(
+    key_server: _KeyServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lock_file: str | None
+) -> None:
+    """The repro: each helper minted its own token, Git got tokens bea never recorded, and logout revoked one.
+
+    Three `credential get` processes all read the lapsed record before any
+    goes on, which is the race at its widest, whatever the host's timing. A
+    lock file bea can only read (a restore that dropped its write bits), or a
+    directory in its place, holds them back as well: each went on without
+    the lock and minted again (w1/536). Either is left as it was.
+    """
+    monkeypatch.setenv("BEA_API_URL", key_server.url)
+    save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=key_server.url)
+    _stored(api_url=key_server.url, key_id="k0", token="fake-k0", expires_at=_lapsed())
+    lock = helper.lock_path()
+    if lock_file == "read-only":
+        lock.touch()
+        lock.chmod(0o400)
+    elif lock_file == "directory":
+        lock.mkdir()
+
+    answers = _race(key_server, tmp_path)
 
     assert [stderr for _, stderr in answers] == ["", "", ""], answers
     assert [stdout for stdout, _ in answers] == ["username=bea\npassword=fake-k1\n"] * 3
@@ -1261,6 +1277,40 @@ def test_parallel_git_commands_after_the_token_lapsed_mint_one_token_and_all_get
     assert key_server.revoked == ["k0"]
     state = helper.load_state()
     assert state is not None and (state.key_id, state.token) == ("k1", "fake-k1")
+    if lock_file == "read-only":
+        assert (lock.is_file(), stat.S_IMODE(lock.stat().st_mode)) == (True, 0o400)
+    elif lock_file == "directory":
+        assert lock.is_dir()
+
+
+def test_parallel_git_commands_that_cannot_open_the_lock_mint_nothing(
+    key_server: _KeyServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lock file bea can neither write nor read, in a folder it can write: each helper refuses, none mints unlocked.
+
+    The record would be saved there, so going on without the lock let all
+    three mint a token each (w1/536). Git gets nothing and prompts.
+    """
+    if os.geteuid() == 0:
+        pytest.skip("root opens a 0000 file")
+    monkeypatch.setenv("BEA_API_URL", key_server.url)
+    save_credentials("session-token", "2099-01-01T00:00:00+00:00", api_url=key_server.url)
+    stored = _stored(api_url=key_server.url, key_id="k0", token="fake-k0", expires_at=_lapsed())
+    lock = helper.lock_path()
+    lock.touch()
+    lock.chmod(0)
+    try:
+        answers = _race(key_server, tmp_path)
+    finally:
+        lock.chmod(0o600)
+
+    refusal = (
+        f"bea: Cannot take the lock on Git's sign-in: {lock} cannot be opened (Permission denied). "
+        "Nothing was changed; move it out of the way, then retry.\n"
+    )
+    assert answers == [("", refusal)] * 3
+    assert (key_server.minted, key_server.revoked) == ([], [])
+    assert helper.load_state() == stored
 
 
 def test_erase_keeps_a_token_another_helper_stored_after_it_read_the_record(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1317,7 +1367,26 @@ def held_elsewhere(bea_config_dir: Path) -> Iterator[None]:
         holder.communicate(timeout=60)
 
 
-@pytest.mark.parametrize("operation", ["get", "erase", "setup", "undo", "logout"])
+#: Every change to Git's sign-in, each of which takes the lock.
+_CHANGES = ["get", "erase", "setup", "undo", "logout"]
+
+
+def _change(operation: str, httpx_mock: HTTPXMock) -> object:
+    """Make one of `_CHANGES` as Git or a person starts it; `get` and `setup` find the token lapsed."""
+    if operation == "get":
+        return _credential("get", _REQUEST)
+    if operation == "erase":
+        return _credential("erase", "protocol=https\nhost=git.example.test\nusername=bea\npassword=bcio_stored\n\n")
+    if operation == "setup":
+        _flags(httpx_mock, selfHost=True)
+        _ledgers(httpx_mock, _ledger())
+        return _setup()
+    if operation == "undo":
+        return _setup("--undo")
+    return CliRunner().invoke(app, ["cloud", "logout"])
+
+
+@pytest.mark.parametrize("operation", _CHANGES)
 def test_a_change_that_waits_too_long_for_another_bea_gives_up_having_changed_nothing(
     operation: str,
     held_elsewhere: None,
@@ -1333,18 +1402,7 @@ def test_a_change_that_waits_too_long_for_another_bea_gives_up_having_changed_no
     stored = _stored(expires_at=_lapsed()) if operation in {"get", "setup"} else _stored()
     session = (helper.state_path().parent / "credentials.json").read_bytes()
 
-    if operation == "get":
-        result = _credential("get", _REQUEST)
-    elif operation == "erase":
-        result = _credential("erase", "protocol=https\nhost=git.example.test\nusername=bea\npassword=bcio_stored\n\n")
-    elif operation == "setup":
-        _flags(httpx_mock, selfHost=True)
-        _ledgers(httpx_mock, _ledger())
-        result = _setup()
-    elif operation == "undo":
-        result = _setup("--undo")
-    else:
-        result = CliRunner().invoke(app, ["cloud", "logout"])
+    result = _change(operation, httpx_mock)
 
     busy = (
         f"Timed out after 0.2 seconds waiting for another bea to finish with Git's sign-in (it holds "
@@ -1360,6 +1418,56 @@ def test_a_change_that_waits_too_long_for_another_bea_gives_up_having_changed_no
     assert helper.load_state() == stored
     assert git_config.read_text() == configured
     assert (helper.state_path().parent / "credentials.json").read_bytes() == session
+
+
+@pytest.fixture
+def anothers_lock(bea_config_dir: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """The lock file as a helper once run under `sudo` with the same `HOME` leaves it: another user's, unreadable.
+
+    The file is this user's, mode 0000, and reads to bea as someone else's.
+    """
+    if os.geteuid() == 0:
+        pytest.skip("root opens any file")
+    bea_config_dir.mkdir(parents=True, exist_ok=True)
+    lock = helper.lock_path()
+    lock.touch()
+    lock.chmod(0)
+    me = os.geteuid()
+    monkeypatch.setattr(os, "geteuid", lambda: me + 1)
+    try:
+        yield lock
+    finally:
+        lock.chmod(0o600)
+
+
+@pytest.mark.parametrize("operation", _CHANGES)
+def test_a_lock_bea_cannot_open_in_a_folder_it_can_write_refuses_the_change_having_changed_nothing(
+    operation: str, anothers_lock: Path, httpx_mock: HTTPXMock, signed_in: None, git_config: Path
+) -> None:
+    """Every change went on without the lock, and the record was still saved: parallel helpers each minted (w1/536)."""
+    helper.install_helper(_GIT)
+    configured = git_config.read_text()
+    stored = _stored(expires_at=_lapsed()) if operation in {"get", "setup"} else _stored()
+    session = (helper.state_path().parent / "credentials.json").read_bytes()
+
+    result = _change(operation, httpx_mock)
+
+    refusal = (
+        f"Cannot take the lock on Git's sign-in: {anothers_lock} belongs to another user and cannot be opened "
+        "(Permission denied). Nothing was changed; move it out of the way, then retry."
+    )
+    if operation in {"get", "erase"}:
+        # One line on stderr and nothing for Git, which prompts.
+        assert (result.exit_code, result.stdout, result.stderr) == (0, "", f"bea: {refusal}\n")
+    else:
+        assert result.exit_code == 3, result.output
+        assert refusal in _said(result)
+    assert [r.method for r in httpx_mock.get_requests()] == (["GET", "GET"] if operation == "setup" else [])
+    assert helper.load_state() == stored
+    assert git_config.read_text() == configured
+    assert (helper.state_path().parent / "credentials.json").read_bytes() == session
+    # Never removed or repaired: it is not bea's to change.
+    assert (anothers_lock.is_file(), stat.S_IMODE(anothers_lock.stat().st_mode)) == (True, 0)
 
 
 def test_logout_holds_gits_sign_in_until_the_login_is_gone(

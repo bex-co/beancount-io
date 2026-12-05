@@ -601,24 +601,45 @@ class LockBusy(Exception):
 _LOCK_POLL_SECONDS = 0.05
 
 
+def _open_lock(lock: Path) -> int:
+    """A descriptor to lock `lock` through, creating the file when it is missing.
+
+    `flock` needs no write access, so on POSIX a lock file that cannot be
+    opened for writing (left read-only, another user's that others may read)
+    or a directory in its place is locked through a read-only descriptor:
+    skipping it let every caller go on at once (w1/536). That open does not
+    block, so a named pipe there cannot hang it. Windows writes the byte it
+    locks, so it needs write access.
+    """
+    try:
+        return os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError as refused:
+        if sys.platform == "win32":
+            raise
+        try:
+            return os.open(lock, os.O_RDONLY | os.O_NONBLOCK)
+        except OSError:
+            raise refused from None
+
+
 @contextmanager
 def exclusive_lock(lock: Path, *, wait: float | None = None) -> Iterator[None]:
     """Hold the exclusive advisory lock on `lock` across a read-modify-write.
 
     An atomic replace keeps a file whole but still loses an update when two
     processes read the same old contents. The lock file is created if missing
-    and never removed, so every waiter locks the same inode. With `wait`, give
+    and never removed, so every waiter locks the same inode; on POSIX one
+    bea can only read is locked as it is (`_open_lock`). With `wait`, give
     up after that many seconds and raise `LockBusy`: a holder that is stuck
     must not hang a caller someone is waiting on.
     """
-    fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
-    with os.fdopen(fd, "r+b") as stream:
+    fd = _open_lock(lock)
+    try:
         if sys.platform == "win32":
             import msvcrt
 
-            if not os.fstat(stream.fileno()).st_size:
-                stream.write(b"\0")
-                stream.flush()
+            if not os.fstat(fd).st_size:
+                os.write(fd, b"\0")
         else:
             import fcntl
 
@@ -626,10 +647,10 @@ def exclusive_lock(lock: Path, *, wait: float | None = None) -> Iterator[None]:
         while True:
             try:
                 if sys.platform == "win32":
-                    stream.seek(0)
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK if deadline is None else msvcrt.LK_NBLCK, 1)
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_LOCK if deadline is None else msvcrt.LK_NBLCK, 1)
                 else:
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | (0 if deadline is None else fcntl.LOCK_NB))
+                    fcntl.flock(fd, fcntl.LOCK_EX | (0 if deadline is None else fcntl.LOCK_NB))
                 break
             except OSError as exc:
                 # Only a lock held elsewhere is waited out; Windows does not tell it apart.
@@ -642,10 +663,12 @@ def exclusive_lock(lock: Path, *, wait: float | None = None) -> Iterator[None]:
             yield
         finally:
             if sys.platform == "win32":
-                stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
             else:
-                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 #: Characters that must never reach a copy-pasteable command raw (w5/887).

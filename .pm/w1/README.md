@@ -84,7 +84,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [536](./536.md) — A Git sign-in lock file bea cannot open read-write in a writable config folder (read-only, another user's, a directory) makes every change go on unlocked, so parallel Git commands at token lapse each mint a token again and `cloud logout` leaves all but one valid (A1; routine cli-qa, 2026-12-05; gap in w1/535)
 - [537](./537.md) — `cloud logout`, `cloud git setup [--undo]` and Git's helper wait up to 90 s on another bea's Git sign-in lock without a word, while bea's ledger-write and engine-install locks announce their wait after a second (A1; routine cli-qa, 2026-12-05; gap in w1/535)
 - [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3/m67) was dropped the same day; owner re-funds the port or drops the note
 
