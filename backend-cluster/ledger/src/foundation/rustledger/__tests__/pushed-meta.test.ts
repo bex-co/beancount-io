@@ -1,7 +1,9 @@
 import type { DirectiveJson } from "@rustledger/wasm";
 import {
-  keepOwnMetaOverPushed,
+  mayHoldPushedMetaPastTransactions,
+  readPushedMetaAsStock,
   sourceMayShadowPushedMeta,
+  sourcePushesMeta,
   withoutMetaStacks,
 } from "../pushed-meta";
 
@@ -105,11 +107,11 @@ describe("withoutMetaStacks", () => {
   });
 });
 
-describe("keepOwnMetaOverPushed", () => {
+describe("readPushedMetaAsStock on transactions", () => {
   it("gives an entry back the key it writes and keeps a pushed key it does not", () => {
     const own = coffee("PAYEE-C1", { "qa-c": "pushed", "qa-x": "pushed" });
     const bare = coffee("PAYEE-C2", { "qa-c": "pushed" }, "2026-09-27");
-    keepOwnMetaOverPushed(
+    readPushedMetaAsStock(
       [own, bare],
       [
         coffee("PAYEE-C1", { "qa-c": "own" }),
@@ -124,7 +126,7 @@ describe("keepOwnMetaOverPushed", () => {
   it("matches identical entries by their order, as their entry IDs do", () => {
     const first = coffee("SAME", { "qa-c": "pushed" });
     const second = coffee("SAME", { "qa-c": "pushed" });
-    keepOwnMetaOverPushed(
+    readPushedMetaAsStock(
       [first, second],
       [coffee("SAME"), coffee("SAME", { "qa-c": "second" })],
     );
@@ -135,8 +137,99 @@ describe("keepOwnMetaOverPushed", () => {
   it("changes nothing when the parses agree", () => {
     const entry = coffee("PAYEE-C1", { "qa-c": "own" });
     const meta = entry.meta;
-    keepOwnMetaOverPushed([entry], [coffee("PAYEE-C1", { "qa-c": "own" })]);
+    readPushedMetaAsStock([entry], [coffee("PAYEE-C1", { "qa-c": "own" })]);
     expect(entry.meta).toBe(meta);
     expect(entry.meta).toEqual({ "qa-c": "own" });
+  });
+});
+
+/**
+ * w31/370: Beancount's grammar gives the `pushmeta` stack to transactions
+ * alone; rustledger 0.24 gives it to every directive in the scope.
+ */
+const note = (
+  comment: string,
+  meta?: Record<string, string>,
+): DirectiveJson => ({
+  type: "note",
+  date: "2026-08-30",
+  account: "Assets:Cash",
+  comment,
+  ...(meta === undefined ? {} : { meta }),
+});
+
+describe("readPushedMetaAsStock on other directives", () => {
+  it("keeps only the keys a note writes itself, with its own values", () => {
+    const bare = note("called the bank", { stmt: "2026-08" });
+    const own = note("own key", { stmt: "2026-08", memo: "own" });
+    const payment = coffee("LANDLORD", { stmt: "2026-08" });
+    expect(
+      readPushedMetaAsStock(
+        [payment, bare, own],
+        [
+          coffee("LANDLORD"),
+          note("called the bank"),
+          note("own key", { stmt: "own", memo: "own" }),
+        ],
+      ),
+    ).toBe(true);
+    expect(payment.meta).toEqual({ stmt: "2026-08" });
+    // Empty metadata is an absent field, as on the engine's wire.
+    expect(bare).not.toHaveProperty("meta");
+    expect(own.meta).toEqual({ stmt: "own", memo: "own" });
+  });
+
+  it("reports no loss when the directives carry only what they write", () => {
+    const own = note("own key", { stmt: "own" });
+    expect(
+      readPushedMetaAsStock([own], [note("own key", { stmt: "own" })]),
+    ).toBe(false);
+    expect(own.meta).toEqual({ stmt: "own" });
+  });
+
+  it("leaves a directive the unpushed parse does not hold", () => {
+    const stray = note("only in one parse", { stmt: "2026-08" });
+    expect(readPushedMetaAsStock([stray], [])).toBe(false);
+    expect(stray.meta).toEqual({ stmt: "2026-08" });
+  });
+});
+
+describe("mayHoldPushedMetaPastTransactions", () => {
+  const SCOPED = { "main.bean": 'pushmeta stmt: "2026-08"\n' };
+
+  it("sees a pushed key on a directive other than a transaction", () => {
+    expect(
+      mayHoldPushedMetaPastTransactions(
+        [note("n", { stmt: "2026-08" })],
+        SCOPED,
+      ),
+    ).toBe(true);
+  });
+
+  it("ignores a pushed key on a transaction, and a key nothing pushes", () => {
+    expect(
+      mayHoldPushedMetaPastTransactions(
+        [coffee("LANDLORD", { stmt: "2026-08" }), note("n", { memo: "x" })],
+        SCOPED,
+      ),
+    ).toBe(false);
+    expect(
+      mayHoldPushedMetaPastTransactions([note("n", { stmt: "own" })], {
+        "main.bean": '2026-08-30 note Assets:Cash "n"\n  stmt: "own"\n',
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("sourcePushesMeta", () => {
+  it("sees a pushmeta line in any file, and nothing else", () => {
+    expect(
+      sourcePushesMeta({ "a.bean": "", "b.bean": 'pushmeta k: "v"\n' }),
+    ).toBe(true);
+    expect(
+      sourcePushesMeta({
+        "a.bean": 'popmeta k:\n  pushmeta: "key"\n; pushmeta k: "v"\n',
+      }),
+    ).toBe(false);
   });
 });

@@ -110,8 +110,10 @@ import {
 } from "./inactive-account-errors";
 import { orderMetaAsWritten } from "./meta-order";
 import {
-  keepOwnMetaOverPushed,
+  mayHoldPushedMetaPastTransactions,
+  readPushedMetaAsStock,
   sourceMayShadowPushedMeta,
+  sourcePushesMeta,
   withoutMetaStacks,
 } from "./pushed-meta";
 import {
@@ -378,6 +380,12 @@ export interface LedgerSnapshot {
    * BQL then reads the snapshot's stream (w31/365, w31/368).
    */
   stockImplicitPrices?: true;
+  /**
+   * Whether a directive other than a transaction lost a key the engine gave
+   * it from `pushmeta`, which Beancount gives transactions alone; present
+   * only when one did. BQL then reads the snapshot's stream (w31/370).
+   */
+  unpushedMeta?: true;
   /** Complete source index, built only for callers that explicitly request it. */
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
@@ -1387,14 +1395,16 @@ async function parseLedgerFilesUncached(
       entryPoint,
     ),
   };
-  // An entry's own key wins over an open `pushmeta` of it in Beancount; the
-  // engine lets the push win (w31/028).
-  if (sourceMayShadowPushedMeta(engineFiles)) {
-    keepOwnMetaOverPushed(
+  // Beancount gives an open `pushmeta` to transactions alone, and an entry's
+  // own key wins over it; the engine gives it to every directive and lets
+  // the push win (w31/028, w31/370).
+  const unpushedMeta =
+    (sourceMayShadowPushedMeta(engineFiles) ||
+      mayHoldPushedMetaPastTransactions(raw.directives, engineFiles)) &&
+    readPushedMetaAsStock(
       raw.directives,
       await bookedDirectives(withoutMetaStacks(engineFiles), entryPoint),
     );
-  }
 
   // Beancount's same-day order, before plugins and pad expansion walk it: the
   // engine groups a day by directive kind (w21/134).
@@ -2143,6 +2153,7 @@ async function parseLedgerFilesUncached(
     ...(regroupedPostings ? { regroupedPostings: true as const } : {}),
     ...(rebookedLots ? { rebookedLots: true as const } : {}),
     ...(stockImplicitPrices ? { stockImplicitPrices: true as const } : {}),
+    ...(unpushedMeta ? { unpushedMeta: true as const } : {}),
     ...(capturedLocations !== undefined
       ? {
           sourceLocations: Object.freeze(
@@ -2283,7 +2294,12 @@ export async function queryLedgerFilesResultInProcess(
     // stock lists a day's prices (w31/368).
     (sourceMayDrawOtherPrices(files, entryPoint) &&
       (await parseLedgerFilesInProcess(files, entryPoint))
-        .stockImplicitPrices === true);
+        .stockImplicitPrices === true) ||
+    // And `meta()` on a note, event, price or other directive inside a
+    // `pushmeta`, which stock gives none of it (w31/370).
+    (sourcePushesMeta(files) &&
+      (await parseLedgerFilesInProcess(files, entryPoint)).unpushedMeta ===
+        true);
   const streamOf = async () =>
     queryStreamOf(
       await parseLedgerFilesInProcess(files, entryPoint),

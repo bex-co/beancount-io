@@ -1141,7 +1141,8 @@ A ledger with a `pad` is not queried as written. Its parsed entries, with the
 padding the statements show, are written out again as one file, and the query
 runs over that file (w21/323). The same happens for a ledger with a handled
 Fava plugin, a tagged document, a pushed key that an entry also writes
-(w31/028), a day's entries in two files out of stock's order, or a transaction
+(w31/028) or that the engine gave a directive other than a transaction
+(w31/370), a day's entries in two files out of stock's order, or a transaction
 whose postings stock lists in another order than written (see the next two
 sections).
 
@@ -1195,6 +1196,33 @@ padding's metadata differed on 81, and differs on none now. The 41 that
 still differ each have a balance on a child account that fills its parent's
 pad, padding the engine does not make (w31/014). The BQL oracle's `pad-meta`
 queries and `scripts/padding-meta.ts` pin stock's answers.
+
+## Metadata a `pushmeta` pushes
+
+Stock's grammar adds the `pushmeta` stack's metadata when it builds a
+transaction, under the keys the transaction writes itself, and nowhere else.
+rustledger 0.24 applies the stack last and to every directive, so an entry's
+own value lost to the pushed one (w31/028), and a `note`, `event`, `price`,
+`balance`, `open`, `commodity`, `pad`, `custom`, `query` or `close` in the
+scope carried the key too (w31/370). With `pushmeta statement: "2026-08"`
+around a payment, a note and an event, the journal filter
+`statement:"2026-08"` listed all three where Fava 1.31 lists the payment,
+and BQL `meta('statement')` read `2026-08` on the note where stock reads
+NULL.
+
+`readPushedMetaAsStock` (`pushed-meta.ts`) parses the files again with their
+`pushmeta` and `popmeta` lines blanked and matches the two parses by entry
+ID, which excludes metadata. A transaction keeps its pushed keys and takes
+back the value of each key it writes. Any other directive keeps only what it
+writes, so a pad's padding copies none of the scope either (w31/350). The
+second parse runs only when a file pushes a key one of its lines also
+writes, or the engine gave such a key to a directive other than a
+transaction. On that second kind of ledger BQL runs over the snapshot's
+stream (above). The writers follow: `moveEntrySources` writes a scope's keys
+onto a moved transaction only, and backend-v2's `appendLedgerText` under an
+appended transaction only. `yarn verify:rustledger` pins every directive
+kind against stock 3.2.3 (`verifyPushmetaOnTransactionsAlone`,
+`scripts/entry-move.ts`).
 
 ## A position that nets to zero: its decimal places
 

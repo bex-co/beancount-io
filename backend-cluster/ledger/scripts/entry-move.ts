@@ -683,6 +683,194 @@ export async function verifyOwnKeyUnderPushmeta(): Promise<void> {
 }
 
 /**
+ * A `pushmeta` reaches transactions alone, as Beancount's grammar adds the
+ * stack's metadata only when it builds a transaction (w31/370). The engine
+ * gave it to every directive in the scope, so a journal filter on the key and
+ * BQL `meta()` found the note, event, price and balance beside the payment,
+ * where Fava 1.31 and bean-query 3.2.3 find the payment alone; and the move
+ * wrote the key under each of them, so stock then read metadata the author
+ * never gave them. Checked on the live engine, with no pad (a pad sends BQL
+ * to the snapshot's stream already), before and after a move.
+ */
+export async function verifyPushmetaOnTransactionsAlone(): Promise<void> {
+  const rent =
+    '2026-08-30 * "LANDLORD" "rent"\n  Expenses:Housing:Rent  1.00 USD\n  Assets:Bank:Checking';
+  const others = [
+    '2026-08-30 note Assets:Bank:Checking "called the bank"',
+    '2026-08-30 event "location" "Lisbon"',
+    "2026-08-30 price EUR 1.10 USD",
+    "2026-08-31 balance Assets:Bank:Checking  -1.00 USD",
+  ];
+  const files: Record<string, string> = {
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      "2026-01-01 open Assets:Bank:Checking USD",
+      "2026-01-01 open Expenses:Housing:Rent USD",
+      "",
+      'pushmeta stmt: "2026-08"',
+      rent,
+      ...others,
+      "popmeta stmt:",
+      "",
+    ].join("\n"),
+  };
+  const { factory } = committingRepo(files);
+  const journal = new LedgerJournalService(factory as never, {} as never);
+  const params = { ledgerId: "synthetic/pushmeta-transactions", userId: "usr_1" };
+  const rows = async (filter?: string) =>
+    (
+      await journal.getJournal({
+        ...params,
+        userId: undefined,
+        query: { includeSource: true, filter },
+      })
+    ).data as unknown as (ScopedRow & { directive_type: string; date: string })[];
+  const bql = async (query: string) => {
+    const result = await queryLedgerFilesResult({ ...files }, "main.bean", query);
+    if (result.errors.length > 0) fail(`BQL: ${JSON.stringify(result.errors)}`);
+    return result.rows;
+  };
+  // Stock bean-query 3.2.3 and Fava 1.31 on the same file.
+  const stock = {
+    filtered: ["Transaction"],
+    meta: {
+      Balance: null,
+      Event: null,
+      Note: null,
+      Price: null,
+      Transaction: "2026-08",
+    },
+    bql: [[null], [null], [null], [null], ["2026-08"]],
+  };
+  const readings = async () => {
+    const listed = (await rows()).filter((row) => row.date >= "2026-08-30");
+    return {
+      filtered: (await rows('stmt:"2026-08"')).map(
+        (row) => row.directive_type,
+      ),
+      meta: Object.fromEntries(
+        listed
+          .map((row) => [row.directive_type, row.meta?.stmt ?? null])
+          .sort(([a], [b]) => String(a).localeCompare(String(b))),
+      ),
+      bql: [
+        ...(await bql("SELECT meta('stmt') FROM #notes")),
+        ...(await bql("SELECT meta('stmt') FROM #events")),
+        ...(await bql("SELECT meta('stmt') FROM #prices")),
+        ...(await bql("SELECT meta('stmt') FROM #balances")),
+        ...(await bql("SELECT DISTINCT entry_meta('stmt') FROM #postings")),
+      ],
+      hashes: listed.map((row) => row.entry_hash).sort(),
+      listed,
+    };
+  };
+  const want = (label: string, got: Awaited<ReturnType<typeof readings>>) => {
+    const read = { filtered: got.filtered, meta: got.meta, bql: got.bql };
+    if (JSON.stringify(read) !== JSON.stringify(stock))
+      fail(`${label} reads ${JSON.stringify(read)}`);
+  };
+
+  // Every kind of directive in a scope, and a pad's padding, as stock 3.2.3
+  // loads the same file: only the payment takes the key, and a note keeps
+  // the value it writes itself.
+  const everyKind = await parseLedgerFiles(
+    {
+      "main.bean": [
+        "2026-01-01 open Assets:Bank:Checking USD",
+        "2026-01-01 open Expenses:Housing:Rent USD",
+        "2026-01-01 open Equity:Opening",
+        'pushmeta stmt: "2026-08"',
+        "2026-08-01 open Assets:Other USD",
+        "2026-08-01 commodity EUR",
+        "2026-08-25 pad Assets:Bank:Checking Equity:Opening",
+        rent,
+        ...others.slice(0, 3),
+        '2026-08-30 custom "budget" Expenses:Housing:Rent "monthly" 1.00 USD',
+        "2026-08-31 balance Assets:Bank:Checking  100.00 USD",
+        '2026-08-31 query "q" "SELECT 1"',
+        "2026-08-31 close Assets:Other",
+        '2026-08-31 note Assets:Bank:Checking "own key"\n  stmt: "own"',
+        "popmeta stmt:",
+        "",
+      ].join("\n"),
+    },
+    "main.bean",
+  );
+  const kinds = everyKind.directives
+    .filter((directive) => directive.date >= "2026-08-01")
+    .map((directive) =>
+      [
+        directive.type === "transaction" ? directive.flag : directive.type,
+        directive.meta?.stmt,
+      ]
+        .filter((part) => part !== undefined)
+        .join(" "),
+    );
+  const stockKinds = [
+    "open",
+    "commodity",
+    "pad",
+    "P",
+    "* 2026-08",
+    "note",
+    "event",
+    "price",
+    "custom",
+    "balance",
+    "query",
+    "note own",
+    "close",
+  ];
+  if (
+    everyKind.errors.length > 0 ||
+    JSON.stringify(kinds) !== JSON.stringify(stockKinds)
+  )
+    fail(
+      `every kind reads ${JSON.stringify({ kinds, errors: everyKind.errors })}`,
+    );
+
+  const before = await ledgerState(files);
+  if (before.errors.length > 0)
+    fail(`the pushmeta fixture has errors: ${JSON.stringify(before.errors)}`);
+  const was = await readings();
+  want("the scoped fixture", was);
+
+  const result = await journal.moveSourceSlices({
+    ...params,
+    entries: was.listed.map((row) => ({
+      entryHash: row.entry_hash,
+      sha256sum: row.source!.sha256sum,
+    })),
+    toPath: "moved.bean",
+    includeFrom: "main.bean",
+  });
+  if (result.validation.newErrors.length !== 0)
+    fail(`the move reports ${JSON.stringify(result.validation.newErrors)}`);
+  const moved = files["moved.bean"] ?? "";
+  // The payment takes the scope's key; the other directives move as written.
+  const rentMoved = rent.replace("\n", '\n  stmt: "2026-08"\n');
+  if (
+    !moved.includes(rentMoved) ||
+    others.some((text) => !moved.includes(`${text}\n`)) ||
+    moved.split("stmt:").length !== 2
+  )
+    fail(`the target holds:\n${moved}`);
+  const is = await readings();
+  want("the ledger after the move", is);
+  if (JSON.stringify(is.hashes) !== JSON.stringify(was.hashes))
+    fail(`the hashes changed: ${JSON.stringify(was.hashes)} -> ${JSON.stringify(is.hashes)}`);
+  const after = await ledgerState(files);
+  if (JSON.stringify(after) !== JSON.stringify(before))
+    fail(
+      `the ledger changed: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`,
+    );
+
+  console.log(
+    "✓ a pushmeta reaches transactions alone on the journal, its filter and BQL meta(), and a move writes it onto the transaction only (w31/370)",
+  );
+}
+
+/**
  * Moving entries into a new file that a loaded file's glob `include` already
  * covers (w31/332). The move decided reach on the files the ledger loaded
  * before it, where a file it creates never is, so `include "txns/*.bean"`

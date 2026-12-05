@@ -1337,8 +1337,9 @@ function codeEnd(line: string, startsInside: boolean): number {
  *   for a transaction, note or document (the directives Beancount tags from
  *   the stack), skipping any the entry already writes.
  * - Pushed metadata goes on indented lines right under the header, latest value
- *   per key, for every directive (as the engine reads `pushmeta`), skipping a
- *   key the entry sets itself, since its own value wins.
+ *   per key, for a transaction (the one directive Beancount gives the stack's
+ *   metadata, w31/370), skipping a key the entry sets itself, since its own
+ *   value wins.
  * - Anything else stays byte for byte, and an entry outside every scope is
  *   returned unchanged.
  */
@@ -1380,12 +1381,14 @@ function withPushScope(slice: string, scope: PushScope): string {
     else break;
   }
 
-  const tagged =
-    STACK_TAGGED_KEYWORDS.has(keyword) || !DATED_KEYWORDS.has(keyword);
-  const tags = tagged
-    ? [...new Set(scope.tags)].filter((tag) => !ownTags.has(tag))
+  const transaction = !DATED_KEYWORDS.has(keyword);
+  const tags =
+    transaction || STACK_TAGGED_KEYWORDS.has(keyword)
+      ? [...new Set(scope.tags)].filter((tag) => !ownTags.has(tag))
+      : [];
+  const meta = transaction
+    ? scope.meta.filter(([key]) => !ownKeys.has(key))
     : [];
-  const meta = scope.meta.filter(([key]) => !ownKeys.has(key));
   if (tags.length === 0 && meta.length === 0) return slice;
   const last = lines[header];
   if (tags.length > 0) {

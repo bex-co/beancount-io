@@ -3,13 +3,15 @@ import type { DirectiveJson, FileMap, LedgerOptions } from "@rustledger/wasm";
 /**
  * Wiring test (w31/028): inside `pushmeta qa-c: "pushed"`, an entry that
  * writes `qa-c: "own"` keeps `"own"` on the parse and in BQL, as in Beancount.
- * The stubbed engine reads the push over the entry's key, as rustledger 0.24
- * does, unless the files it is given carry no `pushmeta`; the live engine runs
- * the same fixture in `yarn verify:rustledger`.
+ * And a note in the scope carries none of the pushed key (w31/370), since
+ * Beancount gives `pushmeta` to transactions alone. The stubbed engine reads
+ * the push over the entry's key and onto the note, as rustledger 0.24 does,
+ * unless the files it is given carry no `pushmeta`; the live engine runs the
+ * same fixtures in `yarn verify:rustledger`.
  */
 const queriedEntryPoints: string[] = [];
 
-const entry = (meta: Record<string, string>): DirectiveJson => ({
+const entry = (meta?: Record<string, string>): DirectiveJson => ({
   type: "transaction",
   date: "2026-09-26",
   flag: "*",
@@ -17,7 +19,7 @@ const entry = (meta: Record<string, string>): DirectiveJson => ({
   narration: "own key",
   tags: [],
   links: [],
-  meta,
+  ...(meta === undefined ? {} : { meta }),
   postings: [
     {
       account: "Expenses:Food:Coffee",
@@ -34,10 +36,29 @@ jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     Ledger: {
       fromFiles: (files: FileMap, entryPoint: string) => {
-        const pushes = Object.values(files).some((source) =>
-          /^pushmeta /mu.test(source),
-        );
-        const directives = () => [entry({ "qa-c": pushes ? "pushed" : "own" })];
+        const source = Object.values(files).join("\n");
+        const pushes = /^pushmeta /mu.test(source);
+        const pushed = pushes ? { meta: { "qa-c": "pushed" } } : {};
+        const directives = (): DirectiveJson[] => [
+          entry(
+            pushes
+              ? { "qa-c": "pushed" }
+              : /^ +qa-c: "own"/mu.test(source)
+                ? { "qa-c": "own" }
+                : undefined,
+          ),
+          ...(/ note Assets:Cash /u.test(source)
+            ? [
+                {
+                  type: "note" as const,
+                  date: "2026-09-26",
+                  account: "Assets:Cash",
+                  comment: "counted the float",
+                  ...pushed,
+                },
+              ]
+            : []),
+        ];
         return {
           isValid: () => true,
           getErrors: () => [],
@@ -49,7 +70,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
             padding_transactions: [],
             errors: [],
           }),
-          directiveCount: () => 1,
+          directiveCount: () => directives().length,
           query: () => {
             queriedEntryPoints.push(entryPoint);
             return { columns: ["value"], rows: [["1"]], errors: [] };
@@ -110,5 +131,38 @@ describe("an entry's own key under pushmeta", () => {
       "SELECT entry_meta('qa-c')",
     );
     expect(queriedEntryPoints).toEqual(["main.bean"]);
+  });
+});
+
+describe("a note inside a pushmeta scope (w31/370)", () => {
+  const SCOPED = `${OPENS}pushmeta qa-c: "pushed"\n${ENTRY.replace('  qa-c: "own"\n', "")}2026-09-26 note Assets:Cash "counted the float"\npopmeta qa-c:\n`;
+
+  beforeEach(() => {
+    queriedEntryPoints.length = 0;
+    clearLedgerSnapshotCache();
+    clearQueryLedgerCache();
+  });
+
+  it("carries none of the pushed key on the parse, while the transaction keeps it", async () => {
+    const snapshot = await parseLedgerFilesInProcess(
+      { "main.bean": SCOPED },
+      "main.bean",
+    );
+    expect(
+      snapshot.directives.map((directive) => [directive.type, directive.meta]),
+    ).toEqual([
+      ["transaction", { "qa-c": "pushed" }],
+      ["note", undefined],
+    ]);
+    expect(snapshot.unpushedMeta).toBe(true);
+  });
+
+  it("queries the corrected stream", async () => {
+    await queryLedgerFilesResultInProcess(
+      { "main.bean": SCOPED },
+      "main.bean",
+      "SELECT meta('qa-c') FROM #notes",
+    );
+    expect(queriedEntryPoints).toEqual(["__plugin_transformed__.bean"]);
   });
 });

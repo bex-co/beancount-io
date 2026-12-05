@@ -585,10 +585,13 @@ moves. The move writes that scope onto the entry instead (w31/016):
 - The pushed tags go on the header of a transaction, note or document, after
   its last token and before its comment. Tags the entry already writes are
   not repeated.
-- Each pushed metadata key goes on an indented line right under the header,
-  with its latest pushed value, unless the entry sets that key itself. This
-  applies to every directive, as the ledger engine reads `pushmeta`; stock
-  Beancount gives pushed metadata only to transactions.
+- Each pushed metadata key goes on an indented line right under a
+  transaction's header, with its latest pushed value, unless the entry sets
+  that key itself. Beancount gives pushed metadata to transactions alone, and
+  so does every read here (w31/370): a `note`, `event`, `price`, `balance`,
+  `open` or other directive inside a `pushmeta` scope carries only the
+  metadata it writes, in `meta`, a journal `filter`, BQL `meta()` and the
+  rest, so it moves without the scope's keys.
 - An entry outside every scope moves byte for byte.
 
 A moved entry therefore keeps its tags, its metadata and its hash. A scoped
@@ -837,10 +840,12 @@ a narration with a line break). It also refuses `option`, `plugin` and
 `include` lines with `BAD_USER_INPUT` naming the line: they reconfigure the
 whole ledger rather than record an entry, so change them deliberately with
 `updateLedgerFiles`. `pushtag`/`poptag` and `pushmeta`/`popmeta` around
-entries are applied to them as the engine reads them in place — the tag
+entries are applied to them as Beancount reads them in place — the tag
 written onto each enclosed transaction, note and document (the directives
 Beancount tags from the stack), each key's latest pushed value under each
-enclosed directive's header, so a key pushed again holds until its own
+enclosed transaction's header (the one directive Beancount gives pushed
+metadata, so a note or event inside the scope is written without it,
+w31/370), so a key pushed again holds until its own
 `popmeta` and the earlier value comes back after it — and the statements
 themselves are not written, because each entry moves to its date position; a
 push that is never popped, or a pop with no push left to close, is refused

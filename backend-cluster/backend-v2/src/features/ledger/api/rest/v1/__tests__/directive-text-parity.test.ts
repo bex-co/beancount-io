@@ -666,6 +666,39 @@ describe("appending Beancount text through the real adapters", () => {
     },
   );
 
+  // w31/370: Beancount gives a `pushmeta` to transactions alone, so a note or
+  // an event inside the scope is stored without the key, as stock reads the
+  // text as sent.
+  it.each(["rest", "gql", "mcp"] as const)(
+    "writes a pushmeta's key under the transaction alone via %s",
+    async (surface) => {
+      const text = [
+        'pushmeta stmt: "2026-08"',
+        '2026-02-10 * "LANDLORD" "rent"',
+        "  Expenses:Food   1.00 USD",
+        "  Assets:Cash    -1.00 USD",
+        '2026-02-10 note Assets:Cash "called the bank"',
+        '2026-02-10 event "location" "Lisbon"',
+        "popmeta stmt:",
+      ].join("\n");
+      const f = await fixture();
+      try {
+        const result = await f.call(surface, { text });
+        expect(result.ok).toBe(true);
+        const written = f.state.files.get("main.bean")!;
+        expect(written).toContain(
+          '2026-02-10 * "LANDLORD" "rent"\n  stmt: "2026-08"\n',
+        );
+        expect(written).toContain(
+          '\n\n2026-02-10 note Assets:Cash "called the bank"\n\n2026-02-10 event "location" "Lisbon"\n\n',
+        );
+        expect(written.match(/stmt:/g)).toHaveLength(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
   it.each(["rest", "gql", "mcp"] as const)(
     "refuses an unbalanced transaction with UNBALANCED via %s",
     async (surface) => {

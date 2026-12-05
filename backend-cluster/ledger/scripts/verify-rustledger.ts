@@ -89,6 +89,7 @@ import {
   verifyEntryMoveWithKnownError,
   verifyGlobCoveredEntryMove,
   verifyOwnKeyUnderPushmeta,
+  verifyPushmetaOnTransactionsAlone,
   verifyScopedEntryMove,
 } from "./entry-move";
 import {
@@ -12451,6 +12452,7 @@ poptag #qa-pushed
   await verifyScopedEntryMove();
   await verifyDocumentEntryMove();
   await verifyOwnKeyUnderPushmeta();
+  await verifyPushmetaOnTransactionsAlone();
   await verifyGlobCoveredEntryMove();
   await verifySlashDatedEntries();
   await verifyServedCrlfSource();

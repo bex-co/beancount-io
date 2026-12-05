@@ -115,21 +115,34 @@ describe("parseDirectiveText", () => {
 
   // w31/018: the header ends where its strings do.
   it("writes the stack onto a header whose string runs onto an indented line", () => {
-    const [note] = parseDirectiveText(
+    const [txn, note] = parseDirectiveText(
       [
         "pushtag #trip",
         'pushmeta where: "Lisbon"',
+        '2026-01-02 * "Cafe" "first line',
+        '  second line" ; c',
+        "  Assets:Cash  -3 USD",
+        "  Expenses:Food",
         '2026-01-02 note Assets:Cash "first line',
         '  second line" ; c',
         "popmeta where:",
         "poptag #trip",
       ].join("\n"),
     );
+    expect(txn.text).toBe(
+      [
+        '2026-01-02 * "Cafe" "first line',
+        '  second line" #trip ; c',
+        '  where: "Lisbon"',
+        "  Assets:Cash  -3 USD",
+        "  Expenses:Food",
+      ].join("\n"),
+    );
+    // A note takes the tag, and no pushed metadata (w31/370).
     expect(note.text).toBe(
       [
         '2026-01-02 note Assets:Cash "first line',
         '  second line" #trip ; c',
-        '  where: "Lisbon"',
       ].join("\n"),
     );
   });
@@ -180,15 +193,17 @@ describe("parseDirectiveText", () => {
     );
   });
 
-  it("writes pushed metadata onto each enclosed directive under its header", () => {
+  it("writes pushed metadata onto each enclosed transaction under its header", () => {
     const parsed = parseDirectiveText(
       [
         'pushmeta trip: "Lisbon"',
         '2026-01-02 * "Cafe"',
         "  Assets:Cash  -3 USD",
         "  Expenses:Food",
-        "2026-01-02 open Expenses:Travel",
+        '2026-01-03 * "Bar"',
         '  trip: "kept"',
+        "  Assets:Cash  -4 USD",
+        "  Expenses:Food",
         "popmeta trip:",
       ].join("\n"),
     );
@@ -197,9 +212,49 @@ describe("parseDirectiveText", () => {
       '  trip: "Lisbon"',
     ]);
     // An entry's own value for the key stands.
-    expect(parsed[1]!.text).toBe(
-      '2026-01-02 open Expenses:Travel\n  trip: "kept"',
+    expect(parsed[1]!.text.split("\n").slice(0, 3)).toEqual([
+      '2026-01-03 * "Bar"',
+      '  trip: "kept"',
+      "  Assets:Cash  -4 USD",
+    ]);
+  });
+
+  // w31/370: Beancount's grammar gives the `pushmeta` stack to transactions
+  // alone. A note written with the key under it read as a note with that key
+  // on stock, where the text as sent gives it none.
+  it("writes no pushed metadata under any other directive, and still tags a note", () => {
+    const others = [
+      '2026-01-02 note Assets:Cash "called the bank"',
+      '2026-01-02 event "location" "Lisbon"',
+      "2026-01-02 price EUR 1.10 USD",
+      "2026-01-02 balance Assets:Cash  -3 USD",
+      "2026-01-02 open Expenses:Travel",
+      '2026-01-02 open Expenses:Fun\n  trip: "kept"',
+      "2026-01-02 commodity EUR",
+      '2026-01-02 custom "budget" Expenses:Food "monthly" 1.00 USD',
+    ];
+    const parsed = parseDirectiveText(
+      [
+        "pushtag #trip",
+        'pushmeta trip: "Lisbon"',
+        '2026-01-02 * "Cafe"',
+        "  Assets:Cash  -3 USD",
+        "  Expenses:Food",
+        ...others,
+        "popmeta trip:",
+        "poptag #trip",
+      ].join("\n"),
     );
+    expect(parsed.map((directive) => directive.text)).toEqual([
+      [
+        '2026-01-02 * "Cafe" #trip',
+        '  trip: "Lisbon"',
+        "  Assets:Cash  -3 USD",
+        "  Expenses:Food",
+      ].join("\n"),
+      `${others[0]} #trip`,
+      ...others.slice(1),
+    ]);
   });
 
   // w31/243: one value as Beancount's grammar reads it, however it is spelled.
@@ -231,13 +286,16 @@ describe("parseDirectiveText", () => {
     const [entry] = parseDirectiveText(
       [
         `pushmeta trip: ${value}`,
-        "2026-01-02 open Expenses:Travel",
+        '2026-01-02 * "Cafe"',
+        "  Assets:Cash  -3 USD",
+        "  Expenses:Food",
         "popmeta trip:",
       ].join("\n"),
     );
-    expect(entry!.text).toBe(
-      `2026-01-02 open Expenses:Travel\n  trip: ${value.replace(/ ; .*$/, "")}`,
-    );
+    expect(entry!.text.split("\n").slice(0, 2)).toEqual([
+      '2026-01-02 * "Cafe"',
+      `  trip: ${value.replace(/ ; .*$/, "")}`,
+    ]);
   });
 
   // w31/029: Beancount keeps a stack of values per key. A second `pushmeta`

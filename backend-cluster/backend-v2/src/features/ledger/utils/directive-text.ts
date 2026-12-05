@@ -242,8 +242,9 @@ const TAG_TOKEN = /#[^\s#^]+/g;
  * entry is moved to its date position, so the statements themselves would
  * end up apart from the entries they annotate: the tag silently dropped, or a
  * dangling `pushtag` breaking the file. Tags go on the directives Beancount
- * tags from the stack ({@link STACK_TAGGED_KINDS}); metadata goes on every
- * directive, as the engine reads `pushmeta`.
+ * tags from the stack ({@link STACK_TAGGED_KINDS}); metadata goes on
+ * transactions alone, the one directive Beancount's grammar gives the stack's
+ * metadata (w31/370).
  */
 class TagStack {
   private readonly tags: { tag: string; line: number }[] = [];
@@ -301,12 +302,13 @@ class TagStack {
 
   /**
    * The directive's lines with the active tags and metadata written onto it,
-   * as the engine reads the same entry inside the scope (w31/018). Tags go
-   * after the header's last token and before its comment: on the line its
-   * strings close on, since a narration or a note's comment can run onto an
-   * indented line. Each key goes on its own line under the header. A tag the
-   * entry writes itself, outside its strings, and a key it sets above its
-   * first posting are not written again.
+   * as Beancount reads the same entry inside the scope (w31/018, w31/370).
+   * Tags go after the header's last token and before its comment: on the
+   * line its strings close on, since a narration or a note's comment can run
+   * onto an indented line. Each key goes on its own line under a
+   * transaction's header. A tag the entry writes itself, outside its
+   * strings, and a key it sets above its first posting are not written
+   * again.
    */
   annotate(lines: string[], head: number, kind: DirectiveKind): string[] {
     const own = new Set<string>();
@@ -351,8 +353,10 @@ class TagStack {
     const annotated = [
       [before, ...added].join(" ") + (comment ? ` ${comment}` : ""),
     ];
-    for (const [key, values] of this.meta) {
-      if (!keys.has(key)) annotated.push(`  ${key}: ${values.at(-1)!.value}`);
+    if (kind === "Transaction") {
+      for (const [key, values] of this.meta) {
+        if (!keys.has(key)) annotated.push(`  ${key}: ${values.at(-1)!.value}`);
+      }
     }
     return [...lines.slice(0, end), ...annotated, ...lines.slice(end + 1)];
   }

@@ -2025,35 +2025,54 @@ describe("slicesWithPushScopes", () => {
     );
   });
 
-  it("tags a note and a document, and gives every directive the metadata", () => {
+  // w31/370: Beancount's grammar gives the pushed metadata to transactions
+  // alone, so no other directive takes it with it.
+  it("tags a note and a document, and gives the metadata to the transaction alone", () => {
+    const others = [
+      '2026-09-02 note Assets:Cash "counted the float"',
+      '2026-09-02 document Assets:Cash "receipts/lyon.pdf" ^lyon',
+      "2026-09-02 balance Assets:Cash  0.00 USD",
+      "2026-09-02 open Assets:Bank USD",
+      "2026-09-02 close Assets:Old",
+      "2026-09-02 commodity EUR",
+      "2026-09-02 price EUR 1.10 USD",
+      "2026-09-02 pad Assets:Cash Equity:Opening",
+      '2026-09-02 event "location" "Lyon"',
+      '2026-09-02 custom "budget" Expenses:Food "monthly" 1.00 USD',
+      '2026-09-02 query "q" "SELECT 1"',
+    ];
     const files: FileMap = {
       "main.bean": [
         "pushtag #trip",
         'pushmeta trip: "Lyon"',
-        '2026-09-02 note Assets:Cash "counted the float"',
-        '2026-09-02 document Assets:Cash "receipts/lyon.pdf" ^lyon',
-        "2026-09-02 balance Assets:Cash  0.00 USD",
-        "2026-09-02 open Assets:Bank USD",
+        '2026-09-02 txn "Shop"',
+        "  Expenses:Food   1.00 USD",
+        "  Assets:Cash",
+        ...others,
         "popmeta trip:",
         "poptag #trip",
         "",
       ].join("\n"),
     };
-    expect(
-      moved(
-        files,
-        "main.bean",
-        "2026-09-02 note",
-        "2026-09-02 document",
-        "2026-09-02 balance",
-        "2026-09-02 open",
-      ),
-    ).toEqual([
-      '2026-09-02 note Assets:Cash "counted the float" #trip\n  trip: "Lyon"',
-      '2026-09-02 document Assets:Cash "receipts/lyon.pdf" ^lyon #trip\n  trip: "Lyon"',
-      '2026-09-02 balance Assets:Cash  0.00 USD\n  trip: "Lyon"',
-      '2026-09-02 open Assets:Bank USD\n  trip: "Lyon"',
+    const [transaction, note, document, ...rest] = moved(
+      files,
+      "main.bean",
+      "2026-09-02 txn",
+      ...others.map((text) => text.split(" ").slice(0, 2).join(" ")),
+    );
+    expect(transaction).toBe(
+      [
+        '2026-09-02 txn "Shop" #trip',
+        '  trip: "Lyon"',
+        "  Expenses:Food   1.00 USD",
+        "  Assets:Cash",
+      ].join("\n"),
+    );
+    expect([note, document]).toEqual([
+      '2026-09-02 note Assets:Cash "counted the float" #trip',
+      '2026-09-02 document Assets:Cash "receipts/lyon.pdf" ^lyon #trip',
     ]);
+    expect(rest).toEqual(others.slice(2));
   });
 
   it("puts the tag before the header's comment, after a narration that spans lines, in a CRLF entry's own line ending", () => {
