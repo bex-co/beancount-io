@@ -698,6 +698,43 @@ function paddingPairKey(
   return `${date}\0${account}\0${sourceAccount}`;
 }
 
+function hasMeta(
+  meta: Record<string, unknown> | undefined,
+): meta is Record<string, unknown> {
+  return meta !== undefined && Object.keys(meta).length > 0;
+}
+
+/**
+ * Stock's padding postings share the meta of the balance that drew them: the
+ * first balance in the padding's currency on the pad's account or a child
+ * after the pad, which marks that currency padded whether it fails or not.
+ */
+function giveBalanceMeta(
+  awaiting: Map<string, Map<string, DirectiveJson[]>>,
+  balance: Extract<DirectiveJson, { type: "balance" }>,
+): void {
+  const { currency } = balance.amount;
+  let account = balance.account;
+  for (;;) {
+    const byCurrency = awaiting.get(account);
+    const transactions = byCurrency?.get(currency);
+    if (byCurrency !== undefined && transactions !== undefined) {
+      byCurrency.delete(currency);
+      if (hasMeta(balance.meta)) {
+        transactions.forEach((transaction) => {
+          if (transaction.type !== "transaction") return;
+          transaction.postings.forEach((posting) => {
+            posting.meta = { ...balance.meta };
+          });
+        });
+      }
+    }
+    const parent = account.lastIndexOf(":");
+    if (parent === -1) return;
+    account = account.slice(0, parent);
+  }
+}
+
 function paddingTransactionKey(directive: DirectiveJson): string | undefined {
   if (
     directive.type !== "transaction" ||
@@ -723,6 +760,14 @@ function paddingTransactionKey(directive: DirectiveJson): string | undefined {
  * the last twin as Beancount meets them, by line in `files`, and takes its
  * source ID, so Entry Context names the twin that padded, not one reported as
  * unused (w31/330).
+ *
+ * The padding carries the metadata stock's pad plugin gives it (w31/350): the
+ * transaction a copy of its pad's, and each posting a copy of the balance's it
+ * fills, the first in its currency on the pad's account or a child after the
+ * pad. The engine's padding has none, so the journal, a filter on the pad's
+ * keys and BQL's `entry_meta` read nothing there. A pad or balance with no
+ * metadata leaves the engine's. Read after `orderMetaAsWritten`, so each copy
+ * keeps its source's key order.
  */
 function mergePaddingTransactions(
   directives: DirectiveJson[],
@@ -749,9 +794,17 @@ function mergePaddingTransactions(
     else pending.set(key, [transaction]);
   });
 
+  // Each padded account's padding that awaits the balance it fills, by
+  // currency. The account's next padding takes its place, as stock's next pad
+  // becomes the active one.
+  const awaiting = new Map<string, Map<string, DirectiveJson[]>>();
   const merged: DirectiveJson[] = [];
   directives.forEach((directive) => {
     merged.push(directive);
+    if (directive.type === "balance") {
+      giveBalanceMeta(awaiting, directive);
+      return;
+    }
     if (directive.type !== "pad" || !paddedFrom.has(directive)) return;
     const key = paddingPairKey(
       directive.date,
@@ -760,11 +813,24 @@ function mergePaddingTransactions(
     );
     const transactions = pending.get(key);
     if (!transactions) return;
+    const byCurrency = new Map<string, DirectiveJson[]>();
     transactions.forEach((transaction) => {
       inheritDirectiveSourceId(directive, transaction);
       markGeneratedDirective(transaction);
+      if (hasMeta(directive.meta)) transaction.meta = { ...directive.meta };
+      const currency =
+        transaction.type === "transaction"
+          ? transaction.postings[0]?.units?.currency
+          : undefined;
+      if (currency !== undefined) {
+        byCurrency.set(currency, [
+          ...(byCurrency.get(currency) ?? []),
+          transaction,
+        ]);
+      }
       merged.push(transaction);
     });
+    awaiting.set(directive.account, byCurrency);
     pending.delete(key);
   });
 
@@ -1884,6 +1950,10 @@ async function parseLedgerFilesUncached(
       ...hidden.added,
     ];
   }
+  // The engine's meta is a hash map; show it as written (w21/778). Before the
+  // padding copies its pad's and balance's, so each copy keeps their order
+  // and claims no written entry of its own (w31/350).
+  orderMetaAsWritten(directives, files, entryPoint);
   directives = mergePaddingTransactions(
     directives,
     padding.paddingTransactions,
@@ -1909,8 +1979,6 @@ async function parseLedgerFilesUncached(
   directives = withoutDroppedCloses(directives, files, entryPoint);
 
   errors = withBalanceErrorDates(errors, engineFiles);
-  // The engine's meta is a hash map; show it as written (w21/778).
-  orderMetaAsWritten(directives, files, entryPoint);
   // A figure divided from a total, as stock divides it, for the journal to
   // show; the stream keeps the engine's (w31/265).
   markStockPerUnitFigures(directives, files, entryPoint);

@@ -8196,6 +8196,297 @@
       ],
       "source": "w31/304"
     },
+    "pad-meta-entry-meta": {
+      "columns": [
+        {
+          "dtype": "date",
+          "name": "date"
+        },
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "object",
+          "name": "memo"
+        },
+        {
+          "dtype": "object",
+          "name": "ref"
+        },
+        {
+          "dtype": "object",
+          "name": "cnt"
+        },
+        {
+          "dtype": "object",
+          "name": "day"
+        },
+        {
+          "dtype": "object",
+          "name": "flagged"
+        }
+      ],
+      "ledger": "pad-meta.bean",
+      "query": "SELECT date, account, position, entry_meta('memo') AS memo, entry_meta('ref') AS ref, entry_meta('count') AS cnt, entry_meta('when') AS day, entry_meta('flagged') AS flagged WHERE flag = 'P' ORDER BY account, currency",
+      "rows": [
+        [
+          "2026-08-30",
+          "Assets:Cash",
+          [
+            [
+              "5.00",
+              "EUR"
+            ],
+            null
+          ],
+          "opening from statement",
+          "00123",
+          "3",
+          "2026-01-02",
+          true
+        ],
+        [
+          "2026-08-30",
+          "Assets:Cash",
+          [
+            [
+              "10.00",
+              "USD"
+            ],
+            null
+          ],
+          "opening from statement",
+          "00123",
+          "3",
+          "2026-01-02",
+          true
+        ],
+        [
+          "2026-08-30",
+          "Assets:Wallet",
+          [
+            [
+              "3.00",
+              "USD"
+            ],
+            null
+          ],
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "2026-08-30",
+          "Equity:Opening-Balances",
+          [
+            [
+              "-5.00",
+              "EUR"
+            ],
+            null
+          ],
+          "opening from statement",
+          "00123",
+          "3",
+          "2026-01-02",
+          true
+        ],
+        [
+          "2026-08-30",
+          "Equity:Opening-Balances",
+          [
+            [
+              "-10.00",
+              "USD"
+            ],
+            null
+          ],
+          "opening from statement",
+          "00123",
+          "3",
+          "2026-01-02",
+          true
+        ],
+        [
+          "2026-08-30",
+          "Equity:Opening-Balances",
+          [
+            [
+              "-3.00",
+              "USD"
+            ],
+            null
+          ],
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "source": "w31/350"
+    },
+    "pad-meta-posting-meta": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        },
+        {
+          "dtype": "object",
+          "name": "statement"
+        },
+        {
+          "dtype": "object",
+          "name": "page"
+        },
+        {
+          "dtype": "object",
+          "name": "any_statement"
+        },
+        {
+          "dtype": "object",
+          "name": "any_memo"
+        }
+      ],
+      "ledger": "pad-meta.bean",
+      "query": "SELECT account, position, meta('statement') AS statement, meta('page') AS page, any_meta('statement') AS any_statement, any_meta('memo') AS any_memo WHERE flag = 'P' ORDER BY account, currency",
+      "rows": [
+        [
+          "Assets:Cash",
+          [
+            [
+              "5.00",
+              "EUR"
+            ],
+            null
+          ],
+          null,
+          null,
+          null,
+          "opening from statement"
+        ],
+        [
+          "Assets:Cash",
+          [
+            [
+              "10.00",
+              "USD"
+            ],
+            null
+          ],
+          "aug",
+          "007",
+          "aug",
+          "opening from statement"
+        ],
+        [
+          "Assets:Wallet",
+          [
+            [
+              "3.00",
+              "USD"
+            ],
+            null
+          ],
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "Equity:Opening-Balances",
+          [
+            [
+              "-5.00",
+              "EUR"
+            ],
+            null
+          ],
+          null,
+          null,
+          null,
+          "opening from statement"
+        ],
+        [
+          "Equity:Opening-Balances",
+          [
+            [
+              "-10.00",
+              "USD"
+            ],
+            null
+          ],
+          "aug",
+          "007",
+          "aug",
+          "opening from statement"
+        ],
+        [
+          "Equity:Opening-Balances",
+          [
+            [
+              "-3.00",
+              "USD"
+            ],
+            null
+          ],
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "source": "w31/350"
+    },
+    "pad-meta-quoted-number-filter": {
+      "columns": [
+        {
+          "dtype": "str",
+          "name": "account"
+        },
+        {
+          "dtype": "Position",
+          "name": "position"
+        }
+      ],
+      "ledger": "pad-meta.bean",
+      "query": "SELECT account, position WHERE entry_meta('ref') = '00123' AND meta('page') = '007' ORDER BY account",
+      "rows": [
+        [
+          "Assets:Cash",
+          [
+            [
+              "10.00",
+              "USD"
+            ],
+            null
+          ]
+        ],
+        [
+          "Equity:Opening-Balances",
+          [
+            [
+              "-10.00",
+              "USD"
+            ],
+            null
+          ]
+        ]
+      ],
+      "source": "w31/350"
+    },
     "parent-chain-in-expression": {
       "columns": [
         {
@@ -11556,5 +11847,5 @@
       "source": "w23/169"
     }
   },
-  "sourceHash": "b41f7b6169ba34294164767d0ce256a0bd4fd38a67aa7433cf8f96e05f0984ed"
+  "sourceHash": "2ae9a9185e1e724cfccd27ed6286d2fbe086918b366fa3fbc2b9d60dced15c35"
 }

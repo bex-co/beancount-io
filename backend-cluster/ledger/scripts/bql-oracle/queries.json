@@ -1899,5 +1899,23 @@
     "ledger": "main.bean",
     "source": "w31/329",
     "query": "SELECT count(*) FROM (SELECT * FROM #nosuch)"
+  },
+  {
+    "id": "pad-meta-entry-meta",
+    "ledger": "pad-meta.bean",
+    "source": "w31/350",
+    "query": "SELECT date, account, position, entry_meta('memo') AS memo, entry_meta('ref') AS ref, entry_meta('count') AS cnt, entry_meta('when') AS day, entry_meta('flagged') AS flagged WHERE flag = 'P' ORDER BY account, currency"
+  },
+  {
+    "id": "pad-meta-posting-meta",
+    "ledger": "pad-meta.bean",
+    "source": "w31/350",
+    "query": "SELECT account, position, meta('statement') AS statement, meta('page') AS page, any_meta('statement') AS any_statement, any_meta('memo') AS any_memo WHERE flag = 'P' ORDER BY account, currency"
+  },
+  {
+    "id": "pad-meta-quoted-number-filter",
+    "ledger": "pad-meta.bean",
+    "source": "w31/350",
+    "query": "SELECT account, position WHERE entry_meta('ref') = '00123' AND meta('page') = '007' ORDER BY account"
   }
 ]

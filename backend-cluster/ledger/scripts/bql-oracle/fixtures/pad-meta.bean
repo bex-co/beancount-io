@@ -1,0 +1,28 @@
+; A padding transaction carries its pad's metadata, and each of its postings
+; the metadata of the balance that drew it, as in stock (w31/350).
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Wallet
+2026-01-01 open Equity:Opening-Balances
+
+2026-08-30 pad Assets:Cash Equity:Opening-Balances
+  memo: "opening from statement"
+  ref: "00123"
+  count: 3
+  when: 2026-01-02
+  fee: 2.50 USD
+  flagged: TRUE
+
+2026-08-31 balance Assets:Cash 10.00 USD
+  statement: "aug"
+  page: "007"
+
+2026-08-31 balance Assets:Cash 5.00 EUR
+
+2026-09-30 balance Assets:Cash 10.00 USD
+  statement: "sep"
+
+2026-08-30 pad Assets:Wallet Equity:Opening-Balances
+
+2026-08-31 balance Assets:Wallet 3.00 USD

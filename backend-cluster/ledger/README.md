@@ -918,6 +918,32 @@ has one. The padding transaction (`flag = 'P'`) is there. The BQL oracle's
 `meta-literals` pair of fixtures pins both behaviors, and allowlists the
 missing row.
 
+## A padding transaction's metadata
+
+Stock's pad plugin builds each padding transaction with a copy of its pad's
+meta, and gives each of its postings the meta of the balance that drew it:
+the first balance in the padding's currency on the pad's account or a child
+after the pad. Fava 1.31 shows and filters both. The engine's padding has
+none, so with `memo: "opening from statement"` on a pad, the journal row of
+its padding read `meta: null`, a `memo:` filter found the pad but not the
+padding, and BQL `entry_meta('memo')` was NULL on the padding postings
+(w31/350).
+
+`mergePaddingTransactions` (`engine.ts`) gives the padding those copies where
+it puts it after its pad. A pad or balance with no metadata leaves the
+engine's. The meta is ordered as written before the merge, so a copy keeps
+its source's key order. The journal, account journal, Entry Context, every
+report's `filter` and BQL (`entry_meta`, `meta`, `any_meta`, `PRINT`) read
+it, and the plaintext export writes it when it writes a padding in place of
+its pad (w31/213).
+
+Checked against stock bean-query 3.2.3 and Fava 1.31's `AdvancedFilter` on
+300 random ledgers of pads and balances with metadata of every kind: the
+padding's metadata differed on 81, and differs on none now. The 41 that
+still differ each have a balance on a child account that fills its parent's
+pad, padding the engine does not make (w31/014). The BQL oracle's `pad-meta`
+queries and `scripts/padding-meta.ts` pin stock's answers.
+
 ## BQL: a day's entries in two files
 
 Stock sorts a day's entries by type and then by line number alone, with no

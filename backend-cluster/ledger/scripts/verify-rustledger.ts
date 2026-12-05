@@ -114,6 +114,7 @@ import { verifyPostingComments } from "./posting-comments";
 import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyCrossFilePadSource } from "./cross-file-pad-source";
 import { verifyPreOpenPads } from "./pre-open-pads";
+import { verifyPaddingMeta } from "./padding-meta";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
@@ -12022,6 +12023,7 @@ poptag #qa-pushed
   await verifyTwinPadPadding();
   await verifyCrossFilePadSource();
   await verifyPreOpenPads();
+  await verifyPaddingMeta();
 
   console.log("\nAll rustledger engine checks passed.");
 }

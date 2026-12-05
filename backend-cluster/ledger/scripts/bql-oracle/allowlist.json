@@ -654,5 +654,27 @@
       ".pm/w31/done/328.md"
     ],
     "note": "has_account() on #entries answers as stock for a string-literal pattern. A pattern read from a column is left to the engine, which has no has_account on #entries: stock's '(?i)' + pattern needs string concatenation the engine lacks. Filter the default postings table, where the engine's has_account(narration) agrees with stock (w31/328)."
+  },
+  {
+    "id": "pad-meta-entry-meta",
+    "differences": [
+      "dtype"
+    ],
+    "references": [
+      ".pm/w31/done/179.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree: the padding carries its pad's metadata and its postings the balance's, \"00123\" stays text, 3 a number, 2026-01-02 a date (w31/350)."
+  },
+  {
+    "id": "pad-meta-posting-meta",
+    "differences": [
+      "dtype"
+    ],
+    "references": [
+      ".pm/w31/done/179.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree: the padding carries its pad's metadata and its postings the balance's, \"00123\" stays text, 3 a number, 2026-01-02 a date (w31/350)."
   }
 ]
