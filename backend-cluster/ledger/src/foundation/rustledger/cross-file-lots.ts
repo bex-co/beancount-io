@@ -1,21 +1,24 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
+import { numberValue } from "./check-closing";
 import { isDocumentValidationError } from "./document-validation";
+import { BALANCE } from "./duplicate-balances";
 import {
   DATED_HEADER,
   DIRECTIVE_SORT_ORDER,
   headerType,
 } from "./entry-sort-order";
 import { PAD_HEADER } from "./pad-tolerance";
-import { sourceDateOf } from "./source-date";
+import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import {
   loadedFiles,
   type PushScope,
   PushScopes,
   splitIntoBlocks,
+  stockLoadOrder,
 } from "./source-slice";
 
 /**
- * Same-day lots and pads in two files (w31/178, w31/331).
+ * Same-day lots, pads and balances in two files (w31/178, w31/331, w31/375).
  *
  * Stock sorts a day's entries by type and then by line number alone, with no
  * file name in the key (`entry_sortkey`), and books them in that order. The
@@ -26,7 +29,11 @@ import {
  * line, and a later FIFO or LIFO sale takes another lot than stock (w31/176).
  * Of two pads of one account on one day, stock's pad plugin pads from the one
  * on the later line and the engine from the one it loads last, so with two
- * source accounts the padding posted to the other one (w31/331).
+ * source accounts the padding posted to the other one (w31/331). Of two
+ * balances of a padded account on one day, stock's pad plugin fills the pad
+ * for the one it meets first and the engine for the one it loads first, so
+ * with two amounts the padding, the account's balance up to the next pad and
+ * the balance reported as failing were the other one's (w31/375).
  *
  * In one file load order is line order, so the engine books a file written in
  * stock's order as stock does. A ledger that needs it is booked a second
@@ -131,11 +138,64 @@ function crossFilePadDays(files: FileMap): Set<string> {
   return days;
 }
 
+/** A balance keyword, where a line may hold a balance header. */
+const BALANCE_KEYWORD = /[ \t]balance[ \t]/gu;
+
+/** A balance header's date, account, and the rest of its line. */
+const BALANCE_HEADER = new RegExp(
+  String.raw`^(${SOURCE_DATE})[ \t]+balance[ \t]+(\S+)(.*)$`,
+  "u",
+);
+
+/**
+ * The days on which two files assert one account's balance, written two ways.
+ * Cheap and loose like {@link crossFilePadDays}: one amount written two ways
+ * (`80` and `80.00`, another tolerance or comment) only costs the order check
+ * below, and twins written alike, a statement's balance copied into the
+ * ledger, stay off it.
+ */
+function crossFileBalanceDays(files: FileMap): Set<string> {
+  // Each day and account's first balance, and whether another file, and
+  // another spelling, asserts it too.
+  const seen = new Map<
+    string,
+    { file: string; written: string; files: boolean; spellings: boolean }
+  >();
+  const days = new Set<string>();
+  for (const [file, source] of Object.entries(files)) {
+    if (!source.includes("balance")) continue;
+    const text = withoutBom(source);
+    for (const { index } of text.matchAll(BALANCE_KEYWORD)) {
+      const start = text.lastIndexOf("\n", index) + 1;
+      const end = text.indexOf("\n", index);
+      const line = text.slice(start, end === -1 ? text.length : end);
+      const header = BALANCE_HEADER.exec(line.replace(/\r$/u, ""));
+      if (header === null) continue;
+      const [, date, account, rest] = header;
+      const day = sourceDateOf(date!)!;
+      const key = `${day}|${account}`;
+      const written = rest!.replace(/;.*$/u, "").trim().replace(/\s+/gu, " ");
+      const first = seen.get(key);
+      if (first === undefined) {
+        seen.set(key, { file, written, files: false, spellings: false });
+        continue;
+      }
+      first.files ||= first.file !== file;
+      first.spellings ||= first.written !== written;
+      if (first.files && first.spellings) days.add(day);
+    }
+  }
+  return days;
+}
+
 /** One dated entry of a loaded file. */
 interface DatedBlock {
   file: string;
-  /** The file's place in load order. */
-  fileIndex: number;
+  /**
+   * The file's place in the order stock's loader reads the files, breadth
+   * first (`stockLoadOrder`), which breaks a tie on one line of two files.
+   */
+  stockRank: number;
   /** 0-based first line. */
   startLine: number;
   /** 0-based line on which the header ends. */
@@ -147,7 +207,11 @@ interface DatedBlock {
   scope: PushScope;
 }
 
-/** Stock's order: date, type rank, line number, then load order for a tie. */
+/**
+ * Stock's order: date, type rank, line number, then for a tie the order its
+ * loader read the files in (w31/374, w31/375), which differs from the engine's
+ * depth-first load order under nested includes.
+ */
 function stockOrder(left: DatedBlock, right: DatedBlock): number {
   if (left.date !== right.date) return left.date < right.date ? -1 : 1;
   const rank =
@@ -156,7 +220,28 @@ function stockOrder(left: DatedBlock, right: DatedBlock): number {
   if (rank !== 0) return rank;
   if (left.startLine !== right.startLine)
     return left.startLine - right.startLine;
-  return left.fileIndex - right.fileIndex;
+  return left.stockRank - right.stockRank;
+}
+
+/**
+ * Whether the engine fills a pad for another of one account's same-day
+ * balances in one currency than stock. `balances` are those balances in load
+ * order, each with its amount. Stock's pad plugin pads for the first it meets
+ * (the next, when that one passes), the engine for the first it loads
+ * (w31/375); twins pad alike in any order.
+ */
+function balancesInAnotherOrder(
+  balances: ReadonlyArray<[DatedBlock, string]>,
+): boolean {
+  const asStock = [...balances].sort((left, right) =>
+    stockOrder(left[0], right[0]),
+  );
+  return balances.some(([, amount], index) => amount !== asStock[index]![1]);
+}
+
+/** A balance's amount, `80` and `80.00` alike. */
+function balanceAmount(written: string): string {
+  return numberValue(written)?.toFixed() ?? written.trim();
 }
 
 /** The dated entries of the files an entry point loads. */
@@ -184,9 +269,10 @@ function padsFromAnotherSource(
 
 /**
  * The dated entries of the files `entryPoint` loads, when a day with lots in
- * two files has its transactions in another order than stock's, or a day two
- * files pad one account on is padded from another source than stock's;
- * `undefined` when the engine's order already is stock's.
+ * two files has its transactions in another order than stock's, a day two
+ * files pad one account on is padded from another source than stock's, or a
+ * padded account's balances on a day two files assert it on come in another
+ * order than stock's; `undefined` when the engine's order already is stock's.
  */
 function reorderedEntries(
   files: FileMap,
@@ -194,12 +280,26 @@ function reorderedEntries(
 ): LoadedEntries | undefined {
   const days = crossFileLotDays(files);
   const padDays = crossFilePadDays(files);
-  if (days.size === 0 && padDays.size === 0) return undefined;
+  const balanceDays = crossFileBalanceDays(files);
+  if (days.size === 0 && padDays.size === 0 && balanceDays.size === 0) {
+    return undefined;
+  }
   const blocks: DatedBlock[] = [];
   const loadOrder = new Map<string, DatedBlock[]>();
   // Each account's pads on such a day, in load order, with their sources.
   const pads = new Map<string, Array<[DatedBlock, string]>>();
-  loadedFiles(files, entryPoint).forEach((file, fileIndex) => {
+  // Each account's first pad day.
+  const firstPads = new Map<string, string>();
+  // Each account and currency's balances on such a day, in load order, with
+  // their amounts.
+  const balances = new Map<
+    string,
+    { account: string; date: string; list: Array<[DatedBlock, string]> }
+  >();
+  const stockRanks = new Map(
+    stockLoadOrder(files, entryPoint).map((file, rank) => [file, rank]),
+  );
+  loadedFiles(files, entryPoint).forEach((file) => {
     const scopes = new PushScopes();
     for (const block of splitIntoBlocks(withoutBom(files[file]!))) {
       if (scopes.apply(block.text)) continue;
@@ -209,7 +309,7 @@ function reorderedEntries(
       if (keyword === undefined || date === undefined) continue;
       const entry = {
         file,
-        fileIndex,
+        stockRank: stockRanks.get(file)!,
         startLine: block.startLine,
         headerEndLine: block.headerEndLine,
         text: block.text,
@@ -218,13 +318,28 @@ function reorderedEntries(
         scope: scopes.snapshot(),
       };
       blocks.push(entry);
-      if (entry.type === "pad" && padDays.has(date)) {
+      if (entry.type === "pad") {
         const [, , account, source] = PAD_HEADER.exec(block.text) ?? [];
         if (account === undefined) continue;
+        const first = firstPads.get(account);
+        if (first === undefined || date < first) firstPads.set(account, date);
+        if (!padDays.has(date)) continue;
         const key = `${date}|${account}`;
         const day = pads.get(key);
         if (day) day.push([entry, source!]);
         else pads.set(key, [[entry, source!]]);
+        continue;
+      }
+      if (entry.type === "balance" && balanceDays.has(date)) {
+        const header = block.text.split("\n", 1)[0]!.replace(/\r$/u, "");
+        const [, account, amount, currency] = BALANCE.exec(header) ?? [];
+        if (account === undefined) continue;
+        const key = `${date}|${account}|${currency}`;
+        const day = balances.get(key);
+        const balance: [DatedBlock, string] = [entry, balanceAmount(amount!)];
+        if (day) day.list.push(balance);
+        else balances.set(key, { account, date, list: [balance] });
+        continue;
       }
       if (entry.type !== "transaction") continue;
       const day = loadOrder.get(date);
@@ -237,7 +352,13 @@ function reorderedEntries(
       const asLoaded = loadOrder.get(day) ?? [];
       const asStock = [...asLoaded].sort(stockOrder);
       return asLoaded.some((block, index) => block !== asStock[index]);
-    }) || [...pads.values()].some(padsFromAnotherSource);
+    }) ||
+    [...pads.values()].some(padsFromAnotherSource) ||
+    [...balances.values()].some(({ account, date, list }) => {
+      // A pad on the day itself comes after its balances.
+      const pad = firstPads.get(account);
+      return pad !== undefined && pad < date && balancesInAnotherOrder(list);
+    });
   return reordered ? { blocks, loadOrder } : undefined;
 }
 
@@ -264,8 +385,9 @@ export interface StockOrderedSource {
 
 /**
  * The files `entryPoint` loads written as one file in stock's order, when the
- * engine books a day's lots from two of them in another order, or pads an
- * account from another source (`reorderedEntries`); `undefined` otherwise.
+ * engine books a day's lots from two of them in another order, pads an
+ * account from another source, or for another of its same-day balances
+ * (`reorderedEntries`); `undefined` otherwise.
  * The entry point's options and plugins come first. Then each dated entry, as
  * written, inside the pushes open at its place, a marker under each
  * transaction's header saying which entry it is. Includes, comments and the

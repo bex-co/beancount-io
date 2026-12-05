@@ -114,6 +114,7 @@ import { verifyStrayCarriageReturns } from "./stray-carriage-returns";
 import { verifyPostingComments } from "./posting-comments";
 import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyCrossFilePadSource } from "./cross-file-pad-source";
+import { verifyCrossFileBalancePad } from "./cross-file-balance-pad";
 import { verifyPreOpenPads } from "./pre-open-pads";
 import { verifyPaddingMeta } from "./padding-meta";
 import { verifyPaddingScale } from "./padding-scale";
@@ -12614,6 +12615,7 @@ poptag #qa-pushed
   await verifyFiscalYearEndUnreadable();
   await verifyTwinPadPadding();
   await verifyCrossFilePadSource();
+  await verifyCrossFileBalancePad();
   await verifyPreOpenPads();
   await verifyPaddingMeta();
   await verifyPaddingScale();

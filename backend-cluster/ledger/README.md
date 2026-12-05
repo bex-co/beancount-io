@@ -3484,9 +3484,12 @@ ledger with a `pad`, and the stream such a query reads is now built once per
 cached parse (w31/179), so only the first query pays for it.
 
 The engine's booking stays when the two runs cannot be matched entry for entry
-(a plugin adds a transaction, or the stock-ordered file does not parse). Two
-entries on the same line number of two files keep load order, where stock
-keeps its loader's breadth-first order. `yarn verify:rustledger` pins stock's
+(a plugin adds a transaction, or the stock-ordered file does not parse). Of
+two entries on the same line number of two files, the stock-ordered file
+writes first the one in the file stock's loader reads first, breadth first, as
+the duplicate checks place a tie (w31/374, w31/375): under nested includes the
+engine's depth-first load order differs, so lots, pads and balances tied on a
+line were read the other way. `yarn verify:rustledger` pins stock's
 answers for both two-file layouts and three-deep includes, and fails its "raw
 engine still books … in load order" check once an engine bump books as stock
 does, the cue to delete `cross-file-lots.ts` and this section.
@@ -3511,6 +3514,31 @@ of two files, the one loaded later is reported used, whatever order the file
 map lists the files in. `verifyCrossFilePadSource` pins stock's padding,
 unused pad, Entry Context and BQL for both file orders, and fails its "raw
 engine still pads from the pad it loads last" check once a bump pads as stock
+does.
+
+Same-day balances in two files fill a pad the same way (w31/375). Of two
+balances of a padded account in one currency on one day, stock's pad plugin
+fills the pad for the first it meets, by line whatever the file (the next,
+when that one passes within its tolerance), and the engine for the first it
+loads. With `main.bean` asserting `Assets:Cash` at 80.00 USD on line 14 and
+an included `stmt.bean` at 180.00 USD on line 1, after a pad and a 20.00 USD
+lunch, stock pads 200.00 USD, reads 180.00 USD up to the next pad and fails
+`main.bean:14`; the engine padded 100.00 USD, so the journal, the statements,
+the trial balance and BQL read 80.00 USD and `stmt.bean:1` failed instead,
+with the include above or below the entries. Both already report "Duplicate
+balance assertion with different amounts" on `main.bean:14` (w31/193). A
+ledger is now booked from the stock-ordered file whenever two files assert
+one account on one day in two spellings, some file pads that account on an
+earlier day, and its balances in a currency come in another order of amounts
+than stock's. Twin balances (`80` and `80.00` alike, whatever their
+tolerances) fill a pad alike, and a ledger whose balances sit in one file, or
+in two files in line order, stays on the single run. Looking for such days
+costs one pass over each file that holds a `balance`: a 1.7 MB ledger of ten
+files asserting one account on the same 500 days parsed in 1.09 s with it and
+1.07 s without (in process, Node 22). `verifyCrossFileBalancePad` pins stock's
+padding, failing balance, BQL and trial balance for both include positions
+and a tie on one line under nested includes, and fails its "raw engine still
+pads for the same-day balance it loads first" check once a bump pads as stock
 does.
 
 Same-day prices in two files are read the same way. The engine lists a day's

@@ -66,6 +66,20 @@ describe("stockOrderedSource: when a ledger is booked again", () => {
     ).toBe(true);
   });
 
+  // Stock's loader reads `main.bean`'s includes before `a.bean`'s, so of two
+  // buys on one line `y.bean`'s is booked first; the engine loads `z.bean`
+  // first (w31/375).
+  it("finds lots tied on one line against stock's breadth-first file order", () => {
+    expect(
+      rebooks({
+        "main.bean": `include "a.bean"\ninclude "y.bean"\n${OPENS}\n${SALE}\n`,
+        "a.bean": 'include "z.bean"\n',
+        "y.bean": `;\n${buy(200)}\n`,
+        "z.bean": `;\n${buy(100)}\n`,
+      }),
+    ).toBe(true);
+  });
+
   // The lexer reads `2026/03/02` and `2026-3-2` as the same day (w31/107).
   it.each(["2026/03/02", "2026-3-2", "﻿2026-03-02"])(
     "sees an included lot dated %j as the same day",
@@ -174,6 +188,23 @@ describe("stockOrderedSource: when two files pad one account on one day", () => 
     },
   );
 
+  // Stock's loader reads `main.bean`'s includes before `a.bean`'s, so of two
+  // pads on one line `b.bean`'s, from `Equity:Other`, is the last it meets;
+  // the engine loads `c.bean` last (w31/375).
+  it("finds pads tied on one line against stock's breadth-first file order", () => {
+    expect(
+      rebooks({
+        "main.bean": main().replace(
+          'include "b.bean"',
+          'include "a.bean"\ninclude "c.bean"',
+        ),
+        "a.bean": 'include "b.bean"\n',
+        "b.bean": `${pad("Equity:Other")}\n`,
+        "c.bean": `${pad("Equity:Open")}\n`,
+      }),
+    ).toBe(true);
+  });
+
   it("sees a pad written with tabs and a comment", () => {
     expect(
       rebooks({
@@ -213,6 +244,178 @@ describe("stockOrderedSource: when two files pad one account on one day", () => 
     [
       "one file",
       { "main.bean": main(pad("Equity:Other"), pad("Equity:Open")) },
+    ],
+  ])("leaves the engine's padding for %s", (_name, files) => {
+    expect(rebooks(files)).toBe(false);
+  });
+});
+
+/**
+ * w31/375: of two balances of a padded account on one day, stock's pad plugin
+ * fills the pad for the one it meets first, by line whatever the file, and the
+ * engine for the one it loads first. With `main.bean` asserting 80.00 USD on
+ * line 14 and `stmt.bean` 180.00 USD on line 1, stock pads 200.00 USD and the
+ * engine 100.00 USD. The live engine checks are `verifyCrossFileBalancePad` in
+ * `scripts/verify-rustledger.ts`.
+ */
+describe("stockOrderedSource: when two files assert a padded account on one day", () => {
+  const balance = (amount: string, date = "2026-02-01") =>
+    `${date} balance Assets:Cash ${amount}`;
+  const main = (include: "above" | "below", pad = "2026-01-10") =>
+    [
+      'option "operating_currency" "USD"',
+      ...(include === "above" ? ['include "stmt.bean"'] : []),
+      "",
+      "2026-01-01 open Assets:Cash USD,EUR",
+      "2026-01-01 open Equity:Opening",
+      "2026-01-01 open Expenses:Food USD",
+      "",
+      `${pad} pad Assets:Cash Equity:Opening`,
+      "",
+      '2026-01-15 * "Cafe" "lunch"',
+      "  Expenses:Food  20.00 USD",
+      "  Assets:Cash",
+      "",
+      balance("80.00 USD"),
+      ...(include === "below" ? ['include "stmt.bean"'] : []),
+      "",
+    ].join("\n");
+  const repro = {
+    "main.bean": main("above"),
+    "stmt.bean": `${balance("180.00 USD")}\n`,
+  };
+
+  it("finds the note's repro, an included balance on a lower line", () => {
+    expect(rebooks(repro)).toBe(true);
+  });
+
+  it("finds it with the include below the entries", () => {
+    expect(
+      rebooks({ "main.bean": main("below"), "stmt.bean": repro["stmt.bean"] }),
+    ).toBe(true);
+  });
+
+  it("finds it whatever order the file map lists the files in", () => {
+    expect(
+      rebooks({ "stmt.bean": repro["stmt.bean"], "main.bean": main("above") }),
+    ).toBe(true);
+  });
+
+  // The lexer reads `2026/02/01` and `2026-2-1` as the same day (w31/107).
+  it.each(["2026/02/01", "2026-2-1", "﻿2026-02-01"])(
+    "sees an included balance dated %j as the same day",
+    (date) => {
+      expect(
+        rebooks({
+          "main.bean": main("above"),
+          "stmt.bean": `${balance("180.00 USD", date)}\n`,
+        }),
+      ).toBe(true);
+    },
+  );
+
+  it("sees a balance written with tabs, a tolerance and a comment", () => {
+    expect(
+      rebooks({
+        "main.bean": main("above"),
+        "stmt.bean":
+          "2026-02-01\tbalance\tAssets:Cash\t180.00 ~ 0.01\tUSD ; bank\n",
+      }),
+    ).toBe(true);
+  });
+
+  // Stock's loader reads `main.bean`'s includes before `a.bean`'s, so of two
+  // balances on one line `b.bean`'s comes first; the engine loads `c.bean`
+  // first (w31/374).
+  it("breaks a tie on one line by stock's breadth-first file order", () => {
+    const tie = (b: string, c: string) =>
+      rebooks({
+        "main.bean": [
+          'include "a.bean"',
+          'include "b.bean"',
+          "2026-01-01 open Assets:Cash USD",
+          "2026-01-01 open Equity:Opening",
+          "2026-01-10 pad Assets:Cash Equity:Opening",
+          "",
+        ].join("\n"),
+        "a.bean": 'include "c.bean"\n',
+        "b.bean": `;\n;\n${balance(b)}\n`,
+        "c.bean": `;\n;\n${balance(c)}\n`,
+      });
+    expect(tie("80.00 USD", "180.00 USD")).toBe(true);
+    expect(tie("80.00 USD", "80 USD")).toBe(false);
+  });
+
+  it.each([
+    [
+      "twin balances, which pad alike in any order",
+      { "main.bean": main("above"), "stmt.bean": `${balance("80.00 USD")}\n` },
+    ],
+    [
+      "one amount written two ways",
+      { "main.bean": main("above"), "stmt.bean": `${balance("80 USD")}\n` },
+    ],
+    [
+      "one amount under two tolerances",
+      {
+        "main.bean": main("above"),
+        "stmt.bean": `${balance("80.00 ~ 0.50 USD")}\n`,
+      },
+    ],
+    [
+      "an included balance on a higher line, where load order is line order",
+      {
+        "main.bean": main("above"),
+        "stmt.bean": `${"\n".repeat(20)}${balance("180.00 USD")}\n`,
+      },
+    ],
+    [
+      "balances on two days",
+      {
+        "main.bean": main("above"),
+        "stmt.bean": `${balance("180.00 USD", "2026-02-02")}\n`,
+      },
+    ],
+    [
+      "balances in two currencies",
+      { "main.bean": main("above"), "stmt.bean": `${balance("180.00 EUR")}\n` },
+    ],
+    [
+      "balances of two accounts",
+      {
+        "main.bean": main("above"),
+        "stmt.bean": `${balance("180.00 USD").replace("Cash", "Bank")}\n`,
+      },
+    ],
+    [
+      "an account no file pads",
+      {
+        "main.bean": main("above").replace(/^.* pad .*$/mu, ""),
+        "stmt.bean": `${balance("180.00 USD")}\n`,
+      },
+    ],
+    [
+      "a pad on the balances' day, which comes after them",
+      {
+        "main.bean": main("above", "2026-02-01"),
+        "stmt.bean": `${balance("180.00 USD")}\n`,
+      },
+    ],
+    [
+      "one file",
+      {
+        "main.bean": main("below").replace(
+          'include "stmt.bean"',
+          balance("180.00 USD"),
+        ),
+      },
+    ],
+    [
+      "a file nothing includes",
+      {
+        "main.bean": main("below").replace('include "stmt.bean"', ""),
+        "stmt.bean": `${balance("180.00 USD")}\n`,
+      },
     ],
   ])("leaves the engine's padding for %s", (_name, files) => {
     expect(rebooks(files)).toBe(false);

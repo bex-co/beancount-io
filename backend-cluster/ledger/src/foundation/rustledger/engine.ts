@@ -546,10 +546,11 @@ function snapshotOf(
 /**
  * The engine's snapshot of `files` with each transaction booked and each pad
  * padded in stock's order, when two files hold one day's lots and the engine
- * would book them in another (w31/178), or pad one account on one day and the
- * engine would pad it from another source (w31/331); `undefined` when its own
- * booking already is stock's. A stock-ordered file the snapshot cannot be
- * matched with leaves the engine's.
+ * would book them in another (w31/178), pad one account on one day and the
+ * engine would pad it from another source (w31/331), or assert a padded
+ * account on one day and the engine would pad it for another balance
+ * (w31/375); `undefined` when its own booking already is stock's. A
+ * stock-ordered file the snapshot cannot be matched with leaves the engine's.
  */
 async function snapshotBookedInStockOrder(
   files: FileMap,
