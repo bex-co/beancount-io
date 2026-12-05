@@ -17,12 +17,15 @@ import { defaultBookingMethod } from "./average-booking";
  * its marks and source ID hold. An entry's hash already dates an undated
  * cost on its transaction's day (`entry-hash.ts`), so no ID moves. Remove
  * this when the engine dates them; `scripts/none-lot-dates.ts` shows when.
+ *
+ * Whether it dated one: the engine's `implicit_prices` read those postings
+ * undated, and stock's prices are drawn again (w31/365).
  */
 export function dateNoneBookedLots(
   directives: readonly DirectiveJson[],
   files: FileMap,
   entryPoint: string,
-): void {
+): boolean {
   const methods = new Map<string, string>();
   for (const directive of directives) {
     if (directive.type === "open" && directive.booking) {
@@ -30,7 +33,10 @@ export function dateNoneBookedLots(
     }
   }
   const byDefault = defaultBookingMethod(files, entryPoint);
-  if (byDefault !== "NONE" && ![...methods.values()].includes("NONE")) return;
+  if (byDefault !== "NONE" && ![...methods.values()].includes("NONE")) {
+    return false;
+  }
+  let dated = false;
   for (const directive of directives) {
     if (directive.type !== "transaction") continue;
     for (const posting of directive.postings) {
@@ -43,6 +49,8 @@ export function dateNoneBookedLots(
         continue;
       }
       posting.cost = { ...posting.cost, date: directive.date };
+      dated = true;
     }
   }
+  return dated;
 }

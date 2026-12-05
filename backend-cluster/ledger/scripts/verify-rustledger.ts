@@ -153,6 +153,7 @@ import {
   verifyTextLineQuotes,
 } from "./stray-quotes";
 import { verifyNoneLotDates } from "./none-lot-dates";
+import { verifyNoneImplicitPrices } from "./none-implicit-prices";
 import { verifyCustomStringEscapes } from "./custom-string-escapes";
 import { verifyFuturesCurrencies } from "./futures-currencies";
 import { verifyStockAccountNames } from "./stock-account-names";
@@ -12492,6 +12493,7 @@ poptag #qa-pushed
   await verifyTextLineQuotes();
   await verifyRecoveredRunOnQuotes();
   await verifyNoneLotDates();
+  await verifyNoneImplicitPrices();
   await verifyCustomStringEscapes();
   await verifyStackedSigns();
   await verifyStockQuotients();

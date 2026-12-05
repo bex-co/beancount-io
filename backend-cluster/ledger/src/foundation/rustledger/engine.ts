@@ -86,6 +86,10 @@ import {
   withMatchedLotCosts,
 } from "./uncosted-reductions";
 import { withoutRefusedImplicitPrices } from "./refused-implicit-prices";
+import {
+  sourceMayDrawOtherPrices,
+  withStockImplicitPrices,
+} from "./stock-implicit-prices";
 import { scanToleranceMultiplier } from "./tolerance-options";
 import {
   totalOnlyCostErrors,
@@ -367,6 +371,12 @@ export interface LedgerSnapshot {
    * then reads the snapshot's stream (w31/333).
    */
   rebookedLots?: true;
+  /**
+   * Whether the prices `implicit_prices` draws are stock's where the engine's
+   * differ; present only when they do. BQL then reads the snapshot's stream
+   * (w31/365).
+   */
+  stockImplicitPrices?: true;
   /** Complete source index, built only for callers that explicitly request it. */
   sourceDetails?: Record<string, EntrySourceDetails>;
 }
@@ -1406,7 +1416,7 @@ async function parseLedgerFilesUncached(
   // Stock's booking dates every lot a `NONE` account takes; the engine left a
   // posting against its holdings undated (w31/260). Before any plugin copies
   // one, as stock books before plugins run.
-  dateNoneBookedLots(directives, files, entryPoint);
+  const datedNoneLots = dateNoneBookedLots(directives, files, entryPoint);
   // The engine checks each posting against its account's open and close;
   // stock reports each account an entry names once (w31/338).
   let errors = [...oncePerAccountPerEntry(located), ...unavailablePlugins];
@@ -1654,6 +1664,19 @@ async function parseLedgerFilesUncached(
     engineFiles,
     entryPoint,
   );
+  // Stock's `implicit_prices` reads each `NONE` lot dated; the engine's read
+  // the ones it left undated as one lot, and drew other prices (w31/365).
+  let stockImplicitPrices = false;
+  if (datedNoneLots) {
+    const drawn = withStockImplicitPrices(
+      directives,
+      new Set([...unbookedTransactions(errors, directives), ...settled]),
+      engineFiles,
+      entryPoint,
+    );
+    stockImplicitPrices = drawn !== directives;
+    directives = drawn;
+  }
   // Where the posting's group leaves another number out, stock reports that
   // alone (w31/220).
   errors = [
@@ -2103,6 +2126,7 @@ async function parseLedgerFilesUncached(
       : {}),
     ...(regroupedPostings ? { regroupedPostings: true as const } : {}),
     ...(rebookedLots ? { rebookedLots: true as const } : {}),
+    ...(stockImplicitPrices ? { stockImplicitPrices: true as const } : {}),
     ...(capturedLocations !== undefined
       ? {
           sourceLocations: Object.freeze(
@@ -2238,7 +2262,11 @@ export async function queryLedgerFilesResultInProcess(
     // (w31/333), read the same way.
     (sourceMayRebookLots(files) &&
       (await parseLedgerFilesInProcess(files, entryPoint)).rebookedLots ===
-        true);
+        true) ||
+    // And the prices stock's implicit_prices draws (w31/365).
+    (sourceMayDrawOtherPrices(files, entryPoint) &&
+      (await parseLedgerFilesInProcess(files, entryPoint))
+        .stockImplicitPrices === true);
   const streamOf = async () =>
     queryStreamOf(
       await parseLedgerFilesInProcess(files, entryPoint),

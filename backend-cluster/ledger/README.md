@@ -2546,6 +2546,52 @@ matches, a short sale's cover with its balance, a STRICT `{}`, a FIFO match and
 a cover with a EUR fee, and fails its raw-engine check once the engine refuses
 the buy itself, the cue to drop the rule.
 
+## Booking: `implicit_prices` on a `NONE` account
+
+Stock's `implicit_prices` keeps an inventory of its own for each account and
+walks the booked postings. A posting draws its `@` price when it has one, and
+otherwise its cost, unless it reduces a position of the other sign held at the
+very same cost: number, currency, date and label (`MatchResult.REDUCED`). It
+draws each (date, currency, number, quote) once. Under `NONE` stock dates every
+costed posting on its transaction's day, so after `2 QANONE {100.00 USD}` and a
+sale `-2 QANONE {100.00 USD} @ 120.00 USD`, a buy back `2 QANONE {100.00 USD}`
+reduces nothing and draws 100.00 USD. The engine leaves such postings undated
+(w31/260) and its own `implicit_prices` read the buy back as a reduction of the
+sale, so it drew nothing. The commodities, BQL's `prices` table (which the
+hosted holdings read) and the `at_value` statements valued the two units at
+the sale's 120: 240 USD, where stock and `bea` read 200. A sale written at a
+lot's very cost and date went the other way: stock reads it as a reduction and
+draws nothing, and the engine drew its cost again (w31/365).
+
+When `none-lot-dates.ts` dates a posting, `stock-implicit-prices.ts` draws
+stock's prices from the booked stream, leaving out the transactions the ledger
+refuses, and makes them the snapshot's. A price the source does not write is
+the engine's. Only the days whose drawn prices differ from stock's, or come in
+another order, change, since the order decides a day's last quote. On those
+days the engine's prices give way to stock's, placed in the order stock draws
+them at the end of the day's entries, where the engine's own sit. A day whose
+written price is an expression keeps the engine's prices. Such a snapshot is
+marked, and BQL reads its stream, as for the rules above.
+
+Checked against stock 3.2.3 and beanquery 0.2.0 on 1,600 random ledgers of
+buys and sales at cost with `implicit_prices` or `auto`, 1,420 of which stock
+reads clean (1,200 under `NONE`, the rest under `FIFO`, `LIFO`, `HIFO`,
+`STRICT` and `NONE`), and on 728 earlier QA ledgers that declare the plugin and
+the method, 222 of them clean. Before, the price lists of 159 generated and 25
+earlier ledgers differed from stock's, all under `NONE`, and one more listed a
+day's two quotes in the other order. Now the prices and BQL's `#prices` match
+stock on every ledger stock reads clean, and nothing that matched differs. Each
+pair's same-day order matches too, except on 36 earlier ledgers that write a
+price after a transaction that draws one the same day: the engine lists the
+written price first, as before, where stock lists them by line. On a
+20,000-transaction ledger in 50 `NONE` accounts, a parse takes 0.79 s instead
+of 0.68 s, and an uncached query 0.80 s instead of 0.31 s (in process,
+Node 22). `yarn verify:rustledger` (`scripts/none-implicit-prices.ts`) pins the
+commodities, the `prices` table and the `at_value` balance sheet for the buy
+back and the sale at a lot's cost and date, with FIFO and STRICT controls, and
+fails its raw-engine check once the engine draws the buy back's price itself,
+the cue to drop the rule.
+
 ## Booking: a sale that fails in one currency group
 
 Stock books a transaction one currency group at a time
