@@ -14,6 +14,7 @@ vi.mock("../../export/statement-export-menu", () => ({
   StatementExportMenu: () => <button>statement-export-menu</button>,
 }));
 vi.mock("@tanstack/react-router", () => ({
+  useHydrated: () => true,
   ClientOnly: ({ children }: { children: React.ReactNode }) => children,
   Link: ({
     to,

@@ -12,6 +12,7 @@ vi.mock("@apollo/client/react", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useHydrated: () => true,
   ClientOnly: ({ children }: { children: React.ReactNode }) => children,
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
 }));

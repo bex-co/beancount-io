@@ -21,6 +21,7 @@ vi.mock("@/common/hooks/use-ledger", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useHydrated: () => true,
   Link: ({
     to,
     params,

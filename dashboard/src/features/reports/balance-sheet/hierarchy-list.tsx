@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, type ReactNode } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import type { SerializableTreeNode } from "@/graphql/definitions";
 import { useLedger } from "@/common/hooks/use-ledger";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -107,6 +107,9 @@ function OtherBalancesColumn({
   const [expanded, setExpanded] = useState(false);
   const { t } = useTranslations();
   const formatNum = useFormatNumber();
+  // Server-rendered, but it reveals amounts from client state: a click before
+  // hydration attaches onClick is lost, so it waits until it can respond.
+  const hydrated = useHydrated();
   const currencyUpper = primaryCurrency?.toUpperCase();
   const currencyLower = primaryCurrency?.toLowerCase();
 
@@ -151,6 +154,7 @@ function OtherBalancesColumn({
       {otherBalances.length > 3 && (
         <button
           type="button"
+          disabled={!hydrated}
           onClick={(event) => {
             event.stopPropagation();
             setExpanded((open) => !open);
@@ -218,6 +222,10 @@ function TreeNode({
   const isExpanded = expandedNodes.has(node.account);
   const { ledgerOwner, ledgerName } = useLedger();
   const { t } = useTranslations();
+  // The expander is server-rendered with the tree, but a click before
+  // hydration attaches onClick was dropped and not replayed (w3/673), so it
+  // stays disabled, named and showing its state, until it can respond.
+  const hydrated = useHydrated();
   // Use balance_children for the total value (includes all children)
   const balanceData: Record<string, unknown> =
     node.balanceChildren || node.balance || {};
@@ -244,6 +252,7 @@ function TreeNode({
               <button
                 type="button"
                 className="inline-flex size-6 shrink-0 items-center justify-center rounded hover:bg-muted"
+                disabled={!hydrated}
                 aria-expanded={isExpanded}
                 aria-label={t("common.toggleAccountChildren", {
                   account: node.account,
