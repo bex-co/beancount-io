@@ -345,9 +345,41 @@ function valueLot(
  * A `(units.currency, cost)`-keyed inventory mirroring beancount's `Inventory`:
  * postings net into their matching lot, and {@link reduce} values every lot under
  * a {@link Conversion}.
+ *
+ * A lot that nets to zero is removed, as beancount's `add_amount` and Fava's
+ * `CounterInventory.add` remove it, so the next amount starts a lot at its own
+ * decimal places: `28.050`, `-28.050`, then `-21.75` hold `-21.75`, not the
+ * `-21.750` a kept `0.000` lot passed on (w31/357). A zero amount opens no lot.
  */
 export class LotInventory {
   private readonly lots = new Map<string, Lot>();
+
+  /**
+   * Net `value` at `scale` into the lot at `key`, removing a lot that nets to
+   * zero. `create` builds a new lot for a non-zero amount.
+   */
+  private net(
+    key: string,
+    value: BigNumber,
+    scale: number,
+    create: () => Lot,
+  ): Lot | undefined {
+    const existing = this.lots.get(key);
+    if (existing === undefined) {
+      if (value.isZero()) return undefined;
+      const lot = create();
+      this.lots.set(key, lot);
+      return lot;
+    }
+    const net = addDecimal(existing.number, existing.scale, value, scale);
+    if (net.value.isZero()) {
+      this.lots.delete(key);
+      return undefined;
+    }
+    existing.number = net.value;
+    existing.scale = net.scale;
+    return existing;
+  }
 
   /** Net a posting's units into its `(currency, cost)` lot. */
   addPosting(posting: PostingJson): void {
@@ -357,45 +389,45 @@ export class LotInventory {
     const costNumber = perUnit?.number ?? null;
     const costScale = perUnit?.scale ?? 0;
     const costCurrency = perUnit?.currency ?? null;
-    const key = lotKey(posting.units.currency, costNumber, costCurrency);
+    const { currency } = posting.units;
+    const key = lotKey(currency, costNumber, costCurrency);
     const incoming = new Amount(posting.units.number);
     const scale = writtenScale(posting.units.number);
-    const existing = this.lots.get(key);
-    if (existing) {
-      const net = addDecimal(existing.number, existing.scale, incoming, scale);
-      existing.number = net.value;
-      existing.scale = net.scale;
-      existing.costScale = Math.max(existing.costScale, costScale);
-      return;
-    }
-    this.lots.set(key, {
+    const lot = this.net(key, incoming, scale, () => ({
       number: incoming,
       scale,
-      currency: posting.units.currency,
+      currency,
       costNumber,
       costScale,
       costCurrency,
-    });
+    }));
+    if (lot !== undefined) lot.costScale = Math.max(lot.costScale, costScale);
   }
 
   /** Net a cost-less amount already parsed, at its scale, into its lot. */
   addAmount(currency: string, value: BigNumber, scale: number): void {
-    const key = lotKey(currency, null, null);
-    const existing = this.lots.get(key);
-    if (existing) {
-      const net = addDecimal(existing.number, existing.scale, value, scale);
-      existing.number = net.value;
-      existing.scale = net.scale;
-      return;
-    }
-    this.lots.set(key, {
+    this.net(lotKey(currency, null, null), value, scale, () => ({
       number: value,
       scale,
       currency,
       costNumber: null,
       costScale: 0,
       costCurrency: null,
+    }));
+  }
+
+  /**
+   * Beancount's `Inventory.get_currency_units`: the units of every lot in
+   * `currency` added onto a `Decimal` zero, so `0` when there are none, at
+   * the widest places of the lots summed.
+   */
+  currencyUnits(currency: string): { value: BigNumber; scale: number } {
+    let total = { value: new Amount(0), scale: 0 };
+    this.lots.forEach((lot) => {
+      if (lot.currency !== currency) return;
+      total = addDecimal(total.value, total.scale, lot.number, lot.scale);
     });
+    return total;
   }
 
   /** A deep copy (for the running-inventory snapshots the line charts take). */
@@ -408,18 +440,10 @@ export class LotInventory {
   /** Net another inventory's lots into this one (account-tree ancestor roll-up). */
   merge(other: LotInventory): void {
     other.lots.forEach((lot, key) => {
-      const existing = this.lots.get(key);
-      if (existing) {
-        const net = addDecimal(
-          existing.number,
-          existing.scale,
-          lot.number,
-          lot.scale,
-        );
-        existing.number = net.value;
-        existing.scale = net.scale;
-        existing.costScale = Math.max(existing.costScale, lot.costScale);
-      } else this.lots.set(key, { ...lot });
+      const merged = this.net(key, lot.number, lot.scale, () => ({ ...lot }));
+      if (merged !== undefined) {
+        merged.costScale = Math.max(merged.costScale, lot.costScale);
+      }
     });
   }
 
@@ -488,7 +512,11 @@ export class LotInventory {
   }
 }
 
-/** Net `value` into `map[currency]`, keeping the widest scale. */
+/**
+ * Net `value` into `map[currency]`, keeping the widest scale. A total that
+ * nets to zero leaves, as in Fava's `SimpleCounterInventory.add`, so it passes
+ * no places to the next lot (w31/357).
+ */
 function addScaledInto(
   map: Map<string, { value: BigNumber; scale: number }>,
   currency: string,
@@ -496,12 +524,11 @@ function addScaledInto(
   scale: number,
 ): void {
   const existing = map.get(currency);
-  map.set(
-    currency,
-    existing
-      ? addDecimal(existing.value, existing.scale, value, scale)
-      : { value, scale },
-  );
+  const total = existing
+    ? addDecimal(existing.value, existing.scale, value, scale)
+    : { value, scale };
+  if (total.value.isZero()) map.delete(currency);
+  else map.set(currency, total);
 }
 
 /**

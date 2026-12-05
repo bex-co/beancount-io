@@ -1,3 +1,4 @@
+import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import { LotInventory, parseConversion } from "../lot-inventory";
 import { buildPriceMap, type PriceMap } from "../price-map";
@@ -307,7 +308,8 @@ describe("LotInventory valuation (fava conversion.py parity)", () => {
 
     it("nets a negative-unit total-cost reduction against the per-unit acquisition lot", () => {
       // Buy 10 HOOL {100 USD}, sell all of it as -10 HOOL {{1000 USD}}: both
-      // resolve to the SAME (HOOL, 100, USD) lot key, so the position is flat.
+      // resolve to the SAME (HOOL, 100, USD) lot key, so the position is flat
+      // and leaves, as Fava's CounterInventory pops it (w31/357).
       const inv = new LotInventory();
       inv.addPosting(heldAtCost("100", "USD"));
       inv.addPosting({
@@ -317,9 +319,7 @@ describe("LotInventory valuation (fava conversion.py parity)", () => {
       } as PostingJson);
       expect(
         str(inv.reduce(parseConversion("at_cost"), NO_PRICES, undefined)),
-      ).toEqual({
-        USD: "0",
-      });
+      ).toEqual({});
     });
 
     it("divides a negative-unit COMPOUND cost's total component by abs(units)", () => {
@@ -473,5 +473,82 @@ describe("valued amounts keep Decimal's decimal places (w22/016)", () => {
     expect(scaled(held(buy("10.50", "180.00")), "units")).toEqual({
       VTI: "10.50",
     });
+  });
+});
+
+/**
+ * w31/357: beancount's `Inventory.add_amount` and Fava's `CounterInventory.add`
+ * remove a lot that nets to zero, so the next amount starts a lot at its own
+ * places. A kept `0.000 USD` lot passed its places on: the trial balance and
+ * balance sheet read `-21.750 USD` after `28.050`, `-28.050` and `-21.75`,
+ * where Fava 1.31 reads `-21.75 USD`.
+ */
+describe("a lot that nets to zero passes on no places (w31/357)", () => {
+  const cash = (number: string): PostingJson => ({
+    account: "Assets:Cash",
+    units: { number, currency: "USD" },
+  });
+  const units = (inventory: LotInventory) =>
+    Object.fromEntries(
+      [
+        ...inventory.reduceScaled(
+          parseConversion("units"),
+          NO_PRICES,
+          undefined,
+        ),
+      ].map(([currency, { value, scale }]) => [currency, value.toFixed(scale)]),
+    );
+  const of = (...numbers: string[]) => {
+    const inventory = new LotInventory();
+    numbers.forEach((number) => inventory.addPosting(cash(number)));
+    return inventory;
+  };
+
+  it("starts the next amount at its own places", () => {
+    expect(units(of("28.050", "-28.050", "-21.75"))).toEqual({
+      USD: "-21.75",
+    });
+    // Without the zero in between, Decimal keeps the widest places.
+    expect(units(of("28.050", "-21.75"))).toEqual({ USD: "6.300" });
+  });
+
+  it("opens no lot for a zero amount", () => {
+    expect(units(of("0.000", "5"))).toEqual({ USD: "5" });
+    // A zero added to a held lot still widens it, as in Decimal.
+    expect(units(of("5", "0.000"))).toEqual({ USD: "5.000" });
+  });
+
+  it("drops a lot that nets to zero in addAmount and merge too", () => {
+    const amounts = new LotInventory();
+    amounts.addAmount("USD", new BigNumber("1.500"), 3);
+    amounts.addAmount("USD", new BigNumber("-1.5"), 3);
+    amounts.addAmount("USD", new BigNumber("2"), 0);
+    expect(units(amounts)).toEqual({ USD: "2" });
+
+    const merged = of("28.050");
+    merged.merge(of("-28.050"));
+    merged.merge(of("-21.75"));
+    expect(units(merged)).toEqual({ USD: "-21.75" });
+  });
+
+  it("reduces lots that net to zero across costs as Fava's reduce does", () => {
+    const lot = (number: string, cost: string): PostingJson => ({
+      account: "Assets:Broker",
+      units: { number, currency: "VTI" },
+      cost: { number: { kind: "per_unit", value: cost }, currency: "USD" },
+    });
+    const inventory = new LotInventory();
+    inventory.addPosting(lot("1.50", "10"));
+    inventory.addPosting(lot("-1.5", "11"));
+    inventory.addPosting(lot("2", "12"));
+    expect(units(inventory)).toEqual({ VTI: "2" });
+  });
+
+  it("reads stock's get_currency_units", () => {
+    const inventory = of("28.050", "-28.050", "-21.75");
+    const held = inventory.currencyUnits("USD");
+    expect(held.value.toFixed(held.scale)).toBe("-21.75");
+    const none = inventory.currencyUnits("EUR");
+    expect(none.value.toFixed(none.scale)).toBe("0");
   });
 });

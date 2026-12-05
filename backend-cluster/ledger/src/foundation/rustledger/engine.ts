@@ -22,6 +22,7 @@ import { restoreEntrySortOrder } from "./entry-sort-order";
 import { dropPaddingWithinTolerance, padLocator } from "./pad-tolerance";
 import { paddingCurrencyErrors } from "./pad-currencies";
 import { padAtCostErrors } from "./pad-at-cost";
+import { withStockPaddingNumbers } from "./stock-padding-numbers";
 import {
   errorKey,
   errorsHiddenByUnusedPads,
@@ -1970,6 +1971,13 @@ async function parseLedgerFilesUncached(
   // padding copies its pad's and balance's, so each copy keeps their order
   // and claims no written entry of its own (w31/350).
   orderMetaAsWritten(directives, files, entryPoint);
+  // At stock's places: a position that netted to zero passes none on (w31/357).
+  withStockPaddingNumbers(
+    directives,
+    padding.balances,
+    (transaction) =>
+      !uncounted.has(transaction) && !isUnbookedDirective(transaction),
+  );
   directives = mergePaddingTransactions(
     directives,
     padding.paddingTransactions,

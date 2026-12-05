@@ -1,0 +1,38 @@
+; A position that nets to zero passes no decimal places on in stock: its
+; Inventory removes it, so the next amount starts at its own (w31/357).
+option "operating_currency" "USD"
+
+2026-01-01 open Assets:Cash
+2026-01-01 open Assets:Purse
+2026-01-01 open Assets:Bank:Checking
+2026-01-01 open Assets:Wallet
+2026-01-01 open Expenses:Food
+2026-01-01 open Equity:Opening
+
+; The pad pads 71.75 USD after Cash netted to zero at 0.000.
+2026-01-02 * "fx"
+  Assets:Wallet  25.5 EUR @ 1.10 USD
+  Assets:Cash
+
+2026-01-03 pad Assets:Cash Equity:Opening
+2026-01-04 balance Assets:Cash  0 USD
+
+2026-01-05 * "lunch"
+  Expenses:Food  21.75 USD
+  Assets:Cash
+
+2026-01-06 pad Assets:Cash Equity:Opening
+2026-01-07 balance Assets:Cash  50.00 USD
+
+; The purse holds -21.75 USD, not -21.750 USD.
+2026-12-01 * "qa" "scale deposit"
+  Assets:Purse  28.050 USD
+  Assets:Bank:Checking
+
+2026-12-01 * "qa" "scale spend all"
+  Expenses:Food  28.050 USD
+  Assets:Purse
+
+2026-12-02 * "qa" "scale lunch"
+  Expenses:Food  21.75 USD
+  Assets:Purse

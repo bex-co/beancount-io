@@ -1089,6 +1089,49 @@ still differ each have a balance on a child account that fills its parent's
 pad, padding the engine does not make (w31/014). The BQL oracle's `pad-meta`
 queries and `scripts/padding-meta.ts` pin stock's answers.
 
+## A position that nets to zero: its decimal places
+
+Stock's `Inventory` removes a position whose units net to zero, so the next
+amount starts at its own decimal places: after `28.050 USD` and
+`-28.050 USD`, a `-21.75 USD` lunch holds `-21.75 USD`. Python's `Decimal`
+keeps the wider places of a sum, so a position kept at `0.000` passes three
+places on. rustledger 0.24.0 keeps a cost-less position at zero, at the places
+it had (upstream does so on purpose: #2385 removes only a lot held at cost),
+and the lunch read `-21.750 USD` (w31/357).
+
+Stock's pad plugin sums the padded account in the same `Inventory`. With a
+pad behind such a zero, the engine padded `71.750 USD` "for difference
+71.750 USD" where stock pads `71.75 USD`, and every balance after it read
+`50.000 USD` against `50.00 USD`. Stock's difference also keeps the
+balance amount's places, where the engine's does not: `balance … 0.000 USD`
+over `-15.13 USD` pads `15.130 USD` in stock and `15.13 USD` in the engine.
+These read stock's places now:
+
+- The padding. `withStockPaddingNumbers` (`stock-padding-numbers.ts`) sums the
+  padded account and its children as stock does, in `posting_sortkey` order,
+  without the transactions booking refused, and writes stock's figure into
+  both legs and the narration where it equals the engine's number. A figure
+  that differs stays the engine's. The journal, Entry Context, the reports,
+  the plaintext export and BQL's `position` read it.
+- The reports. `LotInventory` (`lot-inventory.ts`), behind the trial balance,
+  balance sheet, income statement and interval totals, removes a lot that
+  nets to zero, as Fava's `CounterInventory` does. They read `-21.75 USD`.
+- The account journal and Entry Context's balances, which already removed
+  a zero total (`journal-running-balance.ts`).
+
+One gap remains: a BQL inventory cell (`balance`, `sum(position)`,
+`BALANCES`) is the engine's arithmetic, so it still reads `-21.750 USD` and
+`50.000 USD`. The value is the same; only the places differ. w31/160 hides the
+engine's zero positions themselves (`heldPositions`), but not the places they
+pass on. No rewrite fixes it: which places stock keeps depends on where each
+group's running sum crossed zero, which no query reads. `sum(number)` keeps
+the wider places in stock too, so it reads alike. The BQL oracle's
+`zero-scale-*` queries pin stock's answers (the inventory cells allowlisted),
+and `scripts/padding-scale.ts` fails once a release drops a zero position. Not
+yet reported upstream: the raw engine's cell after the sale is
+`{"positions":[{"units":{"number":"0.000","currency":"USD"}}]}`, and the next
+posting is added to it.
+
 ## BQL: a day's entries in two files
 
 Stock sorts a day's entries by type and then by line number alone, with no

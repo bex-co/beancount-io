@@ -722,5 +722,40 @@
       "backend-cluster/ledger/README.md"
     ],
     "note": "balance is an inventory: the pinned engine orders it by the number of its first position, stock by its sorted position list. No key list over one row spells that, so the query runs as written. Upstream rustledger #2446 (33737b2dde) orders amounts, positions and inventories as stock but is in no release after 0.24.0; the engine bump that brings it, the one w6/018 waits on for MIN/MAX, turns this entry stale (w31/353)."
+  },
+  {
+    "id": "zero-scale-balance",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/357.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine keeps a cost-less position that nets to zero at the places it had (0.000 USD), so the next amount takes them on: an inventory cell reads balance -21.750 USD where stock's Inventory, which removes a zero position, reads -21.75 USD. The places are the only difference; the value is the same. The padding figure and the journal, Entry Context and report balances read stock's places (w31/357); BQL inventory cells need the engine. Upstream rustledger keeps a cost-less zero position on purpose (#2385), so no release fixes it yet."
+  },
+  {
+    "id": "zero-scale-sum",
+    "differences": [
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/357.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine keeps a cost-less position that nets to zero at the places it had (0.000 USD), so the next amount takes them on: an inventory cell reads sum(position) -21.750 USD and 50.000 USD where stock's Inventory, which removes a zero position, reads -21.75 USD and 50.00 USD. The places are the only difference; the value is the same. The padding figure and the journal, Entry Context and report balances read stock's places (w31/357); BQL inventory cells need the engine. Upstream rustledger keeps a cost-less zero position on purpose (#2385), so no release fixes it yet."
+  },
+  {
+    "id": "zero-scale-balances",
+    "differences": [
+      "columns",
+      "cells"
+    ],
+    "references": [
+      ".pm/w31/done/357.md",
+      ".pm/w31/done/268.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "The pinned engine keeps a cost-less position that nets to zero at the places it had (0.000 USD), so the next amount takes them on: an inventory cell reads BALANCES -21.750 USD and 50.000 USD where stock's Inventory, which removes a zero position, reads -21.75 USD and 50.00 USD. The places are the only difference; the value is the same. The padding figure and the journal, Entry Context and report balances read stock's places (w31/357); BQL inventory cells need the engine. Upstream rustledger keeps a cost-less zero position on purpose (#2385), so no release fixes it yet. Stock names the column after the SELECT it expands to (SUM((position))); the engine names it balance (w31/268)."
   }
 ]

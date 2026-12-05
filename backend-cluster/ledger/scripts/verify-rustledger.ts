@@ -115,6 +115,7 @@ import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyCrossFilePadSource } from "./cross-file-pad-source";
 import { verifyPreOpenPads } from "./pre-open-pads";
 import { verifyPaddingMeta } from "./padding-meta";
+import { verifyPaddingScale } from "./padding-scale";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyAverageSaleNotBooked } from "./average-sale-not-booked";
 import { verifyBareTotalCostSale } from "./bare-total-cost-sale";
@@ -12260,6 +12261,7 @@ poptag #qa-pushed
   await verifyCrossFilePadSource();
   await verifyPreOpenPads();
   await verifyPaddingMeta();
+  await verifyPaddingScale();
 
   console.log("\nAll rustledger engine checks passed.");
 }

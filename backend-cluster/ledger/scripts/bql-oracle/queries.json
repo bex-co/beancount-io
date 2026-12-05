@@ -2139,5 +2139,29 @@
     "ledger": "order-keys.bean",
     "source": "w31/353",
     "query": "SELECT date, account, balance WHERE account ~ '^(Liabilities|Expenses:Qa)' ORDER BY balance"
+  },
+  {
+    "id": "zero-scale-padding",
+    "ledger": "zero-scale.bean",
+    "source": "w31/357",
+    "query": "SELECT date, narration, position WHERE flag = 'P' AND account = 'Assets:Cash'"
+  },
+  {
+    "id": "zero-scale-balance",
+    "ledger": "zero-scale.bean",
+    "source": "w31/357",
+    "query": "SELECT date, position, balance WHERE account = 'Assets:Purse'"
+  },
+  {
+    "id": "zero-scale-sum",
+    "ledger": "zero-scale.bean",
+    "source": "w31/357",
+    "query": "SELECT account, sum(position) WHERE account ~ '^Assets:(Cash|Purse)$' GROUP BY account ORDER BY account"
+  },
+  {
+    "id": "zero-scale-balances",
+    "ledger": "zero-scale.bean",
+    "source": "w31/357",
+    "query": "BALANCES"
   }
 ]
