@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { Button } from "@/common/components/ui/button";
@@ -37,6 +37,7 @@ import {
   getFilename,
 } from "../../shared/lib/utils";
 import LedgerFileBreadcrumb from "../../shared/components/ledger-file-breadcrumb";
+import { FilePaneHeader } from "../../shared/components/files-workspace";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { LedgerWritePermission } from "@/common/components/ledger-permission/write";
 import { useIsMac } from "../hooks/use-platform";
@@ -63,6 +64,12 @@ interface FileActionButtonsProps {
   onDelete?: () => void | Promise<void>;
   canEdit?: boolean;
   onEdit?: () => void;
+  /** Controls before the menu, in place of Edit (the open editor's Save). */
+  actions?: ReactNode;
+  /** Items above Download (the open editor's tools). */
+  menuItems?: ReactNode;
+  /** See Radix: an item that works in the editor hands focus to it. */
+  onMenuCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -70,7 +77,7 @@ interface FileActionButtonsProps {
  */
 export const FileMetadataBar = ({ fileContent }: FileMetadataBarProps) => {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-4 text-xs text-muted-foreground">
+    <div className="flex min-w-0 items-center justify-end gap-3 sm:gap-4 text-xs text-muted-foreground tabular-nums">
       <div className="flex items-center gap-1">
         <HardDrive className="h-3 w-3 shrink-0" />
         <span className="truncate">{formatFileSize(fileContent.size)}</span>
@@ -83,7 +90,7 @@ export const FileMetadataBar = ({ fileContent }: FileMetadataBarProps) => {
           </span>
         </div>
       )}
-      <div className="hidden sm:flex items-center gap-1">
+      <div className="flex shrink-0 items-center gap-1 font-mono">
         <GitCommit className="h-3 w-3 shrink-0" />
         <span className="truncate">
           {fileContent.lastCommitSha
@@ -105,6 +112,9 @@ export const FileActionButtons = ({
   onDelete,
   canEdit = false,
   onEdit,
+  actions,
+  menuItems,
+  onMenuCloseAutoFocus,
 }: FileActionButtonsProps) => {
   const { t } = useTranslations();
   const isMac = useIsMac();
@@ -167,23 +177,24 @@ export const FileActionButtons = ({
 
   return (
     <>
-      <div className="flex items-center gap-2 flex-wrap">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 sm:gap-2">
+          {actions}
           {canEdit && onEdit && (
             <LedgerWritePermission>
               <Button
                 variant="default"
                 size="sm"
                 onClick={onEdit}
-                className="flex items-center gap-2"
-                // The visible label and shortcut hide at narrow widths; the
-                // name must not depend on CSS breakpoints (w4/240).
+                className="flex items-center gap-2 pointer-coarse:min-h-11 pointer-coarse:px-4"
+                // The shortcut hides at narrow widths; the name must not
+                // depend on CSS breakpoints (w4/240).
                 aria-label={t("common.edit")}
                 aria-keyshortcuts={isMac ? "Meta+E" : "Control+E"}
               >
                 <Edit aria-hidden="true" className="h-4 w-4" />
-                <span className="hidden md:inline">{t("common.edit")}</span>
-                <span className="ml-auto text-xs tracking-widest text-primary-foreground/70 hidden sm:inline">
+                <span>{t("common.edit")}</span>
+                <span className="ml-auto text-xs tracking-widest text-primary-foreground hidden lg:inline pointer-coarse:hidden">
                   {isMac ? "⌘E" : "Ctrl+E"}
                 </span>
               </Button>
@@ -195,13 +206,17 @@ export const FileActionButtons = ({
                 ref={moreActionsTriggerRef}
                 variant="outline"
                 size="sm"
-                className="size-8 p-0"
+                className="size-8 p-0 pointer-coarse:size-11"
               >
                 <EllipsisVertical className="h-4 w-4" />
                 <span className="sr-only">{t("common.moreActions")}</span>
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
+            <DropdownMenuContent
+              align="end"
+              onCloseAutoFocus={onMenuCloseAutoFocus}
+            >
+              {menuItems}
               <DropdownMenuItem
                 onClick={handleDownload}
                 disabled={downloadableContent(fileContent) === null}
@@ -350,12 +365,12 @@ export const ImageFileView = ({
   };
 
   return (
-    <div className="flex flex-col flex-1">
-      <div className="mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <h2 className="text-lg sm:text-xl font-semibold">
-            <LedgerFileBreadcrumb type="file" path={filePath} />
-          </h2>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FilePaneHeader
+        title={
+          <LedgerFileBreadcrumb type="file" path={filePath} icon={false} />
+        }
+        actions={
           <FileActionButtons
             filename={filename}
             fileContent={fileContent}
@@ -363,10 +378,14 @@ export const ImageFileView = ({
             onDelete={onDelete}
             canEdit={false}
           />
-        </div>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+        {renderImageContent()}
+      </div>
+      <div className="shrink-0 border-t px-3 py-2">
         <FileMetadataBar fileContent={fileContent} />
       </div>
-      <div className="flex flex-col flex-1">{renderImageContent()}</div>
     </div>
   );
 };
@@ -403,16 +422,22 @@ export const PDFFileView = ({
     }
 
     const src = `data:application/pdf;base64,${fileContent.content}`;
-    return <iframe src={src} width="100%" height="600px" title={filename} />;
+    return (
+      <iframe
+        src={src}
+        title={filename}
+        className="min-h-[24rem] w-full flex-1 rounded-md border"
+      />
+    );
   };
 
   return (
-    <div className="flex flex-col flex-1">
-      <div className="mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <h2 className="text-lg sm:text-xl font-semibold">
-            <LedgerFileBreadcrumb type="file" path={filePath} />
-          </h2>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FilePaneHeader
+        title={
+          <LedgerFileBreadcrumb type="file" path={filePath} icon={false} />
+        }
+        actions={
           <FileActionButtons
             filename={filename}
             fileContent={fileContent}
@@ -420,10 +445,14 @@ export const PDFFileView = ({
             onDelete={onDelete}
             canEdit={false}
           />
-        </div>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+        {renderPDFContent()}
+      </div>
+      <div className="shrink-0 border-t px-3 py-2">
         <FileMetadataBar fileContent={fileContent} />
       </div>
-      <div className="flex flex-col flex-1">{renderPDFContent()}</div>
     </div>
   );
 };
@@ -471,12 +500,12 @@ export const UnknownFileView = ({
   };
 
   return (
-    <div className="flex flex-col flex-1">
-      <div className="mb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-3">
-          <h2 className="text-lg sm:text-xl font-semibold">
-            <LedgerFileBreadcrumb type="file" path={filePath} />
-          </h2>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FilePaneHeader
+        title={
+          <LedgerFileBreadcrumb type="file" path={filePath} icon={false} />
+        }
+        actions={
           <FileActionButtons
             filename={filename}
             fileContent={fileContent}
@@ -484,10 +513,14 @@ export const UnknownFileView = ({
             onDelete={onDelete}
             canEdit={false}
           />
-        </div>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3">
+        {renderUnknownContent()}
+      </div>
+      <div className="shrink-0 border-t px-3 py-2">
         <FileMetadataBar fileContent={fileContent} />
       </div>
-      <div className="flex flex-col flex-1">{renderUnknownContent()}</div>
     </div>
   );
 };

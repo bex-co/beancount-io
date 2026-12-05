@@ -5,6 +5,7 @@ import {
   PopoverTrigger,
 } from "@/common/components/ui/popover";
 import { Button } from "@/common/components/ui/button";
+import { cn } from "@/common/lib/utils/utils";
 import { Input } from "@/common/components/ui/input";
 import {
   Tabs,
@@ -29,6 +30,8 @@ import { useDeploymentInfo } from "@/common/hooks/use-deployment-info";
 
 interface LedgerCloneUrlMenuProps {
   ledgerId: string;
+  /** Icon only below 768px, where a pane header has no room for its label. */
+  compact?: boolean;
 }
 
 interface CloneUrlInputProps {
@@ -87,13 +90,14 @@ export function CloneUrlInput({
         value={url}
         readOnly
         aria-labelledby={labelledBy}
-        className="font-mono text-xs flex-1"
+        // A long address says it goes on; Copy has all of it.
+        className="font-mono text-base text-ellipsis flex-1 md:text-xs pointer-coarse:h-11"
       />
       <Button
         size="sm"
         variant="outline"
         onClick={handleCopy}
-        className="shrink-0"
+        className="shrink-0 pointer-coarse:size-11"
         aria-label={copyLabel}
       >
         {copied ? (
@@ -147,6 +151,7 @@ function HttpsCredentialHint() {
  */
 export default function LedgerCloneUrlMenu({
   ledgerId,
+  compact = false,
 }: LedgerCloneUrlMenuProps) {
   const { t } = useTranslations();
   const headingId = useId();
@@ -211,15 +216,24 @@ export default function LedgerCloneUrlMenu({
         <Button
           variant="outline"
           size="sm"
-          className="pointer-coarse:min-h-11 pointer-coarse:px-4"
+          aria-label={compact ? t("ledgerEditor.gitClone") : undefined}
+          className={cn(
+            "pointer-coarse:min-h-11 pointer-coarse:px-4 data-[state=open]:bg-accent dark:data-[state=open]:bg-accent",
+            compact &&
+              "max-md:size-8 max-md:px-0 max-md:pointer-coarse:size-11 max-md:pointer-coarse:px-0",
+          )}
         >
-          <GitBranch className="mr-1 h-4 w-4" />
-          {t("ledgerEditor.gitClone")}
+          <GitBranch aria-hidden="true" className="h-4 w-4 md:me-1" />
+          <span className={compact ? "hidden md:inline" : undefined}>
+            {t("ledgerEditor.gitClone")}
+          </span>
         </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
-        className="w-96 p-0"
+        // Never wider than the screen less a 12px gutter each side.
+        collisionPadding={12}
+        className="w-[min(24rem,calc(100vw-1.5rem))] p-0"
         // Radix gives this popup role="dialog"; point it at the heading that
         // is already on screen rather than inventing a second name.
         aria-labelledby={headingId}
@@ -227,9 +241,9 @@ export default function LedgerCloneUrlMenu({
         <div className="flex flex-col">
           {/* Header */}
           <div className="px-4 py-3 border-b">
-            <h4 id={headingId} className="font-semibold text-sm">
+            <h2 id={headingId} className="text-base font-semibold md:text-sm">
               {t("ledgerEditor.cloneRepository")}
-            </h4>
+            </h2>
           </div>
 
           {/* Tabs and Input */}
@@ -239,7 +253,7 @@ export default function LedgerCloneUrlMenu({
               onValueChange={setActiveTab}
             >
               <TabsList
-                className={`grid w-full ${sshUrl ? "grid-cols-2" : "grid-cols-1"}`}
+                className={`grid w-full pointer-coarse:h-12 ${sshUrl ? "grid-cols-2" : "grid-cols-1"}`}
               >
                 <TabsTrigger value="https" className="text-xs">
                   <span id={httpTabId}>HTTP</span>

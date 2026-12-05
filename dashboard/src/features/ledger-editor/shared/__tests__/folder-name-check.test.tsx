@@ -26,6 +26,13 @@ import type { EditorProps } from "@monaco-editor/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
+// The Files workspace around the page, without the tree's own reads: this
+// suite counts the folder reads the name check makes.
+vi.mock(
+  "@/features/ledger-editor/shared/components/files-workspace",
+  () =>
+    import("@/features/ledger-editor/shared/components/__tests__/files-workspace-stub"),
+);
 import CreateFilePage from "@/features/ledger-editor/create-file";
 import UploadFilesPage from "@/features/ledger-editor/upload-files";
 
@@ -190,14 +197,35 @@ async function createForm(lookups: Lookup[], dir = "") {
   const filename = await screen.findByPlaceholderText(
     page.t("ledgerEditor.nameYourFile"),
   );
-  const contents = screen.getByRole("textbox", { name: "File contents" });
+  const contents = () => screen.getByRole("textbox", { name: "File contents" });
   const save = () =>
-    screen.getByRole("button", { name: page.t("common.save") });
+    screen.getByRole("button", { name: page.t("ledgerEditor.createFile") });
+  /** Name the file in the tree; it is confirmed (Enter) separately. */
   const draft = async (name: string) => {
     fireEvent.change(filename, { target: { value: name } });
-    fireEvent.change(contents, { target: { value: "; café 4.00995 BTC\n" } });
   };
-  return { ...page, filename, contents, save, draft };
+  const confirm = () => fireEvent.keyDown(filename, { key: "Enter" });
+  /** Enter opens the draft once the name is usable; then the text is typed. */
+  const opens = () =>
+    waitFor(() => {
+      if (filename.isConnected) confirm();
+      fireEvent.change(contents(), {
+        target: { value: "; café 4.00995 BTC\n" },
+      });
+    });
+  /** While the name cannot be checked or clashes, Enter opens no draft. */
+  const refused = () => {
+    confirm();
+    expect(
+      screen.queryByRole("textbox", { name: "File contents" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", {
+        name: page.t("ledgerEditor.createFile"),
+      }),
+    ).not.toBeInTheDocument();
+  };
+  return { ...page, filename, contents, save, draft, opens, refused };
 }
 
 async function uploadForm(lookups: Lookup[]) {
@@ -239,13 +267,13 @@ async function uploadForm(lookups: Lookup[]) {
 }
 
 describe("Create File's name check when the folder read fails", () => {
-  it("holds Save, retries only the folder read, and restores the clash", async () => {
+  it("opens no draft, retries only the folder read, and restores the clash", async () => {
     const page = await createForm(["fail", "fail", ["main.bean"]]);
     await page.draft("main.bean");
 
     await waitFor(() => expect(page.checkFailed()).toBeInTheDocument());
     expect(page.clash()).toBeNull();
-    expect(page.save()).toBeDisabled();
+    page.refused();
     expect(page.filename).toHaveAccessibleDescription(
       page.t("ledgerEditor.folderNamesFailed") +
         " " +
@@ -256,17 +284,16 @@ describe("Create File's name check when the folder read fails", () => {
     await page.retryFails();
     expect(page.checkFailed()).toBeInTheDocument();
     expect(page.tryAgain()).toHaveFocus();
-    expect(page.save()).toBeDisabled();
 
     // A successful one reinstates the clash the healthy read shows.
     await page.user.click(page.tryAgain());
     await waitFor(() => expect(page.clash()).toBeInTheDocument());
     expect(page.checkFailed()).toBeNull();
-    expect(page.save()).toBeDisabled();
+    page.refused();
     expect(page.filename).toHaveValue("main.bean");
-    expect(page.contents).toHaveValue("; café 4.00995 BTC\n");
 
     fireEvent.change(page.filename, { target: { value: "new.bean" } });
+    await page.opens();
     expect(page.save()).toBeEnabled();
     expect(page.requests).toEqual([
       "GetLedgerDirContent",
@@ -283,7 +310,7 @@ describe("Create File's name check when the folder read fails", () => {
     await page.draft("main.bean");
 
     expect(page.checking()).toBeInTheDocument();
-    expect(page.save()).toBeDisabled();
+    page.refused();
     await act(async () => release(["main.bean"]));
     await waitFor(() => expect(page.clash()).toBeInTheDocument());
     expect(page.checking()).toBeNull();
@@ -292,7 +319,8 @@ describe("Create File's name check when the folder read fails", () => {
   it("allows a new name once an empty folder has been read", async () => {
     const page = await createForm([[]]);
     await page.draft("new.bean");
-    await waitFor(() => expect(page.save()).toBeEnabled());
+    await page.opens();
+    expect(page.save()).toBeEnabled();
     expect(page.checkFailed()).toBeNull();
     expect(page.checking()).toBeNull();
   });
@@ -301,13 +329,15 @@ describe("Create File's name check when the folder read fails", () => {
     const page = await createForm(["fail"]);
     await page.draft("reports/new.bean");
     await waitFor(() => expect(page.checkFailed()).toBeInTheDocument());
+    await page.opens();
     expect(page.save()).toBeEnabled();
   });
 
   it("treats a folder that does not exist yet as empty, not failed", async () => {
     const page = await createForm(["notFound"], "FY2030");
     await page.draft("main.bean");
-    await waitFor(() => expect(page.save()).toBeEnabled());
+    await page.opens();
+    expect(page.save()).toBeEnabled();
     expect(page.checkFailed()).toBeNull();
     expect(page.clash()).toBeNull();
   });
@@ -324,7 +354,7 @@ describe("Create File's name check when the folder read fails", () => {
     expect(page.requests.length).toBeGreaterThan(1);
     expect(page.clash()).toBeInTheDocument();
     expect(page.checkFailed()).toBeNull();
-    expect(page.save()).toBeDisabled();
+    page.refused();
   });
 });
 

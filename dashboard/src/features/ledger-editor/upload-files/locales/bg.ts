@@ -13,7 +13,7 @@ const bgUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "Плъзнете файлове тук, за да ги добавите към вашето хранилище",
+      message: "Плъзнете файлове тук, за да ги добавите към тази папка",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -47,7 +47,7 @@ const bgUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "Максимален размер на файл: 1MB",
+      message: "Максимален размер на файл: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

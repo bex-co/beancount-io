@@ -121,10 +121,13 @@ async function setup() {
   await screen.findByRole("heading", { name: t("ledgerEditor.createFile") });
 
   const user = userEvent.setup();
+  // Named in the tree; Enter opens the draft in the editor.
   const filename = screen.getByPlaceholderText(t("ledgerEditor.nameYourFile"));
-  const contents = screen.getByRole("textbox", { name: "File contents" });
   const draft = '2026-10-23 * "café 日本語"\n  Assets:Btc  4.00995 BTC\n';
-  await user.type(filename, "qa-unsaved.md");
+  await user.type(filename, "qa-unsaved.md{Enter}");
+  const contents = await screen.findByRole("textbox", {
+    name: "File contents",
+  });
   await user.click(contents);
   await user.paste(draft);
   const button = (name: string) =>
@@ -140,18 +143,20 @@ async function setup() {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   };
   const retainsDraft = () => {
-    expect(filename).toHaveValue("qa-unsaved.md");
+    expect(document.querySelector("[data-draft-file]")).toHaveTextContent(
+      "qa-unsaved.md",
+    );
     expect(contents).toHaveValue(draft);
     expect(router.state.location.pathname).toBe(
       "/ledger/alice/books/files/new/main",
     );
     expect(mutate).not.toHaveBeenCalled();
   };
-  return { router, user, filename, contents, button, choose, retainsDraft };
+  return { router, user, contents, button, choose, retainsDraft };
 }
 
 describe("Create File keeps the keyboard position when leaving is cancelled", () => {
-  it("returns Stay to Cancel, and Tab continues to Save", async () => {
+  it("returns Stay to Cancel, and Tab continues to Create File", async () => {
     const { user, button, choose, retainsDraft } = await setup();
     button("common.cancel").focus();
     await user.keyboard("{Enter}");
@@ -159,7 +164,7 @@ describe("Create File keeps the keyboard position when leaving is cancelled", ()
 
     await waitFor(() => expect(button("common.cancel")).toHaveFocus());
     await user.tab();
-    expect(button("common.save")).toHaveFocus();
+    expect(button("ledgerEditor.createFile")).toHaveFocus();
     retainsDraft();
   });
 
@@ -186,14 +191,14 @@ describe("Create File keeps the keyboard position when leaving is cancelled", ()
     retainsDraft();
   });
 
-  it("resumes at the filename when nothing on the page asked to leave", async () => {
-    const { router, filename, choose, retainsDraft } = await setup();
+  it("resumes in the draft's text when nothing on the page asked to leave", async () => {
+    const { router, contents, choose, retainsDraft } = await setup();
     // Focus on the page body, as after browser Back or a global shortcut.
     (document.activeElement as HTMLElement).blur();
     void router.navigate({ to: "/ledger/alice/books/journal" });
     await choose("ledgerEditor.stay");
 
-    await waitFor(() => expect(filename).toHaveFocus());
+    await waitFor(() => expect(contents).toHaveFocus());
     retainsDraft();
   });
 

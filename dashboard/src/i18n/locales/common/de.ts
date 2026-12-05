@@ -475,11 +475,6 @@ const deCommon: Record<string, TranslationEntry> = {
       "Sehen Sie die in {ledgerName} erfassten Kurspaare und die Wechselkurshistorie jedes einzelnen.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Neue Datei in {ledgerName} erstellen. Fügen Sie Beancount-Hauptbuchdateien oder Dokumente zu Ihrem Repository hinzu.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Dokumente anzeigen, die an Transaktionen in {ledgerName} angehängt sind. Überprüfen Sie Belege, Rechnungen und Begleitdokumentation.",
@@ -540,11 +535,6 @@ const deCommon: Record<string, TranslationEntry> = {
       "Saldenbilanz für {ledgerName}. Überprüfen Sie Soll und Haben in allen Konten.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Dateien in {ledgerName} hochladen. Importieren Sie vorhandene Beancount-Dateien oder -Dokumente.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Buchungen",
     description: "Auto-generated from code usage",
@@ -560,10 +550,6 @@ const deCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Waren",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Datei erstellen",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Dokumente",
@@ -612,10 +598,6 @@ const deCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Saldenbilanz",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Dateien hochladen",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "Versionsverlauf",

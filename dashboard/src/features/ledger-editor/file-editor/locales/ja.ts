@@ -122,6 +122,52 @@ const jaFileEditor: Record<string, { message: string; description: string }> = {
     message: "サポートされていないファイル形式",
     description: "Message shown for files that cannot be displayed",
   },
+  "ledgerEditor.unsavedChangesInFile": {
+    message:
+      "{filename} の変更は保存されていません。今移動すると、変更は失われます。",
+    description:
+      "Unsaved-changes dialog text naming the open file; {filename} is its name. Shown with Stay and Leave without saving",
+  },
+  "ledgerEditor.saved": {
+    message: "保存済み",
+    description:
+      "State of the file editor's Save button when there is nothing left to save; also read out once a save lands",
+  },
+  "ledgerEditor.doneEditing": {
+    message: "完了",
+    description:
+      "Button on touch screens that stops editing a file and goes back to reading it",
+  },
+  "ledgerEditor.discardChanges": {
+    message: "変更を破棄",
+    description:
+      "Menu item and confirm button that drop a file's unsaved edits and put its saved text back",
+  },
+  "ledgerEditor.discardChangesTitle": {
+    message: "変更を破棄しますか？",
+    description:
+      "Title of the question asked before a file's unsaved edits are dropped",
+  },
+  "ledgerEditor.discardChangesDescription": {
+    message: "前回の保存以降に {filename} に加えた変更は失われます。",
+    description:
+      "Says which edits are lost; {filename} is the open file's name. Shown with Keep editing and Discard Changes",
+  },
+  "ledgerEditor.leaveEditorHint": {
+    message: "エディターから移動するには、Esc を押してから Tab を押します。",
+    description:
+      "Read by a screen reader with the file editor, where Tab indents: how the keyboard leaves it",
+  },
+  "ledgerEditor.tabLeavesEditor": {
+    message: "次の Tab でエディターから移動します",
+    description:
+      "Shown after Escape in the file editor: the next Tab moves to the next control instead of indenting",
+  },
+  "ledgerEditor.fileNotSaved": {
+    message: "{filename} は保存されませんでした：{reason}",
+    description:
+      "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
 };
 
 export default jaFileEditor;

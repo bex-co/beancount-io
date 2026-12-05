@@ -5,11 +5,6 @@ import ruUploadFiles from "../upload-files/locales/ru";
 
 const ruLedgerEditor: Record<string, { message: string; description: string }> =
   {
-    "ledgerEditor.newFileContentsLabel": {
-      message: "Содержимое нового файла",
-      description:
-        "Accessible name of the new file editor before the file has a name",
-    },
     "ledgerEditor.fileContentsLabel": {
       message: "Содержимое {path}",
       description:
@@ -59,6 +54,60 @@ const ruLedgerEditor: Record<string, { message: string; description: string }> =
       message: "Уже есть в этой папке под именем {name}",
       description:
         "A new file or upload whose name differs from an existing one only by letter case, Unicode form or an invisible character; {name} is the existing spelling",
+    },
+    "ledgerEditor.fileErrorCount": {
+      message: "{count} ошибки",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors)",
+    },
+    "ledgerEditor.fileErrorCount_one": {
+      message: "{count} ошибка",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category one",
+    },
+    "ledgerEditor.fileErrorCount_few": {
+      message: "{count} ошибки",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category few",
+    },
+    "ledgerEditor.fileErrorCount_many": {
+      message: "{count} ошибок",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category many",
+    },
+    "ledgerEditor.fileErrorCount_other": {
+      message: "{count} ошибки",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category other",
+    },
+    "ledgerEditor.newTransaction": {
+      message: "Новая транзакция",
+      description:
+        "Button, menu item and suggestion that start a transaction in a Beancount file, dated today",
+    },
+    "ledgerEditor.unsavedChangesInFiles_one": {
+      message:
+        "В {count} файле есть несохранённые изменения. Если уйти сейчас, они будут потеряны.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category one",
+    },
+    "ledgerEditor.unsavedChangesInFiles_few": {
+      message:
+        "В {count} файлах есть несохранённые изменения. Если уйти сейчас, они будут потеряны.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category few",
+    },
+    "ledgerEditor.unsavedChangesInFiles_many": {
+      message:
+        "В {count} файлах есть несохранённые изменения. Если уйти сейчас, они будут потеряны.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category many",
+    },
+    "ledgerEditor.unsavedChangesInFiles_other": {
+      message:
+        "В {count} файла есть несохранённые изменения. Если уйти сейчас, они будут потеряны.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category other",
     },
   };
 

@@ -13,7 +13,7 @@ const enUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "Drag files here to add them to your repository",
+      message: "Drag files here to add them to this folder",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -46,7 +46,7 @@ const enUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "Maximum file size: 1MB",
+      message: "Maximum file size: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

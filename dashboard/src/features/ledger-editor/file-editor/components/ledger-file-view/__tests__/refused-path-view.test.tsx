@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { render, screen } from "@testing-library/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { describe, expect, it, vi } from "vitest";
@@ -28,6 +29,10 @@ vi.mock("@apollo/client/react", () => ({
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
   useParams: () => ({}),
+  // The pane's title row links its folders.
+  Link: ({ children }: { children: React.ReactNode }) => (
+    <a href="#">{children}</a>
+  ),
 }));
 vi.mock("@/common/hooks/use-file-navigate", () => ({
   useFileNavigate: () => vi.fn(),

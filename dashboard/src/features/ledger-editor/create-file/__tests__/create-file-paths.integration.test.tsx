@@ -205,8 +205,14 @@ async function setup({
     path: "/ledger/$ledgerOwner/$ledgerName/files/tree/$branch/$",
     component: () => <h1>Files destination</h1>,
   });
+  // A created file opens where it now lives.
+  const blob = createRoute({
+    getParentRoute: () => root,
+    path: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
+    component: () => <h1>File destination</h1>,
+  });
   const router = createRouter({
-    routeTree: root.addChildren([createRouteFixture, tree]),
+    routeTree: root.addChildren([createRouteFixture, tree, blob]),
     history: createMemoryHistory({
       initialEntries: [
         `/ledger/alice/books/files/new/main${dir ? `/${dir}` : ""}`,
@@ -243,9 +249,44 @@ async function setup({
         localization.i18n.t("ledgerEditor.nameYourFile"),
       ),
     save: () =>
-      screen.getByRole("button", { name: localization.i18n.t("common.save") }),
+      screen.getByRole("button", {
+        name: localization.i18n.t("ledgerEditor.createFile"),
+      }),
+    // The name is confirmed with Enter in the tree, which opens the draft
+    // once the folder's names are known and the name is usable.
+    confirm: () => fireEvent.keyDown(nameField(), { key: "Enter" }),
+    confirmWhenReady: () =>
+      waitFor(() => {
+        const field = queryNameField();
+        if (field) fireEvent.keyDown(field, { key: "Enter" });
+        expect(
+          screen.getByRole("textbox", { name: "File contents" }),
+        ).toBeInTheDocument();
+      }),
+    /** Enter on an unusable name opens no draft, so nothing can be written. */
+    refused: () => {
+      expect(
+        screen.queryByRole("textbox", { name: "File contents" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", {
+          name: localization.i18n.t("ledgerEditor.createFile"),
+        }),
+      ).not.toBeInTheDocument();
+    },
+    draftRow: () => document.querySelector<HTMLElement>("[data-draft-file]"),
     refreshPermission: () => view.rerender(contents(1)),
   };
+  function queryNameField() {
+    return screen.queryByPlaceholderText(
+      localization.i18n.t("ledgerEditor.nameYourFile"),
+    );
+  }
+  function nameField() {
+    return screen.getByPlaceholderText(
+      localization.i18n.t("ledgerEditor.nameYourFile"),
+    );
+  }
 }
 
 describe("including a new ledger file", () => {
@@ -255,14 +296,15 @@ describe("including a new ledger file", () => {
   it("adds one include by default after the last include and preserves CRLF and the BOM", async () => {
     const mainText =
       '\uFEFFinclude "opening.bean"\r\ninclude "2025.bean"\r\n\r\n; keep this';
-    const { filename, save, requests } = await setup({
+    const { filename, save, requests, confirmWhenReady } = await setup({
       unloaded: true,
       mainText,
     });
     fireEvent.change(filename(), { target: { value: path } });
+    await confirmWhenReady();
     expect(screen.getByRole("switch", { name: label })).toBeChecked();
     await userEvent.setup().click(save());
-    await screen.findByRole("heading", { name: "Files destination" });
+    await screen.findByRole("heading", { name: "File destination" });
     expect(
       requests.find(({ name }) => name === "UpdateLedgerFile")?.variables,
     ).toMatchObject({
@@ -276,10 +318,12 @@ describe("including a new ledger file", () => {
   });
 
   it("leaves a lasting warning and the completed create when the switch is off", async () => {
-    const { filename, save, requests, mutations } = await setup({
-      unloaded: true,
-    });
+    const { filename, save, requests, mutations, confirmWhenReady } =
+      await setup({
+        unloaded: true,
+      });
     fireEvent.change(filename(), { target: { value: path } });
+    await confirmWhenReady();
     const user = userEvent.setup();
     await user.click(screen.getByRole("switch", { name: label }));
     await user.click(save());
@@ -296,23 +340,25 @@ describe("including a new ledger file", () => {
   });
 
   it("doesn't duplicate an existing include", async () => {
-    const { filename, save, requests } = await setup({
+    const { filename, save, requests, confirmWhenReady } = await setup({
       unloaded: true,
       mainText: `\uFEFFinclude "${path}"`,
     });
     fireEvent.change(filename(), { target: { value: path } });
+    await confirmWhenReady();
     await userEvent.setup().click(save());
-    await screen.findByRole("heading", { name: "Files destination" });
+    await screen.findByRole("heading", { name: "File destination" });
     expect(requests.some(({ name }) => name === "UpdateLedgerFile")).toBe(
       false,
     );
   });
 
   it("keeps a file already loaded through another include", async () => {
-    const { filename, save, requests } = await setup();
+    const { filename, save, requests, confirmWhenReady } = await setup();
     fireEvent.change(filename(), { target: { value: path } });
+    await confirmWhenReady();
     await userEvent.setup().click(save());
-    await screen.findByRole("heading", { name: "Files destination" });
+    await screen.findByRole("heading", { name: "File destination" });
     expect(requests.some(({ name }) => name === "GetLedgerSourceFiles")).toBe(
       true,
     );
@@ -322,11 +368,13 @@ describe("including a new ledger file", () => {
   });
 
   it("keeps the new file when updating main.bean fails", async () => {
-    const { filename, save, requests, mutations } = await setup({
-      unloaded: true,
-      failInclude: true,
-    });
+    const { filename, save, requests, mutations, confirmWhenReady } =
+      await setup({
+        unloaded: true,
+        failInclude: true,
+      });
     fireEvent.change(filename(), { target: { value: path } });
+    await confirmWhenReady();
     await userEvent.setup().click(save());
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "years/2026.beancount was created, but it couldn't be added to main.bean. Its entries won't count until the file is included.",
@@ -336,7 +384,7 @@ describe("including a new ledger file", () => {
     ).toHaveLength(1);
     expect(mutations).toHaveLength(1);
     expect(
-      screen.queryByRole("button", { name: "Save" }),
+      screen.queryByRole("button", { name: "Create File" }),
     ).not.toBeInTheDocument();
     expect(toast.error).not.toHaveBeenCalled();
   });
@@ -344,8 +392,9 @@ describe("including a new ledger file", () => {
   it.each(["main.bean", "bank.csv"])(
     "doesn't offer an include for %s",
     async (name) => {
-      const { filename } = await setup();
+      const { filename, confirm } = await setup();
       fireEvent.change(filename(), { target: { value: name } });
+      confirm();
       expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     },
   );
@@ -367,19 +416,21 @@ describe("Create File normalized targets through the real form and mutation", ()
   it.each(["en", "de"] as const)(
     "trims only the outside whitespace in the %s mutation path and commit message",
     async (language) => {
-      const { filename, save, mutations, localization } = await setup({
-        dir: "FY2024",
-        language,
-      });
+      const { filename, save, mutations, localization, confirmWhenReady } =
+        await setup({
+          dir: "FY2024",
+          language,
+        });
       fireEvent.change(filename(), {
         target: { value: "  bank exports/給与 明細.bean  " },
       });
+      expect(filename()).toHaveValue("  bank exports/給与 明細.bean  ");
+      await confirmWhenReady();
       fireEvent.change(screen.getByRole("textbox", { name: "File contents" }), {
         target: { value: "; Original یادداشت\n" },
       });
-      expect(filename()).toHaveValue("  bank exports/給与 明細.bean  ");
       await userEvent.setup().click(save());
-      await screen.findByRole("heading", { name: "Files destination" });
+      await screen.findByRole("heading", { name: "File destination" });
       const path = "FY2024/bank exports/給与 明細.bean";
       expect(mutations).toEqual([
         {
@@ -402,15 +453,17 @@ describe("Create File normalized targets through the real form and mutation", ()
   )(
     "explains the %s empty segment in %s without using the traversal message",
     async (language, path) => {
-      const { filename, save, mutations } = await setup({ language });
+      const { filename, confirm, refused, mutations } = await setup({
+        language,
+      });
       fireEvent.change(filename(), { target: { value: path } });
       expect(screen.getByRole("alert")).toHaveTextContent(
         messages[language].empty,
       );
       expect(filename()).toHaveAttribute("aria-invalid", "true");
       expect(filename()).toHaveAccessibleDescription(messages[language].empty);
-      expect(save()).toBeDisabled();
-      fireEvent.click(save());
+      confirm();
+      refused();
       expect(mutations).toEqual([]);
     },
   );
@@ -426,29 +479,40 @@ describe("Create File normalized targets through the real form and mutation", ()
   )(
     "blocks a %s reserved target from current directory %s and name %s before mutation",
     async (language, dir, path) => {
-      const { filename, save, mutations } = await setup({ language, dir });
+      const { filename, confirm, refused, mutations } = await setup({
+        language,
+        dir,
+      });
       fireEvent.change(filename(), { target: { value: path } });
       expect(screen.getByRole("alert")).toHaveTextContent(
         messages[language].git,
       );
-      expect(save()).toBeDisabled();
-      fireEvent.click(save());
+      confirm();
+      refused();
       expect(mutations).toEqual([]);
     },
   );
 
   it.each(["en", "de"] as const)(
-    "allows an ordinary %s .gitignore filename and returns to its original directory after saving",
+    "allows an ordinary %s .gitignore filename and opens it after saving",
     async (language) => {
-      const { filename, save, mutations, localization, router, requests } =
-        await setup({ language, dir: "FY2024" });
+      const {
+        filename,
+        save,
+        mutations,
+        localization,
+        router,
+        requests,
+        confirmWhenReady,
+      } = await setup({ language, dir: "FY2024" });
       fireEvent.change(filename(), { target: { value: ".gitignore" } });
+      await confirmWhenReady();
       fireEvent.change(screen.getByRole("textbox", { name: "File contents" }), {
         target: { value: "*.log\n" },
       });
       expect(save()).toBeEnabled();
       await userEvent.setup().click(save());
-      await screen.findByRole("heading", { name: "Files destination" });
+      await screen.findByRole("heading", { name: "File destination" });
       expect(mutations).toEqual([
         {
           ledgerId: "alice/books",
@@ -459,14 +523,20 @@ describe("Create File normalized targets through the real form and mutation", ()
           }),
         },
       ]);
+      // The new file opens where it now lives.
       expect(router.state.matches.at(-1)?.params).toMatchObject({
         ledgerOwner: "alice",
         ledgerName: "books",
         branch: "main",
-        _splat: "FY2024",
+        _splat: "FY2024/.gitignore",
       });
+      // Its folder is read for the name check and once more after the write
+      // (the tree beside the page also reads the ledger's root).
       expect(
-        requests.filter(({ name }) => name === "GetLedgerDirContent"),
+        requests.filter(
+          ({ name, variables }) =>
+            name === "GetLedgerDirContent" && variables.dirPath === "FY2024",
+        ),
       ).toEqual([
         {
           name: "GetLedgerDirContent",
@@ -483,21 +553,23 @@ describe("Create File normalized targets through the real form and mutation", ()
   it.each(["en", "de"] as const)(
     "retains %s collision-after-trim and traversal validation without mutation",
     async (language) => {
-      const { filename, save, mutations, localization } = await setup({
-        language,
-      });
+      const { filename, confirm, refused, mutations, localization } =
+        await setup({
+          language,
+        });
       fireEvent.change(filename(), { target: { value: "  main.bean  " } });
       expect(await screen.findByRole("alert")).toHaveTextContent(
         localization.i18n.t("ledgerEditor.fileAlreadyExists"),
       );
       expect(filename()).toHaveValue("  main.bean  ");
-      expect(save()).toBeDisabled();
+      confirm();
+      refused();
       fireEvent.change(filename(), { target: { value: "../escape.bean" } });
       expect(screen.getByRole("alert")).toHaveTextContent(
         localization.i18n.t("ledgerEditor.invalidFilePath"),
       );
-      expect(save()).toBeDisabled();
-      fireEvent.click(save());
+      confirm();
+      refused();
       expect(mutations).toEqual([]);
     },
   );
@@ -505,12 +577,20 @@ describe("Create File normalized targets through the real form and mutation", ()
   it.each(["en", "de"] as const)(
     "keeps a %s draft on Stay and leaves only after explicit discard",
     async (language) => {
-      const { filename, mutations, localization, router } = await setup({
+      const {
+        filename,
+        mutations,
+        localization,
+        router,
+        confirmWhenReady,
+        draftRow,
+      } = await setup({
         language,
         dir: "FY2024",
       });
       const text = "; unsaved یادداشت\n";
       fireEvent.change(filename(), { target: { value: "  draft.bean  " } });
+      await confirmWhenReady();
       fireEvent.change(screen.getByRole("textbox", { name: "File contents" }), {
         target: { value: text },
       });
@@ -531,7 +611,7 @@ describe("Create File normalized targets through the real form and mutation", ()
       await waitFor(() =>
         expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
       );
-      expect(filename()).toHaveValue("  draft.bean  ");
+      expect(draftRow()).toHaveTextContent("draft.bean");
       expect(
         screen.getByRole("textbox", { name: "File contents" }),
       ).toHaveValue(text);
@@ -560,36 +640,49 @@ describe("Create File normalized targets through the real form and mutation", ()
   // letter case or an invisible character; the server refuses the second
   // (w21/770), and the form offered it with Save enabled (w2/113).
   it.each(["Main.bean", "MAIN.BEAN", "ma\u200bin.bean"])(
-    "names main.bean as the existing spelling of %j and keeps Save disabled",
+    "names main.bean as the existing spelling of %j and opens no draft",
     async (name) => {
-      const { filename, save, mutations, localization } = await setup();
+      const { filename, confirm, refused, mutations, localization } =
+        await setup();
       fireEvent.change(filename(), { target: { value: name } });
       expect(await screen.findByRole("alert")).toHaveTextContent(
         localization.i18n.t("ledgerEditor.fileExistsAs", {
           name: "main.bean",
         }),
       );
-      expect(save()).toBeDisabled();
-      fireEvent.click(save());
+      confirm();
+      refused();
       expect(mutations).toEqual([]);
     },
   );
 
   it("names the twin the server refused instead of advising a refresh", async () => {
-    const { filename, save, mutations, localization } = await setup({
+    const {
+      filename,
+      save,
+      mutations,
+      localization,
+      confirmWhenReady,
+      draftRow,
+    } = await setup({
       twinOnSave: "receipts",
     });
     // A nested path is checked only by the server.
     fireEvent.change(filename(), { target: { value: "Receipts/new.bean" } });
+    await confirmWhenReady();
     await waitFor(() => expect(save()).toBeEnabled());
     fireEvent.click(save());
     await waitFor(() => expect(mutations).toHaveLength(1));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        localization.i18n.t("ledgerEditor.fileExistsAs", { name: "receipts" }),
-      ),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      localization.i18n.t("ledgerEditor.fileNotCreated", {
+        filename: "Receipts/new.bean",
+        reason: localization.i18n.t("ledgerEditor.fileExistsAs", {
+          name: "receipts",
+        }),
+      }),
     );
-    expect(filename()).toHaveValue("Receipts/new.bean");
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(draftRow()).toHaveTextContent("Receipts/new.bean");
   });
 
   // A name a Windows checkout cannot store was offered with Save enabled,
@@ -597,7 +690,8 @@ describe("Create File normalized targets through the real form and mutation", ()
   it.each(["a?b.txt", "con.txt", "trail."])(
     "refuses %j before saving and says why",
     async (name) => {
-      const { filename, save, mutations, localization } = await setup();
+      const { filename, confirm, refused, mutations, localization } =
+        await setup();
       fireEvent.change(filename(), { target: { value: name } });
       expect(await screen.findByRole("alert")).toHaveTextContent(
         localization.i18n.t("ledgerEditor.portableFileName", {
@@ -605,26 +699,26 @@ describe("Create File normalized targets through the real form and mutation", ()
           nul: "nul",
         }),
       );
-      expect(save()).toBeDisabled();
-      fireEvent.click(save());
+      confirm();
+      refused();
       expect(mutations).toEqual([]);
     },
   );
 
   it("says an existing file cannot hold others instead of advising a refresh", async () => {
-    const { filename, save, mutations, localization } = await setup({
-      folderOnSave: "main.bean",
-    });
+    const { filename, save, mutations, localization, confirmWhenReady } =
+      await setup({
+        folderOnSave: "main.bean",
+      });
     fireEvent.change(filename(), { target: { value: "main.bean/qa-sub.txt" } });
+    await confirmWhenReady();
     await waitFor(() => expect(save()).toBeEnabled());
     fireEvent.click(save());
     await waitFor(() => expect(mutations).toHaveLength(1));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        localization.i18n.t("ledgerEditor.fileIsNotFolder", {
-          name: "main.bean",
-        }),
-      ),
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      localization.i18n.t("ledgerEditor.fileIsNotFolder", {
+        name: "main.bean",
+      }),
     );
   });
 
@@ -655,7 +749,7 @@ describe("Create File normalized targets through the real form and mutation", ()
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", {
-        name: localization.i18n.t("common.save"),
+        name: localization.i18n.t("ledgerEditor.createFile"),
       }),
     ).not.toBeInTheDocument();
     const browse = screen.getByRole("link", {
@@ -671,14 +765,22 @@ describe("Create File normalized targets through the real form and mutation", ()
   });
 
   it("preserves a draft and disables the write when permission is lost", async () => {
-    const { filename, save, refreshPermission, mutations } = await setup();
+    const {
+      filename,
+      save,
+      refreshPermission,
+      mutations,
+      confirmWhenReady,
+      draftRow,
+    } = await setup();
     fireEvent.change(filename(), { target: { value: " notes.bean " } });
+    await confirmWhenReady();
     fireEvent.change(screen.getByRole("textbox", { name: "File contents" }), {
       target: { value: "; preserve draft\n" },
     });
     access.canWrite = false;
     refreshPermission();
-    expect(filename()).toHaveValue(" notes.bean ");
+    expect(draftRow()).toHaveTextContent("notes.bean");
     expect(screen.getByRole("textbox", { name: "File contents" })).toHaveValue(
       "; preserve draft\n",
     );
@@ -691,12 +793,21 @@ describe("Create File normalized targets through the real form and mutation", ()
     const expectedError = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
-    const { filename, save, localization, mutations, router } = await setup({
+    const {
+      filename,
+      save,
+      localization,
+      mutations,
+      router,
+      confirmWhenReady,
+      draftRow,
+    } = await setup({
       failFirstSave: true,
       dir: "FY2024",
     });
     const draft = "; original Café یادداشت\n";
     fireEvent.change(filename(), { target: { value: " retry.bean " } });
+    await confirmWhenReady();
     fireEvent.change(screen.getByRole("textbox", { name: "File contents" }), {
       target: { value: draft },
     });
@@ -708,7 +819,7 @@ describe("Create File normalized targets through the real form and mutation", ()
         expect.objectContaining({ message: "Synthetic connection failure" }),
       ),
     );
-    expect(filename()).toHaveValue(" retry.bean ");
+    expect(draftRow()).toHaveTextContent("retry.bean");
     expect(screen.getByRole("textbox", { name: "File contents" })).toHaveValue(
       draft,
     );
@@ -731,7 +842,7 @@ describe("Create File normalized targets through the real form and mutation", ()
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     await user.click(save());
-    await screen.findByRole("heading", { name: "Files destination" });
+    await screen.findByRole("heading", { name: "File destination" });
     const expected = {
       ledgerId: "alice/books",
       path: "FY2024/retry.bean",

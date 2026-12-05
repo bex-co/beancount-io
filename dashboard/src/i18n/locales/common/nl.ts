@@ -474,11 +474,6 @@ const nlCommon: Record<string, TranslationEntry> = {
       "Bekijk de koersparen die in {ledgerName} zijn vastgelegd en de wisselkoershistorie van elk paar.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Maak een nieuw bestand aan in {ledgerName}. Voeg Beancount-grootboekbestanden of documenten toe aan uw repository.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Bekijk documenten die zijn bijgevoegd bij transacties in {ledgerName}. Bekijk bonnetjes, facturen en ondersteunende documentatie.",
@@ -539,11 +534,6 @@ const nlCommon: Record<string, TranslationEntry> = {
       "Proefbalansweergave voor {ledgerName}. Controleer debet en credit in alle rekeningen.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Upload bestanden naar {ledgerName}. Importeer bestaande Beancount-bestanden of -documenten.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Rekeningposten",
     description: "Auto-generated from code usage",
@@ -559,10 +549,6 @@ const nlCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Goederen",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Bestand aanmaken",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Documenten",
@@ -611,10 +597,6 @@ const nlCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Proefbalans",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Bestanden uploaden",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "Versiegeschiedenis",

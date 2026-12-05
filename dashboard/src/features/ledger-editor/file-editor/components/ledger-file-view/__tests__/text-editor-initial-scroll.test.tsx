@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const editor = {
@@ -79,9 +79,10 @@ describe("TextEditor initial scroll", () => {
     expect(editor.revealLine).not.toHaveBeenCalled();
   });
 
-  it("still focuses a non-ledger file opened for editing", () => {
+  it("still focuses a non-ledger file opened for editing", async () => {
     render(<TextEditor content="" filename="README.md" />);
-    expect(editor.focus).toHaveBeenCalled();
+    // Focus waits until the editor is shown, a frame after it is placed.
+    await waitFor(() => expect(editor.focus).toHaveBeenCalled());
     expect(editor.revealLine).not.toHaveBeenCalled();
   });
 });

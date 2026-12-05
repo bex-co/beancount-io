@@ -481,11 +481,6 @@ const ukCommon: Record<string, TranslationEntry> = {
       "Переглядайте пари котирувань, записані в {ledgerName}, та історію обмінного курсу кожної з них.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Створіть новий файл у {ledgerName}. Додайте файли книги Beancount або документи до свого репозиторію.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Переглядайте документи, прикріплені до транзакцій у {ledgerName}. Переглядайте квитанції, рахунки та підтверджуючу документацію.",
@@ -546,11 +541,6 @@ const ukCommon: Record<string, TranslationEntry> = {
       "Перегляд пробного балансу для {ledgerName}. Переконайтеся, що дебети дорівнюють кредитам по всіх рахунках.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Завантажте файли до {ledgerName}. Імпортуйте існуючі файли або документи Beancount.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Проводки",
     description: "Auto-generated from code usage",
@@ -566,10 +556,6 @@ const ukCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Товари",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Створити файл",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Документи",
@@ -618,10 +604,6 @@ const ukCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Пробний баланс",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Завантажити файли",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "Історія версій",

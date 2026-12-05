@@ -6,6 +6,8 @@ import {
 } from "@tanstack/react-router";
 import { useEffect } from "react";
 import LedgerFileView from "./components/ledger-file-view";
+import { FileLoadingView } from "./components/ledger-file-view/file-loading-error-views";
+import { FilesWorkspace } from "../shared/components/files-workspace";
 import { createLedgerId } from "@/common/lib/utils/encode";
 
 export default function LedgerFilePage() {
@@ -41,8 +43,15 @@ export default function LedgerFilePage() {
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
 
   return (
-    <div className="flex flex-col h-full min-h-0">
-      <ClientOnly>
+    <FilesWorkspace
+      ledgerId={ledgerId}
+      currentPath={filePath}
+      currentType="file"
+    >
+      {/* The editor runs in the browser only; the server sends the pane's
+          loading state at the editor's size, so nothing moves when it
+          arrives. */}
+      <ClientOnly fallback={<FileLoadingView filePath={filePath} />}>
         <LedgerFileView
           ledgerId={ledgerId}
           filePath={filePath}
@@ -50,6 +59,6 @@ export default function LedgerFilePage() {
           lineNumber={search.lineNumber}
         />
       </ClientOnly>
-    </div>
+    </FilesWorkspace>
   );
 }

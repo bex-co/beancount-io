@@ -13,7 +13,7 @@ const nlUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "Sleep bestanden hierheen om ze aan uw repository toe te voegen",
+      message: "Sleep bestanden hierheen om ze aan deze map toe te voegen",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -46,7 +46,7 @@ const nlUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "Maximale bestandsgrootte: 1MB",
+      message: "Maximale bestandsgrootte: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

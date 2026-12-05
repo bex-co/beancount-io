@@ -120,6 +120,51 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
     message: "不支持的文件格式",
     description: "Message shown for files that cannot be displayed",
   },
+  "ledgerEditor.unsavedChangesInFile": {
+    message: "{filename} 的更改尚未保存。现在离开，这些更改将会丢失。",
+    description:
+      "Unsaved-changes dialog text naming the open file; {filename} is its name. Shown with Stay and Leave without saving",
+  },
+  "ledgerEditor.saved": {
+    message: "已保存",
+    description:
+      "State of the file editor's Save button when there is nothing left to save; also read out once a save lands",
+  },
+  "ledgerEditor.doneEditing": {
+    message: "完成",
+    description:
+      "Button on touch screens that stops editing a file and goes back to reading it",
+  },
+  "ledgerEditor.discardChanges": {
+    message: "放弃更改",
+    description:
+      "Menu item and confirm button that drop a file's unsaved edits and put its saved text back",
+  },
+  "ledgerEditor.discardChangesTitle": {
+    message: "要放弃更改吗？",
+    description:
+      "Title of the question asked before a file's unsaved edits are dropped",
+  },
+  "ledgerEditor.discardChangesDescription": {
+    message: "上次保存后对 {filename} 所做的更改将会丢失。",
+    description:
+      "Says which edits are lost; {filename} is the open file's name. Shown with Keep editing and Discard Changes",
+  },
+  "ledgerEditor.leaveEditorHint": {
+    message: "按 Esc，再按 Tab，即可离开编辑器。",
+    description:
+      "Read by a screen reader with the file editor, where Tab indents: how the keyboard leaves it",
+  },
+  "ledgerEditor.tabLeavesEditor": {
+    message: "现在按 Tab 可离开编辑器",
+    description:
+      "Shown after Escape in the file editor: the next Tab moves to the next control instead of indenting",
+  },
+  "ledgerEditor.fileNotSaved": {
+    message: "{filename} 未保存：{reason}",
+    description:
+      "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
 };
 
 export default zhFileEditor;

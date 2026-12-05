@@ -473,11 +473,6 @@ const faCommon: Record<string, TranslationEntry> = {
       "جفت‌های قیمتی ثبت‌شده در {ledgerName} و تاریخچه نرخ تبدیل هر کدام را ببینید.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "ایجاد یک فایل جدید در {ledgerName}. اضافه کردن فایل‌های دفتر کل Beancount یا اسناد به مخزن.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "مشاهده اسناد پیوست شده به تراکنش‌ها در {ledgerName}. بررسی رسیدها، فاکتورها و مستندات پشتیبان.",
@@ -538,11 +533,6 @@ const faCommon: Record<string, TranslationEntry> = {
       "نمای تراز آزمایشی برای {ledgerName}. تأیید بدهکار و بستانکار در همه حساب‌ها.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "آپلود فایل‌ها به {ledgerName}. وارد کردن فایل‌ها یا اسناد موجود Beancount.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "ردیف‌های حسابداری",
     description: "Auto-generated from code usage",
@@ -558,10 +548,6 @@ const faCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "کالاها و ارزها",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "ایجاد فایل",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "اسناد",
@@ -610,10 +596,6 @@ const faCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "تراز آزمایشی",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "بارگذاری فایل‌ها",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "تاریخچه نسخه",

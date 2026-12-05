@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TextFileView } from "../text-file-view";
 
@@ -40,11 +40,15 @@ vi.mock("../../non-text-file-views", () => ({
   FileActionButtons: ({
     canEdit,
     onEdit,
+    actions,
   }: {
     canEdit?: boolean;
     onEdit?: () => void;
+    actions?: ReactNode;
   }) =>
-    canEdit && onEdit ? (
+    actions ? (
+      <>{actions}</>
+    ) : canEdit && onEdit ? (
       <button type="button" onClick={onEdit}>
         common.edit
       </button>
@@ -55,18 +59,20 @@ vi.mock("../text-editor", () => ({
   TextEditor: ({
     content,
     readOnly,
+    locked,
     setEditedContent,
     onSave,
   }: {
     content: string;
     readOnly?: boolean;
+    locked?: boolean;
     setEditedContent?: (value: string) => void;
     onSave?: () => void;
   }) => (
     <textarea
       aria-label="file-source"
       value={content}
-      readOnly={readOnly}
+      readOnly={Boolean(readOnly || locked)}
       onChange={(event) => setEditedContent?.(event.target.value)}
       onKeyDown={(event) => {
         if ((event.metaKey || event.ctrlKey) && event.key === "s") {
@@ -85,6 +91,10 @@ describe("TextFileView write permission", () => {
     path: "accounts.bean",
   } as never;
 
+  /** The revision a save makes. */
+  const savedAs = (sha: string) => async (content: string) =>
+    ({ content, sha, size: content.length, path: "accounts.bean" }) as never;
+
   const renderView = (
     overrides: Partial<ComponentProps<typeof TextFileView>> = {},
   ) => {
@@ -98,7 +108,6 @@ describe("TextFileView write permission", () => {
         fileContent={fileContent}
         onSave={onSave}
         onDelete={onDelete}
-        isSaving={false}
         onEnterEditMode={onEnterEditMode}
         onExitEditMode={onExitEditMode}
         {...overrides}
@@ -124,8 +133,7 @@ describe("TextFileView write permission", () => {
       target: { value: "; writer draft\n" },
     });
     expect(editor).toHaveValue("; writer draft\n");
-    expect(screen.getByText("common.save")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("common.save"));
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     expect(onSave).toHaveBeenCalled();
   });
 
@@ -138,7 +146,9 @@ describe("TextFileView write permission", () => {
     expect(onExitEditMode).toHaveBeenCalled();
     const editor = screen.getByLabelText("file-source");
     expect(editor).toHaveAttribute("readonly");
-    expect(screen.queryByText("common.save")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /common\.save|saved/ }),
+    ).not.toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: "e", metaKey: true });
     expect(onEnterEditMode).not.toHaveBeenCalled();
@@ -159,7 +169,6 @@ describe("TextFileView write permission", () => {
         fileContent={fileContent}
         onSave={onSave}
         onDelete={vi.fn()}
-        isSaving={false}
         isEditMode
         onEnterEditMode={vi.fn()}
         onExitEditMode={onExitEditMode}
@@ -179,7 +188,6 @@ describe("TextFileView write permission", () => {
         fileContent={fileContent}
         onSave={onSave}
         onDelete={vi.fn()}
-        isSaving={false}
         isEditMode
         onEnterEditMode={vi.fn()}
         onExitEditMode={onExitEditMode}
@@ -191,7 +199,9 @@ describe("TextFileView write permission", () => {
     expect(screen.getByLabelText("file-source")).toHaveValue(
       "; draft-to-keep\n",
     );
-    expect(screen.queryByText("common.save")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "common.save" }),
+    ).not.toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
   });
 
@@ -200,7 +210,10 @@ describe("TextFileView write permission", () => {
     const pendingSave = new Promise<void>((resolve) => {
       releaseSave = resolve;
     });
-    const onSave = vi.fn(() => pendingSave);
+    const onSave = vi.fn(async (content: string) => {
+      await pendingSave;
+      return savedAs("def")(content);
+    });
     const onExitEditMode = vi.fn();
 
     render(
@@ -209,7 +222,6 @@ describe("TextFileView write permission", () => {
         fileContent={fileContent}
         onSave={onSave}
         onDelete={vi.fn()}
-        isSaving={false}
         isEditMode
         onEnterEditMode={vi.fn()}
         onExitEditMode={onExitEditMode}
@@ -221,7 +233,7 @@ describe("TextFileView write permission", () => {
       target: { value: "; qa-20260908-file-save-pending\n" },
     });
 
-    fireEvent.click(screen.getByText("common.save"));
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     fireEvent.keyDown(editor, { key: "s", metaKey: true });
     // While pending the toolbar reads Saving… and the source is read-only.
     fireEvent.click(screen.getByRole("button", { name: "common.saving" }));
@@ -231,10 +243,8 @@ describe("TextFileView write permission", () => {
     expect(onExitEditMode).not.toHaveBeenCalled();
 
     releaseSave();
-    await pendingSave;
-    await Promise.resolve();
-
-    expect(onExitEditMode).toHaveBeenCalledTimes(1);
+    await screen.findByRole("button", { name: "ledgerEditor.saved" });
+    expect(onExitEditMode).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("file-source"), {
       target: { value: "; deliberate-retry\n" },
@@ -252,7 +262,7 @@ describe("TextFileView write permission", () => {
       .mockImplementationOnce(async () => {
         throw new Error("network");
       })
-      .mockImplementationOnce(async () => undefined);
+      .mockImplementationOnce(savedAs("def"));
     const onExitEditMode = vi.fn();
 
     render(
@@ -261,7 +271,6 @@ describe("TextFileView write permission", () => {
         fileContent={fileContent}
         onSave={onSave}
         onDelete={vi.fn()}
-        isSaving={false}
         isEditMode
         onEnterEditMode={vi.fn()}
         onExitEditMode={onExitEditMode}
@@ -273,7 +282,7 @@ describe("TextFileView write permission", () => {
       target: { value: "; keep-on-failure\n" },
     });
 
-    fireEvent.click(screen.getByText("common.save"));
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => {
       expect(onSave).toHaveBeenCalledTimes(1);
     });
@@ -282,10 +291,11 @@ describe("TextFileView write permission", () => {
       "; keep-on-failure\n",
     );
 
-    fireEvent.click(screen.getByText("common.save"));
-    await waitFor(() => {
-      expect(onSave).toHaveBeenCalledTimes(2);
-      expect(onExitEditMode).toHaveBeenCalledTimes(1);
-    });
+    // Save reads "Saving" until the failed write settles; retry once it is
+    // Save again, as a reader would.
+    fireEvent.click(await screen.findByRole("button", { name: "common.save" }));
+    await screen.findByRole("button", { name: "ledgerEditor.saved" });
+    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(onExitEditMode).not.toHaveBeenCalled();
   });
 });

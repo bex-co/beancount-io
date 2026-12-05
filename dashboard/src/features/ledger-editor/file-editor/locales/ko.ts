@@ -122,6 +122,52 @@ const koFileEditor: Record<string, { message: string; description: string }> = {
     message: "지원되지 않는 파일 형식",
     description: "Message shown for files that cannot be displayed",
   },
+  "ledgerEditor.unsavedChangesInFile": {
+    message:
+      "{filename}의 변경 사항이 저장되지 않았습니다. 지금 떠나면 변경 사항이 손실됩니다.",
+    description:
+      "Unsaved-changes dialog text naming the open file; {filename} is its name. Shown with Stay and Leave without saving",
+  },
+  "ledgerEditor.saved": {
+    message: "저장됨",
+    description:
+      "State of the file editor's Save button when there is nothing left to save; also read out once a save lands",
+  },
+  "ledgerEditor.doneEditing": {
+    message: "완료",
+    description:
+      "Button on touch screens that stops editing a file and goes back to reading it",
+  },
+  "ledgerEditor.discardChanges": {
+    message: "변경 사항 버리기",
+    description:
+      "Menu item and confirm button that drop a file's unsaved edits and put its saved text back",
+  },
+  "ledgerEditor.discardChangesTitle": {
+    message: "변경 사항을 버릴까요?",
+    description:
+      "Title of the question asked before a file's unsaved edits are dropped",
+  },
+  "ledgerEditor.discardChangesDescription": {
+    message: "마지막 저장 이후 {filename}에서 변경한 내용이 손실됩니다.",
+    description:
+      "Says which edits are lost; {filename} is the open file's name. Shown with Keep editing and Discard Changes",
+  },
+  "ledgerEditor.leaveEditorHint": {
+    message: "편집기에서 나가려면 Esc를 누른 다음 Tab을 누르세요.",
+    description:
+      "Read by a screen reader with the file editor, where Tab indents: how the keyboard leaves it",
+  },
+  "ledgerEditor.tabLeavesEditor": {
+    message: "이제 Tab을 누르면 편집기에서 나갑니다",
+    description:
+      "Shown after Escape in the file editor: the next Tab moves to the next control instead of indenting",
+  },
+  "ledgerEditor.fileNotSaved": {
+    message: "{filename}을(를) 저장하지 못했습니다: {reason}",
+    description:
+      "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
 };
 
 export default koFileEditor;

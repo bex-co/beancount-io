@@ -50,7 +50,8 @@ vi.mock("@apollo/client/react", () => ({
     cache: { evict: () => true, gc: () => [] },
   }),
   useMutation: () => [createFile],
-  useQuery: () => ({ data: undefined }),
+  // The folder has been read and holds nothing yet, so a name can be used.
+  useQuery: () => ({ data: { getLedgerDirContent: [] } }),
 }));
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
@@ -112,6 +113,20 @@ vi.mock("@/common/components/related-links", () => ({
 }));
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+// The Files workspace around the page: its real new-file row, without the
+// tree's router and Apollo reads (the tree has its own tests).
+vi.mock(
+  "@/features/ledger-editor/shared/components/files-workspace",
+  () =>
+    import("@/features/ledger-editor/shared/components/__tests__/files-workspace-stub"),
+);
+vi.mock(
+  "@/features/ledger-editor/shared/components/ledger-file-breadcrumb",
+  () => ({
+    default: ({ path }: { path?: string }) => <span>{path}</span>,
+  }),
+);
 
 import CreateFilePage from "@/features/ledger-editor/create-file";
 import UploadFilesPage from "@/features/ledger-editor/upload-files";
@@ -199,7 +214,10 @@ describe("create file page", () => {
     asWriter();
     render(<CreateFilePage />);
 
+    // Named in the tree first; Enter opens the editor for its text.
     expect(filenameField()).toBeInTheDocument();
+    fireEvent.change(filenameField()!, { target: { value: "notes.bean" } });
+    fireEvent.keyDown(filenameField()!, { key: "Enter" });
     expect(screen.getByLabelText("file-content")).toBeInTheDocument();
   });
 
@@ -218,6 +236,7 @@ describe("create file page", () => {
     asWriter();
     const { rerender } = render(<CreateFilePage />);
     fireEvent.change(filenameField()!, { target: { value: "notes.bean" } });
+    fireEvent.keyDown(filenameField()!, { key: "Enter" });
     fireEvent.change(screen.getByLabelText("file-content"), {
       target: { value: "; draft" },
     });
@@ -226,10 +245,14 @@ describe("create file page", () => {
     rerender(<CreateFilePage />);
 
     // The draft survives — losing access must not throw away typed work.
-    expect(filenameField()).toHaveValue("notes.bean");
+    expect(document.querySelector("[data-draft-file]")).toHaveTextContent(
+      "notes.bean",
+    );
     expect(screen.getByLabelText("file-content")).toHaveValue("; draft");
 
-    const save = screen.getByRole("button", { name: /save/i });
+    const save = screen.getByRole("button", {
+      name: "ledgerEditor.createFile",
+    });
     expect(save).toBeDisabled();
     fireEvent.click(save);
     expect(createFile).not.toHaveBeenCalled();

@@ -481,11 +481,6 @@ const skCommon: Record<string, TranslationEntry> = {
       "Zobrazte cenové páry zaznamenané v {ledgerName} a históriu výmenného kurzu každého z nich.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Vytvorte nový súbor v {ledgerName}. Pridajte súbory knihy Beancount alebo dokumenty do svojho repozitára.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Prehliadajte dokumenty pripojené k transakciám v {ledgerName}. Zobrazujte potvrdenia, faktúry a podpornú dokumentáciu.",
@@ -546,11 +541,6 @@ const skCommon: Record<string, TranslationEntry> = {
       "Zobrazenie obratovej súvahy pre {ledgerName}. Overte, že debety sa rovnajú kreditom vo všetkých účtoch.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Nahrajte súbory do {ledgerName}. Importujte existujúce súbory alebo dokumenty Beancount.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Účtovné zápisy",
     description: "Auto-generated from code usage",
@@ -566,10 +556,6 @@ const skCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Komodity",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Vytvoriť súbor",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Dokumenty",
@@ -618,10 +604,6 @@ const skCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Obratová súvaha",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Nahrať súbory",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "História verzií",

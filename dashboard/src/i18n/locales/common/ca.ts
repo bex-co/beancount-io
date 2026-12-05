@@ -477,11 +477,6 @@ const caCommon: Record<string, TranslationEntry> = {
       "Consulteu les parelles de preus registrades a {ledgerName} i l'historial de canvi de cadascuna.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Creeu un nou fitxer a {ledgerName}. Afegiu fitxers del llibre major de Beancount o documents al vostre repositori.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Visualitzeu documents adjunts a transaccions a {ledgerName}. Reviseu rebuts, factures i documentació de suport.",
@@ -542,11 +537,6 @@ const caCommon: Record<string, TranslationEntry> = {
       "Vista del balanç de comprovació per a {ledgerName}. Verifiqueu dèbits i crèdits en tots els comptes.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Pengeu fitxers a {ledgerName}. Importeu fitxers o documents de Beancount existents.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Assentaments",
     description: "Auto-generated from code usage",
@@ -562,10 +552,6 @@ const caCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Productes",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Crear fitxer",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Documents",
@@ -614,10 +600,6 @@ const caCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Balanç de comprovació",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Carregar fitxers",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "Historial de versions",

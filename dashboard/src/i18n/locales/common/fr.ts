@@ -478,11 +478,6 @@ const frCommon: Record<string, TranslationEntry> = {
       "Consultez les paires de cours enregistrées dans {ledgerName} et l'historique de taux de change de chacune.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Créez un nouveau fichier dans {ledgerName}. Ajoutez des fichiers du grand livre Beancount ou des documents à votre référentiel.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Affichez les documents joints aux transactions dans {ledgerName}. Consultez les reçus, factures et documentation justificative.",
@@ -543,11 +538,6 @@ const frCommon: Record<string, TranslationEntry> = {
       "Vue de la balance de vérification pour {ledgerName}. Vérifiez les débits et crédits dans tous les comptes.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Téléchargez des fichiers vers {ledgerName}. Importez des fichiers ou documents Beancount existants.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Écritures",
     description: "Auto-generated from code usage",
@@ -563,10 +553,6 @@ const frCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Produits",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Créer un fichier",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Documents",
@@ -615,10 +601,6 @@ const frCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Balance de vérification",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Télécharger des fichiers",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "Historique des versions",

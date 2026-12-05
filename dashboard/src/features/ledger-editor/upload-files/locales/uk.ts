@@ -13,7 +13,7 @@ const ukUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "Перетягніть файли сюди, щоб додати їх до вашого репозиторію",
+      message: "Перетягніть файли сюди, щоб додати їх до цієї папки",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -46,7 +46,7 @@ const ukUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "Максимальний розмір файлу: 1MB",
+      message: "Максимальний розмір файлу: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

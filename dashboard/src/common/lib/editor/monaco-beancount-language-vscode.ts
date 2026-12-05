@@ -1,4 +1,5 @@
 import type * as monaco from "monaco-editor";
+import { registerBeancountCompletions } from "./monaco-beancount-completion";
 
 /**
  * Beancount language configuration for Monaco Editor
@@ -26,6 +27,27 @@ export const beancountLanguageConfig: monaco.languages.LanguageConfiguration = {
     { open: "[", close: "]" },
     { open: "(", close: ")" },
     { open: '"', close: '"' },
+  ],
+  onEnterRules: [
+    // Enter after a transaction's first line starts its postings, two spaces
+    // in; Enter on an empty posting line ends them.
+    {
+      beforeText: /^\d{4}-\d{2}-\d{2}\s+(?:txn|[*!])(?:\s.*)?$/,
+      afterText: /^\s*$/,
+      action: {
+        // `IndentAction.None`; Monaco's own values load only in the browser.
+        indentAction: 0 as monaco.languages.IndentAction.None,
+        appendText: "  ",
+      },
+    },
+    {
+      beforeText: /^\s+$/,
+      afterText: /^\s*$/,
+      action: {
+        indentAction: 0 as monaco.languages.IndentAction.None,
+        removeText: 2,
+      },
+    },
   ],
 };
 
@@ -172,6 +194,33 @@ const beancountLightThemeRules: monaco.editor.ITokenThemeRule[] = [
   { token: "operator.beancount", foreground: "000000" },
 ];
 
+/**
+ * The completion list on the app's own popover, with its green for matches
+ * and the chosen row, in place of Monaco's blue. Hex of the style.css tokens
+ * (popover, border, foreground, primary) or a step darker or lighter where
+ * the chosen row needs contrast: Monaco takes no CSS variables.
+ */
+const SUGGEST_COLORS = {
+  light: {
+    "editorSuggestWidget.background": "#ffffff",
+    "editorSuggestWidget.border": "#e0e0dd",
+    "editorSuggestWidget.foreground": "#161a12",
+    "editorSuggestWidget.highlightForeground": "#2b7e00",
+    "editorSuggestWidget.selectedBackground": "#dfead3",
+    "editorSuggestWidget.selectedForeground": "#161a12",
+    "editorSuggestWidget.focusHighlightForeground": "#1f5c00",
+  },
+  dark: {
+    "editorSuggestWidget.background": "#131713",
+    "editorSuggestWidget.border": "#3a403a",
+    "editorSuggestWidget.foreground": "#ebebe7",
+    "editorSuggestWidget.highlightForeground": "#5fc535",
+    "editorSuggestWidget.selectedBackground": "#2c3a26",
+    "editorSuggestWidget.selectedForeground": "#ebebe7",
+    "editorSuggestWidget.focusHighlightForeground": "#8be062",
+  },
+} as const;
+
 // Track if language has been registered
 let isRegistered = false;
 
@@ -208,11 +257,20 @@ export function registerBeancountLanguage(monacoInstance: typeof monaco) {
     );
 
     // Define custom theme for Beancount with dark theme
+    // The editor sits on the page's own surface, so its background is the
+    // app's `--background` (style.css, as hex: Monaco takes no CSS
+    // variables). Monaco's charcoal and off-white read as a second panel.
     monacoToUse.editor.defineTheme("beancount-dark", {
       base: "vs-dark",
       inherit: true,
       rules: beancountDarkThemeRules,
-      colors: {},
+      colors: {
+        "editor.background": "#0b0e0b",
+        "editorGutter.background": "#0b0e0b",
+        // The stock dark-red error mark all but vanishes on this surface.
+        "editorOverviewRuler.errorForeground": "#ff6b5e",
+        ...SUGGEST_COLORS.dark,
+      },
     });
 
     // Define custom theme for Beancount with light theme
@@ -220,7 +278,11 @@ export function registerBeancountLanguage(monacoInstance: typeof monaco) {
       base: "vs",
       inherit: true,
       rules: beancountLightThemeRules,
-      colors: {},
+      colors: {
+        "editor.background": "#ffffff",
+        "editorGutter.background": "#ffffff",
+        ...SUGGEST_COLORS.light,
+      },
     });
 
     // Register folding range provider for org-mode style headers
@@ -274,6 +336,8 @@ export function registerBeancountLanguage(monacoInstance: typeof monaco) {
         return ranges;
       },
     });
+
+    registerBeancountCompletions(monacoToUse);
 
     isRegistered = true;
   } catch (error) {

@@ -5,6 +5,18 @@ export const getParentPath = (filePath: string) => {
 };
 
 /**
+ * Folder listing order: folders first, then names with numbers by value, so
+ * "qa-2.bean" lists before "qa-10.bean" (w21/658).
+ */
+export const compareDirEntries = (
+  a: { type: string; name: string },
+  b: { type: string; name: string },
+): number => {
+  if (a.type !== b.type) return a.type === "dir" ? -1 : 1;
+  return a.name.localeCompare(b.name, undefined, { numeric: true });
+};
+
+/**
  * Format file size in bytes to human readable format
  */
 export const formatFileSize = (bytes: number, decimals = 2) => {

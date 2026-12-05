@@ -75,7 +75,8 @@ function SheetContent({
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary cursor-pointer absolute top-4 end-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none">
+        {/* A target a finger can hit, its cross still 24px from each edge. */}
+        <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-[state=open]:bg-secondary cursor-pointer absolute top-2 end-2 grid size-8 place-items-center pointer-coarse:top-0.5 pointer-coarse:end-0.5 pointer-coarse:size-11 rounded-md opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none">
           <XIcon className="size-4" />
           <span className="sr-only">{t("common.closeDialog")}</span>
         </SheetPrimitive.Close>

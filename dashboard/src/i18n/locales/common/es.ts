@@ -476,11 +476,6 @@ const esCommon: Record<string, TranslationEntry> = {
       "Consulte los pares de precios registrados en {ledgerName} y el historial de tipos de cambio de cada uno.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Cree un nuevo archivo en {ledgerName}. Agregue archivos del libro mayor de Beancount o documentos a su repositorio.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Visualice documentos adjuntos a transacciones en {ledgerName}. Revise recibos, facturas y documentación de respaldo.",
@@ -541,11 +536,6 @@ const esCommon: Record<string, TranslationEntry> = {
       "Vista del balance de comprobación para {ledgerName}. Verifique débitos y créditos en todas las cuentas.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Cargue archivos a {ledgerName}. Importe archivos o documentos de Beancount existentes.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Asientos",
     description: "Auto-generated from code usage",
@@ -561,10 +551,6 @@ const esCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Productos",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Crear archivo",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Documentos",
@@ -613,10 +599,6 @@ const esCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Balance de comprobación",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Cargar archivos",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "Historial de versiones",

@@ -1,9 +1,7 @@
-import { useEffect, useRef, type RefObject } from "react";
-import { useBlocker } from "@tanstack/react-router";
-import { DraftSessionNotice } from "@/common/components/draft-session-notice";
-import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-transition";
+import { useRef, useState, type RefObject } from "react";
 import type * as monaco from "monaco-editor";
 import { Button } from "@/common/components/ui/button";
+import { cn } from "@/common/lib/utils/utils";
 import {
   Dialog,
   DialogContent,
@@ -13,23 +11,25 @@ import {
   DialogTitle,
 } from "@/common/components/ui/dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
 } from "@/common/components/ui/dropdown-menu";
 import {
-  Save,
-  X,
-  ChevronDown,
   AlignLeft,
-  MessageSquare,
+  Check,
+  ChevronDown,
   ChevronUp,
+  MessageSquare,
+  Plus,
+  Save,
+  Undo2,
 } from "lucide-react";
+import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { downloadFile, downloadableContent } from "../../../shared/lib/utils";
 import { useIsMac } from "../../hooks/use-platform";
+import { FileActionButtons } from "../non-text-file-views";
 import {
   alignAmounts,
   toggleComment,
@@ -37,214 +37,314 @@ import {
   unfoldAll,
 } from "./text-editor-utils";
 
-export interface EditModeToolbarProps {
-  editorRef: RefObject<monaco.editor.IStandaloneCodeEditor | null>;
-  editedContent: string;
-  plainContent: string;
-  onSave: (content: string) => void;
-  onCancel: () => void;
-  /** Reset the draft buffer before confirming Leave without saving. */
-  onDiscard: () => void;
+interface SaveButtonProps {
+  /** Whether there are edits to save. */
+  isDirty: boolean;
   isSaving: boolean;
-  /** Set once a save has written exactly this buffer; its exit is not a loss. */
-  savedExitRef?: RefObject<boolean>;
+  onSave: () => void;
+  className?: string;
 }
 
 /**
- * Edit-mode toolbar - the editor actions menu, Save/Cancel buttons, and the
- * unsaved-changes navigation guard shown next to the breadcrumb when a text
- * file is being edited. The editor itself is rendered once by `TextFileView`
- * and shared across modes; menu actions operate on it through `editorRef`.
+ * One button through all three states, at one width, so nothing beside it
+ * moves and a press never loses focus: `aria-disabled` keeps it focusable
+ * while there is nothing to save.
  */
-export function EditModeToolbar({
-  editorRef,
-  editedContent,
-  plainContent,
-  onSave,
-  onCancel,
-  onDiscard,
-  isSaving,
-  savedExitRef,
-}: EditModeToolbarProps) {
+function SaveButton({ isDirty, isSaving, onSave, className }: SaveButtonProps) {
   const { t } = useTranslations();
   const isMac = useIsMac();
-
-  const hasUnsavedChanges = editedContent !== plainContent;
-
-  // Block all navigation (route changes, query params, browser back/refresh) with unsaved changes
-  const blocker = useBlocker({
-    shouldBlockFn: ({ current, next }) =>
-      !isLanguageOnlyTransition(current, next) &&
-      hasUnsavedChanges &&
-      !savedExitRef?.current,
-    enableBeforeUnload: () => hasUnsavedChanges,
-    withResolver: true,
-  });
-
-  // Saving disables Save under the reader's focus, and a failed save
-  // re-enabled it with focus lost to the page. Hand focus back then, unless
-  // the reader moved it; a landed save unmounts this toolbar (w4/970).
-  const saveButtonRef = useRef<HTMLButtonElement>(null);
-  const savedFromButton = useRef(false);
-  useEffect(() => {
-    if (isSaving || !savedFromButton.current) return;
-    savedFromButton.current = false;
-    const active = document.activeElement;
-    if (active && active !== document.body) return;
-    saveButtonRef.current?.focus();
-  }, [isSaving]);
-
-  // Leave hands focus to wherever the departure lands; Stay, Escape and an
-  // outside dismissal resume editing the retained draft (w4/964).
-  const leaving = useRef(false);
-
-  // Run an editor action against the shared editor instance, if mounted.
-  const runEditorAction = (
-    action: (editor: monaco.editor.IStandaloneCodeEditor) => void,
-  ) => {
-    if (editorRef.current) {
-      action(editorRef.current);
-    }
-  };
-
+  const canSave = isDirty && !isSaving;
+  const label = isSaving
+    ? t("common.saving")
+    : isDirty
+      ? t("common.save")
+      : t("ledgerEditor.saved");
+  const Icon = isDirty || isSaving ? Save : Check;
   return (
-    <div className="flex items-center gap-2 flex-wrap">
-      <div className="flex items-center gap-2 w-full sm:w-auto">
-        {/* Editor Actions Menu */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex items-center gap-1"
-              aria-label={t("common.edit")}
-            >
-              <span className="hidden sm:inline" aria-hidden="true">
-                {t("common.edit")}
-              </span>
-              <ChevronDown className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => runEditorAction(alignAmounts)}>
-              <AlignLeft className="h-4 w-4 mr-2" />
-              {t("ledgerEditor.alignAmounts")}
-              <DropdownMenuShortcut>
-                {isMac ? "⌘D" : "Ctrl+D"}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => runEditorAction(toggleComment)}>
-              <MessageSquare className="h-4 w-4 mr-2" />
-              {t("ledgerEditor.toggleComment")}
-              <DropdownMenuShortcut>
-                {isMac ? "⌘/" : "Ctrl+/"}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => runEditorAction(foldAll)}>
-              <ChevronUp className="h-4 w-4 mr-2" />
-              {t("ledgerEditor.foldAll")}
-              <DropdownMenuShortcut>
-                {isMac ? "⌘⌥[" : "Ctrl+Alt+["}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => runEditorAction(unfoldAll)}>
-              <ChevronDown className="h-4 w-4 mr-2" />
-              {t("ledgerEditor.unfoldAll")}
-              <DropdownMenuShortcut>
-                {isMac ? "⌘⌥]" : "Ctrl+Alt+]"}
-              </DropdownMenuShortcut>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+    <Button
+      variant={isDirty ? "default" : "ghost"}
+      size="sm"
+      aria-disabled={!canSave || undefined}
+      onClick={() => {
+        if (canSave) onSave();
+      }}
+      className={cn(
+        "min-w-28 gap-1.5 pointer-coarse:min-h-11",
+        !isDirty &&
+          "cursor-default text-muted-foreground hover:bg-transparent hover:text-muted-foreground dark:hover:bg-transparent",
+        isSaving && "cursor-progress",
+        className,
+      )}
+      aria-label={label}
+      aria-keyshortcuts={isMac ? "Meta+S" : "Control+S"}
+    >
+      <Icon aria-hidden="true" className="h-4 w-4" />
+      <span aria-hidden="true">{label}</span>
+      {canSave && (
+        <span
+          aria-hidden="true"
+          className="hidden text-xs tracking-widest text-primary-foreground lg:inline pointer-coarse:hidden"
+        >
+          {isMac ? "⌘S" : "Ctrl+S"}
+        </span>
+      )}
+    </Button>
+  );
+}
 
-        <div className="relative">
-          <Button
-            ref={saveButtonRef}
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              savedFromButton.current = true;
-              onSave(editedContent);
-            }}
-            disabled={isSaving}
-            className="flex items-center gap-2 flex-1 md:flex-none"
-            aria-label={isSaving ? t("common.saving") : t("common.save")}
-          >
-            <Save className="h-4 w-4" />
-            <span className="hidden md:inline" aria-hidden="true">
-              <span>{isSaving ? t("common.saving") : t("common.save")}</span>
-              <span className="ml-2 text-xs tracking-widest text-muted-foreground">
-                {isMac ? "⌘S" : "Ctrl+S"}
-              </span>
-            </span>
-          </Button>
-          {hasUnsavedChanges && !isSaving && (
-            <span className="absolute top-1 right-1 h-1 w-1 rounded-full bg-yellow-200" />
-          )}
-        </div>
+type RunInEditor = (
+  editor: monaco.editor.IStandaloneCodeEditor,
+) => void | Promise<void>;
+
+/**
+ * A phone's two main actions while editing, full width under the text and
+ * above the keyboard, where a thumb reaches them. Wider screens have them in
+ * the title row.
+ */
+export function EditActionBar({
+  editorRef,
+  onNewTransaction,
+  ...save
+}: SaveButtonProps & {
+  editorRef: RefObject<monaco.editor.IStandaloneCodeEditor | null>;
+  onNewTransaction?: RunInEditor;
+}) {
+  const { t } = useTranslations();
+  return (
+    <div className="flex shrink-0 gap-2 border-t px-3 py-2">
+      {onNewTransaction && (
         <Button
           variant="outline"
           size="sm"
-          onClick={onCancel}
-          className="flex items-center gap-2 sm:flex-none"
-          aria-label={t("common.cancel")}
+          className="h-11 flex-1"
+          aria-disabled={save.isSaving || undefined}
+          onClick={() => {
+            if (editorRef.current && !save.isSaving) {
+              void onNewTransaction(editorRef.current);
+            }
+          }}
         >
-          <X className="h-4 w-4" />
-          <span className="hidden md:inline" aria-hidden="true">
-            <span> {t("common.cancel")}</span>
-            <span className="ml-2 text-xs tracking-widest text-muted-foreground">
-              Esc
-            </span>
-          </span>
+          <Plus aria-hidden="true" className="h-4 w-4" />
+          {t("ledgerEditor.newTransaction")}
         </Button>
-      </div>
-      {hasUnsavedChanges && <DraftSessionNotice />}
+      )}
+      <SaveButton {...save} className="h-11 flex-1" />
+    </div>
+  );
+}
 
-      {/* Unsaved Changes Confirmation Dialog */}
+export interface EditModeToolbarProps {
+  editorRef: RefObject<monaco.editor.IStandaloneCodeEditor | null>;
+  filename: string;
+  fileContent: NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
+  /** Whether there are edits to save. */
+  isDirty: boolean;
+  isSaving: boolean;
+  onSave: () => void;
+  /** Put the saved text back, once confirmed. */
+  onDiscard: () => void;
+  /** Back to reading; absent where the file is always open for editing. */
+  onDone?: () => void;
+  /** Start a transaction; absent for a file that holds none. */
+  onNewTransaction?: RunInEditor;
+  /** Save and New Transaction are in `EditActionBar` instead. */
+  compact?: boolean;
+  /** Absent when the file cannot be deleted (the ledger's root main.bean). */
+  onDelete?: () => void | Promise<void>;
+}
+
+/**
+ * The toolbar of a file open for editing. Saving keeps it open; Save says
+ * whether anything is left to save. Leaving the Files workspace with unsaved
+ * edits is asked about there (`FileDraftGuard`).
+ */
+export function EditModeToolbar({
+  editorRef,
+  filename,
+  fileContent,
+  isDirty,
+  isSaving,
+  onSave,
+  onDiscard,
+  onDone,
+  onNewTransaction,
+  compact = false,
+  onDelete,
+}: EditModeToolbarProps) {
+  const { t } = useTranslations();
+  const isMac = useIsMac();
+  const canSave = isDirty && !isSaving;
+
+  // What to do once the reader agrees to lose their edits.
+  const [confirming, setConfirming] = useState<(() => void) | null>(null);
+  const discardThen = (next?: () => void) => {
+    if (isSaving) return;
+    if (!isDirty) {
+      next?.();
+      return;
+    }
+    setConfirming(() => () => {
+      onDiscard();
+      next?.();
+    });
+  };
+
+  // A tool that works on the text hands focus to it when the menu closes.
+  const ranInEditor = useRef(false);
+  const runInEditor = (
+    action: (editor: monaco.editor.IStandaloneCodeEditor) => void,
+  ) => {
+    if (!editorRef.current) return;
+    ranInEditor.current = true;
+    action(editorRef.current);
+  };
+  const focusEditor = () => editorRef.current?.focus();
+
+  return (
+    <>
+      <FileActionButtons
+        filename={filename}
+        fileContent={fileContent}
+        onDownload={() => {
+          const content = downloadableContent(fileContent);
+          if (content !== null) downloadFile(filename, content);
+        }}
+        onDelete={onDelete}
+        onMenuCloseAutoFocus={(event) => {
+          if (!ranInEditor.current) return;
+          ranInEditor.current = false;
+          event.preventDefault();
+          focusEditor();
+        }}
+        menuItems={
+          <>
+            <DropdownMenuItem onClick={() => runInEditor(alignAmounts)}>
+              <AlignLeft className="h-4 w-4" />
+              {t("ledgerEditor.alignAmounts")}
+              <DropdownMenuShortcut className="pointer-coarse:hidden">
+                {isMac ? "⌘D" : "Ctrl+D"}
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => runInEditor(toggleComment)}>
+              <MessageSquare className="h-4 w-4" />
+              {t("ledgerEditor.toggleComment")}
+              <DropdownMenuShortcut className="pointer-coarse:hidden">
+                {isMac ? "⌘/" : "Ctrl+/"}
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => runInEditor(foldAll)}>
+              <ChevronUp className="h-4 w-4" />
+              {t("ledgerEditor.foldAll")}
+              <DropdownMenuShortcut className="pointer-coarse:hidden">
+                {isMac ? "⌘⌥[" : "Ctrl+Alt+["}
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => runInEditor(unfoldAll)}>
+              <ChevronDown className="h-4 w-4" />
+              {t("ledgerEditor.unfoldAll")}
+              <DropdownMenuShortcut className="pointer-coarse:hidden">
+                {isMac ? "⌘⌥]" : "Ctrl+Alt+]"}
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={!canSave}
+              onClick={() => {
+                discardThen();
+              }}
+            >
+              <Undo2 className="h-4 w-4" />
+              {t("ledgerEditor.discardChanges")}
+            </DropdownMenuItem>
+          </>
+        }
+        actions={
+          <>
+            {!compact && onNewTransaction && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (editorRef.current && !isSaving) {
+                    void onNewTransaction(editorRef.current);
+                  }
+                }}
+                aria-disabled={isSaving || undefined}
+                // In a narrow pane the file's name needs the width more.
+                className="pointer-coarse:min-h-11 @max-[40rem]/pane:size-8 @max-[40rem]/pane:px-0 @max-[40rem]/pane:pointer-coarse:size-11"
+                // The visible label hides in a narrow pane; the name must
+                // not depend on CSS breakpoints (w4/240).
+                aria-label={t("ledgerEditor.newTransaction")}
+                title={t("ledgerEditor.newTransaction")}
+              >
+                <Plus aria-hidden="true" className="h-4 w-4" />
+                <span
+                  className="hidden @[40rem]/pane:inline"
+                  aria-hidden="true"
+                >
+                  {t("ledgerEditor.newTransaction")}
+                </span>
+              </Button>
+            )}
+            {!compact && (
+              <SaveButton
+                isDirty={isDirty}
+                isSaving={isSaving}
+                onSave={onSave}
+              />
+            )}
+            {onDone && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => discardThen(onDone)}
+                aria-disabled={isSaving || undefined}
+                className="pointer-coarse:min-h-11"
+              >
+                {t("ledgerEditor.doneEditing")}
+              </Button>
+            )}
+          </>
+        }
+      />
       <Dialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => !open && blocker.reset?.()}
+        open={confirming !== null}
+        onOpenChange={(open) => !open && setConfirming(null)}
       >
         <DialogContent
           className="sm:max-w-md"
-          onOpenAutoFocus={() => {
-            leaving.current = false;
-          }}
+          // Kept or discarded, the reader goes on in the editor.
           onCloseAutoFocus={(event) => {
-            if (leaving.current || !editorRef.current) return;
             event.preventDefault();
-            editorRef.current.focus();
+            focusEditor();
           }}
         >
           <DialogHeader>
-            <DialogTitle>{t("ledgerEditor.unsavedChanges")}</DialogTitle>
-            <DialogDescription>
-              {t("ledgerEditor.unsavedChangesMessage")}
+            <DialogTitle>{t("ledgerEditor.discardChangesTitle")}</DialogTitle>
+            <DialogDescription className="wrap-break-word">
+              {t("ledgerEditor.discardChangesDescription", { filename })}
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter className="flex-col sm:flex-row gap-2">
+          <DialogFooter className="flex-col gap-2 sm:flex-row">
             <Button
-              variant="outline"
-              onClick={() => blocker.reset?.()}
+              onClick={() => setConfirming(null)}
               className="w-full sm:w-auto"
             >
-              {t("ledgerEditor.stay")}
+              {t("common.keepEditing")}
             </Button>
             <Button
-              variant="destructive"
+              variant="outline"
               onClick={() => {
-                leaving.current = true;
-                onDiscard();
-                blocker.proceed?.();
+                confirming?.();
+                setConfirming(null);
               }}
-              className="w-full sm:w-auto"
+              className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
             >
-              {t("ledgerEditor.leaveWithoutSaving")}
+              {t("common.discardDraft")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </>
   );
 }

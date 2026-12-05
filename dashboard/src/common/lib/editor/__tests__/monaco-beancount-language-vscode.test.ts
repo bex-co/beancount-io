@@ -18,6 +18,7 @@ const mockLanguages = {
   setLanguageConfiguration: vi.fn(),
   setMonarchTokensProvider: vi.fn(),
   registerFoldingRangeProvider: vi.fn(),
+  registerCompletionItemProvider: vi.fn(),
   FoldingRangeKind: {
     Region: 3,
   },
@@ -25,6 +26,7 @@ const mockLanguages = {
 
 const mockEditor = {
   defineTheme: vi.fn(),
+  registerCommand: vi.fn(),
 };
 
 // Create a partial mock of the monaco namespace

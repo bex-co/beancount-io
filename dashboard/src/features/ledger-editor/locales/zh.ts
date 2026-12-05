@@ -5,11 +5,6 @@ import zhUploadFiles from "../upload-files/locales/zh";
 
 const zhLedgerEditor: Record<string, { message: string; description: string }> =
   {
-    "ledgerEditor.newFileContentsLabel": {
-      message: "新文件的内容",
-      description:
-        "Accessible name of the new file editor before the file has a name",
-    },
     "ledgerEditor.fileContentsLabel": {
       message: "{path} 的内容",
       description:
@@ -57,6 +52,26 @@ const zhLedgerEditor: Record<string, { message: string; description: string }> =
       message: "此文件夹中已有名为 {name} 的同名文件",
       description:
         "A new file or upload whose name differs from an existing one only by letter case, Unicode form or an invisible character; {name} is the existing spelling",
+    },
+    "ledgerEditor.fileErrorCount": {
+      message: "{count} 个错误",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors)",
+    },
+    "ledgerEditor.fileErrorCount_other": {
+      message: "{count} 个错误",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category other",
+    },
+    "ledgerEditor.newTransaction": {
+      message: "新建交易",
+      description:
+        "Button, menu item and suggestion that start a transaction in a Beancount file, dated today",
+    },
+    "ledgerEditor.unsavedChangesInFiles_other": {
+      message: "{count} 个文件有未保存的更改。现在离开，这些更改将会丢失。",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category other",
     },
   };
 

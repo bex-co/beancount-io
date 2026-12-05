@@ -123,6 +123,52 @@ const faFileEditor: Record<string, { message: string; description: string }> = {
     message: "فرمت فایل پشتیبانی نمی‌شود",
     description: "Message shown for files that cannot be displayed",
   },
+  "ledgerEditor.unsavedChangesInFile": {
+    message:
+      "تغییرات شما در {filename} ذخیره نشده‌اند. اگر اکنون خارج شوید، از دست خواهند رفت.",
+    description:
+      "Unsaved-changes dialog text naming the open file; {filename} is its name. Shown with Stay and Leave without saving",
+  },
+  "ledgerEditor.saved": {
+    message: "ذخیره شد",
+    description:
+      "State of the file editor's Save button when there is nothing left to save; also read out once a save lands",
+  },
+  "ledgerEditor.doneEditing": {
+    message: "انجام شد",
+    description:
+      "Button on touch screens that stops editing a file and goes back to reading it",
+  },
+  "ledgerEditor.discardChanges": {
+    message: "دور ریختن تغییرات",
+    description:
+      "Menu item and confirm button that drop a file's unsaved edits and put its saved text back",
+  },
+  "ledgerEditor.discardChangesTitle": {
+    message: "تغییرات دور ریخته شوند؟",
+    description:
+      "Title of the question asked before a file's unsaved edits are dropped",
+  },
+  "ledgerEditor.discardChangesDescription": {
+    message: "تغییرات شما در {filename} از آخرین ذخیره از دست خواهند رفت.",
+    description:
+      "Says which edits are lost; {filename} is the open file's name. Shown with Keep editing and Discard Changes",
+  },
+  "ledgerEditor.leaveEditorHint": {
+    message: "برای خروج از ویرایشگر، Esc و سپس Tab را فشار دهید.",
+    description:
+      "Read by a screen reader with the file editor, where Tab indents: how the keyboard leaves it",
+  },
+  "ledgerEditor.tabLeavesEditor": {
+    message: "اکنون Tab از ویرایشگر خارج می‌شود",
+    description:
+      "Shown after Escape in the file editor: the next Tab moves to the next control instead of indenting",
+  },
+  "ledgerEditor.fileNotSaved": {
+    message: "{filename} ذخیره نشد: {reason}",
+    description:
+      "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
 };
 
 export default faFileEditor;

@@ -54,7 +54,7 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
 vi.mock("../file-content-view", () => ({
   FileContentView: (props: {
     fileContent: unknown;
-    onSave: (content: string, base: unknown) => Promise<void>;
+    onSave: (content: string, base: unknown) => Promise<unknown>;
   }) => {
     state.onSave = props.onSave;
     state.file = props.fileContent;
@@ -83,9 +83,14 @@ const landedWrite =
     return { data: { updateLedgerFile: revision } };
   };
 
+/** Saves, and answers the revision the editor is told the save made. */
 async function save() {
   render(<LedgerFileView ledgerId="qa/books" filePath="main.bean" />);
-  await act(async () => state.onSave!("; qa-20261102 edited\n", state.file));
+  let answer: unknown;
+  await act(async () => {
+    answer = await state.onSave!("; qa-20261102 edited\n", state.file);
+  });
+  return answer;
 }
 
 beforeEach(() => {
@@ -119,11 +124,35 @@ describe("saving a file", () => {
     state.report.mockReturnValue(new Promise<boolean>(() => {}));
     state.mutate.mockImplementation(landedWrite());
 
-    await save();
-
-    expect(toast.success).toHaveBeenCalledTimes(1);
+    // The open file's own Save says it landed, from the revision it gets.
+    expect(await save()).toEqual({
+      ...NEW_REVISION,
+      content: btoa("; qa-20261102 edited\n"),
+    });
+    expect(toast.success).not.toHaveBeenCalled();
     expect(state.report).toHaveBeenCalledTimes(1);
     expect(state.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirms with a toast once the saved file is no longer open", async () => {
+    state.report.mockResolvedValue(false);
+    let land!: () => void;
+    state.mutate.mockImplementation(async (options: MutateOptions) => {
+      await new Promise<void>((resolve) => (land = resolve));
+      return landedWrite()(options);
+    });
+    const view = render(
+      <LedgerFileView ledgerId="qa/books" filePath="main.bean" />,
+    );
+    const saving = state.onSave!("; qa-20261102 edited\n", state.file);
+    view.rerender(
+      <LedgerFileView ledgerId="qa/books" filePath="prices.bean" />,
+    );
+    await act(async () => {
+      land();
+      await saving;
+    });
+    expect(toast.success).toHaveBeenCalledTimes(1);
   });
 
   it("still confirms the save when the check then warns about a new error", async () => {
@@ -131,9 +160,7 @@ describe("saving a file", () => {
     state.report.mockResolvedValue(true);
     state.mutate.mockImplementation(landedWrite());
 
-    await save();
-
-    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(await save()).toMatchObject(NEW_REVISION);
     expect(state.report).toHaveBeenCalledWith([]);
   });
 
@@ -143,12 +170,35 @@ describe("saving a file", () => {
       return { data: undefined };
     });
 
-    await save();
-
-    expect(toast.error).toHaveBeenCalledTimes(1);
+    // No revision: the open editor keeps the draft and says why itself.
+    expect(await save()).toBeUndefined();
+    expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(state.report).not.toHaveBeenCalled();
     expect(state.refresh).not.toHaveBeenCalled();
+  });
+
+  it("says in a toast that a file no longer open was not saved", async () => {
+    let fail!: () => void;
+    state.mutate.mockImplementation(async (options: MutateOptions) => {
+      await new Promise<void>((resolve) => (fail = resolve));
+      options.onError?.(new Error("offline"));
+      return { data: undefined };
+    });
+    const view = render(
+      <LedgerFileView ledgerId="qa/books" filePath="main.bean" />,
+    );
+    const saving = state.onSave!("; qa-20261102 edited\n", state.file);
+    view.rerender(
+      <LedgerFileView ledgerId="qa/books" filePath="prices.bean" />,
+    );
+    await act(async () => {
+      fail();
+      await saving;
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining("main.bean"),
+    );
   });
 
   // The editor explains a conflict in place, with the draft (w2/110); a

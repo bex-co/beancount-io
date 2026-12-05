@@ -15,6 +15,7 @@ import { ErrorBoundary } from "@/common/components/error-boundary";
 import { SkipToContentLink } from "@/common/components/skip-to-content";
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { parseLedgerFilterSearch } from "@/common/lib/ledger-search-params/parse";
+import { filesWorkspaceLedger } from "@/common/lib/router/files-workspace-path";
 import { ReportLoadingState } from "@/common/components/state-components";
 import { LedgerLayoutError } from "./ledger-layout-error";
 import { LedgerLayoutLoading } from "./ledger-layout-loading";
@@ -60,6 +61,16 @@ export function LedgerLayout() {
         current.routeId === next.routeId &&
         COMMIT_DETAIL_PATH.test(current.pathname) &&
         COMMIT_DETAIL_PATH.test(next.pathname)
+      ) {
+        return false;
+      }
+      // Opening another file or folder of the same ledger keeps the Files
+      // workspace, its tree and its scroll; the editor pane shows that the
+      // next one is loading.
+      const filesLedger = filesWorkspaceLedger(current.pathname);
+      if (
+        filesLedger !== null &&
+        filesLedger === filesWorkspaceLedger(next.pathname)
       ) {
         return false;
       }
@@ -119,6 +130,9 @@ export function LedgerLayout() {
   const isCommitWorkspace = /\/(?:commits|commit\/[^/]+)\/?$/.test(
     location.pathname,
   );
+  // The Files workspace puts its tree beside the editor, so the sidebar rests
+  // as its rail there and each pane scrolls on its own.
+  const isFilesWorkspace = filesWorkspaceLedger(location.pathname) !== null;
 
   if (error && !keepShown) {
     return (
@@ -145,7 +159,7 @@ export function LedgerLayout() {
     >
       <LedgerSearchParamsProvider>
         <LedgerLayoutBackgroundQueries ledgerId={ledgerId} />
-        <SidebarProvider data-ledger-layout="">
+        <SidebarProvider data-ledger-layout="" railOnly={isFilesWorkspace}>
           <div
             className={cn(
               "flex h-(--visual-viewport-height,100vh) w-full",
@@ -170,7 +184,9 @@ export function LedgerLayout() {
                 data-scroll-restoration-id="ledger-content"
                 className={cn(
                   "relative flex min-h-0 flex-1 flex-col",
-                  isCommitWorkspace ? "overflow-hidden" : "overflow-auto",
+                  isCommitWorkspace || isFilesWorkspace
+                    ? "overflow-hidden"
+                    : "overflow-auto",
                   // The viewport decides, from the first paint. One gutter
                   // for every ledger page: 16px on a phone, 24px wider.
                   // Pinned table headings offset by the same amounts.

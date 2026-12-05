@@ -44,7 +44,7 @@ export function isMonacoFindWidgetVisible(
   return contribution?.getState?.().isRevealed === true;
 }
 
-/** True when Escape belongs to a dialog/menu rather than file cancel. */
+/** True when Escape belongs to a dialog/menu rather than the editor. */
 export function isEscapeOwnedByOverlay(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   return Boolean(
@@ -55,10 +55,10 @@ export function isEscapeOwnedByOverlay(target: EventTarget | null): boolean {
 }
 
 /**
- * Document-level Escape should cancel edit only when Monaco Find and overlays
- * do not own the key.
+ * Whether an Escape is the editor's own, neither Monaco Find's nor an open
+ * dialog's or menu's.
  */
-export function shouldCancelEditOnEscape(
+export function isEscapeForEditor(
   editor: { getContribution: (id: string) => unknown } | null | undefined,
   target: EventTarget | null,
 ): boolean {

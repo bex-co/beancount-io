@@ -5,11 +5,6 @@ import enUploadFiles from "../upload-files/locales/en";
 
 const enLedgerEditor: Record<string, { message: string; description: string }> =
   {
-    "ledgerEditor.newFileContentsLabel": {
-      message: "New file contents",
-      description:
-        "Accessible name of the new file editor before the file has a name",
-    },
     "ledgerEditor.fileContentsLabel": {
       message: "Contents of {path}",
       description:
@@ -58,6 +53,38 @@ const enLedgerEditor: Record<string, { message: string; description: string }> =
       message: "Already exists in this folder as {name}",
       description:
         "A new file or upload whose name differs from an existing one only by letter case, Unicode form or an invisible character; {name} is the existing spelling",
+    },
+    "ledgerEditor.fileErrorCount": {
+      message: "{count} errors",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors)",
+    },
+    "ledgerEditor.fileErrorCount_one": {
+      message: "{count} error",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category one",
+    },
+    "ledgerEditor.fileErrorCount_other": {
+      message: "{count} errors",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category other",
+    },
+    "ledgerEditor.newTransaction": {
+      message: "New Transaction",
+      description:
+        "Button, menu item and suggestion that start a transaction in a Beancount file, dated today",
+    },
+    "ledgerEditor.unsavedChangesInFiles_one": {
+      message:
+        "{count} file has edits that haven't been saved. If you leave now, they will be lost.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category one",
+    },
+    "ledgerEditor.unsavedChangesInFiles_other": {
+      message:
+        "{count} files have edits that haven't been saved. If you leave now, they will be lost.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category other",
     },
   };
 

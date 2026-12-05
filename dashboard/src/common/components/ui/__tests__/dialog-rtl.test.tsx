@@ -49,8 +49,8 @@ describe("dialog primitives under dir=rtl", () => {
     expect(header).toHaveClass("sm:text-start");
     expect(header).not.toHaveClass("sm:text-left");
     const close = document.querySelector('[data-slot="dialog-close"]');
-    expect(close).toHaveClass("end-4");
-    expect(close).not.toHaveClass("right-4");
+    expect(close).toHaveClass("end-2");
+    expect(close?.className).not.toMatch(/(?:^|[\s:])right-/);
     // The header keeps clear of the close button in either direction.
     expect(
       document.querySelector('[data-slot="dialog-content"]')!.className,
@@ -106,8 +106,8 @@ describe("dialog primitives under dir=rtl", () => {
     const close = screen.getByRole("button", {
       name: /common\.closeDialog|close/i,
     });
-    expect(close).toHaveClass("end-4");
-    expect(close).not.toHaveClass("right-4");
+    expect(close).toHaveClass("end-2");
+    expect(close.className).not.toMatch(/(?:^|[\s:])right-/);
   });
 
   it("keeps New Entry's title and description at the reading start", () => {

@@ -29,6 +29,8 @@ export const PLURAL_BASE_KEYS = [
   "importer.preview.errorsCount",
   "importer.preview.validCount",
   "journal.entryCount",
+  "ledgerEditor.fileErrorCount",
+  "ledgerEditor.unsavedChangesInFiles",
   "journal.hideEntryPostings",
   "journal.showEntryPostings",
   "journal.visibleEntryPostings",

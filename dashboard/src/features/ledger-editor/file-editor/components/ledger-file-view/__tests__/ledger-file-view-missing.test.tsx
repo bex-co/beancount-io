@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LedgerFileView from "../index";
@@ -33,6 +34,10 @@ vi.mock("@tanstack/react-router", () => ({
     branch: "main",
     _splat: "qa-missing-file.bean",
   }),
+  // The pane's title row links its folders.
+  Link: ({ children }: { children: React.ReactNode }) => (
+    <a href="#">{children}</a>
+  ),
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({

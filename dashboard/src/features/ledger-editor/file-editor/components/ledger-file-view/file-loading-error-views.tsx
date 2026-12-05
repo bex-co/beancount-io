@@ -1,13 +1,14 @@
-import { FileText } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { FilePaneHeader } from "../../../shared/components/files-workspace";
+import LedgerFileBreadcrumb from "../../../shared/components/ledger-file-breadcrumb";
 
 interface FileLoadingViewProps {
-  filename: string;
+  filePath: string;
 }
 
 interface FileErrorViewProps {
-  filename: string;
+  filePath: string;
 }
 
 interface FileNotFoundViewProps {
@@ -15,25 +16,42 @@ interface FileNotFoundViewProps {
   onBrowseParent: () => void;
 }
 
+/** Grey bars where the editor's first lines will be, past its gutter. */
+export function EditorLinesSkeleton() {
+  return (
+    <div
+      aria-hidden="true"
+      className="flex min-h-0 w-full flex-1 flex-col gap-2.5 px-3 py-3 ps-12"
+    >
+      {[62, 48, 70, 0, 55, 44, 66, 0, 58, 40].map((width, row) => (
+        <div
+          key={row}
+          className={width ? "h-3 rounded-sm bg-muted" : "h-3"}
+          style={width ? { width: `${width}%` } : undefined}
+        />
+      ))}
+    </div>
+  );
+}
+
+const title = (filePath: string) => (
+  <LedgerFileBreadcrumb type="file" path={filePath} icon={false} />
+);
+
 /**
- * Loading view component for file content
+ * The file pane while its file loads: the same title row and an editor-sized
+ * body, so the loaded file replaces it without moving anything.
  */
-export const FileLoadingView = ({ filename }: FileLoadingViewProps) => {
+export const FileLoadingView = ({ filePath }: FileLoadingViewProps) => {
   const { t } = useTranslations();
   return (
-    <div>
-      <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 mb-4">
-        <FileText className="h-5 w-5" />
-        {filename}
-      </h2>
-      <div className="flex items-center justify-center py-8">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground">
-            {t("ledgerEditor.loadingFileContent")}
-          </p>
-        </div>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col" aria-busy="true">
+      <FilePaneHeader title={title(filePath)} />
+      <p className="sr-only" role="status">
+        {t("ledgerEditor.loadingFileContent")}
+      </p>
+      <EditorLinesSkeleton />
+      <div className="h-9 shrink-0 border-t" aria-hidden="true" />
     </div>
   );
 };
@@ -41,17 +59,14 @@ export const FileLoadingView = ({ filename }: FileLoadingViewProps) => {
 /**
  * Error view component for file content
  */
-export const FileErrorView = ({ filename }: FileErrorViewProps) => {
+export const FileErrorView = ({ filePath }: FileErrorViewProps) => {
   const { t } = useTranslations();
   return (
-    <div>
-      <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 mb-4">
-        <FileText className="h-5 w-5" />
-        {filename}
-      </h2>
-      <div className="flex items-center justify-center py-8">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FilePaneHeader title={title(filePath)} />
+      <div className="flex flex-1 items-center justify-center p-6">
         <div className="text-center">
-          <p className="text-destructive mb-4">
+          <p role="alert" className="text-destructive mb-4">
             {t("ledgerEditor.failedToLoadFileContent")}
           </p>
           <Button onClick={() => window.location.reload()}>
@@ -72,12 +87,9 @@ export const FileNotFoundView = ({
 }: FileNotFoundViewProps) => {
   const { t } = useTranslations();
   return (
-    <div>
-      <h2 className="text-lg sm:text-xl font-semibold flex items-center gap-2 mb-4">
-        <FileText className="h-5 w-5" />
-        {filePath}
-      </h2>
-      <div className="flex items-center justify-center py-8">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <FilePaneHeader title={title(filePath)} />
+      <div className="flex flex-1 items-center justify-center p-6">
         <div className="text-center space-y-4">
           <p className="text-muted-foreground">
             {t("ledgerEditor.fileNotFound", { path: filePath })}

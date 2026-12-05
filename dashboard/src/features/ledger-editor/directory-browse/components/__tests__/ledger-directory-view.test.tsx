@@ -105,6 +105,7 @@ vi.mock("lucide-react", () => ({
   Plus: () => <span />,
   Upload: () => <span />,
   GitBranch: () => <span />,
+  History: () => <span />,
 }));
 
 import LedgerDirectoryView from "../ledger-directory-view";

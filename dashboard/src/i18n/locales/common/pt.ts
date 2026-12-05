@@ -477,11 +477,6 @@ const ptCommon: Record<string, TranslationEntry> = {
       "Veja os pares de preços registrados em {ledgerName} e o histórico de taxas de câmbio de cada um.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Crie um novo arquivo em {ledgerName}. Adicione arquivos de livro-razão Beancount ou documentos ao seu repositório.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Navegue por documentos anexados às transações em {ledgerName}. Visualize recibos, faturas e documentação de suporte.",
@@ -542,11 +537,6 @@ const ptCommon: Record<string, TranslationEntry> = {
       "Visualize o balancete de verificação de {ledgerName}. Verifique se os débitos equivalem aos créditos em todas as contas.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Faça upload de arquivos para {ledgerName}. Importe arquivos ou documentos Beancount existentes.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Lançamentos",
     description: "Auto-generated from code usage",
@@ -562,10 +552,6 @@ const ptCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Commodities",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Criar arquivo",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Documentos",
@@ -614,10 +600,6 @@ const ptCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Balancete",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Enviar arquivos",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "Histórico de Versões",

@@ -5,11 +5,6 @@ import skUploadFiles from "../upload-files/locales/sk";
 
 const skLedgerEditor: Record<string, { message: string; description: string }> =
   {
-    "ledgerEditor.newFileContentsLabel": {
-      message: "Obsah nového súboru",
-      description:
-        "Accessible name of the new file editor before the file has a name",
-    },
     "ledgerEditor.fileContentsLabel": {
       message: "Obsah súboru {path}",
       description:
@@ -59,6 +54,60 @@ const skLedgerEditor: Record<string, { message: string; description: string }> =
       message: "V tomto priečinku už existuje ako {name}",
       description:
         "A new file or upload whose name differs from an existing one only by letter case, Unicode form or an invisible character; {name} is the existing spelling",
+    },
+    "ledgerEditor.fileErrorCount": {
+      message: "{count} chýb",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors)",
+    },
+    "ledgerEditor.fileErrorCount_one": {
+      message: "{count} chyba",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category one",
+    },
+    "ledgerEditor.fileErrorCount_few": {
+      message: "{count} chyby",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category few",
+    },
+    "ledgerEditor.fileErrorCount_many": {
+      message: "{count} chyby",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category many",
+    },
+    "ledgerEditor.fileErrorCount_other": {
+      message: "{count} chýb",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category other",
+    },
+    "ledgerEditor.newTransaction": {
+      message: "Nová transakcia",
+      description:
+        "Button, menu item and suggestion that start a transaction in a Beancount file, dated today",
+    },
+    "ledgerEditor.unsavedChangesInFiles_one": {
+      message:
+        "{count} súbor obsahuje neuložené zmeny. Ak teraz odídete, stratia sa.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category one",
+    },
+    "ledgerEditor.unsavedChangesInFiles_few": {
+      message:
+        "{count} súbory obsahujú neuložené zmeny. Ak teraz odídete, stratia sa.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category few",
+    },
+    "ledgerEditor.unsavedChangesInFiles_many": {
+      message:
+        "{count} súboru obsahuje neuložené zmeny. Ak teraz odídete, stratia sa.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category many",
+    },
+    "ledgerEditor.unsavedChangesInFiles_other": {
+      message:
+        "{count} súborov obsahuje neuložené zmeny. Ak teraz odídete, stratia sa.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category other",
     },
   };
 

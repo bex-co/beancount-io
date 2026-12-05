@@ -59,6 +59,11 @@ function findSidebarTriggerOnPage(): HTMLElement | null {
  * beside the page, open by default, and the reader's open or collapsed choice
  * is kept. The rail's look before hydration comes from the `rail` variant in
  * style.css, which answers the same media query.
+ *
+ * A workspace page (the Files editor) can ask for the tablet tier at every
+ * width from 768px with `railOnly`: its own panes need the room, so the
+ * sidebar rests as the rail and opens over the page. The reader's wide-screen
+ * choice is not touched and returns on the next page.
  */
 const SIDEBAR_SHEET_BREAKPOINT = 768;
 const SIDEBAR_RAIL_BREAKPOINT = 1280;
@@ -73,8 +78,13 @@ type SidebarContextProps = {
   openMobile: boolean;
   setOpenMobile: React.Dispatch<React.SetStateAction<boolean>>;
   isMobile: boolean;
-  /** 768–1279px: the sidebar rests as its rail and opens over the page. */
+  /**
+   * 768–1279px, or any width from 768px on a `railOnly` page: the sidebar
+   * rests as its rail and opens over the page.
+   */
   isTablet: boolean;
+  /** The page asked for the rail at every width (`SidebarProvider` prop). */
+  railOnly: boolean;
   /** The sidebar opened over the page on a tablet; never persisted. */
   openTablet: boolean;
   setOpenTablet: (open: boolean) => void;
@@ -108,6 +118,7 @@ function SidebarProvider({
   defaultOpen = true,
   open: openProp,
   onOpenChange: setOpenProp,
+  railOnly = false,
   className,
   style,
   children,
@@ -116,10 +127,12 @@ function SidebarProvider({
   defaultOpen?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Rest as the rail at every width from 768px (see the tiers above). */
+  railOnly?: boolean;
 }) {
   const isMobile = useIsMobile(SIDEBAR_SHEET_BREAKPOINT);
   const belowRailBreakpoint = useIsMobile(SIDEBAR_RAIL_BREAKPOINT);
-  const isTablet = belowRailBreakpoint && !isMobile;
+  const isTablet = (belowRailBreakpoint || railOnly) && !isMobile;
   // Opening over the page is a moment's choice: a reload, a navigation away
   // from the tablet range, or a link inside closes it.
   const [openTablet, setOpenTablet] = React.useState(false);
@@ -225,6 +238,7 @@ function SidebarProvider({
       setOpen,
       isMobile,
       isTablet,
+      railOnly,
       openTablet,
       setOpenTablet,
       openMobile,
@@ -241,6 +255,7 @@ function SidebarProvider({
       setOpen,
       isMobile,
       isTablet,
+      railOnly,
       openTablet,
       openMobile,
       setOpenMobile,
@@ -297,6 +312,7 @@ function Sidebar({
   const {
     isMobile,
     isTablet,
+    railOnly,
     openTablet,
     setOpenTablet,
     state,
@@ -388,8 +404,10 @@ function Sidebar({
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       // On a tablet the rail is the resting look from the first paint, before
-      // the width is known to script (style.css, the `rail` variant).
-      data-rail={openTablet ? undefined : "auto"}
+      // the width is known to script (style.css, the `rail` variant). A
+      // `railOnly` page rests as the rail at every width.
+      data-rail={openTablet ? undefined : railOnly ? "always" : "auto"}
+      data-rail-only={railOnly || undefined}
       data-variant={variant}
       data-side={side}
       data-slot="sidebar"
@@ -415,7 +433,8 @@ function Sidebar({
               : "rail:w-(--sidebar-width-icon)"),
           // Opened over the page on a tablet, it leaves the page its width:
           // the rail's, or none for a sidebar that slides away.
-          collapsible === "icon" && "max-xl:w-(--sidebar-width-icon)",
+          collapsible === "icon" &&
+            "max-xl:w-(--sidebar-width-icon) group-data-[rail-only=true]:w-(--sidebar-width-icon)",
           collapsible === "offcanvas" && "rail:w-0 max-xl:w-0",
         )}
       />
@@ -597,8 +616,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
     }
   };
 
-  // Only where the sidebar sits beside the page (from 1280px): on a tablet it
-  // opens over the page and has no width of its own to drag.
+  // Only where the sidebar sits beside the page (from 1280px): on a tablet or
+  // a `railOnly` page it opens over the page and has no width of its own to
+  // drag.
   return (
     <div
       data-sidebar="rail"
@@ -621,7 +641,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       onKeyDown={handleKeyDown}
       title={t("common.toggleSidebar")}
       className={cn(
-        "hover:after:bg-sidebar-border focus-visible:ring-ring focus-visible:after:bg-ring absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear focus-visible:ring-2 group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] xl:flex",
+        "hover:after:bg-sidebar-border focus-visible:ring-ring focus-visible:after:bg-ring absolute inset-y-0 z-20 hidden w-4 -translate-x-1/2 transition-all ease-linear focus-visible:ring-2 group-data-[side=left]:-right-4 group-data-[side=right]:left-0 after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] xl:flex xl:group-data-[rail-only=true]:hidden",
         "cursor-col-resize touch-none select-none",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "hover:group-data-[collapsible=offcanvas]:bg-sidebar group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full",
@@ -667,7 +687,10 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex flex-col gap-2 p-2", className)}
+      className={cn(
+        "flex flex-col gap-2 p-2 pointer-coarse:rail:px-1.5",
+        className,
+      )}
       {...props}
     />
   );
@@ -678,7 +701,10 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex flex-col gap-2 p-2", className)}
+      className={cn(
+        "flex flex-col gap-2 p-2 pointer-coarse:rail:px-1.5",
+        className,
+      )}
       {...props}
     />
   );
@@ -717,7 +743,10 @@ function SidebarGroup({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-group"
       data-sidebar="group"
-      className={cn("relative flex w-full min-w-0 flex-col p-2", className)}
+      className={cn(
+        "relative flex w-full min-w-0 flex-col p-2 pointer-coarse:rail:px-1.5",
+        className,
+      )}
       {...props}
     />
   );
@@ -804,7 +833,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding] cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground rail:size-8! rail:p-2! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 rail:[&>span]:sr-only rail:[&>svg:not(:first-child)]:hidden",
+  "peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-hidden ring-sidebar-ring transition-[width,height,padding] cursor-pointer hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground rail:size-8! rail:p-2! pointer-coarse:rail:size-11! pointer-coarse:rail:p-3.5! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 rail:[&>span]:sr-only rail:[&>svg:not(:first-child)]:hidden",
   {
     variants: {
       variant: {

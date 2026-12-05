@@ -13,7 +13,7 @@ const faUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "فایل‌ها را اینجا بکشید تا به مخزن شما اضافه شوند",
+      message: "فایل‌ها را اینجا بکشید تا به این پوشه اضافه شوند",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -47,7 +47,7 @@ const faUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "حداکثر اندازه فایل: 1MB",
+      message: "حداکثر اندازه فایل: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

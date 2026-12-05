@@ -125,6 +125,53 @@ const esFileEditor: Record<string, { message: string; description: string }> = {
     message: "Formato de archivo no compatible",
     description: "Message shown for files that cannot be displayed",
   },
+  "ledgerEditor.unsavedChangesInFile": {
+    message:
+      "Sus cambios en {filename} no se han guardado. Si sale ahora, se perderán.",
+    description:
+      "Unsaved-changes dialog text naming the open file; {filename} is its name. Shown with Stay and Leave without saving",
+  },
+  "ledgerEditor.saved": {
+    message: "Guardado",
+    description:
+      "State of the file editor's Save button when there is nothing left to save; also read out once a save lands",
+  },
+  "ledgerEditor.doneEditing": {
+    message: "Listo",
+    description:
+      "Button on touch screens that stops editing a file and goes back to reading it",
+  },
+  "ledgerEditor.discardChanges": {
+    message: "Descartar cambios",
+    description:
+      "Menu item and confirm button that drop a file's unsaved edits and put its saved text back",
+  },
+  "ledgerEditor.discardChangesTitle": {
+    message: "¿Descartar los cambios?",
+    description:
+      "Title of the question asked before a file's unsaved edits are dropped",
+  },
+  "ledgerEditor.discardChangesDescription": {
+    message:
+      "Se perderán los cambios en {filename} desde la última vez que se guardó.",
+    description:
+      "Says which edits are lost; {filename} is the open file's name. Shown with Keep editing and Discard Changes",
+  },
+  "ledgerEditor.leaveEditorHint": {
+    message: "Pulse Escape y después Tab para salir del editor.",
+    description:
+      "Read by a screen reader with the file editor, where Tab indents: how the keyboard leaves it",
+  },
+  "ledgerEditor.tabLeavesEditor": {
+    message: "Ahora Tab sale del editor",
+    description:
+      "Shown after Escape in the file editor: the next Tab moves to the next control instead of indenting",
+  },
+  "ledgerEditor.fileNotSaved": {
+    message: "{filename} no se guardó: {reason}",
+    description:
+      "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
 };
 
 export default esFileEditor;

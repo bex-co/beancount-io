@@ -1,20 +1,16 @@
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
-import { PageHeader } from "@/common/components/page-header";
-import { RelatedLinks } from "@/common/components/related-links";
-import { getLedgerFilesRootPath } from "@/common/hooks/use-file-navigate";
 import { useState, useRef, useId, useMemo, useEffect } from "react";
 import type { DragEvent } from "react";
 import { useHydrated, useParams, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "@apollo/client/react";
 import { useRefreshDirectory } from "@/features/ledger-editor/shared/hooks/use-refresh-directory";
-import { Card, CardContent } from "@/common/components/ui/card";
+import { useMediaQuery } from "@/common/hooks/use-media-query";
 import { Button } from "@/common/components/ui/button";
 import { Input } from "@/common/components/ui/input";
 import { Label } from "@/common/components/ui/label";
-import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { CreateLedgerFileDocument } from "@/graphql/definitions";
 
-import { Upload, X, FileText, AlertCircle } from "lucide-react";
+import { Upload, X, FileText, AlertCircle, FolderOpen } from "lucide-react";
 import type {
   CreateLedgerFileMutation,
   CreateLedgerFileMutationVariables,
@@ -24,11 +20,14 @@ import { createLedgerId } from "@/common/lib/utils/encode";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { toast } from "sonner";
-import { useLedger } from "@/common/hooks/use-ledger";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { WriteAccessRequired } from "@/features/ledger-editor/shared/components/write-access-required";
 import { FolderNamesStatus } from "@/features/ledger-editor/shared/components/folder-names-status";
 import { LedgerFileLoadWarning } from "../shared/components/ledger-file-load-warning";
+import {
+  FilePaneHeader,
+  FilesWorkspace,
+} from "../shared/components/files-workspace";
 import { useFolderNames } from "@/features/ledger-editor/shared/hooks/use-folder-names";
 import { formatFileSize } from "../shared/lib/utils";
 import {
@@ -68,8 +67,8 @@ const UploadFilesPage = () => {
   const scope = `${ledgerId}\0${dirPath}`;
   const navigate = useNavigate();
   const { t } = useTranslations();
+  const phone = useMediaQuery("(max-width: 639px)");
   const formatError = useErrorMessage();
-  const { ledgerName: ledgerDisplayName } = useLedger();
   // False for anonymous readers and while permissions are unresolved.
   const { canWrite } = useLedgerPermission();
 
@@ -246,12 +245,15 @@ const UploadFilesPage = () => {
         setUploadFailure(failure);
         // Files already written must count for the existing-name check.
         if (uploaded.length > 0) void refreshDirectory();
-        toast.error(
-          t("ledgerEditor.uploadStoppedAt", {
-            fileName: failure.fileName,
-            reason: failure.reason,
-          }),
-        );
+        // The page says it under its files; a toast, only once it is closed.
+        if (journey !== journeyRef.current) {
+          toast.error(
+            t("ledgerEditor.uploadStoppedAt", {
+              fileName: failure.fileName,
+              reason: failure.reason,
+            }),
+          );
+        }
         setIsUploading(false);
         return;
       }
@@ -336,197 +338,273 @@ const UploadFilesPage = () => {
   // with files staged keeps the selection — the guards above stop the write.
   if (!canWrite && selectedFiles.length === 0 && notLoaded.length === 0) {
     return (
-      <div className="h-full flex flex-col space-y-4">
-        <PageHeader
-          title={t("ledgerEditor.uploadFiles")}
-          description={t("common.pageDescription.uploadFiles", {
-            ledgerName: ledgerDisplayName ?? ledgerName,
-          })}
-        />
-        <WriteAccessRequired
-          ledgerOwner={ledgerOwner}
-          ledgerName={ledgerName}
-          dirPath={dirPath}
-        />
-      </div>
+      <FilesWorkspace
+        ledgerId={ledgerId}
+        currentPath={dirPath}
+        currentType="dir"
+      >
+        <div className="flex min-h-0 flex-1 flex-col">
+          <FilePaneHeader title={t("ledgerEditor.uploadFiles")} />
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            <WriteAccessRequired
+              ledgerOwner={ledgerOwner}
+              ledgerName={ledgerName}
+              dirPath={dirPath}
+            />
+          </div>
+        </div>
+      </FilesWorkspace>
     );
   }
 
+  const uploadButton = (className: string) => (
+    <Button
+      // Leads only once it can be used; until then choosing does.
+      variant={isUploadDisabled && !isUploading ? "outline" : "default"}
+      size="sm"
+      onClick={handleUpload}
+      disabled={isUploadDisabled}
+      aria-describedby={
+        [
+          hasOversizedFiles && uploadSizeLimitId,
+          hasExistingFiles && uploadClashId,
+          hasNonPortableFiles && uploadPortableId,
+          folderCheckShown && folderCheckId,
+        ]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
+      className={cn("gap-1.5 pointer-coarse:min-h-11", className)}
+    >
+      <Upload aria-hidden="true" className="h-4 w-4" />
+      <span>
+        {isUploading
+          ? t("ledgerEditor.uploading")
+          : t("ledgerEditor.uploadFiles")}
+      </span>
+    </Button>
+  );
+
   return (
-    <div className="h-full flex flex-col space-y-4">
+    <FilesWorkspace ledgerId={ledgerId} currentPath={dirPath} currentType="dir">
       {/* Chosen files are the draft; the message travels with them. A batch
           in flight keeps uploading when the reader moves on (w4/305). */}
       <PageDraftGuard dirty={selectedFiles.length > 0 && !isUploading} />
-      <PageHeader
-        title={t("ledgerEditor.uploadFiles")}
-        description={t("common.pageDescription.uploadFiles", {
-          ledgerName: ledgerDisplayName ?? ledgerName,
-        })}
-      />
-      {/* Header Section */}
-      <div>
-        <div className="flex items-center gap-1 text-sm text-muted-foreground mb-2">
-          <span className="font-medium">{ledgerName}</span>
-          {dirPath && (
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* The upload is the pane's action, beside Cancel, as Create File's
+            and Save are; the tree marks the folder the files go in. */}
+        <FilePaneHeader
+          title={t("ledgerEditor.uploadFiles")}
+          folder={dirPath}
+          // Its actions end where the form below does, not across the page.
+          className="lg:pe-[max(0.75rem,calc(100%-63rem))]"
+          actions={
             <>
-              <span>/</span>
-              <span className="truncate">{dirPath}</span>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={navigateToTree}
+                disabled={isUploading}
+                className="pointer-coarse:min-h-11"
+              >
+                {notLoaded.length
+                  ? t("common.relatedLinks.files")
+                  : t("common.cancel")}
+              </Button>
+              {!phone && uploadButton("pointer-coarse:px-4")}
             </>
-          )}
-          <span>/</span>
-        </div>
-      </div>
+          }
+        />
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* A readable column: a form as wide as a desktop is hard to scan. */}
+          <div className="flex max-w-5xl flex-col gap-4 p-3 sm:p-4">
+            {/* The folder the files go in; without the tree beside it, the
+                title row says it. */}
+            <div className="hidden min-w-0 items-center gap-2 text-sm text-muted-foreground lg:flex">
+              <FolderOpen aria-hidden="true" className="size-4 shrink-0" />
+              <span dir="auto" className="min-w-0 truncate">
+                {[ledgerName, ...dirPath.split("/").filter(Boolean)].join(
+                  " / ",
+                )}
+              </span>
+            </div>
 
-      <LedgerFileLoadWarning paths={notLoaded} />
-      {/* Upload Area */}
-      <Card className="flex-1">
-        <CardContent className="flex flex-col gap-6 h-full">
-          {/* Drag and drop area */}
-          <div
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={cn(
-              "relative border-2 border-dashed rounded-lg p-12 transition-colors",
-              isDragging
-                ? "border-primary bg-primary/5"
-                : "border-border hover:border-primary/50",
-            )}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              onChange={handleFileSelect}
-              disabled={!hydrated}
-              className="hidden"
-            />
+            <LedgerFileLoadWarning paths={notLoaded} />
+            {/* Drag and drop area */}
+            <div
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={cn(
+                "relative rounded-lg border-2 border-dashed p-6 transition-colors sm:p-10",
+                isDragging
+                  ? "border-primary bg-primary/5"
+                  : "border-muted-foreground/40 hover:border-primary/50",
+              )}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                onChange={handleFileSelect}
+                disabled={!hydrated}
+                className="hidden"
+              />
 
-            <div className="flex flex-col items-center justify-center gap-4 text-center">
-              <Upload className="h-12 w-12 text-muted-foreground" />
+              <div className="flex flex-col items-center justify-center gap-4 text-center">
+                <Upload
+                  aria-hidden="true"
+                  className="h-10 w-10 text-muted-foreground"
+                />
+                <div className="space-y-2">
+                  {/* Touch has nothing to drag; it only chooses. */}
+                  <p className="text-base text-muted-foreground pointer-coarse:hidden">
+                    {t("ledgerEditor.dragFilesHere")}
+                  </p>
+
+                  <p className="text-base text-muted-foreground md:text-sm pointer-coarse:hidden">
+                    {t("ledgerEditor.or")}
+                  </p>
+                  <Button
+                    variant={selectedFiles.length > 0 ? "outline" : "default"}
+                    size="sm"
+                    onClick={handleChooseFiles}
+                    disabled={isUploading || !hydrated}
+                    className="pointer-coarse:min-h-11 pointer-coarse:px-4"
+                  >
+                    {t("ledgerEditor.chooseYourFiles")}
+                  </Button>
+                  <p className="text-base text-muted-foreground md:text-sm">
+                    {t("ledgerEditor.maximumFileSize")}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Selected files list */}
+            {selectedFiles.length > 0 && (
               <div className="space-y-2">
-                <p className="text-base text-muted-foreground">
-                  {t("ledgerEditor.dragFilesHere")}
-                </p>
-
-                <p className="text-sm text-muted-foreground">
-                  {t("ledgerEditor.or")}
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleChooseFiles}
-                  disabled={isUploading || !hydrated}
-                >
-                  {t("ledgerEditor.chooseYourFiles")}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  {t("ledgerEditor.maximumFileSize")}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Selected files list */}
-          {selectedFiles.length > 0 && (
-            <div className="space-y-2">
-              <Label className="text-sm font-medium">
-                {t("ledgerEditor.selectedFiles", {
-                  count: selectedFiles.length,
-                })}
-              </Label>
-              <div className="border rounded-lg divide-y">
-                {selectedFiles.map((file, index) => {
-                  const isOversized = file.size > MAX_FILE_SIZE;
-                  const existing = clashes.get(file) ?? null;
-                  const exists = existing !== null;
-                  const nonPortable = !isPortableName(file);
-                  return (
-                    <div
-                      key={file.name}
-                      className={cn(
-                        "flex items-center justify-between p-3 hover:bg-muted/50",
-                        (isOversized || exists || nonPortable) &&
-                          "bg-destructive/5",
-                      )}
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
-                        <span className="text-sm truncate">{file.name}</span>
-                        <span className="text-xs text-muted-foreground shrink-0">
-                          ({formatFileSize(file.size, 1)})
-                        </span>
-                        {isOversized && (
-                          <div className="flex items-center gap-1 text-destructive shrink-0">
-                            <AlertCircle className="h-4 w-4" />
-                            <span className="text-xs font-medium">
-                              {t("ledgerEditor.exceedsFileSizeLimit")}
-                            </span>
-                          </div>
+                <h2 className="text-base font-medium md:text-sm">
+                  {t("ledgerEditor.selectedFiles", {
+                    count: selectedFiles.length,
+                  })}
+                </h2>
+                <div className="overflow-hidden rounded-lg border divide-y">
+                  {selectedFiles.map((file, index) => {
+                    const isOversized = file.size > MAX_FILE_SIZE;
+                    const existing = clashes.get(file) ?? null;
+                    const exists = existing !== null;
+                    const nonPortable = !isPortableName(file);
+                    return (
+                      <div
+                        key={file.name}
+                        className={cn(
+                          "flex items-center justify-between gap-2 py-2 ps-3 pe-1.5",
+                          isOversized || exists || nonPortable
+                            ? "bg-destructive/5"
+                            : "hover:bg-muted/50",
                         )}
-                        {nonPortable && (
-                          <div className="flex items-center gap-1 text-destructive shrink-0">
-                            <AlertCircle className="h-4 w-4" />
-                            <span className="text-xs font-medium">
-                              {t("ledgerEditor.portableFileName", {
-                                con: "con",
-                                nul: "nul",
-                              })}
-                            </span>
-                          </div>
-                        )}
-                        {exists && (
-                          <div className="flex items-center gap-1 text-destructive shrink-0">
-                            <AlertCircle className="h-4 w-4" />
-                            <span className="text-xs font-medium">
-                              {existing === file.name
-                                ? t("ledgerEditor.fileAlreadyExists")
-                                : t("ledgerEditor.fileExistsAs", {
-                                    name: existing,
-                                  })}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRemoveFile(index)}
-                        disabled={isUploading}
-                        className="shrink-0"
-                        aria-label={t("ledgerEditor.removeSelectedFile", {
-                          fileName: file.name,
-                        })}
                       >
-                        <X className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  );
-                })}
+                        {/* What is wrong with a file goes under its name
+                            where both do not fit on one line. */}
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
+                          <span className="flex max-w-full min-w-0 items-center gap-2">
+                            <FileText
+                              aria-hidden="true"
+                              className="h-4 w-4 text-muted-foreground shrink-0"
+                            />
+                            <span
+                              dir="auto"
+                              className="min-w-0 truncate text-base md:text-sm"
+                            >
+                              {file.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground shrink-0">
+                              ({formatFileSize(file.size, 1)})
+                            </span>
+                          </span>
+                          {isOversized && (
+                            <div className="flex items-center gap-1 text-destructive">
+                              <AlertCircle className="h-4 w-4" />
+                              <span className="text-sm font-medium">
+                                {t("ledgerEditor.exceedsFileSizeLimit")}
+                              </span>
+                            </div>
+                          )}
+                          {nonPortable && (
+                            <div className="flex items-center gap-1 text-destructive">
+                              <AlertCircle className="h-4 w-4" />
+                              <span className="text-sm font-medium">
+                                {t("ledgerEditor.portableFileName", {
+                                  con: "con",
+                                  nul: "nul",
+                                })}
+                              </span>
+                            </div>
+                          )}
+                          {exists && (
+                            <div className="flex items-center gap-1 text-destructive">
+                              <AlertCircle className="h-4 w-4" />
+                              <span className="text-sm font-medium">
+                                {existing === file.name
+                                  ? t("ledgerEditor.fileAlreadyExists")
+                                  : t("ledgerEditor.fileExistsAs", {
+                                      name: existing,
+                                    })}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleRemoveFile(index)}
+                          disabled={isUploading}
+                          className="size-8 shrink-0 px-0 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
+                          aria-label={t("ledgerEditor.removeSelectedFile", {
+                            fileName: file.name,
+                          })}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Commit message input */}
-          <div className="space-y-2">
-            <Label htmlFor="commit-message">
-              {t("ledgerEditor.commitMessage")}
-            </Label>
-            <Input
-              id="commit-message"
-              type="text"
-              placeholder={t("ledgerEditor.addFilesViaUpload")}
-              value={commitMessage}
-              onChange={(e) => setCommitMessage(e.target.value)}
-              disabled={isUploading}
-            />
-          </div>
-
-          {/* Action buttons */}
-          <div className="space-y-2 pt-4 border-t">
-            {uploadFailure && (
-              <Alert variant="destructive">
-                <AlertDescription>
+            {/* What stands in the way, under the files it is about. */}
+            <div role="status" className="space-y-2 empty:-mt-4">
+              {hasOversizedFiles && (
+                <p
+                  id={uploadSizeLimitId}
+                  className="text-base text-destructive md:text-sm"
+                >
+                  {t("ledgerEditor.removeOversizedFiles")}
+                </p>
+              )}
+              {hasExistingFiles && (
+                <p
+                  id={uploadClashId}
+                  className="text-base text-destructive md:text-sm"
+                >
+                  {t("ledgerEditor.removeExistingFiles")}
+                </p>
+              )}
+              {hasNonPortableFiles && (
+                <p
+                  id={uploadPortableId}
+                  className="text-base text-destructive md:text-sm"
+                >
+                  {t("ledgerEditor.removeNonPortableFiles")}
+                </p>
+              )}
+              {uploadFailure && (
+                <div
+                  role="alert"
+                  className="text-base text-destructive md:text-sm"
+                >
                   <p>
                     {t("ledgerEditor.uploadStoppedAt", {
                       fileName: uploadFailure.fileName,
@@ -540,86 +618,43 @@ const UploadFilesPage = () => {
                       })}
                     </p>
                   )}
-                </AlertDescription>
-              </Alert>
-            )}
-            {hasOversizedFiles && (
-              <p id={uploadSizeLimitId} className="text-sm text-destructive">
-                {t("ledgerEditor.removeOversizedFiles")}
-              </p>
-            )}
-            {hasExistingFiles && (
-              <p id={uploadClashId} className="text-sm text-destructive">
-                {t("ledgerEditor.removeExistingFiles")}
-              </p>
-            )}
-            {hasNonPortableFiles && (
-              <p id={uploadPortableId} className="text-sm text-destructive">
-                {t("ledgerEditor.removeNonPortableFiles")}
-              </p>
-            )}
-            <FolderNamesStatus
-              id={folderCheckId}
-              checking={awaitsFolderCheck}
-              failure={folder.failure}
-              retrying={folder.retrying}
-              onRetry={folder.retry}
-            />
-            <div className="flex items-center gap-3">
-              <Button
-                variant="default"
-                onClick={handleUpload}
-                disabled={isUploadDisabled}
-                aria-describedby={
-                  [
-                    hasOversizedFiles && uploadSizeLimitId,
-                    hasExistingFiles && uploadClashId,
-                    hasNonPortableFiles && uploadPortableId,
-                    folderCheckShown && folderCheckId,
-                  ]
-                    .filter(Boolean)
-                    .join(" ") || undefined
-                }
-                className="flex items-center gap-2"
-              >
-                <Upload className="h-4 w-4" />
-                <span>
-                  {isUploading
-                    ? t("ledgerEditor.uploading")
-                    : t("ledgerEditor.uploadFiles")}
-                </span>
-              </Button>
-              <Button
-                variant="outline"
-                onClick={navigateToTree}
+                </div>
+              )}
+              <FolderNamesStatus
+                id={folderCheckId}
+                checking={awaitsFolderCheck}
+                failure={folder.failure}
+                retrying={folder.retrying}
+                onRetry={folder.retry}
+              />
+            </div>
+
+            {/* Commit message input */}
+            <div className="space-y-2">
+              <Label htmlFor="commit-message" className="text-base md:text-sm">
+                {t("ledgerEditor.commitMessage")}
+              </Label>
+              <Input
+                id="commit-message"
+                type="text"
+                placeholder={t("ledgerEditor.addFilesViaUpload")}
+                value={commitMessage}
+                onChange={(e) => setCommitMessage(e.target.value)}
                 disabled={isUploading}
-              >
-                {notLoaded.length
-                  ? t("common.relatedLinks.files")
-                  : t("common.cancel")}
-              </Button>
+                className="pointer-coarse:h-11"
+              />
             </div>
           </div>
-        </CardContent>
-      </Card>
-
-      <RelatedLinks
-        links={[
-          {
-            label: t("common.relatedLinks.files"),
-            to: getLedgerFilesRootPath(ledgerOwner, ledgerName),
-          },
-          {
-            label: t("common.relatedLinks.createFile"),
-            to: `/ledger/${ledgerOwner}/${ledgerName}/files/create`,
-          },
-          {
-            label: t("common.relatedLinks.journal"),
-            to: `/ledger/${ledgerOwner}/${ledgerName}/journal`,
-          },
-        ]}
-      />
-    </div>
+        </div>
+        {/* As when editing or creating, a phone's main action is under the
+            page, which leaves the title row room for the folder. */}
+        {phone && (
+          <div className="flex shrink-0 border-t px-3 py-2">
+            {uploadButton("h-11 flex-1")}
+          </div>
+        )}
+      </div>
+    </FilesWorkspace>
   );
 };
 

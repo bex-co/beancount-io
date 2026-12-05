@@ -13,7 +13,7 @@ const skUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "Presuňte súbory sem, aby ste ich pridali do vášho repozitára",
+      message: "Presuňte súbory sem, aby ste ich pridali do tohto priečinka",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -47,7 +47,7 @@ const skUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "Maximálna veľkosť súboru: 1MB",
+      message: "Maximálna veľkosť súboru: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

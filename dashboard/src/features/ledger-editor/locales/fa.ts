@@ -5,11 +5,6 @@ import faUploadFiles from "../upload-files/locales/fa";
 
 const faLedgerEditor: Record<string, { message: string; description: string }> =
   {
-    "ledgerEditor.newFileContentsLabel": {
-      message: "محتوای فایل جدید",
-      description:
-        "Accessible name of the new file editor before the file has a name",
-    },
     "ledgerEditor.fileContentsLabel": {
       message: "محتوای {path}",
       description:
@@ -60,6 +55,38 @@ const faLedgerEditor: Record<string, { message: string; description: string }> =
       message: "از قبل در این پوشه با نام {name} وجود دارد",
       description:
         "A new file or upload whose name differs from an existing one only by letter case, Unicode form or an invisible character; {name} is the existing spelling",
+    },
+    "ledgerEditor.fileErrorCount": {
+      message: "{count} خطا",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors)",
+    },
+    "ledgerEditor.fileErrorCount_one": {
+      message: "{count} خطا",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category one",
+    },
+    "ledgerEditor.fileErrorCount_other": {
+      message: "{count} خطا",
+      description:
+        "Count of ledger errors in a file or folder, read with its Files tree row, folder row or the editor's error list ({count} errors), plural form for count category other",
+    },
+    "ledgerEditor.newTransaction": {
+      message: "تراکنش جدید",
+      description:
+        "Button, menu item and suggestion that start a transaction in a Beancount file, dated today",
+    },
+    "ledgerEditor.unsavedChangesInFiles_one": {
+      message:
+        "{count} فایل تغییرات ذخیره‌نشده دارد. اگر اکنون خارج شوید، از دست خواهند رفت.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category one",
+    },
+    "ledgerEditor.unsavedChangesInFiles_other": {
+      message:
+        "{count} فایل تغییرات ذخیره‌نشده دارند. اگر اکنون خارج شوید، از دست خواهند رفت.",
+      description:
+        "Unsaved-changes dialog text above the list of files with unsaved edits; {count} is how many. Shown with Stay and Leave without saving, plural form for count category other",
     },
   };
 

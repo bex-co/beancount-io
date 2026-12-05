@@ -61,6 +61,8 @@ interface MenuItem {
   icon: React.ElementType;
   path: string;
   rightContent?: React.ReactNode;
+  /** A red dot on the icon while the sidebar is the rail (ledger errors). */
+  railDot?: boolean;
   hidden?: boolean;
 }
 
@@ -301,9 +303,10 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
       icon: AlertCircle,
       path: `${ledgerPath}/errors`,
       hidden: errorCount === 0 && currentPath !== `${ledgerPath}/errors`,
+      railDot: errorCount > 0,
       rightContent:
         errorCount > 0 ? (
-          <SidebarMenuBadge className="bg-destructive text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white">
+          <SidebarMenuBadge className="bg-destructive text-white peer-hover/menu-button:text-white peer-data-[active=true]/menu-button:text-white dark:text-neutral-950 dark:peer-hover/menu-button:text-neutral-950 dark:peer-data-[active=true]/menu-button:text-neutral-950">
             {errorCount}
           </SidebarMenuBadge>
         ) : null,
@@ -377,11 +380,20 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
 
   const renderMenuItem = (item: MenuItem) => {
     const Icon = item.icon;
-    const isActive = currentPath === item.path;
+    // Files is a section: every folder and file in it marks the item, while
+    // the link names itself the current page only on the root folder.
+    const isActive =
+      currentPath === item.path ||
+      (item.id === "files" && currentPath.startsWith(`${ledgerPath}/files/`));
 
     return (
       <SidebarMenuItem key={item.id}>
-        <SidebarMenuButton asChild isActive={isActive} tooltip={item.label}>
+        <SidebarMenuButton
+          asChild
+          isActive={isActive}
+          tooltip={item.label}
+          className={item.railDot ? "relative" : undefined}
+        >
           <Link
             ref={item.id === "overview" ? overviewLinkRef : undefined}
             to={item.path}
@@ -390,6 +402,14 @@ export function LedgerSidebar({ ledgerId, currentPath }: LedgerSidebarProps) {
           >
             <Icon className="h-4 w-4" />
             <span>{item.label}</span>
+            {/* The rail hides the count beside the label: a red dot on the
+                icon keeps ledger errors in sight there. */}
+            {item.railDot && state === "collapsed" && !isMobile && (
+              <i
+                aria-hidden="true"
+                className="absolute top-1 end-1 pointer-coarse:top-2.5 pointer-coarse:end-2.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+              />
+            )}
           </Link>
         </SidebarMenuButton>
         {item.rightContent}

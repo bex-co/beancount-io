@@ -468,11 +468,6 @@ const jaCommon: Record<string, TranslationEntry> = {
       "{ledgerName}に記録された価格ペアと、それぞれの為替レート履歴を表示します。",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "{ledgerName}に新しいファイルを作成します。Beancountの台帳ファイルやドキュメントをリポジトリに追加できます。",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "{ledgerName}の取引に添付されたドキュメントを閲覧します。領収書、請求書、サポート資料を表示できます。",
@@ -533,11 +528,6 @@ const jaCommon: Record<string, TranslationEntry> = {
       "{ledgerName}の試算表を表示します。すべてのアカウントで借方と貸方が一致していることを確認できます。",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "{ledgerName}にファイルをアップロードします。既存のBeancountファイルやドキュメントをインポートできます。",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "転記",
     description: "Auto-generated from code usage",
@@ -553,10 +543,6 @@ const jaCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "商品",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "ファイルを作成",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "ドキュメント",
@@ -605,10 +591,6 @@ const jaCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "試算表",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "ファイルをアップロード",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.versionHistory": {
     message: "バージョン履歴",

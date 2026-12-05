@@ -1,6 +1,6 @@
 import { useLoaderData, useParams } from "@tanstack/react-router";
-import { LedgerPage } from "@/common/components/ledger-page";
 import LedgerDirectoryView from "./components/ledger-directory-view";
+import { FilesWorkspace } from "../shared/components/files-workspace";
 import { createLedgerId } from "@/common/lib/utils/encode";
 
 export default function LedgerDirectoryPage() {
@@ -16,12 +16,13 @@ export default function LedgerDirectoryPage() {
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
 
   return (
-    <LedgerPage className="space-y-5 sm:space-y-6">
+    <FilesWorkspace ledgerId={ledgerId} currentPath={dirPath} currentType="dir">
       <LedgerDirectoryView
         ledgerId={ledgerId}
         currentPath={dirPath}
         initialReadFailed={loaded?.readFailed}
+        variant="pane"
       />
-    </LedgerPage>
+    </FilesWorkspace>
   );
 }

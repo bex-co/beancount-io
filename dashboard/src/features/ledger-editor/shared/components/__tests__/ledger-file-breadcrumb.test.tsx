@@ -70,7 +70,7 @@ describe("LedgerFileBreadcrumb", () => {
     expect(
       screen.queryByRole("link", { name: "Receipt" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText("Receipt")).toHaveClass("font-medium");
+    expect(screen.getByText("Receipt")).toHaveClass("font-semibold");
 
     await userEvent.click(folder);
     await waitFor(() =>

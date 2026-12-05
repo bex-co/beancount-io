@@ -301,7 +301,14 @@ describe("upload size enforcement with native files and readers", () => {
           message: `Synthetic upload یادداشت - ${file.name}`,
         })),
       );
-      expect(requests.map(({ name }) => name)).toEqual([
+      // The tree beside the page reads the ledger's root and its errors; the
+      // page's own reads are its folder's.
+      const pageRequests = requests.filter(
+        ({ name, variables }) =>
+          name !== "GetLedgerErrors" &&
+          !(name === "GetLedgerDirContent" && variables.dirPath !== dir),
+      );
+      expect(pageRequests.map(({ name }) => name)).toEqual([
         // The page reads the folder first to flag names that already exist.
         "GetLedgerDirContent",
         "CreateLedgerFile",
@@ -311,7 +318,7 @@ describe("upload size enforcement with native files and readers", () => {
         "GetLedgerDirContent",
       ]);
       expect(
-        requests
+        pageRequests
           .filter(({ name }) => name === "GetLedgerDirContent")
           .map(({ variables }) => variables),
       ).toEqual(

@@ -69,6 +69,20 @@ vi.mock("@/common/components/related-links", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
+// The Files workspace around the page: its real new-file row, without the
+// tree's router and Apollo reads (the tree has its own tests).
+vi.mock(
+  "@/features/ledger-editor/shared/components/files-workspace",
+  () =>
+    import("@/features/ledger-editor/shared/components/__tests__/files-workspace-stub"),
+);
+vi.mock(
+  "@/features/ledger-editor/shared/components/ledger-file-breadcrumb",
+  () => ({
+    default: ({ path }: { path?: string }) => <span>{path}</span>,
+  }),
+);
+
 import UploadFilesPage from "@/features/ledger-editor/upload-files";
 
 const file = (name: string, body: string) =>

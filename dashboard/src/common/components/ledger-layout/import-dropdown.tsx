@@ -69,7 +69,7 @@ export function ImportDropdown() {
         <Button
           variant="ghost"
           size="icon"
-          className="hidden md:inline-flex h-8 w-8 rounded-full hover:bg-accent data-[state=open]:bg-accent"
+          className="hidden md:inline-flex h-8 w-8 pointer-coarse:size-11 rounded-full hover:bg-accent data-[state=open]:bg-accent"
           aria-label={t("common.import")}
         >
           <FileUp className="h-4 w-4" />

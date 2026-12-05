@@ -472,11 +472,6 @@ const enCommon: Record<string, TranslationEntry> = {
       "View the commodity price pairs recorded in {ledgerName}, and the exchange-rate history of each one.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "Create a new file in {ledgerName}. Add Beancount ledger files or documents to your repository.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "Browse documents attached to transactions in {ledgerName}. View receipts, invoices, and supporting documentation.",
@@ -537,11 +532,6 @@ const enCommon: Record<string, TranslationEntry> = {
       "View the trial balance for {ledgerName}. Verify that debits equal credits across all accounts.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "Upload files to {ledgerName}. Import existing Beancount files or documents.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "Postings",
     description: "Auto-generated from code usage",
@@ -557,10 +547,6 @@ const enCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "Commodities",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "Create File",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "Documents",
@@ -609,10 +595,6 @@ const enCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "Trial Balance",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "Upload Files",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.versionHistory": {
     message: "Version History",

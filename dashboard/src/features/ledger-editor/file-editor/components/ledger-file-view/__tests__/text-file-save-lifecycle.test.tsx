@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -14,7 +15,8 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { describe, expect, it, vi } from "vitest";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TextFileView } from "../text-file-view";
 
 vi.mock("@/common/hooks/use-ledger-permission", () => ({
@@ -61,6 +63,8 @@ vi.mock("@/common/components/monaco-editor", async () => {
             focus: () => inputRef.current?.focus(),
             getDomNode: () => inputRef.current?.parentElement,
             getModel: () => null,
+            getValue: () => inputRef.current?.value ?? "",
+            hasTextFocus: () => document.activeElement === inputRef.current,
             onDidCompositionStart: vi.fn(),
             onDidCompositionEnd: vi.fn(),
           },
@@ -82,12 +86,19 @@ vi.mock("@/common/components/monaco-editor", async () => {
   };
 });
 
+const OPENED = { content: "original\n", sha: "s", size: 9 };
+
 /**
- * A successful save leaves edit mode once, without an unsaved-changes
- * prompt, and nothing typed while it is pending can be lost (w4/241).
+ * A save keeps the file open for editing and moves it onto the revision it
+ * made; nothing typed while it is pending can be lost (w4/241). The file's
+ * own read (`reads`) catches up with that revision later, or not at all.
  */
-function setup(save: () => Promise<void>, initialEditMode = true) {
+function setup(
+  save: (content: string) => Promise<unknown>,
+  initialEditMode = true,
+) {
   const onSave = vi.fn(save);
+  const reads: { next?: (file: typeof OPENED) => void } = {};
   const root = createRootRoute({ component: Outlet });
   const file = createRoute({
     getParentRoute: () => root,
@@ -98,13 +109,14 @@ function setup(save: () => Promise<void>, initialEditMode = true) {
     component: function FileRoute() {
       const { editMode } = file.useSearch();
       const navigate = file.useNavigate();
+      const [read, setRead] = useState(OPENED);
+      reads.next = setRead;
       return (
         <TextFileView
           filePath="notes.txt"
-          fileContent={{ content: "original\n", sha: "s", size: 9 } as never}
-          onSave={onSave}
+          fileContent={read as never}
+          onSave={onSave as never}
           onDelete={vi.fn()}
-          isSaving={false}
           isEditMode={editMode}
           onEnterEditMode={() => void navigate({ search: { editMode: true } })}
           onExitEditMode={() => void navigate({ search: { editMode: false } })}
@@ -119,7 +131,7 @@ function setup(save: () => Promise<void>, initialEditMode = true) {
     }),
   });
   render(<RouterProvider router={router} />);
-  return { router, onSave };
+  return { router, onSave, reads };
 }
 
 const editor = () => screen.getByLabelText("file-source");
@@ -144,44 +156,92 @@ describe("TextFileView edit focus", () => {
         if (action === "Ctrl+E") await user.keyboard("{Control>}e{/Control}");
       }
 
-      await screen.findByRole("button", { name: "common.save" });
+      await screen.findByRole("button", { name: "ledgerEditor.saved" });
       expect(editor()).toBe(viewInput);
       expect(viewInput).toHaveFocus();
       expect(viewInput).not.toHaveAttribute("readonly");
       await user.keyboard("qa");
       expect((viewInput as HTMLTextAreaElement).value).toContain("qa");
 
-      await user.click(screen.getByRole("button", { name: "common.cancel" }));
-      expect(
-        await screen.findByRole("dialog", {
-          name: "ledgerEditor.unsavedChanges",
-        }),
-      ).toBeInTheDocument();
+      // Done, with edits, asks before they go.
+      await user.click(
+        screen.getByRole("button", { name: "ledgerEditor.doneEditing" }),
+      );
+      const dialog = await screen.findByRole("dialog", {
+        name: "ledgerEditor.discardChangesTitle",
+      });
+      await user.click(
+        within(dialog).getByRole("button", { name: "common.keepEditing" }),
+      );
+      await waitFor(() => expect(viewInput).toHaveFocus());
+      expect((viewInput as HTMLTextAreaElement).value).toContain("qa");
       expect(onSave).not.toHaveBeenCalled();
     },
   );
-});
 
-describe("TextFileView save lifecycle", () => {
-  it("locks the source while saving, then exits edit mode without a prompt", async () => {
-    let finish!: () => void;
-    const { router, onSave } = setup(
-      () => new Promise<void>((resolve) => (finish = resolve)),
-    );
+  it("goes back to reading the saved text once the edits are discarded", async () => {
+    const user = userEvent.setup();
+    const { router } = setup(async () => {});
     fireEvent.change(await screen.findByLabelText("file-source"), {
-      target: { value: "first revision\n" },
+      target: { value: "unsaved\n" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
-
-    expect(editor()).toHaveAttribute("readonly");
-    fireEvent.change(editor(), { target: { value: "second revision\n" } });
-    expect(editor()).toHaveValue("first revision\n");
-
-    await act(async () => finish());
+    await user.click(
+      screen.getByRole("button", { name: "ledgerEditor.doneEditing" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "common.discardDraft" }),
+    );
     await waitFor(() =>
       expect(router.state.location.search).toEqual({ editMode: false }),
     );
-    expect(screen.queryByText("ledgerEditor.unsavedChanges")).toBeNull();
+    expect(editor()).toHaveValue("original\n");
+    expect(editor()).toHaveAttribute("readonly");
+  });
+});
+
+describe("TextFileView save lifecycle", () => {
+  const revision = (sha: string, content: string) => ({
+    sha,
+    content,
+    size: content.length,
+  });
+  const type = (value: string) =>
+    fireEvent.change(editor(), { target: { value } });
+  const save = () =>
+    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  const saved = () =>
+    screen.findByRole("button", { name: "ledgerEditor.saved" });
+
+  it("locks the source while saving, then keeps it open and says it is saved", async () => {
+    let finish!: () => void;
+    const { router, onSave } = setup(
+      (content) =>
+        new Promise((resolve) => {
+          finish = () => resolve(revision("s2", content));
+        }),
+    );
+    await screen.findByLabelText("file-source");
+    type("first revision\n");
+    save();
+
+    expect(editor()).toHaveAttribute("readonly");
+    // Not reading, so no read-only ring flashes around the editor.
+    expect(
+      document.querySelector('[data-slot="editor-frame"]'),
+    ).not.toHaveAttribute("data-read-only");
+    type("second revision\n");
+    expect(editor()).toHaveValue("first revision\n");
+
+    await act(async () => finish());
+    await saved();
+    expect(screen.getAllByRole("status").map((s) => s.textContent)).toContain(
+      "ledgerEditor.saved",
+    );
+    expect(editor()).not.toHaveAttribute("readonly");
+    // The file's own read is still the old one; the saved text stays.
+    expect(editor()).toHaveValue("first revision\n");
+    expect(router.state.location.search).toEqual({ editMode: true });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(onSave).toHaveBeenCalledTimes(1);
     expect(onSave).toHaveBeenCalledWith(
@@ -190,21 +250,177 @@ describe("TextFileView save lifecycle", () => {
     );
   });
 
-  it("keeps the draft and the dirty guard after a failed save", async () => {
-    const { router } = setup(() => Promise.reject(new Error("offline")));
-    fireEvent.change(await screen.findByLabelText("file-source"), {
-      target: { value: "unsaved draft\n" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  it("saves the next edit against the revision the last save made", async () => {
+    let count = 1;
+    const { onSave, reads } = setup(async (content) =>
+      revision(`s${(count += 1)}`, content),
+    );
+    await screen.findByLabelText("file-source");
+    type("one\n");
+    save();
+    await saved();
+    type("two\n");
+    save();
+    await saved();
+    expect(onSave).toHaveBeenLastCalledWith(
+      "two\n",
+      expect.objectContaining({ sha: "s2" }),
+    );
+
+    // A late read of the first save is older than what is open.
+    act(() => reads.next!(revision("s2", "one\n")));
+    expect(editor()).toHaveValue("two\n");
+    act(() => reads.next!(revision("s3", "two\n")));
+    expect(editor()).toHaveValue("two\n");
+    // Someone else's later write shows at once: there is no draft.
+    act(() => reads.next!(revision("s9", "theirs\n")));
+    expect(editor()).toHaveValue("theirs\n");
+  });
+
+  it("keeps what is typed before the read catches up with a save", async () => {
+    const { reads } = setup(async (content) => revision("s2", content));
+    await screen.findByLabelText("file-source");
+    type("one\n");
+    save();
+    await saved();
+    type("one\nmore\n");
+    act(() => reads.next!(revision("s2", "one\n")));
+    expect(editor()).toHaveValue("one\nmore\n");
+    // Back to the saved text is not an edit.
+    type("one\n");
+    await saved();
+  });
+
+  it("sends nothing when there is nothing to save", async () => {
+    const { onSave } = setup(async (content) => revision("s2", content));
+    await screen.findByLabelText("file-source");
+    const button = await saved();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(button);
+    fireEvent.keyDown(editor(), { key: "s", metaKey: true });
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is refused", () => Promise.reject(new Error("offline"))],
+    ["answers no revision", async () => undefined],
+  ])("keeps the draft when the save %s", async (_why, answer) => {
+    const { router } = setup(answer);
+    await screen.findByLabelText("file-source");
+    type("unsaved draft\n");
+    save();
 
     await waitFor(() => expect(editor()).not.toHaveAttribute("readonly"));
     expect(editor()).toHaveValue("unsaved draft\n");
     expect(router.state.location.search).toEqual({ editMode: true });
-
-    fireEvent.click(screen.getByRole("button", { name: "common.cancel" }));
+    // Says so where Save is, until the next try.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "ledgerEditor.fileNotSaved",
+    );
+    type("unsaved draft, longer\n");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(
-      await screen.findByText("ledgerEditor.unsavedChanges"),
-    ).toBeInTheDocument();
-    expect(router.state.location.search).toEqual({ editMode: true });
+      screen.getByRole("button", { name: "common.save" }),
+    ).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("clears the failure once a retry saves", async () => {
+    let tries = 0;
+    setup(async (content) => {
+      tries += 1;
+      if (tries === 1) throw new Error("offline");
+      return revision("s2", content);
+    });
+    await screen.findByLabelText("file-source");
+    type("draft\n");
+    save();
+    await screen.findByRole("alert");
+    save();
+    await saved();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("TextFileView with a mouse or trackpad", () => {
+  const { matchMedia } = window;
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("pointer: fine"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = matchMedia;
+  });
+
+  it("opens a writer's file ready to edit, without taking focus", async () => {
+    setup(async () => undefined, false);
+    const input = await screen.findByLabelText("file-source");
+    expect(input).not.toHaveAttribute("readonly");
+    expect(input).not.toHaveFocus();
+    expect(screen.queryByRole("button", { name: "common.edit" })).toBeNull();
+    // There is no reading mode to go back to.
+    expect(
+      screen.queryByRole("button", { name: "ledgerEditor.doneEditing" }),
+    ).toBeNull();
+  });
+
+  it("puts the saved text back from the menu, once confirmed", async () => {
+    const user = userEvent.setup();
+    setup(async () => undefined, false);
+    fireEvent.change(await screen.findByLabelText("file-source"), {
+      target: { value: "unsaved\n" },
+    });
+    await user.click(
+      screen.getByRole("button", { name: "common.moreActions" }),
+    );
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: "ledgerEditor.discardChanges",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(editor()).toHaveValue("unsaved\n");
+    await user.click(
+      within(dialog).getByRole("button", { name: "common.discardDraft" }),
+    );
+    await waitFor(() => expect(editor()).toHaveValue("original\n"));
+    await waitFor(() => expect(editor()).toHaveFocus());
+  });
+});
+
+describe("TextFileView on a phone", () => {
+  const { matchMedia } = window;
+  beforeEach(() => {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-width"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = matchMedia;
+  });
+
+  it("has one Save, under the text, only while editing", async () => {
+    setup(async (content) => ({ sha: "s2", content, size: 1 }));
+    fireEvent.change(await screen.findByLabelText("file-source"), {
+      target: { value: "edited\n" },
+    });
+    const save = screen.getByRole("button", { name: "common.save" });
+    const frame = document.querySelector('[data-slot="editor-frame"]')!;
+    expect(
+      frame.compareDocumentPosition(save) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(save);
+    await screen.findByRole("button", { name: "ledgerEditor.saved" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "ledgerEditor.doneEditing" }),
+    );
+    await screen.findByRole("button", { name: "common.edit" });
+    expect(
+      screen.queryByRole("button", { name: "ledgerEditor.saved" }),
+    ).toBeNull();
   });
 });

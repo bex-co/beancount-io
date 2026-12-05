@@ -1,35 +1,20 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { ComponentProps } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { EditModeToolbar } from "../file-edit-mode";
-
-const blockerState = vi.hoisted(() => ({
-  status: "idle" as "idle" | "blocked",
-  reset: vi.fn(),
-  proceed: vi.fn(),
-  shouldBlockFn: null as null | ((args: unknown) => boolean),
-  enableBeforeUnload: null as null | boolean | (() => boolean),
-}));
-
-vi.mock("@tanstack/react-router", () => ({
-  useBlocker: (opts: {
-    shouldBlockFn: (args: unknown) => boolean;
-    enableBeforeUnload?: boolean | (() => boolean);
-  }) => {
-    blockerState.shouldBlockFn = opts.shouldBlockFn;
-    blockerState.enableBeforeUnload = opts.enableBeforeUnload ?? null;
-    return blockerState;
-  },
-}));
+import { EditActionBar, EditModeToolbar } from "../file-edit-mode";
+import { alignAmounts } from "../text-editor-utils";
 
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({ t: (key: string) => key }),
 }));
-
+vi.mock("@/common/components/ledger-permission/write", () => ({
+  LedgerWritePermission: ({ children }: { children: React.ReactNode }) =>
+    children,
+}));
 vi.mock("../../../hooks/use-platform", () => ({
   useIsMac: () => true,
 }));
-
 vi.mock("../text-editor-utils", () => ({
   alignAmounts: vi.fn(),
   toggleComment: vi.fn(),
@@ -37,314 +22,232 @@ vi.mock("../text-editor-utils", () => ({
   unfoldAll: vi.fn(),
 }));
 
-const DEPARTURE = {
-  current: { routeId: "r", pathname: "/f", params: {}, search: {} },
-  next: { routeId: "r", pathname: "/other", params: {}, search: {} },
-};
+const focus = vi.fn();
+const onSave = vi.fn();
+const onDiscard = vi.fn();
+const onDone = vi.fn();
 
-describe("EditModeToolbar draft guard", () => {
-  const onSave = vi.fn();
-  const onCancel = vi.fn();
-  const onDiscard = vi.fn();
-  const editorRef = { current: null };
+type Props = ComponentProps<typeof EditModeToolbar>;
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    blockerState.status = "idle";
-    blockerState.shouldBlockFn = null;
-    blockerState.enableBeforeUnload = null;
-  });
+function toolbar(overrides: Partial<Props> = {}) {
+  return (
+    <EditModeToolbar
+      editorRef={{ current: { focus } as never }}
+      filename="main.bean"
+      fileContent={{ content: "eA==", size: 1 } as never}
+      isDirty
+      isSaving={false}
+      onSave={onSave}
+      onDiscard={onDiscard}
+      onDone={onDone}
+      onDelete={vi.fn()}
+      {...overrides}
+    />
+  );
+}
 
-  it("arms beforeunload only while the draft differs from the saved content", () => {
-    const { rerender } = render(
-      <EditModeToolbar
-        editorRef={editorRef}
-        editedContent="saved body"
-        plainContent="saved body"
-        onSave={onSave}
-        onCancel={onCancel}
-        onDiscard={onDiscard}
-        isSaving={false}
-      />,
-    );
+const button = (name: string) => screen.getByRole("button", { name });
+const openMenu = async (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(button("common.moreActions"));
 
-    expect(blockerState.shouldBlockFn?.(DEPARTURE)).toBe(false);
-    expect(
-      typeof blockerState.enableBeforeUnload === "function"
-        ? blockerState.enableBeforeUnload()
-        : blockerState.enableBeforeUnload,
-    ).toBe(false);
-
-    rerender(
-      <EditModeToolbar
-        editorRef={editorRef}
-        editedContent="draft body"
-        plainContent="saved body"
-        onSave={onSave}
-        onCancel={onCancel}
-        onDiscard={onDiscard}
-        isSaving={false}
-      />,
-    );
-
-    expect(blockerState.shouldBlockFn?.(DEPARTURE)).toBe(true);
-    expect(
-      typeof blockerState.enableBeforeUnload === "function"
-        ? blockerState.enableBeforeUnload()
-        : blockerState.enableBeforeUnload,
-    ).toBe(true);
-  });
-
-  it("keeps Edit, Save and Cancel named while saving", () => {
-    const { rerender } = render(
-      <EditModeToolbar
-        editorRef={editorRef}
-        editedContent="draft body"
-        plainContent="saved body"
-        onSave={onSave}
-        onCancel={onCancel}
-        onDiscard={onDiscard}
-        isSaving={false}
-      />,
-    );
-
-    expect(
-      screen.getByRole("button", { name: "common.edit" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "common.save" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "common.cancel" }),
-    ).toBeInTheDocument();
-
-    rerender(
-      <EditModeToolbar
-        editorRef={editorRef}
-        editedContent="draft body"
-        plainContent="saved body"
-        onSave={onSave}
-        onCancel={onCancel}
-        onDiscard={onDiscard}
-        isSaving
-      />,
-    );
-
-    expect(
-      screen.getByRole("button", { name: "common.saving" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "common.save" }),
-    ).not.toBeInTheDocument();
-  });
-
-  it("does not wipe the draft when Cancel is clicked", () => {
-    render(
-      <EditModeToolbar
-        editorRef={editorRef}
-        editedContent="draft body"
-        plainContent="saved body"
-        onSave={onSave}
-        onCancel={onCancel}
-        onDiscard={onDiscard}
-        isSaving={false}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /common.cancel/i }));
-    expect(onCancel).toHaveBeenCalledTimes(1);
-    expect(onDiscard).not.toHaveBeenCalled();
-  });
-
-  it("discards only when Leave without saving is confirmed", () => {
-    blockerState.status = "blocked";
-
-    render(
-      <EditModeToolbar
-        editorRef={editorRef}
-        editedContent="draft body"
-        plainContent="saved body"
-        onSave={onSave}
-        onCancel={onCancel}
-        onDiscard={onDiscard}
-        isSaving={false}
-      />,
-    );
-
-    expect(screen.getByText("ledgerEditor.unsavedChanges")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("ledgerEditor.stay"));
-    expect(blockerState.reset).toHaveBeenCalled();
-    expect(onDiscard).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByText("ledgerEditor.leaveWithoutSaving"));
-    expect(onDiscard).toHaveBeenCalledTimes(1);
-    expect(blockerState.proceed).toHaveBeenCalled();
-  });
+beforeEach(() => {
+  vi.clearAllMocks();
 });
 
-/**
- * Cancelling the departure resumes editing (w4/964). The editor ref is backed
- * by a real focusable input, so typing after the choice closes shows where
- * focus actually landed; the dialog is the real Radix one.
- */
-describe("EditModeToolbar returns to the editor after Stay", () => {
-  function renderBlocked() {
-    const input = document.createElement("textarea");
-    input.setAttribute("aria-label", "editor input");
-    input.value = "draft";
-    document.body.appendChild(input);
-    const editorRef = {
-      current: { focus: () => input.focus() },
-    } as unknown as Parameters<typeof EditModeToolbar>[0]["editorRef"];
-    blockerState.status = "blocked";
-    const props = {
-      editorRef,
-      editedContent: "draft",
-      plainContent: "saved",
-      onSave: vi.fn(),
-      onCancel: vi.fn(),
-      onDiscard: vi.fn(),
-      isSaving: false,
-    };
-    const view = render(<EditModeToolbar {...props} />);
-    // The router's reset or proceed unblocks; the dialog then closes.
-    const unblock = () => {
-      blockerState.status = "idle";
-      view.rerender(<EditModeToolbar {...props} />);
-    };
-    blockerState.reset.mockImplementation(unblock);
-    blockerState.proceed.mockImplementation(unblock);
-    return { input, props };
-  }
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    document.body.innerHTML = "";
-  });
-
-  it.each([
-    ["Enter on Stay", "stay"],
-    ["Escape", "escape"],
-  ])("puts typing back into the retained draft after %s", async (_, via) => {
+describe("EditModeToolbar's Save", () => {
+  it("is one button that says whether anything is left to save", async () => {
     const user = userEvent.setup();
-    const { input, props } = renderBlocked();
-    expect(
-      await screen.findByRole("dialog", {
-        name: "ledgerEditor.unsavedChanges",
-      }),
-    ).toBeInTheDocument();
+    const view = render(toolbar());
+    const save = button("common.save");
+    await user.click(save);
+    expect(onSave).toHaveBeenCalledTimes(1);
 
-    if (via === "stay") {
-      screen.getByRole("button", { name: "ledgerEditor.stay" }).focus();
-      await user.keyboard("{Enter}");
-    } else {
-      await user.keyboard("{Escape}");
-    }
+    view.rerender(toolbar({ isSaving: true }));
+    expect(button("common.saving")).toBe(save);
+    await user.click(save);
 
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(blockerState.reset).toHaveBeenCalled();
-    expect(blockerState.proceed).not.toHaveBeenCalled();
-    expect(props.onDiscard).not.toHaveBeenCalled();
-    await waitFor(() => expect(input).toHaveFocus());
-    await user.keyboard("x");
-    expect(input).toHaveValue("draftx");
+    view.rerender(toolbar({ isDirty: false }));
+    expect(button("ledgerEditor.saved")).toBe(save);
+    await user.click(save);
+    // Neither a save under way nor a saved file sends another.
+    expect(onSave).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves focus to the departure after Leave without saving", async () => {
+  it("keeps focus through a save, ready for a retry if it fails (w4/970)", async () => {
     const user = userEvent.setup();
-    const { input, props } = renderBlocked();
-    await user.click(
-      await screen.findByRole("button", {
-        name: "ledgerEditor.leaveWithoutSaving",
-      }),
-    );
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(props.onDiscard).toHaveBeenCalledTimes(1);
-    expect(blockerState.proceed).toHaveBeenCalledTimes(1);
-    expect(input).not.toHaveFocus();
-  });
-});
-
-/** A failed Save hands focus back to the control it locked (w4/970). */
-describe("EditModeToolbar focus after a failed Save", () => {
-  const editorRef = { current: null };
-  const props = {
-    editorRef,
-    editedContent: "draft body",
-    plainContent: "saved body",
-    onCancel: vi.fn(),
-    onDiscard: vi.fn(),
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    blockerState.status = "idle";
-    document.body.innerHTML = "";
-  });
-
-  function dropFocus() {
-    const away = document.createElement("button");
-    document.body.appendChild(away);
-    away.focus();
-    away.remove();
-  }
-
-  function renderToolbar() {
-    const onSave = vi.fn();
-    const view = render(
-      <EditModeToolbar {...props} onSave={onSave} isSaving={false} />,
-    );
-    const setSaving = (isSaving: boolean) =>
-      view.rerender(
-        <EditModeToolbar {...props} onSave={onSave} isSaving={isSaving} />,
-      );
-    return { onSave, setSaving };
-  }
-
-  it("returns focus to Save when the failed save unlocks it, ready for a retry", async () => {
-    const user = userEvent.setup();
-    const { onSave, setSaving } = renderToolbar();
-    screen.getByRole("button", { name: "common.save" }).focus();
+    const view = render(toolbar());
+    const save = button("common.save");
+    save.focus();
     await user.keyboard("{Enter}");
-    expect(onSave).toHaveBeenCalledWith("draft body");
+    view.rerender(toolbar({ isSaving: true }));
+    expect(save).toHaveFocus();
+    expect(save).toBeEnabled();
+    expect(save).toHaveAttribute("aria-disabled", "true");
 
-    setSaving(true);
-    const pending = screen.getByRole("button", { name: "common.saving" });
-    expect(pending).toBeDisabled();
-    // The browser drops focus from the control it just disabled; jsdom keeps
-    // it there, so lose it the same way a removed element does.
-    dropFocus();
-    expect(document.body).toHaveFocus();
-
-    setSaving(false);
-    const save = screen.getByRole("button", { name: "common.save" });
+    view.rerender(toolbar());
     expect(save).toHaveFocus();
     await user.keyboard("{Enter}");
     expect(onSave).toHaveBeenCalledTimes(2);
   });
 
-  it("leaves focus where the reader moved it during the save", async () => {
-    const user = userEvent.setup();
-    const { setSaving } = renderToolbar();
-    await user.click(screen.getByRole("button", { name: "common.save" }));
-    setSaving(true);
-    const cancel = screen.getByRole("button", { name: "common.cancel" });
-    cancel.focus();
+  it("keeps every control named at every width (w4/240)", () => {
+    render(toolbar({ onNewTransaction: vi.fn() }));
+    for (const name of [
+      "ledgerEditor.newTransaction",
+      "common.save",
+      "ledgerEditor.doneEditing",
+    ]) {
+      expect(button(name)).toBeInTheDocument();
+    }
+    expect(button("common.moreActions")).toBeInTheDocument();
+  });
+});
 
-    setSaving(false);
-    expect(cancel).toHaveFocus();
+describe("EditModeToolbar's edits", () => {
+  it("leaves at once when there is nothing to lose", async () => {
+    render(toolbar({ isDirty: false }));
+    await userEvent.click(button("ledgerEditor.doneEditing"));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(onDiscard).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("does not take focus for a save started elsewhere, such as Cmd+S in the editor", () => {
-    const { setSaving } = renderToolbar();
-    setSaving(true);
-    dropFocus();
+  it.each([
+    ["Keep editing", "keep"],
+    ["Escape", "escape"],
+  ])("keeps them, and the reader in the editor, on %s", async (_name, how) => {
+    const user = userEvent.setup();
+    render(toolbar());
+    await user.click(button("ledgerEditor.doneEditing"));
+    const dialog = await screen.findByRole("dialog");
+    if (how === "escape") await user.keyboard("{Escape}");
+    else {
+      await user.click(
+        within(dialog).getByRole("button", { name: "common.keepEditing" }),
+      );
+    }
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(focus).toHaveBeenCalled());
+    expect(onDiscard).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
 
-    setSaving(false);
+  it("drops them only once confirmed, and then leaves", async () => {
+    const user = userEvent.setup();
+    render(toolbar());
+    await user.click(button("ledgerEditor.doneEditing"));
+    expect(onDiscard).not.toHaveBeenCalled();
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "common.discardDraft",
+      }),
+    );
+    expect(onDiscard).toHaveBeenCalledTimes(1);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["nothing to discard", { isDirty: false }],
+    ["a save under way", { isSaving: true }],
+  ])("offers no discard with %s", async (_why, state) => {
+    const user = userEvent.setup();
+    render(toolbar(state));
+    await openMenu(user);
     expect(
-      screen.getByRole("button", { name: "common.save" }),
-    ).not.toHaveFocus();
+      await screen.findByRole("menuitem", {
+        name: "ledgerEditor.discardChanges",
+      }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("stays put while a save is under way", async () => {
+    render(toolbar({ isSaving: true }));
+    await userEvent.click(button("ledgerEditor.doneEditing"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+describe("EditModeToolbar's tools", () => {
+  it("hand focus to the text they change", async () => {
+    const user = userEvent.setup();
+    render(toolbar());
+    await openMenu(user);
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: /ledgerEditor\.alignAmounts/,
+      }),
+    );
+    expect(alignAmounts).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(focus).toHaveBeenCalled());
+  });
+
+  it("return focus to the menu's button when it is only closed", async () => {
+    const user = userEvent.setup();
+    render(toolbar());
+    await openMenu(user);
+    await screen.findByRole("menu");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(button("common.moreActions")).toHaveFocus());
+    expect(focus).not.toHaveBeenCalled();
+  });
+
+  it("start a transaction only in a file that holds them", async () => {
+    const onNewTransaction = vi.fn();
+    const view = render(toolbar());
+    expect(
+      screen.queryByRole("button", { name: "ledgerEditor.newTransaction" }),
+    ).toBeNull();
+    view.rerender(toolbar({ onNewTransaction }));
+    await userEvent.click(button("ledgerEditor.newTransaction"));
+    expect(onNewTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({ focus }),
+    );
+  });
+});
+
+describe("a phone's action bar", () => {
+  const bar = (overrides = {}) => (
+    <EditActionBar
+      editorRef={{ current: { focus } as never }}
+      isDirty
+      isSaving={false}
+      onSave={onSave}
+      {...overrides}
+    />
+  );
+
+  it("takes Save and New Transaction over from the title row", () => {
+    render(toolbar({ compact: true, onNewTransaction: vi.fn() }));
+    expect(
+      screen.queryByRole("button", { name: "common.save" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "ledgerEditor.newTransaction" }),
+    ).not.toBeInTheDocument();
+    // Leaving the editor and the file's menu stay in the row.
+    expect(button("ledgerEditor.doneEditing")).toBeInTheDocument();
+    expect(button("common.moreActions")).toBeInTheDocument();
+  });
+
+  it("saves, and starts a transaction, but neither during a save", async () => {
+    const user = userEvent.setup();
+    const onNewTransaction = vi.fn();
+    const view = render(bar({ onNewTransaction }));
+    await user.click(button("ledgerEditor.newTransaction"));
+    await user.click(button("common.save"));
+    expect(onNewTransaction).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledTimes(1);
+
+    view.rerender(bar({ onNewTransaction, isSaving: true }));
+    await user.click(button("ledgerEditor.newTransaction"));
+    await user.click(button("common.saving"));
+    expect(onNewTransaction).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers only Save in a file that holds no transactions", () => {
+    render(bar());
+    expect(screen.getAllByRole("button")).toEqual([button("common.save")]);
   });
 });

@@ -13,7 +13,7 @@ const zhUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "将文件拖放到此处以添加到你的仓库",
+      message: "将文件拖放到此处以添加到此文件夹",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -46,7 +46,7 @@ const zhUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "最大文件大小：1MB",
+      message: "最大文件大小：1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

@@ -21,10 +21,23 @@
   &:is([data-slot="sidebar"][data-collapsible="icon"] *) {
     @slot;
   }
+  /* A workspace page (Files) keeps the rail at every width from 768px. */
+  &:is([data-slot="sidebar"][data-rail="always"] *) {
+    @slot;
+  }
   @media (width >= 48rem) and (width < 80rem) {
     &:is([data-slot="sidebar"][data-rail="auto"] *) {
       @slot;
     }
+  }
+}
+
+/* On a touch screen the rail's buttons are 44px, a finger's target, so the
+   rail is 56px wide (44px plus its 6px padding each side). The provider sets
+   the width inline; this wins for coarse pointers only. */
+@media (pointer: coarse) {
+  [data-slot="sidebar-wrapper"] {
+    --sidebar-width-icon: 3.5rem !important;
   }
 }
 
@@ -270,6 +283,19 @@
 }
 
 /* Hide Monaco's raw floating touch-keyboard overlay on narrow viewports */
+/* Safari on an iPhone zooms the page in on focusing an input under 16px, and
+   Monaco gives its invisible one the editor's size. Only that input grows. */
+@media (pointer: coarse) {
+  .monaco-editor textarea.inputarea {
+    font-size: 16px !important;
+  }
+}
+
+/* A suggestion's name keeps clear of the list's edge. */
+.monaco-editor .suggest-widget .monaco-list-row > .contents {
+  padding-inline: 0.5rem;
+}
+
 .monaco-editor .iPadShowKeyboard {
   display: none !important;
 }
@@ -291,6 +317,33 @@
   background: rgba(255, 235, 59, 0.05) !important;
 }
 
+/* A read-only file's editor hides its caret, and Monaco's focused input is a
+   1px node, so keyboard focus in it marks the editor's area (w4/1053): a ring
+   over the whole frame, on a layer above the editor (which sits on its own),
+   so no part of it is painted over. A click is no focus to announce, though
+   Chrome calls any focus in text input "visible": the frame notes a pointer
+   started it (TextFileView). */
+[data-slot="editor-frame"][data-read-only]:not([data-pointer-focus]):has(
+    .monaco-editor :is(textarea, .native-edit-context):focus-visible
+  )::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* A line that holds a ledger error, gutter included (TextEditor). */
+.ledger-error-line {
+  background: color-mix(in oklch, var(--destructive) 9%, transparent);
+}
+
+.dark .ledger-error-line {
+  background: color-mix(in oklch, var(--destructive) 16%, transparent);
+}
+
 /* Ledger source is left to right. Monaco draws every token part of a line
    holding Hebrew or Arabic-script letters as its own right-to-left isolate,
    so `Assets:Qa:` was drawn after the Persian segment and the amount landed
@@ -303,6 +356,18 @@
 
 .monaco-editor .view-line .bidi-isolate {
   unicode-bidi: plaintext !important;
+}
+
+/* Monaco fades its scrollbars in and out over 800ms and animates its caret
+   and smooth scrolling; a reader who asked for reduced motion gets them
+   still. */
+@media (prefers-reduced-motion: reduce) {
+  .monaco-editor .scrollbar,
+  .monaco-editor .scrollbar > .slider,
+  .monaco-editor .cursor {
+    transition: none !important;
+    animation: none !important;
+  }
 }
 
 /**

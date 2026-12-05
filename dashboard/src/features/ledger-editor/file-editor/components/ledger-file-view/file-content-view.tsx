@@ -13,22 +13,27 @@ import {
 } from "../../../shared/lib/utils";
 import { TextFileView } from "./text-file-view";
 import { isStrictUtf8 } from "@/common/lib/utils/encode";
+import type { BeancountSuggestions } from "@/common/lib/editor/monaco-beancount-completion";
 
 type FileRevision = NonNullable<GetLedgerFileQuery["getLedgerFile"]>;
 
 export interface FileContentViewProps {
   filePath: string;
   fileContent: FileRevision;
-  /** Saves `content` against `base`, the revision it was edited from. */
-  onSave: (content: string, base: FileRevision) => Promise<void>;
+  /** Saves `content` against `base`, and answers the revision it made. */
+  onSave: (
+    content: string,
+    base: FileRevision,
+  ) => Promise<FileRevision | undefined>;
   /** Reads the file as it is now, after a save another write overtook. */
   onLoadLatest?: () => Promise<FileRevision | undefined>;
   /** Absent when the file cannot be deleted (the ledger's root main.bean). */
   onDelete?: () => void | Promise<void>;
-  isSaving: boolean;
   isEditMode?: boolean;
   lineNumber?: number;
   errors?: FileError[];
+  /** Names to complete in a Beancount file. */
+  suggestions?: BeancountSuggestions;
   onEnterEditMode: () => void;
   onExitEditMode: () => void;
 }
@@ -46,10 +51,10 @@ export function FileContentView({
   onSave,
   onLoadLatest,
   onDelete,
-  isSaving,
   isEditMode: isEditModeInput,
   lineNumber,
   errors,
+  suggestions,
   onEnterEditMode,
   onExitEditMode,
 }: FileContentViewProps) {
@@ -121,11 +126,11 @@ export function FileContentView({
       onSave={onSave}
       onLoadLatest={onLoadLatest}
       onDelete={onDelete}
-      isSaving={isSaving}
       isEditMode={isEditModeInput}
       readOnly={isUnknownText}
       lineNumber={lineNumber}
       errors={errors}
+      suggestions={suggestions}
       onEnterEditMode={onEnterEditMode}
       onExitEditMode={onExitEditMode}
     />

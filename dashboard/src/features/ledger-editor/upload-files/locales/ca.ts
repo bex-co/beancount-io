@@ -13,7 +13,7 @@ const caUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message: "Arrossegueu fitxers aquí per afegir-los al vostre repositori",
+      message: "Arrossegueu fitxers aquí per afegir-los a aquesta carpeta",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -47,7 +47,7 @@ const caUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "Mida màxima del fitxer: 1MB",
+      message: "Mida màxima del fitxer: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

@@ -85,6 +85,13 @@ vi.mock("@/common/components/related-links", () => ({
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
+// The workspace around the page: its real new-file row, without the tree's
+// router and Apollo reads (the tree has its own tests).
+vi.mock(
+  "../../shared/components/files-workspace",
+  () => import("../../shared/components/__tests__/files-workspace-stub"),
+);
+
 import CreateFilePage from "../index";
 
 describe("Create File name before and after hydration", () => {

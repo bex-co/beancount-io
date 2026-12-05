@@ -1,24 +1,42 @@
 import type * as monaco from "monaco-editor";
 
+// Beancount currency pattern (uppercase letters, numbers, underscores, etc.)
+const CURRENCY_RE = "[A-Z][A-Z0-9_'.-]*";
+
+// Regex to match posting lines with amounts
+// Captures: (account/prefix) (number) (currency and rest)
+const ALIGN_RE = new RegExp(
+  `^([^";]*?)\\s+([-+]?\\s*[\\d,]+(?:\\.\\d*)?)\\s+(${CURRENCY_RE}\\b.*)`,
+);
+
+/** The column (1-based) currencies line up at, as in Fava. */
+const CURRENCY_COLUMN = 61;
+
+/** `line` with its amount's currency at the column; others unchanged. */
+export function alignLine(
+  line: string,
+  currencyColumn: number = CURRENCY_COLUMN,
+): string {
+  const match = ALIGN_RE.exec(line);
+  if (!match) return line;
+  const [, prefix, number, rest] = match;
+  // Calculate spaces needed to align to currency column
+  // -4 accounts for the two spaces before and after the number
+  const numSpaces = currencyColumn - prefix.length - number.length - 4;
+  const spaces = " ".repeat(Math.max(0, numSpaces));
+  return `${prefix}${spaces}  ${number} ${rest}`;
+}
+
 /**
  * Align amounts in Beancount posting lines to a specific column
  * Based on Fava's align() function
  */
 export function alignAmounts(
   editor: monaco.editor.IStandaloneCodeEditor,
-  currencyColumn: number = 61,
+  currencyColumn: number = CURRENCY_COLUMN,
 ): void {
   const model = editor.getModel();
   if (!model) return;
-
-  // Beancount currency pattern (uppercase letters, numbers, underscores, etc.)
-  const CURRENCY_RE = "[A-Z][A-Z0-9_'.-]*";
-
-  // Regex to match posting lines with amounts
-  // Captures: (account/prefix) (number) (currency and rest)
-  const ALIGN_RE = new RegExp(
-    `^([^";]*?)\\s+([-+]?\\s*[\\d,]+(?:\\.\\d*)?)\\s+(${CURRENCY_RE}\\b.*)`,
-  );
 
   const lines: string[] = [];
   const totalLines = model.getLineCount();
@@ -30,19 +48,7 @@ export function alignAmounts(
     const line = model.getLineContent(i);
     const startsInString = inString;
     inString = endsInsideString(line, inString);
-    const match = startsInString ? null : ALIGN_RE.exec(line);
-
-    if (match) {
-      const [, prefix, number, rest] = match;
-      // Calculate spaces needed to align to currency column
-      // -4 accounts for the two spaces before and after the number
-      const numSpaces = currencyColumn - prefix.length - number.length - 4;
-      const spaces = " ".repeat(Math.max(0, numSpaces));
-      lines.push(`${prefix}${spaces}  ${number} ${rest}`);
-    } else {
-      // Keep non-matching lines as-is
-      lines.push(line);
-    }
+    lines.push(startsInString ? line : alignLine(line, currencyColumn));
   }
 
   const newContent = lines.join("\n");

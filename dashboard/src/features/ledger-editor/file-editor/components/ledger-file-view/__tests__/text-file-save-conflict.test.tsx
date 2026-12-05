@@ -15,7 +15,7 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -42,17 +42,19 @@ vi.mock("../../../hooks/use-normalized-line-number", () => ({
 vi.mock("../../../hooks/use-platform", () => ({ useIsMac: () => true }));
 vi.mock("../../non-text-file-views", () => ({
   FileMetadataBar: () => null,
-  FileActionButtons: () => null,
+  FileActionButtons: ({ actions }: { actions?: ReactNode }) => actions ?? null,
 }));
 vi.mock("../text-editor", () => ({
   TextEditor: ({
     content,
     readOnly,
+    locked,
     setEditedContent,
     onEditorMount,
   }: {
     content: string;
     readOnly?: boolean;
+    locked?: boolean;
     setEditedContent?: (value: string) => void;
     onEditorMount?: (editor: { focus: () => void }) => void;
   }) => {
@@ -65,7 +67,7 @@ vi.mock("../text-editor", () => ({
         ref={input}
         aria-label="file-source"
         value={content}
-        readOnly={readOnly}
+        readOnly={Boolean(readOnly || locked)}
         onChange={(event) => setEditedContent?.(event.target.value)}
       />
     );
@@ -103,9 +105,14 @@ const conflict = () =>
  * decides when a reloaded revision reaches the view: with the read, or later.
  */
 function setup({ publishWithRead = true } = {}) {
-  const onSave = vi.fn(async (_content: string, _base: Revision) => {
-    throw conflict();
-  });
+  const onSave = vi.fn(
+    async (
+      _content: string,
+      _base: Revision,
+    ): Promise<Revision | undefined> => {
+      throw conflict();
+    },
+  );
   const control: { publish?: () => void } = {};
   const onLoadLatest = vi.fn();
   const root = createRootRoute({ component: Outlet });
@@ -131,7 +138,6 @@ function setup({ publishWithRead = true } = {}) {
           onSave={onSave as never}
           onLoadLatest={onLoadLatest as never}
           onDelete={vi.fn()}
-          isSaving={false}
           isEditMode={editMode}
           onEnterEditMode={() => void navigate({ search: { editMode: true } })}
           onExitEditMode={() => void navigate({ search: { editMode: false } })}
@@ -259,14 +265,13 @@ describe("TextFileView save conflict", () => {
       );
       expect(onLoadLatest).toHaveBeenCalledTimes(1);
 
-      if (!publishWithRead) {
-        // The read answered, but its revision has not reached the view: the
-        // draft must not be swapped for the old file in the meantime.
-        expect(editor()).toHaveValue(DRAFT);
-        await act(async () => control.publish!());
-      }
-
+      // The answer itself is shown, never the old file, even before its
+      // revision has reached the view.
       await waitFor(() => expect(editor()).toHaveValue(LATEST.content));
+      if (!publishWithRead) {
+        await act(async () => control.publish!());
+        expect(editor()).toHaveValue(LATEST.content);
+      }
       expect(screen.queryByRole("alert")).toBeNull();
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
       await waitFor(() => expect(editor()).toHaveFocus());
@@ -285,7 +290,7 @@ describe("TextFileView save conflict", () => {
     },
   );
 
-  it("shows no notice for a failure that is not a conflict", async () => {
+  it("shows no conflict for a failure that is not one", async () => {
     const { onSave } = setup();
     onSave.mockRejectedValueOnce(new Error("offline"));
     fireEvent.change(await screen.findByLabelText("file-source"), {
@@ -293,7 +298,13 @@ describe("TextFileView save conflict", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "common.save" }));
     await waitFor(() => expect(editor()).not.toHaveAttribute("readonly"));
-    expect(screen.queryByRole("alert")).toBeNull();
+    // Only that it was not saved: no conflict, and nothing to load instead.
+    const notice = screen.getByRole("alert");
+    expect(notice).toHaveTextContent("ledgerEditor.fileNotSaved");
+    expect(notice).not.toHaveTextContent("ledgerEditor.saveConflict");
+    expect(
+      screen.queryByRole("button", { name: "ledgerEditor.loadLatest" }),
+    ).toBeNull();
     expect(editor()).toHaveValue(DRAFT);
   });
 });

@@ -85,7 +85,13 @@ const STILL_OPEN: {
   // Both the sidebar's Import group and the header's Import menu.
   { page: "shell", control: 'button "Import"', item: "w5/1438" },
   { page: "shell", control: 'button "Advanced"', item: "w5/1438" },
-  { page: "shell", control: 'button "Collapse sidebar"', item: "w5/1438" },
+  // One toggle: the Files pages rest the sidebar as its rail, so there it
+  // reads Expand.
+  {
+    page: "shell",
+    control: /^button "(Collapse|Expand) sidebar"$/,
+    item: "w5/1438",
+  },
   { page: "shell", control: 'button "Help and support"', item: "w5/1438" },
   { page: "shell", control: 'button "User menu"', item: "w5/1438" },
   // Overview.
@@ -115,7 +121,6 @@ const STILL_OPEN: {
   { page: "files", control: 'button "Upload Files"', item: "w5/1439" },
   { page: "files", control: 'button "Version History"', item: "w5/1439" },
   { page: "files", control: 'button "Git Clone"', item: "w5/1439" },
-  { page: "files", control: 'button "Back"', item: "w5/1439" },
 ];
 
 /** Each page, and one control proving its body was served, not an error. */
@@ -123,7 +128,7 @@ const PAGES: { page: Page; path: string; shows: string }[] = [
   // A month with one on either side, so both month arrows are live.
   { page: "overview", path: "?month=2026-10", shows: 'button "Next"' },
   { page: "settings", path: "/settings", shows: 'tab "Fava Options"' },
-  // A sub-folder, so the toolbar also carries Back.
+  // A sub-folder, not the ledger's root.
   {
     page: "files",
     path: "/files/tree/main/imports",
@@ -596,7 +601,9 @@ describe.each(PAGES)(
         expect(status).toBe(200);
         expect(unanswered).toEqual([]);
         const signatures = controls.map(({ signature }) => signature);
-        expect(signatures).toContain('button "Collapse sidebar"');
+        expect(signatures).toContainEqual(
+          expect.stringMatching(/^button "(Collapse|Expand) sidebar"$/),
+        );
         expect(signatures).toContain(shows);
 
         const ungated = controls

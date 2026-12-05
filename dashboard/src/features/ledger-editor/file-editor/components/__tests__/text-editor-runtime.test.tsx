@@ -65,6 +65,8 @@ function monacoSurface() {
   };
   const subscription = { dispose: vi.fn() };
   const editor = {
+    // The error-line tint replaces its decorations on every mount.
+    deltaDecorations: vi.fn(() => []),
     getDomNode: () => dom,
     getOption: () => readOnly,
     getModel: () => model,

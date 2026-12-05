@@ -109,6 +109,16 @@ vi.mock("@/common/components/related-links", () => ({
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 import { toast } from "sonner";
+// The workspace around the page: its real new-file row, without the tree's
+// router and Apollo reads (the tree has its own tests).
+vi.mock(
+  "../../shared/components/files-workspace",
+  () => import("../../shared/components/__tests__/files-workspace-stub"),
+);
+vi.mock("../../shared/components/ledger-file-breadcrumb", () => ({
+  default: ({ path }: { path?: string }) => <span>{path}</span>,
+}));
+
 import CreateFilePage from "../index";
 
 /**
@@ -123,12 +133,24 @@ describe("CreateFilePage while creating", () => {
 
   const name = () => screen.getByPlaceholderText("ledgerEditor.nameYourFile");
   const text = () => screen.getByLabelText("file-content");
+  // After Enter the name lives on the tree's draft row; renaming reopens it.
+  const draftRow = () =>
+    document.querySelector<HTMLElement>("[data-draft-file]")!;
+  const save = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "ledgerEditor.createFile" }),
+    );
+
+  function draft(fileName: string, body: string) {
+    fireEvent.change(name(), { target: { value: fileName } });
+    fireEvent.keyDown(name(), { key: "Enter" });
+    fireEvent.change(text(), { target: { value: body } });
+  }
 
   async function draftAndSave() {
     render(<CreateFilePage />);
-    fireEvent.change(name(), { target: { value: "qa-create.txt" } });
-    fireEvent.change(text(), { target: { value: "saved revision\n" } });
-    fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+    draft("qa-create.txt", "saved revision\n");
+    save();
     await waitFor(() => expect(create.mutate).toHaveBeenCalledTimes(1));
   }
 
@@ -139,11 +161,14 @@ describe("CreateFilePage while creating", () => {
     );
     await draftAndSave();
 
-    expect(name()).toHaveAttribute("readonly");
+    // The name cannot be reopened, and the text takes nothing new.
     expect(text()).toHaveAttribute("readonly");
-    fireEvent.change(name(), { target: { value: "qa-create-newer.txt" } });
+    fireEvent.doubleClick(draftRow());
+    expect(
+      screen.queryByPlaceholderText("ledgerEditor.nameYourFile"),
+    ).not.toBeInTheDocument();
+    expect(draftRow()).toHaveTextContent("qa-create.txt");
     fireEvent.change(text(), { target: { value: "NEWER unsaved\n" } });
-    expect(name()).toHaveValue("qa-create.txt");
     expect(text()).toHaveValue("saved revision\n");
 
     await act(async () => finish());
@@ -164,10 +189,18 @@ describe("CreateFilePage while creating", () => {
     create.mutate.mockRejectedValue(new Error("offline"));
     await draftAndSave();
 
-    await waitFor(() => expect(name()).not.toHaveAttribute("readonly"));
-    expect(text()).not.toHaveAttribute("readonly");
+    await waitFor(() => expect(text()).not.toHaveAttribute("readonly"));
     fireEvent.change(text(), { target: { value: "retry revision\n" } });
     expect(text()).toHaveValue("retry revision\n");
+    // Why it failed stays in the page, through further typing.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "ledgerEditor.fileNotCreated",
+    );
+    expect(vi.mocked(toast.error)).not.toHaveBeenCalled();
+    // The name can be changed again.
+    fireEvent.doubleClick(draftRow());
+    expect(name()).toHaveValue("qa-create.txt");
+    expect(name()).not.toHaveAttribute("readonly");
     expect(create.navigate).not.toHaveBeenCalled();
     expect(
       blockerState.shouldBlockFn?.({
@@ -199,9 +232,8 @@ describe("CreateFilePage while creating", () => {
         () => new Promise<void>((resolve) => (finish = resolve)),
       );
       render(<CreateFilePage />);
-      fireEvent.change(name(), { target: { value: "qa-create.txt" } });
-      fireEvent.change(text(), { target: { value: "saved revision\n" } });
-      fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+      draft("qa-create.txt", "saved revision\n");
+      save();
       await waitFor(() => expect(create.mutate).toHaveBeenCalledTimes(1));
       cleanup();
 
@@ -246,7 +278,8 @@ describe("CreateFilePage while creating", () => {
 
       // The later journey's own save still leaves once.
       create.mutate.mockResolvedValueOnce({ data: {} });
-      fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+      fireEvent.keyDown(name(), { key: "Enter" });
+      save();
       await waitFor(() => expect(create.navigate).toHaveBeenCalledTimes(1));
     });
   });

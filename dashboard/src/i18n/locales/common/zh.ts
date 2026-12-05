@@ -457,11 +457,6 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "查看 {ledgerName} 中记录的价格对，以及每一对的汇率历史。",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "在{ledgerName}中创建新文件。将Beancount账本文件或文档添加到你的存储库。",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message: "浏览{ledgerName}中附加到交易的文档。查看收据、发票和支持文档。",
     description: "Description for documents page",
@@ -519,10 +514,6 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "查看{ledgerName}的试算平衡表。验证所有账户的借方和贷方是否相等。",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message: "上传文件到{ledgerName}。导入现有的Beancount文件或文档。",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "记账分录",
     description: "Auto-generated from code usage",
@@ -538,10 +529,6 @@ const zhCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "商品",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "创建文件",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "文档",
@@ -590,10 +577,6 @@ const zhCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "试算平衡表",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "上传文件",
-    description: "Link label for upload files page",
   },
   "common.relatedLinks.versionHistory": {
     message: "版本历史",

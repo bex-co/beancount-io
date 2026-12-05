@@ -467,11 +467,6 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "{ledgerName}에 기록된 가격 쌍과 각각의 환율 이력을 봅니다.",
     description: "Description for commodities page",
   },
-  "common.pageDescription.createFile": {
-    message:
-      "{ledgerName}에 새 파일을 생성합니다. Beancount 장부 파일이나 문서를 리포지토리에 추가할 수 있습니다.",
-    description: "Description for create file page",
-  },
   "common.pageDescription.documents": {
     message:
       "{ledgerName}의 거래에 첨부된 문서를 탐색합니다. 영수증, 청구서, 지원 문서를 볼 수 있습니다.",
@@ -532,11 +527,6 @@ const koCommon: Record<string, TranslationEntry> = {
       "{ledgerName}의 시산표를 봅니다. 모든 계정에서 차변과 대변이 일치하는지 확인할 수 있습니다.",
     description: "Description for trial balance page",
   },
-  "common.pageDescription.uploadFiles": {
-    message:
-      "{ledgerName}에 파일을 업로드합니다. 기존 Beancount 파일이나 문서를 가져올 수 있습니다.",
-    description: "Description for upload files page",
-  },
   "common.postings": {
     message: "전기",
     description: "Auto-generated from code usage",
@@ -552,10 +542,6 @@ const koCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.commodities": {
     message: "상품",
     description: "Link label for commodities page",
-  },
-  "common.relatedLinks.createFile": {
-    message: "파일 생성",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.documents": {
     message: "문서",
@@ -604,10 +590,6 @@ const koCommon: Record<string, TranslationEntry> = {
   "common.relatedLinks.trialBalance": {
     message: "시산표",
     description: "Link label for trial balance page",
-  },
-  "common.relatedLinks.uploadFiles": {
-    message: "파일 업로드",
-    description: "Auto-generated from code usage",
   },
   "common.relatedLinks.versionHistory": {
     message: "버전 기록",

@@ -31,6 +31,11 @@ import LedgerDirectoryPage from "../../index";
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
 
+// The file tree beside the pane has its own tests (shared/components); here
+// the folder pane's heading, listing and reads are the subject.
+vi.mock("../../../shared/components/file-tree", () => ({
+  FileTree: () => null,
+}));
 vi.mock("@/common/hooks/use-is-authenticated", () => ({
   useIsAuthenticated: () => true,
 }));
@@ -246,11 +251,14 @@ describe("directory page heading and real embedded README", () => {
       await screen.findByRole("link", { name: /^FY2024\.bean/ }),
     ).toBeVisible();
     expect(router.state.location.href).toBe(originalUrl);
+    // The ledger's errors (row badges) are read once; Try Again re-reads
+    // only the directory.
     expect(requests).toEqual([
       {
         name: "GetLedgerDirContent",
         variables: { ledgerId: "alice/books", dirPath: "FY2024" },
       },
+      { name: "GetLedgerErrors", variables: { ledgerId: "alice/books" } },
       {
         name: "GetLedgerDirContent",
         variables: { ledgerId: "alice/books", dirPath: "FY2024" },
@@ -303,6 +311,7 @@ describe("directory page heading and real embedded README", () => {
           name: "GetLedgerDirContent",
           variables: { ledgerId: "alice/books", dirPath: null },
         },
+        { name: "GetLedgerErrors", variables: { ledgerId: "alice/books" } },
         {
           name: "GetLedgerFile",
           variables: { ledgerId: "alice/books", path: "README.md" },
@@ -319,7 +328,7 @@ describe("directory page heading and real embedded README", () => {
         language,
       });
       const heading = pageHeading(
-        `${localization.i18n.t("ledgerEditor.files")} FY2024`,
+        `${localization.i18n.t("ledgerEditor.files")} / FY2024`,
       );
       expect(
         within(heading).getByRole("link", { name: "FY2024" }),
@@ -332,6 +341,7 @@ describe("directory page heading and real embedded README", () => {
           name: "GetLedgerDirContent",
           variables: { ledgerId: "alice/books", dirPath: "FY2024" },
         },
+        { name: "GetLedgerErrors", variables: { ledgerId: "alice/books" } },
       ]);
     },
   );
@@ -347,7 +357,7 @@ describe("directory page heading and real embedded README", () => {
     async (language, state) => {
       const { localization } = await setup({ path: "FY2024", state, language });
       const heading = pageHeading(
-        `${localization.i18n.t("ledgerEditor.files")} FY2024`,
+        `${localization.i18n.t("ledgerEditor.files")} / FY2024`,
       );
       expect(
         within(heading).getByRole("link", { name: "FY2024" }),
@@ -356,20 +366,27 @@ describe("directory page heading and real embedded README", () => {
   );
 
   it.each(["en", "de"] as const)(
-    "preserves %s listing, breadcrumb, Back, README edit, history, and clone navigation",
+    "preserves %s listing, breadcrumb, ledger root, README edit, history, and clone navigation",
     async (language) => {
       const { router, localization, requests } = await setup({ language });
       const t = localization.i18n.t.bind(localization.i18n);
       const user = userEvent.setup();
       await screen.findByRole("heading", { name: "Synthetic ledger" });
       const folder = () => screen.getByRole("link", { name: /^FY2024$/ });
+      // The folder pane: its heading's breadcrumb, then the listing, each
+      // row read as "name, size".
+      const pane = screen
+        .getByRole("heading", { level: 1 })
+        .closest("section") as HTMLElement;
       expect(
-        screen.getAllByRole("link").map((link) => link.textContent?.trim()),
+        within(pane)
+          .getAllByRole("link")
+          .map((link) => link.textContent?.trim()),
       ).toEqual([
         t("ledgerEditor.files"),
         "FY2024",
-        "main.bean42 B",
-        "README.md42 B",
+        "main.bean, 42 B",
+        "README.md, 42 B",
       ]);
       expect(folder()).toHaveAttribute(
         "href",
@@ -378,16 +395,17 @@ describe("directory page heading and real embedded README", () => {
 
       await user.click(folder());
       await screen.findByRole("link", { name: /^FY2024\.bean/ });
-      const heading = pageHeading(`${t("ledgerEditor.files")} FY2024`);
+      const heading = pageHeading(`${t("ledgerEditor.files")} / FY2024`);
       await user.click(
         within(heading).getByRole("link", { name: t("ledgerEditor.files") }),
       );
       await screen.findByRole("heading", { name: "Synthetic ledger" });
       expect(router.state.matches.at(-1)?.params._splat || "").toBe("");
 
+      // The workspace's title row goes back to the ledger's root folder.
       await user.click(folder());
       await screen.findByRole("link", { name: /^FY2024\.bean/ });
-      await user.click(screen.getByRole("button", { name: t("common.back") }));
+      await user.click(screen.getByRole("link", { name: "books" }));
       await screen.findByRole("heading", { name: "Synthetic ledger" });
       await user.click(screen.getByRole("button", { name: t("common.edit") }));
       await screen.findByRole("heading", { name: "File destination" });

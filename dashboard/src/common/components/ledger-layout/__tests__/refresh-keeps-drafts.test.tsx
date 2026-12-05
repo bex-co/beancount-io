@@ -45,6 +45,13 @@ import { authErrorLink } from "@/common/apollo/links/auth-error-link";
 import { hardNavigate } from "@/common/lib/navigation/hard-navigate";
 import LedgerFileView from "@/features/ledger-editor/file-editor/components/ledger-file-view";
 import LedgerQueryPage from "@/features/bql/pages";
+import { FileDraftGuard } from "@/features/ledger-editor/shared/components/file-draft-guard";
+import { FilesWorkspaceContext } from "@/features/ledger-editor/shared/hooks/use-files-workspace";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
+import {
+  discardFileDrafts,
+  useUnsavedFiles,
+} from "@/features/ledger-editor/shared/hooks/use-file-drafts";
 import { NewDirectiveDialog } from "@/features/journal/components/new-directive-dialog";
 import { LedgerLayout } from "../index";
 
@@ -365,12 +372,26 @@ function renderAt(url: string) {
     component: function FileRoute() {
       const params = file.useParams();
       const { editMode } = file.useSearch();
+      const filePath = params._splat ?? "";
+      const unsaved = useUnsavedFiles(LEDGER_ID);
+      // The Files workspace's drafts, their notice and their guard, without
+      // its tree.
       return (
-        <LedgerFileView
-          ledgerId={LEDGER_ID}
-          filePath={params._splat ?? ""}
-          isEditMode={editMode}
-        />
+        <FilesWorkspaceContext.Provider
+          value={{
+            ledgerId: LEDGER_ID,
+            currentPath: filePath,
+            currentType: "file",
+          }}
+        >
+          {unsaved.length > 0 && <DraftSessionNotice />}
+          <LedgerFileView
+            ledgerId={LEDGER_ID}
+            filePath={filePath}
+            isEditMode={editMode}
+          />
+          <FileDraftGuard ledgerId={LEDGER_ID} />
+        </FilesWorkspaceContext.Provider>
       );
     },
   });
@@ -445,6 +466,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  discardFileDrafts(LEDGER_ID);
   client?.stop();
   window.history.replaceState(originalState, "", originalUrl);
 });
@@ -547,9 +569,11 @@ describe("a session ends with a draft open", () => {
 
     server.signedIn = true;
     await user.click(save);
-    await waitFor(() => expect(editor).toHaveAttribute("readonly"));
+    await screen.findByRole("button", { name: "Saved" });
     expect(server.updates).toHaveLength(1);
     expect(server.file.text).toBe(draft);
+    expect(editor).toHaveValue(draft);
+    expect(editor).not.toHaveAttribute("readonly");
   });
 
   it.each(["poll", "submit"])(
@@ -635,7 +659,9 @@ describe("Out of date → Refresh with an unsaved file", () => {
     await waitFor(() => expect(server.updates).toHaveLength(1));
     expect(server.updates[0]).toMatchObject({ path: PATH, sha: "s1" });
     expect(base64Decode(String(server.updates[0]!.content))).toBe(DRAFT);
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      `${PATH} wasn't saved:`,
+    );
     expect(fileSource()).toBe(editor);
     expect(editor).toHaveValue(DRAFT);
     expect(editor).not.toHaveAttribute("readonly");
@@ -646,9 +672,9 @@ describe("Out of date → Refresh with an unsaved file", () => {
     await refreshAndSettle();
     expect(editor).toHaveValue(DRAFT);
 
-    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
     await userEvent.click(
-      await screen.findByRole("button", { name: "Leave Without Saving" }),
+      await screen.findByRole("button", { name: "Discard" }),
     );
     await waitFor(() =>
       expect(router.state.location.search).not.toHaveProperty("editMode", true),
@@ -703,7 +729,7 @@ describe("Saving a file", () => {
     await waitFor(() => expect(editor).not.toHaveAttribute("readonly"));
     fireEvent.change(editor, { target: { value: SAVED } });
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Saved" });
     await waitFor(() => expect(fileSource()).toHaveValue(SAVED));
   }
 
@@ -730,7 +756,7 @@ describe("Saving a file", () => {
 });
 
 describe("a retained draft and the file identity", () => {
-  it("never shows a draft on another file", async () => {
+  it("never shows a draft on another file, and resumes it on its own", async () => {
     // other.txt is already cached, so returning to it renders at once.
     const router = renderAt(`/ledger/${LEDGER_ID}/files/blob/main/other.txt`);
     await waitFor(() => expect(fileSource()).toHaveValue("other other.txt\n"));
@@ -749,11 +775,47 @@ describe("a retained draft and the file identity", () => {
       await router.navigate({
         to: `/ledger/${LEDGER_ID}/files/blob/main/other.txt`,
         search: { editMode: true },
-        ignoreBlocker: true,
       });
     });
+    // Another file of the ledger opens without asking.
     await waitFor(() => expect(fileSource()).toHaveValue("other other.txt\n"));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(fileSource()).not.toBe(editor);
+
+    await act(async () => {
+      await router.navigate({
+        to: `/ledger/${LEDGER_ID}/files/blob/main/${PATH}`,
+      });
+    });
+    await waitFor(() => expect(fileSource()).toHaveValue("LOCAL_BUFFER_m46\n"));
+    // A file with a draft opens ready to go on with it.
+    expect(fileSource()).not.toHaveAttribute("readonly");
+  });
+
+  it("asks before the ledger's other pages, and before another ledger", async () => {
+    const router = renderAt(
+      `/ledger/${LEDGER_ID}/files/blob/main/${PATH}?editMode=true`,
+    );
+    const editor = await screen.findByRole("textbox", { name: "File source" });
+    await waitFor(() => expect(editor).not.toHaveAttribute("readonly"));
+    fireEvent.change(editor, { target: { value: "LOCAL_BUFFER_m46\n" } });
+
+    for (const to of [
+      `/ledger/${LEDGER_ID}/query`,
+      `/ledger/${OWNER}/other/files/blob/main/${PATH}`,
+    ]) {
+      await act(async () => {
+        void router.navigate({ to });
+        await Promise.resolve();
+      });
+      const dialog = await screen.findByRole("dialog", {
+        name: "Unsaved Changes",
+      });
+      expect(dialog).toHaveTextContent(PATH);
+      await userEvent.click(screen.getByRole("button", { name: "Stay" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(fileSource()).toHaveValue("LOCAL_BUFFER_m46\n");
+    }
   });
 });
 

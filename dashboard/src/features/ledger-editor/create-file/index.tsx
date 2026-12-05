@@ -1,6 +1,3 @@
-import { PageHeader } from "@/common/components/page-header";
-import { RelatedLinks } from "@/common/components/related-links";
-import { getLedgerFilesRootPath } from "@/common/hooks/use-file-navigate";
 import { useEffect, useRef, useState } from "react";
 import {
   useBlocker,
@@ -12,9 +9,7 @@ import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-tran
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import { useLedgerWriteRefresh } from "@/common/hooks/use-apollo-cache";
 import { useRefreshDirectory } from "@/features/ledger-editor/shared/hooks/use-refresh-directory";
-import { Card, CardContent } from "@/common/components/ui/card";
 import { Button } from "@/common/components/ui/button";
-import { Input } from "@/common/components/ui/input";
 import { Label } from "@/common/components/ui/label";
 import { Switch } from "@/common/components/ui/switch";
 import {
@@ -25,12 +20,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/common/components/ui/dialog";
+import { useMediaQuery } from "@/common/hooks/use-media-query";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { MonacoEditor as Editor } from "@/common/components/monaco-editor";
-import { X, Save } from "lucide-react";
+import { FilePlus } from "lucide-react";
+import type * as monaco from "monaco-editor";
 import { CreateLedgerFileDocument } from "@/graphql/definitions";
+import { attachBeancountSuggestions } from "@/common/lib/editor/monaco-beancount-completion";
 import { registerBeancountLanguage } from "@/common/lib/editor/monaco-beancount-language-vscode";
 import { createLedgerId, base64Encode } from "@/common/lib/utils/encode";
+import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
@@ -38,11 +37,20 @@ import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { toast } from "sonner";
 import { getFileLanguage } from "@/features/ledger-editor/shared/lib/utils";
-import { useLedger } from "@/common/hooks/use-ledger";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { WriteAccessRequired } from "@/features/ledger-editor/shared/components/write-access-required";
 import { FolderNamesStatus } from "@/features/ledger-editor/shared/components/folder-names-status";
 import { LedgerFileLoadWarning } from "../shared/components/ledger-file-load-warning";
+import {
+  FilePaneHeader,
+  FilesWorkspace,
+  NameFileButton,
+} from "../shared/components/files-workspace";
+import LedgerFileBreadcrumb from "../shared/components/ledger-file-breadcrumb";
+import { useBeancountSuggestions } from "@/features/ledger-editor/shared/hooks/use-beancount-suggestions";
+import { EditorKeyboardHint } from "@/features/ledger-editor/shared/components/editor-keyboard-hint";
+import { useEditorKeyboardExit } from "@/features/ledger-editor/shared/hooks/use-editor-keyboard-exit";
+import { useFileEditorOptions } from "@/features/ledger-editor/shared/hooks/use-file-editor-options";
 import { useFolderNames } from "@/features/ledger-editor/shared/hooks/use-folder-names";
 import { createFileNameIssue } from "./validate-create-file-name";
 import {
@@ -57,7 +65,10 @@ import {
 } from "../shared/lib/portable-path-key";
 
 /**
- * Create File Page Component - GitHub-style file creation interface
+ * Create File, VS Code style, in the Files workspace: the new file is named
+ * in the tree, in its folder; Enter opens its draft in the editor beside it,
+ * and saving creates it. The URL (`files/new/main/<folder>`) still names the
+ * folder it goes in.
  */
 const CreateFilePage = () => {
   const params = useParams({
@@ -76,13 +87,22 @@ const CreateFilePage = () => {
   const isDarkTheme = useIsDarkTheme();
   const { t } = useTranslations();
   const formatError = useErrorMessage();
-  const { ledgerName: ledgerDisplayName } = useLedger();
   // False for anonymous readers and while permissions are unresolved.
   const { canWrite } = useLedgerPermission();
 
   const [filename, setFilename] = useState("");
+  // Naming happens in the tree; Enter with a usable name starts the draft.
+  // A name confirmed once is what Escape returns to while renaming.
+  const [phase, setPhase] = useState<"naming" | "editing">("naming");
+  const [confirmedName, setConfirmedName] = useState<string | null>(null);
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const [content, setContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  // Why the last try failed, until the next one or another name.
+  const [failure, setFailure] = useState<{
+    path: string;
+    reason: string;
+  } | null>(null);
   const [addInclude, setAddInclude] = useState(true);
   const [completedCreate, setCompletedCreate] = useState<{
     scope: string;
@@ -97,7 +117,6 @@ const CreateFilePage = () => {
   // back to whatever asked to leave, or to the filename when nothing here did
   // (browser Back). A confirmed departure leaves focus to its destination
   // (w4/1035).
-  const filenameRef = useRef<HTMLInputElement>(null);
   const hydrated = useHydrated();
   const departureOpenerRef = useRef<HTMLElement | null>(null);
   const leavingRef = useRef(false);
@@ -115,9 +134,15 @@ const CreateFilePage = () => {
   const refreshDirectory = useRefreshDirectory(ledgerId, dirPath);
   const [createFileMutation] = useMutation(CreateLedgerFileDocument);
   const folder = useFolderNames(ledgerId, dirPath);
+  const suggestions = useBeancountSuggestions(ledgerId);
 
   // Construct full file path
   const normalizedFilename = filename.trim();
+  const { options: editorOptions, watchWidth } = useFileEditorOptions(
+    getFileLanguage(normalizedFilename),
+  );
+  const { tabLeaves, hintId, watchKeys } = useEditorKeyboardExit(true);
+  const phone = useMediaQuery("(max-width: 639px)");
   const fullPath = dirPath
     ? `${dirPath}/${normalizedFilename}`
     : normalizedFilename;
@@ -201,6 +226,7 @@ const CreateFilePage = () => {
     // must not accept a newer name or text it would discard (w4/247).
     savingRef.current = true;
     setIsSaving(true);
+    setFailure(null);
     const journey = journeyRef.current;
     try {
       const result = await createFileMutation({
@@ -240,9 +266,14 @@ const CreateFilePage = () => {
         setCompletedCreate({ scope, paths, failedIncludePath });
         return;
       }
-      // Navigate back to files view after successful creation
+      // The new file opens where it now lives; the tree beside it marks it.
       allowNavigationRef.current = true;
-      navigateToTree();
+      void navigate({
+        to: "/ledger/$ledgerOwner/$ledgerName/files/blob/$branch/$",
+        params: { ledgerOwner, ledgerName, branch: "main", _splat: fullPath },
+        // Writing goes on where it was, in the editor.
+        search: { editMode: true },
+      });
     } catch (error) {
       if (isDraftSessionError(error)) return;
       console.error("Failed to create file:", error);
@@ -250,213 +281,281 @@ const CreateFilePage = () => {
       // write since): refreshing cannot fix it, so say what it collides with.
       const twin = portableTwinOf(error);
       const refusal = pathRefusalOf(error);
-      toast.error(
-        twin
-          ? t("ledgerEditor.fileExistsAs", { name: twin })
-          : refusal?.kind === "fileAsFolder"
-            ? t("ledgerEditor.fileIsNotFolder", { name: refusal.name })
-            : refusal?.kind === "portable"
-              ? t("ledgerEditor.portableFileName", { con: "con", nul: "nul" })
-              : formatError(error),
-      );
+      const reason = twin
+        ? t("ledgerEditor.fileExistsAs", { name: twin })
+        : refusal?.kind === "fileAsFolder"
+          ? t("ledgerEditor.fileIsNotFolder", { name: refusal.name })
+          : refusal?.kind === "portable"
+            ? t("ledgerEditor.portableFileName", { con: "con", nul: "nul" })
+            : formatError(error);
+      // Said beside Create File, and kept there; a toast, only once this
+      // page is closed.
+      if (journey === journeyRef.current) {
+        setFailure({ path: fullPath, reason });
+      } else {
+        toast.error(
+          t("ledgerEditor.fileNotCreated", {
+            filename: normalizedFilename,
+            reason,
+          }),
+        );
+      }
     } finally {
       savingRef.current = false;
       setIsSaving(false);
     }
   };
 
+  const nameField = () =>
+    Array.from(
+      document.querySelectorAll<HTMLInputElement>("input[data-new-file-name]"),
+    ).find((input) => input.getClientRects().length > 0) ?? null;
+
+  const newFile = {
+    dir: dirPath,
+    phase,
+    name: phase === "naming" ? filename : normalizedFilename,
+    readOnly: isSaving || !hydrated,
+    invalid: Boolean(filenameError),
+    canConfirm: nameIssue === null && !isSaving && hydrated,
+    message: filenameError ? (
+      <span role="alert" className="text-destructive">
+        {filenameError}
+      </span>
+    ) : nameCheckShown ? (
+      <FolderNamesStatus
+        id="create-file-name-check"
+        checking={nameIssue === "unchecked"}
+        failure={folder.failure}
+        retrying={folder.retrying}
+        onRetry={folder.retry}
+      />
+    ) : undefined,
+    onNameChange: (name: string) => {
+      if (!savingRef.current) setFilename(name);
+    },
+    onConfirm: () => {
+      if (nameIssue !== null) return;
+      setConfirmedName(normalizedFilename);
+      setPhase("editing");
+    },
+    onCancel: () => {
+      if (confirmedName !== null) {
+        setFilename(confirmedName);
+        setPhase("editing");
+        return;
+      }
+      // Nothing written yet: Escape leaves for the folder, as Cancel does.
+      allowNavigationRef.current = true;
+      navigateToTree();
+    },
+    onRename: () => {
+      if (!savingRef.current) setPhase("naming");
+    },
+  } as const;
+
   // A reader who cannot write never gets the form. Someone who loses access
   // while drafting keeps what they typed — the guards above stop the write.
   if (warning || (!canWrite && !hasDraft)) {
     return (
-      <div className="h-full flex flex-col space-y-4">
-        <PageHeader
-          title={t("ledgerEditor.createFile")}
-          description={t("common.pageDescription.createFile", {
-            ledgerName: ledgerDisplayName ?? ledgerName,
-          })}
-        />
-        {warning ? (
-          <>
-            <LedgerFileLoadWarning {...warning} />
-            <div>
-              <Button variant="outline" onClick={navigateToTree}>
-                {t("common.relatedLinks.files")}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <WriteAccessRequired
-            ledgerOwner={ledgerOwner}
-            ledgerName={ledgerName}
-            dirPath={dirPath}
+      <FilesWorkspace
+        ledgerId={ledgerId}
+        currentPath={dirPath}
+        currentType="dir"
+      >
+        <div className="flex min-h-0 flex-1 flex-col">
+          {/* Nothing left to name here; the way on is the button below. */}
+          <FilePaneHeader
+            title={t("ledgerEditor.createFile")}
+            treeButton={false}
           />
-        )}
-      </div>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
+            {warning ? (
+              <>
+                <LedgerFileLoadWarning {...warning} />
+                <div>
+                  <Button variant="outline" onClick={navigateToTree}>
+                    {t("common.relatedLinks.files")}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <WriteAccessRequired
+                ledgerOwner={ledgerOwner}
+                ledgerName={ledgerName}
+                dirPath={dirPath}
+              />
+            )}
+          </div>
+        </div>
+      </FilesWorkspace>
     );
   }
 
+  const cancelButton = (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={handleCancel}
+      disabled={isSaving}
+      className="pointer-coarse:min-h-11"
+    >
+      {t("common.cancel")}
+    </Button>
+  );
+
+  const createButton = (className?: string) => (
+    <Button
+      variant="default"
+      size="sm"
+      onClick={handleSave}
+      disabled={isSaveDisabled}
+      className={cn("gap-1.5 pointer-coarse:min-h-11", className)}
+    >
+      <FilePlus aria-hidden="true" className="h-4 w-4" />
+      {isSaving ? t("ledgerEditor.creatingFile") : t("ledgerEditor.createFile")}
+    </Button>
+  );
+  const createFailure = failure?.path === fullPath && (
+    <p
+      role="alert"
+      className={cn(
+        "shrink-0 bg-destructive/5 px-3 py-2 text-base text-destructive wrap-anywhere md:text-sm dark:bg-destructive/10",
+        phone ? "border-t" : "border-b",
+      )}
+    >
+      {t("ledgerEditor.fileNotCreated", {
+        filename: normalizedFilename,
+        reason: failure.reason,
+      })}
+    </p>
+  );
+
   return (
-    <div className="h-full flex flex-col space-y-4">
-      <PageHeader
-        title={t("ledgerEditor.createFile")}
-        description={t("common.pageDescription.createFile", {
-          ledgerName: ledgerDisplayName ?? ledgerName,
-        })}
-      />
-      {/* Header Section */}
-      <div className="border-b pb-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          {/* Left side: Directory path + filename input */}
-          <div className="flex-1 flex flex-col gap-1 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="flex items-center gap-1 text-sm text-muted-foreground whitespace-nowrap">
-                <span>{ledgerName}</span>
-                {dirPath && (
-                  <>
-                    <span>/</span>
-                    <span className="truncate">{dirPath}</span>
-                  </>
-                )}
-                <span>/</span>
-              </div>
-              <Input
-                ref={filenameRef}
-                type="text"
-                placeholder={t("ledgerEditor.nameYourFile")}
-                value={filename}
-                onChange={(e) => {
-                  if (!savingRef.current) setFilename(e.target.value);
-                }}
-                // Before hydration there is no onChange to keep what is typed,
-                // and hydration would wipe it; read-only still takes the
-                // autofocus, so typing starts here once ready (w4/1100).
-                readOnly={isSaving || !hydrated}
-                className="flex-1 min-w-0"
-                autoFocus
-                aria-invalid={Boolean(filenameError)}
-                aria-describedby={
-                  [
-                    filenameError && "create-file-name-error",
-                    nameCheckShown && "create-file-name-check",
-                  ]
-                    .filter(Boolean)
-                    .join(" ") || undefined
-                }
-              />
+    <FilesWorkspace
+      ledgerId={ledgerId}
+      currentPath={dirPath}
+      currentType="dir"
+      newFile={newFile}
+    >
+      <div className="flex min-h-0 flex-1 flex-col">
+        {phase === "naming" ? (
+          <>
+            <FilePaneHeader
+              title={t("ledgerEditor.createFile")}
+              actions={cancelButton}
+            />
+            {/* The name is typed in the tree, in the folder it goes in; this
+                sits beside that field, not across the page from it. */}
+            <div className="hidden flex-1 items-start gap-3 p-6 text-muted-foreground lg:flex">
+              <FilePlus aria-hidden="true" className="size-5 shrink-0" />
+              <p className="text-sm">{t("ledgerEditor.nameNewFileHint")}</p>
             </div>
-            {filenameError ? (
+            {/* Narrower, the field is in the tree's sheet; with that closed,
+                this is the way back to it. */}
+            <div className="flex flex-1 items-center justify-center p-6 lg:hidden">
+              <NameFileButton />
+            </div>
+          </>
+        ) : (
+          <>
+            <FilePaneHeader
+              title={
+                <LedgerFileBreadcrumb
+                  type="file"
+                  path={fullPath}
+                  icon={false}
+                  dirty={hasDraft}
+                />
+              }
+              actions={
+                <>
+                  {cancelButton}
+                  {!phone && createButton("pointer-coarse:px-4")}
+                </>
+              }
+            />
+            {!phone && createFailure}
+            {filenameError && (
               <p
-                id="create-file-name-error"
-                className="text-sm text-destructive"
                 role="alert"
+                className="shrink-0 border-b bg-destructive/5 px-3 py-2 text-base text-destructive md:text-sm dark:bg-destructive/10"
               >
                 {filenameError}
               </p>
-            ) : null}
-            <FolderNamesStatus
-              id="create-file-name-check"
-              checking={nameIssue === "unchecked"}
-              failure={folder.failure}
-              retrying={folder.retrying}
-              onRetry={folder.retry}
-            />
-          </div>
-
-          {/* Right side: Action buttons */}
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleCancel}
-              disabled={isSaving}
-              className="flex items-center gap-2"
+            )}
+            {offersInclude && (
+              <div className="flex shrink-0 items-center gap-3 border-b px-3 py-2">
+                <Switch
+                  id="create-file-include"
+                  checked={addInclude}
+                  onCheckedChange={setAddInclude}
+                  disabled={isSaving || !canWrite}
+                />
+                <Label
+                  htmlFor="create-file-include"
+                  className="text-base font-normal md:text-sm"
+                >
+                  {t("ledgerEditor.addFileInclude", { main: ENTRY_POINT })}
+                </Label>
+              </div>
+            )}
+            {hasDraft && (
+              <div className="shrink-0 px-3 pt-3 empty:hidden">
+                <DraftSessionNotice />
+              </div>
+            )}
+            {/* The same editor as an existing file's: the page's surface,
+                13px text, wrapped postings indented under themselves. */}
+            <div
+              data-slot="new-file-editor"
+              className="relative min-h-0 flex-1 overflow-hidden ps-3 md:ps-2"
             >
-              <X className="h-4 w-4" />
-              <span>{t("common.cancel")}</span>
-            </Button>
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleSave}
-              disabled={isSaveDisabled}
-              className="flex items-center gap-2"
-            >
-              <Save className="h-4 w-4" />
-              <span>{isSaving ? t("common.saving") : t("common.save")}</span>
-            </Button>
-          </div>
-        </div>
+              <Editor
+                ariaLabel={t("ledgerEditor.fileContentsLabel", {
+                  path: fullPath,
+                })}
+                height="100%"
+                language={getFileLanguage(normalizedFilename)}
+                value={content}
+                onChange={(value) => {
+                  if (!savingRef.current) setContent(value || "");
+                }}
+                theme={isDarkTheme ? "beancount-dark" : "beancount-light"}
+                beforeMount={(monaco) => {
+                  registerBeancountLanguage(monaco);
+                }}
+                onMount={(editor) => {
+                  editorRef.current = editor;
+                  watchWidth(editor);
+                  watchKeys(editor);
+                  attachBeancountSuggestions(editor, suggestions);
+                  editor.focus();
+                }}
+                options={{
+                  ...editorOptions,
+                  tabFocusMode: tabLeaves,
+                  tabSize: 2,
+                  insertSpaces: true,
+                  readOnly: isSaving,
+                  domReadOnly: isSaving,
+                }}
+              />
+              <EditorKeyboardHint id={hintId} shown={tabLeaves} />
+            </div>
+            {/* As in an open file, a phone's main action is under the text,
+                above the keyboard. */}
+            {phone && (
+              <>
+                {createFailure}
+                <div className="flex shrink-0 border-t px-3 py-2">
+                  {createButton("h-11 flex-1")}
+                </div>
+              </>
+            )}
+          </>
+        )}
       </div>
-
-      {offersInclude && (
-        <div className="flex items-center gap-3">
-          <Switch
-            id="create-file-include"
-            checked={addInclude}
-            onCheckedChange={setAddInclude}
-            disabled={isSaving || !canWrite}
-          />
-          <Label htmlFor="create-file-include">
-            {t("ledgerEditor.addFileInclude", { main: ENTRY_POINT })}
-          </Label>
-        </div>
-      )}
-      {hasDraft && <DraftSessionNotice />}
-      {/* Editor Section */}
-      <Card className="flex-1 overflow-hidden">
-        <CardContent className="p-0 h-full">
-          <div className="h-full">
-            <Editor
-              ariaLabel={
-                normalizedFilename
-                  ? t("ledgerEditor.fileContentsLabel", { path: fullPath })
-                  : t("ledgerEditor.newFileContentsLabel")
-              }
-              height="100%"
-              language={getFileLanguage(normalizedFilename)}
-              value={content}
-              onChange={(value) => {
-                if (!savingRef.current) setContent(value || "");
-              }}
-              theme={isDarkTheme ? "vs-dark" : "light"}
-              beforeMount={(monaco) => {
-                // Register Beancount language before mounting
-                registerBeancountLanguage(monaco);
-              }}
-              options={{
-                minimap: { enabled: true },
-                scrollBeyondLastLine: false,
-                lineNumbers: "on",
-                wordWrap: "on",
-                automaticLayout: true,
-                fontSize: 14,
-                tabSize: 2,
-                insertSpaces: true,
-                readOnly: isSaving,
-                domReadOnly: isSaving,
-              }}
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      <RelatedLinks
-        links={[
-          {
-            label: t("common.relatedLinks.files"),
-            to: getLedgerFilesRootPath(ledgerOwner, ledgerName),
-          },
-          {
-            label: t("common.relatedLinks.uploadFiles"),
-            to: `/ledger/${ledgerOwner}/${ledgerName}/files/upload`,
-          },
-          {
-            label: t("common.relatedLinks.journal"),
-            to: `/ledger/${ledgerOwner}/${ledgerName}/journal`,
-          },
-        ]}
-      />
 
       <Dialog
         open={blocker.status === "blocked"}
@@ -474,41 +573,52 @@ const CreateFilePage = () => {
           }}
           onCloseAutoFocus={(event) => {
             if (leavingRef.current) return;
+            // Back to what asked to leave, else to where the draft is
+            // written: the name field, or the editor.
             restoreFocusOnDialogClose(
               event,
               departureOpenerRef.current,
-              filenameRef.current,
+              phase === "naming"
+                ? nameField()
+                : document.querySelector<HTMLElement>(
+                    '[data-slot="new-file-editor"] :is(textarea, .native-edit-context)',
+                  ),
             );
           }}
         >
           <DialogHeader>
             <DialogTitle>{t("ledgerEditor.unsavedChanges")}</DialogTitle>
             <DialogDescription>
-              {t("ledgerEditor.unsavedChangesMessage")}
+              {normalizedFilename
+                ? t("ledgerEditor.unsavedChangesInFile", {
+                    filename: normalizedFilename,
+                  })
+                : t("ledgerEditor.unsavedChangesMessage")}
             </DialogDescription>
           </DialogHeader>
+          {/* Keeping the draft is the safe, likely choice and leads. */}
           <DialogFooter className="flex-col sm:flex-row gap-2">
             <Button
-              variant="outline"
+              variant="default"
               onClick={() => blocker.reset?.()}
               className="w-full sm:w-auto"
             >
               {t("ledgerEditor.stay")}
             </Button>
             <Button
-              variant="destructive"
+              variant="outline"
               onClick={() => {
                 leavingRef.current = true;
                 blocker.proceed?.();
               }}
-              className="w-full sm:w-auto"
+              className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
             >
               {t("ledgerEditor.leaveWithoutSaving")}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </FilesWorkspace>
   );
 };
 

@@ -59,8 +59,10 @@ vi.mock("@/common/components/monaco-editor", async () => {
             setLanguageConfiguration() {},
             setMonarchTokensProvider() {},
             registerFoldingRangeProvider() {},
+            registerCompletionItemProvider() {},
           },
           editor: {
+            registerCommand() {},
             defineTheme() {},
             setTheme() {},
             setModelLanguage() {},

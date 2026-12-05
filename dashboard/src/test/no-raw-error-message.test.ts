@@ -22,6 +22,8 @@ const ALLOWLIST: Record<string, string> = {
     "beancount ledger validation errors are domain data from the user's own file",
   "features/ledger-editor/file-editor/components/ledger-file-view/text-editor-utils.ts":
     "beancount validation errors fed to Monaco markers (domain data)",
+  "features/ledger-editor/file-editor/components/ledger-file-view/file-errors-strip.tsx":
+    "the open file's beancount validation errors, listed above the editor (domain data from the user's own file, as on the Errors page)",
   "features/plaid/pages/plaid-settings/hooks/use-plaid-connection.ts":
     "inspects the message to classify duplicate-institution errors",
   "common/components/ledger-layout/ledger-layout-error.tsx":

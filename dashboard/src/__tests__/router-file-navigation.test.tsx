@@ -204,7 +204,9 @@ describe("application router Files navigation", () => {
                 ? { getLedgerDirContent: [file] }
                 : operation.operationName === "GetLedgerFile"
                   ? { getLedgerFile: file }
-                  : undefined;
+                  : operation.operationName === "GetLedgerErrors"
+                    ? { getLedgerErrors: [] }
+                    : undefined;
             if (!data)
               observer.error(
                 new Error(`Unexpected operation ${operation.operationName}`),
@@ -236,7 +238,15 @@ describe("application router Files navigation", () => {
     expect(
       await screen.findByLabelText("Synthetic file body"),
     ).toHaveTextContent("Synthetic PDF body for the {2026} receipt.");
+    // The Files workspace reads its tree (the ledger's root and the open
+    // folder, shared with the listing) and the ledger's errors for its
+    // badges; opening the file reads the file.
     expect(requests).toEqual([
+      {
+        name: "GetLedgerDirContent",
+        variables: { ledgerId: "synthetic/books", dirPath: null },
+      },
+      { name: "GetLedgerErrors", variables: { ledgerId: "synthetic/books" } },
       {
         name: "GetLedgerDirContent",
         variables: { ledgerId: "synthetic/books", dirPath: "docs" },
@@ -278,7 +288,7 @@ describe("application router Files navigation", () => {
     expect(decodeURIComponent(reference.hash)).toBe(
       "diff-file-docs/{2026}.pdf",
     );
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(4);
 
     await act(async () => {
       history.back();
@@ -289,6 +299,6 @@ describe("application router Files navigation", () => {
     expect(screen.getByLabelText("Synthetic file body")).toHaveTextContent(
       "Synthetic PDF body for the {2026} receipt.",
     );
-    expect(requests).toHaveLength(2);
+    expect(requests).toHaveLength(4);
   });
 });

@@ -258,6 +258,7 @@ export function LedgerSidebarGroup({
               ref={setOpener}
               isActive={isActive}
               aria-label={inRail ? label : undefined}
+              className={inRail && destructiveBadge ? "relative" : undefined}
               onClick={(event) => {
                 if (inRail && open && openedByHover.current) {
                   event.preventDefault();
@@ -267,13 +268,23 @@ export function LedgerSidebarGroup({
             >
               <Icon className="h-4 w-4" />
               <span>{label}</span>
+              {/* The rail has no room for the count: a red dot on the icon
+                  keeps ledger errors in sight there. */}
+              {inRail && destructiveBadge && (
+                <i
+                  aria-hidden="true"
+                  className="absolute top-1 end-1 pointer-coarse:top-2.5 pointer-coarse:end-2.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+                />
+              )}
               {!inRail && (
                 <>
                   {badge ? (
                     <span
                       className={
                         destructiveBadge
-                          ? "ml-auto rounded-md bg-destructive px-1.5 text-xs font-medium text-white tabular-nums"
+                          ? // White on the lighter dark-theme red is 3.6:1;
+                            // near-black on it reads (AA) in both themes.
+                            "ml-auto rounded-md bg-destructive px-1.5 text-xs font-medium text-white tabular-nums dark:text-neutral-950"
                           : "ml-auto text-xs font-medium tabular-nums"
                       }
                     >

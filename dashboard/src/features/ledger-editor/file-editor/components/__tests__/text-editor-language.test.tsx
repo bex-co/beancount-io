@@ -33,7 +33,8 @@ describe("TextEditor language selection", () => {
   it("uses Monaco's markdown language id for .md files", async () => {
     const editor = await renderEditor("README.md");
     expect(editor).toHaveAttribute("data-language", "markdown");
-    expect(editor).toHaveAttribute("data-theme", "light");
+    // On the app's surface, as a ledger file is.
+    expect(editor).toHaveAttribute("data-theme", "beancount-light");
   });
 
   it("maps extensions to registered language ids, not raw extensions", async () => {

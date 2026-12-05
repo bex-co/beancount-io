@@ -13,8 +13,7 @@ const deUploadFiles: Record<string, { message: string; description: string }> =
       description: "Label for upload comment field when uploading files",
     },
     "ledgerEditor.dragFilesHere": {
-      message:
-        "Dateien hierher ziehen, um sie zu Ihrem Repository hinzuzufügen",
+      message: "Dateien hierher ziehen, um sie zu diesem Ordner hinzuzufügen",
       description: "Instruction text in drag and drop upload area",
     },
     "ledgerEditor.exceedsFileSizeLimit": {
@@ -48,7 +47,7 @@ const deUploadFiles: Record<string, { message: string; description: string }> =
         "After a failed upload, lists the files that were uploaded and removed from the staged list",
     },
     "ledgerEditor.maximumFileSize": {
-      message: "Maximale Dateigröße: 1MB",
+      message: "Maximale Dateigröße: 1 MB",
       description: "Maximum file size limit text in upload area",
     },
     "ledgerEditor.or": {

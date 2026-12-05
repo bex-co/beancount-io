@@ -72,12 +72,14 @@ export function ReadmeCard({
               variant="ghost"
               size="icon-sm"
               disabled={!hydrated}
+              className="pointer-coarse:size-11"
               onClick={() =>
                 fileNavigate(ledgerId, "file", path, { editMode: true })
               }
               title={t("common.edit")}
+              aria-label={t("common.edit")}
             >
-              <Pencil className="h-3.5 w-3.5 cursor-pointer" />
+              <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
             </Button>
           </LedgerWritePermission>
         </div>
@@ -103,16 +105,20 @@ export function ReadmeCard({
           {displayName}
         </div>
         <LedgerWritePermission>
-          <button
+          {/* Like the loading card's button: a size a finger can hit. */}
+          <Button
+            variant="ghost"
+            size="icon-sm"
             disabled={!hydrated}
+            className="pointer-coarse:size-11"
             onClick={() =>
               fileNavigate(ledgerId, "file", path, { editMode: true })
             }
-            className="p-1 rounded hover:bg-muted transition-colors disabled:pointer-events-none disabled:opacity-50"
             title={t("common.edit")}
+            aria-label={t("common.edit")}
           >
-            <Pencil className="h-3.5 w-3.5 cursor-pointer" />
-          </button>
+            <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+          </Button>
         </LedgerWritePermission>
       </div>
       <CardContent className="px-4 py-4">

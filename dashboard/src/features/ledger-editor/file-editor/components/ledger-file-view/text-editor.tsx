@@ -1,17 +1,27 @@
-import { useState, useRef, useEffect } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { cn } from "@/common/lib/utils/utils";
+import { EditorLinesSkeleton } from "./file-loading-error-views";
 import { MonacoEditor as Editor } from "@/common/components/monaco-editor";
 import type * as monaco from "monaco-editor";
 import { useIsDarkTheme } from "@/common/hooks/use-theme";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { EditorKeyboardHint } from "../../../shared/components/editor-keyboard-hint";
+import { useEditorKeyboardExit } from "../../../shared/hooks/use-editor-keyboard-exit";
+import { useFileEditorOptions } from "../../../shared/hooks/use-file-editor-options";
 import { getFileLanguage } from "../../../shared/lib/utils";
 import { registerBeancountLanguage } from "@/common/lib/editor/monaco-beancount-language-vscode";
 import { registerEditorShortcuts } from "@/common/lib/editor/monaco-beancount-actions";
-import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import {
-  beancountErrorsToMarkers,
-  shouldCancelEditOnEscape,
-  type FileError,
-} from "./text-editor-utils";
+  attachBeancountSuggestions,
+  type BeancountSuggestions,
+} from "@/common/lib/editor/monaco-beancount-completion";
+import { beancountErrorsToMarkers, type FileError } from "./text-editor-utils";
 
 export interface ContentEditorProps {
   content: string;
@@ -19,8 +29,21 @@ export interface ContentEditorProps {
   setEditedContent?: (content: string) => void;
   lineNumber?: number;
   readOnly?: boolean;
+  /**
+   * Refuses typing while a save is in flight. Unlike `readOnly` it keeps the
+   * caret and the editor's look: the reader is still editing.
+   */
+  locked?: boolean;
+  /** Focus the editor once it shows; off when a file is only opened. */
+  autoFocus?: boolean;
+  /** Names to complete in a Beancount file. */
+  suggestions?: BeancountSuggestions;
+  /** The scroll and caret this file was left at, and where to keep them. */
+  viewState?: {
+    read: () => monaco.editor.ICodeEditorViewState | null;
+    write: (state: monaco.editor.ICodeEditorViewState | null) => void;
+  };
   onSave?: (content: string) => void;
-  onCancel?: () => void;
   onEditorMount?: (
     editor: monaco.editor.IStandaloneCodeEditor,
     monaco: typeof import("monaco-editor"),
@@ -35,8 +58,11 @@ export const TextEditor = ({
   setEditedContent,
   lineNumber,
   readOnly = false,
+  locked = false,
+  autoFocus = true,
+  suggestions,
+  viewState,
   onSave,
-  onCancel,
   onEditorMount,
   onScrollChange,
   errors = [],
@@ -44,34 +70,65 @@ export const TextEditor = ({
   const { t } = useTranslations();
   const isDarkTheme = useIsDarkTheme();
   const decorationsRef = useRef<string[]>([]);
+  const errorLinesRef = useRef<string[]>([]);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof import("monaco-editor") | null>(null);
   const [editorMounted, setEditorMounted] = useState(false);
+  // The editor stays hidden (its space kept) until it has scrolled to where
+  // it opens, a ledger's end or the linked line: shown at once, it painted
+  // line 1 and then jumped, a layout shift on every open. Focus waits too,
+  // since a hidden element cannot take it.
+  const [shown, setShown] = useState(false);
+  const focusWhenShownRef = useRef(false);
   const isProgrammaticScrollRef = useRef(false);
-  // Monaco's composition lifecycle, which also covers its native EditContext
-  // host, whose Escape arrives with isComposing=false (w4/291).
-  const composingRef = useRef(false);
 
   const language = getFileLanguage(filename);
-  const theme =
-    language === "beancount"
-      ? isDarkTheme
-        ? "beancount-dark"
-        : "beancount-light"
-      : isDarkTheme
-        ? "vs-dark"
-        : "light";
+  // Every file sits on the app's surface: the Beancount themes set the
+  // editor's background to it and inherit Monaco's colours for other
+  // languages (a README, a config), whose stock themes read as a second panel.
+  const theme = isDarkTheme ? "beancount-dark" : "beancount-light";
 
-  // Update markers when errors change or editor mounts
+  // Mark the errors, on the lines they name.
+  const showErrors = useCallback(() => {
+    const editor = editorRef.current;
+    const monacoInstance = monacoRef.current;
+    const model = editor?.getModel();
+    if (!editor || !monacoInstance || !model) return;
+
+    const markers = beancountErrorsToMarkers(errors, monacoInstance);
+    monacoInstance.editor.setModelMarkers(model, "beancount", markers);
+    // Tint each error's line, gutter included, so it stands out when the
+    // reader scrolls or jumps to it (the squiggle alone is easy to miss).
+    const lines = [...new Set(errors.map((error) => error.lineno ?? 0))].filter(
+      (line) => line > 0 && line <= model.getLineCount(),
+    );
+    errorLinesRef.current = editor.deltaDecorations(
+      errorLinesRef.current,
+      lines.map((line) => ({
+        range: new monacoInstance.Range(line, 1, line, 1),
+        options: {
+          isWholeLine: true,
+          className: "ledger-error-line",
+          marginClassName: "ledger-error-line",
+        },
+      })),
+    );
+  }, [errors]);
+
   useEffect(() => {
-    if (!editorRef.current || !monacoRef.current || !editorMounted) return;
+    if (editorMounted) showErrors();
+  }, [editorMounted, showErrors]);
 
-    const model = editorRef.current.getModel();
-    if (!model) return;
-
-    const markers = beancountErrorsToMarkers(errors, monacoRef.current);
-    monacoRef.current.editor.setModelMarkers(model, "beancount", markers);
-  }, [errors, editorMounted]);
+  // Typing carries the marks along with their lines. Text replaced as a whole
+  // (Discard, Load latest, another writer's change) sweeps them all to its
+  // end, so they go back to the lines they name. The editor takes new text in
+  // its own effect, which runs before this one.
+  const typedRef = useRef(content);
+  useEffect(() => {
+    if (content === typedRef.current) return;
+    typedRef.current = content;
+    showErrors();
+  }, [content, showErrors]);
 
   // Toggle the read-only cursor-hiding class reactively. A single editor
   // instance is shared across view/edit modes, so the caret must be hidden or
@@ -82,10 +139,11 @@ export const TextEditor = ({
     domNode.classList.toggle("hide-cursor", readOnly);
   }, [readOnly, editorMounted]);
 
+  const { tabLeaves, hintId, watchKeys } = useEditorKeyboardExit(!readOnly);
+
   // Handle document-level keyboard shortcuts:
   //   Cmd+F  — open Monaco find widget (all modes; only when editor is focused)
   //   Cmd+S  — save file (edit mode only)
-  //   Escape — cancel edit (edit mode only; after Monaco's own widgets)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const isMod = e.ctrlKey || e.metaKey;
@@ -109,27 +167,30 @@ export const TextEditor = ({
       }
     };
 
-    // Escape is heard after Monaco, not before: its suggestions, Go to Line,
-    // Find and parameter hints handle their own Escape and stop it there, so
-    // only an Escape no editor widget claimed cancels the edit (w4/968).
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || readOnly || !onCancel || e.defaultPrevented) {
-        return;
-      }
-      // An input method's Escape cancels its composition, not the edit.
-      if (composingRef.current || isCompositionKey(e)) return;
-      if (!shouldCancelEditOnEscape(editorRef.current, e.target)) return;
-      e.preventDefault();
-      onCancel();
-    };
-
     document.addEventListener("keydown", handleKeyDown, { capture: true });
-    document.addEventListener("keydown", handleEscape);
-    return () => {
+    return () =>
       document.removeEventListener("keydown", handleKeyDown, { capture: true });
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [readOnly, onSave, onCancel]);
+  }, [readOnly, onSave]);
+
+  // Each editor says which ledger it completes from; the provider is shared.
+  useEffect(() => {
+    if (!editorMounted || !editorRef.current || !suggestions) return;
+    attachBeancountSuggestions(editorRef.current, suggestions);
+  }, [editorMounted, suggestions]);
+
+  // Keep the reader's place for when they come back to this file. A layout
+  // effect's cleanup runs before the editor is disposed.
+  const viewStateRef = useRef(viewState);
+  useLayoutEffect(() => {
+    viewStateRef.current = viewState;
+  }, [viewState]);
+  useLayoutEffect(
+    () => () => {
+      const editor = editorRef.current;
+      if (editor) viewStateRef.current?.write(editor.saveViewState?.() ?? null);
+    },
+    [],
+  );
 
   const handleEditorMount = (
     editor: monaco.editor.IStandaloneCodeEditor,
@@ -137,13 +198,7 @@ export const TextEditor = ({
   ) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
-    composingRef.current = false;
-    editor.onDidCompositionStart(() => {
-      composingRef.current = true;
-    });
-    editor.onDidCompositionEnd(() => {
-      composingRef.current = false;
-    });
+    watchKeys(editor);
 
     if (onScrollChange) {
       editor.onDidScrollChange(() => {
@@ -154,6 +209,8 @@ export const TextEditor = ({
         }
       });
     }
+
+    watchWidth(editor);
 
     // Register once on mount so the shortcuts are available in edit mode even
     // when the (persistent) editor first mounted in read-only mode. In
@@ -178,6 +235,7 @@ export const TextEditor = ({
       }
     }
 
+    const savedView = viewState?.read() ?? null;
     if (lineNumber && lineNumber > 0) {
       editor.revealLineInCenter(lineNumber);
       const model = editor.getModel();
@@ -187,7 +245,7 @@ export const TextEditor = ({
           column: model.getLineMaxColumn(lineNumber),
         });
       }
-      editor.focus();
+      focusWhenShownRef.current = true;
       decorationsRef.current = editor.deltaDecorations(
         [],
         [
@@ -201,6 +259,10 @@ export const TextEditor = ({
           },
         ],
       );
+    } else if (savedView) {
+      // Opened before: continue where it was left.
+      editor.restoreViewState(savedView);
+      if (!readOnly && autoFocus) focusWhenShownRef.current = true;
     } else if (language === "beancount") {
       // No target line: a ledger is chronological, so scroll to the end where
       // the latest transactions are. Other text (a README, a config) reads
@@ -209,63 +271,84 @@ export const TextEditor = ({
       if (model) {
         const lastLine = model.getLineCount();
         editor.revealLine(lastLine);
-        if (!readOnly) {
-          editor.setPosition({
-            lineNumber: lastLine,
-            column: model.getLineMaxColumn(lastLine),
-          });
-          editor.focus();
-        }
+        // Set while reading too: Edit then continues where new entries go.
+        editor.setPosition({
+          lineNumber: lastLine,
+          column: model.getLineMaxColumn(lastLine),
+        });
+        if (!readOnly) focusWhenShownRef.current = autoFocus;
       }
     } else if (!readOnly) {
-      editor.focus();
+      focusWhenShownRef.current = autoFocus;
     }
 
     onEditorMount?.(editor, monaco);
     setEditorMounted(true);
+    // Monaco paints on the next frame; show it the frame after.
+    requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
   };
 
+  useEffect(() => {
+    if (!shown || !focusWhenShownRef.current) return;
+    focusWhenShownRef.current = false;
+    editorRef.current?.focus();
+  }, [shown]);
+
+  const { options: baseOptions, watchWidth } = useFileEditorOptions(language);
   const editorOptions: monaco.editor.IStandaloneEditorConstructionOptions = {
-    minimap: { enabled: false },
-    scrollBeyondLastLine: false,
-    lineNumbers: "on",
-    wordWrap: "on",
-    automaticLayout: true,
-    readOnly,
-    domReadOnly: readOnly,
+    ...baseOptions,
+    tabFocusMode: tabLeaves,
+    readOnly: readOnly || locked,
+    domReadOnly: readOnly || locked,
     cursorStyle: readOnly ? "line-thin" : "line",
     cursorWidth: readOnly ? 0 : undefined,
     renderLineHighlight: readOnly ? "none" : "all",
-    hideCursorInOverviewRuler: readOnly,
     occurrencesHighlight: readOnly ? "off" : "singleFile",
     selectionHighlight: !readOnly,
-    folding: true,
-    foldingStrategy: "auto",
-    showFoldingControls: "mouseover",
-    foldingMaximumRegions: 5000,
-    lineNumbersMinChars: 3,
-    lineDecorationsWidth: 0,
-    glyphMargin: false,
     renderValidationDecorations: "on",
   };
 
   return (
-    <Editor
-      ariaLabel={t("ledgerEditor.fileContentsLabel", { path: filename })}
-      className={
-        readOnly ? "h-full [&_.monaco-editor_.cursor]:hidden!" : "h-full"
-      }
-      language={language}
-      value={content}
-      onChange={(value) => setEditedContent?.(value || "")}
-      theme={theme}
-      line={lineNumber}
-      beforeMount={(monaco) => {
-        registerBeancountLanguage(monaco);
-        monaco.editor.setTheme(theme);
-      }}
-      onMount={handleEditorMount}
-      options={editorOptions}
-    />
+    <div className="relative h-full">
+      {/* Grey lines hold the editor's place until it shows, under the
+          editor so a load failure's alert still sits on top. */}
+      {!shown && (
+        <div className="absolute inset-0 flex">
+          <EditorLinesSkeleton />
+        </div>
+      )}
+      <div className="relative z-10 h-full">
+        <Editor
+          ariaLabel={t("ledgerEditor.fileContentsLabel", { path: filename })}
+          // Only Monaco's own box hides until it is in place; the wrapper's
+          // loading message and a failure's alert stay visible.
+          className={cn(
+            "h-full",
+            readOnly && "[&_.monaco-editor_.cursor]:hidden!",
+            !shown && "invisible",
+          )}
+          language={language}
+          value={content}
+          onChange={(value) => {
+            typedRef.current = value || "";
+            setEditedContent?.(value || "");
+          }}
+          theme={theme}
+          line={lineNumber}
+          loading={
+            <span className="sr-only" role="status">
+              {t("common.loadingData")}
+            </span>
+          }
+          beforeMount={(monaco) => {
+            registerBeancountLanguage(monaco);
+            monaco.editor.setTheme(theme);
+          }}
+          onMount={handleEditorMount}
+          options={editorOptions}
+        />
+      </div>
+      {!readOnly && <EditorKeyboardHint id={hintId} shown={tabLeaves} />}
+    </div>
   );
 };

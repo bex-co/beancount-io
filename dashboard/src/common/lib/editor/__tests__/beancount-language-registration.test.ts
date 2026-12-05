@@ -84,9 +84,10 @@ describe("beancount editor registration agreement", () => {
         setLanguageConfiguration: vi.fn(),
         setMonarchTokensProvider: vi.fn(),
         registerFoldingRangeProvider: vi.fn(),
+        registerCompletionItemProvider: vi.fn(),
         FoldingRangeKind: { Region: 3 },
       },
-      editor: { defineTheme: vi.fn() },
+      editor: { defineTheme: vi.fn(), registerCommand: vi.fn() },
     } as unknown as typeof monacoType;
 
     // Fresh copies defeat each module's own `isRegistered` guard, the same

@@ -92,6 +92,16 @@ vi.mock("@/common/components/related-links", () => ({
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
+// The workspace around the page: its real new-file row, without the tree's
+// router and Apollo reads (the tree has its own tests).
+vi.mock(
+  "../../shared/components/files-workspace",
+  () => import("../../shared/components/__tests__/files-workspace-stub"),
+);
+vi.mock("../../shared/components/ledger-file-breadcrumb", () => ({
+  default: ({ path }: { path?: string }) => <span>{path}</span>,
+}));
+
 import CreateFilePage from "../index";
 
 const DEPARTURE = {
@@ -155,6 +165,10 @@ describe("CreateFilePage draft guard", () => {
 
   it("blocks when the editor draft is non-empty", () => {
     render(<CreateFilePage />);
+    // Named in the tree; Enter opens the draft in the editor.
+    const name = screen.getByPlaceholderText("ledgerEditor.nameYourFile");
+    fireEvent.change(name, { target: { value: "notes.bean" } });
+    fireEvent.keyDown(name, { key: "Enter" });
     fireEvent.change(screen.getByLabelText("file-content"), {
       target: { value: "2024-01-01 open Assets:Cash" },
     });
