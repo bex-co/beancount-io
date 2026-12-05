@@ -244,11 +244,83 @@ describe("summarizeBalanceSheet", () => {
       };
       expect(summarizeBalanceSheet(mixed, "EUR")).toEqual({
         ...summary("EUR"),
+        // The USD legs stayed USD under a EUR conversion, so no price
+        // reached EUR, though they net to nothing (w31/363).
+        missingPrices: [{ from: "USD", to: "EUR" }],
         byAccount: [
           { account: "Assets:Bank:Checking", balance: -40 },
           { account: "Assets:Bank:Savings", balance: 40 },
         ],
       });
+    });
+
+    /**
+     * w31/363. With an explicit `conversion=USD` and no EUR price, a USD
+     * ledger's EUR transfer stays in EUR on both accounts while no total
+     * holds any EUR. `missingPrices` read only the totals, so the summary
+     * read as an empty USD sheet. It now names EUR; the EUR accounts stay
+     * out of `byAccount`, as they do when the EUR does not net to zero.
+     */
+    it("names the EUR a USD conversion could not price, though it nets to zero", () => {
+      expect(summarizeBalanceSheet(transfer("EUR"), "USD", ["USD"])).toEqual({
+        ...summary("USD"),
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        byAccount: [],
+      });
+    });
+
+    it("names it beside the USD accounts it leaves listed", () => {
+      // The live engine's shape for a USD ledger with 100 USD opened and a
+      // 40 EUR move between two accounts, under conversion=USD.
+      const sheet = {
+        net_worth_data: [{ date: "2026-09-15", balance: { USD: "100.00" } }],
+        assets_data: [],
+        liabilities_data: [],
+        equity_data: [],
+        assets_hierarchy_data: node(
+          "Assets",
+          {},
+          [
+            node(
+              "Assets:Bank",
+              {},
+              [
+                node("Assets:Bank:Checking", { USD: "100.00" }),
+                node("Assets:Bank:Euro", { EUR: "40.00" }),
+                node("Assets:Bank:Euro2", { EUR: "-40.00" }),
+              ],
+              { USD: "100.00" },
+            ),
+          ],
+          { USD: "100.00" },
+        ),
+        liabilities_hierarchy_data: node("Liabilities", {}),
+        equity_hierarchy_data: node(
+          "Equity",
+          {},
+          [node("Equity:Opening", { USD: "-100.00" })],
+          { USD: "-100.00" },
+        ),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any;
+      expect(summarizeBalanceSheet(sheet, "USD", ["USD"])).toEqual({
+        asOf: "2026-09-15",
+        currency: "USD",
+        valuation: "latest-price",
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        assets: 100,
+        liabilities: 0,
+        equity: -100,
+        netWorth: 100,
+        byAccount: [
+          { account: "Assets:Bank:Checking", balance: 100 },
+          { account: "Equity:Opening", balance: -100 },
+        ],
+      });
+      // Without a conversion nothing was asked to convert.
+      expect(
+        summarizeBalanceSheet(sheet, undefined, ["USD"]),
+      ).not.toHaveProperty("missingPrices");
     });
 
     it("never labels a truly empty sheet with a strategy name", () => {
@@ -542,6 +614,74 @@ describe("summarizeIncomeStatement", () => {
         net: -12,
         byAccount: [{ account: "Expenses:Food", balance: 12 }],
       });
+      // Under conversion=USD the EUR rows were not converted either (w31/363).
+      expect(
+        summarizeIncomeStatement(withLunch, "USD", day, ["USD"]),
+      ).toMatchObject({
+        currency: "USD",
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        byAccount: [{ account: "Expenses:Food", balance: 12 }],
+      });
+    });
+
+    /**
+     * w31/363. With an explicit `conversion=USD` and no EUR price, the
+     * reclassification stays in EUR on both accounts while no total holds
+     * any EUR. `missingPrices` read only the totals, so the summary read as
+     * an empty USD period. It now names EUR, and the EUR accounts stay out
+     * of `byAccount`, as a period whose EUR does not net to zero leaves them.
+     */
+    it.each(["Expenses", "Income"] as const)(
+      "names the EUR a USD conversion could not price in a %s reclassification",
+      (root) => {
+        expect(
+          summarizeIncomeStatement(reclass(root, "EUR"), "USD", day, ["USD"]),
+        ).toEqual({
+          ...summary(root, "USD"),
+          missingPrices: [{ from: "EUR", to: "USD" }],
+          byAccount: [],
+        });
+      },
+    );
+
+    it("answers as a EUR period that does not net to zero answers", () => {
+      const dinner: IncomeStatementDataPublic = {
+        net_profit_data: [{ date: day, balance: { EUR: "40.00" } }],
+        income_data: [],
+        expenses_data: [],
+        income_hierarchy_data: node("Income", {}),
+        expenses_hierarchy_data: node(
+          "Expenses",
+          {},
+          [
+            node(
+              "Expenses:Qa",
+              {},
+              [node("Expenses:Qa:Meals", { EUR: "40.00" })],
+              { EUR: "40.00" },
+            ),
+          ],
+          { EUR: "40.00" },
+        ),
+      };
+      expect(summarizeIncomeStatement(dinner, "USD", day, ["USD"])).toEqual({
+        ...summary("Expenses", "USD"),
+        otherCurrencies: { EUR: -40 },
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        byAccount: [],
+      });
+    });
+
+    it("names nothing once a price converted the accounts", () => {
+      // 40 EUR at 1.10 is what the engine sends when the price exists.
+      expect(
+        summarizeIncomeStatement(
+          reclass("Expenses", "USD", "44.00"),
+          "USD",
+          day,
+          ["USD"],
+        ),
+      ).toEqual(summary("Expenses", "USD", 44));
     });
   });
 });
@@ -621,6 +761,39 @@ describe("summarizeOverview", () => {
   it("reports zero rather than undefined for a ledger with no history", () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect(summarizeOverview({ net_worth_data: [] } as any).netWorth).toBe(0);
+  });
+
+  // w31/363: the accounts behind net worth count, as on the balance sheet.
+  it("names a currency its accounts hold though net worth nets it to zero", () => {
+    const data = {
+      ...empty,
+      net_worth_data: [{ date, balance: { USD: "100" } }],
+      assets_hierarchy_data: node(
+        "Assets",
+        {},
+        [
+          node("Assets:Checking", { USD: "100" }),
+          node("Assets:Euro", { EUR: "40" }),
+        ],
+        { USD: "100", EUR: "40" },
+      ),
+      liabilities_hierarchy_data: node(
+        "Liabilities",
+        {},
+        [node("Liabilities:Card", { EUR: "-40" })],
+        { EUR: "-40" },
+      ),
+    };
+    expect(summarizeOverview(data, "USD", ["USD"])).toEqual({
+      currency: "USD",
+      netWorth: 100,
+      missingPrices: [{ from: "EUR", to: "USD" }],
+      series: [{ date, netWorth: 100 }],
+    });
+    for (const conversion of ["units", "at_value", undefined])
+      expect(summarizeOverview(data, conversion, ["USD"])).not.toHaveProperty(
+        "missingPrices",
+      );
   });
 });
 
@@ -817,6 +990,8 @@ describe("summarizeIntervalTotals", () => {
   it("honours an explicit account currency despite another's higher frequency", () => {
     expect(summarizeIntervalTotals([mixed], "USD")).toEqual({
       currency: "USD",
+      // The EUR legs stayed EUR under a USD conversion (w31/363).
+      missingPrices: [{ from: "EUR", to: "USD" }],
       intervals: [
         {
           period: "2026-03-31",
@@ -833,8 +1008,58 @@ describe("summarizeIntervalTotals", () => {
   it("ignores an unsupported explicit currency and keeps the frequency policy", () => {
     expect(summarizeIntervalTotals([mixed], "JPY")).toEqual({
       currency: "EUR",
-      missingPrices: [{ from: "EUR", to: "JPY" }],
+      // Neither currency reached JPY, the USD legs included (w31/363).
+      missingPrices: [
+        { from: "EUR", to: "JPY" },
+        { from: "USD", to: "JPY" },
+      ],
       intervals: [expectedMarch],
+    });
+  });
+
+  /**
+   * w31/363. With an explicit `conversion=USD` and no EUR price, a USD
+   * ledger's EUR reclassification stays in EUR on both accounts, and the
+   * interval's total holds no EUR. `missingPrices` read only the totals.
+   */
+  it("names the EUR a USD conversion could not price, though it nets to zero", () => {
+    const reclass: DateAndBalanceWithAccountBalancePublic = {
+      date: "2026-09-15",
+      balance: {},
+      account_balances: {
+        "Expenses:Qa:Meals": { EUR: "40.00" },
+        "Expenses:Qa:Travel": { EUR: "-40.00" },
+      },
+    };
+    expect(summarizeIntervalTotals([reclass], "USD", ["USD"])).toEqual({
+      currency: "USD",
+      missingPrices: [{ from: "EUR", to: "USD" }],
+      intervals: [{ period: "2026-09-15", total: 0, byAccount: [] }],
+    });
+    // The same answer a EUR interval that does not net to zero gives.
+    expect(
+      summarizeIntervalTotals(
+        [
+          {
+            date: "2026-09-15",
+            balance: { EUR: "40.00" },
+            account_balances: { "Expenses:Qa:Meals": { EUR: "40.00" } },
+          },
+        ],
+        "USD",
+        ["USD"],
+      ),
+    ).toEqual({
+      currency: "USD",
+      missingPrices: [{ from: "EUR", to: "USD" }],
+      intervals: [
+        {
+          period: "2026-09-15",
+          total: 0,
+          otherCurrencies: { EUR: 40 },
+          byAccount: [],
+        },
+      ],
     });
   });
 

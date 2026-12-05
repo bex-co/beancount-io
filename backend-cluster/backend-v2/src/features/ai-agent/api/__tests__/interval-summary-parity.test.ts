@@ -354,6 +354,8 @@ describe("interval summaries through actual report adapters", () => {
       conversion: "USD",
       currency: "USD",
       total: 0,
+      // The EUR legs stayed EUR under a USD conversion (w31/363).
+      missingPrices: [{ from: "EUR", to: "USD" }],
       byAccount: [
         { account: "Assets:Bank:USD:Checking", balance: -500 },
         { account: "Assets:Bank:USD:Savings", balance: 500 },
@@ -365,8 +367,12 @@ describe("interval summaries through actual report adapters", () => {
       conversion: "JPY",
       currency: "EUR",
       total: 0,
-      // JPY was asked for and nothing carries it: say which currency stayed.
-      missingPrices: [{ from: "EUR", to: "JPY" }],
+      // JPY was asked for and nothing carries it: say which currencies
+      // stayed, the USD legs included though they net to zero (w31/363).
+      missingPrices: [
+        { from: "EUR", to: "JPY" },
+        { from: "USD", to: "JPY" },
+      ],
       byAccount: [
         { account: "Assets:Bank:EUR:Checking", balance: -10 },
         { account: "Assets:Bank:EUR:Savings", balance: 10 },
@@ -406,6 +412,52 @@ describe("interval summaries through actual report adapters", () => {
       });
       await expectRaw(f, query, entry.data);
       expect(f.getLedgerIntervalTotals).toHaveBeenCalledTimes(5);
+    } finally {
+      await f.close();
+    }
+  });
+
+  /**
+   * w31/363. On a USD ledger with no EUR price, an explicit `conversion=USD`
+   * leaves a EUR transfer in EUR on both accounts while the interval's total
+   * holds nothing. `missingPrices` read only the totals, so the summary read
+   * as an empty USD month; it now names EUR on REST and MCP alike, and the
+   * EUR accounts stay out of `byAccount`, as a non-zero EUR month's do.
+   */
+  it("names the EUR a USD conversion could not price, though it nets to zero", async () => {
+    const dinner: Intervals = [
+      {
+        date: march,
+        balance: { EUR: "-125.50" },
+        account_balances: { "Assets:Bank:Checking": { EUR: "-125.50" } },
+      },
+    ];
+    const query = { ...params, conversion: "USD" };
+    let f = await fixture(eur, eur, ["USD"]);
+    try {
+      await expectSummary(f, query, {
+        currency: "USD",
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        intervals: [{ period: march, total: 0, byAccount: [] }],
+      });
+      await expectRaw(f, query, eur);
+    } finally {
+      await f.close();
+    }
+    f = await fixture(dinner, dinner, ["USD"]);
+    try {
+      await expectSummary(f, query, {
+        currency: "USD",
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        intervals: [
+          {
+            period: march,
+            total: 0,
+            otherCurrencies: { EUR: -125.5 },
+            byAccount: [],
+          },
+        ],
+      });
     } finally {
       await f.close();
     }

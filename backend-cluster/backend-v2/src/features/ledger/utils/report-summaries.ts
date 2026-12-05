@@ -240,19 +240,35 @@ function otherCurrencies(
 
 /**
  * `{ missingPrices }` for an explicit currency conversion that left money
- * elsewhere: every other currency the summary reports, plus the summary's own
- * currency when the data never reached the requested one (a USD-only ledger
- * asked for EUR states USD with no hint otherwise). Nothing for a strategy
- * (`units`, `at_cost`, `at_value`), an omitted conversion, or a fully
- * converted report. `others` are the currencies left out of the headline.
+ * elsewhere: every other currency the summary reports or its accounts still
+ * hold, plus the summary's own currency when the data never reached the
+ * requested one (a USD-only ledger asked for EUR states USD with no hint
+ * otherwise). Nothing for a strategy (`units`, `at_cost`, `at_value`), an
+ * omitted conversion, or a fully converted report. `others` are the
+ * currencies left out of the headline; `accounts` the balances behind it.
+ *
+ * The accounts count even where they net to nothing. A conversion leaves an
+ * amount in its own currency only when no price reaches the target, so a
+ * 40 EUR reclassification under `conversion=USD` with no EUR price is
+ * unconverted EUR on both accounts, though no total holds any EUR to put in
+ * `otherCurrencies`. `byAccount` reads the stated currency only, so it leaves
+ * those accounts out, as it does when the EUR does not net to zero, and this
+ * is what says why (w31/363).
  */
 function missingPrices(
   requested: string | undefined,
   currency: string,
   others: readonly string[],
+  accounts: readonly (Balance | null | undefined)[],
 ): { missingPrices?: MissingPrice[] } {
   if (!requested) return {};
   const from = new Set(others);
+  for (const balance of accounts) {
+    for (const [code, raw] of Object.entries(balance ?? {})) {
+      const value = Number(raw);
+      if (Number.isFinite(value) && value !== 0) from.add(code);
+    }
+  }
   if (currency !== requested) from.add(currency);
   from.delete(requested);
   return from.size > 0
@@ -288,14 +304,14 @@ function rootBalances(
  */
 function currencyEvidence(
   aggregates: readonly Balance[],
-  accounts: () => readonly Balance[],
+  accounts: readonly Balance[],
 ): readonly Balance[] {
   return aggregates.some(
     (balance) =>
       balance && typeof balance === "object" && Object.keys(balance).length > 0,
   )
     ? aggregates
-    : accounts();
+    : accounts;
 }
 
 /**
@@ -381,17 +397,18 @@ export function summarizeBalanceSheet(
   conversion?: string,
   operating: readonly string[] = [],
 ): BalanceSheetSummary {
+  const accounts = [
+    ...ownBalances(data.assets_hierarchy_data),
+    ...ownBalances(data.liabilities_hierarchy_data),
+    ...ownBalances(data.equity_hierarchy_data),
+  ];
   const currency = resolveCurrency(
     currencyEvidence(
       [
         ...data.net_worth_data.map((point) => point.balance),
         data.assets_hierarchy_data?.balance_children ?? {},
       ],
-      () => [
-        ...ownBalances(data.assets_hierarchy_data),
-        ...ownBalances(data.liabilities_hierarchy_data),
-        ...ownBalances(data.equity_hierarchy_data),
-      ],
+      accounts,
     ),
     requestedCurrency(conversion),
     operating,
@@ -419,7 +436,7 @@ export function summarizeBalanceSheet(
           ? "cost"
           : "latest-price",
     ...others,
-    ...missingPrices(requested, currency, namesOf(others)),
+    ...missingPrices(requested, currency, namesOf(others), accounts),
     assets,
     liabilities,
     equity,
@@ -442,16 +459,17 @@ export function summarizeIncomeStatement(
   time?: string,
   operating: readonly string[] = [],
 ): IncomeStatementSummary {
+  const accounts = [
+    ...ownBalances(data.income_hierarchy_data),
+    ...ownBalances(data.expenses_hierarchy_data),
+  ];
   const currency = resolveCurrency(
     currencyEvidence(
       [
         ...data.net_profit_data.map((point) => point.balance),
         data.income_hierarchy_data?.balance_children ?? {},
       ],
-      () => [
-        ...ownBalances(data.income_hierarchy_data),
-        ...ownBalances(data.expenses_hierarchy_data),
-      ],
+      accounts,
     ),
     requestedCurrency(conversion),
     operating,
@@ -479,7 +497,12 @@ export function summarizeIncomeStatement(
     // their sum — not their difference, which would double the loss.
     net: -sum(income, expenses),
     ...others,
-    ...missingPrices(requestedCurrency(conversion), currency, namesOf(others)),
+    ...missingPrices(
+      requestedCurrency(conversion),
+      currency,
+      namesOf(others),
+      accounts,
+    ),
     byAccount: [
       ...flattenHierarchy(data.income_hierarchy_data, currency),
       ...flattenHierarchy(data.expenses_hierarchy_data, currency),
@@ -509,7 +532,11 @@ export function summarizeOverview(
     currency,
     netWorth: series.length > 0 ? series[series.length - 1].netWorth : 0,
     ...others,
-    ...missingPrices(requestedCurrency(conversion), currency, namesOf(others)),
+    // The accounts behind net worth: what assets and liabilities hold.
+    ...missingPrices(requestedCurrency(conversion), currency, namesOf(others), [
+      ...ownBalances(data.assets_hierarchy_data),
+      ...ownBalances(data.liabilities_hierarchy_data),
+    ]),
     series,
   };
 }
@@ -519,11 +546,13 @@ export function summarizeIntervalTotals(
   conversion?: string,
   operating: readonly string[] = [],
 ): IntervalTotalsSummary {
+  const accounts = data.flatMap((point) =>
+    Object.values(point.account_balances ?? {}),
+  );
   const currency = resolveCurrency(
     currencyEvidence(
       data.map((point) => point.balance),
-      () =>
-        data.flatMap((point) => Object.values(point.account_balances ?? {})),
+      accounts,
     ),
     requestedCurrency(conversion),
     operating,
@@ -538,6 +567,7 @@ export function summarizeIntervalTotals(
       requestedCurrency(conversion),
       currency,
       rows.flatMap(({ others }) => namesOf(others)),
+      accounts,
     ),
     intervals: rows.map(({ point, others }) => ({
       period: point.date,

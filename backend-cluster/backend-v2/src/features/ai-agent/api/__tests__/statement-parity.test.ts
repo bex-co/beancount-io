@@ -549,34 +549,169 @@ describe("a zero-net statement in a non-operating currency", () => {
     },
   );
 
-  it("leaves the raw and GraphQL income statements untouched", async () => {
-    const f = await fixture();
-    const payload = reclass("Expenses");
-    f.reports.getLedgerIncomeStatement.mockResolvedValue(envelope(payload));
-    try {
-      expect(await read(f, incomePath("units", "fava"))).toEqual(payload);
-      const gql = await f.gql(
-        `getLedgerIncomeStatement(ledgerId: "alice/main", time: "${day}", conversion: "units") {
+  it.each(["units", "USD"])(
+    "leaves the raw and GraphQL income statements untouched with conversion=%s",
+    async (conversion) => {
+      const f = await fixture();
+      const payload = reclass("Expenses");
+      f.reports.getLedgerIncomeStatement.mockResolvedValue(envelope(payload));
+      try {
+        expect(await read(f, incomePath(conversion, "fava"))).toEqual(payload);
+        const gql = await f.gql(
+          `getLedgerIncomeStatement(ledgerId: "alice/main", time: "${day}", conversion: "${conversion}") {
           netProfitData { date balance }
           expensesHierarchyData { account balance balanceChildren children }
         }`,
+        );
+        expect(gql.errors).toBeUndefined();
+        expect(gql.data?.getLedgerIncomeStatement).toEqual({
+          netProfitData: payload.net_profit_data,
+          expensesHierarchyData: {
+            account: "Expenses",
+            balance: {},
+            balanceChildren: {},
+            children: payload.expenses_hierarchy_data.children.map((child) => ({
+              account: child.account,
+              balance: child.balance,
+              balanceChildren: child.balance_children,
+              children: [],
+              hasTxns: child.has_txns,
+            })),
+          },
+        });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  /**
+   * w31/363. With an explicit `conversion=USD` and no EUR price, the EUR
+   * stays EUR on both accounts while no total holds any. `missingPrices`
+   * read only the totals, so every summary read as an empty USD period. It
+   * now names EUR on REST and MCP alike, and the EUR accounts stay out of
+   * `byAccount`, as a period whose EUR does not net to zero leaves them.
+   */
+  it.each(["Expenses", "Income"] as const)(
+    "names the EUR a USD conversion could not price in a %s reclassification",
+    async (top) => {
+      const f = await fixture();
+      f.reports.getLedgerIncomeStatement.mockResolvedValue(
+        envelope(reclass(top)),
       );
-      expect(gql.errors).toBeUndefined();
-      expect(gql.data?.getLedgerIncomeStatement).toEqual({
-        netProfitData: payload.net_profit_data,
-        expensesHierarchyData: {
-          account: "Expenses",
-          balance: {},
-          balanceChildren: {},
-          children: payload.expenses_hierarchy_data.children.map((child) => ({
-            account: child.account,
-            balance: child.balance,
-            balanceChildren: child.balance_children,
-            children: [],
-            hasTxns: child.has_txns,
-          })),
-        },
+      try {
+        expect(await read(f, incomePath("USD"))).toEqual({
+          period: { from: null, to: day, time: day },
+          currency: "USD",
+          income: 0,
+          expenses: 0,
+          net: 0,
+          missingPrices: [{ from: "EUR", to: "USD" }],
+          byAccount: [],
+        });
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it("answers as a EUR period that does not net to zero answers", async () => {
+    const f = await fixture();
+    const dinner = reclass("Expenses");
+    dinner.net_profit_data = [{ date: day, balance: { EUR: "40.00" } }];
+    dinner.expenses_hierarchy_data = {
+      ...root("Expenses", [leaf("Expenses:Qa:Meals", { EUR: "40.00" })]),
+      balance_children: { EUR: "40.00" },
+    };
+    f.reports.getLedgerIncomeStatement.mockResolvedValue(envelope(dinner));
+    try {
+      expect(await read(f, incomePath("USD"))).toEqual({
+        period: { from: null, to: day, time: day },
+        currency: "USD",
+        income: 0,
+        expenses: 0,
+        net: 0,
+        otherCurrencies: { EUR: -40 },
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        byAccount: [],
       });
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("names the same EUR on the balance sheet and the overview", async () => {
+    const f = await fixture();
+    const assets = {
+      ...root("Assets", [
+        leaf("Assets:Bank:Checking", { USD: "100.00" }),
+        ...moved("Assets:Bank", "EUR", "40.00"),
+      ]),
+      balance_children: { USD: "100.00" },
+    };
+    const netWorth = [{ date: day, balance: { USD: "100.00" } }];
+    f.reports.getLedgerBalanceSheet.mockResolvedValue(
+      envelope({
+        net_worth_data: netWorth,
+        assets_data: [],
+        liabilities_data: [],
+        equity_data: [],
+        assets_hierarchy_data: assets,
+        liabilities_hierarchy_data: root("Liabilities"),
+        equity_hierarchy_data: {
+          ...root("Equity", [leaf("Equity:Opening", { USD: "-100.00" })]),
+          balance_children: { USD: "-100.00" },
+        },
+      }),
+    );
+    f.reports.getLedgerOverview.mockResolvedValue(
+      envelope({
+        net_worth_data: netWorth,
+        assets_data: [],
+        liabilities_data: [],
+        income_data: [],
+        expenses_data: [],
+        income_interval_data: [],
+        expenses_interval_data: [],
+        assets_hierarchy_data: assets,
+        liabilities_hierarchy_data: root("Liabilities"),
+        income_hierarchy_data: root("Income"),
+        expenses_hierarchy_data: root("Expenses"),
+      }),
+    );
+    const query = (conversion?: string) =>
+      resourceQuery({
+        time: day,
+        ...(conversion === undefined ? {} : { conversion }),
+      });
+    try {
+      expect(await read(f, `statements/balance-sheet?${query("USD")}`)).toEqual(
+        {
+          asOf: day,
+          currency: "USD",
+          valuation: "latest-price",
+          missingPrices: [{ from: "EUR", to: "USD" }],
+          assets: 100,
+          liabilities: 0,
+          equity: -100,
+          netWorth: 100,
+          byAccount: [
+            { account: "Assets:Bank:Checking", balance: 100 },
+            { account: "Equity:Opening", balance: -100 },
+          ],
+        },
+      );
+      expect(await read(f, `overview?${query("USD")}`)).toEqual({
+        currency: "USD",
+        netWorth: 100,
+        missingPrices: [{ from: "EUR", to: "USD" }],
+        series: [{ date: day, netWorth: 100 }],
+      });
+      // Nothing was asked to convert without an explicit currency.
+      for (const path of ["statements/balance-sheet", "overview"])
+        expect(await read(f, `${path}?${query()}`)).not.toHaveProperty(
+          "missingPrices",
+        );
     } finally {
       await f.close();
     }

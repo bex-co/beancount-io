@@ -1637,7 +1637,14 @@ unconverted because the ledger has no price path to `to` — the same shape hold
 returns. `?conversion=EUR` on a ledger that names EUR but has no price path to it
 answers in `USD` with `missingPrices: [{"from": "USD", "to": "EUR"}]` rather than
 passing for a EUR report; a currency the ledger never names is refused with
-`BAD_USER_INPUT` "Unsupported conversion". The field is present only then; it is absent for `units`, `at_cost`,
+`BAD_USER_INPUT` "Unsupported conversion". A currency the accounts still hold
+counts even when it nets to zero: on a USD ledger with no EUR price, a 40 EUR
+reclassification between two expense accounts adds no EUR to any total or to
+`otherCurrencies`, and `?conversion=USD` names `{"from": "EUR", "to": "USD"}`
+all the same. `byAccount` reads each account in the stated currency only, so an
+account that holds nothing but an unconverted currency is left out of it, as it
+is when that currency does not net to zero (w31/363). `missingPrices` is present
+only when something stayed unconverted; it is absent for `units`, `at_cost`,
 `at_value`, `units_by_cost`, an omitted conversion, and a fully converted report. The raw
 `shape=fava` payloads and GraphQL return the chart data unchanged: their
 currency-keyed balances already show which currencies were not converted.
