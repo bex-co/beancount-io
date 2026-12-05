@@ -5,8 +5,11 @@ import { withStockImplicitPrices } from "../stock-implicit-prices";
  * w31/365: stock's `implicit_prices` draws a posting's `@` price, else its
  * cost unless it reduces a position held at the very same cost (number,
  * currency, date, label) of the other sign, once per (date, currency, number,
- * quote). The streams below are booked as the parse holds them, `NONE` lots
- * dated; the engine's drawn prices are what the source does not write.
+ * quote). w31/368: stock lists each drawn price at its transaction's line,
+ * among the day's written prices. The streams below are booked as the parse
+ * holds them, `NONE` lots dated, a day's transactions in stock's order; the
+ * engine's drawn prices are what the source does not write, listed after the
+ * written ones.
  */
 
 type Posting = Extract<
@@ -52,15 +55,16 @@ const draw = (
   directives: DirectiveJson[],
   {
     source = PLUGIN,
+    files = { "main.bean": source },
     refused = new Set<DirectiveJson>(),
-  }: { source?: string; refused?: Set<DirectiveJson> } = {},
-) =>
-  withStockImplicitPrices(
-    directives,
-    refused,
-    { "main.bean": source },
-    "main.bean",
-  );
+    redraw = true,
+  }: {
+    source?: string;
+    files?: Record<string, string>;
+    refused?: Set<DirectiveJson>;
+    redraw?: boolean;
+  } = {},
+) => withStockImplicitPrices(directives, refused, files, "main.bean", redraw);
 
 const listed = (directives: DirectiveJson[]) =>
   directives.map((directive) =>
@@ -258,5 +262,243 @@ describe("withStockImplicitPrices", () => {
       draw(directives, { source: 'plugin "beancount.plugins.auto"\n' }),
     ).toHaveLength(6);
     expect(draw(directives, { source: "" })).toBe(directives);
+  });
+});
+
+describe("withStockImplicitPrices, a day's order (w31/368)", () => {
+  /** Source lines for a buy of 2 QA at `cost` on 2026-08-03. */
+  const buyLines = (cost: string, account = "Assets:Broker") => [
+    '2026-08-03 * "Buy"',
+    `  ${account}  2 QA {${cost} USD}`,
+    "  Assets:Cash",
+    "",
+  ];
+  const PRICE_LINE = "2026-08-03 price QA 110.00 USD";
+  const bought = (cost: string, account = "Assets:Broker") =>
+    transaction("2026-08-03", {
+      ...lot("2", cost, "2026-08-03"),
+      account,
+    });
+  const quotes = (directives: DirectiveJson[]) =>
+    listed(directives).filter((line) => line.includes("price"));
+  const reorder = (
+    directives: DirectiveJson[],
+    files: Record<string, string>,
+    redraw = false,
+  ) => draw(directives, { files, redraw });
+
+  it("lists a price written below a same-day buy after the buy's, its last quote", () => {
+    const buy = bought("100.00");
+    const writtenPrice = price("2026-08-03", "110.00");
+    const drawnPrice = price("2026-08-03", "100.00");
+    const result = reorder([buy, writtenPrice, drawnPrice], {
+      "main.bean": [PLUGIN, ...buyLines("100.00"), PRICE_LINE, ""].join("\n"),
+    });
+    expect(listed(result)).toEqual([
+      "2026-08-03 transaction",
+      "2026-08-03 price 100.00",
+      "2026-08-03 price 110.00",
+    ]);
+    // The same objects, in another order.
+    expect(result[1]).toBe(drawnPrice);
+    expect(result[2]).toBe(writtenPrice);
+  });
+
+  it("returns the stream itself when the price is written above the buy", () => {
+    const directives = [
+      bought("100.00"),
+      price("2026-08-03", "110.00"),
+      price("2026-08-03", "100.00"),
+    ];
+    expect(
+      reorder(directives, {
+        "main.bean": [PLUGIN, PRICE_LINE, "", ...buyLines("100.00")].join("\n"),
+      }),
+    ).toBe(directives);
+  });
+
+  it("reads two files by line alone, as stock does", () => {
+    const directives = () => [
+      bought("100.00"),
+      price("2026-08-03", "110.00"),
+      price("2026-08-03", "100.00"),
+    ];
+    const main = [PLUGIN, 'include "prices.bean"', "", ...buyLines("100.00")];
+    // The buy on line 4 of main.bean; the price on line 11, then on line 1.
+    expect(
+      quotes(
+        reorder(directives(), {
+          "main.bean": main.join("\n"),
+          "prices.bean": `${"\n".repeat(10)}${PRICE_LINE}\n`,
+        }),
+      ),
+    ).toEqual(["2026-08-03 price 100.00", "2026-08-03 price 110.00"]);
+    const above = directives();
+    expect(
+      reorder(above, {
+        "main.bean": main.join("\n"),
+        "prices.bean": `${PRICE_LINE}\n`,
+      }),
+    ).toBe(above);
+  });
+
+  it("lists the prices of two buys in two files by their lines", () => {
+    // The stream holds the buy on line 1 of other.bean first, as stock
+    // sorts it; the engine drew in load order, main.bean's first.
+    const there = bought("120.00", "Assets:Other");
+    const here = bought("100.00");
+    expect(
+      quotes(
+        reorder(
+          [
+            there,
+            here,
+            price("2026-08-03", "100.00"),
+            price("2026-08-03", "120.00"),
+          ],
+          {
+            "main.bean": [
+              PLUGIN,
+              'include "other.bean"',
+              "",
+              ...buyLines("100.00"),
+            ].join("\n"),
+            "other.bean": buyLines("120.00", "Assets:Other").join("\n"),
+          },
+        ),
+      ),
+    ).toEqual(["2026-08-03 price 120.00", "2026-08-03 price 100.00"]);
+  });
+
+  it("leaves two buys in one file, which the engine draws in stock's order", () => {
+    const directives = [
+      bought("100.00"),
+      bought("120.00", "Assets:Other"),
+      price("2026-08-03", "100.00"),
+      price("2026-08-03", "120.00"),
+    ];
+    expect(
+      reorder(directives, {
+        "main.bean": [
+          PLUGIN,
+          ...buyLines("100.00"),
+          ...buyLines("120.00", "Assets:Other"),
+        ].join("\n"),
+      }),
+    ).toBe(directives);
+  });
+
+  it("leaves a day whose drawn prices stock does not draw, outside NONE", () => {
+    // A sale at the lot's very cost and date draws nothing in stock; the
+    // engine's set stays as it drew it.
+    const buy = transaction("2026-08-03", lot("3", "100", "2026-08-06"));
+    const sale = transaction("2026-08-06", lot("-1", "100", "2026-08-06"));
+    const directives = [
+      buy,
+      price("2026-08-03", "100"),
+      sale,
+      price("2026-08-06", "110.00"),
+      price("2026-08-06", "100"),
+    ];
+    expect(
+      reorder(directives, {
+        "main.bean": [
+          PLUGIN,
+          '2026-08-03 * "Buy"',
+          "  Assets:Broker  3 QA {100 USD, 2026-08-06}",
+          "  Assets:Cash",
+          "",
+          '2026-08-06 * "Sell"',
+          "  Assets:Broker  -1 QA {100 USD}",
+          "  Assets:Cash",
+          "",
+          "2026-08-06 price QA 110.00 USD",
+        ].join("\n"),
+      }),
+    ).toBe(directives);
+  });
+
+  it("leaves a price of another pair where it is", () => {
+    const directives = [
+      bought("100.00"),
+      { ...price("2026-08-03", "7"), currency: "QB" } as DirectiveJson,
+      price("2026-08-03", "100.00"),
+    ];
+    expect(
+      reorder(directives, {
+        "main.bean": [
+          PLUGIN,
+          ...buyLines("100.00"),
+          "2026-08-03 price QB 7 USD",
+        ].join("\n"),
+      }),
+    ).toBe(directives);
+  });
+
+  it("leaves a day whose written number it cannot read, or whose buys it cannot place", () => {
+    const directives = [
+      bought("100.00"),
+      price("2026-08-03", "110"),
+      price("2026-08-03", "100.00"),
+    ];
+    expect(
+      reorder(directives, {
+        "main.bean": [
+          PLUGIN,
+          ...buyLines("100.00"),
+          "2026-08-03 price QA (220 / 2) USD",
+        ].join("\n"),
+      }),
+    ).toBe(directives);
+    const unplaced = [
+      bought("100.00"),
+      price("2026-08-03", "110.00"),
+      price("2026-08-03", "100.00"),
+    ];
+    expect(reorder(unplaced, { "main.bean": `${PLUGIN}${PRICE_LINE}\n` })).toBe(
+      unplaced,
+    );
+  });
+
+  it("lists a NONE buy back's drawn price before a price written below it", () => {
+    // The engine drew nothing from the buy back (w31/365).
+    const writtenPrice = price("2026-08-11", "110.00");
+    expect(
+      quotes(
+        draw(
+          [
+            BUY,
+            price("2026-08-03", "100.00"),
+            SELL,
+            price("2026-08-06", "120.00"),
+            BUY_BACK,
+            writtenPrice,
+          ],
+          {
+            source: [
+              PLUGIN,
+              '2026-08-03 * "Buy"',
+              "  Assets:Broker  2 QA {100.00 USD}",
+              "  Assets:Cash",
+              "",
+              '2026-08-06 * "Sell"',
+              "  Assets:Broker  -2 QA {100.00 USD} @ 120.00 USD",
+              "  Assets:Cash",
+              "",
+              '2026-08-11 * "Buy back"',
+              "  Assets:Broker  2 QA {100.00 USD}",
+              "  Assets:Cash",
+              "",
+              "2026-08-11 price QA 110.00 USD",
+            ].join("\n"),
+          },
+        ),
+      ),
+    ).toEqual([
+      "2026-08-03 price 100.00",
+      "2026-08-06 price 120.00",
+      "2026-08-11 price 100.00",
+      "2026-08-11 price 110.00",
+    ]);
   });
 });

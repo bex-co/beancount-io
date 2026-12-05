@@ -373,9 +373,9 @@ export interface LedgerSnapshot {
    */
   rebookedLots?: true;
   /**
-   * Whether the prices `implicit_prices` draws are stock's where the engine's
-   * differ; present only when they do. BQL then reads the snapshot's stream
-   * (w31/365).
+   * Whether the prices `implicit_prices` draws are stock's, or a day's prices
+   * in stock's order, where the engine's differ; present only when they do.
+   * BQL then reads the snapshot's stream (w31/365, w31/368).
    */
   stockImplicitPrices?: true;
   /** Complete source index, built only for callers that explicitly request it. */
@@ -1667,17 +1667,17 @@ async function parseLedgerFilesUncached(
   );
   // Stock's `implicit_prices` reads each `NONE` lot dated; the engine's read
   // the ones it left undated as one lot, and drew other prices (w31/365).
-  let stockImplicitPrices = false;
-  if (datedNoneLots) {
-    const drawn = withStockImplicitPrices(
-      directives,
-      new Set([...unbookedTransactions(errors, directives), ...settled]),
-      engineFiles,
-      entryPoint,
-    );
-    stockImplicitPrices = drawn !== directives;
-    directives = drawn;
-  }
+  // And stock lists a drawn price at its transaction's line, among the day's
+  // written prices; the engine lists the ones it draws after them (w31/368).
+  const drawn = withStockImplicitPrices(
+    directives,
+    new Set([...unbookedTransactions(errors, directives), ...settled]),
+    engineFiles,
+    entryPoint,
+    datedNoneLots,
+  );
+  const stockImplicitPrices = drawn !== directives;
+  directives = drawn;
   // Where the posting's group leaves another number out, stock reports that
   // alone (w31/220).
   errors = [
@@ -2279,7 +2279,8 @@ export async function queryLedgerFilesResultInProcess(
     (sourceMayRebookLots(files) &&
       (await parseLedgerFilesInProcess(files, entryPoint)).rebookedLots ===
         true) ||
-    // And the prices stock's implicit_prices draws (w31/365).
+    // And the prices stock's implicit_prices draws (w31/365), in the order
+    // stock lists a day's prices (w31/368).
     (sourceMayDrawOtherPrices(files, entryPoint) &&
       (await parseLedgerFilesInProcess(files, entryPoint))
         .stockImplicitPrices === true);

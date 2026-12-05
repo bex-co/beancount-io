@@ -2616,14 +2616,67 @@ day's two quotes in the other order. Now the prices and BQL's `#prices` match
 stock on every ledger stock reads clean, and nothing that matched differs. Each
 pair's same-day order matches too, except on 36 earlier ledgers that write a
 price after a transaction that draws one the same day: the engine lists the
-written price first, as before, where stock lists them by line. On a
-20,000-transaction ledger in 50 `NONE` accounts, a parse takes 0.79 s instead
+written price first, as before, where stock lists them by line (w31/368,
+below). On a 20,000-transaction ledger in 50 `NONE` accounts, a parse takes 0.79 s instead
 of 0.68 s, and an uncached query 0.80 s instead of 0.31 s (in process,
 Node 22). `yarn verify:rustledger` (`scripts/none-implicit-prices.ts`) pins the
 commodities, the `prices` table and the `at_value` balance sheet for the buy
 back and the sale at a lot's cost and date, with FIFO and STRICT controls, and
 fails its raw-engine check once the engine draws the buy back's price itself,
 the cue to drop the rule.
+
+## Prices: a day's written and drawn quotes in line order
+
+Stock gives each price `implicit_prices` draws its transaction's file and line,
+and sorts a day's entries by line alone (`entry_sortkey`), so a drawn price sits
+right after its transaction, among the day's written prices. The price map keeps
+the last of a day's quotes of one pair. The engine lists a day's written prices
+first and the prices it draws after them, in the order it loads their
+transactions. So a `price HOOL 110 USD` written below a same-day buy at
+`{100 USD}` is the day's quote in stock, and the engine's was the buy's 100,
+under every booking method. The holdings, the `at_value` statements, the
+commodities, BQL's `#prices`, `getprice` and `value()` read that 100 for the day
+and every later day until the next quote. Of two same-day buys in two files,
+stock's last quote is the one on the higher line, and the engine's was the one
+in the file it loads last (w31/368).
+
+`stock-implicit-prices.ts` lists such a day's prices in stock's order, for every
+booking method. It reads the days where a drawn quote sits beside a written
+quote of its pair, or, in a ledger of several files, beside another drawn one;
+in one file the engine draws in stock's order. It walks the booked stream as
+stock's plugin does to learn which transaction draws each price, and places
+each written price at its line and each drawn price after its transaction, the
+day's transactions mapped one to one onto the source's, by line and then load
+order. The day's prices are then listed in that order at the end of the day's
+entries, where the engine's drawn ones sit. A day changes only when one pair's
+quotes come in another order. Outside `NONE` the engine's drawn prices are
+kept, and a day stock draws other prices on is left as the engine listed it,
+as is a day whose written price is an expression or whose transactions do not
+map onto the source's. Such a snapshot is marked `stockImplicitPrices`, as in
+the section above, and BQL reads its stream when the entry point runs the plugin
+and a file writes a price on a day that has a transaction.
+
+Checked against stock 3.2.3 and beanquery 0.2.0 on 1,300 random ledgers of
+buys, sales and written prices on the same days under every booking method
+(`STRICT`, `FIFO`, `LIFO`, `HIFO`, `NONE`, `STRICT_WITH_SIZE` and the default),
+in one file or two, 600 of them with odder source (slashed dates, flags,
+comments, metadata, `@@` totals, notes, pads, a second quote currency); 819 are
+clean in stock. Before, a pair's same-day order differed on 385 of them and
+`getprice` on 337. Now the order, BQL's `#prices` and `getprice` match on every
+one but eight, which differ in the set of prices, as before: a sale at an `@`
+price in `main.bean`, on a higher line than the same-day buy in an included
+file that it sells from, which the engine books first, draws no price. The 36
+clean earlier QA ledgers left over above match too; across all 728, clean or
+not, 134 now match stock's pair order that did not, and none that matched
+differs. On a 20,000-transaction ledger that reorders every day, a parse takes
+about 0.2 s longer (1.1 to 1.4 s, on a busy host) and an uncached query 0.95 s
+instead of 0.42 s; a ledger with no price written on a trade day parses and
+queries as before (in process, Node 22). `yarn verify:rustledger`
+(`scripts/implicit-price-order.ts`) pins the commodities, the `prices` table,
+`getprice` and the `at_value` balance sheet for a price written below a buy
+under each booking method, in one file and two, for two buys in two files, and
+for the control written above the buy, and fails its raw-engine check once the
+engine lists a day's prices by line, the cue to drop the reordering.
 
 ## Booking: a sale that fails in one currency group
 
