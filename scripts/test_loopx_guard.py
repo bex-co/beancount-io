@@ -653,6 +653,14 @@ class InflightTest(GuardFixture):
         self.assertEqual(self.stop(A)["decision"], "block")
         self.assertNotIn("inflight", json.loads(mark.read_text()))
 
+    def test_dispatch_refuses_a_label_nothing_settles(self) -> None:
+        self.run_guard("start", "w2", session=A)
+        for label in ("m53", "routine-cli-qa", "w2/routine:", "w2/../m4", "w2/ci:CI (cli)"):
+            self.assertEqual(self.run_guard("dispatch", label, session=A).returncode, 2, label)
+        self.assertNotIn("inflight", self.mark(A))
+        self.run_guard("dispatch", "w2/ci:ci-cli", session=A)
+        self.assertEqual(self.mark(A)["inflight"]["label"], "ci:ci-cli")
+
     def test_dispatch_without_a_loop_is_a_no_op(self) -> None:
         self.assertIn("no loop armed", self.run_guard("dispatch", "w2/m53", session=A).stdout)
         self.assertIn("no loop armed", self.run_guard("settle", session=A).stdout)
@@ -1012,6 +1020,17 @@ class RoutineTest(RemoteFixture):
         self.fetch()
         self.run_guard("start", "w2", session=A)
         self.run_guard("dispatch", "routine:cli-dead-code", session=A)
+        self.run_guard("routine-done", "w2", "cli-dead-code", "empty", session=A)
+        self.assertNotIn("inflight", self.mark(A))
+
+    def test_a_routine_dispatched_under_its_workstream_still_settles(self) -> None:
+        # `dispatch w3/routine:dashboard-qa` used to be marked as written; `routine-done`
+        # settles `routine:dashboard-qa`, so the mark stayed until its timer ran out.
+        self.fetch()
+        self.run_guard("start", "w2", session=A)
+        said = self.run_guard("dispatch", "w2/routine:cli-dead-code", session=A).stdout
+        self.assertIn("as routine:cli-dead-code", said)
+        self.assertEqual(self.mark(A)["inflight"]["label"], "routine:cli-dead-code")
         self.run_guard("routine-done", "w2", "cli-dead-code", "empty", session=A)
         self.assertNotIn("inflight", self.mark(A))
 

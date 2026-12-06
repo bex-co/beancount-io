@@ -91,7 +91,9 @@ Modes:
                                 the due routine, and the default next step
     loopx-guard.py dispatch <label>
                                 mark the calling session's loop as waiting on
-                                a background worker (Stop hook lets turns end)
+                                a background worker (Stop hook lets turns end);
+                                <label> is <wN>/<id>, routine:<name>, or
+                                ci:<slug> (a <wN>/ before those is dropped)
     loopx-guard.py watch <label> <transcript> [--poll S] [--stall S] [--idle S]
                                 watch a dispatched worker's transcript; exit 0
                                 once its mark is settled, 7 a tool call never
@@ -1226,11 +1228,34 @@ def cmd_forget() -> None:
     allow(path)
 
 
+def worker_label(label: str) -> str | None:
+    """LABEL as `outcome` and `routine-done` settle it, or None when no worker has it.
+
+    A routine or CI fix belongs to no workstream: `w3/routine:dashboard-qa` is
+    `routine:dashboard-qa`. A mark kept under the longer form never settled,
+    and every routine run ended on the in-flight timer instead.
+    """
+    if ITEM_LABEL.fullmatch(label):
+        return label
+    bare = re.sub(r"^w\d+/", "", label)
+    return bare if PSEUDO_ID.fullmatch(bare) else None
+
+
 def cmd_dispatch(label: str) -> None:
+    given, label = label, worker_label(label)
+    if label is None:
+        print(
+            f"loopx guard: {given!r} is not a worker label: use <wN>/<id> for an item, "
+            "routine:<name>, or ci:<slug>",
+            file=sys.stderr,
+        )
+        sys.exit(2)
     path = calling_session()
     if path is None or not path.is_file():
         print("loopx guard: no loop armed in this session; nothing marked in flight")
         return
+    if label != given:
+        print(f"loopx guard: marking {given} as {label}, the label `outcome` and `routine-done` settle")
     state = read_json(path)
     found = ITEM_LABEL.fullmatch(label)
     state["inflight"] = {
@@ -1256,6 +1281,7 @@ def cmd_settle() -> None:
 
 
 def cmd_watch(label: str, transcript: str, options: dict[str, float]) -> None:
+    label = worker_label(label) or label  # the same label `dispatch` marked
     path = calling_session()
     if path is None or not path.is_file():
         print("loopx watch: no loop is armed in this session; nothing to watch")

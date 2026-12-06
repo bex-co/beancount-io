@@ -65,6 +65,14 @@ to `page.context()`, and navigate to the app. Never return the response/cookies
 from the browser snippet. Missing variables/file exit with code 2; errors are
 sanitized. Recheck the current auth implementation if its contract changes.
 
+Signing out revokes the session token it presents, and every tab, context, or
+sibling QA run carrying that token is signed out with it (a 2026-11 dashboard
+run did this to the shared QA session). Test sign-out only on a session you
+signed in for that test, in its own browser context or CLI configuration, and
+end only that one; never sign out the session the run started with. To reach
+an expired-session state without revoking anything, clear that context's
+cookies instead.
+
 Native sign-in must complete the app's own OAuth/PKCE flow. Do not copy another
 simulator's keychain, inject a made-up session, or count a browser login as a
 native login. If secure native text entry is needed, have a local helper type
