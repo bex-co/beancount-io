@@ -13,13 +13,24 @@ import {
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { FavaApiError } from "../api-client";
-import { FILE_EXISTS_HINT, fileExistsConflict } from "../error-to-domain";
+import {
+  FILE_EXISTS_HINT,
+  FILE_SHA_CONFLICT_HINT,
+  fileExistsConflict,
+} from "../error-to-domain";
 import { unwrapFavaResponse } from "../unwrap-response";
 import type { ErrorResponse, HttpResponse } from "../Api";
 
 /** How the ledger service ends a create-over-existing refusal (w31/008). */
 const LEDGER_FILE_EXISTS_TAIL =
   " already exists; update it with its sha, or choose another path";
+/**
+ * How the ledger service words a file commit another commit overtook: its
+ * error middleware alone for a conflict Gitea named, behind `Ledger file
+ * conflict: ` for one its file routes settled by reading back (w31/405).
+ */
+const LEDGER_LOST_RACE =
+  "the ledger changed under a concurrent write; re-read it and retry";
 
 type Envelope<T> = { success?: boolean; data: T };
 
@@ -308,8 +319,45 @@ describe("unwrapFavaResponse", () => {
     ).rejects.toMatchObject({
       category: "CONFLICT",
       message: expect.stringContaining(error),
-      metadata: { hint: expect.stringContaining("current `sha`") },
+      metadata: { hint: FILE_SHA_CONFLICT_HINT },
     });
+  });
+
+  // w31/405: a whole-file write or delete that another commit overtakes
+  // during the gate fails Gitea's `sha` check, which the ledger's error
+  // middleware words without the `Ledger file conflict:` prefix. It carried
+  // no hint on REST and GraphQL and the entry `sha256sum` fallback on MCP.
+  it.each([LEDGER_LOST_RACE, `Ledger file conflict: ${LEDGER_LOST_RACE}`])(
+    "gives the ledger's lost-race wording %p the file re-read hint (w31/405)",
+    async (error) => {
+      const response = Promise.reject(
+        new FavaApiError("conflict", 409, { success: false, error }),
+      );
+
+      const caught = await unwrapFavaResponse(response, "commit files").catch(
+        (e: unknown) => e,
+      );
+      expect(caught).toBeInstanceOf(ConflictError);
+      expect(caught).toMatchObject({
+        message: `Ledger resource conflict: ${error}`,
+        metadata: { hint: FILE_SHA_CONFLICT_HINT },
+      });
+      expect(FILE_SHA_CONFLICT_HINT).not.toMatch(/sha256sum|getEntryContext/);
+    },
+  );
+
+  it("pins the ledger service's lost-race wordings it maps (w31/405)", () => {
+    const read = (file: string) =>
+      readFileSync(
+        path.resolve(__dirname, "../../../../../ledger/src", file),
+        "utf8",
+      );
+    expect(read("server/error-middleware.ts")).toContain(
+      `return "${LEDGER_LOST_RACE}";`,
+    );
+    expect(read("api/files.ts")).toMatch(
+      new RegExp(`"Ledger file",\\s*"${LEDGER_LOST_RACE}"`),
+    );
   });
 
   // w31/008: a create that loses a race to a create of the same path passes
@@ -387,21 +435,26 @@ describe("unwrapFavaResponse", () => {
     expect(middleware).toContain(`\`\${path}${LEDGER_FILE_EXISTS_TAIL}\``);
   });
 
-  it("leaves other 409s on the category fallback (w23/178)", async () => {
-    const response = Promise.reject(
-      new FavaApiError("conflict", 409, {
-        success: false,
-        error: "Entry conflict: it has changed since it was loaded",
-      }),
-    );
+  it.each([
+    "Entry conflict: it has changed since it was loaded",
+    // The journal's entry writes after their own retries ran out: no file
+    // `sha` to re-read (its commit-ledger-files operation).
+    "Ledger conflict: the ledger changed under a concurrent write; please retry",
+  ])(
+    "leaves other 409s on the category fallback: %p (w23/178)",
+    async (error) => {
+      const response = Promise.reject(
+        new FavaApiError("conflict", 409, { success: false, error }),
+      );
 
-    const caught = await unwrapFavaResponse(response, "update entry").catch(
-      (e: unknown) => e,
-    );
-    expect((caught as { metadata?: { hint?: string } }).metadata?.hint).toBe(
-      undefined,
-    );
-  });
+      const caught = await unwrapFavaResponse(response, "update entry").catch(
+        (e: unknown) => e,
+      );
+      expect((caught as { metadata?: { hint?: string } }).metadata?.hint).toBe(
+        undefined,
+      );
+    },
+  );
 
   it("calls makeError with the underlying cause when the request itself rejects", async () => {
     const cause = new Error("pre-receive hook rejected the push");

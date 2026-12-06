@@ -27,8 +27,14 @@ const UNBALANCED = "UNBALANCED";
  * errors (w0/m2), the structured twin of the text-append refusal.
  */
 const NEW_LEDGER_ERRORS = "NEW_LEDGER_ERRORS";
-/** The ledger service's wording for a file write whose `sha` went stale. */
-const LEDGER_FILE_CONFLICT = /^Ledger file conflict:/i;
+/**
+ * The ledger service's two wordings for a file commit that another commit
+ * overtook: Gitea found a `sha` stale, or the branch moved under it. Its file
+ * routes say `Ledger file conflict: …`; its error middleware says only the
+ * sentence after it (`conflictMessage`), pinned by this package's tests.
+ */
+const LEDGER_FILE_CONFLICT =
+  /^(?:Ledger file conflict:|the ledger changed under a concurrent write\b)/i;
 /**
  * The ledger service's refusal of an entry-source edit, delete or move that
  * another write overtook on every attempt (w31/131). Each attempt re-reads
@@ -197,6 +203,16 @@ export const FILE_EXISTS_HINT =
   "Creating is for a new file. To overwrite this one deliberately, update it: MCP `updateLedgerFiles` with `content`, GraphQL `updateLedgerFile`, or REST `PUT` with its `sha`. Or choose another path.";
 
 /**
+ * What a whole-file write or a delete is told when the file changed since the
+ * caller read it, whether backend-v2's own `sha` check caught it or Gitea's at
+ * commit time. Both take a file `sha`, never an entry `sha256sum`, so the
+ * CONFLICT fallback about `getEntryContext` cannot help (w23/178, w31/405).
+ * REST, GraphQL and MCP all reach it, so it names each surface's read.
+ */
+export const FILE_SHA_CONFLICT_HINT =
+  "Re-read the file (MCP `readLedgerFiles`, GraphQL `getLedgerFile`, or REST `GET` on the file), then retry with its current `sha`. For a whole-file write, build the new `content` from what the file holds now, or the change that landed is lost.";
+
+/**
  * A create over a path that already exists, the same refusal whether the
  * pre-check found the file or the commit did. A create that loses a race to
  * another create of the same path passes the pre-check and is refused by the
@@ -315,12 +331,14 @@ export function favaApiErrorToDomainError(
     case 409: {
       const taken = LEDGER_FILE_EXISTS.exec(message);
       if (taken) return fileExistsConflict(taken[1]);
-      // A stale file `sha` (Gitea's version check, mapped by the ledger
-      // service as `Ledger file conflict`). Without a hint the category
-      // fallback names an entry `sha256sum`, which cannot satisfy it (w23/178).
+      // A file commit another commit overtook, in either of the ledger's
+      // wordings. Without a hint the category fallback names an entry
+      // `sha256sum`, which cannot satisfy it (w23/178, w31/405). The writes
+      // with a better answer rewrite it: entry writes and exact-text edits
+      // retry, renames say to resend.
       if (LEDGER_FILE_CONFLICT.test(message)) {
         return new ConflictError("Ledger resource", message, {
-          hint: "Re-read the file to get its current `sha`, then retry the write with that `sha`.",
+          hint: FILE_SHA_CONFLICT_HINT,
         });
       }
       const raced = LEDGER_SOURCE_WRITE_RACE.exec(message);

@@ -7,7 +7,11 @@ import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerMutationResolver } from "@/features/ledger/api/resolvers/ledger-resolver.mutation";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
-import { FavaApiError, FILE_EXISTS_HINT } from "@/foundation/fava";
+import {
+  FavaApiError,
+  FILE_EXISTS_HINT,
+  FILE_SHA_CONFLICT_HINT,
+} from "@/foundation/fava";
 import { formatError } from "@/server/graphql/format-error";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { AuthorizationService } from "@/server/api/authorization";
@@ -77,14 +81,13 @@ async function fixture(answer: string, { present = false } = {}) {
   const deleteLedgerFile = jest.fn(async () => {
     throw conflict(answer);
   });
+  // The file-write gate projects bean-check over the new contents.
+  const checkProjectedErrors = jest.fn(async () => ({
+    data: { success: true, data: [] },
+  }));
   const factory = {
     getPublicApiClient: async () => ({
-      // The file-write gate projects bean-check over the new contents.
-      reports: {
-        checkProjectedErrors: async () => ({
-          data: { success: true, data: [] },
-        }),
-      },
+      reports: { checkProjectedErrors },
       ledgers: {
         changeLedgerFiles,
         createLedgerFile,
@@ -139,63 +142,108 @@ async function fixture(answer: string, { present = false } = {}) {
   const client = new Client({ name: "write-conflict", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(a), server.connect(b)]);
+  /** How a surface reports a refused call: REST's 409 body, GraphQL's wire error, MCP's envelope. */
+  const refusalOf = {
+    rest: async (response: Response): Promise<Refusal> => {
+      expect(response.status).toBe(409);
+      const { error } = await response.json();
+      return {
+        code: error.code,
+        message: error.message,
+        hint: error.metadata?.hint,
+      };
+    },
+    gql: async (source: string): Promise<Refusal> => {
+      const result = await graphql({
+        schema,
+        source,
+        contextValue: {
+          identity,
+          getCurrentIdentity: () => identity,
+          platform: "web",
+        },
+      });
+      const [error] = result.errors ?? [];
+      const wire = formatError(error.toJSON(), error);
+      return {
+        code: wire.extensions?.code as string,
+        message: wire.message,
+        hint: wire.extensions?.hint as string | undefined,
+      };
+    },
+    mcp: async (name: string, args: Record<string, unknown>) => {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError).toBe(true);
+      const { error } = result.structuredContent as { error: Refusal };
+      return { code: error.code, message: error.message, hint: error.hint };
+    },
+  };
+  const fileUrl = `${rest.url}/api-gateway/v1/ledgers/alice/main/files/qa.bean`;
   return {
     changeLedgerFiles,
+    updateLedgerFile,
+    deleteLedgerFile,
+    checkProjectedErrors,
     workflow,
+    /**
+     * A whole-file write or a delete of qa.bean based on `sha`, as each
+     * surface spells it, refused.
+     */
+    refusedFileWrite: (
+      surface: Surface,
+      write: FileWrite,
+      sha: string,
+    ): Promise<Refusal> => {
+      if (surface === "rest") {
+        return fetch(fileUrl, {
+          method: write === "update" ? "PUT" : "DELETE",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(
+            write === "update" ? { content: "; qa\n", sha } : { sha },
+          ),
+        }).then(refusalOf.rest);
+      }
+      if (surface === "gql") {
+        return refusalOf.gql(
+          write === "update"
+            ? `mutation { updateLedgerFile(ledgerId:"alice/main",path:"qa.bean",content:"OyBxYQo=",sha:"${sha}") { path } }`
+            : `mutation { deleteLedgerFile(ledgerId:"alice/main",path:"qa.bean",sha:"${sha}") { path } }`,
+        );
+      }
+      return write === "update"
+        ? refusalOf.mcp("updateLedgerFiles", {
+            description: "rewrite qa",
+            files: [{ path: "qa.bean", content: "; qa\n", sha }],
+          })
+        : refusalOf.mcp("deleteLedgerFiles", {
+            description: "delete qa",
+            files: [{ path: "qa.bean", sha }],
+          });
+    },
     put: (body: Record<string, string>) =>
-      fetch(`${rest.url}/api-gateway/v1/ledgers/alice/main/files/qa.bean`, {
+      fetch(fileUrl, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       }),
     /** A create of qa.bean, refused, as each surface reports the refusal. */
-    refusedCreate: async (surface: Surface): Promise<Refusal> => {
+    refusedCreate: (surface: Surface): Promise<Refusal> => {
       if (surface === "rest") {
-        const response = await fetch(
-          `${rest.url}/api-gateway/v1/ledgers/alice/main/files/qa.bean`,
-          {
-            method: "PUT",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ content: "; qa\n" }),
-          },
-        );
-        expect(response.status).toBe(409);
-        const { error } = await response.json();
-        return {
-          code: error.code,
-          message: error.message,
-          hint: error.metadata?.hint,
-        };
+        return fetch(fileUrl, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ content: "; qa\n" }),
+        }).then(refusalOf.rest);
       }
       if (surface === "gql") {
-        const result = await graphql({
-          schema,
-          source:
-            'mutation { createLedgerFile(ledgerId:"alice/main",path:"qa.bean",content:"OyBxYQo=") { path } }',
-          contextValue: {
-            identity,
-            getCurrentIdentity: () => identity,
-            platform: "web",
-          },
-        });
-        const [error] = result.errors ?? [];
-        const wire = formatError(error.toJSON(), error);
-        return {
-          code: wire.extensions?.code as string,
-          message: wire.message,
-          hint: wire.extensions?.hint as string | undefined,
-        };
+        return refusalOf.gql(
+          'mutation { createLedgerFile(ledgerId:"alice/main",path:"qa.bean",content:"OyBxYQo=") { path } }',
+        );
       }
-      const result = await client.callTool({
-        name: "createLedgerFiles",
-        arguments: {
-          description: "add qa",
-          files: [{ path: "qa.bean", content: "; qa\n" }],
-        },
+      return refusalOf.mcp("createLedgerFiles", {
+        description: "add qa",
+        files: [{ path: "qa.bean", content: "; qa\n" }],
       });
-      expect(result.isError).toBe(true);
-      const { error } = result.structuredContent as { error: Refusal };
-      return { code: error.code, message: error.message, hint: error.hint };
     },
     close: async () => {
       await client.close();
@@ -256,6 +304,7 @@ describe("a write the ledger answers with 409", () => {
 });
 
 type Surface = "rest" | "gql" | "mcp";
+type FileWrite = "update" | "delete";
 type Refusal = { code: string; message: string; hint?: string };
 const SURFACES: Surface[] = ["mcp", "rest", "gql"];
 
@@ -298,6 +347,87 @@ describe("a create that loses a race to a create of the same path", () => {
       } finally {
         await raced.close();
         await sequential.close();
+      }
+    },
+  );
+});
+
+// w31/405: a whole-file write or a delete passes backend-v2's own `sha` check,
+// then another commit lands while the gate runs, so Gitea's check refuses the
+// commit. The ledger words that in either of two ways; it read the entry
+// `sha256sum` fallback on MCP, and no hint at all on REST or GraphQL.
+const LOST_RACE = [STALE, `Ledger file conflict: ${STALE}`];
+const WRITES: FileWrite[] = ["update", "delete"];
+
+describe("a whole-file write or delete another commit overtakes during its check (w31/405)", () => {
+  it.each(
+    SURFACES.flatMap((surface) =>
+      WRITES.flatMap((write) =>
+        LOST_RACE.map((answer) => [surface, write, answer] as const),
+      ),
+    ),
+  )(
+    "via %s, a %s is CONFLICT with the file re-read hint (ledger said %p)",
+    async (surface, write, answer) => {
+      // qa.bean is still at OLD_SHA when the write reads it.
+      const f = await fixture(answer, { present: true });
+      try {
+        const refusal = await f.refusedFileWrite(surface, write, OLD_SHA);
+        expect(refusal).toEqual({
+          code: "CONFLICT",
+          message: expect.stringContaining(answer),
+          hint: FILE_SHA_CONFLICT_HINT,
+        });
+        expect(refusal.hint).not.toMatch(/sha256sum|getEntryContext/);
+        // It reached the commit once, and was not retried: a whole-file
+        // write or a delete would drop the change that landed.
+        const commit =
+          surface !== "gql"
+            ? f.changeLedgerFiles
+            : write === "update"
+              ? f.updateLedgerFile
+              : f.deleteLedgerFile;
+        expect(commit).toHaveBeenCalledTimes(1);
+        // MCP and REST gate the write first; the rival landed after that.
+        if (surface !== "gql") {
+          expect(f.checkProjectedErrors).toHaveBeenCalled();
+          expect(
+            f.checkProjectedErrors.mock.invocationCallOrder[0],
+          ).toBeLessThan(commit.mock.invocationCallOrder[0]!);
+        }
+      } finally {
+        await f.close();
+      }
+    },
+  );
+
+  // The same refusal when the other commit landed before the write read the
+  // file: backend-v2's own check finds the `sha` stale and never commits.
+  // GraphQL has no check of its own, so Gitea's refuses it, as above.
+  it.each(
+    (["mcp", "rest"] as Surface[]).flatMap((surface) =>
+      WRITES.map((write) => [surface, write] as const),
+    ),
+  )(
+    "via %s, a %s whose sha is already stale gets the same hint",
+    async (surface, write) => {
+      const f = await fixture(STALE, { present: true });
+      try {
+        const refusal = await f.refusedFileWrite(
+          surface,
+          write,
+          "b".repeat(40),
+        );
+        expect(refusal).toEqual({
+          code: "CONFLICT",
+          message: expect.stringMatching(
+            /File conflict: qa\.bean changed since you read it/,
+          ),
+          hint: FILE_SHA_CONFLICT_HINT,
+        });
+        expect(f.changeLedgerFiles).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
       }
     },
   );
