@@ -971,6 +971,12 @@ const enCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.tooManyIntervals": {
+    message:
+      "This report would split into more intervals than one report can show (at most ten years of days). Pick a longer interval, or narrow the Time filter.",
+    description:
+      "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "The Account filter isn't an account name or a pattern this ledger can read. Try Expenses:Food, or a pattern like Assets:Bank:(Checking|Savings) or .*Food.*.",

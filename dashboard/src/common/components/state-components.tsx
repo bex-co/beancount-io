@@ -3,7 +3,10 @@ import type { ReactNode } from "react";
 import { FileSpreadsheet, AlertCircle } from "lucide-react";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { getErrorMessageKey } from "@/common/lib/errors/error-message";
+import {
+  getErrorMessageKey,
+  isTooManyIntervalsError,
+} from "@/common/lib/errors/error-message";
 import { cn } from "@/common/lib/utils/utils";
 import { Button } from "@/common/components/ui/button";
 
@@ -24,7 +27,10 @@ interface ReportErrorStateProps {
    * getErrorMessageKey — the raw error.message is never rendered.
    */
   error?: unknown;
-  /** Optional retry callback - shows retry button when provided */
+  /**
+   * Shows Try Again when provided, unless `error` is a refusal the same read
+   * meets every time (too many intervals, w31/394).
+   */
   onRetry?: () => void;
   /** A retry is in flight: Try Again is busy and refuses another. */
   retrying?: boolean;
@@ -35,6 +41,8 @@ interface ReportErrorStateProps {
   framed?: boolean;
   /** Additional CSS classes */
   className?: string;
+  /** Feature-owned way out, below the message, such as a control to change */
+  children?: ReactNode;
 }
 
 interface ReportEmptyStateProps {
@@ -147,9 +155,12 @@ export function ReportErrorState({
   retrying = false,
   className,
   framed = true,
+  children,
 }: ReportErrorStateProps = {}) {
   const { t } = useTranslations();
   const errorTitle = title || t("component.errorState.title");
+  // Sending a refused read again is refused again, so it offers no retry.
+  const retryable = error === undefined || !isTooManyIntervalsError(error);
   const errorMessage =
     message ||
     (error !== undefined
@@ -180,8 +191,9 @@ export function ReportErrorState({
             <p className="text-sm sm:text-base text-muted-foreground">
               {errorMessage}
             </p>
+            {children}
             {/* Optional retry button */}
-            {onRetry && (
+            {onRetry && retryable && (
               <Button
                 variant="outline"
                 size="sm"

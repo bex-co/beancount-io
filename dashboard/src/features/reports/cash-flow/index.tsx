@@ -32,6 +32,7 @@ import { mergeIntervalAccountChanges } from "./lib/merge-intervals";
 import { joinCashAccountStatus } from "./lib/cash-account-status";
 import { CashFlowContent } from "./cash-flow-content";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
+import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
@@ -212,7 +213,13 @@ export default function LedgerCashFlowPage() {
 
   if (failure) {
     return (
-      <ReportErrorState error={failure} onRetry={retry} retrying={retrying} />
+      <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
+        <LongerIntervalAction
+          failure={failure}
+          value={timeInterval}
+          onValueChange={setTimeInterval}
+        />
+      </ReportErrorState>
     );
   }
 

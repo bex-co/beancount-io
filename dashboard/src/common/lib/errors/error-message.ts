@@ -79,6 +79,14 @@ const TIME_FILTER_ERROR = /^Failed to parse date:/;
 const ACCOUNT_FILTER_ERROR = /^(?:Invalid account filter '|Account filter ')/;
 const ADVANCED_FILTER_ERROR =
   /^(?:Illegal character|Trailing tokens|Unexpected end of filter|Unexpected token|Unterminated or misplaced quote|Unexpected .+ after "|Expected .+, got|Expected : or comparison|Filter pattern )/;
+/**
+ * A report whose interval splits its span into more intervals than one report
+ * holds (3,660, ten years of days), refused in these words by
+ * backend-cluster/ledger/src/foundation/rustledger/interval-series.ts since
+ * w31/392. A reader reaches it on a ledger with over ten years of history at
+ * Daily with no Time filter (w31/394).
+ */
+const TOO_MANY_INTERVALS_ERROR = /^Too many intervals:/;
 
 /**
  * The catalog key for `error`. `fallbackKey` replaces the generic "something
@@ -119,6 +127,9 @@ export function getErrorMessageKey(
       if (ADVANCED_FILTER_ERROR.test(gqlError.message)) {
         return "common.errors.invalidFilterExpression";
       }
+      if (TOO_MANY_INTERVALS_ERROR.test(gqlError.message)) {
+        return "common.errors.tooManyIntervals";
+      }
     }
     for (const gqlError of error.errors) {
       const code = gqlError.extensions?.code;
@@ -150,6 +161,23 @@ export function getErrorMessageKey(
   }
 
   return fallbackKey;
+}
+
+/**
+ * Whether the ledger refused a report for spanning more intervals than one
+ * report holds. The same read is refused the same way every time, so its
+ * error view offers no Try Again: a longer interval or a narrower Time
+ * filter is the way out (w31/394).
+ */
+export function isTooManyIntervalsError(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(
+      (gqlError) =>
+        gqlError.extensions?.code === "BAD_USER_INPUT" &&
+        TOO_MANY_INTERVALS_ERROR.test(gqlError.message),
+    )
+  );
 }
 
 /** Whether a refusal is a limit the ledger owner's plan sets. */

@@ -6,6 +6,7 @@ import {
   getNewLedgerErrorDetail,
   getUnbalancedResidual,
   isBilledByStoreError,
+  isTooManyIntervalsError,
   useErrorMessage,
   getInvalidTokenRefusal,
 } from "../error-message";
@@ -194,6 +195,28 @@ describe("header filter diagnostics (w0/020)", () => {
     expect(getErrorMessageKey(badInput(message, "INTERNAL_SERVER_ERROR"))).toBe(
       "common.errors.internal",
     );
+  });
+
+  // w31/394: since w31/392 the ledger refuses a report longer than 3,660
+  // intervals; the generic "information provided is invalid" named neither
+  // the cause nor the way out.
+  const tooManyIntervals =
+    'Too many intervals: "day" splits 2000-01-01 through 2010-01-08 into 3,661 intervals, and a report holds at most 3,660 (ten years of days). Pass a coarser interval or a shorter time.';
+
+  it("names a report that spans too many intervals, and no retry", () => {
+    expect(getErrorMessageKey(badInput(tooManyIntervals))).toBe(
+      "common.errors.tooManyIntervals",
+    );
+    expect(isTooManyIntervalsError(badInput(tooManyIntervals))).toBe(true);
+  });
+
+  it.each([
+    ["another code", badInput(tooManyIntervals, "INTERNAL_SERVER_ERROR")],
+    ["another refusal", badInput("Failed to parse date: 2016-13")],
+    ["a network failure", new TypeError("Failed to fetch")],
+    ["no error", undefined],
+  ])("keeps Try Again for %s", (_case, error) => {
+    expect(isTooManyIntervalsError(error)).toBe(false);
   });
 
   it("keeps the generic bad-input message for other diagnostics and codes", () => {

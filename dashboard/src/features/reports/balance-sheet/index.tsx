@@ -20,6 +20,7 @@ import {
 } from "@/common/lib/fava-options";
 import { BalanceSheetContent } from "./balance-sheet-content";
 import { useReportConversion } from "@/features/reports/components/use-report-conversion";
+import { LongerIntervalAction } from "@/features/reports/components/longer-interval-action";
 import { selectSettledReportData } from "@/features/reports/lib/select-settled-report-data";
 import { useUrlView } from "@/common/hooks/use-url-view";
 import { useReportInterval } from "@/common/hooks/use-report-interval";
@@ -99,7 +100,13 @@ export default function LedgerBalanceSheetPage() {
 
   if (failure) {
     return (
-      <ReportErrorState error={failure} onRetry={retry} retrying={retrying} />
+      <ReportErrorState error={failure} onRetry={retry} retrying={retrying}>
+        <LongerIntervalAction
+          failure={failure}
+          value={timeInterval}
+          onValueChange={setTimeInterval}
+        />
+      </ReportErrorState>
     );
   }
 

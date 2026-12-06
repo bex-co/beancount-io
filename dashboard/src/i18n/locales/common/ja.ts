@@ -957,6 +957,12 @@ const jaCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.tooManyIntervals": {
+    message:
+      "このレポートは、1 つのレポートで表示できる数より多くの区間に分かれます（最大で日単位の 10 年分）。より長い区間を選ぶか、期間フィルターを絞り込んでください。",
+    description:
+      "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "口座フィルターが口座名でも、この台帳で読み取れるパターンでもありません。Expenses:Food、または Assets:Bank:(Checking|Savings) や .*Food.* のようなパターンを試してください。",

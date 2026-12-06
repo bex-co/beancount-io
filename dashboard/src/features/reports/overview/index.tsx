@@ -35,7 +35,10 @@ import { useLedger } from "@/common/hooks/use-ledger";
 import { RelatedLinks } from "@/common/components/related-links";
 import { ErrorBoundary } from "@/common/components/error-boundary";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { getErrorMessageKey } from "@/common/lib/errors/error-message";
+import {
+  getErrorMessageKey,
+  isTooManyIntervalsError,
+} from "@/common/lib/errors/error-message";
 import { overviewQueryDefaults } from "./constants";
 import { ReadmeCard } from "@/common/components/readme-card";
 import { useLedgerReadme } from "@/common/hooks/use-ledger-readme";
@@ -331,7 +334,13 @@ export default function LedgerOverviewPage() {
               <AlertCircle className="h-5 w-5" />
               {t("component.errorState.title")}
             </CardTitle>
-            <CardDescription>{t("page.overview.failedToLoad")}</CardDescription>
+            {/* "Please try again later" cannot help a refusal the same read
+                meets every time; its message says what to change (w31/394). */}
+            {!isTooManyIntervalsError(error) && (
+              <CardDescription>
+                {t("page.overview.failedToLoad")}
+              </CardDescription>
+            )}
           </CardHeader>
           <CardContent>
             <Alert variant="destructive">

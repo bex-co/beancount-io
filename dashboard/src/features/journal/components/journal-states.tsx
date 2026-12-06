@@ -2,6 +2,7 @@ import { AlertCircle, BarChart3, BookOpen, XIcon } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";
 import { useTranslations } from "@/common/hooks/use-translations";
+import type { ReactNode } from "react";
 
 /**
  * The journal's own shape while it loads: day headings over two-line entries
@@ -209,18 +210,21 @@ export function PageLoadingState({
 /**
  * Page-level error state component
  * For pages with headers and card layouts. `onRetry` adds a Try Again that
- * re-runs the failed read in place, busy while `retrying` (w4/1045).
+ * re-runs the failed read in place, busy while `retrying` (w4/1045);
+ * `children` is the page's own way out, below the message.
  */
 export function PageErrorState({
   title,
   subtitle,
   onRetry,
   retrying = false,
+  children,
 }: {
   title?: string;
   subtitle?: string;
   onRetry?: () => void;
   retrying?: boolean;
+  children?: ReactNode;
 }) {
   const { t } = useTranslations();
   const errorTitle = title || t("common.error");
@@ -241,6 +245,7 @@ export function PageErrorState({
             <div className="text-center">
               <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
               <div className="text-red-500 mb-2">{errorSubtitle}</div>
+              {children}
               {onRetry && (
                 <Button
                   variant="outline"

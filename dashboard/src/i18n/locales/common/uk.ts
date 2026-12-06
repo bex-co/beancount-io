@@ -971,6 +971,12 @@ const ukCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.tooManyIntervals": {
+    message:
+      "Цей звіт розбився б на більшу кількість інтервалів, ніж може показати один звіт (щонайбільше десять років по днях). Виберіть довший інтервал або звузьте фільтр часу.",
+    description:
+      "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "Фільтр рахунку — не назва рахунку й не шаблон, який ця книга може прочитати. Спробуйте Expenses:Food або шаблон на кшталт Assets:Bank:(Checking|Savings) чи .*Food.*.",

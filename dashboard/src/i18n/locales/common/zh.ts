@@ -940,6 +940,12 @@ const zhCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.tooManyIntervals": {
+    message:
+      "此报表会被拆分成超过单个报表可显示的区间数（最多十年的逐日区间）。请选择更长的区间，或缩小时间筛选范围。",
+    description:
+      "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "账户筛选既不是账户名称，也不是此账本可读取的模式。请尝试 Expenses:Food，或 Assets:Bank:(Checking|Savings)、.*Food.* 这样的模式。",

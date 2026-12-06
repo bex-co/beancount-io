@@ -963,6 +963,12 @@ const faCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.tooManyIntervals": {
+    message:
+      "این گزارش به بازه‌هایی بیش از آنچه یک گزارش می‌تواند نشان دهد تقسیم می‌شود (حداکثر ده سال به‌صورت روزانه). بازهٔ بلندتری انتخاب کنید یا فیلتر زمان را محدودتر کنید.",
+    description:
+      "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "فیلتر حساب نام حساب یا الگویی نیست که این دفتر بتواند بخواند. Expenses:Food یا الگویی مثل Assets:Bank:(Checking|Savings) یا .*Food.* را امتحان کنید.",

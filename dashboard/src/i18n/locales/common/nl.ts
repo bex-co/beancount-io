@@ -966,6 +966,12 @@ const nlCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.tooManyIntervals": {
+    message:
+      "Dit rapport zou in meer intervallen worden opgesplitst dan één rapport kan tonen (hoogstens tien jaar aan dagen). Kies een langer interval of verklein het tijdfilter.",
+    description:
+      "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "Het rekeningfilter is geen rekeningnaam of patroon dat dit grootboek kan lezen. Probeer Expenses:Food, of een patroon zoals Assets:Bank:(Checking|Savings) of .*Food.*.",

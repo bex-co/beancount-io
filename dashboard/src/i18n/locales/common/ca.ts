@@ -971,6 +971,12 @@ const caCommon: Record<string, TranslationEntry> = {
     description:
       "Error when the header payee/tag filter expression cannot be parsed; examples are literal filter syntax",
   },
+  "common.errors.tooManyIntervals": {
+    message:
+      "Aquest informe es dividiria en més intervals dels que pot mostrar un sol informe (com a màxim deu anys de dies). Trieu un interval més llarg o restringiu el filtre de temps.",
+    description:
+      "Error when the ledger refuses a report because its interval splits the period into more intervals than one report holds (3,660, ten years of days); the reader can pick a longer interval or narrow the header Time filter",
+  },
   "common.errors.invalidAccountFilter": {
     message:
       "El filtre de compte no és un nom de compte ni un patró que aquest llibre pugui llegir. Proveu Expenses:Food, o un patró com Assets:Bank:(Checking|Savings) o .*Food.*.",
