@@ -470,6 +470,56 @@ describe("entryInputToText — Fava-exact serialization parity", () => {
     expect(out).toContain("#alpha #zeta ^mno");
   });
 
+  // w31/417: Beancount's tags and links are sets, so Fava 1.31 decodes
+  // `tags: ["a", "a"]` to `frozenset({"a"})` and writes `#a` once; stock
+  // reads a header that writes it twice as one tag too.
+  it("writes a tag or link given twice once, as Fava 1.31 does", () => {
+    const transaction = entryInputToText({
+      type: "transaction",
+      entry: {
+        date: "2026-09-05",
+        flag: "*",
+        payee: "qa-r14",
+        narration: "typed",
+        tags: ["qa-r14d", "qa-r14d"],
+        links: ["qa-r14l", "qa-r14l"],
+        postings: [
+          {
+            account: "Expenses:Food:Coffee",
+            units: { number: "0.04", currency: "USD" },
+          },
+          {
+            account: "Assets:Cash",
+            units: { number: "-0.04", currency: "USD" },
+          },
+        ],
+      },
+    });
+    // Fava 1.31's `to_string(deserialise(...), 61, 2)` of the same input.
+    expect(transaction).toBe(
+      [
+        '2026-09-05 * "qa-r14" "typed" #qa-r14d ^qa-r14l',
+        "  Expenses:Food:Coffee                                 0.04 USD",
+        "  Assets:Cash                                         -0.04 USD",
+        "",
+        "",
+      ].join("\n"),
+    );
+    const document = entryInputToText({
+      type: "document",
+      entry: {
+        date: "2026-09-05",
+        account: "Assets:Cash",
+        filename: "doc.pdf",
+        tags: ["b", "a", "b"],
+        links: ["l", "l"],
+      },
+    });
+    expect(document).toBe(
+      '2026-09-05 document Assets:Cash "doc.pdf" #a #b ^l\n\n',
+    );
+  });
+
   it("expands scientific notation into ordinary decimals for WASM-safe source", () => {
     const transaction = entryInputToText({
       type: "transaction",

@@ -6,6 +6,7 @@ import { deepExpressions } from "./deep-expressions";
 import { withGlobIncludesListed } from "./glob-includes";
 import { withoutCostsReadShort } from "./cost-read-short";
 import { withoutDirectivesAboveRefusedLines } from "./parse-refused-directives";
+import { withRepeatedHeaderTagsBlank } from "./repeated-header-tags";
 import { lowercaseBoolOffsets } from "./lowercase-bools";
 import { refusedDates } from "./refused-dates";
 import {
@@ -1025,11 +1026,14 @@ export function withTotalCostsRead(
  * compound cost given the number stock books ({@link withStockCompoundUnits}),
  * a total cost written as the compound Beancount reads it as, a compound cost with a number
  * left out written as the currency-only cost Beancount books it as, a `%`
- * flag written as a flag the engine reads ({@link percentFlagStandIn}), and a
+ * flag written as a flag the engine reads ({@link percentFlagStandIn}), a
  * glob `include` written as the files Beancount's glob loads for it
  * ({@link withGlobIncludesListed}), since the engine's matches
  * `txns/2025/b.bean` and `y/.draft.bean` for `include "txns/*.bean"` and
- * `include "y/*.bean"` where Beancount's does not (w21/657, w31/247).
+ * `include "y/*.bean"` where Beancount's does not (w21/657, w31/247), and,
+ * last, each repeat of a tag or a link on a transaction's header read as
+ * blanks, a recovered declaration's included, where stock reads a set
+ * ({@link withRepeatedHeaderTagsBlank}, w31/417).
  * {@link readAsWritten} reads the engine's directives back.
  */
 export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
@@ -1067,27 +1071,29 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
     const text =
       content === UNDECODABLE_SOURCE
         ? ""
-        : withCurrencyOnlyCompoundCosts(
-            withCompoundTotalCosts(
-              withStockLotCosts(
-                withStockCompoundUnits(
-                  withStockInterpolation(
-                    withCostCurrencies(
-                      withStockBookingMethods(
-                        withStockToleranceFromCost(
-                          withStockQuotients(
-                            withStockCustomValues(
-                              withCollapsedSigns(
-                                withLeadingZeros(
-                                  withDoubleCommasRead(
-                                    withStockRootOptions(
-                                      withoutOptionsWithTrailers(
-                                        standIn === undefined
-                                          ? commented
-                                          : withPercentFlags(
-                                              commented,
-                                              standIn,
-                                            ),
+        : withRepeatedHeaderTagsBlank(
+            withCurrencyOnlyCompoundCosts(
+              withCompoundTotalCosts(
+                withStockLotCosts(
+                  withStockCompoundUnits(
+                    withStockInterpolation(
+                      withCostCurrencies(
+                        withStockBookingMethods(
+                          withStockToleranceFromCost(
+                            withStockQuotients(
+                              withStockCustomValues(
+                                withCollapsedSigns(
+                                  withLeadingZeros(
+                                    withDoubleCommasRead(
+                                      withStockRootOptions(
+                                        withoutOptionsWithTrailers(
+                                          standIn === undefined
+                                            ? commented
+                                            : withPercentFlags(
+                                                commented,
+                                                standIn,
+                                              ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1097,10 +1103,10 @@ export function parseableFiles(files: FileMap, entryPoint: string): FileMap {
                           ),
                         ),
                       ),
+                      interpolation,
                     ),
-                    interpolation,
+                    files[entryPoint],
                   ),
-                  files[entryPoint],
                 ),
               ),
             ),

@@ -3915,6 +3915,30 @@ the journal, the Entry Context, a write back and Fava's options, and fails its
 raw-engine check once the engine reads the escapes itself, the cue to delete
 the read.
 
+## Parsing: a tag or link a transaction's header writes twice
+
+Stock Beancount 3.2.3 holds a directive's tags and links as frozensets, so
+`2026-09-05 * "Cafe" #trip #trip ^inv-1 ^inv-1` is one tag and one link in
+`bean-check`, beanquery 0.2.0 (`length(tags)` is 1) and Fava 1.31. The pinned
+engine keeps a transaction header's repeat (it merges a tags line under the
+header and pushed tags as a set), so the journal and the Entry Context (MCP,
+REST and GraphQL) listed `["trip","trip"]`, `length(tags)` read 2, `SELECT
+DISTINCT tags` split one set into two rows, and the entry hashed apart from
+its `#trip` twin (w31/417).
+
+So the last rewrite of the text `parseableFiles` hands the engine writes each
+repeat on a transaction's header as blanks, one character for one
+(`repeated-header-tags.ts`), a header after a string that spans lines and a
+declaration stock reads past an error on its line included, and the booked
+block parser does the same so the entry's ID still finds its source. The text
+served and written is the file's own. A typed write (`addLedgerEntries`, REST
+`POST …/entries`, GraphQL `bulkEntries`) writes each tag and link once, as
+Fava's printer writes `sorted(set)`. `yarn verify:rustledger`
+(`scripts/repeated-header-tags.ts`) pins stock's sets and hashes on the parse,
+BQL (plain, with a Fava plugin and with a pad), the journal, the Entry Context
+and a typed write, and fails its raw-engine check once the engine reads a set,
+the cue to delete the rewrite.
+
 ## Parsing: a file's leading byte-order mark
 
 Stock Beancount 3.2.3 reads a file's bytes as written. A file that starts with

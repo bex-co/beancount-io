@@ -142,6 +142,7 @@ import { verifyRefusedStatements } from "./refused-statements";
 import { verifyGluedStatementKeywords } from "./glued-statement-keywords";
 import { verifyRecoveredNoteTags } from "./recovered-note-tags";
 import { verifyNoteHeaderTags } from "./note-header-tags";
+import { verifyRepeatedHeaderTags } from "./repeated-header-tags";
 import { verifyBookingMethods } from "./booking-methods";
 import { verifyGlobIncludes } from "./glob-includes";
 import {
@@ -12760,6 +12761,7 @@ poptag #qa-pushed
   await verifyGluedStatementKeywords();
   await verifyRecoveredNoteTags();
   await verifyNoteHeaderTags();
+  await verifyRepeatedHeaderTags();
   await verifyBookingMethods();
   await verifyGlobIncludes();
   await verifyPercentFlags();

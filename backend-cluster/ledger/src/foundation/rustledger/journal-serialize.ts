@@ -835,16 +835,21 @@ function padEnd(value: string, width: number): string {
   return value.length >= width ? value : value.padEnd(width);
 }
 
+/** Each of `values` once, sorted: a frozenset as `sorted()` lists it (w31/417). */
+const sortedOnce = (values: readonly string[]) => [...new Set(values)].sort();
+
 /**
  * Sorted `#tag`/`^link` suffix, matching `sorted(tags)` then `sorted(links)`,
  * space-separated as `printer.format_entry` writes them (`#t1 #t2 ^l1 ^l2`; an
  * unspaced `#t1#t2^l1^l2` reads back the same but is not the module's
- * byte-identical contract, w23/238).
+ * byte-identical contract, w23/238). Beancount's tags and links are sets, so
+ * one written twice (`tags: ["a", "a"]`) is written once, as Fava 1.31 writes
+ * it (w31/417).
  */
 function tagsLinksSuffix(tags: string[], links: string[]): string {
   const parts = [
-    ...[...tags].sort().map((tag) => `#${tag}`),
-    ...[...links].sort().map((link) => `^${link}`),
+    ...sortedOnce(tags).map((tag) => `#${tag}`),
+    ...sortedOnce(links).map((link) => `^${link}`),
   ];
   return parts.join(" ");
 }
@@ -864,8 +869,8 @@ function renderTransaction(
   } else if (payee !== undefined) {
     header.push('""');
   }
-  [...directive.tags].sort().forEach((tag) => header.push(`#${tag}`));
-  [...directive.links].sort().forEach((link) => header.push(`^${link}`));
+  const suffix = tagsLinksSuffix(directive.tags, directive.links);
+  if (suffix) header.push(suffix);
 
   let out = `${directive.date} ${directive.flag} ${header.join(" ")}\n`;
   out += renderMetadata(directive.meta, INDENT, options);
