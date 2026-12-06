@@ -18,12 +18,14 @@ class PostApiGatewayV1LedgersOwnerNameRevertCommitBody:
             for its latest commit.
         message (None | str | Unset): The revert commit's message; defaults to `Revert "<subject>"` and the sha it
             reverts.
+        description (None | str | Unset): Alias of message, as the MCP file tools spell it.
         dryRun (bool | Unset): Run every check and return the preview without committing
         dry_run (bool | Unset): Alias of dryRun, as MCP spells it.
     """
 
     sha: str
     message: None | str | Unset = UNSET
+    description: None | str | Unset = UNSET
     dryRun: bool | Unset = UNSET
     dry_run: bool | Unset = UNSET
 
@@ -35,6 +37,12 @@ class PostApiGatewayV1LedgersOwnerNameRevertCommitBody:
             message = UNSET
         else:
             message = self.message
+
+        description: None | str | Unset
+        if isinstance(self.description, Unset):
+            description = UNSET
+        else:
+            description = self.description
 
         dryRun = self.dryRun
 
@@ -49,6 +57,8 @@ class PostApiGatewayV1LedgersOwnerNameRevertCommitBody:
         )
         if message is not UNSET:
             field_dict["message"] = message
+        if description is not UNSET:
+            field_dict["description"] = description
         if dryRun is not UNSET:
             field_dict["dryRun"] = dryRun
         if dry_run is not UNSET:
@@ -70,6 +80,15 @@ class PostApiGatewayV1LedgersOwnerNameRevertCommitBody:
 
         message = _parse_message(d.pop("message", UNSET))
 
+        def _parse_description(data: object) -> None | str | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(None | str | Unset, data)
+
+        description = _parse_description(d.pop("description", UNSET))
+
         dryRun = d.pop("dryRun", UNSET)
 
         dry_run = d.pop("dry_run", UNSET)
@@ -77,6 +96,7 @@ class PostApiGatewayV1LedgersOwnerNameRevertCommitBody:
         post_api_gateway_v1_ledgers_owner_name_revert_commit_body = cls(
             sha=sha,
             message=message,
+            description=description,
             dryRun=dryRun,
             dry_run=dry_run,
         )
