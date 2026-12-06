@@ -5,6 +5,8 @@ from .accessible_ledgers_response_200_item_permissions import AccessibleLedgersR
 from .api_key import ApiKey
 from .bank_account_currency import BankAccountCurrency
 from .bank_account_mapping import BankAccountMapping
+from .bank_connection import BankConnection
+from .bank_connection_last_sync_type_0 import BankConnectionLastSyncType0
 from .bank_transaction_discard import BankTransactionDiscard
 from .bank_transaction_submission import BankTransactionSubmission
 from .bank_transaction_submission_transactions_item import BankTransactionSubmissionTransactionsItem
@@ -146,6 +148,9 @@ from .get_api_gateway_v1_ledgers_owner_name_account_journal_with_children import
 from .get_api_gateway_v1_ledgers_owner_name_archive_download_url_response_200 import (
     GetApiGatewayV1LedgersOwnerNameArchiveDownloadUrlResponse200,
 )
+from .get_api_gateway_v1_ledgers_owner_name_bcio_options_response_200 import (
+    GetApiGatewayV1LedgersOwnerNameBcioOptionsResponse200,
+)
 from .get_api_gateway_v1_ledgers_owner_name_collaborators_permission_response_200 import (
     GetApiGatewayV1LedgersOwnerNameCollaboratorsPermissionResponse200,
 )
@@ -157,6 +162,12 @@ from .get_api_gateway_v1_ledgers_owner_name_collaborators_response_200_item impo
 )
 from .get_api_gateway_v1_ledgers_owner_name_collaborators_response_200_item_permission import (
     GetApiGatewayV1LedgersOwnerNameCollaboratorsResponse200ItemPermission,
+)
+from .get_api_gateway_v1_ledgers_owner_name_fava_options_response_200 import (
+    GetApiGatewayV1LedgersOwnerNameFavaOptionsResponse200,
+)
+from .get_api_gateway_v1_ledgers_owner_name_fava_options_response_200_fiscal_year_end import (
+    GetApiGatewayV1LedgersOwnerNameFavaOptionsResponse200FiscalYearEnd,
 )
 from .get_api_gateway_v1_ledgers_owner_name_holdings_group_by import GetApiGatewayV1LedgersOwnerNameHoldingsGroupBy
 from .get_api_gateway_v1_ledgers_owner_name_interval_totals_shape import (
@@ -531,6 +542,8 @@ __all__ = (
     "ApiKey",
     "BankAccountCurrency",
     "BankAccountMapping",
+    "BankConnection",
+    "BankConnectionLastSyncType0",
     "BankTransactionDiscard",
     "BankTransactionSubmission",
     "BankTransactionSubmissionTransactionsItem",
@@ -640,10 +653,13 @@ __all__ = (
     "GetApiGatewayV1FeatureFlagsResponse200",
     "GetApiGatewayV1LedgersOwnerNameAccountJournalWithChildren",
     "GetApiGatewayV1LedgersOwnerNameArchiveDownloadUrlResponse200",
+    "GetApiGatewayV1LedgersOwnerNameBcioOptionsResponse200",
     "GetApiGatewayV1LedgersOwnerNameCollaboratorsPermissionResponse200",
     "GetApiGatewayV1LedgersOwnerNameCollaboratorsPermissionResponse200User",
     "GetApiGatewayV1LedgersOwnerNameCollaboratorsResponse200Item",
     "GetApiGatewayV1LedgersOwnerNameCollaboratorsResponse200ItemPermission",
+    "GetApiGatewayV1LedgersOwnerNameFavaOptionsResponse200",
+    "GetApiGatewayV1LedgersOwnerNameFavaOptionsResponse200FiscalYearEnd",
     "GetApiGatewayV1LedgersOwnerNameHoldingsGroupBy",
     "GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape",
     "GetApiGatewayV1LedgersOwnerNameJournalIncludeSource",

@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.bank_connection import BankConnection
 from ...models.v1_error import V1Error
 from ...types import Response
 
@@ -26,9 +27,17 @@ def _get_kwargs(
     return _kwargs
 
 
-def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Any | V1Error | None:
+def _parse_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> V1Error | list[BankConnection] | None:
     if response.status_code == 200:
-        response_200 = response.json()
+        response_200 = []
+        _response_200 = response.json()
+        for response_200_item_data in _response_200:
+            response_200_item = BankConnection.from_dict(response_200_item_data)
+
+            response_200.append(response_200_item)
+
         return response_200
 
     if response.status_code == 400:
@@ -82,7 +91,9 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
         return None
 
 
-def _build_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Response[Any | V1Error]:
+def _build_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> Response[V1Error | list[BankConnection]]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -96,10 +107,10 @@ def sync_detailed(
     name: str,
     *,
     client: AuthenticatedClient,
-) -> Response[Any | V1Error]:
+) -> Response[V1Error | list[BankConnection]]:
     """List linked banks
 
-     Every bank connection linked to this ledger.
+     Every bank connection linked to this ledger, with its status and its newest sync.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -110,7 +121,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | V1Error]
+        Response[V1Error | list[BankConnection]]
     """
 
     kwargs = _get_kwargs(
@@ -130,10 +141,10 @@ def sync(
     name: str,
     *,
     client: AuthenticatedClient,
-) -> Any | V1Error | None:
+) -> V1Error | list[BankConnection] | None:
     """List linked banks
 
-     Every bank connection linked to this ledger.
+     Every bank connection linked to this ledger, with its status and its newest sync.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -144,7 +155,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | V1Error
+        V1Error | list[BankConnection]
     """
 
     return sync_detailed(
@@ -159,10 +170,10 @@ async def asyncio_detailed(
     name: str,
     *,
     client: AuthenticatedClient,
-) -> Response[Any | V1Error]:
+) -> Response[V1Error | list[BankConnection]]:
     """List linked banks
 
-     Every bank connection linked to this ledger.
+     Every bank connection linked to this ledger, with its status and its newest sync.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -173,7 +184,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | V1Error]
+        Response[V1Error | list[BankConnection]]
     """
 
     kwargs = _get_kwargs(
@@ -191,10 +202,10 @@ async def asyncio(
     name: str,
     *,
     client: AuthenticatedClient,
-) -> Any | V1Error | None:
+) -> V1Error | list[BankConnection] | None:
     """List linked banks
 
-     Every bank connection linked to this ledger.
+     Every bank connection linked to this ledger, with its status and its newest sync.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -205,7 +216,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | V1Error
+        V1Error | list[BankConnection]
     """
 
     return (

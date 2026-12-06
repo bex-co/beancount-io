@@ -6,6 +6,7 @@ import httpx
 
 from ... import errors
 from ...client import AuthenticatedClient, Client
+from ...models.bank_connection import BankConnection
 from ...models.post_api_gateway_v1_ledgers_owner_name_banks_item_id_refresh_body import (
     PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshBody,
 )
@@ -62,9 +63,12 @@ def _get_kwargs(
     return _kwargs
 
 
-def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Any | V1Error | None:
+def _parse_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> BankConnection | V1Error | None:
     if response.status_code == 200:
-        response_200 = response.json()
+        response_200 = BankConnection.from_dict(response.json())
+
         return response_200
 
     if response.status_code == 400:
@@ -118,7 +122,9 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
         return None
 
 
-def _build_response(*, client: AuthenticatedClient | Client, response: httpx.Response) -> Response[Any | V1Error]:
+def _build_response(
+    *, client: AuthenticatedClient | Client, response: httpx.Response
+) -> Response[BankConnection | V1Error]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -136,7 +142,7 @@ def sync_detailed(
     body: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshBody | Unset = UNSET,
     dry_run: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
     dryRun: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
-) -> Response[Any | V1Error]:
+) -> Response[BankConnection | V1Error]:
     """Refresh a bank's connection status
 
      Refreshes and stores the connection status from the bank. Preview is unsupported; dry_run=true is
@@ -156,7 +162,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | V1Error]
+        Response[BankConnection | V1Error]
     """
 
     kwargs = _get_kwargs(
@@ -184,7 +190,7 @@ def sync(
     body: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshBody | Unset = UNSET,
     dry_run: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
     dryRun: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
-) -> Any | V1Error | None:
+) -> BankConnection | V1Error | None:
     """Refresh a bank's connection status
 
      Refreshes and stores the connection status from the bank. Preview is unsupported; dry_run=true is
@@ -204,7 +210,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | V1Error
+        BankConnection | V1Error
     """
 
     return sync_detailed(
@@ -227,7 +233,7 @@ async def asyncio_detailed(
     body: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshBody | Unset = UNSET,
     dry_run: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
     dryRun: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
-) -> Response[Any | V1Error]:
+) -> Response[BankConnection | V1Error]:
     """Refresh a bank's connection status
 
      Refreshes and stores the connection status from the bank. Preview is unsupported; dry_run=true is
@@ -247,7 +253,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[Any | V1Error]
+        Response[BankConnection | V1Error]
     """
 
     kwargs = _get_kwargs(
@@ -273,7 +279,7 @@ async def asyncio(
     body: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshBody | Unset = UNSET,
     dry_run: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
     dryRun: PostApiGatewayV1LedgersOwnerNameBanksItemIdRefreshDryRun | Unset = UNSET,
-) -> Any | V1Error | None:
+) -> BankConnection | V1Error | None:
     """Refresh a bank's connection status
 
      Refreshes and stores the connection status from the bank. Preview is unsupported; dry_run=true is
@@ -293,7 +299,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Any | V1Error
+        BankConnection | V1Error
     """
 
     return (

@@ -1331,6 +1331,79 @@
         "additionalProperties": false,
         "description": "Beancount directive text to append to the ledger"
       },
+      "BankConnection": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The connection's own id (pitm_…), which the bank routes take"
+          },
+          "itemId": {
+            "type": "string",
+            "description": "Plaid's item id"
+          },
+          "institutionId": {
+            "type": "string"
+          },
+          "institutionName": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "`active`, `requires_reauth`, or `disabled`"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "errorMessage": {
+            "type": "string"
+          },
+          "lastSync": {
+            "type": "object",
+            "nullable": true,
+            "properties": {
+              "status": {
+                "type": "string",
+                "description": "`success`, `partial`, or `failed`"
+              },
+              "timestamp": {
+                "type": "string",
+                "description": "When the sync completed, or when it started for a sync logged without a completion time"
+              },
+              "transactionsAdded": {
+                "type": "integer"
+              },
+              "errorMessage": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "status",
+              "timestamp",
+              "transactionsAdded",
+              "errorMessage"
+            ],
+            "description": "The connection's newest sync; null when it has never synced"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "institutionId",
+          "institutionName",
+          "status",
+          "lastSync",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "BankTransactionSubmission": {
         "type": "object",
         "properties": {
@@ -15895,6 +15968,482 @@
         }
       }
     },
+    "/api-gateway/v1/ledgers/{owner}/{name}/fava-options": {
+      "get": {
+        "summary": "Get the ledger's Fava options",
+        "description": "The effective `custom \"fava-option\"` values, Fava's defaults included, so a client need not parse option lines. `fiscalYearEnd` decides whether reports take the `fiscal_year` and `fiscal_quarter` intervals (only when it is not 12-31); `conversionCurrencies` lists the currencies offered for conversion; `upcomingEvents` is how many days ahead an event counts as upcoming. The rest are display settings.",
+        "tags": [
+          "Ledger v1"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]+(?![\\s\\S])",
+              "description": "Ledger owner's username",
+              "example": "alice"
+            },
+            "required": true,
+            "description": "Ledger owner's username",
+            "name": "owner",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,100}(?![\\s\\S])",
+              "description": "Ledger (repository) name",
+              "example": "main-ledger"
+            },
+            "required": true,
+            "description": "Ledger (repository) name",
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get the ledger's Fava options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accountJournalIncludeChildren": {
+                      "type": "boolean",
+                      "description": "Whether an account's journal includes its sub-accounts"
+                    },
+                    "autoReload": {
+                      "type": "boolean"
+                    },
+                    "collapsePattern": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Patterns of accounts collapsed in account trees"
+                    },
+                    "conversionCurrencies": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "example": [
+                        "USD"
+                      ]
+                    },
+                    "currencyColumn": {
+                      "type": "integer",
+                      "example": 61
+                    },
+                    "defaultPage": {
+                      "type": "string",
+                      "example": "income_statement/"
+                    },
+                    "fiscalYearEnd": {
+                      "type": "object",
+                      "properties": {
+                        "month": {
+                          "type": "integer"
+                        },
+                        "day": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "month",
+                        "day"
+                      ],
+                      "description": "The last day of the fiscal year",
+                      "example": {
+                        "month": 12,
+                        "day": 31
+                      }
+                    },
+                    "indent": {
+                      "type": "integer",
+                      "example": 2
+                    },
+                    "invertIncomeLiabilitiesEquity": {
+                      "type": "boolean"
+                    },
+                    "language": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "locale": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "showAccountsWithZeroBalance": {
+                      "type": "boolean"
+                    },
+                    "showAccountsWithZeroTransactions": {
+                      "type": "boolean"
+                    },
+                    "showClosedAccounts": {
+                      "type": "boolean"
+                    },
+                    "sidebarShowQueries": {
+                      "type": "integer",
+                      "example": 5
+                    },
+                    "unrealized": {
+                      "type": "string",
+                      "example": "Unrealized"
+                    },
+                    "upcomingEvents": {
+                      "type": "integer",
+                      "description": "Days ahead within which an event counts as upcoming",
+                      "example": 7
+                    },
+                    "uptodateIndicatorGreyLookbackDays": {
+                      "type": "integer",
+                      "example": 60
+                    },
+                    "useExternalEditor": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "accountJournalIncludeChildren",
+                    "autoReload",
+                    "collapsePattern",
+                    "conversionCurrencies",
+                    "currencyColumn",
+                    "defaultPage",
+                    "fiscalYearEnd",
+                    "indent",
+                    "invertIncomeLiabilitiesEquity",
+                    "language",
+                    "locale",
+                    "showAccountsWithZeroBalance",
+                    "showAccountsWithZeroTransactions",
+                    "showClosedAccounts",
+                    "sidebarShowQueries",
+                    "unrealized",
+                    "upcomingEvents",
+                    "uptodateIndicatorGreyLookbackDays",
+                    "useExternalEditor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation against the documented schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or a credential that no longer resolves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The action needs a paid plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks the permission this business action requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ledger, or no access to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with the resource's current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed; the request may be retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable (`SERVICE_UNAVAILABLE`; retry later), or the deployment lacks configuration this operation needs (`CONFIGURATION_ERROR`; retrying will not help, `error.metadata.hint` names what the operator must set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api-gateway/v1/ledgers/{owner}/{name}/bcio-options": {
+      "get": {
+        "summary": "Get the ledger's beancount.io options",
+        "description": "The effective `custom \"beancountio-option\"` values that route new entries: `defaultFile` (default `main.bean`) and, per directive type, the file an entry of that type goes to, a path from the ledger root that may hold `{year}`, `{month}`, `{quarter}` or `{date}`, filled from the entry's date; `null` sends the type to `defaultFile`. `receiptStorage` `git` commits receipts to the ledger under `receiptBaseFolder` (`documents` when null); otherwise they are kept in object storage.",
+        "tags": [
+          "Ledger v1"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]+(?![\\s\\S])",
+              "description": "Ledger owner's username",
+              "example": "alice"
+            },
+            "required": true,
+            "description": "Ledger owner's username",
+            "name": "owner",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,100}(?![\\s\\S])",
+              "description": "Ledger (repository) name",
+              "example": "main-ledger"
+            },
+            "required": true,
+            "description": "Ledger (repository) name",
+            "name": "name",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Get the ledger's beancount.io options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "defaultFile": {
+                      "type": "string",
+                      "example": "main.bean"
+                    },
+                    "transactionFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new transactions go to; null routes them to defaultFile",
+                      "example": "txns/{year}.bean"
+                    },
+                    "accountFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new open and close directives go to; null routes them to defaultFile"
+                    },
+                    "priceFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new prices go to; null routes them to defaultFile"
+                    },
+                    "balanceFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new balance assertions go to; null routes them to defaultFile"
+                    },
+                    "noteFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new notes go to; null routes them to defaultFile"
+                    },
+                    "padFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new pads go to; null routes them to defaultFile"
+                    },
+                    "budgetFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new budget entries go to; null routes them to defaultFile"
+                    },
+                    "documentFile": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The file new document directives go to; null routes them to defaultFile"
+                    },
+                    "receiptBaseFolder": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "receiptStorage": {
+                      "type": "string",
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "defaultFile",
+                    "transactionFile",
+                    "accountFile",
+                    "priceFile",
+                    "balanceFile",
+                    "noteFile",
+                    "padFile",
+                    "budgetFile",
+                    "documentFile",
+                    "receiptBaseFolder",
+                    "receiptStorage"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed validation against the documented schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No credential, or a credential that no longer resolves",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "The action needs a paid plan",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The credential lacks the permission this business action requires",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ledger, or no access to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The change conflicts with the resource's current state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed; the request may be retried",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is unavailable (`SERVICE_UNAVAILABLE`; retry later), or the deployment lacks configuration this operation needs (`CONFIGURATION_ERROR`; retrying will not help, `error.metadata.hint` names what the operator must set)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/V1Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api-gateway/v1/ledgers/{owner}/{name}/managed-prices/refresh": {
       "post": {
         "summary": "Refresh the ledger's managed price feeds",
@@ -19044,7 +19593,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/banks": {
       "get": {
         "summary": "List linked banks",
-        "description": "Every bank connection linked to this ledger.",
+        "description": "Every bank connection linked to this ledger, with its status and its newest sync.",
         "tags": [
           "Ledger v1"
         ],
@@ -19088,7 +19637,10 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "nullable": true
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankConnection"
+                  }
                 }
               }
             }
@@ -19189,7 +19741,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/banks/{itemId}": {
       "get": {
         "summary": "Get one linked bank",
-        "description": "Status and institution details for a single bank connection.",
+        "description": "Status, institution details and newest sync for a single bank connection.",
         "tags": [
           "Ledger v1"
         ],
@@ -19243,7 +19795,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "nullable": true
+                  "$ref": "#/components/schemas/BankConnection"
                 }
               }
             }
@@ -21157,7 +21709,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "nullable": true
+                  "$ref": "#/components/schemas/BankConnection"
                 }
               }
             }
