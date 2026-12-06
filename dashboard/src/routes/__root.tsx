@@ -7,7 +7,12 @@ import { RootComponent } from "@/common/root-route/root-component";
 import { fetchUserProfile, toAuthContext } from "@/common/server-fn";
 import { detectLanguage } from "@/i18n/detect-language";
 
-import appCss from "../style.css?inline";
+// The whole app stylesheet (src/style.css @imports the rest, statement print
+// rules included) as one hashed, immutable /lgassets/*.css file, linked rather
+// than inlined: the HTML is no-cache, so an inline copy was downloaded again
+// on every full load (w3/681). A stylesheet link in <head> blocks first paint,
+// so server-rendered HTML never shows unstyled.
+import appCss from "../style.css?url";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
   head: ({
@@ -48,13 +53,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     ],
     links: [
       {
+        rel: "stylesheet",
+        href: appCss,
+      },
+      {
         rel: "icon",
         href: "/lgasset/favicon.ico",
-      },
-    ],
-    styles: [
-      {
-        children: appCss,
       },
     ],
   }),

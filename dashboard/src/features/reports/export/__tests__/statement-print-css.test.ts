@@ -51,11 +51,11 @@ describe("statement print amounts", () => {
 });
 
 describe("statement print stylesheet delivery", () => {
-  it("rides the inline root stylesheet so the print tree stays hidden in production", () => {
-    // The app ships CSS exclusively via the `src/style.css?inline` <style> tag
-    // in routes/__root.tsx with `cssCodeSplit: false`. A bare `.css` import is
-    // extracted into an orphaned asset that no chunk loads, which left
-    // `.statement-print-root` visible on screen in production.
+  it("rides the root stylesheet so the print tree stays hidden in production", () => {
+    // The app ships CSS exclusively as `src/style.css`, linked from
+    // routes/__root.tsx (`?url`) with `cssCodeSplit: false`. A bare `.css`
+    // import is extracted into an orphaned asset that nothing links, which
+    // left `.statement-print-root` visible on screen in production.
     const rootStyles = readFileSync(
       resolve(process.cwd(), "src/style.css"),
       "utf8",
@@ -63,6 +63,7 @@ describe("statement print stylesheet delivery", () => {
     expect(rootStyles).toContain(
       '@import "./features/reports/export/statement-print.css";',
     );
+    // routes/__tests__/root-stylesheet.test.tsx pins the link itself.
   });
 
   it("hides app chrome only when a body-level statement portal exists", () => {
@@ -127,8 +128,11 @@ describe("statement print stylesheet delivery", () => {
     document.body.innerHTML = "";
   });
 
-  it("has no bare .css imports outside the inline root stylesheet", () => {
+  it("has no bare or inlined .css imports outside the linked root stylesheet", () => {
+    // `?inline` puts the stylesheet into the no-cache HTML and the entry
+    // chunk, downloaded again on every full load (w3/681).
     const bareCssImports: string[] = [];
+    const inlineCssImports: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir)) {
         const path = join(dir, entry);
@@ -141,11 +145,17 @@ describe("statement print stylesheet delivery", () => {
           )) {
             bareCssImports.push(`${path}: ${match[1]}`);
           }
+          for (const match of source.matchAll(
+            /["']([^"']*\.css\?inline)["']/g,
+          )) {
+            inlineCssImports.push(`${path}: ${match[1]}`);
+          }
         }
       }
     };
     walk(resolve(process.cwd(), "src"));
 
     expect(bareCssImports).toEqual([]);
+    expect(inlineCssImports).toEqual([]);
   });
 });

@@ -78,7 +78,10 @@ export default defineConfig({
   },
   build: {
     assetsDir: "lgassets",
-    cssCodeSplit: false, // Bundle all CSS into one file for SSR
+    // App CSS reaches pages only as src/style.css, linked from routes/__root.tsx
+    // (`?url`). A `.css` import anywhere else would land in a file nothing
+    // links, so statement-print-css.test.ts bans them.
+    cssCodeSplit: false,
     sourcemap: true, // Enable source maps for better error debugging in production
     manifest: true, // Generate .vite/manifest.json for deterministic asset resolution
   },
