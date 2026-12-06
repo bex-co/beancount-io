@@ -22,6 +22,10 @@ class LedgerDirEntry:
         size (int): Size in bytes
         sha (str): Blob SHA: send it back as the optimistic lock of a delete or update
         last_commit_sha (None | str): The commit that last touched the entry, when known
+        last_committer_date (None | str): When that commit was committed (ISO 8601 with offset), when known Example:
+            2026-08-18T22:59:09-07:00.
+        last_author_date (None | str): When that commit was authored (ISO 8601 with offset), when known Example:
+            2026-08-18T22:59:09-07:00.
     """
 
     path: str
@@ -30,6 +34,8 @@ class LedgerDirEntry:
     size: int
     sha: str
     last_commit_sha: None | str
+    last_committer_date: None | str
+    last_author_date: None | str
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -46,6 +52,12 @@ class LedgerDirEntry:
         last_commit_sha: None | str
         last_commit_sha = self.last_commit_sha
 
+        last_committer_date: None | str
+        last_committer_date = self.last_committer_date
+
+        last_author_date: None | str
+        last_author_date = self.last_author_date
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -56,6 +68,8 @@ class LedgerDirEntry:
                 "size": size,
                 "sha": sha,
                 "lastCommitSha": last_commit_sha,
+                "lastCommitterDate": last_committer_date,
+                "lastAuthorDate": last_author_date,
             }
         )
 
@@ -81,6 +95,20 @@ class LedgerDirEntry:
 
         last_commit_sha = _parse_last_commit_sha(d.pop("lastCommitSha"))
 
+        def _parse_last_committer_date(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        last_committer_date = _parse_last_committer_date(d.pop("lastCommitterDate"))
+
+        def _parse_last_author_date(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        last_author_date = _parse_last_author_date(d.pop("lastAuthorDate"))
+
         ledger_dir_entry = cls(
             path=path,
             name=name,
@@ -88,6 +116,8 @@ class LedgerDirEntry:
             size=size,
             sha=sha,
             last_commit_sha=last_commit_sha,
+            last_committer_date=last_committer_date,
+            last_author_date=last_author_date,
         )
 
         ledger_dir_entry.additional_properties = d
