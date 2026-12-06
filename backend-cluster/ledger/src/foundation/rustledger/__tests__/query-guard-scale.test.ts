@@ -68,30 +68,72 @@ import { stringConcatError } from "../string-concat-guard";
  * the 262,144 bytes backend-v2 lets a query hold (`MAX_BQL_QUERY_BYTES`).
  */
 const CAP = 262_144;
-const BUDGET_MS = 1000;
 
-/** `head`, then `unit` repeated, then `tail`, `CAP` characters at most. */
-const filled = (head: string, unit: string, tail = "") =>
-  head +
-  unit.repeat(Math.floor((CAP - head.length - tail.length) / unit.length)) +
-  tail;
+/**
+ * Each case is timed at a sixteenth of the cap and at the cap, and the cap may
+ * take at most `MAX_GROWTH` times as long, plus `SLACK_MS`. Time that grows
+ * with the length alone grows about 16 times (9 to 23 measured); time that
+ * grows with its square, 256 times (116 to 570 measured on the readings
+ * w31/379 and w31/381 replaced). A ratio to the same shape's own smaller run
+ * reads the same on any machine, where a wall-clock budget did not: the cases
+ * took 40 to 350 ms at the cap on a laptop and three times that on a shared
+ * CI runner, where the slowest missed the 1 s budget it met on the laptop.
+ * `SLACK_MS` lets a reading of a few milliseconds pass whatever a timer tick
+ * or a collection does to its ratio; a quadratic one that takes longer fails.
+ */
+const SCALE = 16;
+const MAX_GROWTH = 64;
+const SLACK_MS = 50;
 
-/** `open` nested `depth` times around `core`, each closed by `close`. */
-const nested = (head: string, open: string, core: string, close: string) => {
-  const depth = Math.floor(
-    (CAP - head.length - core.length) / (open.length + close.length),
-  );
-  return head + open.repeat(depth) + core + close.repeat(depth);
-};
+/** A case's query, `size` characters long at most. */
+type Sized = (size: number) => string;
 
-function timed<T>(run: () => T): { value: T; ms: number } {
+/** `head`, then `unit` repeated, then `tail`. */
+const filled =
+  (head: string, unit: string, tail = ""): Sized =>
+  (size) =>
+    head +
+    unit.repeat(Math.floor((size - head.length - tail.length) / unit.length)) +
+    tail;
+
+/** `open` nested as deep as fits around `core`, each closed by `close`. */
+const nested =
+  (head: string, open: string, core: string, close: string): Sized =>
+  (size) => {
+    const depth = Math.floor(
+      (size - head.length - core.length) / (open.length + close.length),
+    );
+    return head + open.repeat(depth) + core + close.repeat(depth);
+  };
+
+async function timed<T>(
+  run: () => T,
+): Promise<{ value: Awaited<T>; ms: number }> {
   const started = performance.now();
-  const value = run();
+  const value = await run();
   return { value, ms: performance.now() - started };
 }
 
-/** `unit` repeated to half the cap: one list of a query that holds two. */
-const half = (unit: string) => unit.repeat(Math.floor(CAP / 2 / unit.length));
+/**
+ * `run` of the case at the cap, timed, with the most it may take: `MAX_GROWTH`
+ * times what the case took at a sixteenth of the cap just before, plus
+ * `SLACK_MS`. A first run at a sixteenth warms the code up. A cap run over its
+ * limit is measured once more, both sizes again, so a busy moment on a shared
+ * machine fails no linear reading, and a quadratic one fails twice.
+ */
+async function atTheCap<T>(sized: Sized, run: (query: string) => T) {
+  const [smaller, query] = [sized(CAP / SCALE), sized(CAP)];
+  await timed(() => run(smaller));
+  for (let attempt = 1; ; attempt += 1) {
+    const limit = MAX_GROWTH * (await timed(() => run(smaller))).ms + SLACK_MS;
+    const { value, ms } = await timed(() => run(query));
+    if (ms < limit || attempt === 2) return { query, value, ms, limit };
+  }
+}
+
+/** `unit` repeated to half of `size`: one list of a query that holds two. */
+const half = (size: number, unit: string) =>
+  unit.repeat(Math.floor(size / 2 / unit.length));
 
 /** `item(0)`, `item(1)`, … up to `size` characters. */
 const numbered = (item: (index: number) => string, size: number) => {
@@ -119,16 +161,13 @@ describe("a query at the size cap", () => {
       filled('SELECT date WHERE narration = "', 'a\\"'),
     ],
     ["a run of 1.1.1.…", filled("SELECT date WHERE ", "1.")],
-  ])("%s reaches the engine's refusal within a second", async (_, query) => {
-    expect(query.length).toBeGreaterThan(CAP - 4);
-    const started = performance.now();
-    const result = await queryLedgerFilesResultInProcess(
-      FILES,
-      "main.bean",
-      query,
+  ])("%s reaches the engine's refusal in linear time", async (_, sized) => {
+    const { query, value, ms, limit } = await atTheCap(sized, (text) =>
+      queryLedgerFilesResultInProcess(FILES, "main.bean", text),
     );
-    expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-    expect(result.errors.map((error) => error.message)).toEqual([
+    expect(query.length).toBeGreaterThan(CAP - 4);
+    expect(ms).toBeLessThan(limit);
+    expect(value.errors.map((error) => error.message)).toEqual([
       "syntax error at position 34",
     ]);
   });
@@ -147,7 +186,7 @@ describe("a query at the size cap, through the guards and rewrites", () => {
   const ENGINE = "syntax error at position 34";
   const units = (core: string) =>
     nested("SELECT date GROUP BY ", "units(", core, ")");
-  it.each([
+  it.each<[string, Sized, string]>([
     ["a key of nested units(", units("x"), ENGINE],
     [
       "a key of nested units( over balance",
@@ -161,18 +200,19 @@ describe("a query at the size cap, through the guards and rewrites", () => {
     ],
     [
       "many keys over many items",
-      `SELECT ${half("x, ")}x GROUP BY ${half("y, ")}y`,
+      (size) => `SELECT ${half(size, "x, ")}x GROUP BY ${half(size, "y, ")}y`,
       ENGINE,
     ],
     [
       "many keys over a subquery's many items",
-      `SELECT * FROM (SELECT ${half("x, ")}x) GROUP BY ${half("y, ")}y`,
+      (size) =>
+        `SELECT * FROM (SELECT ${half(size, "x, ")}x) GROUP BY ${half(size, "y, ")}y`,
       ENGINE,
     ],
     [
       // The rewrites read it all; then the engine is spared it (w31/382).
       "many ORDER BY keys over many items",
-      `SELECT ${half("x, ")}x ORDER BY ${half("y, ")}y`,
+      (size) => `SELECT ${half(size, "x, ")}x ORDER BY ${half(size, "y, ")}y`,
       "Query refused: ORDER BY looks up each of its 43,691 keys",
     ],
     [
@@ -182,31 +222,30 @@ describe("a query at the size cap, through the guards and rewrites", () => {
     ],
     [
       "many aliased accounts items on #entries",
-      `SELECT ${numbered((index) => `accounts AS a${index}, `, CAP - 32)}date FROM #entries`,
+      (size) =>
+        `SELECT ${numbered((index) => `accounts AS a${index}, `, size - 32)}date FROM #entries`,
       ENGINE,
     ],
     [
       "many aliased other_accounts items",
-      `SELECT ${numbered((index) => `other_accounts AS a${index}, `, CAP - 32)}date`,
+      (size) =>
+        `SELECT ${numbered((index) => `other_accounts AS a${index}, `, size - 32)}date`,
       ENGINE,
     ],
     ["many accounts items", filled("SELECT ", "accounts, ", "date"), ENGINE],
-  ])("%s reaches its answer within a second", async (_, query, message) => {
-    expect(query.length).toBeGreaterThan(CAP - 64);
-    const started = performance.now();
-    const result = await queryLedgerFilesResultInProcess(
-      FILES,
-      "main.bean",
-      query,
+  ])("%s reaches its answer in linear time", async (_, sized, message) => {
+    const { query, value, ms, limit } = await atTheCap(sized, (text) =>
+      queryLedgerFilesResultInProcess(FILES, "main.bean", text),
     );
-    expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-    expect(result.errors[0]?.message.slice(0, message.length)).toBe(message);
+    expect(query.length).toBeGreaterThan(CAP - 64);
+    expect(ms).toBeLessThan(limit);
+    expect(value.errors[0]?.message.slice(0, message.length)).toBe(message);
   });
 });
 
 describe("each query guard at the size cap", () => {
   const today = "2026-12-05";
-  it.each<[string, (query: string) => unknown, string]>([
+  it.each<[string, (query: string) => unknown, Sized]>([
     [
       "block comments that never close",
       dateLiteralError,
@@ -243,7 +282,8 @@ describe("each query guard at the size cap", () => {
     [
       "many items over many keys",
       groupByCoverageError,
-      `SELECT ${"x, ".repeat(CAP / 6)}x GROUP BY ${"y, ".repeat(CAP / 6)}y`,
+      (size) =>
+        `SELECT ${"x, ".repeat(size / 6)}x GROUP BY ${"y, ".repeat(size / 6)}y`,
     ],
     [
       "many GROUP BY keys",
@@ -268,27 +308,29 @@ describe("each query guard at the size cap", () => {
     [
       "an item of nested units( named by many ordinals",
       inventoryGroupByError,
-      `SELECT ${"units(".repeat(CAP / 14)}balance${")".repeat(CAP / 14)} GROUP BY ${half("1, ")}1`,
+      (size) =>
+        `SELECT ${"units(".repeat(size / 14)}balance${")".repeat(size / 14)} GROUP BY ${half(size, "1, ")}1`,
     ],
     [
       "many keys over many items",
       inventoryGroupByError,
-      `SELECT ${half("x, ")}x GROUP BY ${half("y, ")}y`,
+      (size) => `SELECT ${half(size, "x, ")}x GROUP BY ${half(size, "y, ")}y`,
     ],
     [
       "many keys over a subquery's many items",
       inventoryGroupByError,
-      `SELECT * FROM (SELECT ${half("x, ")}x) GROUP BY ${half("y, ")}y`,
+      (size) =>
+        `SELECT * FROM (SELECT ${half(size, "x, ")}x) GROUP BY ${half(size, "y, ")}y`,
     ],
     [
       "many keys over many items",
       withStockGroupKeys,
-      `SELECT ${half("x, ")}x GROUP BY ${half("y, ")}y`,
+      (size) => `SELECT ${half(size, "x, ")}x GROUP BY ${half(size, "y, ")}y`,
     ],
     [
       "many keys over many items",
       withStockOrderKeys,
-      `SELECT ${half("x, ")}x ORDER BY ${half("y, ")}y`,
+      (size) => `SELECT ${half(size, "x, ")}x ORDER BY ${half(size, "y, ")}y`,
     ],
     [
       "many accounts items",
@@ -298,17 +340,20 @@ describe("each query guard at the size cap", () => {
     [
       "many aliased accounts items",
       entryAccountsError,
-      `SELECT ${numbered((index) => `accounts AS a${index}, `, CAP - 32)}date FROM #entries`,
+      (size) =>
+        `SELECT ${numbered((index) => `accounts AS a${index}, `, size - 32)}date FROM #entries`,
     ],
     [
       "many ORDER BY ordinals over many accounts items",
       entryAccountsError,
-      `SELECT ${half("accounts, ")}date FROM #entries ORDER BY ${half("1, ")}1`,
+      (size) =>
+        `SELECT ${half(size, "accounts, ")}date FROM #entries ORDER BY ${half(size, "1, ")}1`,
     ],
     [
       "many aliased other_accounts items",
       (query) => otherAccountsError(query, REPEATS),
-      `SELECT ${numbered((index) => `other_accounts AS a${index}, `, CAP - 32)}date`,
+      (size) =>
+        `SELECT ${numbered((index) => `other_accounts AS a${index}, `, size - 32)}date`,
     ],
     [
       "many accounts items",
@@ -330,16 +375,18 @@ describe("each query guard at the size cap", () => {
       joinstrArityError,
       nested("SELECT ", "joinstr(", "tags", ")"),
     ],
-  ])("%s reads in a second (%#)", (_, guard, query) => {
+  ])("%s reads in linear time (%#)", async (_, guard, sized) => {
+    const { query, ms, limit } = await atTheCap(sized, guard);
     expect(query.length).toBeGreaterThan(CAP - 64);
-    expect(timed(() => guard(query)).ms).toBeLessThan(BUDGET_MS);
+    expect(ms).toBeLessThan(limit);
   });
 
-  it("closes no SELECT past the outermost on a stray `)`, instead of filling memory", () => {
-    const { value, ms } = timed(() =>
+  it("closes no SELECT past the outermost on a stray `)`, instead of filling memory", async () => {
+    const { value, ms } = await timed(() =>
       inventoryGroupByError("SELECT date GROUP BY x))"),
     );
     expect(value).toBeUndefined();
-    expect(ms).toBeLessThan(BUDGET_MS);
+    // It read 24 characters: no machine takes a second for that.
+    expect(ms).toBeLessThan(1000);
   });
 });
