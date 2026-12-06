@@ -10648,6 +10648,14 @@
             "title": "Meta",
             "description": "Metadata of the directive"
           },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
+          },
           "entry_hash": {
             "type": "string",
             "title": "Entry Hash",
@@ -10754,6 +10762,14 @@
             "title": "Meta",
             "description": "Metadata of the directive"
           },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
+          },
           "entry_hash": {
             "type": "string",
             "title": "Entry Hash",
@@ -10831,6 +10847,14 @@
             ],
             "title": "Meta",
             "description": "Metadata of the directive"
+          },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
           },
           "entry_hash": {
             "type": "string",
@@ -10950,6 +10974,14 @@
             "title": "Meta",
             "description": "Metadata of the directive"
           },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
+          },
           "entry_hash": {
             "type": "string",
             "title": "Entry Hash",
@@ -11055,6 +11087,14 @@
             "title": "Meta",
             "description": "Metadata of the directive"
           },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
+          },
           "entry_hash": {
             "type": "string",
             "title": "Entry Hash",
@@ -11157,6 +11197,14 @@
             "title": "Meta",
             "description": "Metadata of the directive"
           },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
+          },
           "entry_hash": {
             "type": "string",
             "title": "Entry Hash",
@@ -11240,6 +11288,14 @@
             ],
             "title": "Meta",
             "description": "Metadata of the directive"
+          },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
           },
           "entry_hash": {
             "type": "string",
@@ -11342,6 +11398,14 @@
             ],
             "title": "Meta",
             "description": "Metadata of the directive"
+          },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
           },
           "entry_hash": {
             "type": "string",
@@ -11447,6 +11511,14 @@
             ],
             "title": "Meta",
             "description": "Metadata of the directive"
+          },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
           },
           "entry_hash": {
             "type": "string",
@@ -11557,6 +11629,14 @@
             "title": "Meta",
             "description": "Metadata of the posting"
           },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the posting's `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename, matched as on the entry but filed under this posting's account alone. Absent when no key has a file."
+          },
           "flag": {
             "anyOf": [
               {
@@ -11618,6 +11698,14 @@
             ],
             "title": "Meta",
             "description": "Metadata of the directive"
+          },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
           },
           "entry_hash": {
             "type": "string",
@@ -11701,6 +11789,14 @@
             ],
             "title": "Meta",
             "description": "Metadata of the directive"
+          },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
           },
           "entry_hash": {
             "type": "string",
@@ -11852,6 +11948,14 @@
             ],
             "title": "Meta",
             "description": "Metadata of the directive"
+          },
+          "document_files": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Document Files",
+            "description": "Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file."
           },
           "entry_hash": {
             "type": "string",
