@@ -8,7 +8,9 @@ import {
   entryBalances,
   findEntrySlice,
   findEntrySliceBySourceSha,
+  includeTraversalOrder,
   indexDatedBlocks,
+  loadedFiles,
   normalizeSliceReplacement,
   replaceSliceInFile,
   replacementLineEnding,
@@ -18,6 +20,7 @@ import {
   slicesWithPushScopes,
   sourceDetailsFromProbe,
   splitIntoBlocks,
+  stockLoadOrder,
   type EntrySlice,
 } from "../source-slice";
 import { entryIdFor, hashEntry } from "../entry-hash";
@@ -1179,6 +1182,62 @@ describe("source scan follows include order, not alphabetical (#2)", () => {
     expect(
       findEntrySlice(files, "main.bean", `${base}:1`, dupParse)?.file,
     ).toBe("a.bean");
+  });
+});
+
+describe("a managed price include is loaded where the overlay wrote it (w5/1477)", () => {
+  // The managed-price overlay writes a validated feed under the include's
+  // resolved key, and the engine loads it there, between main.bean's other
+  // includes. A feed the overlay could not validate has no key.
+  const files: FileMap = {
+    "main.bean": [
+      'include "https://beancount.io/prices/BTC-USD"',
+      'include "prices/live.bean"',
+      'include "b.bean"',
+      "",
+    ].join("\n"),
+    "prices/live.bean": [
+      'include "https://beancount.io/prices/ETH-USD"',
+      'include "https://beancount.io/prices/ADA-USD"',
+      "",
+    ].join("\n"),
+    "b.bean": "",
+    "https:/beancount.io/prices/BTC-USD": "2026-12-06 price BTC 46610.17 USD\n",
+    "prices/https:/beancount.io/prices/ETH-USD":
+      "2026-12-06 price ETH 1435.40 USD\n",
+  };
+
+  it("follows a URL include whose key the file map holds, in declaration order", () => {
+    expect(loadedFiles(files, "main.bean")).toEqual([
+      "main.bean",
+      "https:/beancount.io/prices/BTC-USD",
+      "prices/live.bean",
+      "prices/https:/beancount.io/prices/ETH-USD",
+      "b.bean",
+    ]);
+    expect(stockLoadOrder(files, "main.bean")).toEqual([
+      "main.bean",
+      "https:/beancount.io/prices/BTC-USD",
+      "prices/live.bean",
+      "b.bean",
+      "prices/https:/beancount.io/prices/ETH-USD",
+    ]);
+  });
+
+  it("leaves out a URL include with no key, and never reads it as a path", () => {
+    expect(loadedFiles(files, "main.bean")).not.toContain(
+      "prices/https:/beancount.io/prices/ADA-USD",
+    );
+    // A repository file at the collapsed path is not the feed.
+    const shadowed: FileMap = {
+      "main.bean": 'include "https://beancount.io/prices/BTC-USD"\n',
+      "beancount.io/prices/BTC-USD": "2026-12-06 price BTC 1 USD\n",
+    };
+    expect(loadedFiles(shadowed, "main.bean")).toEqual(["main.bean"]);
+    expect(includeTraversalOrder(shadowed, "main.bean")).toEqual([
+      "main.bean",
+      "beancount.io/prices/BTC-USD",
+    ]);
   });
 });
 

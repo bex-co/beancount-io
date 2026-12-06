@@ -961,7 +961,13 @@ export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
   return order;
 }
 
-/** The files one file includes, in declaration order, a glob's sorted. */
+/**
+ * The files one file includes, in declaration order, a glob's sorted. A URL
+ * include is one only when the file map holds its key: the managed-price
+ * overlay writes a validated feed there, and the engine loads it as a file, so
+ * its prices are as written as any other (w5/1477). A missing feed is left to
+ * `reportUrlIncludes`.
+ */
 function includedBy(
   file: string,
   files: FileMap,
@@ -969,8 +975,11 @@ function includedBy(
 ): string[] {
   const included: string[] = [];
   for (const target of extractIncludeTargets(files[file] ?? "")) {
-    if (isUrlIncludeTarget(target)) continue;
     const resolved = resolveIncludeTarget(file, target);
+    if (isUrlIncludeTarget(target)) {
+      if (Object.hasOwn(files, resolved)) included.push(resolved);
+      continue;
+    }
     if (isGlob(resolved)) {
       included.push(
         ...includeGlobMatches(resolved, Object.keys(files), globBudget),
