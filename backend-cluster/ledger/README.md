@@ -681,6 +681,58 @@ orders a 300 EUR hotel before a 45 USD coffee" check and the three entries turn
 stale: the amount keys and the entries can go. The position keys stay while
 upstream ranks currencies by name.
 
+## BQL `ORDER BY` of many keys
+
+The pinned engine finds each `ORDER BY` key by reading the SELECT's columns
+in order, twice: in `find_hidden_order_by_targets`, which looks for an item
+that already holds the key, and in `sort_results`, whose `find_column` looks
+for the column to sort on. When no column name matches the key exactly (an
+uppercase or non-ASCII name, or any call, whose function name is looked up
+first), `find_column` reads them all again and copies each name into a new
+lowercase string. Each key that is not an item adds a hidden column that
+later keys read too. The work grows with the keys times the length of the
+column names, and nothing ends it early: on a one-line ledger, raw engine, in
+process, at the 262,144 bytes backend-v2 lets a query hold,
+`SELECT x, x, … ORDER BY y, y, …` took 14.8 s, the same with `X` and `Y`
+43 s, and with `Ä` and `Ö` 47 s, each answering no error (w31/382).
+
+The ledger service refuses such a query before the engine reads it
+(`order-by-lookups.ts`). Each SELECT is measured on its own: its `ORDER BY`
+keys times the characters of its SELECT, `GROUP BY` and `ORDER BY` lists, with
+a `*` counted as the columns it stands for (128 over a table, `#postings`
+having 31 columns; the width of the SELECT list over a `FROM (SELECT …)`).
+Past 2,000,000 the query is refused, naming the keys, the width and the
+limit. `bqlComplexityRefusal` checks the query as written on the request
+thread, and the worker checks again each text it hands the engine, because
+the stock `ORDER BY` keys above turn a `position` key into twelve. At the
+limit the slowest shapes measured add about 40 ms of lookups per engine run;
+past it, the refusal takes about 0.1 s at the size cap. Queries people write
+sit thousands of times below it: 15 keys over a 100,000-character SELECT
+list still answer. `yarn verify:rustledger` checks both sides of the limit on
+the live engine (`scripts/order-by-lookups.ts`).
+
+Not yet reported upstream; the report needs the owner's authorization.
+Upstream `main` reads the columns the same way (checked 2026-12-05). The
+report, for the owner to file at `rustledger/rustledger`:
+
+> **ORDER BY resolves each key with a linear scan of the columns, so a long
+> SELECT list with many ORDER BY keys takes quadratic time.** With 0.24.0,
+> `SELECT x, x, … ORDER BY y, y, …` of 262,144 bytes (43,690 items, 43,690
+> keys) on a one-line ledger takes about 15 s and returns no error; with
+> uppercase or non-ASCII names about 45 s. In `executor/execution.rs`,
+> `find_hidden_order_by_targets` runs `query.targets.iter().any(…)` once per
+> key and adds a hidden target for every key it misses, duplicates included.
+> In `executor/sort.rs`, `sort_results` calls `find_column` once per key,
+> which scans every column and, when no name matches exactly, scans again
+> with `c.to_lowercase()`, one allocation per column; a function key does
+> this for `func.name` before its full spelling. Building the exact and
+> lowercased name → first-index maps once per `sort_results` call, matching
+> targets through a map keyed by expression and alias, and reusing the
+> hidden column of an identical earlier key makes each of these linear.
+
+Once a release resolves keys in linear time and `verify:rustledger` shows
+it, the limit can rise or go.
+
 ## BQL `accounts` on `#entries`
 
 Stock beanquery fills `accounts` on `#entries` (and `FROM entries`) with

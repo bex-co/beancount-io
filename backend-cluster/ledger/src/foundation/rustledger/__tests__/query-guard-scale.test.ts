@@ -170,9 +170,10 @@ describe("a query at the size cap, through the guards and rewrites", () => {
       ENGINE,
     ],
     [
+      // The rewrites read it all; then the engine is spared it (w31/382).
       "many ORDER BY keys over many items",
       `SELECT ${half("x, ")}x ORDER BY ${half("y, ")}y`,
-      ENGINE,
+      "Query refused: ORDER BY looks up each of its 43,691 keys",
     ],
     [
       "many accounts items on #entries",

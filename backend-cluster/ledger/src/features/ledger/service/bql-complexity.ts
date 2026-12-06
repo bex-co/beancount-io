@@ -1,3 +1,5 @@
+import { orderByLookupRefusal } from "@/foundation/rustledger/order-by-lookups";
+
 /**
  * Operator-scale limits for an incoming BQL query, enforced on the API thread
  * before the query is handed to the engine.
@@ -24,6 +26,13 @@
  * The scan runs on the RAW query, before the normalizer pipeline, so operators
  * inside comments still count. That over-counts rather than under-counts; a
  * false refusal needs hundreds of operators inside a comment.
+ *
+ * One limit is not about recursion: an `ORDER BY` whose keys, times the
+ * SELECT, GROUP BY and ORDER BY lists the engine looks each one up in, pass
+ * `MAX_ORDER_BY_LOOKUPS` (`order-by-lookups.ts`, w31/382). The engine finds
+ * each key by reading every column name, so that work grows with the square
+ * of the query's length and held a worker 13 s at the size backend-v2 lets a
+ * query reach. The worker checks it again on the text it hands the engine.
  */
 
 /**
@@ -290,5 +299,5 @@ export function bqlComplexityRefusal(query: string): string | undefined {
   if (totalOperators > MAX_TOTAL_OPERATORS) {
     return `Query refused: the query uses ${totalOperators} operators, over the limit of ${MAX_TOTAL_OPERATORS}. Split it into smaller queries.`;
   }
-  return undefined;
+  return orderByLookupRefusal(query);
 }
