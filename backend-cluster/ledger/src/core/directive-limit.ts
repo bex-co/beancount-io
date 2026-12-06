@@ -7,6 +7,7 @@ import {
 import { getCacheHelper } from "@/foundation/clients/build-cache";
 import { countLedgerDirectives } from "@/foundation/rustledger";
 import { getMaxDirectives } from "@/core/backend-v2-limits";
+import { decodeProjectedText } from "@/features/gitea/utils/gitea-file-content";
 import { DomainError, ErrorCategory } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 
@@ -156,7 +157,7 @@ export async function checkDirectiveLimitForFileChanges(
       if (newBase64 === null) {
         delete projected[path];
       } else {
-        projected[path] = Buffer.from(newBase64, "base64").toString("utf8");
+        projected[path] = decodeProjectedText(newBase64);
       }
     }
     projectedTotal = await countMap(projected);

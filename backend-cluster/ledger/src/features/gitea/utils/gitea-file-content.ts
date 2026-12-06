@@ -80,6 +80,19 @@ function decodeText(buffer: Buffer, limits: GiteaTextReadLimits): string {
   return text;
 }
 
+/**
+ * Base64 file bytes as text the way the load reads a committed file: its
+ * `TextDecoder` drops a leading byte-order mark, so a marked file loads clean.
+ * A check that projects a write over the loaded ledger must read the written
+ * bytes the same way, or every write that keeps the mark previews `Invalid
+ * token` on line 1 of a file the ledger reads clean (w31/400). Only the check
+ * reads this text: the bytes a write commits keep their mark. An undecodable
+ * byte becomes U+FFFD, as it always did here.
+ */
+export function decodeProjectedText(base64: string): string {
+  return new TextDecoder("utf-8").decode(Buffer.from(base64, "base64"));
+}
+
 function decodeInlineContent(
   response: GiteaTextContents,
   limits: GiteaTextReadLimits,

@@ -108,6 +108,22 @@ describe("which ledgers a checked write counts", () => {
     expect(await countedSizes()).toEqual([1, 2]);
   });
 
+  // w31/400: the load drops a file's leading byte-order mark, and so does the
+  // projection, or a write that keeps the mark hid its first-line entry from
+  // the count of the projected ledger.
+  it("counts a marked file's first-line entry, as the load counts it", async () => {
+    limitMock.mockResolvedValue(2);
+
+    await expect(
+      checkDirectiveLimitForFileChanges({} as never, "alice", "l", {
+        "main.bean": base64(
+          `\uFEFF${MAIN}2024-01-03 open Assets:Savings USD\n`,
+        ),
+      }),
+    ).rejects.toThrow(/free-tier limit of 2 directives .*approximately 3/u);
+    expect(await countedSizes()).toEqual([3, 2]);
+  });
+
   it("counts nothing for a paid ledger", async () => {
     limitMock.mockResolvedValue(-1);
 

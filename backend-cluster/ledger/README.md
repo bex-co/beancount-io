@@ -3913,6 +3913,29 @@ the journal, the Entry Context, a write back and Fava's options, and fails its
 raw-engine check once the engine reads the escapes itself, the cue to delete
 the read.
 
+## Parsing: a file's leading byte-order mark
+
+Stock Beancount 3.2.3 reads a file's bytes as written. A file that starts with
+a UTF-8 byte-order mark (`EF BB BF`, as Windows Notepad and some exports save
+it) reports `Invalid token: '\uFEFF;'` at line 1 in `bean-check`, and a
+first-line `option`, `pushtag` or dated entry is lost. The service reads a
+committed file with `TextDecoder`, which drops a leading mark, so the hosted
+ledger reads such a file clean: `checkLedger`, REST `errors`, GraphQL
+`getLedgerErrors` and every report. That difference is kept on purpose. The
+entry-source writes (w21/368) and backend-v2's line scanners (w31/100) build
+on it, and a write keeps the mark in the bytes it commits.
+
+A write's projection reads the bytes it would commit the same way
+(`decodeProjectedText`, `gitea-file-content.ts`). That covers the check behind
+every dry run and bean-check-gated write (`checkProjectedErrors`, and the
+entry IDs and source files a write projects), the guided-setup check
+(`checkLedgerFiles`) and the directive limit. It used to keep the mark, so
+every append, entry add, rename or file edit that kept it previewed `Invalid
+token` on a line the write did not touch and was refused, though the ledger
+read the file clean (w31/400). `yarn verify:rustledger`
+(`scripts/byte-order-mark.ts`) pins a clean preview for a first-line comment,
+option, pushtag and dated entry, in `main.bean` and in an included file.
+
 ## Includes: glob patterns
 
 Beancount expands an `include` with Python's

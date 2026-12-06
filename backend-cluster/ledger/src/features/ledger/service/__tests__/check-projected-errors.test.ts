@@ -529,6 +529,67 @@ describe("checkProjectedErrors", () => {
   });
 });
 
+// w31/400: the load reads a committed file with `TextDecoder`, which drops a
+// leading byte-order mark, so a marked file loads clean. The projection kept
+// the mark in each written file, and the engine read line 1 as `Invalid
+// token: '\uFEFF;'`: every write that kept the mark was refused.
+const BOM = "\uFEFF";
+const FIRST_LINES = [
+  ["a comment", "; probe file\n"],
+  ["an option", 'option "operating_currency" "USD"\n'],
+  ["a pushtag", "pushtag #qa\n"],
+  ["a dated entry", "2026-08-17 open Assets:Bank USD\n"],
+  ["a wrong date", "2026-13-01 open Assets:Bank USD\n"],
+] as const;
+
+describe("a file that starts with a byte-order mark", () => {
+  describe.each(FIRST_LINES)("whose first line is %s", (_first, line) => {
+    const text = `${line}${MAIN}`;
+
+    it("projects a write that keeps the mark as the load read the file", async () => {
+      // What the load read of the committed, marked files.
+      const main = `${line}${MAIN}include "qa/marked.bean"\n`;
+      committed({ "main.bean": main, "qa/marked.bean": text }, {});
+      const appended = `${text}2026-09-01 close Assets:Bank\n`;
+      await service().checkProjectedErrors({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        overlays: [
+          { path: "qa/marked.bean", content: b64(`${BOM}${appended}`) },
+          { path: "main.bean", content: b64(`${BOM}${main}`) },
+        ],
+      });
+      expect(parseMock.mock.calls[0]?.[0]).toEqual({
+        "main.bean": main,
+        "qa/marked.bean": appended,
+      });
+    });
+
+    it("checks a guided setup's marked files without the mark", async () => {
+      await service().checkLedgerFiles({
+        files: [
+          { path: "main.bean", content: b64(`${BOM}${text}`) },
+          { path: "other.bean", content: b64(`${BOM}${text}`) },
+        ],
+      });
+      expect(parseMock.mock.calls[0]?.[0]).toEqual({
+        "main.bean": text,
+        "other.bean": text,
+      });
+    });
+  });
+
+  it("drops only the one mark the file starts with, as the load does", async () => {
+    const kept = `${BOM}${MAIN}; a mark mid-file ${BOM}stays\n`;
+    await service().checkProjectedErrors({
+      ledgerId: "alice/main",
+      userId: "user-1",
+      overlays: [{ path: "main.bean", content: b64(`${BOM}${kept}`) }],
+    });
+    expect(parseMock.mock.calls[0]?.[0]).toEqual({ "main.bean": kept });
+  });
+});
+
 // w23/048: a guided setup's files have no repository to project onto yet.
 describe("checkLedgerFiles", () => {
   it("parses exactly the given files from main.bean", async () => {

@@ -67,6 +67,7 @@ import {
 import type { CacheHelper } from "@/shared/cache";
 import type { DirectiveJson } from "@rustledger/wasm";
 import { accountEntryCounts } from "@/features/ledger/utils/account-entries";
+import { decodeProjectedText } from "@/features/gitea/utils/gitea-file-content";
 import {
   toAttributesPublic,
   toBeancountErrorsPublic,
@@ -620,7 +621,7 @@ export class LedgerDataService implements ILedgerDataService {
           `files[${index}].content must be base64 text or null`,
         );
       }
-      const text = Buffer.from(overlay.content, "base64").toString("utf8");
+      const text = decodeProjectedText(overlay.content);
       totalBytes += text.length;
       if (enforceInputLimits && totalBytes > MAX_PROJECTED_BYTES) {
         throw new BadUserInputError(
@@ -682,7 +683,7 @@ export class LedgerDataService implements ILedgerDataService {
         throw new BadUserInputError(`files[${index}] must carry text content`);
       }
       assertSafeRepoPath(file.path, `files[${index}].path`);
-      const text = Buffer.from(file.content, "base64").toString("utf8");
+      const text = decodeProjectedText(file.content);
       totalBytes += text.length;
       if (totalBytes > MAX_PROJECTED_BYTES) {
         throw new BadUserInputError(

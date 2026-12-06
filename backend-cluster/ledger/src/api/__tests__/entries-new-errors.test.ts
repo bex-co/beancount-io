@@ -195,6 +195,19 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
     expect(baselineReads).toBe(1);
   });
 
+  // w31/400: the check reads the file without its byte-order mark, as the
+  // load does; the bytes committed keep it.
+  it("keeps a marked file's byte-order mark in the bytes it commits", async () => {
+    mainContent = `\uFEFF${DEFAULT_MAIN}`;
+    const response = await post({ entries: [open("Assets:Savings")] });
+    expect(response.status).toBe(200);
+    const bytes = Buffer.from(committed[0].files[0].content, "base64");
+    expect([...bytes.subarray(0, 4)]).toEqual([0xef, 0xbb, 0xbf, 0x32]);
+    expect(fromB64(committed[0].files[0].content)).toMatch(
+      /^\uFEFF2026-01-01 open Assets:Cash USD\n[^]*\n2026-10-17 open Assets:Savings +USD\n/u,
+    );
+  });
+
   it("does not blame the write for errors the ledger already had", async () => {
     baselineErrors = [
       {

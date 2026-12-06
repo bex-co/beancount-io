@@ -108,6 +108,7 @@ import {
 } from "./edit-error-lines";
 import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyProjectedIncludes } from "./projected-includes";
+import { verifyByteOrderMark } from "./byte-order-mark";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyServedCrlfSource } from "./served-crlf-source";
 import { verifyStrayCarriageReturns } from "./stray-carriage-returns";
@@ -12714,6 +12715,7 @@ poptag #qa-pushed
   await verifyStrayCarriageReturns();
   await verifyPostingComments();
   await verifyProjectedIncludes();
+  await verifyByteOrderMark();
   await verifyProjectedDocuments();
   await verifyKnownLotErrors();
   await verifyKnownCommodityErrors();
