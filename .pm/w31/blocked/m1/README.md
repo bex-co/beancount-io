@@ -1,6 +1,6 @@
 # w31 · m1 — Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins
 
-**Worker:** worker1 **Goal:** An agent or API client reads a ledger's Fava options (fiscal year end, conversion currencies, upcoming-events horizon, …), its beancount.io file-routing options and a bank connection's last sync over REST and MCP, as the dashboard already does over GraphQL, and the parity gate notices the next nested field that has no twin. **Status:** todo (t001–t006 done)
+**Worker:** worker1 **Goal:** An agent or API client reads a ledger's Fava options (fiscal year end, conversion currencies, upcoming-events horizon, …), its beancount.io file-routing options and a bank connection's last sync over REST and MCP, as the dashboard already does over GraphQL, and the parity gate notices the next nested field that has no twin. **Status:** blocked (t001–t006 done; t007 waits on a backend-v2 deploy)
 
 **Severity:** minor. **Owner:** `backend-cluster/backend-v2` (adapters, op table, docs), with the OpenAPI snapshot consumers in `cli/` and `backend-cluster/idl/`. **Estimate:** about 3.5–4 hours across seven tasks, following the w6/m3 precedent for `Ledger.options`.
 
@@ -15,6 +15,20 @@
 | t005 | Simplify — **DONE** | 15m | t004 |
 | t006 | Test coverage — **DONE** | 35m | t004, t005 |
 | t007 | Closeout | 10m | t006 |
+
+## Blocked
+
+**Milestone blocked 2026-12-06.** Everything except the live check is shipped and green on `main`:
+- `5be67368e` (backend-v2): the root twins, the REST routes and resources, `lastSync` on every bank row, the nested-resolver guard, the docs, and the parity tests.
+- `f58ce76bc` (cli): the re-pinned spec and regenerated client.
+
+The Definition of done's last bullet can only be observed on production, and production backend-v2 was last redeployed around 2026-12-04, before these commits.
+
+**Unblock:** backend-v2 deployed to production at or after `5be67368e`. Then the worker reruns steps 2 and 3 of the live finding against the QA ledger:
+- MCP `resources/read` of `beancount://<qa-owner>/mcp-agent-eval/fava-options` and `…/bcio-options` return the values GraphQL `getLedger { favaOptions bcioOptions }` returns, and `resources/templates/list` lists both templates;
+- REST `GET /api-gateway/v1/ledgers/<qa-owner>/mcp-agent-eval/fava-options` and `…/bcio-options` answer 200 with the same values.
+
+With the date recorded, the worker closes t007. **Who can clear it:** the operator (backend-v2 deploy).
 
 ## Live finding
 

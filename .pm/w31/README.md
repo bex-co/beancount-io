@@ -4,7 +4,7 @@
 
 ## Milestones
 
-- [ ] **m1** — [Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins](./m1/README.md) (7 tasks; A1) ← from `/qa-find-bugs-mcp w31 LAND=1` (routine `mcp-qa`), 2026-12-06
+- [ ] **m1** — [Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins](./blocked/m1/README.md) (7 tasks; A1) ← from `/qa-find-bugs-mcp w31 LAND=1` (routine `mcp-qa`), 2026-12-06 — **blocked:** shipped in `5be67368e`; the live REST and MCP check waits on a backend-v2 deploy
 
 ## Dropped
 
