@@ -14,6 +14,7 @@ import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LLMParserResolver } from "../llm-parser-resolver";
 import {
   LLMService,
+  TEXT_ENCODING_HINT,
   UNREADABLE_STATEMENT_HINT,
 } from "../../service/llm-service";
 import { S3Client } from "@aws-sdk/client-s3";
@@ -479,6 +480,143 @@ it.each([
     }
   },
 );
+
+// w31/412: a text upload was read as UTF-8 with replacement, so a Windows-1252
+// OFX memo reached the model with U+FFFD and grounding blanked it; bytes that
+// are not text in any encoding they name now fail as bad input everywhere.
+describe("text upload encodings (w31/412)", () => {
+  const ofx = Buffer.from(
+    "OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nSECURITY:NONE\r\nENCODING:USASCII\r\nCHARSET:1252\r\nCOMPRESSION:NONE\r\nOLDFILEUID:NONE\r\nNEWFILEUID:NONE\r\n\r\n" +
+      "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\r\n" +
+      "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260105<TRNAMT>-12.50<FITID>1<NAME>Café Müller<MEMO>Crème brûlée</STMTTRN>\r\n" +
+      "</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\r\n",
+    "latin1",
+  );
+  const ofxArgs = {
+    s3ObjectKey: "tmp/usr_alice/statement.ofx",
+    fileFormat: "ofx",
+  };
+  const ofxRows = [
+    {
+      date: "2026-01-05",
+      payee: "Café Müller",
+      description: "Crème brûlée",
+      amount: -12.5,
+    },
+  ];
+
+  function serve(bytes: Buffer) {
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockImplementation(
+        jest.requireActual<
+          typeof import("../../utils/extract-transactions-from-file")
+        >("../../utils/extract-transactions-from-file")
+          .extractTransactionsFromFile,
+      );
+    jest.mocked(callLLM).mockResolvedValue({
+      transactions: ofxRows,
+      tokenUsage: { inputTokens: 80, outputTokens: 20 },
+    });
+    const nativeFetch = global.fetch;
+    return jest
+      .spyOn(global, "fetch")
+      .mockImplementation((url, init) =>
+        String(url) === "https://storage.invalid/fixture"
+          ? Promise.resolve(new Response(new Uint8Array(bytes)))
+          : nativeFetch(url, init),
+      );
+  }
+
+  it("reads a Windows-1252 OFX 1.02 memo whole on every surface", async () => {
+    const fetchFile = serve(ofx);
+    const f = await fixture(identity, undefined, async () => ({
+      contentType: "application/x-ofx",
+    }));
+    try {
+      const r = await f.rest(ofxArgs);
+      const g = await f.gql(ofxArgs);
+      const m = await f.mcp(ofxArgs);
+      expect(r.status).toBe(200);
+      expect(g.errors).toBeUndefined();
+      expect(m.isError).not.toBe(true);
+      for (const result of [
+        await r.json(),
+        g.data!.parseFile,
+        (m.structuredContent as { result: unknown }).result,
+      ])
+        expect(result).toEqual({ rows: ofxRows });
+      expect(callLLM).toHaveBeenCalledTimes(3);
+      for (const [{ messages }] of jest.mocked(callLLM).mock.calls) {
+        const sent = String(messages[0].content);
+        expect(sent).toContain("<NAME>Café Müller<MEMO>Crème brûlée");
+        expect(sent).not.toContain(String.fromCharCode(0xfffd));
+      }
+      expect(f.charge).toHaveBeenCalledTimes(3);
+    } finally {
+      await f.close();
+      fetchFile.mockRestore();
+    }
+  });
+
+  it.each([
+    [
+      "UTF-16 without a byte-order mark",
+      Buffer.from("Date,Payee,Amount\r\n2026-01-05,Café,-12.50\r\n", "utf16le"),
+      "text/csv",
+    ],
+    [
+      "Windows-1252 bytes typed as UTF-8",
+      Buffer.from("Date,Payee,Amount\r\n2026-01-05,Café,-12.50\r\n", "latin1"),
+      "text/csv; charset=utf-8",
+    ],
+  ])(
+    "refuses %s as the same bad input on every surface, before the model or a charge",
+    async (_name, bytes, contentType) => {
+      const fetchFile = serve(bytes);
+      const f = await fixture(identity, undefined, async () => ({
+        contentType,
+      }));
+      try {
+        const r = await f.rest();
+        expect(r.status).toBe(400);
+        const rest = (await r.json()) as {
+          error: { code: string; message: string; metadata: unknown };
+        };
+        expect(rest).toMatchObject({
+          error: {
+            code: "BAD_USER_INPUT",
+            message: expect.stringMatching(/^objectKey must name UTF-8 text/),
+            metadata: { field: "objectKey", hint: TEXT_ENCODING_HINT },
+          },
+        });
+        const g = await f.gql();
+        const gqlError = g.errors![0];
+        expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
+          message: rest.error.message,
+          extensions: { code: "BAD_USER_INPUT", hint: TEXT_ENCODING_HINT },
+        });
+        const m = await f.mcp();
+        expect(m.isError).toBe(true);
+        expect(m.structuredContent).toMatchObject({
+          ok: false,
+          error: {
+            code: "BAD_USER_INPUT",
+            message: rest.error.message,
+            hint: TEXT_ENCODING_HINT,
+          },
+        });
+        expect(TEXT_ENCODING_HINT).toContain("CSV UTF-8");
+        expect(f.download).toHaveBeenCalledTimes(3);
+        expect(callLLM).not.toHaveBeenCalled();
+        expect(f.charge).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+        fetchFile.mockRestore();
+      }
+    },
+  );
+});
 
 it("refuses exhausted quota before downloading or parsing", async () => {
   const f = await fixture();

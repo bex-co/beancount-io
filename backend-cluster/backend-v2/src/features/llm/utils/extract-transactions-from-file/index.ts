@@ -15,16 +15,19 @@ export async function extractTransactionsFromFile({
   fileUrl,
   format,
   mediaType,
+  charset,
 }: {
   llmClient: LLMClient;
   fileUrl: string;
   format: string;
   mediaType?: string;
+  charset?: string;
 }): Promise<ExtractTransactionsResult & { removedDescriptionCount?: number }> {
   const { system, messages, sourceText } = await prepareLlmMessage({
     fileUrl,
     format,
     mediaType,
+    charset,
     prompts: {
       system: buildTransactionSystemPrompt,
       text: buildTransactionTextAnalysisPrompt,

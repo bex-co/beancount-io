@@ -5,7 +5,11 @@ jest.mock("../../utils/recommend-accounts", () => ({
   recommendAccounts: jest.fn(),
 }));
 
-import { LLMService, UNREADABLE_STATEMENT_HINT } from "../llm-service";
+import {
+  LLMService,
+  TEXT_ENCODING_HINT,
+  UNREADABLE_STATEMENT_HINT,
+} from "../llm-service";
 import type { Identity } from "@/server/api/identity";
 import { AuthorizationService } from "@/server/api/authorization";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
@@ -448,6 +452,179 @@ describe("LLMService parseFile fileFormat validation", () => {
       expect(check).not.toHaveBeenCalled();
       expect(getObjectMetadata).not.toHaveBeenCalled();
       expect(generateDownloadUrl).not.toHaveBeenCalled();
+    },
+  );
+});
+
+// w31/412: every text upload was read as UTF-8 with replacement, so a
+// Windows-1252 OFX or CSV reached the model as "Caf� M�ller", a UTF-16 CSV as
+// letters split by NULs, and grounding blanked the description a faithful
+// model read. The bytes here are what the upload stores; the model is a stub
+// that records its prompt and answers as one that read the statement right.
+describe("LLMService decodes a text statement by what its bytes say", () => {
+  const user: Identity = {
+    userId: "usr_1",
+    method: "session",
+    scopes: new Set(),
+  };
+  const REPLACEMENT = String.fromCharCode(0xfffd);
+  const NUL = String.fromCharCode(0);
+  const csv =
+    "Date,Payee,Description,Amount\r\n2026-01-05,Café Müller,Crème brûlée,-12.50\r\n";
+  const ofx =
+    "OFXHEADER:100\r\nDATA:OFXSGML\r\nVERSION:102\r\nSECURITY:NONE\r\nENCODING:USASCII\r\nCHARSET:1252\r\nCOMPRESSION:NONE\r\nOLDFILEUID:NONE\r\nNEWFILEUID:NONE\r\n\r\n" +
+    "<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\r\n" +
+    "<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260105<TRNAMT>-12.50<FITID>1<NAME>Café Müller<MEMO>Crème brûlée</STMTTRN>\r\n" +
+    "</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\r\n";
+  const cp1252 = (text: string) => Buffer.from(text, "latin1");
+  const utf16le = (text: string) => Buffer.from(text, "utf16le");
+  function utf16be(text: string): Buffer {
+    const bytes = utf16le(text);
+    for (let i = 0; i < bytes.length; i += 2) {
+      [bytes[i], bytes[i + 1]] = [bytes[i + 1], bytes[i]];
+    }
+    return bytes;
+  }
+  const withPrefix = (prefix: number[], bytes: Buffer) =>
+    Buffer.concat([Buffer.from(prefix), bytes]);
+  const faithfulRow = {
+    date: "2026-01-05",
+    payee: "Café Müller",
+    description: "Crème brûlée",
+    amount: -12.5,
+  };
+  const getObjectMetadata = jest.fn();
+  const addTokenUsage = jest.fn();
+
+  function parse(
+    bytes: Buffer,
+    contentType: string,
+    key = "tmp/usr_1/statement.csv",
+    format = "csv",
+  ) {
+    getObjectMetadata.mockResolvedValue({ contentType });
+    jest
+      .spyOn(global, "fetch")
+      .mockImplementation(async () => new Response(new Uint8Array(bytes)));
+    return new LLMService(
+      { getApiContext: jest.fn() } as never,
+      {
+        getObjectMetadata,
+        generateDownloadUrl: async () => ({
+          downloadUrl: "https://storage.invalid/statement",
+          expiresIn: 600,
+        }),
+      } as never,
+      {
+        check: jest.fn().mockResolvedValue({ allowed: true }),
+        addTokenUsage,
+      } as never,
+      {
+        openai: { apiKey: "test-key", baseUrl: "https://api.openai.com/v1" },
+      } as never,
+      new AuthorizationService({ check: async () => true }),
+    ).parseFile(user, key, format);
+  }
+
+  function sentText(): string {
+    const [[{ messages }]] = jest.mocked(callLLM).mock.calls;
+    return String(messages[0].content);
+  }
+
+  beforeEach(() => {
+    jest.mocked(callLLM).mockReset();
+    jest.mocked(callLLM).mockResolvedValue({
+      transactions: [faithfulRow],
+      tokenUsage: { inputTokens: 3, outputTokens: 2 },
+    });
+    addTokenUsage.mockReset();
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    ["UTF-8 (control)", Buffer.from(csv, "utf8"), "text/csv"],
+    [
+      "UTF-8 with its BOM (control)",
+      withPrefix([0xef, 0xbb, 0xbf], Buffer.from(csv, "utf8")),
+      "text/csv",
+    ],
+    ["Windows-1252, undeclared", cp1252(csv), "text/csv"],
+    [
+      "Windows-1252, declared by its type",
+      cp1252(csv),
+      "text/csv; charset=windows-1252",
+    ],
+    [
+      "UTF-16LE with its BOM (Excel's Unicode Text)",
+      withPrefix([0xff, 0xfe], utf16le(csv)),
+      "text/csv",
+    ],
+    [
+      "UTF-16BE with its BOM",
+      withPrefix([0xfe, 0xff], utf16be(csv)),
+      "text/csv",
+    ],
+  ])(
+    "sends a %s CSV whole and keeps the description",
+    async (_name, bytes, contentType) => {
+      await expect(parse(bytes, contentType)).resolves.toEqual({
+        rows: [faithfulRow],
+      });
+      expect(sentText()).toContain(
+        "2026-01-05,Café Müller,Crème brûlée,-12.50",
+      );
+      expect(sentText()).not.toContain(REPLACEMENT);
+      expect(sentText()).not.toContain(NUL);
+      expect(addTokenUsage).toHaveBeenCalledWith("usr_1", 5);
+    },
+  );
+
+  it("reads an OFX 1.02 statement in the CHARSET:1252 its header declares", async () => {
+    await expect(
+      parse(cp1252(ofx), "application/x-ofx", "tmp/usr_1/s.ofx", "ofx"),
+    ).resolves.toEqual({ rows: [faithfulRow] });
+    expect(sentText()).toContain("<NAME>Café Müller<MEMO>Crème brûlée");
+    expect(sentText()).not.toContain(REPLACEMENT);
+  });
+
+  it("keeps a literal U+FFFD that valid UTF-8 holds, and what a model copies of it", async () => {
+    const text = `Date,Payee,Description,Amount\r\n2026-01-05,Café Müller,Cr${REPLACEMENT}me,-12.50\r\n`;
+    const row = { ...faithfulRow, description: `Cr${REPLACEMENT}me` };
+    jest.mocked(callLLM).mockResolvedValue({
+      transactions: [row],
+      tokenUsage: { inputTokens: 3, outputTokens: 2 },
+    });
+    await expect(parse(Buffer.from(text, "utf8"), "text/csv")).resolves.toEqual(
+      { rows: [row] },
+    );
+  });
+
+  it.each([
+    ["UTF-16LE without a BOM", utf16le(csv), "text/csv", "NUL"],
+    [
+      "Windows-1252 bytes typed as UTF-8",
+      cp1252(csv),
+      "text/csv; charset=utf-8",
+      "not valid utf-8",
+    ],
+    [
+      "bytes Windows-1252 leaves undefined",
+      Buffer.from([0x41, 0x2c, 0x81, 0x8d, 0x0d, 0x0a]),
+      "text/csv",
+      "neither UTF-8 nor Windows-1252",
+    ],
+  ])(
+    "refuses %s as bad input before the model and any charge",
+    async (_name, bytes, contentType, reason) => {
+      await expect(parse(bytes, contentType)).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        message: expect.stringContaining(reason),
+        metadata: { field: "objectKey", hint: TEXT_ENCODING_HINT },
+      });
+      expect(TEXT_ENCODING_HINT).toContain("CSV UTF-8");
+      expect(callLLM).not.toHaveBeenCalled();
+      expect(addTokenUsage).not.toHaveBeenCalled();
     },
   );
 });

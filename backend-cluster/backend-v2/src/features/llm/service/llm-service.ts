@@ -26,6 +26,8 @@ import { categorizeTransactions } from "../utils/categorize-transactions";
 import { estimateCategorizationTokens } from "../utils/categorize-transactions/estimate-tokens";
 import { assertSuggestBatchSize } from "../utils/suggest-categories-cap";
 import { modelProxyError } from "../utils/model-proxy-error";
+import { UndecodableTextError } from "../utils/decode-text-upload";
+import { mediaTypeCharset } from "@/shared/media-type";
 import {
   isUnreadableFile,
   statementMediaType,
@@ -75,6 +77,12 @@ export const UPLOAD_TYPE_HINT = `Upload the file again: ${REUPLOAD_HINT}`;
  * spreadsheet workbook, a Word file, an iPhone's HEIC (w21/325, w31/411).
  */
 export const UNREADABLE_STATEMENT_HINT = `Save or export it in a format the models read (a spreadsheet as CSV UTF-8, a document as PDF, a photo as JPEG or PNG) and upload that: ${REUPLOAD_HINT}`;
+
+/**
+ * What to do about a text statement whose bytes are not text in the encoding
+ * it names or in UTF-8 or Windows-1252 (w31/412).
+ */
+export const TEXT_ENCODING_HINT = `Export it as UTF-8 (in Excel, save as "CSV UTF-8"), or name its encoding in the upload's type (\`text/csv; charset=windows-1250\`), and upload that: ${REUPLOAD_HINT}`;
 
 // Domain types (transport-agnostic, no TypeGraphQL decorators)
 type ParsedTransaction = {
@@ -283,12 +291,23 @@ export class LLMService implements ILLMService {
     const { downloadUrl } =
       await this.assetStorage.generateDownloadUrl(s3ObjectKey);
 
+    // A text upload is decoded by its byte-order mark, the stored type's
+    // charset, UTF-8, its own header's charset, or Windows-1252; bytes none
+    // of those read are refused before the model and any charge (w31/412).
     const { transactions, tokenUsage, removedDescriptionCount } =
       await extractTransactionsFromFile({
         llmClient: this.llmClient,
         fileUrl: downloadUrl,
         format,
         mediaType,
+        charset: mediaTypeCharset(stored),
+      }).catch((error: unknown) => {
+        if (!(error instanceof UndecodableTextError)) throw error;
+        throw new BadUserInputError(
+          `objectKey must name UTF-8 text, UTF-16 with a byte-order mark, or text in a charset its type or header names; ${error.message}`,
+          "objectKey",
+          TEXT_ENCODING_HINT,
+        );
       });
 
     if (removedDescriptionCount) {

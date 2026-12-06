@@ -18,9 +18,8 @@ const QUOTED_STRING =
   '"(?:[ \\x21\\x23-\\x5b\\x5d-\\x7e]|\\\\[ \\x21-\\x7e])*"';
 const ESSENCE = `${MEDIA_TYPE_NAME}/${MEDIA_TYPE_NAME}`;
 const ESSENCE_RE = new RegExp(`^${ESSENCE}$`);
-const MEDIA_TYPE_RE = new RegExp(
-  `^${ESSENCE}(?: *; *${HTTP_TOKEN}=(?:${HTTP_TOKEN}|${QUOTED_STRING}))*$`,
-);
+const PARAMETER = ` *; *(${HTTP_TOKEN})=(${HTTP_TOKEN}|${QUOTED_STRING})`;
+const MEDIA_TYPE_RE = new RegExp(`^${ESSENCE}(?:${PARAMETER})*$`);
 
 /** Whether `value` is a whole media type: `type/subtype`, then any `; name=value` parameters. */
 export function isMediaType(value: string): boolean {
@@ -39,4 +38,30 @@ export function mediaTypeEssence(
   return essence && ESSENCE_RE.test(essence)
     ? essence.toLowerCase()
     : undefined;
+}
+
+/**
+ * The `charset` a whole media type declares, unquoted, so
+ * `text/csv; Charset="windows-1252"` reads `windows-1252`. Parameter names
+ * are case-insensitive (RFC 9110 §5.6.6). Undefined when it declares none or
+ * is not a whole media type. A parse decodes a text upload with it (w31/412).
+ */
+export function mediaTypeCharset(
+  value: string | undefined,
+): string | undefined {
+  if (!value || !isMediaType(value)) return undefined;
+  const essenceEnd = value.search(/[ ;]/);
+  if (essenceEnd < 0) return undefined;
+  const parameters = new RegExp(PARAMETER, "y");
+  parameters.lastIndex = essenceEnd;
+  for (
+    let match = parameters.exec(value);
+    match;
+    match = parameters.exec(value)
+  ) {
+    const [, name, raw] = match;
+    if (name.toLowerCase() !== "charset") continue;
+    return raw.startsWith('"') ? raw.slice(1, -1).replace(/\\(.)/g, "$1") : raw;
+  }
+  return undefined;
 }

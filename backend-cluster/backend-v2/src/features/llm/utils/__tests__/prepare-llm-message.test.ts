@@ -22,8 +22,8 @@ it("returns exactly the downloaded text used in the model message without anothe
     mediaType: "text/csv",
     prompts,
   });
-  // Response.text performs the platform's UTF-8 BOM removal once; grounding and
-  // the model must receive the same decoded string, including its line endings.
+  // The decoder drops the UTF-8 BOM once; grounding and the model must
+  // receive the same decoded string, including its line endings.
   const decoded = source.slice(1);
   expect(prepared).toEqual({
     system: "System csv",
@@ -32,6 +32,25 @@ it("returns exactly the downloaded text used in the model message without anothe
   });
   expect(fetchFile).toHaveBeenCalledTimes(1);
   expect(fetchFile).toHaveBeenCalledWith(url);
+});
+
+// w31/412: the stored type's charset decodes the bytes, for the model and
+// grounding alike; Windows-1250 bytes read as Windows-1252 would be "£ódŸ".
+it("decodes downloaded text in the charset it is given", async () => {
+  jest
+    .spyOn(global, "fetch")
+    .mockResolvedValue(new Response(Buffer.from([0xa3, 0xf3, 0x64, 0x9f])));
+  const prepared = await prepareLlmMessage({
+    fileUrl: url,
+    format: "csv",
+    mediaType: "text/csv",
+    charset: "windows-1250",
+    prompts,
+  });
+  expect(prepared.sourceText).toBe("Łódź");
+  expect(prepared.messages).toEqual([
+    { role: "user", content: "Text csv: Łódź" },
+  ]);
 });
 
 it.each([

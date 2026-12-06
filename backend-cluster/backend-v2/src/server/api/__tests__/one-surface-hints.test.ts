@@ -10,6 +10,7 @@ import { DIRECTORY_NOT_FILE_HINT } from "@/features/ledger/utils/directory-listi
 import { MULTI_LINE_STRING_HINT } from "@/features/ledger/utils/directive-text";
 import { SHA256SUM_HINT } from "@/features/ledger/utils/entry-hash-alias";
 import {
+  TEXT_ENCODING_HINT,
   UNREADABLE_STATEMENT_HINT,
   UPLOAD_TYPE_HINT,
 } from "@/features/llm/service/llm-service";
@@ -251,6 +252,11 @@ describe("refusal hints name each surface's own operation (w31/410)", () => {
     [
       "UNREADABLE_STATEMENT_HINT",
       UNREADABLE_STATEMENT_HINT,
+      "Mutation.generateTempAssetUploadUrl",
+    ],
+    [
+      "TEXT_ENCODING_HINT",
+      TEXT_ENCODING_HINT,
       "Mutation.generateTempAssetUploadUrl",
     ],
     ["SHA256SUM_HINT", SHA256SUM_HINT, "Query.getLedgerEntryContext"],

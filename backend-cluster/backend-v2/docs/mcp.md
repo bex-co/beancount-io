@@ -2876,8 +2876,15 @@ XML), PDFs, and JPEG, PNG, GIF or WEBP images. A spreadsheet workbook (`xlsx`,
 `BAD_USER_INPUT` before the download, the model and any charge: export it as
 CSV UTF-8 or PDF and upload that. A CSV signed `application/vnd.ms-excel`, as
 Windows browsers sign a `.csv` when Excel is installed, is read as CSV when
-`fileFormat` is `csv` or the key ends in `.csv`. No ledger selector is needed,
-including for an unpinned credential. The existing policy allows read capability and requires
+`fileFormat` is `csv` or the key ends in `.csv`. A text export is decoded by
+its byte-order mark (UTF-8 or UTF-16), then the `charset` of the `mimeType` it
+was uploaded with (`text/csv; charset=windows-1250`), then as UTF-8, then by
+the charset its own OFX header (`CHARSET:1252`) or XML declaration names, and
+otherwise as Windows-1252. Bytes none of these read, such as UTF-16 without a
+byte-order mark, are refused with `BAD_USER_INPUT` before the model and any
+charge: export the file as UTF-8 (Excel's "CSV UTF-8") or name its charset in
+the `mimeType`. No ledger selector is needed, including for an unpinned
+credential. The existing policy allows read capability and requires
 ownership of the temporary upload.
 The operation checks quota first and charges the actor for completed extraction;
 it does not insert ledger entries and has no preview mode.

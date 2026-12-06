@@ -1,4 +1,4 @@
-import { isMediaType, mediaTypeEssence } from "../media-type";
+import { isMediaType, mediaTypeCharset, mediaTypeEssence } from "../media-type";
 
 // One rule for both ends of an upload (w31/396): what the URL signer accepts
 // as a media type is what a parse reads the format of.
@@ -39,5 +39,31 @@ describe("media type rule", () => {
     "text/csv; badparam",
   ])("does not sign %p", (value) => {
     expect(isMediaType(value)).toBe(false);
+  });
+});
+
+// w31/412: a parse decodes a text upload in the charset its stored type names.
+describe("media type charset", () => {
+  it.each([
+    ["text/csv; charset=windows-1252", "windows-1252"],
+    ['text/csv; Charset="windows-1252"', "windows-1252"],
+    ["text/csv ; CHARSET=utf-8", "utf-8"],
+    ["text/csv;charset=latin1;header=present", "latin1"],
+    ['text/plain; name="a; charset=bad"; charset=cp1250', "cp1250"],
+    ['text/plain; charset="x\\"y"', 'x"y'],
+  ])("reads %p as %p", (value, charset) => {
+    expect(mediaTypeCharset(value)).toBe(charset);
+  });
+
+  it.each([
+    undefined,
+    "",
+    "text/csv",
+    "text/csv; header=present",
+    'text/plain; name="charset=utf-8"',
+    "not-a-mime; charset=utf-8",
+    "text/csv; charset=",
+  ])("reads no charset from %p", (value) => {
+    expect(mediaTypeCharset(value)).toBeUndefined();
   });
 });

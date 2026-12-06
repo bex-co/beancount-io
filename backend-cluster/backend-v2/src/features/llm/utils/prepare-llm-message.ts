@@ -1,5 +1,6 @@
 import { type ImagePart, type FilePart, type ModelMessage } from "ai";
 import { classifyFile, resolveMediaType } from "./media-type-utils";
+import { decodeTextUpload } from "./decode-text-upload";
 import { ServiceUnavailableError } from "@/shared/errors";
 
 type PromptBuilders = {
@@ -9,15 +10,23 @@ type PromptBuilders = {
   file: (format: string) => string;
 };
 
+/**
+ * The model request for an upload. Text is downloaded and decoded here, by
+ * `charset` (the stored type's parameter) and what its bytes say
+ * (`decodeTextUpload`), and returned as `sourceText` too, so grounding reads
+ * exactly what the model read.
+ */
 export async function prepareLlmMessage({
   fileUrl,
   format,
   mediaType,
+  charset,
   prompts,
 }: {
   fileUrl: string;
   format: string;
   mediaType?: string;
+  charset?: string;
   prompts: PromptBuilders;
 }): Promise<{
   system: string;
@@ -34,7 +43,10 @@ export async function prepareLlmMessage({
         `File download (${response.status} ${response.statusText})`.trim(),
       );
     }
-    const textContent = await response.text();
+    const textContent = decodeTextUpload(
+      new Uint8Array(await response.arrayBuffer()),
+      charset,
+    );
     return {
       system,
       sourceText: textContent,
