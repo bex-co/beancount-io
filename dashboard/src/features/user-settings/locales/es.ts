@@ -354,6 +354,35 @@ const esUserSettings: Record<string, TranslationEntry> = {
     message: "Se requiere la clave pública",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Esta es una clave privada y no se ha enviado. Guárdela en su equipo y pegue en su lugar su clave pública, como la salida de cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "Ya tiene una clave con este título. Elija otro título.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Esta clave ya está añadida, en esta cuenta o en otra. Añada una clave distinta o elimine esta donde se esté usando.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Esta no es una clave pública válida. Pegue la línea completa de la clave pública, como la salida de cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "La clave no fue aceptada. Compruebe que sea una clave pública válida, que no esté ya añadida a una cuenta y que ninguna de sus otras claves tenga este título.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Empieza el",
     description: "Label for when a deferred Stripe plan starts",

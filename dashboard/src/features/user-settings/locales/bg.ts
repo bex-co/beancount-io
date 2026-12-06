@@ -353,6 +353,35 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     message: "Публичният ключ е задължителен",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Това е частен ключ и не е изпратен. Пазете го на компютъра си и вместо това поставете публичния си ключ, например изхода на cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "Вече имате ключ с това заглавие. Изберете друго заглавие.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Този ключ вече е добавен — към този или към друг акаунт. Добавете друг ключ или премахнете този там, където се използва.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Това не е валиден публичен ключ. Поставете целия ред на публичния ключ, например изхода на cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "Ключът не беше приет. Проверете дали е валиден публичен ключ, дали вече не е добавен към акаунт и дали никой от другите ви ключове няма това заглавие.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Започва на",
     description: "Label for when a deferred Stripe plan starts",

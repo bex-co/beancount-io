@@ -355,6 +355,36 @@ const deUserSettings: Record<string, TranslationEntry> = {
     message: "Öffentlicher Schlüssel ist erforderlich",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Das ist ein privater Schlüssel, und er wurde nicht gesendet. Behalten Sie ihn auf Ihrem Computer und fügen Sie stattdessen Ihren öffentlichen Schlüssel ein, etwa die Ausgabe von cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message:
+      "Sie haben bereits einen Schlüssel mit diesem Titel. Wählen Sie einen anderen Titel.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Dieser Schlüssel wurde bereits hinzugefügt, zu diesem oder einem anderen Konto. Fügen Sie einen anderen Schlüssel hinzu oder entfernen Sie diesen dort, wo er verwendet wird.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Das ist kein gültiger öffentlicher Schlüssel. Fügen Sie die ganze Zeile des öffentlichen Schlüssels ein, etwa die Ausgabe von cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "Der Schlüssel wurde nicht angenommen. Prüfen Sie, ob er ein gültiger öffentlicher Schlüssel ist, ob er nicht bereits einem Konto hinzugefügt wurde und ob keiner Ihrer anderen Schlüssel diesen Titel hat.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Beginnt am",
     description: "Label for when a deferred Stripe plan starts",

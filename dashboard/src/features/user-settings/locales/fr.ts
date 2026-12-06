@@ -354,6 +354,35 @@ const frUserSettings: Record<string, TranslationEntry> = {
     message: "La clé publique est requise",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Ceci est une clé privée, et elle n'a pas été envoyée. Gardez-la sur votre ordinateur et collez plutôt votre clé publique, par exemple la sortie de cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "Vous avez déjà une clé avec ce titre. Choisissez un autre titre.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Cette clé est déjà ajoutée, à ce compte ou à un autre. Ajoutez une autre clé, ou retirez celle-ci là où elle est utilisée.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Ce n'est pas une clé publique valide. Collez la ligne entière de la clé publique, par exemple la sortie de cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "La clé n'a pas été acceptée. Vérifiez qu'il s'agit d'une clé publique valide, qu'elle n'est pas déjà ajoutée à un compte et qu'aucune de vos autres clés ne porte ce titre.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Commence le",
     description: "Label for when a deferred Stripe plan starts",

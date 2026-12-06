@@ -328,6 +328,35 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "公開鍵は必須です",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "これは秘密鍵のため、送信していません。秘密鍵はお使いのコンピューターに保管し、代わりに公開鍵（例: cat ~/.ssh/id_ed25519.pub の出力）を貼り付けてください。",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "このタイトルの鍵はすでにあります。別のタイトルを選んでください。",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "この鍵は、このアカウントまたは別のアカウントにすでに追加されています。別の鍵を追加するか、使用中の場所からこの鍵を削除してください。",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "有効な公開鍵ではありません。公開鍵の行全体（例: cat ~/.ssh/id_ed25519.pub の出力）を貼り付けてください。",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "鍵は受け付けられませんでした。有効な公開鍵であること、まだどのアカウントにも追加されていないこと、ほかの鍵に同じタイトルが使われていないことを確認してください。",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "開始日",
     description: "Label for when a deferred Stripe plan starts",

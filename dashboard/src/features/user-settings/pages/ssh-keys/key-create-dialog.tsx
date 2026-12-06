@@ -37,6 +37,10 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
+import {
+  keyRefusalMessageKey,
+  looksLikePrivateKey,
+} from "@/features/user-settings/lib/ssh-key";
 
 type KeyCreateFormData = {
   title: string;
@@ -61,16 +65,27 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
   });
 
   /**
-   * Form validation schema for key creation with translations
+   * Form validation schema for key creation with translations. Both fields
+   * are checked and sent trimmed, so a title of only spaces is refused here
+   * (w3/678). A pasted private key is refused before anything is sent: it
+   * must never leave the browser.
    */
   const keyCreateSchema = useMemo(
     () =>
       z.object({
         title: z
           .string()
+          .trim()
           .min(1, t("userSettings.titleRequired"))
           .max(100, t("userSettings.titleMaxLength")),
-        key: z.string().min(1, t("userSettings.publicKeyRequired")),
+        key: z
+          .string()
+          .trim()
+          .min(1, t("userSettings.publicKeyRequired"))
+          .refine(
+            (key) => !looksLikePrivateKey(key),
+            t("userSettings.privateKeyPasted"),
+          ),
         read_only: z.boolean().optional(),
       }),
     [t],
@@ -100,7 +115,9 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
       return true;
     } catch (error) {
       console.error("Failed to create key:", error);
-      setErrorMessage(formatError(error));
+      // A refused key says which of its fields to fix (w3/678).
+      const refusal = keyRefusalMessageKey(error);
+      setErrorMessage(refusal ? t(refusal) : formatError(error));
     }
   };
 

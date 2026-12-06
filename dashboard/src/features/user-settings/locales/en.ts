@@ -330,6 +330,36 @@ const enUserSettings: Record<string, TranslationEntry> = {
     message: "Public key is required",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "This is a private key, and it was not sent. Keep it on your computer and paste your public key instead, such as the output of cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message:
+      "You already have a key with this title. Choose a different title.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "This key is already added, to this account or another one. Add a different key, or remove this one where it is in use.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "This is not a valid public key. Paste the whole public key line, such as the output of cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "The key was not accepted. Check that it is a valid public key, that it is not already added to an account, and that none of your other keys has this title.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Starts on",
     description: "Label for when a deferred Stripe plan starts",

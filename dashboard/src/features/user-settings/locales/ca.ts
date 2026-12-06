@@ -354,6 +354,35 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "La clau pública és obligatòria",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Aquesta és una clau privada i no s'ha enviat. Guardeu-la al vostre ordinador i enganxeu-hi en canvi la vostra clau pública, com ara la sortida de cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "Ja teniu una clau amb aquest títol. Trieu-ne un altre.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Aquesta clau ja està afegida, en aquest compte o en un altre. Afegiu una clau diferent o elimineu aquesta d'on s'estigui fent servir.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Aquesta no és una clau pública vàlida. Enganxeu la línia sencera de la clau pública, com ara la sortida de cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "No s'ha acceptat la clau. Comproveu que sigui una clau pública vàlida, que no estigui ja afegida a un compte i que cap altra de les vostres claus no tingui aquest títol.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Comença el",
     description: "Label for when a deferred Stripe plan starts",

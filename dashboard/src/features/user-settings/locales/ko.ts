@@ -327,6 +327,35 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "공개 키는 필수입니다",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "개인 키이므로 전송하지 않았습니다. 개인 키는 컴퓨터에 보관하고, 대신 공개 키(예: cat ~/.ssh/id_ed25519.pub 출력)를 붙여넣으세요.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "이 제목의 키가 이미 있습니다. 다른 제목을 선택하세요.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "이 키는 이미 이 계정이나 다른 계정에 추가되어 있습니다. 다른 키를 추가하거나, 사용 중인 곳에서 이 키를 삭제하세요.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "유효한 공개 키가 아닙니다. 공개 키 한 줄 전체(예: cat ~/.ssh/id_ed25519.pub 출력)를 붙여넣으세요.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "키가 수락되지 않았습니다. 유효한 공개 키인지, 이미 계정에 추가되어 있지 않은지, 다른 키에 같은 제목이 없는지 확인하세요.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "시작일",
     description: "Label for when a deferred Stripe plan starts",

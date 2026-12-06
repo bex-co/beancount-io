@@ -353,6 +353,35 @@ const ukUserSettings: Record<string, TranslationEntry> = {
     message: "Відкритий ключ обов'язковий",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Це закритий ключ, і його не надіслано. Зберігайте його на своєму комп'ютері, а натомість вставте свій публічний ключ, наприклад вивід cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "У вас уже є ключ із такою назвою. Виберіть іншу назву.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Цей ключ уже додано — до цього або іншого облікового запису. Додайте інший ключ або видаліть цей там, де він використовується.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Це недійсний публічний ключ. Вставте весь рядок публічного ключа, наприклад вивід cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "Ключ не прийнято. Перевірте, що це дійсний публічний ключ, що його ще не додано до жодного облікового запису і що жоден інший ваш ключ не має такої назви.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Почнеться",
     description: "Label for when a deferred Stripe plan starts",

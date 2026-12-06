@@ -353,6 +353,35 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Публичный ключ обязателен",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Это закрытый ключ, и он не был отправлен. Храните его на своём компьютере, а вместо него вставьте свой публичный ключ, например вывод cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "У вас уже есть ключ с таким названием. Выберите другое название.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Этот ключ уже добавлен — в эту или другую учётную запись. Добавьте другой ключ или удалите этот там, где он используется.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Это недействительный публичный ключ. Вставьте всю строку публичного ключа, например вывод cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "Ключ не принят. Проверьте, что это действительный публичный ключ, что он ещё не добавлен ни в одну учётную запись и что ни у одного из ваших других ключей нет такого названия.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Начнётся",
     description: "Label for when a deferred Stripe plan starts",

@@ -351,6 +351,35 @@ const faUserSettings: Record<string, TranslationEntry> = {
     message: "کلید عمومی الزامی است",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "این یک کلید خصوصی است و ارسال نشد. آن را روی رایانه خود نگه دارید و به جای آن کلید عمومی خود را جای‌گذاری کنید، مانند خروجی cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "شما از قبل کلیدی با این عنوان دارید. عنوان دیگری انتخاب کنید.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "این کلید قبلاً اضافه شده است، به این حساب یا حسابی دیگر. کلید دیگری اضافه کنید یا این کلید را از جایی که استفاده می‌شود حذف کنید.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "این یک کلید عمومی معتبر نیست. کل خط کلید عمومی را جای‌گذاری کنید، مانند خروجی cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "کلید پذیرفته نشد. بررسی کنید که یک کلید عمومی معتبر باشد، قبلاً به حسابی اضافه نشده باشد و هیچ‌یک از کلیدهای دیگر شما این عنوان را نداشته باشد.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "شروع در",
     description: "Label for when a deferred Stripe plan starts",

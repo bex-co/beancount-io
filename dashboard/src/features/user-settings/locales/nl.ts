@@ -353,6 +353,35 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     message: "Openbare sleutel is verplicht",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Dit is een privésleutel en die is niet verzonden. Houd hem op uw computer en plak in plaats daarvan uw openbare sleutel, zoals de uitvoer van cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "U hebt al een sleutel met deze titel. Kies een andere titel.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Deze sleutel is al toegevoegd, aan dit account of een ander. Voeg een andere sleutel toe, of verwijder deze waar hij in gebruik is.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Dit is geen geldige openbare sleutel. Plak de hele regel van de openbare sleutel, zoals de uitvoer van cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "De sleutel is niet geaccepteerd. Controleer of het een geldige openbare sleutel is, of hij nog niet aan een account is toegevoegd en of geen van uw andere sleutels deze titel heeft.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Begint op",
     description: "Label for when a deferred Stripe plan starts",

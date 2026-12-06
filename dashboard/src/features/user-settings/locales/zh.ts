@@ -348,6 +348,35 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "公钥为必填项",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "这是私钥，未发送。请将私钥保留在你的电脑上，改为粘贴你的公钥，例如 cat ~/.ssh/id_ed25519.pub 的输出。",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "你已有使用此标题的密钥。请选择其他标题。",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "此密钥已添加到此账户或其他账户。请添加其他密钥，或在使用它的地方删除此密钥。",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "这不是有效的公钥。请粘贴公钥的整行内容，例如 cat ~/.ssh/id_ed25519.pub 的输出。",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "密钥未被接受。请检查它是否为有效的公钥、是否尚未添加到任何账户，以及你的其他密钥是否都未使用此标题。",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "开始于",
     description: "Label for when a deferred Stripe plan starts",

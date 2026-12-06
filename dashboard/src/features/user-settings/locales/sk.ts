@@ -353,6 +353,35 @@ const skUserSettings: Record<string, TranslationEntry> = {
     message: "Verejný klúč je povinný",
     description: "Validation error for missing public key",
   },
+  "userSettings.privateKeyPasted": {
+    message:
+      "Toto je súkromný kľúč a nebol odoslaný. Nechajte si ho v počítači a namiesto neho vložte svoj verejný kľúč, napríklad výstup príkazu cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Validation error when a private key is pasted into the public key field; nothing was sent",
+  },
+  "userSettings.keyTitleInUse": {
+    message: "Už máte kľúč s týmto názvom. Zvoľte iný názov.",
+    description:
+      "Error when the server refuses a new SSH key because another key of the user has the same title",
+  },
+  "userSettings.keyAlreadyAdded": {
+    message:
+      "Tento kľúč je už pridaný, k tomuto alebo inému účtu. Pridajte iný kľúč alebo tento odstráňte tam, kde sa používa.",
+    description:
+      "Error when the server refuses a new SSH key because the same key is already added to an account",
+  },
+  "userSettings.keyInvalid": {
+    message:
+      "Toto nie je platný verejný kľúč. Vložte celý riadok verejného kľúča, napríklad výstup príkazu cat ~/.ssh/id_ed25519.pub.",
+    description:
+      "Error when the server refuses a new SSH key because it is not a valid public key",
+  },
+  "userSettings.keyRefused": {
+    message:
+      "Kľúč nebol prijatý. Skontrolujte, či ide o platný verejný kľúč, či už nie je pridaný k nejakému účtu a či žiadny z vašich ďalších kľúčov nemá tento názov.",
+    description:
+      "Error when the server refuses a new SSH key without saying why; lists the likely causes",
+  },
   "userSettings.startsOn": {
     message: "Začne sa",
     description: "Label for when a deferred Stripe plan starts",
