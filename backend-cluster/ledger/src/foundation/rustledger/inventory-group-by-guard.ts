@@ -1,7 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
-  callOf,
-  columnName,
+  aliasedItem,
   lower,
   type Own,
   type Query,
@@ -129,32 +128,169 @@ function keyColumn(query: Parsed, own: Own[], key: Own[]): string | undefined {
     return item === undefined ? undefined : itemColumn(query, own, item.expr);
   }
   if (only?.kind === "word") {
-    const named = selectItems(own).find((item) => item.alias === lower(only));
-    if (named !== undefined) return itemColumn(query, own, named.expr);
+    const named = aliasedItem(own, lower(only));
+    if (named !== undefined) return itemColumn(query, own, named);
   }
   return itemColumn(query, own, inner);
 }
 
 /**
+ * What {@link itemColumn} found for an expression, which a SELECT item may be
+ * asked for by every key that names it by ordinal or alias.
+ */
+const itemColumns = new WeakMap<Own[], { column: string | undefined }>();
+
+/**
  * The inventory or set column an expression is, the text of the inventory
  * call it is, or `undefined`.
+ *
+ * A chain of inventory calls, `units(cost(…(balance)…))`, is read from the
+ * outside in, one level at a time, as spans of `expr`: what `unwrapped`,
+ * `callOf` and `columnName` would read from each level's copy, read from
+ * offsets found once for the whole expression. Copying each level's
+ * arguments and reading them again, recursing once per level, cost time that
+ * grew with the square of the nesting and overflowed the stack, failing the
+ * query, before the engine's own refusal of so deep a nest (w31/381).
  */
 function itemColumn(
   query: Parsed,
   own: Own[],
   expr: Own[],
 ): string | undefined {
-  const name = columnName(expr);
-  if (name !== undefined) return rowColumn(query, own, name);
-  const inner = unwrapped(expr);
-  const call = callOf(inner);
-  const [first] = call?.args ?? [];
-  if (call === undefined || first === undefined) return undefined;
-  if (!INVENTORY_CALLS.has(call.name)) return undefined;
-  const of = itemColumn(query, own, first);
-  return of === undefined || SET_COLUMNS.has(of)
-    ? undefined
-    : textOf(query.text, inner);
+  const known = itemColumns.get(expr);
+  if (known !== undefined) return known.column;
+  const column = chainColumn(query, own, expr);
+  itemColumns.set(expr, { column });
+  return column;
+}
+
+function chainColumn(
+  query: Parsed,
+  own: Own[],
+  expr: Own[],
+): string | undefined {
+  const after = shallowerAfter(expr);
+  let commas: Map<number, number[]> | undefined;
+  let [lo, hi] = [0, expr.length];
+  // The span of the outermost inventory call, once the chain has one.
+  let outermost: [number, number] | undefined;
+  for (;;) {
+    [lo, hi] = unwrappedSpan(expr, after, lo, hi);
+    const name = spanColumnName(expr, lo, hi);
+    if (name !== undefined) {
+      const of = rowColumn(query, own, name);
+      if (outermost === undefined) return of;
+      // A call over a set column answers; over an inventory, each call up to
+      // the outermost is one too, and the key reads the outermost.
+      if (of === undefined || SET_COLUMNS.has(of)) return undefined;
+      return textOf(query.text, expr.slice(...outermost));
+    }
+    // One call, `name(…)`, whose arguments all sit deeper than its `(`.
+    const [head, open, close] = [expr[lo], expr[lo + 1], expr[hi - 1]];
+    if (
+      hi - lo < 3 ||
+      head?.token.kind !== "word" ||
+      open?.token.text !== "(" ||
+      close?.token.text !== ")" ||
+      (after[lo + 1] as number) < hi - 1 ||
+      !INVENTORY_CALLS.has(lower(head.token))
+    ) {
+      return undefined;
+    }
+    outermost ??= [lo, hi];
+    commas ??= commasByDepth(expr);
+    [lo, hi] = [lo + 2, firstComma(commas, open.rel + 1, lo + 2, hi - 1)];
+  }
+}
+
+/**
+ * For each offset of `expr`, the first later offset whose depth is no deeper
+ * than its own, or `expr.length`: everything between an offset and that one
+ * sits deeper than it.
+ */
+function shallowerAfter(expr: Own[]): Int32Array {
+  const after = new Int32Array(expr.length).fill(expr.length);
+  const waiting: number[] = [];
+  expr.forEach(({ rel }, at) => {
+    while (
+      waiting.length > 0 &&
+      (expr[waiting[waiting.length - 1] as number] as Own).rel >= rel
+    ) {
+      after[waiting.pop() as number] = at;
+    }
+    waiting.push(at);
+  });
+  return after;
+}
+
+/** `unwrapped` of `expr`'s span from `lo` to `hi`, as a span. */
+function unwrappedSpan(
+  expr: Own[],
+  after: Int32Array,
+  lo: number,
+  hi: number,
+): [number, number] {
+  let pairs = 0;
+  while (
+    2 * pairs + 2 <= hi - lo &&
+    expr[lo + pairs]?.token.text === "(" &&
+    expr[hi - 1 - pairs]?.token.text === ")"
+  ) {
+    pairs += 1;
+  }
+  // A pair wraps what is left while everything between sits deeper than its
+  // `(`: while the first offset no deeper than it is its `)` or later.
+  let peeled = 0;
+  while (peeled < pairs && (after[lo + peeled] as number) >= hi - 1 - peeled) {
+    peeled += 1;
+  }
+  return [lo + peeled, hi - peeled];
+}
+
+/** `columnName` of `expr`'s span from `lo` to `hi`, already unwrapped. */
+function spanColumnName(
+  expr: Own[],
+  lo: number,
+  hi: number,
+): string | undefined {
+  const last = hi > lo ? expr[hi - 1]?.token : undefined;
+  if (last?.kind !== "word") return undefined;
+  if (hi - lo === 1) return lower(last);
+  return hi - lo === 3 &&
+    expr[lo]?.token.kind === "word" &&
+    expr[lo + 1]?.token.text === "."
+    ? lower(last)
+    : undefined;
+}
+
+/** The offsets of `expr`'s commas, by depth, each list in order. */
+function commasByDepth(expr: Own[]): Map<number, number[]> {
+  const commas = new Map<number, number[]>();
+  expr.forEach(({ token, rel }, at) => {
+    if (token.text !== ",") return;
+    const list = commas.get(rel);
+    if (list === undefined) commas.set(rel, [at]);
+    else list.push(at);
+  });
+  return commas;
+}
+
+/** The first comma `rel` deep from `from` up to `to`, or `to`. */
+function firstComma(
+  commas: Map<number, number[]>,
+  rel: number,
+  from: number,
+  to: number,
+): number {
+  const list = commas.get(rel) ?? [];
+  let [low, high] = [0, list.length];
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((list[mid] as number) < from) low = mid + 1;
+    else high = mid;
+  }
+  const at = list[low];
+  return at !== undefined && at < to ? at : to;
 }
 
 /**

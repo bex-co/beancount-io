@@ -169,6 +169,7 @@ import { verifyDirectiveFieldTokens } from "./directive-field-tokens";
 import { verifyCostSpecTokens } from "./cost-spec-tokens";
 import { verifyPostingOperatorEnds } from "./posting-operator-ends";
 import { verifyDeepExpressions } from "./deep-expressions";
+import { verifyNestedGroupKeys } from "./nested-group-keys";
 import { verifyBareNumberTokens } from "./bare-number-tokens";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyRepeatedEntries } from "./repeated-entries";
@@ -12585,6 +12586,8 @@ poptag #qa-pushed
   await verifyCostSpecTokens();
   await verifyPostingOperatorEnds();
   await verifyDeepExpressions();
+  // w31/381: and a GROUP BY key of inventory calls nested to the size cap.
+  await verifyNestedGroupKeys();
   await verifyBareNumberTokens();
   await verifyFuturesCurrencies();
   await verifyStockAccountNames();

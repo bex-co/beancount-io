@@ -161,11 +161,81 @@ export function subqueryOf(query: Query, own: Own[]): Own[] | undefined {
   let inner: Own[] | undefined;
   if (from !== -1 && open?.text === "(") {
     const { significant, scopes } = query;
-    const first = significant[significant.indexOf(open) + 1];
-    inner = scopes.find((scope) => scope.own[0]?.token === first)?.own;
+    const first = significant[(offsetsOf(significant).get(open) ?? -1) + 1];
+    inner = first === undefined ? undefined : firstOwnOf(scopes).get(first);
   }
   subqueries.set(own, inner);
   return inner;
+}
+
+/**
+ * Each token's offset in a query's tokens, and each SELECT's tokens by its
+ * first token (the first SELECT to start there), read once per query: a
+ * subquery found by reading them again for each SELECT costs time that
+ * grows with the square of the query's length (w31/381).
+ */
+const offsets = new WeakMap<Token[], Map<Token, number>>();
+const firstOwns = new WeakMap<SelectScope[], Map<Token, Own[]>>();
+
+function offsetsOf(significant: Token[]): Map<Token, number> {
+  let known = offsets.get(significant);
+  if (known === undefined) {
+    known = new Map();
+    for (const [at, token] of significant.entries()) {
+      if (!known.has(token)) known.set(token, at);
+    }
+    offsets.set(significant, known);
+  }
+  return known;
+}
+
+function firstOwnOf(scopes: SelectScope[]): Map<Token, Own[]> {
+  let known = firstOwns.get(scopes);
+  if (known === undefined) {
+    known = new Map();
+    for (const { own } of scopes) {
+      const first = own[0]?.token;
+      if (first !== undefined && !known.has(first)) known.set(first, own);
+    }
+    firstOwns.set(scopes, known);
+  }
+  return known;
+}
+
+/**
+ * The names a SELECT's items answer to: the first item each `AS` name is
+ * given, the columns its unaliased items name, and whether one is `*`. Read
+ * once per SELECT: finding an item among them for each key that names one
+ * costs time that grows with the square of the query's length (w31/381).
+ */
+type ItemNames = {
+  aliased: Map<string, Own[]>;
+  bare: Set<string>;
+  star: boolean;
+};
+
+const itemNamesOf = new WeakMap<Own[], ItemNames>();
+
+function itemNames(own: Own[]): ItemNames {
+  const known = itemNamesOf.get(own);
+  if (known !== undefined) return known;
+  const names: ItemNames = { aliased: new Map(), bare: new Set(), star: false };
+  for (const { expr, alias } of selectItems(own)) {
+    if (alias !== undefined) {
+      if (!names.aliased.has(alias)) names.aliased.set(alias, expr);
+      continue;
+    }
+    const name = columnName(expr);
+    if (name !== undefined) names.bare.add(name);
+    if (expr.length === 1 && expr[0]?.token.text === "*") names.star = true;
+  }
+  itemNamesOf.set(own, names);
+  return names;
+}
+
+/** The expression of the SELECT's first item `AS` names `name`, if any. */
+export function aliasedItem(own: Own[], name: string): Own[] | undefined {
+  return itemNames(own).aliased.get(name);
 }
 
 /**
@@ -177,16 +247,10 @@ export function subqueryColumn(
   inner: Own[],
   name: string,
 ): Own[] | "passed" | undefined {
-  const items = selectItems(inner);
-  const named = items.find((item) => item.alias === name);
-  if (named !== undefined) return named.expr;
-  const passed = items.some(
-    ({ expr, alias }) =>
-      alias === undefined &&
-      (columnName(expr) === name ||
-        (expr.length === 1 && expr[0]?.token.text === "*")),
-  );
-  return passed ? "passed" : undefined;
+  const { aliased, bare, star } = itemNames(inner);
+  const named = aliased.get(name);
+  if (named !== undefined) return named;
+  return star || bare.has(name) ? "passed" : undefined;
 }
 
 /** The column a bare or `table.`-prefixed name reads, lowercased. */
@@ -374,12 +438,27 @@ export function plainItemAt(
   } else if (!endsItem(own[at + 1]?.token)) {
     return undefined;
   }
-  const item = own
-    .slice(0, at)
-    .filter(
-      (o) => o.rel === 0 && o.clause === "select" && o.token.text === ",",
-    ).length;
-  return { item, alias };
+  return { item: listCommasBefore(own)[at] as number, alias };
+}
+
+/**
+ * For each offset of a SELECT, how many commas of its list come before it,
+ * read once per SELECT: counting them again for each item costs time that
+ * grows with the square of the query's length (w31/381).
+ */
+const listCommas = new WeakMap<Own[], Int32Array>();
+
+function listCommasBefore(own: Own[]): Int32Array {
+  let known = listCommas.get(own);
+  if (known === undefined) {
+    known = new Int32Array(own.length + 1);
+    for (const [at, { rel, clause, token }] of own.entries()) {
+      const comma = rel === 0 && clause === "select" && token.text === ",";
+      known[at + 1] = (known[at] as number) + (comma ? 1 : 0);
+    }
+    listCommas.set(own, known);
+  }
+  return known;
 }
 
 /** Whether the SELECT answers row by row, so a cell can be filled by its id. */
@@ -445,14 +524,28 @@ export function declaresAlias(own: Own[], name: string): boolean {
 
 /** Whether `alias` is read anywhere in the query but its own declaration. */
 export function readsAlias(significant: Token[], alias: string): boolean {
-  return (
-    significant.filter(
-      (token, at) =>
-        token.kind === "word" &&
-        lower(token) === alias &&
-        significant[at - 1]?.text !== ".",
-    ).length > 1
-  );
+  return (wordCountsOf(significant).get(alias) ?? 0) > 1;
+}
+
+/**
+ * How often each word, lowercased, is written in a query's tokens, not after
+ * a `.`, read once per query: counting one alias's reads at a time costs time
+ * that grows with the square of the query's length (w31/381).
+ */
+const wordCounts = new WeakMap<Token[], Map<string, number>>();
+
+function wordCountsOf(significant: Token[]): Map<string, number> {
+  let known = wordCounts.get(significant);
+  if (known === undefined) {
+    known = new Map();
+    for (const [at, token] of significant.entries()) {
+      if (token.kind !== "word" || significant[at - 1]?.text === ".") continue;
+      const word = lower(token);
+      known.set(word, (known.get(word) ?? 0) + 1);
+    }
+    wordCounts.set(significant, known);
+  }
+  return known;
 }
 
 /**
@@ -463,6 +556,7 @@ export function readsAlias(significant: Token[], alias: string): boolean {
  * it instead, answering where stock refuses.
  */
 export function ordersByOrdinal(own: Own[], items: number[]): boolean {
+  const read = new Set(items);
   // The visible SELECT width: its own commas plus one. Only explicit lists
   // reach here (a star refuses in answersItems before this runs).
   const width =
@@ -477,7 +571,7 @@ export function ordersByOrdinal(own: Own[], items: number[]): boolean {
     const previous = lower(own[at - 1]?.token);
     if (previous !== "by" && previous !== ",") return false;
     const index = Number(token.text) - 1;
-    return index >= width || items.includes(index);
+    return index >= width || read.has(index);
   });
 }
 

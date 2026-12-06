@@ -12,6 +12,11 @@ describe("unquoteBqlAliases (w23/188)", () => {
       'SELECT sum(number) AS "total" GROUP BY account',
       "SELECT sum(number) AS total GROUP BY account",
     ],
+    // w31/381: any white space between AS and the alias, and each alias of
+    // a list, read from the text written so far.
+    ['SELECT payee AS\n\t  "p"', "SELECT payee AS\n\t  p"],
+    ['SELECT payee AS \u00a0"p"', "SELECT payee AS \u00a0p"],
+    ['SELECT x AS "a", y AS "b", z AS "c"', "SELECT x AS a, y AS b, z AS c"],
   ])("unquotes an identifier alias: %p", (query, expected) => {
     expect(unquoteBqlAliases(query)).toBe(expected);
   });
@@ -28,6 +33,8 @@ describe("unquoteBqlAliases (w23/188)", () => {
     // `as` must be the keyword, not the tail of a longer word.
     'SELECT payee, alias"p"',
     'SELECT payee has "p"',
+    'SELECT payee.as "p"',
+    'SELECT payee$as "p"',
     // An unterminated literal returns the query unchanged.
     'SELECT payee AS "p',
   ])("leaves %p as written", (query) => {

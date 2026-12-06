@@ -1,5 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
+  aliasedItem,
   applyEdits,
   callOf,
   columnName,
@@ -7,7 +8,6 @@ import {
   lower,
   type Own,
   type Query,
-  selectItems,
   subqueryColumn,
   subqueryOf,
   unwrapped,
@@ -130,9 +130,9 @@ function argumentInventory(
 ): Inventory | undefined {
   const name = columnName(argument);
   if (ALIAS_CLAUSES.has(clause) && name !== undefined) {
-    const named = selectItems(own).find((item) => item.alias === name);
+    const named = aliasedItem(own, name);
     if (named !== undefined) {
-      return inventoryOf(query, own, named.expr) && UNCHECKED;
+      return inventoryOf(query, own, named) && UNCHECKED;
     }
   }
   return inventoryOf(query, own, argument);

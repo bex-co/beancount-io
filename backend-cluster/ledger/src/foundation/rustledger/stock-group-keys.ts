@@ -208,7 +208,7 @@ export function withStockOrderKeys(query: string): string {
     const split = key === undefined ? undefined : orderKey(key);
     if (split === undefined) return query;
     const { named, direction } = split;
-    const expr = resolveKey(query, named, statement.items);
+    const expr = resolveKey(query, named, statement);
     if (expr === undefined) continue;
     const keys = stockOrderKeys(expr, classify(expr));
     if (keys === undefined) continue;
@@ -256,6 +256,12 @@ type Clause = { keyword: Token; body: Token[] };
 type Statement = {
   distinct: Token | undefined;
   items: Item[];
+  /**
+   * The expression of the first item each `AS` name is given. A key reads
+   * its alias from here, as finding the item for each key cost time that
+   * grew with the square of the query's length (w31/381).
+   */
+  aliases: Map<string, string>;
   clauses: Map<string, Clause>;
   last: Token;
 };
@@ -315,9 +321,14 @@ function parseSelect(
   }
   const items = splitList(list).map((tokens) => item(query, tokens));
   if (items.some((entry) => entry === undefined)) return undefined;
+  const aliases = new Map<string, string>();
+  for (const { expr, alias } of items as Item[]) {
+    if (alias !== undefined && !aliases.has(alias)) aliases.set(alias, expr);
+  }
   return {
     distinct,
     items: items as Item[],
+    aliases,
     clauses,
     last: significant[significant.length - 1] as Token,
   };
@@ -369,17 +380,15 @@ function spanText(query: string, tokens: Token[]): string {
 function resolveKey(
   query: string,
   key: Token[],
-  items: Item[],
+  { items, aliases }: Statement,
 ): string | undefined {
   const only = key.length === 1 ? (key[0] as Token) : undefined;
   if (only !== undefined && /^\d+$/.test(only.text)) {
     return items[Number.parseInt(only.text, 10) - 1]?.expr;
   }
   if (only?.kind === "word") {
-    const named = items.find(
-      (entry) => entry.alias === only.text.toLowerCase(),
-    );
-    if (named !== undefined) return named.expr;
+    const named = aliases.get(only.text.toLowerCase());
+    if (named !== undefined) return named;
   }
   return spanText(query, key);
 }
@@ -389,7 +398,7 @@ function groupByEdits(query: string, statement: Statement): Edit[] {
   const edits: Edit[] = [];
   for (const key of splitList(group.body)) {
     if (key === undefined) return [];
-    const expr = resolveKey(query, key, statement.items);
+    const expr = resolveKey(query, key, statement);
     if (expr === undefined) continue;
     const keys = stockKeys(expr, classify(expr));
     if (keys === undefined) continue;
@@ -416,7 +425,7 @@ function distinctEdits(query: string, statement: Statement): Edit[] {
   // Nothing compares differently when every key stays as written.
   if (keys.every((key) => key === undefined)) return [];
   const order = clauses.get("order");
-  if (order !== undefined && !orderNamesItems(query, order.body, items)) {
+  if (order !== undefined && !orderNamesItems(query, order.body, statement)) {
     return [];
   }
   const group = `GROUP BY ${keys
@@ -442,7 +451,11 @@ function tokenAfter(query: string, token: Token): number {
 }
 
 /** Whether every ORDER BY key names a SELECT item by ordinal, alias or text. */
-function orderNamesItems(query: string, body: Token[], items: Item[]): boolean {
+function orderNamesItems(
+  query: string,
+  body: Token[],
+  { items, aliases }: Statement,
+): boolean {
   const texts = new Set(items.map((entry) => normalized(entry.expr)));
   return splitList(body).every((key) => {
     const named = key === undefined ? undefined : orderKey(key)?.named;
@@ -452,10 +465,7 @@ function orderNamesItems(query: string, body: Token[], items: Item[]): boolean {
       const ordinal = Number.parseInt(only.text, 10);
       return ordinal >= 1 && ordinal <= items.length;
     }
-    if (
-      only?.kind === "word" &&
-      items.some((entry) => entry.alias === only.text.toLowerCase())
-    ) {
+    if (only?.kind === "word" && aliases.has(only.text.toLowerCase())) {
       return true;
     }
     return texts.has(normalized(spanText(query, named)));

@@ -307,4 +307,37 @@ describe("inventoryGroupByError", () => {
   ])("leaves inventory call query %p alone", (query) => {
     expect(inventoryGroupByError(query)).toBeUndefined();
   });
+
+  /**
+   * w31/381: a chain of inventory calls is read one level at a time, so its
+   * depth changes nothing but the time it takes; the engine refuses a nest
+   * past 128 levels itself.
+   */
+  const chain = (core: string, depth: number) =>
+    `${"units(cost(".repeat(depth)}${core}${"))".repeat(depth)}`;
+
+  it.each([
+    ["SELECT count(*) GROUP BY (%s)", chain("balance", 1000)],
+    ["SELECT %s AS u, count(*) GROUP BY payee, u, 1", chain("balance", 1000)],
+    [
+      "SELECT b, count(*) FROM (SELECT %s AS b) GROUP BY b",
+      chain("(balance)", 1000),
+    ],
+  ])(
+    "refuses a chain 2,000 calls deep in %p by its outermost call",
+    (form, call) => {
+      const refused = inventoryGroupByError(form.replace("%s", call));
+      expect(refused?.errors[0]?.hint).toBe(
+        `Replace GROUP BY ${call} with SELECT DISTINCT ${call} or a scalar group key.`,
+      );
+    },
+  );
+
+  it.each(["tags", "position", "payee", "'USD', balance", ""])(
+    "leaves a chain 2,000 calls deep over %p alone",
+    (core) => {
+      const query = `SELECT count(*) GROUP BY ${chain(core, 1000)}`;
+      expect(inventoryGroupByError(query)).toBeUndefined();
+    },
+  );
 });

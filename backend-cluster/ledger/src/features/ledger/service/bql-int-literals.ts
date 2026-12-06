@@ -63,12 +63,15 @@ const PIVOT_BY = /\bpivot\s+by\b/gi;
 const GROUP_END = /\b(?:having|order\s+by|pivot\s+by|limit)\b|\)|;/gi;
 const ORDER_END = /\b(?:pivot\s+by|limit)\b|\)|;/gi;
 const PIVOT_END = /\b(?:order\s+by|limit)\b|\)|;/gi;
+const ORDINAL_KEY = /^\d+(?:\s+(?:asc|desc))?$/i;
+/** A key's leading space, then an ordinal key, then its trailing space. */
+const ORDINAL_KEY_AT = /(\s*)(\d+(?:\s+(?:asc|desc))?)\s*/iy;
 
 export function routeIntegerLiterals(query: string): string {
   let out = "";
   let quote: string | null = null;
   let i = 0;
-  const exempt = exemptOrdinalSpans(query);
+  const exempt = exemptOrdinals(query);
   while (i < query.length) {
     const ch = query[i] as string;
     if (quote !== null) {
@@ -101,7 +104,7 @@ export function routeIntegerLiterals(query: string): string {
     const numeral = matchBareNumeral(query, i);
     if (
       numeral === undefined ||
-      inSpans(numeral.start, exempt) ||
+      exempt[numeral.start] === 1 ||
       !inDeadZone(numeral.digits)
     ) {
       out += ch;
@@ -114,54 +117,100 @@ export function routeIntegerLiterals(query: string): string {
   return quote === null ? out : query;
 }
 
-/** Spans of bare-ordinal keys inside GROUP/ORDER/PIVOT lists (exempt). */
-function exemptOrdinalSpans(query: string): Array<[number, number]> {
-  const spans: Array<[number, number]> = [];
+/**
+ * The offsets of the bare-ordinal keys inside GROUP/ORDER/PIVOT lists, which
+ * are exempt, each marked 1.
+ *
+ * A list runs from its `BY` to the first end after it, so lists of one kind
+ * that overlap (`GROUP BY 1, GROUP BY 2`) share their end, and every key of a
+ * later one but its first is a key of the first one. Each is read once: the
+ * first list of a run whole, each later one only for its first key, and the
+ * end and whether a `BY` sits in a literal carried forward from the last.
+ * Reading each list and the text before each `BY` again cost time that grew
+ * with the square of the query's length on the request thread (w31/381).
+ */
+function exemptOrdinals(query: string): Uint8Array {
+  const exempt = new Uint8Array(query.length);
+  const mark = (start: number, end: number) => exempt.fill(1, start, end);
   for (const [pattern, end] of [
     [GROUP_BY, GROUP_END],
     [ORDER_BY, ORDER_END],
     [PIVOT_BY, PIVOT_END],
   ] as const) {
+    const literal = literalTracker(query);
+    // Where the first end at or after the last list's start begins, or the
+    // query's length when none does; and the end of the last list read.
+    let endAt = -1;
+    let listEnd = -1;
     for (const m of query.matchAll(pattern)) {
-      if (inLiteral(query, m.index as number)) continue;
-      const rest = query.slice((m.index as number) + m[0].length);
-      end.lastIndex = 0;
-      const endMatch = end.exec(rest);
-      const list = endMatch ? rest.slice(0, endMatch.index) : rest;
+      if (literal(m.index as number)) continue;
       const base = (m.index as number) + m[0].length;
-      let offset = 0;
-      for (const key of list.split(",")) {
+      if (base > endAt) {
+        end.lastIndex = base;
+        endAt = end.exec(query)?.index ?? query.length;
+      }
+      if (base < listEnd) {
+        const key = firstOrdinalKey(query, base, endAt);
+        if (key !== undefined) mark(key[0], key[1]);
+        continue;
+      }
+      listEnd = endAt;
+      let offset = base;
+      for (const key of query.slice(base, endAt).split(",")) {
         const trimmed = key.trim();
         // A direction does not make an ordinal an expression: `ORDER BY 5
         // DESC` sorts by the fifth column, descending. The ordinal-range
         // guard judges these; rewriting one would hide it as a constant.
-        if (/^\d+(?:\s+(?:asc|desc))?$/i.test(trimmed)) {
-          const start = base + offset + key.indexOf(trimmed);
-          spans.push([start, start + trimmed.length]);
+        if (ORDINAL_KEY.test(trimmed)) {
+          const start = offset + key.indexOf(trimmed);
+          mark(start, start + trimmed.length);
         }
         offset += key.length + 1;
       }
     }
   }
-  return spans;
+  return exempt;
 }
 
-/** Whether position i sits inside a string literal. */
-function inLiteral(query: string, i: number): boolean {
+/**
+ * The span of the list's first key, from `base` to its first comma or to
+ * `end`, when that key trims to an ordinal. Read only as far as an ordinal
+ * key may reach, so a long key that is not one costs no more than its start.
+ */
+function firstOrdinalKey(
+  query: string,
+  base: number,
+  end: number,
+): [number, number] | undefined {
+  ORDINAL_KEY_AT.lastIndex = base;
+  const key = ORDINAL_KEY_AT.exec(query);
+  if (key === null) return undefined;
+  // A comma, the end, or nothing can follow; an end never starts with a
+  // space, a digit or a direction's letter, so the key never runs past it.
+  const after = base + key[0].length;
+  if (after !== end && query[after] !== ",") return undefined;
+  const start = base + (key[1] as string).length;
+  return [start, start + (key[2] as string).length];
+}
+
+/**
+ * Whether each offset, asked in increasing order, sits inside a string
+ * literal. Quotes do not escape; the text is read once in all.
+ */
+function literalTracker(query: string): (at: number) => boolean {
+  let read = 0;
   let quote: string | null = null;
-  for (let j = 0; j < i; j += 1) {
-    const ch = query[j] as string;
-    if (quote !== null) {
-      if (ch === quote) quote = null;
-    } else if (ch === "'" || ch === '"') {
-      quote = ch;
+  return (at) => {
+    for (; read < at; read += 1) {
+      const ch = query[read] as string;
+      if (quote !== null) {
+        if (ch === quote) quote = null;
+      } else if (ch === "'" || ch === '"') {
+        quote = ch;
+      }
     }
-  }
-  return quote !== null;
-}
-
-function inSpans(pos: number, spans: Array<[number, number]>): boolean {
-  return spans.some(([start, end]) => pos >= start && pos < end);
+    return quote !== null;
+  };
 }
 
 /** If `LIMIT <digits>` starts at i, the digits span; else undefined. */

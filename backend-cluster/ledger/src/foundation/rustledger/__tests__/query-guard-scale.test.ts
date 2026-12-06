@@ -46,6 +46,7 @@ import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine"
 import { clearScopeError } from "../clear-scope-guard";
 import { dateArithmeticError } from "../date-arithmetic-guard";
 import { dateLiteralError } from "../date-literal-guard";
+import { entryAccountsError } from "../entry-accounts";
 import { groupByCoverageError } from "../group-by-coverage-guard";
 import { integerOverflowError } from "../integer-overflow-guard";
 import { inventoryGroupByError } from "../inventory-group-by-guard";
@@ -54,7 +55,10 @@ import { mixedComparisonError } from "../mixed-comparison-guard";
 import { ordinalRangeError } from "../ordinal-range-guard";
 import { quotedColumnError } from "../quoted-column-guard";
 import { functionGapError } from "../stock-function-gaps";
+import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
+import { otherAccountsError } from "../stock-other-accounts";
 import { parseDateLiteralError } from "../stock-parse-date";
+import { postingAccountsError } from "../stock-posting-accounts";
 import { stringConcatError } from "../string-concat-guard";
 
 /**
@@ -86,7 +90,23 @@ function timed<T>(run: () => T): { value: T; ms: number } {
   return { value, ms: performance.now() - started };
 }
 
+/** `unit` repeated to half the cap: one list of a query that holds two. */
+const half = (unit: string) => unit.repeat(Math.floor(CAP / 2 / unit.length));
+
+/** `item(0)`, `item(1)`, … up to `size` characters. */
+const numbered = (item: (index: number) => string, size: number) => {
+  let text = "";
+  for (let index = 0; text.length < size; index += 1) text += item(index);
+  return text;
+};
+
 const FILES = { "main.bean": "2026-01-01 open Assets:Cash USD\n" };
+
+/** Accounts that repeat on some posting, so the accounts guards read on. */
+const REPEATS = () => ({
+  byId: new Map([[1, new Map([["Assets:Cash", 2]])]]),
+  byAccount: new Map([["Assets:Cash", [1]]]),
+});
 
 describe("a query at the size cap", () => {
   it.each([
@@ -111,6 +131,75 @@ describe("a query at the size cap", () => {
     expect(result.errors.map((error) => error.message)).toEqual([
       "syntax error at position 34",
     ]);
+  });
+});
+
+/**
+ * w31/381: the GROUP BY keys and SELECT lists the guards and the stock
+ * rewrites read. A key of nested inventory calls read each level's
+ * arguments again and recursed once per level: 1.4 s at 64 KB, then a
+ * `RangeError` that failed the query in place of the engine's own refusal of
+ * the nesting, and at the cap the heap ran out. A key or an item found among
+ * the SELECT's items by searching them for each key or item took from 1 to
+ * 9 s at the cap, in the inventory, accounts and stock group-key readings.
+ */
+describe("a query at the size cap, through the guards and rewrites", () => {
+  const ENGINE = "syntax error at position 34";
+  const units = (core: string) =>
+    nested("SELECT date GROUP BY ", "units(", core, ")");
+  it.each([
+    ["a key of nested units(", units("x"), ENGINE],
+    [
+      "a key of nested units( over balance",
+      units("balance"),
+      "GROUP-BY a non-hashable type is not supported: units(units(",
+    ],
+    [
+      "a key of nested (units(",
+      nested("SELECT date GROUP BY ", "(units(", "x", "))"),
+      ENGINE,
+    ],
+    [
+      "many keys over many items",
+      `SELECT ${half("x, ")}x GROUP BY ${half("y, ")}y`,
+      ENGINE,
+    ],
+    [
+      "many keys over a subquery's many items",
+      `SELECT * FROM (SELECT ${half("x, ")}x) GROUP BY ${half("y, ")}y`,
+      ENGINE,
+    ],
+    [
+      "many ORDER BY keys over many items",
+      `SELECT ${half("x, ")}x ORDER BY ${half("y, ")}y`,
+      ENGINE,
+    ],
+    [
+      "many accounts items on #entries",
+      filled("SELECT ", "accounts, ", "date FROM #entries"),
+      ENGINE,
+    ],
+    [
+      "many aliased accounts items on #entries",
+      `SELECT ${numbered((index) => `accounts AS a${index}, `, CAP - 32)}date FROM #entries`,
+      ENGINE,
+    ],
+    [
+      "many aliased other_accounts items",
+      `SELECT ${numbered((index) => `other_accounts AS a${index}, `, CAP - 32)}date`,
+      ENGINE,
+    ],
+    ["many accounts items", filled("SELECT ", "accounts, ", "date"), ENGINE],
+  ])("%s reaches its answer within a second", async (_, query, message) => {
+    expect(query.length).toBeGreaterThan(CAP - 64);
+    const started = performance.now();
+    const result = await queryLedgerFilesResultInProcess(
+      FILES,
+      "main.bean",
+      query,
+    );
+    expect(performance.now() - started).toBeLessThan(BUDGET_MS);
+    expect(result.errors[0]?.message.slice(0, message.length)).toBe(message);
   });
 });
 
@@ -164,6 +253,66 @@ describe("each query guard at the size cap", () => {
       "a key in deep parentheses",
       inventoryGroupByError,
       nested("SELECT date GROUP BY ", "(", "x", ")"),
+    ],
+    [
+      "a key of nested units(",
+      inventoryGroupByError,
+      nested("SELECT date GROUP BY ", "units(", "x", ")"),
+    ],
+    [
+      "a key of nested units((",
+      inventoryGroupByError,
+      nested("SELECT date GROUP BY ", "units((", "x", "))"),
+    ],
+    [
+      "an item of nested units( named by many ordinals",
+      inventoryGroupByError,
+      `SELECT ${"units(".repeat(CAP / 14)}balance${")".repeat(CAP / 14)} GROUP BY ${half("1, ")}1`,
+    ],
+    [
+      "many keys over many items",
+      inventoryGroupByError,
+      `SELECT ${half("x, ")}x GROUP BY ${half("y, ")}y`,
+    ],
+    [
+      "many keys over a subquery's many items",
+      inventoryGroupByError,
+      `SELECT * FROM (SELECT ${half("x, ")}x) GROUP BY ${half("y, ")}y`,
+    ],
+    [
+      "many keys over many items",
+      withStockGroupKeys,
+      `SELECT ${half("x, ")}x GROUP BY ${half("y, ")}y`,
+    ],
+    [
+      "many keys over many items",
+      withStockOrderKeys,
+      `SELECT ${half("x, ")}x ORDER BY ${half("y, ")}y`,
+    ],
+    [
+      "many accounts items",
+      entryAccountsError,
+      filled("SELECT ", "accounts, ", "date FROM #entries"),
+    ],
+    [
+      "many aliased accounts items",
+      entryAccountsError,
+      `SELECT ${numbered((index) => `accounts AS a${index}, `, CAP - 32)}date FROM #entries`,
+    ],
+    [
+      "many ORDER BY ordinals over many accounts items",
+      entryAccountsError,
+      `SELECT ${half("accounts, ")}date FROM #entries ORDER BY ${half("1, ")}1`,
+    ],
+    [
+      "many aliased other_accounts items",
+      (query) => otherAccountsError(query, REPEATS),
+      `SELECT ${numbered((index) => `other_accounts AS a${index}, `, CAP - 32)}date`,
+    ],
+    [
+      "many accounts items",
+      (query) => postingAccountsError(query, REPEATS),
+      filled("SELECT ", "accounts, ", "date"),
     ],
     [
       "nested getitem(open_meta(…))",

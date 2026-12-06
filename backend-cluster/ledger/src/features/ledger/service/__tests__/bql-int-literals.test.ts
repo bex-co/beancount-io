@@ -129,6 +129,33 @@ describe("routeIntegerLiterals", () => {
     );
   });
 
+  // w31/381: a key list runs to its end, so a later `GROUP BY` inside an
+  // earlier list starts a list of its own, read for its first key alone.
+  it.each([
+    "SELECT x GROUP BY y GROUP BY 9007199254740993",
+    "SELECT x GROUP BY y GROUP BY 9007199254740993 DESC, z",
+    "SELECT x GROUP BY 1, y GROUP BY z, 9007199254740993",
+    "SELECT x ORDER BY 9007199254740993, GROUP BY 9007199254740993",
+    "SELECT x GROUP BY y) GROUP BY 9007199254740993",
+    'SELECT "x" GROUP BY 9007199254740993',
+  ])("leaves the ordinal of a later key list in %p alone", (query) => {
+    expect(routeIntegerLiterals(query)).toBe(query);
+  });
+
+  it.each([
+    [
+      "SELECT x GROUP BY y GROUP BY 9007199254740993 + 1",
+      "SELECT x GROUP BY y GROUP BY decimal('9007199254740993') + 1",
+    ],
+    // A `GROUP BY` inside a string literal starts no list.
+    [
+      "SELECT 'group by' , 9007199254740993",
+      "SELECT 'group by' , decimal('9007199254740993')",
+    ],
+  ])("rewrites a key that is not an ordinal: %p", (query, expected) => {
+    expect(routeIntegerLiterals(query)).toBe(expected);
+  });
+
   it("returns an unterminated literal unchanged", () => {
     const query = "SELECT 9007199254740992 WHERE narration = 'oops";
     expect(routeIntegerLiterals(query)).toBe(query);
