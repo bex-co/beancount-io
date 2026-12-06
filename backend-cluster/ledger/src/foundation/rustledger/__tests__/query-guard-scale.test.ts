@@ -54,6 +54,7 @@ import { joinstrArityError } from "../joinstr-arity-guard";
 import { mixedComparisonError } from "../mixed-comparison-guard";
 import { ordinalRangeError } from "../ordinal-range-guard";
 import { quotedColumnError } from "../quoted-column-guard";
+import { selectColumnError } from "../star-columns";
 import { functionGapError } from "../stock-function-gaps";
 import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
 import { otherAccountsError } from "../stock-other-accounts";
@@ -216,6 +217,14 @@ describe("a query at the size cap, through the guards and rewrites", () => {
       "Query refused: ORDER BY looks up each of its 43,691 keys",
     ],
     [
+      // Each * stands for the subquery's 43,691 columns: the engine is spared
+      // building them all (w31/383).
+      "many * items over a subquery's many items",
+      (size) =>
+        `SELECT ${half(size, "*, ")}* FROM (SELECT ${half(size, "x, ")}x)`,
+      "Query refused: a SELECT asks for 1,908,903,481 columns",
+    ],
+    [
       "many accounts items on #entries",
       filled("SELECT ", "accounts, ", "date FROM #entries"),
       ENGINE,
@@ -331,6 +340,18 @@ describe("each query guard at the size cap", () => {
       "many keys over many items",
       withStockOrderKeys,
       (size) => `SELECT ${half(size, "x, ")}x ORDER BY ${half(size, "y, ")}y`,
+    ],
+    [
+      "many * items over a subquery's many items",
+      selectColumnError,
+      (size) =>
+        `SELECT ${half(size, "*, ")}* FROM (SELECT ${half(size, "x, ")}x)`,
+    ],
+    [
+      "many * items over nested subqueries",
+      selectColumnError,
+      (size) =>
+        `SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"x, ".repeat(size / 9)}x))`,
     ],
     [
       "many accounts items",

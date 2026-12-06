@@ -114,6 +114,16 @@ export function selectScopes(significant: Token[]): SelectScope[] {
 /** The query's SELECTs, and its tokens to find a subquery's SELECT by. */
 export type Query = { scopes: SelectScope[]; significant: Token[] };
 
+/**
+ * Each SELECT's own tokens, the last to start first. A `FROM (SELECT …)`
+ * starts after the SELECT that reads it, so in this order each subquery comes
+ * before the SELECT whose `*` stands for its columns.
+ */
+export function latestFirst(scopes: SelectScope[]): Own[][] {
+  const startOf = (own: Own[]): number => own[0]?.token.start ?? 0;
+  return scopes.map(({ own }) => own).sort((a, b) => startOf(b) - startOf(a));
+}
+
 /** One SELECT item: its expression, and the name `AS` gives it. */
 type Item = { expr: Own[]; alias: string | undefined };
 

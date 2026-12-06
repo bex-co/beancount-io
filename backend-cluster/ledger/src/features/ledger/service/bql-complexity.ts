@@ -1,4 +1,5 @@
 import { orderByLookupRefusal } from "@/foundation/rustledger/order-by-lookups";
+import { selectColumnRefusal } from "@/foundation/rustledger/star-columns";
 
 /**
  * Operator-scale limits for an incoming BQL query, enforced on the API thread
@@ -27,12 +28,16 @@ import { orderByLookupRefusal } from "@/foundation/rustledger/order-by-lookups";
  * inside comments still count. That over-counts rather than under-counts; a
  * false refusal needs hundreds of operators inside a comment.
  *
- * One limit is not about recursion: an `ORDER BY` whose keys, times the
- * SELECT, GROUP BY and ORDER BY lists the engine looks each one up in, pass
- * `MAX_ORDER_BY_LOOKUPS` (`order-by-lookups.ts`, w31/382). The engine finds
- * each key by reading every column name, so that work grows with the square
- * of the query's length and held a worker 13 s at the size backend-v2 lets a
- * query reach. The worker checks it again on the text it hands the engine.
+ * Two limits are not about recursion. A SELECT whose `*` items stand for
+ * more than `MAX_SELECT_COLUMNS` columns (`star-columns.ts`, w31/383): each
+ * `*` beside another stands for every column of the subquery it reads, so a
+ * short query asked the engine for millions. And an `ORDER BY` whose keys,
+ * times the SELECT, GROUP BY and ORDER BY lists the engine looks each one up
+ * in, pass `MAX_ORDER_BY_LOOKUPS` (`order-by-lookups.ts`, w31/382). The
+ * engine finds each key by reading every column name, so that work grows with
+ * the square of the query's length and held a worker 13 s at the size
+ * backend-v2 lets a query reach. The worker checks both again on the text it
+ * hands the engine.
  */
 
 /**
@@ -299,5 +304,5 @@ export function bqlComplexityRefusal(query: string): string | undefined {
   if (totalOperators > MAX_TOTAL_OPERATORS) {
     return `Query refused: the query uses ${totalOperators} operators, over the limit of ${MAX_TOTAL_OPERATORS}. Split it into smaller queries.`;
   }
-  return orderByLookupRefusal(query);
+  return selectColumnRefusal(query) ?? orderByLookupRefusal(query);
 }

@@ -733,6 +733,56 @@ report, for the owner to file at `rustledger/rustledger`:
 Once a release resolves keys in linear time and `verify:rustledger` shows
 it, the limit can rise or go.
 
+## BQL `*` beside other items
+
+Stock beanquery reads `*` only as a SELECT's whole list: `SELECT *, date` and
+`SELECT *, *` are its syntax errors. The pinned engine also takes a `*` beside
+other items, and builds a column for every column each `*` stands for: the
+table's (6 for the default table, 31 for `#postings`), or those of its
+`FROM (SELECT …)`. So stars over a subquery multiply its columns, nested
+subqueries multiply again, and nothing bounds the product. On a one-line
+ledger, raw engine, in process, `SELECT *, …(1,000) FROM (SELECT x, …(8,000))`,
+18 KB, built 8,000,000 columns in about a second and up to 330 MB, answering
+no error. At the 262,144 bytes backend-v2 lets a query hold, 200 stars over a
+subquery of 87,000 columns built 17 million in 2.5 s and 1.2 GB, and 2,000
+stars trapped the instance (`unreachable`) after 23 s and 3.9 GB (w31/383).
+Each row of the ledger costs as much again: 131,072 columns took about 0.1 s
+over one transaction's two postings, and 0.6 to 1 s over twenty.
+
+The ledger service refuses such a query before the engine reads it
+(`star-columns.ts`). Each SELECT counts its columns: one for each item, a `*`
+over a table as 31, and a `*` over a `FROM (SELECT …)` as that SELECT's
+columns. Past 131,072, as many columns as a query of the size cap can name at
+two bytes each, the query is refused, naming the columns and the limit. No
+query stock answers reaches it, since stock takes a `*` only alone; nor does
+one `*` beside other items, or stars over tables within the request thread's
+2,000 operators. `bqlComplexityRefusal` checks the query as written on the
+request thread, and the worker checks again each text it hands the engine. At
+the size cap the refusal takes about 0.1 s. `yarn verify:rustledger` checks
+both sides of the limit on the live engine (`scripts/star-columns.ts`).
+
+Not yet reported upstream; the report needs the owner's authorization.
+Upstream `main` builds the columns the same way (checked 2026-12-05 at
+`e94ad99`). The report, for the owner to file at `rustledger/rustledger`:
+
+> **Each `*` beside other targets expands to every column of a FROM
+> subquery, so a short query builds a product of columns with no bound.**
+> With 0.24.0, on a one-line ledger,
+> `SELECT *, *, …(1,000) FROM (SELECT x, …(8,000))` (18 KB) builds 8,000,000
+> columns in about a second and returns no error; 2,000 stars over a subquery of 85,000 columns (262 KB) trap the
+> instance with `unreachable` after 23 s and 3.9 GB. Nested subqueries
+> multiply again, and every row of the ledger repeats the cost. The grammar
+> takes a `*` beside other targets as an extension (`parser/grammar.rs`,
+> `target`), and in `executor/execution.rs`
+> `resolve_subquery_column_names` and `evaluate_subquery_row` extend the
+> names and every row by all the inner columns once per `*` target. Counting
+> the expanded targets before any row is evaluated, and refusing a SELECT
+> past a limit, or taking `*` only as the whole target list as bean-query
+> does, would bound it.
+
+Once a release bounds the expansion and `verify:rustledger` shows it, the
+limit can go.
+
 ## BQL `accounts` on `#entries`
 
 Stock beanquery fills `accounts` on `#entries` (and `FROM entries`) with

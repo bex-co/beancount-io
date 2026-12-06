@@ -238,6 +238,7 @@ import { valueTargetError } from "./value-target-guard";
 import { joinstrArityError } from "./joinstr-arity-guard";
 import { ordinalRangeError } from "./ordinal-range-guard";
 import { orderByLookupError } from "./order-by-lookups";
+import { selectColumnError } from "./star-columns";
 import { collectLedgerCommodities } from "./cost-valuation";
 import { groupByCoverageError } from "./group-by-coverage-guard";
 import { stringConcatError } from "./string-concat-guard";
@@ -2530,20 +2531,20 @@ function queryAsStock(
         ledger.query(text),
       ),
   );
-  // No text reaches the engine whose ORDER BY keys it would take seconds to
+  // No text reaches the engine whose `*` items stand for more columns than a
+  // query can name (w31/383), or whose ORDER BY keys it would take seconds to
   // find, even when the stock ORDER BY keys grew it past the limit the
   // request thread checked (w31/382).
-  const tooWide =
-    orderByLookupError(query) ??
-    (rewritten === query ? undefined : orderByLookupError(rewritten));
-  if (tooWide !== undefined) return tooWide;
+  const tooWide = (text: string) =>
+    selectColumnError(text) ?? orderByLookupError(text);
+  const refused =
+    tooWide(query) ?? (rewritten === query ? undefined : tooWide(rewritten));
+  if (refused !== undefined) return refused;
   if (rewritten === query) return finish(ledger.query(query));
   const result = ledger.query(rewritten);
   if (result.errors.some((error) => error.severity === "error")) {
     if (rewritten === dates.query) return dates.finish(result);
-    return dates.finish(
-      orderByLookupError(dates.query) ?? ledger.query(dates.query),
-    );
+    return dates.finish(tooWide(dates.query) ?? ledger.query(dates.query));
   }
   const { columns } = mod.query("", query) as QueryResult;
   if (columns.length > result.columns.length) return finish(result);

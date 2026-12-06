@@ -1,5 +1,6 @@
 import type { QueryResult } from "@rustledger/wasm";
 import {
+  latestFirst,
   type Own,
   type Query,
   selectItems,
@@ -75,14 +76,9 @@ export function orderByLookups(query: string): OrderByLookups {
   const significant = tokens.filter((token) => token.kind !== "space");
   const scopes = selectScopes(significant);
   const parsed: Query = { scopes, significant };
-  // A FROM subquery starts after the SELECT that reads it, so from the last
-  // SELECT to start back, its width is known when that SELECT needs it.
-  const latestFirst = scopes
-    .map(({ own }) => own)
-    .sort((a, b) => startOf(b) - startOf(a));
   const columnsOf = new Map<Own[], number>();
   let worst = NONE;
-  for (const own of latestFirst) {
+  for (const own of latestFirst(scopes)) {
     const { select, group, order, keys } = spansOf(own);
     const inner = subqueryOf(parsed, own);
     const star =
@@ -163,8 +159,6 @@ function spansOf(own: Own[]) {
   close();
   return spans;
 }
-
-const startOf = (own: Own[]): number => own[0]?.token.start ?? 0;
 
 /** Stars over stars multiply; the measure only needs to stay comparable. */
 const capped = (n: number): number => Math.min(n, Number.MAX_SAFE_INTEGER);

@@ -171,6 +171,7 @@ import { verifyPostingOperatorEnds } from "./posting-operator-ends";
 import { verifyDeepExpressions } from "./deep-expressions";
 import { verifyNestedGroupKeys } from "./nested-group-keys";
 import { verifyOrderByLookups } from "./order-by-lookups";
+import { verifyStarColumns } from "./star-columns";
 import { verifyBareNumberTokens } from "./bare-number-tokens";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyRepeatedEntries } from "./repeated-entries";
@@ -12591,6 +12592,8 @@ poptag #qa-pushed
   await verifyNestedGroupKeys();
   // w31/382: and an ORDER BY of many keys over a long SELECT list.
   await verifyOrderByLookups();
+  // w31/383: and * items that multiply a subquery's columns.
+  await verifyStarColumns();
   await verifyBareNumberTokens();
   await verifyFuturesCurrencies();
   await verifyStockAccountNames();
