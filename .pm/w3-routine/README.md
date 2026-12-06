@@ -126,7 +126,7 @@
 
 Blocked milestones and inbox notes live under [`blocked/`](./blocked/) with their reason and **Unblock:** condition; they keep their IDs and return to the open tree when work can resume.
 
-- [113](./blocked/113.md) — Lot reductions replace current market prices — **blocked:** upstream `@rustledger/wasm` (still 0.24.0); vendoring forbidden.
+- [113](./blocked/113.md) — Lot reductions replace current market prices — **blocked:** upstream `@rustledger/wasm` 0.25.0 (2026-12-06) still prices cost-only reductions at lot cost; vendoring forbidden.
 
 - [x] **m43** — Open shared native transaction links in a browser (6 tasks) ← native QA Sep13
 - [484](./blocked/484.md) — Remove production verification probes from the public `open_ledger/example` showcase — **blocked:** runbook done; deleting the two files needs write access to `open_ledger/example` (the QA account is pull-only)
