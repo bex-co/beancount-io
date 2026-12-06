@@ -1452,6 +1452,16 @@ and `linked`; `customSubtypes` takes `budget`. Any other value is refused with
 `BAD_USER_INPUT` on every surface, rather than matching nothing.
 A stored query (`2026-01-05 query "<name>" "<BQL>"`) is a `Query` entry carrying
 `name` and `query_string`, as Fava's journal lists it, never a `Custom`.
+An entry whose `document*` metadata names a `document` entry carries
+`document_files`, each such key mapped to that document's repository-relative
+`filename`, on the entry or on the posting the key is on. The match is Fava's
+statement link: the first document in ledger order whose file is the value
+resolved from the entry's own source file, or that has the value as its
+basename and is filed under one of the entry's accounts (a posting's: its own
+account). It holds with or without `fava.plugins.link_documents`, on the
+journal and account journal resources, `listLedgerEntries` and
+`getEntryContext`. A value that matches nothing, or is not a string (a bare
+`2024-01-05`), has no key, and an entry with none has no field.
 The `filter` argument is a Fava advanced-filter expression, identical on REST,
 GraphQL, MCP tools, and MCP resources. `#tag` and `^link` match exactly; bare
 or `"quoted"` words match narration/payee (transactions) or comment (notes);
