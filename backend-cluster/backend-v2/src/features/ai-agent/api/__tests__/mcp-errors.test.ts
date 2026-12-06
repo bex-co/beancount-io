@@ -21,6 +21,7 @@ import {
 } from "@/server/api/authorization";
 import { FavaApiError } from "@/foundation/fava/api-client";
 import { runToolSafely } from "@/features/ai-agent/utils/run-tool";
+import { requestInProgressConflict } from "@/features/ledger/utils/entry-write-idempotency";
 import {
   BadUserInputError,
   ConfigurationError,
@@ -417,6 +418,40 @@ describe("splitToolFailure", () => {
       splitToolFailure({ ok: false, error: "x", errorCode: "CONFLICT" })
         .envelope,
     ).not.toHaveProperty("newLedgerErrors");
+  });
+
+  // w31/391: which CONFLICT it is reaches tools and resources alike, inside
+  // the envelope and never as a loose field, and the rest of the metadata
+  // stays off.
+  it("carries a conflict's reasonCode and requestInProgress into the envelope", async () => {
+    const conflict = requestInProgressConflict(
+      "Entry write",
+      "A write with this requestId is still in progress",
+      "Wait and repeat the same call with the same requestId.",
+    );
+    const failure = await runToolSafely({
+      execute: async () => {
+        throw conflict;
+      },
+      logger: { warn: () => {}, error: () => {} } as never,
+      message: "append",
+    });
+    const { envelope, rest } = splitToolFailure(
+      failure as unknown as Record<string, unknown>,
+    );
+    const expected = {
+      code: "CONFLICT",
+      reasonCode: "REQUEST_IN_PROGRESS",
+      requestInProgress: true,
+      hint: "Wait and repeat the same call with the same requestId.",
+    };
+    expect(envelope).toMatchObject(expected);
+    expect(rest).toEqual({});
+    expect(envelopeFromThrown(conflict)).toMatchObject(expected);
+    expect(envelopeFromThrown(conflict)).not.toHaveProperty("resource");
+    const stale = envelopeFromThrown(new ConflictError("Entry", "changed"));
+    expect(stale).not.toHaveProperty("reasonCode");
+    expect(stale).not.toHaveProperty("requestInProgress");
   });
 });
 

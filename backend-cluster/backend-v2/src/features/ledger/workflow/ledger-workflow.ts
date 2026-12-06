@@ -103,7 +103,10 @@ import {
   type LedgerSetupPreview,
   type LedgerSetupValidation,
 } from "@/features/ledger/setup/build-ledger";
-import { assertRequestId } from "@/features/ledger/utils/entry-write-idempotency";
+import {
+  assertRequestId,
+  requestInProgressConflict,
+} from "@/features/ledger/utils/entry-write-idempotency";
 import { CACHE_KEYS, TTL, type CacheHelper } from "@/shared/cache";
 import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
@@ -848,12 +851,10 @@ export class LedgerWorkflow implements ILedgerWorkflow {
           if (record.status === "done" && record.ledger) {
             return record.ledger;
           }
-          throw new ConflictError(
+          throw requestInProgressConflict(
             "Ledger creation",
             "A creation with this requestId is still in progress",
-            {
-              hint: "Wait a few seconds and repeat the same call with the same requestId: once the first attempt finishes it returns that ledger, or that attempt's refusal. Send a new requestId only to start a separate creation.",
-            },
+            "Wait a few seconds and repeat the same call with the same requestId: once the first attempt finishes it returns that ledger, or that attempt's refusal. Send a new requestId only to start a separate creation.",
           );
         }
         await idempotency.store.setStrict(

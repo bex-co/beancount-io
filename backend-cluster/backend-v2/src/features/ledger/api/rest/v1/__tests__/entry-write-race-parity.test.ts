@@ -17,6 +17,7 @@ import {
   SourceBackedRelationshipEvaluator,
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import { formatError } from "@/server/graphql/format-error";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import { clearRateLimitShadows } from "@/server/api/rate-limit";
@@ -106,7 +107,25 @@ beforeEach(() => {
 
 type Surface = "rest" | "gql" | "mcp";
 type Tool = "appendLedgerText" | "addLedgerEntries";
-type Outcome = { ok: boolean; code?: string; hint?: string };
+type Outcome = {
+  ok: boolean;
+  code?: string;
+  hint?: string;
+  requestInProgress?: unknown;
+  reasonCode?: unknown;
+};
+
+/**
+ * The machine fields a CONFLICT may carry past its code (w31/391), read from
+ * where each surface's client reads them, and kept only when present so a
+ * refusal without them says so.
+ */
+const conflictFields = (source: Record<string, unknown> | undefined) => ({
+  ...(source?.requestInProgress !== undefined && {
+    requestInProgress: source.requestInProgress,
+  }),
+  ...(source?.reasonCode !== undefined && { reasonCode: source.reasonCode }),
+});
 
 async function fixture() {
   const envelope = (data: unknown) => ({ data: { success: true, data } });
@@ -116,6 +135,8 @@ async function fixture() {
     rivals: [] as string[],
     /** Commits that reached the repository, landed or refused. */
     attempts: 0,
+    /** While set, every commit waits on it: a write still in flight. */
+    hold: undefined as Promise<void> | undefined,
   };
   const main = () => state.files.get("main.bean")!;
   // Another caller's append lands between this commit's read and the commit.
@@ -139,6 +160,7 @@ async function fixture() {
         }[];
       },
     ) => {
+      await state.hold;
       state.attempts += 1;
       landRival();
       for (const file of body.files) {
@@ -194,6 +216,7 @@ async function fixture() {
           preview: [{ path: "main.bean", text }],
           ...projection,
         });
+      await state.hold;
       state.attempts += 1;
       landRival();
       if (versionOf(main()) !== versionOf(read))
@@ -347,6 +370,7 @@ async function fixture() {
             ok: false,
             code: body.error.code,
             hint: body.error.metadata?.hint,
+            ...conflictFields(body.error.metadata),
           };
     }
     if (surface === "gql") {
@@ -370,11 +394,16 @@ async function fixture() {
       const error = result.errors?.[0]?.originalError as
         | DomainError
         | undefined;
+      // What a GraphQL client reads: the extensions on the wire.
+      const wire =
+        result.errors &&
+        formatError(result.errors[0]!.toJSON(), result.errors[0]!).extensions;
       return result.errors
         ? {
             ok: false,
             code: error?.category,
             hint: (error?.metadata as { hint?: string } | undefined)?.hint,
+            ...conflictFields(wire),
           }
         : { ok: true };
     }
@@ -386,13 +415,14 @@ async function fixture() {
           : { entries: [{ type: "open", entry }], ...id },
     });
     const structured = result.structuredContent as {
-      error?: { code: string; hint?: string };
+      error?: { code: string; hint?: string } & Record<string, unknown>;
     };
     return result.isError
       ? {
           ok: false,
           code: structured.error?.code,
           hint: structured.error?.hint,
+          ...conflictFields(structured.error),
         }
       : { ok: true };
   };
@@ -456,6 +486,10 @@ describe("an entry write that loses the race to a concurrent write", () => {
       try {
         const outcome = await f.call(tool, surface, OURS);
         expect(outcome).toMatchObject({ ok: false, code: "CONFLICT" });
+        // Not the in-flight conflict: an agent must not wait for a replay
+        // that will never come (w31/391).
+        expect(outcome).not.toHaveProperty("requestInProgress");
+        expect(outcome).not.toHaveProperty("reasonCode");
         expect(outcome.hint).toMatch(/Send the same call again/);
         expect(outcome.hint).toMatch(/`requestId`/);
         expect(outcome.hint).not.toMatch(/sha/);
@@ -486,6 +520,45 @@ describe("an entry write that loses the race to a concurrent write", () => {
         expect(opened(f.main()).filter((a) => a === OURS)).toHaveLength(1);
         expect(f.state.attempts).toBe(4);
       } finally {
+        await f.close();
+      }
+    },
+  );
+});
+
+describe("two writes at once with the same requestId (w31/391)", () => {
+  it.each(cases)(
+    "%s refuses the one sent while the other writes, with requestInProgress and its reasonCode, via %s",
+    async (tool, surface) => {
+      const f = await fixture();
+      let release!: () => void;
+      f.state.hold = new Promise<void>((resolve) => (release = resolve));
+      try {
+        const pair = [
+          f.call(tool, surface, OURS, "req-twin"),
+          f.call(tool, surface, OURS, "req-twin"),
+        ];
+        // The winner is held at its commit, so the first to settle is the
+        // repeat the idempotency claim refused.
+        const refused = await Promise.race(pair);
+        expect(refused).toEqual({
+          ok: false,
+          code: "CONFLICT",
+          hint: expect.stringContaining("same requestId"),
+          requestInProgress: true,
+          reasonCode: "REQUEST_IN_PROGRESS",
+        });
+        release();
+        const settled = await Promise.all(pair);
+        expect(settled.filter((outcome) => outcome.ok)).toHaveLength(1);
+        // The retry the refusal asks for replays the committed write.
+        expect(await f.call(tool, surface, OURS, "req-twin")).toEqual({
+          ok: true,
+        });
+        expect(opened(f.main()).filter((a) => a === OURS)).toHaveLength(1);
+        expect(f.state.attempts).toBe(1);
+      } finally {
+        release();
         await f.close();
       }
     },

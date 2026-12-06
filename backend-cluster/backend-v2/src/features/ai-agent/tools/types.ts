@@ -61,6 +61,10 @@ const toolErrorSchema = z.object({
   newLedgerErrors: z.string().optional(),
   /** Whose plan set a limit, so an agent knows who can raise it. */
   limitOwner: z.string().optional(),
+  /** Which refusal of its category this is, such as `REQUEST_IN_PROGRESS`. */
+  reasonCode: z.string().optional(),
+  /** A repeat of a `requestId` whose first attempt is still running. */
+  requestInProgress: z.boolean().optional(),
 });
 export type ToolError = z.infer<typeof toolErrorSchema>;
 

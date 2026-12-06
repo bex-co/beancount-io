@@ -60,6 +60,26 @@ function canonical(value: unknown): unknown {
   );
 }
 
+/**
+ * The refusal of a repeat that arrives while the first attempt with its
+ * `requestId` is still running, for entry writes and ledger creation alike.
+ * `requestInProgress` and `reasonCode` are the machine-readable markers a
+ * client retries on, the same on REST, GraphQL and MCP (w31/391); the wording
+ * may change. Every other CONFLICT either has a `reasonCode` of its own or
+ * none, and never `requestInProgress`.
+ */
+export function requestInProgressConflict(
+  resource: string,
+  reason: string,
+  hint: string,
+): ConflictError {
+  return new ConflictError(resource, reason, {
+    reasonCode: "REQUEST_IN_PROGRESS",
+    requestInProgress: true,
+    hint,
+  });
+}
+
 /** The refusal for an id already used with another request, preview or commit. */
 function assertSameRequest(
   record: IdempotencyRecord,
@@ -158,14 +178,10 @@ export async function runIdempotentEntryWrite<T>(params: {
   if (!claim.claimed) {
     assertSameRequest(claim.record, requestHash);
     if (claim.record.status === "done") return claim.record.result as T;
-    throw new ConflictError(
+    throw requestInProgressConflict(
       "Entry write",
       "A write with this requestId is still in progress",
-      {
-        // The machine-readable marker clients retry on; the wording may change.
-        requestInProgress: true,
-        hint: "Wait a few seconds and repeat the same call with the same requestId: once the first attempt finishes it returns that result, or that attempt's refusal. Send a new requestId only for a different write.",
-      },
+      "Wait a few seconds and repeat the same call with the same requestId: once the first attempt finishes it returns that result, or that attempt's refusal. Send a new requestId only for a different write.",
     );
   }
 

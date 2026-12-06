@@ -63,14 +63,24 @@ export async function runToolSafely<T>({
 /**
  * The facts a refusal carries past its code, message and hint, whichever way
  * it reaches the client. An allowlist, because the rest of a domain error's
- * metadata, such as a plan's tier, stays off MCP (ADR 019).
+ * metadata, such as a plan's tier, stays off MCP (ADR 019). `reasonCode` and
+ * `requestInProgress` tell one CONFLICT from another, as REST and GraphQL
+ * already could (w31/391).
  */
 export function carrierFields(source: Record<string, unknown> | undefined) {
-  const { retryAfter, newLedgerErrors, limitOwner } = source ?? {};
+  const {
+    retryAfter,
+    newLedgerErrors,
+    limitOwner,
+    reasonCode,
+    requestInProgress,
+  } = source ?? {};
   return {
     ...(typeof retryAfter === "number" && { retryAfter }),
     ...(typeof newLedgerErrors === "string" && { newLedgerErrors }),
     ...(typeof limitOwner === "string" && { limitOwner }),
+    ...(typeof reasonCode === "string" && { reasonCode }),
+    ...(typeof requestInProgress === "boolean" && { requestInProgress }),
   };
 }
 

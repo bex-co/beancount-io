@@ -20,6 +20,7 @@ import {
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
+import { clearRateLimitShadows } from "@/server/api/rate-limit";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -79,6 +80,10 @@ beforeAll(async () => {
     validate: true,
   });
 });
+
+// Each case starts with a fresh write budget, so adding a case never pushes a
+// later one over the limit.
+beforeEach(() => clearRateLimitShadows());
 
 async function fixture(
   caller = identity,
@@ -983,6 +988,81 @@ describe("requestId on receipt insertion", () => {
           ),
         ).toHaveLength(1);
       } finally {
+        await f.close();
+      }
+    },
+  );
+
+  it.each(["rest", "gql", "mcp"] as const)(
+    "refuses the repeat sent while the first insert runs with requestInProgress and its reasonCode via %s, then replays it (w31/391)",
+    async (surface) => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      // The first insert is still promoting the receipt when the repeat lands.
+      const f = await fixture(identity, async () => {
+        await held;
+        return { filename: "promoted-receipt.pdf" };
+      });
+      const args = { receiptObjectKey, input, requestId: "rcpt-twin" };
+      /** The code and CONFLICT fields, where each surface's client reads them. */
+      const fields = (code: unknown, source?: Record<string, unknown>) => ({
+        ok: false,
+        code,
+        ...(source?.requestInProgress !== undefined && {
+          requestInProgress: source.requestInProgress,
+        }),
+        ...(source?.reasonCode !== undefined && {
+          reasonCode: source.reasonCode,
+        }),
+      });
+      const send = async () => {
+        if (surface === "rest") {
+          const response = await f.rest(args);
+          if (response.status === 200) return { ok: true };
+          const { error } = await response.json();
+          return fields(error.code, error.metadata);
+        }
+        if (surface === "gql") {
+          const result = await f.gql(
+            args,
+            "success",
+            "receiptObjectKey:$receiptObjectKey,requestId:$requestId",
+            "$receiptObjectKey:String!,$requestId:String",
+          );
+          if (!result.errors) return { ok: true };
+          const extensions = formatError(
+            result.errors[0].toJSON(),
+            result.errors[0],
+          ).extensions;
+          return fields(extensions?.code, extensions);
+        }
+        const result = await f.mcp(args);
+        const { error } = result.structuredContent as {
+          error?: Record<string, unknown>;
+        };
+        return result.isError ? fields(error?.code, error) : { ok: true };
+      };
+      try {
+        const pair = [send(), send()];
+        expect(await Promise.race(pair)).toEqual({
+          ok: false,
+          code: "CONFLICT",
+          requestInProgress: true,
+          reasonCode: "REQUEST_IN_PROGRESS",
+        });
+        release();
+        const settled = await Promise.all(pair);
+        expect(settled.filter((outcome) => outcome.ok)).toHaveLength(1);
+        expect(await send()).toEqual({ ok: true });
+        expect(f.copy).toHaveBeenCalledTimes(1);
+        // Posted once; the write's own dry-run check is not a post.
+        expect(
+          (f.write.mock.calls as unknown[][]).filter(
+            (call) => call[6] !== true,
+          ),
+        ).toHaveLength(1);
+      } finally {
+        release();
         await f.close();
       }
     },

@@ -403,12 +403,12 @@ adapters:
 The contract (`features/ledger/utils/entry-write-idempotency.ts`):
 
 - The id is claimed atomically in Redis, keyed by user, ledger, and id, and kept 24 hours. The ledger in the key is `canonicalLedgerId` (the owner in lowercase, the name as sent), so a retry that spells the owner in another case replays the first result instead of writing twice (w23/m38, w1/234).
-- The same id and request returns the first result. A different request is `VALIDATION_FAILED`, and an attempt still writing is `CONFLICT`.
+- The same id and request returns the first result. A different request is `VALIDATION_FAILED`, and an attempt still writing is `CONFLICT` with `requestInProgress: true` and `reasonCode: "REQUEST_IN_PROGRESS"`, which REST returns in `error.metadata`, GraphQL in its extensions and MCP in its error envelope (w31/391). Ledger creation's in-progress conflict carries the same two fields.
 - A failed write, or one reporting `success: false`, releases the id.
 - An unreachable store lets the write proceed unprotected.
 - Without an id, Redis is never touched.
 
-Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), and by `directive-text-parity` and `receipt-insert-parity` (replay), all through the real services. MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
+Parity is pinned by `structured-entry-parity` (replay, mismatch, in-progress, store down), and by `directive-text-parity` and `receipt-insert-parity` (replay), all through the real services. `entry-write-race-parity`, `receipt-insert-parity` and `lifecycle-parity` send the same pair at once on each surface and compare the refused one's code, `requestInProgress` and `reasonCode` (w31/391). MCP's field carries no description, to keep `tools/list` within its byte budget; the server instructions state the contract once.
 
 ## Contract evidence required per operation
 

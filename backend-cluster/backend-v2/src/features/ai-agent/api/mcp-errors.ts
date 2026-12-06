@@ -40,6 +40,18 @@ export interface McpErrorEnvelope {
    * it stays within the rule below that keeps plan wording off MCP.
    */
   readonly limitOwner?: string;
+  /**
+   * Which refusal of its category this is, as REST `error.metadata` and
+   * GraphQL extensions name it: `REQUEST_IN_PROGRESS`, `LEDGER_NAME_ALREADY_EXISTS`,
+   * `LEDGER_NAME_RESERVED`. Absent when the category says all there is.
+   */
+  readonly reasonCode?: string;
+  /**
+   * `true` on the CONFLICT for a repeat of a `requestId` whose first attempt
+   * is still running: the same call again, with the same id, returns that
+   * attempt's result once it finishes (w31/391).
+   */
+  readonly requestInProgress?: boolean;
 }
 
 /**
@@ -330,7 +342,8 @@ export function envelopeFromThrown(
  * hint alongside the message, and this reads them back.
  *
  * Splitting is one operation rather than two because the carrier fields
- * (`errorCode`, `errorHint`, `retryAfter`, `newLedgerErrors`, `limitOwner`) must not also
+ * (`errorCode`, `errorHint`, `retryAfter`, `newLedgerErrors`, `limitOwner`,
+ * `reasonCode`, `requestInProgress`) must not also
  * travel on as loose fields — and a caller that had to remember to strip them
  * would eventually forget.
  */
@@ -350,6 +363,8 @@ export function splitToolFailure(
     retryAfter,
     newLedgerErrors,
     limitOwner,
+    reasonCode,
+    requestInProgress,
     ...rest
   } = result as {
     ok?: unknown;
@@ -359,6 +374,8 @@ export function splitToolFailure(
     retryAfter?: unknown;
     newLedgerErrors?: unknown;
     limitOwner?: unknown;
+    reasonCode?: unknown;
+    requestInProgress?: unknown;
   } & Record<string, unknown>;
   const raw = boundEchoes(
     typeof error === "string" ? error : "The tool failed.",
@@ -382,7 +399,13 @@ export function splitToolFailure(
       code,
       message: plain(message),
       hint: plain(hint),
-      ...carrierFields({ retryAfter, newLedgerErrors, limitOwner }),
+      ...carrierFields({
+        retryAfter,
+        newLedgerErrors,
+        limitOwner,
+        reasonCode,
+        requestInProgress,
+      }),
     },
     rest,
   };

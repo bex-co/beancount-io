@@ -31,6 +31,7 @@ import { graphqlRateLimitMiddleware } from "@/server/graphql/rate-limit-middlewa
 import { clearRateLimitShadows } from "@/server/api/rate-limit";
 import { formatError } from "@/server/graphql/format-error";
 import { FavaApiError } from "@/foundation/fava";
+import { CACHE_KEYS } from "@/shared/cache";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
@@ -528,6 +529,7 @@ async function fixture(caller = identity, appId?: string, rateLimited = false) {
           message: formattedError.message,
         },
         retryAfter: formattedError?.extensions?.retryAfter,
+        extensions: formattedError?.extensions,
       };
     },
     close: async () => {
@@ -1167,6 +1169,102 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
         expect(replayed.failed).toBe(false);
         expect(replayed.data).toMatchObject({ fullName: "alice/retried" });
         expect(f.create).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  /**
+   * w31/391: what tells one CONFLICT from another, where each surface's
+   * client reads it — REST `error.metadata`, GraphQL extensions, the MCP
+   * envelope — kept only when present.
+   */
+  const conflictFields = (
+    surface: Surface,
+    result: {
+      error?: unknown;
+      extensions?: Record<string, unknown>;
+    },
+  ) => {
+    const error = result.error as
+      | ({ metadata?: Record<string, unknown> } & Record<string, unknown>)
+      | undefined;
+    const source =
+      surface === "rest"
+        ? error?.metadata
+        : surface === "gql"
+          ? result.extensions
+          : error;
+    return {
+      code: error?.code,
+      ...(source?.requestInProgress !== undefined && {
+        requestInProgress: source.requestInProgress,
+      }),
+      ...(source?.reasonCode !== undefined && {
+        reasonCode: source.reasonCode,
+      }),
+    };
+  };
+  it.each(surfaces)(
+    "refuses a creation whose requestId another attempt is still running with requestInProgress and its reasonCode via %s (w31/391)",
+    async (surface) => {
+      const f = await fixture();
+      const key = (requestId: string) =>
+        CACHE_KEYS.ledger.createRequestByUserAndId(identity.userId, requestId);
+      try {
+        // The request as this surface sends it, fingerprinted by a creation
+        // that finished.
+        const first = await f.call(surface, "create", {
+          name: "twin",
+          requestId: "req-first",
+        });
+        expect(first.failed).toBe(false);
+        const { requestHash } = JSON.parse(
+          f.idempotencyRecords.get(key("req-first")) as string,
+        ) as { requestHash: string };
+        // The same creation under another id, still running on another
+        // instance: this instance's per-user lock does not see it.
+        f.idempotencyRecords.set(
+          key("req-twin"),
+          JSON.stringify({ requestHash, status: "in-progress" }),
+        );
+        const refused = await f.call(surface, "create", {
+          name: "twin",
+          requestId: "req-twin",
+        });
+        expect(refused.failed).toBe(true);
+        expect(conflictFields(surface, refused)).toEqual({
+          code: "CONFLICT",
+          requestInProgress: true,
+          reasonCode: "REQUEST_IN_PROGRESS",
+        });
+        expect(f.create).toHaveBeenCalledTimes(1);
+      } finally {
+        await f.close();
+      }
+    },
+  );
+  it.each(surfaces)(
+    "keeps a taken name's own reasonCode, without requestInProgress, via %s (w31/391)",
+    async (surface) => {
+      const f = await fixture();
+      f.create.mockRejectedValueOnce(
+        new FavaApiError("Ledger name conflict", 400, {
+          success: false,
+          error: "Ledger name conflict",
+          code: "LEDGER_NAME_ALREADY_EXISTS",
+        }),
+      );
+      try {
+        const refused = await f.call(surface, "create", {
+          name: "taken",
+          requestId: "req-taken",
+        });
+        expect(refused.failed).toBe(true);
+        expect(conflictFields(surface, refused)).toEqual({
+          code: "CONFLICT",
+          reasonCode: "LEDGER_NAME_ALREADY_EXISTS",
+        });
       } finally {
         await f.close();
       }

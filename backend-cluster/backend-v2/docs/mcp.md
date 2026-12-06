@@ -1318,9 +1318,11 @@ SAMPLE` (the demonstration ledger stays in `USD`), or with `setup` (use
   Repeating a creation with the same `requestId` and the same inputs returns
   the ledger the first call created instead of creating a second one; reusing
   it with different inputs is a validation error, and a repeat while the first
-  call is still running is a conflict. A call that fails — a plan limit, a
-  refused name, an outage — releases its `requestId`, so repeating it runs the
-  creation again. A successful `requestId` is remembered for 24 hours.
+  call is still running is a conflict carrying `requestInProgress: true` and
+  `reasonCode: "REQUEST_IN_PROGRESS"`, as an entry write's does. A call that
+  fails — a plan limit, a refused name, an outage — releases its `requestId`,
+  so repeating it runs the creation again. A successful `requestId` is
+  remembered for 24 hours.
 - `private` controls who can read the ledger. On create, an omitted or null
   value keeps it private; `false` publishes it: its transactions, balances,
   files and full commit history, with each commit's author name and email,
@@ -2345,7 +2347,15 @@ none. REST returns the same value in `error.metadata` and GraphQL in its
 extensions (ADR 001 D13). A `VALIDATION_FAILED` from a write that
 would break the ledger also carries `error.newLedgerErrors`: each new error as
 `message (file:line)`, joined by `; `. That is the same string REST returns in
-`error.metadata` and GraphQL in its extensions (w23/077). The published error
+`error.metadata` and GraphQL in its extensions (w23/077). A `CONFLICT` that
+says which conflict it is carries `error.reasonCode`: `REQUEST_IN_PROGRESS`,
+`LEDGER_NAME_ALREADY_EXISTS`, or `LEDGER_NAME_RESERVED`. The one for a repeat
+of a `requestId` whose first attempt is still running also carries
+`error.requestInProgress: true`: send the same call again, with the same id,
+and once that attempt finishes it returns its result. Any other `CONFLICT`,
+such as an entry that changed since you read it, has neither field, so the
+replay is not coming. REST returns both in `error.metadata` and GraphQL in its
+extensions, with the same values (w31/391). The published error
 schema lists only the fields every refusal has, and admits these others.
 Arguments that do not match a tool's
 published input schema are refused the same way, before any work runs:
@@ -3139,8 +3149,10 @@ after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABL
   result without writing again. The validation in a replayed MCP result is
   read afresh.
 - The same id with a different request is refused with `VALIDATION_FAILED`.
-- A repeat while the first attempt is still writing is `CONFLICT`. Wait a few
-  seconds and send the same call with the same id.
+- A repeat while the first attempt is still writing is `CONFLICT`, with
+  `error.requestInProgress: true` and `error.reasonCode: "REQUEST_IN_PROGRESS"`
+  (REST `error.metadata`, GraphQL extensions). Wait a few seconds and send the
+  same call with the same id.
 - A write that is refused or fails releases its id, so the retry runs again.
 - Without an id, nothing changes: the write is not deduplicated.
 
