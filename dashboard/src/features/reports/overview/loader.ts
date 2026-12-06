@@ -19,21 +19,29 @@ import {
 } from "./lib/overview-month";
 import { getIntervalDates, toLocalISODate } from "./lib/overview-utils";
 import type { InitialLedgerReadme } from "@/common/lib/ledger-readme";
+import {
+  assertStillOnPage,
+  whileOnPage,
+} from "@/features/reports/lib/loader-abort";
 
 export const overviewLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/",
   { readme?: InitialLedgerReadme },
   LedgerSearchParams & { month?: string }
 > = async ({ params, context, deps, abortController }) => {
+  const { signal } = abortController;
   const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
   const { account, filter, time, month: requestedMonth } = deps;
   const today = toLocalISODate(new Date());
+  // A reader who has already left gets no read at all, and once they leave
+  // no further read starts (w3/680).
+  assertStillOnPage(signal);
 
   // Client navigation keeps optional panels nonblocking. Initial public SSR
   // additionally settles README within a deadline so its authored explanation
   // can be read without JavaScript, using the same first-render snapshot.
   const readme = import.meta.env.SSR
-    ? loadPublicReadme(context.client, ledgerId, abortController.signal)
+    ? loadPublicReadme(context.client, ledgerId, signal)
     : Promise.resolve(undefined);
   prefetchOptionalQuery(context.client, {
     query: GetLedgerFileDocument,
@@ -99,9 +107,11 @@ export const overviewLoader: RouteLoader<
       // Who is reading decides the month as the page does: a public reader
       // opens on the latest month with activity. The parent loader has
       // already asked, so this is its cached answer.
-      const ledger = await context.client
-        .query({ query: GetLedgerDocument, variables: { ledgerId } })
-        .catch(() => undefined);
+      const ledger = await whileOnPage(signal, () =>
+        context.client
+          .query({ query: GetLedgerDocument, variables: { ledgerId } })
+          .catch(() => undefined),
+      );
       const about = ledger?.data?.getLedger;
       const permissions = about?.permissions;
       const dataThrough = dataThroughOf(
@@ -132,20 +142,24 @@ export const overviewLoader: RouteLoader<
       });
       if (!positionPeriod || positionPeriod.time === time) return;
       // The variables the page's own month read uses, so it is a cache hit.
-      await context.client
-        .query({
-          query: GetLedgerOverviewValuationDocument,
-          variables: {
-            ledgerId,
-            account,
-            filter,
-            time: positionPeriod.time,
-            interval: overviewQueryDefaults.interval,
-          },
-        })
-        .catch(() => undefined);
+      await whileOnPage(signal, () =>
+        context.client
+          .query({
+            query: GetLedgerOverviewValuationDocument,
+            variables: {
+              ledgerId,
+              account,
+              filter,
+              time: positionPeriod.time,
+              interval: overviewQueryDefaults.interval,
+            },
+          })
+          .catch(() => undefined),
+      );
     },
   );
-  await Promise.all([overview, market, journal, monthBalances]);
+  await whileOnPage(signal, () =>
+    Promise.all([overview, market, journal, monthBalances]),
+  );
   return { readme: await readme };
 };

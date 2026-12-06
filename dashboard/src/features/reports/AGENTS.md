@@ -263,6 +263,17 @@ first client rendering. The file query uses `no-cache` and writes the request
 cache only on timely success, so even an uncancelled late response cannot race
 the router's single cache extraction. Keep that handoff when changing hydration.
 
+A report loader stops once the reader leaves (w3/680). Start each of its
+read stages through `whileOnPage(abortController.signal, …)`
+(`lib/loader-abort.ts`), or call `assertStillOnPage` before reads it starts
+directly: a read that depends on an earlier one (Cash Flow's activity read
+after membership, a statement read after a fiscal year, Overview's month
+balances) never starts after the router aborts the signal, and the loader
+settles at once with an `AbortError`, which the router takes as a cancelled
+load. Reads already in flight finish into the cache instead of being
+cancelled: Apollo shares one request among identical callers, so cancelling
+it would fail whoever joined it.
+
 Private-ledger README cards, account metadata, and sidebar counts remain optional.
 They own their queries and honest pending states; a loader may start them in the
 browser with `prefetchOptionalQuery` from `common/apollo/prefetch.ts` but must not

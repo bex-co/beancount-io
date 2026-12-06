@@ -10,6 +10,7 @@ import {
 } from "@/graphql/definitions";
 import { overviewLoader } from "../loader";
 import { recentTransactionsVariables } from "../lib/recent-transactions";
+import { flush, outcomeNow } from "@/test/loader-outcome";
 
 const today = "2026-11-18";
 
@@ -359,6 +360,51 @@ describe("overviewLoader, the opening month's balances", () => {
       monthRead,
     );
     expect(settled).not.toHaveBeenCalled();
+  });
+
+  it("starts no month read once the reader leaves while the flows load (w3/680)", async () => {
+    vi.stubEnv("SSR", false);
+    vi.useFakeTimers({ now: new Date(2026, 10, 16, 12), toFake: ["Date"] });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const served = serve(() => Promise.resolve({ data: {} }));
+    const query = vi.fn((options: QueryOptions) =>
+      options.query === GetLedgerOverviewDocument
+        ? held.then(() => served(options))
+        : served(options),
+    );
+    const input = unfiltered(query);
+
+    const loading = overviewLoader(input);
+    input.abortController.abort();
+    const stopped = await outcomeNow(loading);
+    release();
+    await flush();
+
+    // The flows still arrive, but neither the ledger nor the month is read.
+    expect(served).toHaveBeenCalledWith(
+      expect.objectContaining({ query: GetLedgerOverviewDocument }),
+    );
+    expect(query.mock.calls.map(([options]) => options.query)).toEqual([
+      GetLedgerFileDocument,
+      GetLedgerAccountMetaDocument,
+      ...PRIMARY,
+    ]);
+    expect(stopped).toBe("AbortError");
+  });
+
+  it("starts no read for a reader who left before the loader ran (w3/680)", async () => {
+    vi.stubEnv("SSR", true);
+    const query = serve(() => Promise.resolve({ data: {} }));
+    const input = unfiltered(query);
+    input.abortController.abort();
+
+    await expect(overviewLoader(input)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(query).not.toHaveBeenCalled();
   });
 
   it("prefetches the current month's balances through today", async () => {

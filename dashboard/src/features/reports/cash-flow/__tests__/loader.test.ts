@@ -7,6 +7,7 @@ import {
   GetLedgerDocument,
 } from "@/graphql/definitions";
 import { cashFlowLoader } from "../loader";
+import { flush, outcomeNow } from "@/test/loader-outcome";
 
 const { cookies } = vi.hoisted(() => ({ cookies: new Map<string, string>() }));
 vi.mock("@/common/hooks/use-cookie-storage-state/cookie", () => ({
@@ -166,6 +167,33 @@ describe("cashFlowLoader", () => {
         ([options]) => options.query === GetLedgerCashFlowDocument,
       ),
     ).toBe(false);
+  });
+
+  it("sends no activity read once the reader leaves while membership loads (w3/680)", async () => {
+    let membership!: (value: unknown) => void;
+    const query = vi.fn((options: QueryOptions) =>
+      options.query === GetLedgerCashFlowAccountsDocument
+        ? new Promise((resolve) => {
+            membership = resolve;
+          })
+        : Promise.resolve({ data: {} }),
+    );
+    const input = loaderInput(query);
+
+    const loading = cashFlowLoader(input);
+    // The reader moves on to Journal before cash membership arrives.
+    input.abortController.abort();
+    const stopped = await outcomeNow(loading);
+    membership(directives("Assets:Bank:Checking"));
+    await flush();
+
+    expect(query.mock.calls.map(([options]) => options.query)).toEqual([
+      GetLedgerDocument,
+      GetLedgerCashFlowAccountsDocument,
+    ]);
+    // It stopped waiting at once: the router takes an aborted loader's
+    // AbortError as a cancelled load, not a route error.
+    expect(stopped).toBe("AbortError");
   });
 
   it("prefetches the ledger's stored report conversion", async () => {

@@ -12,12 +12,13 @@ import { cashFlowRootVariables, ledgerAccountRoots } from "./lib/account-roots";
 import { cashActivityFilter } from "./lib/cash-eligibility";
 import { cashAccountMembership, toAccountMetaMap } from "./lib/model";
 import { storedReportConversion } from "@/features/reports/components/use-report-conversion";
+import { whileOnPage } from "@/features/reports/lib/loader-abort";
 
 export const cashFlowLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/cash-flow",
   void,
   ReportLoaderDeps
-> = async ({ params, context, deps }) => {
+> = async ({ params, context, deps, abortController: { signal } }) => {
   const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
   // Settled, not awaited-to-throw: a rejection here (e.g. an invalid `filter`
   // search param) would escape to the route ErrorBoundary, which is keyed by
@@ -27,42 +28,47 @@ export const cashFlowLoader: RouteLoader<
   // loaders (trial-balance, balance-sheet, income-statement).
   // The interval reads take the ledger's own root names, as the page does;
   // the ledger read is the layout's, normally already cached.
-  const [ledger, accounts, interval] = await Promise.all([
-    context.client
-      .query({ query: GetLedgerDocument, variables: { ledgerId } })
-      .catch(() => null),
-    // Cash membership, as the page resolves it (w4/m56). Without it the page
-    // has no activity read to make, so neither does the loader.
-    context.client
-      .query({
-        query: GetLedgerCashFlowAccountsDocument,
-        variables: { ledgerId },
-      })
-      .catch(() => null),
-    loaderReportInterval(context.client, ledgerId, deps.interval),
-  ]);
+  const [ledger, accounts, interval] = await whileOnPage(signal, () =>
+    Promise.all([
+      context.client
+        .query({ query: GetLedgerDocument, variables: { ledgerId } })
+        .catch(() => null),
+      // Cash membership, as the page resolves it (w4/m56). Without it the page
+      // has no activity read to make, so neither does the loader.
+      context.client
+        .query({
+          query: GetLedgerCashFlowAccountsDocument,
+          variables: { ledgerId },
+        })
+        .catch(() => null),
+      loaderReportInterval(context.client, ledgerId, deps.interval),
+    ]),
+  );
   const directives = accounts?.data?.getLedgerAccountDirectives;
   if (!directives) return;
   const options = ledger?.data?.getLedger?.options;
-  await Promise.allSettled([
-    context.client.query({
-      query: GetLedgerCashFlowDocument,
-      variables: {
-        ledgerId,
-        account: deps.account,
-        filter: deps.filter,
-        activityFilter: cashActivityFilter(
-          deps.filter,
-          cashAccountMembership(
-            toAccountMetaMap(directives),
-            ledgerAccountRoots(options),
+  // A reader who left while membership loaded gets no activity read (w3/680).
+  await whileOnPage(signal, () =>
+    Promise.allSettled([
+      context.client.query({
+        query: GetLedgerCashFlowDocument,
+        variables: {
+          ledgerId,
+          account: deps.account,
+          filter: deps.filter,
+          activityFilter: cashActivityFilter(
+            deps.filter,
+            cashAccountMembership(
+              toAccountMetaMap(directives),
+              ledgerAccountRoots(options),
+            ),
           ),
-        ),
-        time: deps.time,
-        interval,
-        conversion: storedReportConversion(ledgerId),
-        ...cashFlowRootVariables(options),
-      },
-    }),
-  ]);
+          time: deps.time,
+          interval,
+          conversion: storedReportConversion(ledgerId),
+          ...cashFlowRootVariables(options),
+        },
+      }),
+    ]),
+  );
 };

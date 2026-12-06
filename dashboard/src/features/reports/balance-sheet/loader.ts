@@ -5,29 +5,30 @@ import {
 } from "@/common/lib/navigation/report-interval";
 import { GetLedgerBalanceSheetDocument } from "@/graphql/definitions";
 import { storedReportConversion } from "@/features/reports/components/use-report-conversion";
+import { whileOnPage } from "@/features/reports/lib/loader-abort";
 
 export const balanceSheetLoader: RouteLoader<
   "/ledger/$ledgerOwner/$ledgerName/balance-sheet",
   void,
   ReportLoaderDeps
-> = async ({ params, context, deps }) => {
+> = async ({ params, context, deps, abortController: { signal } }) => {
   const ledgerId = `${params.ledgerOwner}/${params.ledgerName}`;
-  const interval = await loaderReportInterval(
-    context.client,
-    ledgerId,
-    deps.interval,
+  const interval = await whileOnPage(signal, () =>
+    loaderReportInterval(context.client, ledgerId, deps.interval),
   );
-  await Promise.allSettled([
-    context.client.query({
-      query: GetLedgerBalanceSheetDocument,
-      variables: {
-        ledgerId,
-        account: deps.account,
-        filter: deps.filter,
-        time: deps.time,
-        interval,
-        conversion: storedReportConversion(ledgerId),
-      },
-    }),
-  ]);
+  await whileOnPage(signal, () =>
+    Promise.allSettled([
+      context.client.query({
+        query: GetLedgerBalanceSheetDocument,
+        variables: {
+          ledgerId,
+          account: deps.account,
+          filter: deps.filter,
+          time: deps.time,
+          interval,
+          conversion: storedReportConversion(ledgerId),
+        },
+      }),
+    ]),
+  );
 };
