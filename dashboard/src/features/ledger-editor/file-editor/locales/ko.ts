@@ -63,7 +63,7 @@ const koFileEditor: Record<string, { message: string; description: string }> = {
   "ledgerEditor.copyMyEdit": {
     message: "내 편집 내용 복사",
     description:
-      "Copies the unsaved file edit to the clipboard after a conflicting save",
+      "Copies the unsaved file edit to the clipboard, after a conflicting save or when the file is gone",
   },
   "ledgerEditor.loadLatest": {
     message: "최신 버전 불러오기",
@@ -167,6 +167,12 @@ const koFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename}을(를) 저장하지 못했습니다: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
+  "ledgerEditor.goneFileDraft": {
+    message:
+      "이 파일의 저장되지 않은 편집 내용이 아직 남아 있습니다. 버리기 전에 복사하세요.",
+    description:
+      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
 };
 

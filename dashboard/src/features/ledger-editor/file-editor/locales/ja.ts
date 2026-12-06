@@ -64,7 +64,7 @@ const jaFileEditor: Record<string, { message: string; description: string }> = {
   "ledgerEditor.copyMyEdit": {
     message: "編集内容をコピー",
     description:
-      "Copies the unsaved file edit to the clipboard after a conflicting save",
+      "Copies the unsaved file edit to the clipboard, after a conflicting save or when the file is gone",
   },
   "ledgerEditor.loadLatest": {
     message: "最新版を読み込む",
@@ -167,6 +167,12 @@ const jaFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} は保存されませんでした：{reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
+  "ledgerEditor.goneFileDraft": {
+    message:
+      "このファイルへの未保存の編集はまだ残っています。破棄する前にコピーしてください。",
+    description:
+      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
 };
 

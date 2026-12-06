@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   type KeyboardEvent,
@@ -99,16 +100,20 @@ export function FileTree({
 }: FileTreeProps) {
   const { t } = useTranslations();
   const treeRef = useRef<HTMLUListElement>(null);
-  const { open, setOpen, reveal } = useFileTreeState(ledgerId);
+  const { open, revealed, setOpen, reveal } = useFileTreeState(ledgerId);
 
   // Arriving at a file (a journal link, a search result) opens the folders
-  // on the way to it; the reader's other open folders stay open.
+  // on the way to it; the reader's other open folders stay open, and any of
+  // them closes again on request. Until the store has opened them (the
+  // server's render and hydration), they show open from here.
   const revealPath = currentType === "dir" ? `${currentPath}/x` : currentPath;
-  const toReveal = useMemo(() => ancestorFolders(revealPath), [revealPath]);
-  useEffect(() => reveal(toReveal), [reveal, toReveal]);
+  useEffect(() => reveal(revealPath), [reveal, revealPath]);
   const openFolders = useMemo(
-    () => new Set([...open, ...toReveal]),
-    [open, toReveal],
+    () =>
+      revealed === revealPath
+        ? open
+        : new Set([...open, ...ancestorFolders(revealPath)]),
+    [open, revealed, revealPath],
   );
 
   const errorCounts = useErrorCounts(ledgerId);
@@ -379,6 +384,17 @@ function isRendered(element: HTMLElement): boolean {
 }
 
 /**
+ * While the tree reads the folders on a new file's path, its name field moves
+ * one folder deeper with each listing, and each move is a new field. The name
+ * moves with it (it is the page's state); this carries the caret across.
+ */
+let movedField: {
+  value: string;
+  start: number | null;
+  end: number | null;
+} | null = null;
+
+/**
  * The new file in its folder: a name field until Enter, then the draft row
  * (in italics, marked unsaved) that Enter or F2 names again.
  */
@@ -398,12 +414,32 @@ export function NewFileRow({
   const naming = newFile.phase === "naming";
 
   // Only the tree on screen takes the focus: below 1024px the one beside
-  // the editor is hidden and the sheet's is shown.
-  useEffect(() => {
+  // the editor is hidden and the sheet's is shown. Starting to name selects
+  // the name, so typing replaces it; a field that only moved keeps its caret.
+  // A layout effect: its cleanup runs while the field is still in the page.
+  useLayoutEffect(() => {
     const input = inputRef.current;
-    if (!naming || !input || !isRendered(input)) return;
-    input.focus();
-    input.select();
+    if (!naming || !input) return;
+    const moved = movedField?.value === input.value ? movedField : null;
+    movedField = null;
+    if (isRendered(input)) {
+      input.focus();
+      if (moved) input.setSelectionRange(moved.start, moved.end);
+      else input.select();
+    }
+    return () => {
+      if (document.activeElement !== input) return;
+      movedField = {
+        value: input.value,
+        start: input.selectionStart,
+        end: input.selectionEnd,
+      };
+      // A move mounts the next field in this same commit; anything later
+      // starts afresh.
+      queueMicrotask(() => {
+        movedField = null;
+      });
+    };
   }, [naming]);
 
   if (naming) {

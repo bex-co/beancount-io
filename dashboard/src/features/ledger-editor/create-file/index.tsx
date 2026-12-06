@@ -96,6 +96,9 @@ const CreateFilePage = () => {
   const [phase, setPhase] = useState<"naming" | "editing">("naming");
   const [confirmedName, setConfirmedName] = useState<string | null>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+  // The mounted editor, for effects that follow it (Monaco can remount it).
+  const [mountedEditor, setMountedEditor] =
+    useState<monaco.editor.IStandaloneCodeEditor | null>(null);
   const [content, setContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   // Why the last try failed, until the next one or another name.
@@ -135,6 +138,11 @@ const CreateFilePage = () => {
   const [createFileMutation] = useMutation(CreateLedgerFileDocument);
   const folder = useFolderNames(ledgerId, dirPath);
   const suggestions = useBeancountSuggestions(ledgerId);
+  // As in an open file's editor, completion follows the current settings
+  // (the list's length on touch, the language's label).
+  useEffect(() => {
+    if (mountedEditor) attachBeancountSuggestions(mountedEditor, suggestions);
+  }, [mountedEditor, suggestions]);
 
   // Construct full file path
   const normalizedFilename = filename.trim();
@@ -527,9 +535,9 @@ const CreateFilePage = () => {
                 }}
                 onMount={(editor) => {
                   editorRef.current = editor;
+                  setMountedEditor(editor);
                   watchWidth(editor);
                   watchKeys(editor);
-                  attachBeancountSuggestions(editor, suggestions);
                   editor.focus();
                 }}
                 options={{

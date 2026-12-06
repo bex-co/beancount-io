@@ -15,7 +15,9 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
+  useBlocker,
 } from "@tanstack/react-router";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   discardFileDrafts,
@@ -51,6 +53,17 @@ const edit = (path: string) =>
     }),
   );
 
+// Another page's own question (Create File's, for its new file): while set,
+// it keeps the reader where they are. Blockers ask in the order they last
+// registered, so setting it re-renders it to ask after the guard.
+let pageKeeps: (keeps: boolean) => void = () => {};
+function PageQuestion() {
+  const [keeps, setKeeps] = useState(false);
+  pageKeeps = setKeeps;
+  useBlocker({ shouldBlockFn: () => keeps, enableBeforeUnload: false });
+  return null;
+}
+
 async function setup() {
   const root = createRootRoute({ component: Outlet });
   const page = (path: string, component: () => React.ReactNode) =>
@@ -65,6 +78,7 @@ async function setup() {
       <Hold path="main.bean" />
       <Hold path="2026/card.bean" />
       <FileDraftGuard ledgerId={LEDGER} />
+      <PageQuestion />
     </FilesWorkspaceContext.Provider>
   );
   const history = createMemoryHistory({
@@ -192,6 +206,33 @@ describe("FileDraftGuard", () => {
       await screen.findByRole("heading", { name: "Journal" }),
     ).toBeVisible();
     expect(unsavedFiles(LEDGER)).toEqual([]);
+  });
+
+  it("keeps the drafts, and asks again, when another question kept the reader here", async () => {
+    const { go, at } = await setup();
+    edit("main.bean");
+    act(() => pageKeeps(true));
+    await go("/ledger/alice/books/journal");
+    await userEvent.click(
+      within(await question()).getByRole("button", {
+        name: "ledgerEditor.leaveWithoutSaving",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(at()).toBe(`${FILES}/blob/main/main.bean`);
+
+    // Moving on inside Files later, as Create File does once it saves, is not
+    // the leave the reader agreed to.
+    act(() => pageKeeps(false));
+    await go(`${FILES}/tree/main/2026`);
+    await waitFor(() => expect(at()).toBe(`${FILES}/tree/main/2026`));
+    expect(unsavedFiles(LEDGER)).toEqual(["main.bean"]);
+
+    await go("/ledger/alice/books/journal");
+    expect(await question()).toHaveTextContent(
+      "ledgerEditor.unsavedChangesInFile main.bean",
+    );
+    expect(at()).toBe(`${FILES}/tree/main/2026`);
   });
 
   it("goes on when a save lands while it is asking", async () => {

@@ -62,7 +62,7 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
   "ledgerEditor.copyMyEdit": {
     message: "复制我的编辑",
     description:
-      "Copies the unsaved file edit to the clipboard after a conflicting save",
+      "Copies the unsaved file edit to the clipboard, after a conflicting save or when the file is gone",
   },
   "ledgerEditor.loadLatest": {
     message: "加载最新版本",
@@ -164,6 +164,11 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} 未保存：{reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
+  "ledgerEditor.goneFileDraft": {
+    message: "你对此文件未保存的编辑还在。放弃前请先复制。",
+    description:
+      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
 };
 

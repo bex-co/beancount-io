@@ -66,7 +66,7 @@ const ukFileEditor: Record<string, { message: string; description: string }> = {
   "ledgerEditor.copyMyEdit": {
     message: "Скопіювати мою правку",
     description:
-      "Copies the unsaved file edit to the clipboard after a conflicting save",
+      "Copies the unsaved file edit to the clipboard, after a conflicting save or when the file is gone",
   },
   "ledgerEditor.loadLatest": {
     message: "Завантажити останню",
@@ -170,6 +170,12 @@ const ukFileEditor: Record<string, { message: string; description: string }> = {
     message: "{filename} не збережено: {reason}",
     description:
       "Shown beside Save when a file could not be saved, until the next try; {filename} is the file and {reason} a sentence saying why",
+  },
+  "ledgerEditor.goneFileDraft": {
+    message:
+      "Ваша незбережена правка цього файлу досі тут. Скопіюйте її, перш ніж відкинути.",
+    description:
+      "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
 };
 

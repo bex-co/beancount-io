@@ -1,6 +1,19 @@
 import type * as React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  discardFileDrafts,
+  unsavedFiles,
+  useFileDraft,
+} from "../../../../shared/hooks/use-file-drafts";
+import { FilesWorkspaceContext } from "../../../../shared/hooks/use-files-workspace";
 import LedgerFileView from "../index";
 
 // The post-write error check (w3/640) has its own suite.
@@ -100,6 +113,72 @@ describe("LedgerFileView missing vs failed file", () => {
       "dir",
       "",
     );
+  });
+
+  it("keeps an unsaved edit to a file that is gone, to copy or discard", async () => {
+    mocks.queryResult.data = { getLedgerFile: null };
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    const ledgerId = "open_ledger/example";
+    let setDraft: ReturnType<typeof useFileDraft>[1] = () => {};
+    function Hold() {
+      setDraft = useFileDraft("qa-missing-file.bean")[1];
+      return null;
+    }
+    render(
+      <FilesWorkspaceContext.Provider
+        value={{ ledgerId, currentPath: "", currentType: "dir" }}
+      >
+        <Hold />
+        <LedgerFileView ledgerId={ledgerId} filePath="qa-missing-file.bean" />
+      </FilesWorkspaceContext.Provider>,
+    );
+    expect(
+      screen.queryByRole("textbox", { name: "ledgerEditor.goneFileDraft" }),
+    ).toBeNull();
+    act(() =>
+      setDraft({
+        content: "2026-01-01 open Assets:Cash",
+        base: { sha: "s" } as never,
+        dirty: true,
+      }),
+    );
+
+    const text = screen.getByRole("textbox", {
+      name: "ledgerEditor.goneFileDraft",
+    });
+    expect(text).toHaveValue("2026-01-01 open Assets:Cash");
+    expect(text).toHaveAttribute("readonly");
+    fireEvent.click(
+      screen.getByRole("button", { name: "ledgerEditor.copyMyEdit" }),
+    );
+    expect(writeText).toHaveBeenCalledWith("2026-01-01 open Assets:Cash");
+
+    // Discarding asks first, then drops it from the workspace's unsaved files.
+    fireEvent.click(
+      screen.getByRole("button", { name: "common.discardDraft" }),
+    );
+    const question = await screen.findByRole("dialog");
+    expect(unsavedFiles(ledgerId)).toEqual(["qa-missing-file.bean"]);
+    fireEvent.click(
+      within(question).getByRole("button", { name: "common.discardDraft" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(unsavedFiles(ledgerId)).toEqual([]);
+    expect(
+      screen.queryByRole("textbox", { name: "ledgerEditor.goneFileDraft" }),
+    ).toBeNull();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: "ledgerEditor.browseParentDirectory",
+        }),
+      ).toHaveFocus(),
+    );
+    discardFileDrafts(ledgerId);
   });
 
   it("keeps retry for genuine query failures", () => {

@@ -61,7 +61,6 @@ function view(bytes: number[]) {
         filePath="qa-20261020-cp1252-save.csv"
         fileContent={file(bytes)}
         onSave={vi.fn()}
-        isSaving={false}
         isEditMode
         onEnterEditMode={vi.fn()}
         onExitEditMode={vi.fn()}

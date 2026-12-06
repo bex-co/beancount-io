@@ -6,6 +6,7 @@ import {
 } from "@apollo/client";
 import { ApolloProvider } from "@apollo/client/react";
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -59,6 +60,14 @@ async function setup(
   currentPath: string,
   currentType: "file" | "dir",
   newFile?: NewFileState,
+  {
+    folders = FOLDERS,
+    held = {},
+  }: {
+    folders?: Record<string, ReturnType<typeof entry>[]>;
+    /** Folders whose listing waits for its promise. */
+    held?: Record<string, Promise<void>>;
+  } = {},
 ) {
   const reads: string[] = [];
   const ledgerName = `books-${++ledgerCount}`;
@@ -70,9 +79,15 @@ async function setup(
           if (operation.operationName === "GetLedgerDirContent") {
             const folder = (operation.variables.dirPath as string | null) ?? "";
             reads.push(folder);
-            observer.next({
-              data: { getLedgerDirContent: FOLDERS[folder] ?? [] },
-            });
+            const answer = () => {
+              observer.next({
+                data: { getLedgerDirContent: folders[folder] ?? [] },
+              });
+              observer.complete();
+            };
+            if (held[folder]) void held[folder].then(answer);
+            else answer();
+            return;
           } else if (operation.operationName === "GetLedgerErrors") {
             const error = (lineno: number) => ({
               __typename: "BeancountError" as const,
@@ -167,6 +182,23 @@ describe("FileTree", () => {
     expect(year).toHaveAccessibleName("2026");
   });
 
+  it("closes the open file's folders on request", async () => {
+    const user = userEvent.setup();
+    const { tree } = await setup("2026/card.bean", "file");
+    const year = row(tree, /^2026/);
+    expect(year).toHaveAttribute("aria-expanded", "true");
+    await user.click(year);
+    expect(year).toHaveAttribute("aria-expanded", "false");
+    expect(
+      within(tree).queryByRole("treeitem", { name: /card\.bean/ }),
+    ).toBeNull();
+    year.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(year).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{ArrowLeft}");
+    expect(year).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("moves with the arrow keys and opens and closes folders", async () => {
     const user = userEvent.setup();
     const { tree } = await setup("main.bean", "file");
@@ -252,6 +284,43 @@ describe("FileTree", () => {
       const field = await screen.findByPlaceholderText("Name your file...");
       expect(field.closest('[role="group"]')).toBeNull();
       expect(field.parentElement).toHaveTextContent("2027/q1 /");
+    });
+
+    it("keeps the caret when the field moves into a folder that loads", async () => {
+      let release = () => {};
+      const archive = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const folders = {
+        ...FOLDERS,
+        "": [...FOLDERS[""]!, entry("archive", "dir")],
+        archive: [entry("archive/old", "dir")],
+        "archive/old": [entry("archive/old/2019.bean")],
+      };
+      await setup(
+        "archive/old",
+        "dir",
+        naming("archive/old", { name: "rep" }),
+        {
+          folders,
+          held: { archive },
+        },
+      );
+      // While archive loads, the field waits under it, naming "old /" too.
+      const first = await screen.findByPlaceholderText("Name your file...");
+      expect(first.parentElement).toHaveTextContent("old /");
+      await waitFor(() => expect(first).toHaveFocus());
+      (first as HTMLInputElement).setSelectionRange(3, 3);
+
+      await act(async () => release());
+      const moved = await waitFor(() => {
+        const field = screen.getByPlaceholderText("Name your file...");
+        expect(field).not.toBe(first);
+        return field as HTMLInputElement;
+      });
+      expect(moved.closest('[role="group"]')).not.toBeNull();
+      expect(moved).toHaveFocus();
+      expect([moved.selectionStart, moved.selectionEnd]).toEqual([3, 3]);
     });
 
     it("shows the draft row, marked unsaved, that F2 or Enter names again", async () => {

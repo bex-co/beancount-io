@@ -143,7 +143,6 @@ function FileHarness() {
       fileContent={file}
       onSave={calls.save}
       onDelete={calls.delete}
-      isSaving={false}
       isEditMode={editMode}
       onEnterEditMode={enter}
       onExitEditMode={exit}

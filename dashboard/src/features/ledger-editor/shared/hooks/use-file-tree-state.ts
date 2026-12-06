@@ -6,10 +6,19 @@ import { useCallback, useSyncExternalStore } from "react";
  * the open folders here, per ledger and per tab, means moving between a folder
  * and a file never closes what the reader opened. Nothing is persisted: a
  * reload starts again from the current file's folders.
+ *
+ * `revealed` is the path whose folders were last opened for it, so arriving
+ * at a file opens the way to it once, and the reader can close those folders
+ * again afterwards.
  */
-const openFolders = new Map<string, ReadonlySet<string>>();
+interface TreeState {
+  open: ReadonlySet<string>;
+  revealed: string | null;
+}
+
+const states = new Map<string, TreeState>();
 const listeners = new Set<() => void>();
-const EMPTY: ReadonlySet<string> = new Set();
+const EMPTY: TreeState = { open: new Set(), revealed: null };
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -18,8 +27,8 @@ function subscribe(listener: () => void) {
   };
 }
 
-function update(ledgerId: string, next: ReadonlySet<string>) {
-  openFolders.set(ledgerId.toLowerCase(), next);
+function update(key: string, next: TreeState) {
+  states.set(key, next);
   for (const listener of listeners) listener();
 }
 
@@ -33,33 +42,39 @@ export function ancestorFolders(path: string): string[] {
 
 export function useFileTreeState(ledgerId: string) {
   const key = ledgerId.toLowerCase();
-  const open = useSyncExternalStore(
+  const { open, revealed } = useSyncExternalStore(
     subscribe,
-    () => openFolders.get(key) ?? EMPTY,
+    () => states.get(key) ?? EMPTY,
     () => EMPTY,
   );
 
   const setOpen = useCallback(
     (folder: string, isOpen: boolean) => {
-      const current = openFolders.get(key) ?? EMPTY;
-      if (current.has(folder) === isOpen) return;
-      const next = new Set(current);
+      const current = states.get(key) ?? EMPTY;
+      if (current.open.has(folder) === isOpen) return;
+      const next = new Set(current.open);
       if (isOpen) next.add(folder);
       else next.delete(folder);
-      update(key, next);
+      update(key, { ...current, open: next });
     },
     [key],
   );
 
-  /** Open every folder on the way to `path`, keeping the others as they are. */
+  /**
+   * Open every folder on the way to `path`, keeping the others as they are,
+   * once per path: a folder the reader closes afterwards stays closed.
+   */
   const reveal = useCallback(
-    (folders: string[]) => {
-      const current = openFolders.get(key) ?? EMPTY;
-      if (folders.every((folder) => current.has(folder))) return;
-      update(key, new Set([...current, ...folders]));
+    (path: string) => {
+      const current = states.get(key) ?? EMPTY;
+      if (current.revealed === path) return;
+      update(key, {
+        open: new Set([...current.open, ...ancestorFolders(path)]),
+        revealed: path,
+      });
     },
     [key],
   );
 
-  return { open, setOpen, reveal };
+  return { open, revealed, setOpen, reveal };
 }

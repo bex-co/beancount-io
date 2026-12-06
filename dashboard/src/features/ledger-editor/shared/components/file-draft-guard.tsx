@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Link, useBlocker } from "@tanstack/react-router";
+import { Link, useBlocker, useRouter } from "@tanstack/react-router";
 import { ChevronRight, FileText } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -41,13 +41,28 @@ export function FileDraftGuard({ ledgerId }: { ledgerId: string }) {
   const unsaved = useUnsavedFiles(ledgerId);
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
 
-  // Leave Without Saving drops the drafts once this ledger's workspace is
-  // gone, not before: the open editor never flashes back to the saved text.
-  const discarding = useRef(false);
+  // Leave Without Saving drops the drafts once the reader has left and this
+  // ledger's workspace is gone, not before: the open editor never flashes back
+  // to the saved text. Another page's own question can still keep the reader
+  // here after this one agreed, so the leave counts only when the router
+  // really sets off for where it was going; any other move forgets it, and
+  // the next leave asks again.
+  const router = useRouter();
+  const leavingTo = useRef<string | null>(null);
+  const left = useRef(false);
+  useEffect(
+    () =>
+      router.subscribe("onBeforeNavigate", ({ toLocation }) => {
+        if (leavingTo.current === null) return;
+        left.current = toLocation.pathname === leavingTo.current;
+        leavingTo.current = null;
+      }),
+    [router],
+  );
   useEffect(
     () => () => {
-      if (!discarding.current) return;
-      discarding.current = false;
+      if (!left.current) return;
+      left.current = false;
       discardFileDrafts(ledgerId);
     },
     [ledgerId],
@@ -55,7 +70,7 @@ export function FileDraftGuard({ ledgerId }: { ledgerId: string }) {
 
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) =>
-      !discarding.current &&
+      !left.current &&
       !staysInWorkspace(current.pathname, next.pathname) &&
       unsavedFiles(ledgerId).length > 0,
     enableBeforeUnload: () => unsavedFiles(ledgerId).length > 0,
@@ -158,7 +173,7 @@ export function FileDraftGuard({ ledgerId }: { ledgerId: string }) {
             variant="outline"
             onClick={() => {
               leaving.current = true;
-              discarding.current = true;
+              leavingTo.current = blocker.next?.pathname ?? null;
               blocker.proceed?.();
             }}
             className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive sm:w-auto"
