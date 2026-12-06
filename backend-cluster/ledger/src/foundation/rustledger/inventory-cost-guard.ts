@@ -169,8 +169,12 @@ function balancesCorrect(
 /**
  * Whether the engine's one Amount for these positions is right: every
  * position that holds units is in the currency of the first, which names it.
+ * An inventory with no positions holds no units, so it is right too: a group
+ * whose costs add up to nothing (a `{0 USD}` lot, an account of `0 USD`
+ * postings) costs `()` in stock as here (w5/1450).
  */
 function oneLabel(positions: unknown[]): boolean {
+  if (positions.length === 0) return true;
   const currencyOf = (position: unknown) =>
     (position as { units?: { currency?: unknown } }).units?.currency;
   const label = currencyOf(positions[0]);

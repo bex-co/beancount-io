@@ -172,6 +172,33 @@ describe("collapsedInventoryCostError", () => {
       );
     });
 
+    it("answers a group whose costs add up to nothing (w5/1450)", () => {
+      // A {0 USD} lot, or an account of 0 USD postings: the probe's
+      // sum(cost(position)) holds no position at all, as stock's ().
+      const run = jest.fn(() =>
+        result(
+          ["account", "cost(sum(position))", "sum(cost(position))"],
+          [
+            [
+              "Assets:Brokerage",
+              amount("50.00", "USD"),
+              inventory(["50.00", "USD"]),
+            ],
+            ["Assets:Wallet", inventory(), inventory()],
+            ["Expenses:Zero", inventory(), inventory()],
+          ],
+        ),
+      );
+      expect(
+        collapsedInventoryCostError(
+          "SELECT account, cost(sum(position)) GROUP BY account",
+          answered,
+          run,
+        ),
+      ).toBeUndefined();
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
     it("checks a call nested in another, and each argument", () => {
       const run = jest.fn(() =>
         result(

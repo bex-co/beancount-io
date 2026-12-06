@@ -11772,6 +11772,74 @@ async function main(): Promise<void> {
       emptiedBefore.errors[0]?.message.includes("netted to zero") === true,
     "cost(sum(position)) named by an emptied first currency is refused (w31/358)",
   );
+  // w5/1450: a group whose costs add up to nothing (a {0 USD} lot alone, an
+  // account of 0 USD postings) gives the probe an inventory with no position.
+  // It answers, empty, as stock's (); a zero-cost lot beside a costed one
+  // answers that lot's cost, and two cost currencies are still refused.
+  const zeroCostFiles: FileMap = {
+    "main.bean": [
+      "2026-07-01 open Assets:Qa:Brokerage",
+      "2026-07-01 open Assets:Qa:Wallet",
+      "2026-07-01 open Assets:Qa:Multi",
+      "2026-07-01 open Assets:Qa:Statement",
+      "2026-07-01 open Income:Qa:Grants",
+      "2026-07-01 open Expenses:Qa:Zero",
+      "2026-07-01 open Equity:Qa",
+      "2026-07-01 open Equity:Qa:Multi",
+      '2026-09-01 * "zero-cost stock grant"',
+      "  Assets:Qa:Brokerage  100 QAZC {0 USD}",
+      "  Income:Qa:Grants  0 USD",
+      '2026-09-02 * "bought lot"',
+      "  Assets:Qa:Brokerage  10 QAZC {5.00 USD}",
+      "  Equity:Qa  -50.00 USD",
+      '2026-09-03 * "zero-cost airdrop"',
+      "  Assets:Qa:Wallet  100 QAAD {0 USD}",
+      "  Income:Qa:Grants  0 USD",
+      '2026-09-04 * "zero statement line"',
+      "  Assets:Qa:Statement  0.00 EUR",
+      "  Expenses:Qa:Zero  0 USD",
+      "  Equity:Qa  0 USD",
+      '2026-09-05 * "two cost currencies"',
+      "  Assets:Qa:Multi  1 QAX {5 USD}",
+      "  Assets:Qa:Multi  1 QAY {7 EUR}",
+      "  Equity:Qa:Multi  -5 USD",
+      "  Equity:Qa:Multi  -7 EUR",
+      "",
+    ].join("\n"),
+  };
+  const emptyCost = (cell: unknown) =>
+    cell === null ||
+    (typeof (cell as { number?: unknown }).number === "string" &&
+      Number((cell as { number: string }).number) === 0);
+  const zeroCosts = await queryLedgerFilesResult(
+    zeroCostFiles,
+    "main.bean",
+    "SELECT account, cost(sum(position)) WHERE NOT account ~ 'Multi' GROUP BY account ORDER BY account",
+  );
+  const zeroCostRow = (account: string) =>
+    zeroCosts.rows.find((row) => row[0] === account)?.[1];
+  assert(
+    zeroCosts.errors.length === 0 &&
+      JSON.stringify(zeroCostRow("Assets:Qa:Brokerage")) ===
+        JSON.stringify({ number: "50.00", currency: "USD" }) &&
+      [
+        "Assets:Qa:Wallet",
+        "Assets:Qa:Statement",
+        "Income:Qa:Grants",
+        "Expenses:Qa:Zero",
+      ].every((account) => emptyCost(zeroCostRow(account))),
+    "cost(sum(position)) answers groups whose costs add up to nothing (w5/1450)",
+  );
+  const zeroCostMixed = await queryLedgerFilesResult(
+    zeroCostFiles,
+    "main.bean",
+    "SELECT account, cost(sum(position)) GROUP BY account",
+  );
+  assert(
+    zeroCostMixed.rows.length === 0 &&
+      zeroCostMixed.errors[0]?.message.includes("sum(cost(position))") === true,
+    "a zero-cost group does not hide another group's two cost currencies (w5/1450)",
+  );
   // w31/360: a subquery's inventory column is checked on the subquery's rows.
   const subqueryCost = await queryLedgerFilesResult(
     mixedFiles,

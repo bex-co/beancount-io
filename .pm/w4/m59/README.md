@@ -1,6 +1,6 @@
 # w4 · m59 — Holdings loads and values every ledger by its own prices
 
-**Worker:** worker1 **Goal:** someone checking what their investments are worth on Holdings, or an agent reading hosted holdings over MCP, REST or GraphQL, gets a complete answer that matches `bea`, instead of "The service is temporarily unavailable" or a price the ledger never stated. **Status:** todo
+**Worker:** worker1 **Goal:** someone checking what their investments are worth on Holdings, or an agent reading hosted holdings over MCP, REST or GraphQL, gets a complete answer that matches `bea`, instead of "The service is temporarily unavailable" or a price the ledger never stated. **Status:** in progress (t001 done)
 
 **Severity:** major (two production regressions from the 2026-12-05 deploy, plus one dashboard-only valuation gap). **Estimate:** ~2¾h of implementation and verification, ~1½h of closing tasks. Packages: `backend-cluster/ledger` (t001, t002) and `dashboard` (t003). No API shape change; REST, GraphQL and MCP share the one holdings read, so they stay in parity.
 
@@ -8,7 +8,7 @@
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| [t001](./t001.md) | The inventory-cost guard answers an empty probe cell instead of throwing (w5/1450) | 30m | — |
+| [t001](./done/t001.md) | The inventory-cost guard answers an empty probe cell instead of throwing (w5/1450) — **DONE** | 30m | — |
 | [t002](./t002.md) | Managed feed prices survive same-day lots, pads or balances in two files (w5/1477) | 45m | — |
 | [t003](./t003.md) | Dashboard Holdings prices from `price` directives only, as the holdings read does (w5/1231) | 60m | — |
 | [t004](./t004.md) | Production check after deploy: holdings match `bea` on every surface | 30m | t001, t002, t003 |
