@@ -607,6 +607,15 @@ function makeToken(type: TokenType, raw: string, start: number): FilterToken {
 }
 
 /**
+ * The most levels a filter may hold open at once: each `(`, `any(`, `all(`
+ * and `-` opens one until its term is read, so `((a))` and `--a` nest two
+ * deep, `-(-a)` three and `-a -b` one. Fava 1.31's parser stops near 246
+ * parentheses with a `RecursionError`; no filter anyone writes comes near
+ * this (w31/380).
+ */
+export const MAX_FILTER_DEPTH = 100;
+
+/**
  * Recursive-descent parser matching Fava's PLY grammar and precedence
  * (`left AND` over juxtaposition, `,` as OR binding looser, `-` as unary NOT).
  *
@@ -627,11 +636,20 @@ function makeToken(type: TokenType, raw: string, start: number): FilterToken {
  * `_FilterParser._atom(in_postings=True)` does — a TAG, LINK, STRING or a
  * nested ALL/ANY is refused there (w31/261): a posting has no tags, links,
  * payee or narration, and the older grammar read them as a silent match-none.
+ *
+ * Each `(`, `any(`, `all(` and `-` opens a level, and the parser and the
+ * predicate it builds recurse once per open level. Past
+ * {@link MAX_FILTER_DEPTH} the filter is refused (w31/380): a few thousand
+ * levels overflowed the stack, and the read answered "dependency down, retry".
+ * A run of terms joined by `,` or by juxtaposition is one level, evaluated in
+ * a loop, so its length never deepens the stack.
  */
 class FilterParser {
   private pos = 0;
   /** The `any(`/`all(` being parsed, while its posting test is read. */
   private quantifier: "any" | "all" | undefined;
+  /** Levels open at the current token: each `(`, `any(`, `all(` and `-`. */
+  private depth = 0;
 
   public constructor(
     private readonly tokens: FilterToken[],
@@ -666,34 +684,57 @@ class FilterParser {
     return token;
   }
 
+  // A run of `,` or of juxtaposed terms is one list, checked left to right
+  // and stopping at the first term that settles it, as Fava 1.31's
+  // `_FilterParser` checks its `any`/`all` of a list. Nesting one closure per
+  // term recursed as deep as the run was long: 10,000 terms overflowed the
+  // stack (w31/380).
   private parseOr(): EntryPredicate {
-    let left = this.parseAnd();
+    const terms = [this.parseAnd()];
     while (this.peek()?.type === ",") {
       this.next();
-      const right = this.parseAnd();
-      const l = left;
-      left = (entry): boolean => l(entry) || right(entry);
+      terms.push(this.parseAnd());
     }
-    return left;
+    if (terms.length === 1) return terms[0];
+    return (entry): boolean => terms.some((term) => term(entry));
   }
 
   private parseAnd(): EntryPredicate {
-    let left = this.parseUnary();
-    while (this.startsExpr()) {
-      const right = this.parseUnary();
-      const l = left;
-      left = (entry): boolean => l(entry) && right(entry);
-    }
-    return left;
+    const terms = [this.parseUnary()];
+    while (this.startsExpr()) terms.push(this.parseUnary());
+    if (terms.length === 1) return terms[0];
+    return (entry): boolean => terms.every((term) => term(entry));
   }
 
   private parseUnary(): EntryPredicate {
-    if (this.peek()?.type === "-") {
+    const token = this.peek();
+    if (token?.type === "-") {
+      this.open(token);
       this.next();
       const inner = this.parseUnary();
+      this.depth -= 1;
       return (entry): boolean => !inner(entry);
     }
     return this.parsePrimary();
+  }
+
+  /**
+   * Open one more level at `token`, refusing a filter that nests past
+   * {@link MAX_FILTER_DEPTH}. The `Unexpected token` prefix is what the
+   * dashboard classifies.
+   */
+  private open(token: FilterToken): void {
+    this.depth += 1;
+    if (this.depth <= MAX_FILTER_DEPTH) return;
+    const term =
+      token.type === "ANY" || token.type === "ALL"
+        ? `${token.type.toLowerCase()}(`
+        : token.type;
+    throw new AdvancedFilterParseError(
+      `Unexpected token ${term} in filter — the filter nests more than ` +
+        `${MAX_FILTER_DEPTH} levels deep, and each (, any(, all( and - opens ` +
+        `one: remove redundant parentheses and repeated - signs`,
+    );
   }
 
   private startsExpr(): boolean {
@@ -721,18 +762,22 @@ class FilterParser {
       throw new AdvancedFilterParseError("Unexpected end of filter");
     }
     if (token.type === "(") {
+      this.open(token);
       this.next();
       const inner = this.parseOr();
       this.expect(")");
+      this.depth -= 1;
       return inner;
     }
     if (token.type === "ALL" || token.type === "ANY") {
       this.refuseInPostings(token);
+      this.open(token);
       this.next();
       this.quantifier = token.type === "ALL" ? "all" : "any";
       const inner = this.parseOr();
       this.quantifier = undefined;
       this.expect(")");
+      this.depth -= 1;
       return token.type === "ALL"
         ? matchAllPostings(inner)
         : matchAnyPostings(inner);

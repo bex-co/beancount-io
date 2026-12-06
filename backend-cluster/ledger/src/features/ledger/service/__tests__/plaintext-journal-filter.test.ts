@@ -93,4 +93,18 @@ describe("plaintextJournal filter", () => {
     await expect(read(filter as string)).rejects.toThrow(BadUserInputError);
     await expect(read(filter as string)).rejects.toThrow(hint as RegExp);
   });
+
+  // w31/380: nested a few thousand deep, a filter overflowed the parser's
+  // stack, and the RangeError reached every surface as "dependency down,
+  // retry" instead of the caller's own 400.
+  it.each([
+    ["3,000 (", `${"(".repeat(3000)}#trip${")".repeat(3000)}`],
+    ["8,000 (-", `${"(-".repeat(8000)}#trip${")".repeat(8000)}`],
+  ])("a filter nested %s deep is the caller's 400", async (_, filter) => {
+    const refusal = read(filter);
+    await expect(refusal).rejects.toThrow(BadUserInputError);
+    await expect(refusal).rejects.toThrow(
+      /^Unexpected token \( in filter — the filter nests more than 100 levels deep/,
+    );
+  });
 });

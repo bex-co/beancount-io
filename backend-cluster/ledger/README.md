@@ -3746,6 +3746,27 @@ w23/016 upstream gap: no source-location surface is populated) — custom
 keys flow on both. Engine unification is tracked upstream
 (w23/blocked/022).
 
+## Filter: nesting depth
+
+A journal or report `filter` may hold at most 100 levels open at once
+(`MAX_FILTER_DEPTH`, `directive-filter.ts`). Each `(`, `any(`, `all(` and `-`
+opens a level until its term is read, so `((a))` and `--a` nest two deep,
+`-(-a)` three, and `-a -b` one. Past that the filter is refused, on the
+request thread before a worker is taken, with `Unexpected token ( in filter —
+the filter nests more than 100 levels deep…` (naming `-`, `any(` or `all(`
+where that opened the extra level), a 400 that every surface answers as
+`BAD_USER_INPUT`. The recursive-descent parser and the predicate it builds
+recursed once per level and overflowed the stack at a few thousand
+(`(`×3,000, `(-`×3,000, `-`×8,000), and the `RangeError` reached backend-v2
+as a 500, which MCP, REST and GraphQL answered as `SERVICE_UNAVAILABLE`, "a
+dependency is down, retry" (w31/380). A run of terms joined by `,` or side by
+side is one level and is checked in a loop: it used to nest one closure per
+term and overflowed at 10,000 terms.
+
+Fava 1.31's parser stops with a `RecursionError` near 246 parentheses, 197
+`(-` pairs or 985 signs, so between 101 levels and that, it answers a filter
+this service refuses.
+
 ## Getting started
 
 Requires Node.js 20.19+, 22.13+, or 24+ and a running Gitea instance. See
