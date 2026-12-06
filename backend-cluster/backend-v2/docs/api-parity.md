@@ -298,7 +298,8 @@ than a wrong sha. `revertCommit` (REST `POST …/revert-commit`, GraphQL
 contents as one new commit, previews with `dry_run`/`dryRun`, and refuses with
 `CONFLICT` when a later commit changed any of those files. That refusal's hint,
 and a root or merge commit's, name each surface's own read, file writes and
-commit list rather than one surface's tools (w31/407). The three surfaces
+commit list rather than one surface's tools (w31/407), and so does an unknown
+commit's (w31/408). The three surfaces
 agree on the preview, the commit, the conflict, an unknown commit, a root
 commit, a credential that may not write, and a budget the undo strands, which
 each names at its `file:line` without refusing (w31/171): `revert-commit-parity.test.ts`

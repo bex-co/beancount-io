@@ -23,6 +23,7 @@ import {
   REVERT_ORDINARY_COMMIT_HINT,
   REVERT_WRITE_RACE_HINT,
 } from "@/features/ledger/utils/commit-revert";
+import { COMMIT_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -478,9 +479,12 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
   it("refuses a commit that does not exist, and a root commit", async () => {
     const f = await fixture([FINE, BROKEN]);
     try {
-      expect(common(await f.call(surface, { sha: "nope" })).code).toBe(
-        "NOT_FOUND",
-      );
+      const unknown = await f.call(surface, { sha: "nope" });
+      expect(common(unknown).code).toBe("NOT_FOUND");
+      // w31/408: an unknown commit is pointed at this surface's own commit
+      // list too. It named only the MCP resource.
+      expect(unknown.hint).toBe(COMMIT_NOT_FOUND_HINT);
+      expect(unknown.hint).toContain(COMMIT_LIST[surface]!);
       const root = await f.call(surface, { sha: "c0" });
       expect(root).toMatchObject({
         code: "BAD_USER_INPUT",

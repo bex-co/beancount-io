@@ -9,6 +9,7 @@ import { LedgerMutationResolver } from "../../../resolvers/ledger-resolver.mutat
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LedgerWorkflow } from "@/features/ledger/workflow/ledger-workflow";
 import { LedgerRepoService } from "@/features/ledger/service/ledger-repo-service";
+import { RENAME_DIRECTORY_HINT } from "@/features/ledger/utils/directory-listing";
 import {
   AuthorizationService,
   SourceBackedRelationshipEvaluator,
@@ -30,6 +31,12 @@ const identity: Identity = {
   method: "oauth",
   scopes: new Set(["ledger.read", "ledger.write"]),
   ledgerScope: "alice/main",
+};
+/** Each surface's own directory listing, which a directory rename names (w31/408). */
+const DIRECTORY_LISTING: Record<string, string> = {
+  mcp: "MCP `listLedgerFiles`",
+  gql: "GraphQL `getLedgerDirContent`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`",
 };
 let resolver: LedgerMutationResolver;
 let schema: Awaited<ReturnType<typeof buildSchema>>;
@@ -328,6 +335,8 @@ async function fixture(
           },
         );
         const body = await response.json();
+        const hint = (body as { error?: { metadata?: { hint?: string } } })
+          .error?.metadata?.hint;
         return {
           success: response.status === 200,
           result: body,
@@ -339,6 +348,7 @@ async function fixture(
                 message: (body as { error?: { message?: string } }).error
                   ?.message,
               }),
+          ...(hint !== undefined && { hint }),
         };
       }
       if (surface === "gql") {
@@ -378,6 +388,7 @@ async function fixture(
           code: extensions?.code,
           message: error?.message,
           ...(extensions?.field !== undefined && { field: extensions.field }),
+          ...(extensions?.hint !== undefined && { hint: extensions.hint }),
         };
       }
       const result = await client.callTool({
@@ -389,7 +400,7 @@ async function fixture(
       });
       const failure = (
         result.structuredContent as {
-          error?: { code?: string; message?: string };
+          error?: { code?: string; message?: string; hint?: string };
         }
       )?.error;
       return {
@@ -397,6 +408,7 @@ async function fixture(
         result: (result.structuredContent as { result?: unknown })?.result,
         code: failure?.code,
         message: failure?.message,
+        ...(failure?.hint !== undefined && { hint: failure.hint }),
       };
     },
     deleteFile: async (
@@ -618,7 +630,11 @@ describe.each(["rest", "gql", "mcp"])("rename via %s", (surface) => {
           success: false,
           code: "BAD_USER_INPUT",
           message: "reports is a directory, not a file",
+          hint: RENAME_DIRECTORY_HINT,
         });
+        // w31/408: the listing it points to is this surface's own. It named
+        // only MCP's `listLedgerFiles` on all three.
+        expect(outcome.hint).toContain(DIRECTORY_LISTING[surface]);
         if (surface === "rest") {
           expect(outcome).toMatchObject({ status: 400 });
         }

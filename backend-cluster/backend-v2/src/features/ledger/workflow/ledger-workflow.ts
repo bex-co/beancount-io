@@ -84,7 +84,10 @@ import {
   LedgerTemplate,
 } from "./ledger-workflow.types";
 import { createLedger as createLedgerOperation } from "@/features/ledger/operations/create-ledger";
-import { listDirectory } from "@/features/ledger/utils/directory-listing";
+import {
+  listDirectory,
+  RENAME_DIRECTORY_HINT,
+} from "@/features/ledger/utils/directory-listing";
 import {
   BadUserInputError,
   ConflictError,
@@ -1578,7 +1581,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       throw new BadUserInputError(
         `${input.oldPath} is a directory, not a file`,
         "oldPath",
-        "Rename files individually, or list the directory first with `listLedgerFiles`.",
+        RENAME_DIRECTORY_HINT,
       );
     }
     if (!oldFile) {

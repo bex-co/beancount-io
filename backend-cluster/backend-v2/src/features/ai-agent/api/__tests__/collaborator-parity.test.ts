@@ -5,7 +5,10 @@ import { buildSchema } from "type-graphql";
 import { graphql } from "graphql";
 import { LedgerCollaboratorsQueryResolver } from "@/features/ledger/api/resolvers/ledger-collaborators-resolver.query";
 import { LedgerCollaboratorsMutationResolver } from "@/features/ledger/api/resolvers/ledger-collaborators-resolver.mutation";
-import { LedgerCollaboratorsWorkflow } from "@/features/ledger/workflow/ledger-collaborators-workflow";
+import {
+  LedgerCollaboratorsWorkflow,
+  OWNER_LEAVE_HINT,
+} from "@/features/ledger/workflow/ledger-collaborators-workflow";
 import { FavaApiError } from "@/foundation/fava";
 import {
   AuthorizationService,
@@ -13,6 +16,7 @@ import {
   AUTHORIZATION_ACTIONS,
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import { formatError } from "@/server/graphql/format-error";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import type { Identity } from "@/server/api/identity";
@@ -79,6 +83,12 @@ let resolvers: Map<unknown, object>;
 let schemaPromise: ReturnType<typeof buildSchema> | undefined;
 type Surface = "rest" | "mcp" | "gql";
 const surfaces: Surface[] = ["rest", "mcp", "gql"];
+/** Each surface's own way to delete a ledger, which an owner's leave names (w31/408). */
+const DELETE_LEDGER: Record<Surface, string> = {
+  mcp: "MCP and GraphQL `deleteLedger`",
+  gql: "MCP and GraphQL `deleteLedger`",
+  rest: "REST `DELETE /api-gateway/v1/ledgers/{owner}/{name}`",
+};
 
 async function fixture(
   initialIdentity = token(),
@@ -1035,43 +1045,54 @@ describe("collaborators through actual adapters, workflow, PDP, and relationship
   it.each(surfaces)(
     "tells a caller who can read the ledger why it cannot leave via %s",
     async (surface) => {
-      const leaveError = async (f: Awaited<ReturnType<typeof fixture>>) => {
+      const leaveError = async (
+        f: Awaited<ReturnType<typeof fixture>>,
+      ): Promise<{ code?: string; message?: string; hint?: unknown }> => {
         if (surface === "mcp") {
           const result = await f.client.callTool(
             perOperation({ operation: "leave", ledger: "alice/main" }),
           );
           return (
             result.structuredContent as {
-              error: { code: string; message: string };
+              error: { code: string; message: string; hint?: string };
             }
           ).error;
         }
         if (surface === "rest") {
           const response = await f.request("leave", "POST", {});
-          return (
-            (await response.json()) as {
-              error: { code: string; message: string };
-            }
-          ).error;
+          const { error } = (await response.json()) as {
+            error: {
+              code: string;
+              message: string;
+              metadata?: { hint?: string };
+            };
+          };
+          return { ...error, hint: error.metadata?.hint };
         }
         const result = await f.gql(
           'mutation { leaveLedger(ledgerId: "alice/main") { success } }',
         );
-        const error = result.errors?.[0];
+        const error = result.errors![0]!;
         return {
-          code: (error?.originalError as { category?: string }).category,
-          message: error?.message,
+          code: (error.originalError as { category?: string }).category,
+          message: error.message,
+          hint: formatError(error.toJSON(), error).extensions?.hint,
         };
       };
 
       const owned = await fixture();
       try {
-        expect(await leaveError(owned)).toMatchObject({
+        const refusal = await leaveError(owned);
+        expect(refusal).toMatchObject({
           code: "OPERATION_NOT_ALLOWED",
           message: expect.stringContaining(
             "alice owns this ledger; an owner can't leave it",
           ),
+          hint: OWNER_LEAVE_HINT,
         });
+        // w31/408: the delete it points to is this surface's own. It named
+        // only `deleteLedger`, which REST has no operation called.
+        expect(refusal.hint).toContain(DELETE_LEDGER[surface]);
       } finally {
         await owned.close();
       }

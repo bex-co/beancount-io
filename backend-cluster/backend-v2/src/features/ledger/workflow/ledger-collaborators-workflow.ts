@@ -50,6 +50,15 @@ function translateUnknownUser(error: unknown, collaborator: string): unknown {
 }
 
 /**
+ * What an owner who tries to leave its own ledger is told. Giving up an
+ * owner's access means deleting the ledger, which each surface spells its own
+ * way; it named only `deleteLedger`, which REST has no operation called
+ * (w31/408).
+ */
+export const OWNER_LEAVE_HINT =
+  "An owner's access comes with owning the ledger. To give it up, delete the ledger: MCP and GraphQL `deleteLedger`, or REST `DELETE /api-gateway/v1/ledgers/{owner}/{name}`.";
+
+/**
  * A permission read answers only for the owner and the collaborators
  * (docs/mcp.md "Resources"). The ledger service refuses an account that is
  * not a member with a 404, and the host refuses a name no account has with
@@ -709,7 +718,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
       throw new OperationNotAllowedError(
         "leave ledger",
         `${favaUser.username} owns this ledger; an owner can't leave it`,
-        "An owner's access comes with owning the ledger. To give it up, delete the ledger with `deleteLedger`.",
+        OWNER_LEAVE_HINT,
       );
     }
     throw new OperationNotAllowedError(

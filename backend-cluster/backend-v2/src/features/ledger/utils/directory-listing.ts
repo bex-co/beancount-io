@@ -44,3 +44,12 @@ export async function listDirectory<T>(
   }
   return entries;
 }
+
+/**
+ * What a rename of a directory is told. The rename moves one file, so the
+ * files in the directory move one at a time; each surface lists them with its
+ * own directory read. It named only MCP's `listLedgerFiles`, which REST and
+ * GraphQL sent too (w31/408).
+ */
+export const RENAME_DIRECTORY_HINT =
+  "Rename the files in it one at a time. List them with MCP `listLedgerFiles` and `dir_path`, GraphQL `getLedgerDirContent`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/files?dir=`.";

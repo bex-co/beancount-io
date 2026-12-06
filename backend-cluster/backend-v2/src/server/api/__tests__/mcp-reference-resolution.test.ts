@@ -48,11 +48,11 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
   deleteLedgerFile:
     "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31/407, revert-commit-parity.test.ts)",
   getLedgerDirContent:
-    "the GraphQL query, in the hint of GraphQL's getLedgerFile; MCP reads get `listLedgerFiles` instead (file-read-directory-parity.test.ts)",
+    "the GraphQL query, in the hint of GraphQL's getLedgerFile (MCP reads get `listLedgerFiles` instead, file-read-directory-parity.test.ts), and named beside the MCP and REST listings in the directory-rename hint (w31/408, rename-parity.test.ts)",
   getLedgerFile:
     "the GraphQL query, named beside the MCP and REST reads in the file-sha conflict hint (w31/405, write-conflict-parity.test.ts) and the revert-conflict hint (w31/407)",
   listCommits:
-    "the GraphQL query, named beside the MCP resource and REST route in the root-or-merge revert hint (w31/407, revert-commit-parity.test.ts)",
+    "the GraphQL query, named beside the MCP resource and REST route in the root-or-merge revert hint (w31/407, revert-commit-parity.test.ts) and the unknown-commit hint (w31/408, commit-parity.test.ts)",
   listLedgerCollaborators:
     "the GraphQL query, named beside the MCP resource and REST route in the collaborator-permission NOT_FOUND hint (w31/010, collaborator-parity.test.ts)",
 };

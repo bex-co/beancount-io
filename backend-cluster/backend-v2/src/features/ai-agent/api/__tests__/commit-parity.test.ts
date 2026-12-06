@@ -13,6 +13,10 @@ import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { formatError } from "@/server/graphql/format-error";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import {
+  BRANCH_NOT_FOUND_HINT,
+  COMMIT_NOT_FOUND_HINT,
+} from "@/shared/errors/lookup-hints";
+import {
   startV1TestServer,
   pinnedReadToken,
 } from "@/server/rest/__tests__/v1-test-server";
@@ -127,6 +131,15 @@ async function fixture() {
     },
   };
 }
+/**
+ * Where each surface lists a ledger's commits, which an unknown or blank
+ * commit names (w31/408). The hint named only the MCP resource on all three.
+ */
+const COMMIT_LIST = {
+  mcp: "MCP `beancount://{owner}/{name}/commits`",
+  gql: "GraphQL `listCommits`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/commits`",
+};
 const userFields = "login fullName email";
 const authorFields = "name email date";
 const latestFields = `sha message author { ${userFields} } committer { ${userFields} } created`;
@@ -513,7 +526,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
             message: "sha is required",
             metadata: {
               field: "sha",
-              hint: expect.stringContaining("commits"),
+              hint: expect.stringContaining(COMMIT_LIST.rest),
             },
           },
         });
@@ -522,7 +535,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
           data: {
             code: "BAD_USER_INPUT",
             message: "sha is required",
-            hint: expect.stringContaining("commits"),
+            hint: expect.stringContaining(COMMIT_LIST.mcp),
           },
         });
         const result = await f.gql(
@@ -534,6 +547,8 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
         const formatted = formatError(graphqlError.toJSON(), graphqlError);
         expect(formatted.extensions?.code).toBe("BAD_USER_INPUT");
         expect(formatted.message).toBe("sha is required");
+        expect(formatted.extensions?.hint).toBe(COMMIT_NOT_FOUND_HINT);
+        expect(formatted.extensions?.hint).toContain(COMMIT_LIST.gql);
         expect(f.history).not.toHaveBeenCalled();
         expect(f.download).not.toHaveBeenCalled();
       } finally {
@@ -578,7 +593,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
             message: expectedMessage,
             metadata: {
               field: param,
-              hint: expect.stringContaining("main"),
+              hint: BRANCH_NOT_FOUND_HINT,
             },
           },
         });
@@ -587,7 +602,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
           data: {
             code: "BAD_USER_INPUT",
             message: expectedMessage,
-            hint: expect.stringContaining("main"),
+            hint: BRANCH_NOT_FOUND_HINT,
           },
         });
         const result = await f.gql(
@@ -598,6 +613,7 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
         const formatted = formatError(graphqlError.toJSON(), graphqlError);
         expect(formatted.extensions?.code).toBe("BAD_USER_INPUT");
         expect(formatted.message).toBe(expectedMessage);
+        expect(formatted.extensions?.hint).toBe(BRANCH_NOT_FOUND_HINT);
         expect(f.history).not.toHaveBeenCalled();
         expect(f.latest).not.toHaveBeenCalled();
       } finally {
@@ -614,11 +630,16 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       const response = await f.rest("commits?branch=feature%2Fx");
       expect(response.status).toBe(404);
       const body = await response.json();
-      expect(body).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+      // w31/408: one hint on every surface, naming no surface's own read;
+      // it named the MCP resource on REST and GraphQL too.
+      expect(body).toMatchObject({
+        ok: false,
+        error: { code: "NOT_FOUND", metadata: { hint: BRANCH_NOT_FOUND_HINT } },
+      });
       expect(JSON.stringify(body)).not.toContain("[object Response]");
       await expect(f.mcp("commits?branch=feature%2Fx")).rejects.toMatchObject({
         code: -32002,
-        data: { code: "NOT_FOUND" },
+        data: { code: "NOT_FOUND", hint: BRANCH_NOT_FOUND_HINT },
       });
       const result = await f.gql(
         'listCommits(ledgerId: "alice/main", branch: "feature/x") { sha }',
@@ -626,8 +647,11 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       const [graphqlError] = result.errors ?? [];
       expect(graphqlError).toBeDefined();
       expect(
-        formatError(graphqlError.toJSON(), graphqlError).extensions?.code,
-      ).toBe("NOT_FOUND");
+        formatError(graphqlError.toJSON(), graphqlError).extensions,
+      ).toMatchObject({ code: "NOT_FOUND", hint: BRANCH_NOT_FOUND_HINT });
+      expect(BRANCH_NOT_FOUND_HINT).not.toMatch(
+        /beancount:\/\/|listCommits|\/api-gateway\//,
+      );
     } finally {
       await f.close();
     }
@@ -639,11 +663,18 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
     try {
       const response = await f.rest(`commit-details?sha=${sha}`);
       expect(response.status).toBe(404);
-      expect(await response.json()).toMatchObject({
+      const body = (await response.json()) as {
+        error: { metadata?: { hint?: string } };
+      };
+      expect(body).toMatchObject({
         ok: false,
         error: { code: "NOT_FOUND" },
       });
-      await expect(f.mcp(`commit-details?sha=${sha}`)).rejects.toThrow();
+      const mcp = await f.mcp(`commit-details?sha=${sha}`).then(
+        () => undefined,
+        (error: { data?: { code?: string; hint?: string } }) => error.data,
+      );
+      expect(mcp?.code).toBe("NOT_FOUND");
       const result = await f.gql(
         `getCommitDetails(ledgerId: "alice/main", sha: "${sha}") { sha }`,
       );
@@ -655,9 +686,22 @@ describe("commit reads through actual REST, GraphQL, and MCP adapters", () => {
       expect(result.data).toBeNull();
       const [graphqlError] = result.errors ?? [];
       expect(graphqlError).toBeDefined();
-      expect(
-        formatError(graphqlError.toJSON(), graphqlError).extensions?.code,
-      ).toBe("NOT_FOUND");
+      const extensions = formatError(
+        graphqlError.toJSON(),
+        graphqlError,
+      ).extensions;
+      expect(extensions?.code).toBe("NOT_FOUND");
+      // w31/408: each surface is pointed at its own commit list. The hint
+      // named only the MCP resource on all three.
+      const hints = {
+        rest: body.error.metadata?.hint,
+        mcp: mcp?.hint,
+        gql: extensions?.hint,
+      };
+      for (const surface of ["rest", "mcp", "gql"] as const) {
+        expect(hints[surface]).toBe(COMMIT_NOT_FOUND_HINT);
+        expect(hints[surface]).toContain(COMMIT_LIST[surface]);
+      }
     } finally {
       await f.close();
     }

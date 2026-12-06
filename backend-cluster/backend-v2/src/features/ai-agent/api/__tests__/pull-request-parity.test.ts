@@ -11,8 +11,10 @@ import {
   AUTHORIZATION_ACTIONS,
 } from "@/server/api/authorization";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
+import { formatError } from "@/server/graphql/format-error";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
+import { PULL_REQUEST_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -893,13 +895,35 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
     f.repos.repoGetPullRequest.mockRejectedValue({ status: 404 });
     try {
       await expect(f.details("rest")).rejects.toThrow("REST 404");
+      const rest = await fetch(
+        `${f.restUrl}/api-gateway/v1/ledgers/alice/main/pull-requests/1`,
+      );
+      // w31/408: one hint on every surface, naming no surface's own read; it
+      // named the MCP resource on REST and GraphQL too.
+      expect(await rest.json()).toMatchObject({
+        error: {
+          code: "NOT_FOUND",
+          metadata: { hint: PULL_REQUEST_NOT_FOUND_HINT },
+        },
+      });
       await expect(f.details("mcp")).rejects.toMatchObject({
         code: -32002,
-        data: { code: "NOT_FOUND" },
+        data: { code: "NOT_FOUND", hint: PULL_REQUEST_NOT_FOUND_HINT },
       });
       await expect(f.details("gql")).rejects.toMatchObject({
         originalError: { category: "NOT_FOUND" },
       });
+      const gql = await f.gql(
+        `{getPullRequestDetails(ledgerOwner:"alice",ledgerName:"main",prNumber:1){number}}`,
+      );
+      const [error] = gql.errors ?? [];
+      expect(formatError(error!.toJSON(), error!).extensions).toMatchObject({
+        code: "NOT_FOUND",
+        hint: PULL_REQUEST_NOT_FOUND_HINT,
+      });
+      expect(PULL_REQUEST_NOT_FOUND_HINT).not.toMatch(
+        /beancount:\/\/|getPullRequestDetails|\/api-gateway\//,
+      );
     } finally {
       await f.close();
     }
@@ -914,18 +938,30 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
       try {
         const rest = await f.call("rest", operation);
         expect(rest.failed).toBe(true);
-        expect(rest.data).toMatchObject({ error: { code: "NOT_FOUND" } });
+        expect(rest.data).toMatchObject({
+          error: {
+            code: "NOT_FOUND",
+            metadata: { hint: PULL_REQUEST_NOT_FOUND_HINT },
+          },
+        });
         const mcp = await f.client.callTool(
           perOperation({ operation, ledger: "alice/main", prNumber: 1 }),
         );
         expect(mcp.isError).toBe(true);
         expect(mcp.structuredContent).toMatchObject({
-          error: { code: "NOT_FOUND" },
+          error: { code: "NOT_FOUND", hint: PULL_REQUEST_NOT_FOUND_HINT },
         });
         expect(JSON.stringify(mcp.structuredContent)).not.toContain(
           "Unknown error",
         );
-        expect((await f.call("gql", operation)).failed).toBe(true);
+        const gql = await f.gql(
+          `mutation{${operation}PullRequest(ledgerOwner:"alice",ledgerName:"main",prNumber:1){${resultFields}}}`,
+        );
+        const [error] = gql.errors ?? [];
+        expect(formatError(error!.toJSON(), error!).extensions).toMatchObject({
+          code: "NOT_FOUND",
+          hint: PULL_REQUEST_NOT_FOUND_HINT,
+        });
       } finally {
         await f.close();
       }
