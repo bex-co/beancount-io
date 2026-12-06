@@ -4,6 +4,7 @@ import {
   BadUserInputError,
   OperationNotAllowedError,
 } from "@/shared/errors";
+import { LEDGER_OWNER_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import type { IModels } from "@/foundation/models/types";
 import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IAccountService } from "@/features/auth/service/account-service";
@@ -707,9 +708,13 @@ describe("AdminService", () => {
       mockUserModel.getUserByUsername.mockResolvedValue(null);
       mockCacheHelper.get.mockResolvedValue(true);
 
-      await expect(service.getLedgerDirectiveLimit("ghost")).rejects.toThrow(
-        NotFoundError,
-      );
+      const refusal = service.getLedgerDirectiveLimit("ghost");
+      await expect(refusal).rejects.toThrow(NotFoundError);
+      // The only place this hint is raised; it names each surface's ledger
+      // listing (w31/409, not-found-hints.test.ts).
+      await expect(refusal).rejects.toMatchObject({
+        metadata: { hint: LEDGER_OWNER_NOT_FOUND_HINT },
+      });
       expect(mockGetUserTierLimits).not.toHaveBeenCalled();
     });
 

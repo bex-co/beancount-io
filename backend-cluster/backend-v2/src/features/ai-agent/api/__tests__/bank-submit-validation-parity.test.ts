@@ -14,6 +14,7 @@ import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { formatError } from "@/server/graphql/format-error";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
+import { ALREADY_IMPORTED_HINT } from "@/shared/errors/lookup-hints";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -67,6 +68,24 @@ const STORED_TX = {
   name: "Coffee Shop",
   merchantName: "Coffee Shop",
 };
+/** A row the first, timed-out import already marked synced (w31/409). */
+const SYNCED_TX = {
+  ...STORED_TX,
+  id: "ptxn_row_2",
+  transactionId: "ptxn_done",
+  syncedToLedger: true,
+};
+
+/**
+ * Where each surface reads the ledger's journal, which an already-imported
+ * refusal names (w31/409). It named MCP's `listLedgerEntries` and
+ * `checkLedger` on all three.
+ */
+const JOURNAL = {
+  mcp: "MCP `listLedgerEntries`",
+  gql: "GraphQL `getLedgerJournal`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/journal`",
+};
 
 let currentMutation: PlaidMutationResolver;
 let schema: Awaited<ReturnType<typeof buildSchema>>;
@@ -89,15 +108,26 @@ interface SubmitTxArg {
   sourceAccount?: string | null;
 }
 
-async function fixture(identity: Identity) {
+async function fixture(
+  identity: Identity,
+  { ledgerImportIds = [] as string[] } = {},
+) {
   const getLedger = jest.fn(async () => ({
     data: { success: true, data: { id: 1 } },
   }));
   const getLedgerFile = jest.fn(async () => ({
     data: { success: true, data: { path: "bank/2026.bean", content: "" } },
   }));
+  // The ledger's answer to which import-ids it already holds.
   const queryShellPost = jest.fn(async () => ({
-    data: { success: true, data: { types: [], rows: [] } },
+    data: {
+      success: true,
+      data: {
+        types: [],
+        rows: [],
+        result: { rows: ledgerImportIds.map((id) => [id]) },
+      },
+    },
   }));
   const addBulkEntries = jest.fn(async () => ({
     data: {
@@ -133,7 +163,7 @@ async function fixture(identity: Identity) {
     }),
   };
   const getByTransactionIds = jest.fn(async (_db: unknown, ids: string[]) =>
-    ids.includes(STORED_TX.transactionId) ? [STORED_TX] : [],
+    [STORED_TX, SYNCED_TX].filter((tx) => ids.includes(tx.transactionId)),
   );
   const getAccountById = jest.fn(async (_db: unknown, id: string) =>
     id === STORED_ACCOUNT.id ? STORED_ACCOUNT : null,
@@ -568,6 +598,43 @@ describe("bank transaction submit validation across REST, MCP, and GraphQL (w31/
       await f.close();
     }
   });
+
+  // w31/409: a retry after an import that timed out is refused, and each
+  // surface is pointed at its own journal to find what landed.
+  it.each([
+    ["a row already marked synced", "ptxn_done", []],
+    ["a transaction the ledger already holds", "ptxn_1", ["plaid:ptxn_1"]],
+  ])(
+    "refuses %s with a hint naming each surface's own journal",
+    async (_case, transactionId, ledgerImportIds) => {
+      const f = await fixture(writeIdentity, { ledgerImportIds });
+      try {
+        const res = await f.submit({
+          transactions: [
+            { transactionId, targetAccount: "Expenses:Food:Groceries" },
+          ],
+        });
+        expect(res).toMatchObject({
+          rest: "BAD_USER_INPUT",
+          mcp: "BAD_USER_INPUT",
+          gql: "BAD_USER_INPUT",
+        });
+        const hints = {
+          rest: res.restError?.metadata?.hint,
+          mcp: res.mcpError?.hint,
+          gql: res.gqlExtensions?.hint,
+        };
+        for (const surface of ["rest", "mcp", "gql"] as const) {
+          expect(hints[surface]).toBe(ALREADY_IMPORTED_HINT);
+          expect(hints[surface]).toContain(JOURNAL[surface]);
+        }
+        expect(ALREADY_IMPORTED_HINT).not.toContain("checkLedger");
+        expect(f.addBulkEntries).not.toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
 
   // w31/067: MCP normalizes shell-style `./` filename while REST and GraphQL
   // remain strict behind assertSafeRepoPath.

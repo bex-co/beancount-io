@@ -1,12 +1,12 @@
 import { systemIdentity, type Identity } from "@/server/api/identity";
 import { setAuditSink, type AuditEvent } from "@/server/api/audit";
 import { ErrorCategory, UnauthenticatedError } from "@/shared/errors";
+import { BANK_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import { asyncContext, runWithOperationId } from "@/shared/async-context";
 import {
   apiKeyResource,
   anonymousPrincipal,
   AUTHORIZATION_ACTIONS,
-  BANK_CONNECTION_NOT_FOUND_HINT,
   bankConnectionResource,
   authorizationActionAcceptsDelegatedCredential,
   AuthorizationDeniedError,
@@ -1691,7 +1691,7 @@ describe("AuthorizationService", () => {
     await expect(denied).rejects.toMatchObject({
       category: ErrorCategory.NOT_FOUND,
       message: "Bank connection not found",
-      metadata: { hint: BANK_CONNECTION_NOT_FOUND_HINT },
+      metadata: { hint: BANK_NOT_FOUND_HINT },
     });
   });
 

@@ -17,6 +17,7 @@ import {
   ErrorCategory,
   UnauthenticatedError,
 } from "@/shared/errors";
+import { BANK_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import { isMobileOAuthClient } from "@/features/oauth/data/config";
 import { logger } from "@/shared/logger";
 import { getCredentialRejection, getOperationId } from "@/shared/async-context";
@@ -74,9 +75,6 @@ export const API_KEY_NOT_FOUND_HINT =
  */
 export const TEMP_ASSET_NOT_FOUND_HINT =
   "Re-check the objectKey from `generateTempAssetUploadUrl`: keys belong to the uploading user and expire.";
-
-export const BANK_CONNECTION_NOT_FOUND_HINT =
-  "Confirm the id with `listBankConnections`: pass a connection's or an account's own `id`, pitm_… or pacc_…, not its Plaid `itemId` or `accountId`.";
 
 interface DenialConcealment {
   readonly reasons: readonly AuthorizationDenyReason[];
@@ -226,11 +224,13 @@ const BANK_WEBHOOK_CREDENTIAL: CredentialRequirement = {
   backgroundProvenance: ["plaid_webhook"],
 };
 
+// The service's own miss says the same, so a concealed connection and a
+// missing one read alike on every surface (w31/409).
 const BANK_CONNECTION_CONCEALMENT: DenialConcealment = {
   reasons: ["relationship_denied", "unknown_resource"],
   category: ErrorCategory.NOT_FOUND,
   message: "Bank connection not found",
-  hint: BANK_CONNECTION_NOT_FOUND_HINT,
+  hint: BANK_NOT_FOUND_HINT,
 };
 
 const ledgerContentReadRequirement = (): ActionRequirement => ({

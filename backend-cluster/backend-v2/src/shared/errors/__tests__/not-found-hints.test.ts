@@ -4,8 +4,14 @@ import path from "node:path";
 import { splitToolFailure } from "@/features/ai-agent/api/mcp-errors";
 import { runToolSafely } from "@/features/ai-agent/utils/run-tool";
 
+import { VERB_TABLE } from "@/server/api/op-class";
+
 import { NotFoundError } from "../domain-errors";
-import { BANK_NOT_FOUND_HINT } from "../lookup-hints";
+import {
+  ALREADY_IMPORTED_HINT,
+  BANK_NOT_FOUND_HINT,
+  LEDGER_OWNER_NOT_FOUND_HINT,
+} from "../lookup-hints";
 
 /**
  * Audit of the NOT_FOUND throw sites an MCP caller can reach.
@@ -147,5 +153,43 @@ describe("NOT_FOUND hints on MCP-reachable paths", () => {
 
   it("keeps each hint free of an internal path or a stack frame", () => {
     expect(BANK_NOT_FOUND_HINT).not.toMatch(/src\/|\.ts\b|at .*\(/);
+  });
+});
+
+/**
+ * w31/409. A shared hint that sends the caller to a listing names it on each
+ * surface, as `VERB_TABLE` binds that read, so a REST or GraphQL client is
+ * not pointed at an MCP tool. bank-item-read-parity and
+ * bank-submit-validation-parity assert that each surface receives the bank
+ * and already-imported hints; the ledger-owner hint is raised only on the
+ * admin route the ledger service calls, so its names are checked here.
+ */
+describe("shared lookup hints name each surface's own read (w31/409)", () => {
+  it.each([
+    [
+      "BANK_NOT_FOUND_HINT",
+      BANK_NOT_FOUND_HINT,
+      ["Query.getPlaidItems", "Query.getPlaidAccountsForLedger"],
+    ],
+    [
+      "LEDGER_OWNER_NOT_FOUND_HINT",
+      LEDGER_OWNER_NOT_FOUND_HINT,
+      ["Query.listLedgers"],
+    ],
+    [
+      "ALREADY_IMPORTED_HINT",
+      ALREADY_IMPORTED_HINT,
+      ["Query.getLedgerJournal"],
+    ],
+  ])("%s", (_name, hint, verbs) => {
+    for (const verb of verbs) {
+      const entry = VERB_TABLE.find((candidate) => candidate.verb === verb);
+      expect(entry?.mcp).toBeDefined();
+      expect(hint).toContain(`\`${entry!.mcp}\``);
+      expect(hint).toContain(`\`${entry!.gql!.replace(/^Query\./, "")}\``);
+      expect(hint).toContain(`\`${entry!.rest}\``);
+    }
+    // Each spelling says whose it is.
+    expect(hint).toMatch(/MCP .*GraphQL .*REST `/);
   });
 });

@@ -883,7 +883,12 @@ real workflow and PDP with non-default values and with Fava's defaults, and
 checks revoked access, a widened pin, and a ledger-service outage.
 `bank-item-read-parity.test.ts` compares `lastSync` on every bank surface
 after a success, after a failure, and for a connection that never synced, and
-checks that a list reads its sync logs once.
+checks that a list reads its sync logs once. An unknown or foreign bank
+connection or account is refused with one hint on all three surfaces, naming
+that surface's own bank listings, and those listings carry the `id`, `itemId`
+and `accountId` fields the hint names (w31/409).
+`bank-submit-validation-parity.test.ts` does the same for an import that
+already landed, whose hint names each surface's journal read.
 
 ## Renaming an account (w1/m43)
 

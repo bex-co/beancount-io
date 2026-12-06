@@ -14,6 +14,7 @@ import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { formatError } from "@/server/graphql/format-error";
 import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
+import { BANK_NOT_FOUND_HINT } from "@/shared/errors/lookup-hints";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -158,7 +159,27 @@ async function fixture(identity: Identity) {
     plaidAccount: {
       getById: getAccountById,
       updateForItem,
-      getEnabledByLedgerRepoIdAndUserId: async () => [],
+      getEnabledByLedgerRepoIdAndUserId: async (
+        _db: unknown,
+        repoId: number,
+        userId: string,
+      ) =>
+        repoId === 1 && userId === "usr_alice"
+          ? [
+              {
+                id: "pacc_main",
+                plaidItemId: "pitm_main",
+                accountId: "plaid-acc-main",
+                accountName: "Checking",
+                accountType: "depository",
+                currency: "USD",
+                enabled: true,
+                institutionName: "Fixture Bank",
+                createdAt: new Date("2026-10-01T00:00:00Z"),
+                updatedAt: new Date("2026-10-01T00:00:00Z"),
+              },
+            ]
+          : [],
     },
     plaidSyncLog: { getLatestByItemIds },
   };
@@ -216,6 +237,54 @@ async function fixture(identity: Identity) {
   return {
     authorizeOrThrow,
     getLatestByItemIds,
+    /**
+     * Each surface's bank listings, the reads the not-found hint names, as
+     * the id fields it tells a caller to tell apart (w31/409).
+     */
+    listings: async () => {
+      const ids = (
+        rows: Record<string, unknown>[],
+        plaid: "itemId" | "accountId",
+      ) => rows.map((row) => ({ id: row.id, [plaid]: row[plaid] }));
+      const restRows = async (path: string) => {
+        const response = await fetch(
+          `${rest.url}/api-gateway/v1/ledgers/alice/main/${path}`,
+        );
+        expect(response.status).toBe(200);
+        return (await response.json()) as Record<string, unknown>[];
+      };
+      const tool = await client.callTool({
+        name: "listBankConnections",
+        arguments: { ledger: "alice/main" },
+      });
+      expect(tool.isError).toBeFalsy();
+      const listed = JSON.parse(
+        JSON.stringify((tool.structuredContent as { result: unknown }).result),
+      ) as Record<"connections" | "accounts", Record<string, unknown>[]>;
+      const gql = await gqlData(
+        `{ getPlaidItems(ledgerId: "alice/main") { id itemId } getPlaidAccountsForLedger(ledgerId: "alice/main") { id accountId } }`,
+      );
+      return {
+        rest: {
+          connections: ids(await restRows("banks"), "itemId"),
+          accounts: ids(await restRows("bank-accounts"), "accountId"),
+        },
+        mcp: {
+          connections: ids(listed.connections, "itemId"),
+          accounts: ids(listed.accounts, "accountId"),
+        },
+        gql: {
+          connections: ids(
+            gql.getPlaidItems as Record<string, unknown>[],
+            "itemId",
+          ),
+          accounts: ids(
+            gql.getPlaidAccountsForLedger as Record<string, unknown>[],
+            "accountId",
+          ),
+        },
+      };
+    },
     /** Each surface's connection rows, as `{ id, lastSync }` (w31/m1). */
     lastSyncs: async (ledger = "alice/main") => {
       const pick = (rows: { id: string; lastSync: unknown }[]) =>
@@ -394,7 +463,11 @@ async function fixture(identity: Identity) {
       );
       const body = (await response.json()) as {
         id?: string;
-        error?: { code: string; message: string };
+        error?: {
+          code: string;
+          message: string;
+          metadata?: { hint?: string };
+        };
       };
       return { status: response.status, body };
     },
@@ -422,6 +495,51 @@ const gqlCode = (result: Awaited<ReturnType<typeof graphql>>) => {
   if (!error) throw new Error("Expected a GraphQL error");
   return formatError(error.toJSON(), error).extensions?.code;
 };
+const gqlHint = (result: Awaited<ReturnType<typeof graphql>>) => {
+  const error = result.errors?.[0];
+  if (!error) throw new Error("Expected a GraphQL error");
+  return formatError(error.toJSON(), error).extensions?.hint;
+};
+
+/**
+ * Where each surface lists bank connections and accounts, which a bank
+ * NOT_FOUND names (w31/409). It named only MCP's `listBankConnections` on all
+ * three.
+ */
+const BANK_LISTING = {
+  mcp: "MCP `listBankConnections`",
+  gql: "GraphQL `getPlaidItems` and `getPlaidAccountsForLedger`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/banks` and `GET /api-gateway/v1/ledgers/{owner}/{name}/bank-accounts`",
+};
+const expectBankHints = (hints: Record<keyof typeof BANK_LISTING, unknown>) => {
+  for (const surface of ["rest", "mcp", "gql"] as const) {
+    expect(hints[surface]).toBe(BANK_NOT_FOUND_HINT);
+    expect(hints[surface]).toContain(BANK_LISTING[surface]);
+  }
+};
+
+describe("the bank listings a bank NOT_FOUND names, on REST, MCP and GraphQL", () => {
+  it("each carries the row `id` beside Plaid's `itemId` and `accountId`", async () => {
+    const f = await fixture(admin);
+    try {
+      const listings = await f.listings();
+      const expected = {
+        connections: [
+          { id: "pitm_main", itemId: "plaid-pitm_main" },
+          { id: "pitm_fresh", itemId: "plaid-pitm_fresh" },
+        ],
+        accounts: [{ id: "pacc_main", accountId: "plaid-acc-main" }],
+      };
+      expect(listings).toEqual({
+        rest: expected,
+        mcp: expected,
+        gql: expected,
+      });
+    } finally {
+      await f.close();
+    }
+  });
+});
 
 describe("one linked bank on REST, MCP and GraphQL", () => {
   it("returns the ledger's own bank on every surface", async () => {
@@ -456,13 +574,21 @@ describe("one linked bank on REST, MCP and GraphQL", () => {
           code: "NOT_FOUND",
           message: "Bank connection not found",
         });
-        await expect(f.mcp(id)).rejects.toMatchObject({
-          data: { code: "NOT_FOUND" },
-        });
+        const mcp = await f.mcp(id).then(
+          () => undefined,
+          (error: { data?: { code?: string; hint?: string } }) => error.data,
+        );
+        expect(mcp?.code).toBe("NOT_FOUND");
         expect(gqlCode(await f.gql(id))).toBe("NOT_FOUND");
         expect((await f.gql(id)).errors?.[0]?.message).toBe(
           "Bank connection not found",
         );
+        // w31/409: each surface is pointed at its own bank listings.
+        expectBankHints({
+          rest: rest.body.error?.metadata?.hint,
+          mcp: mcp?.hint,
+          gql: gqlHint(await f.gql(id)),
+        });
       } finally {
         await f.close();
       }
@@ -534,10 +660,17 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
   it("answers a missing account with the concealed NOT_FOUND", async () => {
     const f = await fixture(admin);
     try {
-      expect(await f.map("nope")).toMatchObject({
+      const missing = await f.map("nope");
+      expect(missing).toMatchObject({
         rest: "NOT_FOUND",
         mcp: "NOT_FOUND",
         gql: "NOT_FOUND",
+      });
+      // w31/409: an account miss names each surface's own listings too.
+      expectBankHints({
+        rest: missing.restError?.metadata?.hint,
+        mcp: missing.mcpError?.hint,
+        gql: missing.gqlExtensions?.hint,
       });
       expect(f.updateForItem).not.toHaveBeenCalled();
     } finally {

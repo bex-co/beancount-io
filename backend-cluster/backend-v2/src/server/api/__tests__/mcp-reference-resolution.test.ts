@@ -55,6 +55,12 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
     "the GraphQL query, named beside the MCP resource and REST route in the root-or-merge revert hint (w31/407, revert-commit-parity.test.ts) and the unknown-commit hint (w31/408, commit-parity.test.ts)",
   listLedgerCollaborators:
     "the GraphQL query, named beside the MCP resource and REST route in the collaborator-permission NOT_FOUND hint (w31/010, collaborator-parity.test.ts)",
+  getPlaidItems:
+    "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31/409, bank-item-read-parity.test.ts)",
+  getPlaidAccountsForLedger:
+    "the GraphQL query, named beside MCP `listBankConnections` and the REST listings in the bank NOT_FOUND hint (w31/409, bank-item-read-parity.test.ts)",
+  getLedgerJournal:
+    "the GraphQL query, named beside MCP `listLedgerEntries` and REST `GET .../journal` in the already-imported hint (w31/409, bank-submit-validation-parity.test.ts)",
 };
 
 /** Docs that name GraphQL operations next to their MCP counterparts. */

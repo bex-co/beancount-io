@@ -1147,9 +1147,10 @@ elsewhere, because a suggestion or you picked a better account, keeps its own
 An import whose reply was lost has still landed, and sending it again is
 refused with `BAD_USER_INPUT` ("already synced to ledger", or "already in the
 ledger" when the staged row was re-created) rather than written twice. The
-refusal's hint says to confirm with `listLedgerEntries` or `checkLedger`.
-Unlike the entry-write tools, the import takes no `requestId`: the staged
-transaction is its own idempotency key.
+refusal's hint says to find it in the ledger's journal with
+`listLedgerEntries`; on REST and GraphQL the same sentence names their own
+journal read (w31/409). Unlike the entry-write tools, the import takes no
+`requestId`: the staged transaction is its own idempotency key.
 
 Every bank id argument above also accepts the snake_case spelling the tools
 historically took (`item_id`, `account_id`, `transaction_ids`, and the
@@ -2518,7 +2519,7 @@ quote the message wraps it in, such as a pasted CSV row (w31/308). Control chara
 and line feed come back escaped as `\uXXXX`. REST and GraphQL apply the same
 rule (w1/225).
 
-A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or user carries its own hint naming where that id comes from (for example `listBankConnections`), instead of the fallback that points at `listLedgers`, `listLedgerFiles` and `listLedgerEntries`. The sentence travels in `error.hint` on MCP and in the same metadata on REST and GraphQL. A hint that sends the caller to another operation names it on each surface that can raise the refusal, in that surface's own spelling, or names none: an unknown commit names each surface's commit list, and an unknown branch or pull request number says what to pass, since no surface lists branches or pull requests (w31/408).
+A `NOT_FOUND` on a bank connection, pull request, commit, branch, archive or user carries its own hint naming where that id comes from (for example `listBankConnections`), instead of the fallback that points at `listLedgers`, `listLedgerFiles` and `listLedgerEntries`. The sentence travels in `error.hint` on MCP and in the same metadata on REST and GraphQL. A hint that sends the caller to another operation names it on each surface that can raise the refusal, in that surface's own spelling, or names none: an unknown commit names each surface's commit list, and an unknown branch or pull request number says what to pass, since no surface lists branches or pull requests (w31/408). An unknown bank connection or account names each surface's bank listings, the same whether the id is missing or belongs to someone else (w31/409).
 
 | `error.code`             | JSON-RPC | What it means and what to do                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
