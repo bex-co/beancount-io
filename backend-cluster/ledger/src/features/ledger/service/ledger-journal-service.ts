@@ -47,6 +47,8 @@ import {
   deriveReportAccounts,
   directiveToText,
   entryBalances,
+  entryDocumentFiles,
+  filesAsStockLexes,
   filterDirectivesAsync,
   matchesJournalDisplayFilters,
   findEntrySliceAsync,
@@ -73,6 +75,7 @@ import {
   withDocumentPathFor,
   TimeFilterParseError,
   AdvancedFilterParseError,
+  type EntryDocumentFiles,
   type EntrySlice,
   type FiscalYearEndOption,
   type JournalItem,
@@ -114,7 +117,11 @@ import {
   collectLedgerCommodities,
   resolveConversion,
 } from "@/foundation/rustledger/cost-valuation";
-import { quotedMetaInSource } from "@/foundation/rustledger/source-meta-quoting";
+import {
+  quotedMetaInSource,
+  writtenMetaInSource,
+  type WrittenMeta,
+} from "@/foundation/rustledger/source-meta-quoting";
 
 const log = logger.child({ module: "ledger-journal-service" });
 
@@ -520,6 +527,25 @@ export type EntryContextResult = {
    */
   generated_from: string | null;
 };
+
+/**
+ * The file each `document*` value of the stream's entries names, for the
+ * journal rows (w31/389). The source a number- or date-shaped value is
+ * written in is read only for such a value, as the engine read it.
+ */
+function documentFilesOf(
+  directives: readonly DirectiveJson[],
+  files: FileMap,
+): Map<DirectiveJson, EntryDocumentFiles> {
+  let written: WrittenMeta | undefined;
+  return entryDocumentFiles(directives, (directive, key, account) =>
+    (written ??= writtenMetaInSource(filesAsStockLexes(files)))(
+      directive,
+      key,
+      account,
+    ),
+  );
+}
 
 /**
  * Attach the source location already resolved by {@link findEntrySliceAsync}
@@ -1059,9 +1085,10 @@ export class LedgerJournalService implements ILedgerJournalService {
     directive: DirectiveJson,
     entryId: string,
     balanceDiffs?: ReadonlyMap<DirectiveJson, JournalAmountPublic>,
+    documentFiles?: ReadonlyMap<DirectiveJson, EntryDocumentFiles>,
   ): JournalItem {
     return {
-      ...serializeDirective(directive, balanceDiffs),
+      ...serializeDirective(directive, balanceDiffs, documentFiles),
       entry_hash: entryId,
     };
   }
@@ -1088,6 +1115,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       snapshot.directives,
       snapshot.errors,
     );
+    const documentFiles = documentFilesOf(snapshot.directives, snapshot.files);
 
     const filtered = await this.clampForJournal(snapshot.directives, {
       account: query?.account || undefined,
@@ -1112,7 +1140,12 @@ export class LedgerJournalService implements ILedgerJournalService {
       )
       .reverse()
       .map((d) =>
-        this.serialize(d, entryIds.get(d) ?? hashEntry(d), balanceDiffs),
+        this.serialize(
+          d,
+          entryIds.get(d) ?? hashEntry(d),
+          balanceDiffs,
+          documentFiles,
+        ),
       );
 
     items = items.filter((item) =>
@@ -1211,6 +1244,7 @@ export class LedgerJournalService implements ILedgerJournalService {
           directive,
           entryHash,
           failedBalanceDiffs(directives, errors),
+          documentFilesOf(directives, files),
         )
       : {}) as unknown as Record<string, unknown>;
 
@@ -1357,6 +1391,7 @@ export class LedgerJournalService implements ILedgerJournalService {
       snapshot.directives,
       snapshot.errors,
     );
+    const documentFiles = documentFilesOf(snapshot.directives, snapshot.files);
     // Clamp (not truncate) on `time` so the running balance carries the opening
     // balance into the window; honors the ledger's fiscal-year-end + clamp
     // account names. Target-account selection stays in accountJournalItems,
@@ -1393,6 +1428,7 @@ export class LedgerJournalService implements ILedgerJournalService {
           row.entry,
           entryIds.get(row.entry) ?? hashEntry(row.entry),
           balanceDiffs,
+          documentFiles,
         ),
         change: row.change,
         balance: row.balance,

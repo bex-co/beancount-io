@@ -6,6 +6,7 @@ import type {
 } from "@rustledger/wasm";
 import { getEntryAccounts } from "../directive-filter";
 import { looksLikeMetaLiteral } from "../journal-serialize";
+import type { WrittenMeta } from "../source-meta-quoting";
 import type { SourceSyntax } from "../source-slice";
 import { pluginError, type PluginContext, type PluginResult } from "./types";
 import {
@@ -37,27 +38,121 @@ import {
  * the source ({@link PluginContext.writtenMeta}): written bare (`1001`,
  * `2026-01-04`, `2 + 3`) it is a `Decimal` or a date and names no document;
  * quoted, or a tag (`#1001`), it is a string (w31/345).
+ *
+ * The journal reads use the same matching, with or without the plugin, to
+ * name the file each value links to, as Fava's `statement_path` does
+ * ({@link statementDocument}, w31/389).
  */
 
 type Document = Extract<DirectiveJson, { type: "document" }>;
+
+/** A `document*` value Python holds as a `str`, and where its document may be filed. */
+export interface DocumentReference {
+  /** The metadata key: `document`, or another that starts with it. */
+  key: string;
+  /** A path from the entry's source file, or a document's basename. */
+  value: string;
+  /** The accounts a document it names by basename must be filed under. */
+  accounts: string[];
+  /** The posting the key is on, by position; absent for the entry's own. */
+  posting?: number;
+}
+
+/**
+ * An entry's `document*` references in written order: its own keys, filed
+ * under any of the entry's accounts (Fava's `get_entry_accounts`: a pad's two
+ * accounts, a custom's account values), then each posting's, filed under that
+ * posting's account alone. A number- or date-shaped value counts only where
+ * `writtenMeta` says the source wrote it as a string (w31/345).
+ */
+export function documentReferences(
+  entry: DirectiveJson,
+  writtenMeta?: WrittenMeta,
+): DocumentReference[] {
+  const isString = (account?: string) => (key: string, value: string) =>
+    !looksLikeMetaLiteral(value) ||
+    isPythonString(writtenMeta?.(entry, key, account));
+  const references: DocumentReference[] = stringMeta(
+    entry.meta,
+    isString(),
+  ).map(([key, value]) => ({ key, value, accounts: getEntryAccounts(entry) }));
+  if (entry.type === "transaction") {
+    entry.postings.forEach((posting, position) => {
+      stringMeta(posting.meta, isString(posting.account)).forEach(
+        ([key, value]) =>
+          references.push({
+            key,
+            value,
+            accounts: [posting.account],
+            posting: position,
+          }),
+      );
+    });
+  }
+  return references;
+}
+
+/**
+ * The stream's `document` directives, indexed for the two ways a reference
+ * names one: the document's file is the reference resolved from the source
+ * file of the entry that holds it, or the document has the reference as its
+ * basename and is filed under one of its accounts. Both lookups give stream
+ * positions in stream order.
+ */
+export function indexDocuments(directives: readonly DirectiveJson[]) {
+  const byBasename = new Map<string, number[]>();
+  const byFullname = new Map<string, number[]>();
+  const add = (map: Map<string, number[]>, key: string, position: number) => {
+    const positions = map.get(key) ?? [];
+    positions.push(position);
+    map.set(key, positions);
+  };
+  directives.forEach((directive, position) => {
+    if (directive.type !== "document") return;
+    add(byBasename, basename(directive.path), position);
+    add(byFullname, resolveDirectivePath(directive, directive.path), position);
+  });
+  return {
+    /**
+     * Python looks a reference up by basename as written: one that holds a
+     * directory names no document this way, only by its full path.
+     */
+    byBasename: ({ value, accounts }: DocumentReference): number[] =>
+      value === basename(value)
+        ? (byBasename.get(value) ?? []).filter((position) =>
+            accounts.includes((directives[position] as Document).account),
+          )
+        : [],
+    byFullname: (entry: DirectiveJson, { value }: DocumentReference) =>
+      byFullname.get(resolveDirectivePath(entry, value)) ?? [],
+  };
+}
+
+export type DocumentIndex = ReturnType<typeof indexDocuments>;
+
+/**
+ * The position of the document a reference names, as Fava 1.31's
+ * `statement_path` finds the file its journal links a `document*` value to:
+ * the first document in stream order that either lookup matches. `undefined`
+ * is Fava's `StatementNotFoundError`.
+ */
+export function statementDocument(
+  documents: DocumentIndex,
+  entry: DirectiveJson,
+  reference: DocumentReference,
+): number | undefined {
+  const [byName] = documents.byBasename(reference);
+  const [byPath] = documents.byFullname(entry, reference);
+  if (byName === undefined || byPath === undefined) return byName ?? byPath;
+  return Math.min(byName, byPath);
+}
 
 export function linkDocuments(
   directives: DirectiveJson[],
   _options: LedgerOptions,
   ctx: PluginContext,
 ): PluginResult {
-  // Index document directives by file basename → their positions in the stream.
-  const byBasename = new Map<string, number[]>();
-  const byFullname = new Map<string, number>();
-  directives.forEach((directive, index) => {
-    if (directive.type === "document") {
-      const key = basename(directive.path);
-      const positions = byBasename.get(key) ?? [];
-      positions.push(index);
-      byBasename.set(key, positions);
-      byFullname.set(resolveDirectivePath(directive, directive.path), index);
-    }
-  });
+  const documents = indexDocuments(directives);
 
   // Shallow-clone so we can rewrite documents/entries by position immutably.
   const out: DirectiveJson[] = directives.map((directive) => {
@@ -68,45 +163,21 @@ export function linkDocuments(
   const errors: BeancountError[] = [];
 
   directives.forEach((entry, index) => {
-    // Each reference paired with the accounts its document may be filed under:
-    // all of the entry's accounts, or just the account of the posting the
-    // metadata was found on.
-    const isString = (account?: string) => (key: string, value: string) =>
-      !looksLikeMetaLiteral(value) ||
-      isPythonString(ctx.writtenMeta?.(entry, key, account));
-    const references = documentReferences(entry.meta, isString()).map(
-      (docName) => ({ docName, accounts: getEntryAccounts(entry) }),
-    );
-    if (entry.type === "transaction") {
-      entry.postings.forEach((posting) => {
-        documentReferences(posting.meta, isString(posting.account)).forEach(
-          (docName) =>
-            references.push({ docName, accounts: [posting.account] }),
-        );
-      });
-    }
+    const references = documentReferences(entry, ctx.writtenMeta);
     if (references.length === 0) return;
 
     const link = `dok-${entry.date}`;
     let linkedAny = false;
 
-    references.forEach(({ docName, accounts }) => {
-      // Python indexes `by_basename[disk_doc]` using the metadata value as-is:
-      // a value containing a directory does NOT broaden to every document with
-      // that basename. It is handled by the exact source-relative lookup below.
-      const matches = (
-        docName === basename(docName)
-          ? (byBasename.get(docName) ?? []).filter((position) =>
-              accounts.includes((directives[position] as Document).account),
-            )
-          : []
-      ).slice();
-      const exact = byFullname.get(resolveDirectivePath(entry, docName));
+    references.forEach((reference) => {
+      const matches = [...documents.byBasename(reference)];
+      // Python's `by_fullname` keeps the last document with that file.
+      const exact = documents.byFullname(entry, reference).at(-1);
       if (exact !== undefined && !matches.includes(exact)) matches.push(exact);
       if (matches.length === 0) {
         const source = getDirectiveSourceLocation(entry);
         errors.push(
-          pluginError(`Document not found: '${docName}'`, {
+          pluginError(`Document not found: '${reference.value}'`, {
             file: source?.filename,
             line: source?.lineno,
           }),
@@ -149,20 +220,20 @@ export function linkDocuments(
 }
 
 /**
- * The values of a metadata map's `document*` keys that Python holds as a
+ * The `document*` keys of a metadata map whose values Python holds as a
  * `str`, in written order: text the wire gives, unless `isString` says the
  * source wrote a number or a date.
  */
-function documentReferences(
+function stringMeta(
   meta: Record<string, MetaValueJson> | undefined,
   isString: (key: string, value: string) => boolean,
-): string[] {
+): [key: string, value: string][] {
   if (meta === undefined) return [];
   return Object.entries(meta).flatMap(([key, value]) =>
     key.startsWith("document") &&
     typeof value === "string" &&
     isString(key, value)
-      ? [value]
+      ? [[key, value] as [string, string]]
       : [],
   );
 }

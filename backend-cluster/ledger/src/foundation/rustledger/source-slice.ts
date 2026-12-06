@@ -304,10 +304,11 @@ export interface EntrySourceDetails extends EntrySourceLocation {
 
 export interface EntrySourceDetailsOptions {
   /**
-   * Parse only Document and Note blocks. This is sufficient for recovering
-   * syntax that rustledger omits and avoids reparsing every transaction in
-   * large ledgers. Callers that need filename/line provenance for arbitrary
-   * directives (for example `link_documents`) leave this disabled.
+   * Keep only Document and Note blocks, for the syntax rustledger omits, and
+   * the entries with a `document*` key, whose value the journal resolves from
+   * the entry's file (w31/389). Callers that need filename/line provenance
+   * for arbitrary directives (for example `link_documents`) leave this
+   * disabled.
    */
   syntaxOnly?: boolean;
 }
@@ -734,6 +735,18 @@ export function buildSourceDetailsProbe(
   return { files: annotated, markerKey, detailsByMarker };
 }
 
+/** Whether an entry or one of its postings has a `document*` metadata key. */
+function hasDocumentKey(directive: DirectiveJson): boolean {
+  const has = (meta: object | undefined) =>
+    meta !== undefined &&
+    Object.keys(meta).some((key) => key.startsWith("document"));
+  return (
+    has(directive.meta) ||
+    (directive.type === "transaction" &&
+      directive.postings.some((posting) => has(posting.meta)))
+  );
+}
+
 /** Build occurrence-disambiguated source details from one annotated parse. */
 export function sourceDetailsFromProbe(
   directives: DirectiveJson[],
@@ -746,7 +759,8 @@ export function sourceDetailsFromProbe(
     if (
       options.syntaxOnly === true &&
       directive.type !== "document" &&
-      directive.type !== "note"
+      directive.type !== "note" &&
+      !hasDocumentKey(directive)
     ) {
       continue;
     }

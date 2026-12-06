@@ -239,7 +239,7 @@ describe("journal reads", () => {
     expect(
       service.match(/failedBalanceDiffs\(/g)?.length ?? 0,
     ).toBeGreaterThanOrEqual(3);
-    expect(service).toContain("serializeDirective(directive, balanceDiffs)");
+    expect(service).toMatch(/serializeDirective\(directive, balanceDiffs[,)]/u);
     expect(read("api/legacy.ts")).toContain(
       "failedBalanceDiffs(snapshot.directives, snapshot.errors)",
     );

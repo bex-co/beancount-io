@@ -4012,6 +4012,150 @@ async function verifyNoteTagsAndLinks(): Promise<void> {
 }
 
 /**
+ * w31/389: a journal row names the file each `document*` value links to, as
+ * Fava 1.31's `statement_path` finds it, with and without
+ * `fava.plugins.link_documents`, on the journal, the account journal and
+ * Entry Context. The answers are Fava's for the same files on 2026-12-05;
+ * each "names nothing" was its StatementNotFoundError, or for the bare date
+ * StatementMetadataInvalidError.
+ */
+async function verifyDocumentFiles(): Promise<void> {
+  const ledger = (plugin: boolean) => ({
+    "main.bean": [
+      'option "operating_currency" "USD"',
+      ...(plugin ? ['plugin "fava.plugins.link_documents"'] : []),
+      'include "books/2024.bean"',
+      "2024-01-01 open Assets:Cash USD",
+      "2024-01-01 open Expenses:Food USD",
+      "2024-01-01 open Expenses:Rent USD",
+      '2024-01-05 document Expenses:Food "receipts/2024-01-05.pdf"',
+      '2024-01-06 * "main path"',
+      '  document: "receipts/2024-01-05.pdf"',
+      "  Assets:Cash   -1.00 USD",
+      "  Expenses:Food  1.00 USD",
+      '2024-01-07 * "basename on food"',
+      '  document: "2024-01-05.pdf"',
+      "  Assets:Cash   -2.00 USD",
+      "  Expenses:Food  2.00 USD",
+      '2024-01-08 * "basename off food"',
+      '  document: "2024-01-05.pdf"',
+      "  Assets:Cash   -3.00 USD",
+      "  Expenses:Rent  3.00 USD",
+      '2024-01-09 * "bare date"',
+      "  document: 2024-01-05",
+      "  Assets:Cash   -4.00 USD",
+      "  Expenses:Food  4.00 USD",
+      '2024-01-11 * "posting receipt"',
+      "  Assets:Cash   -6.00 USD",
+      "  Expenses:Food  6.00 USD",
+      '    document: "2024-01-05.pdf"',
+      '2024-01-12 document Expenses:Food "scans/1001"',
+      '2024-01-13 * "bare number"',
+      "  document: 1001",
+      "  Assets:Cash   -7.00 USD",
+      "  Expenses:Food  7.00 USD",
+      '2024-01-14 * "quoted number"',
+      '  document: "1001"',
+      "  Assets:Cash   -8.00 USD",
+      "  Expenses:Food  8.00 USD",
+      "",
+    ].join("\n"),
+    "books/2024.bean": [
+      '2024-01-10 * "books path"',
+      '  document: "receipts/2024-01-05.pdf"',
+      "  Assets:Cash   -5.00 USD",
+      "  Expenses:Food  5.00 USD",
+      "",
+    ].join("\n"),
+    "receipts/2024-01-05.pdf": "",
+    "scans/1001": "",
+  });
+  const receipt = { document: "receipts/2024-01-05.pdf" };
+  const expected = {
+    "main path": [receipt, []],
+    "basename on food": [receipt, []],
+    "basename off food": [undefined, []],
+    "bare date": [undefined, []],
+    "books path": [undefined, []],
+    "posting receipt": [undefined, [1, receipt]],
+    "bare number": [undefined, []],
+    "quoted number": [{ document: "scans/1001" }, []],
+  };
+  type Row = {
+    narration?: string;
+    document_files?: Record<string, string>;
+    postings?: { document_files?: Record<string, string> }[];
+    entry_hash?: string;
+  };
+  const named = (rows: Row[]) =>
+    Object.fromEntries(
+      rows
+        .filter((row) => row.narration !== undefined)
+        .map((row) => [
+          row.narration,
+          [
+            row.document_files,
+            (row.postings ?? []).flatMap((posting, position) =>
+              posting.document_files ? [position, posting.document_files] : [],
+            ),
+          ],
+        ]),
+    );
+  for (const plugin of [false, true]) {
+    const journal = new LedgerJournalService(
+      fileMapRepoFactory(ledger(plugin)) as never,
+      {} as never,
+    );
+    const params = {
+      ledgerId: `synthetic/document-files-${plugin}`,
+      userId: undefined,
+    };
+    const label = plugin ? "with link_documents" : "without a plugin";
+    const rows = (
+      await journal.getJournal({
+        ...params,
+        query: { limit: 100, directiveTypes: ["Transaction" as never] },
+      })
+    ).data as Row[];
+    deepStrictEqual(
+      named(rows),
+      expected,
+      `the journal names each document* value's file as Fava does, ${label}`,
+    );
+    const accountRows = async (account: string) =>
+      named(
+        (
+          (await journal.getAccountJournal({
+            ...params,
+            query: { account, limit: 100 },
+          })) as unknown as { items: { entry: Row }[] }
+        ).items.map((item) => item.entry),
+      );
+    deepStrictEqual(
+      { ...(await accountRows("Expenses:Food")), ...(await accountRows("Expenses:Rent")) },
+      expected,
+      `the account journal names the same files, ${label}`,
+    );
+    const contexts: Row[] = [];
+    for (const row of rows) {
+      const context = await journal.getContext({
+        ...params,
+        entryHash: row.entry_hash!,
+      });
+      contexts.push(context.entry as Row);
+    }
+    deepStrictEqual(
+      named(contexts),
+      expected,
+      `Entry Context names the same files, ${label}`,
+    );
+  }
+  console.log(
+    "✓ journal rows name the file each document* value links to, as Fava's statement_path (w31/389)",
+  );
+}
+
+/**
  * w31/146: a typed `open` booked HIFO or STRICT_WITH_SIZE renders text the
  * engine parses and books as stock does: HIFO sells the 300 and 200 USD lots,
  * and STRICT_WITH_SIZE takes the one lot whose size matches the sale.
@@ -11384,6 +11528,7 @@ async function main(): Promise<void> {
   await verifyWrittenReservedFlags();
   await verifyQueryDirectiveJournal();
   await verifyNoteTagsAndLinks();
+  await verifyDocumentFiles();
   await verifyTypedOpenBooking();
   await verifyLoneElidedPosting();
   await verifyStockOptionSpellings();

@@ -448,7 +448,7 @@ type DirectiveReader = (directives: DirectiveJson[]) => DirectiveJson[];
  * (w31/348). The engine and every scan that stands in for stock's parser read
  * that text.
  */
-function filesAsStockLexes(source: FileMap): FileMap {
+export function filesAsStockLexes(source: FileMap): FileMap {
   return filesWithPostingCommentsIndented(
     filesWithStrayCarriageReturnsAsSpaces(source),
   );

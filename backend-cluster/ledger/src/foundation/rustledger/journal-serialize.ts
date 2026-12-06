@@ -31,6 +31,7 @@ import {
 } from "@/foundation/ledger-api-types";
 import BigNumber from "bignumber.js";
 import { isIsoDate } from "./directive-filter";
+import type { EntryDocumentFiles } from "./document-files";
 import { documentFilePath } from "./document-validation";
 import { hashEntry } from "./entry-hash";
 import { isUnbookedDirective } from "./plugins/provenance";
@@ -383,8 +384,36 @@ export function failedBalanceDiffs(
  * `name` and `query_string`, as Fava's journal lists it (w31/145): fava-slim
  * had no schema for one, and labeling it `Custom` made the journal disagree
  * with the entries count and refuse `directiveTypes: ["Query"]`.
+ *
+ * An entry whose `document*` metadata names a `document` entry carries the
+ * file it names as `document_files`, `{key: filename}`, on the entry and on
+ * each posting the key is on ({@link entryDocumentFiles}, w31/389). Only
+ * then, so every other row is byte for byte as before.
  */
 export function serializeDirective(
+  directive: DirectiveJson,
+  balanceDiffs?: ReadonlyMap<DirectiveJson, JournalAmountPublic>,
+  documentFiles?: ReadonlyMap<DirectiveJson, EntryDocumentFiles>,
+): JournalItem {
+  const item = serializeItem(directive, balanceDiffs);
+  const files = documentFiles?.get(directive);
+  if (files === undefined) return item;
+  const withFiles: JournalItem = files.entry
+    ? { ...item, document_files: files.entry }
+    : { ...item };
+  const { postings } = files;
+  if (postings !== undefined && "postings" in withFiles) {
+    withFiles.postings = withFiles.postings.map((posting, position) => {
+      const keys = postings.get(position);
+      return keys === undefined
+        ? posting
+        : { ...posting, document_files: keys };
+    });
+  }
+  return withFiles;
+}
+
+function serializeItem(
   directive: DirectiveJson,
   balanceDiffs?: ReadonlyMap<DirectiveJson, JournalAmountPublic>,
 ): JournalItem {

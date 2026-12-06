@@ -1359,6 +1359,11 @@ export interface JournalBalancePublic {
    */
   meta?: Record<string, string | number | boolean | null> | null;
   /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
+  /**
    * Entry Hash
    * Hash of the entry
    */
@@ -1398,6 +1403,11 @@ export interface JournalClosePublic {
    */
   meta?: Record<string, string | number | boolean | null> | null;
   /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
+  /**
    * Entry Hash
    * Hash of the entry
    */
@@ -1427,6 +1437,11 @@ export interface JournalCommodityPublic {
    * Metadata of the directive
    */
   meta?: Record<string, string | number | boolean | null> | null;
+  /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
   /**
    * Entry Hash
    * Hash of the entry
@@ -1486,6 +1501,11 @@ export interface JournalCustomPublic {
    */
   meta?: Record<string, string | number | boolean | null> | null;
   /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
+  /**
    * Entry Hash
    * Hash of the entry
    */
@@ -1520,6 +1540,11 @@ export interface JournalDocumentPublic {
    * Metadata of the directive
    */
   meta?: Record<string, string | number | boolean | null> | null;
+  /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
   /**
    * Entry Hash
    * Hash of the entry
@@ -1568,6 +1593,11 @@ export interface JournalEventPublic {
    */
   meta?: Record<string, string | number | boolean | null> | null;
   /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
+  /**
    * Entry Hash
    * Hash of the entry
    */
@@ -1602,6 +1632,11 @@ export interface JournalNotePublic {
    * Metadata of the directive
    */
   meta?: Record<string, string | number | boolean | null> | null;
+  /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
   /**
    * Entry Hash
    * Hash of the entry
@@ -1650,6 +1685,11 @@ export interface JournalOpenPublic {
    */
   meta?: Record<string, string | number | boolean | null> | null;
   /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
+  /**
    * Entry Hash
    * Hash of the entry
    */
@@ -1689,6 +1729,11 @@ export interface JournalPadPublic {
    * Metadata of the directive
    */
   meta?: Record<string, string | number | boolean | null> | null;
+  /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
   /**
    * Entry Hash
    * Hash of the entry
@@ -1730,6 +1775,11 @@ export interface JournalPostingPublic {
    */
   meta?: Record<string, string | number | boolean | null> | null;
   /**
+   * Document Files
+   * Each of the posting's `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename, matched as on the entry but filed under this posting's account alone. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
+  /**
    * Flag
    * Flag of the posting
    */
@@ -1752,6 +1802,11 @@ export interface JournalPricePublic {
    * Metadata of the directive
    */
   meta?: Record<string, string | number | boolean | null> | null;
+  /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
   /**
    * Entry Hash
    * Hash of the entry
@@ -1784,6 +1839,11 @@ export interface JournalQueryPublic {
    * Metadata of the directive
    */
   meta?: Record<string, string | number | boolean | null> | null;
+  /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
   /**
    * Entry Hash
    * Hash of the entry
@@ -1854,6 +1914,11 @@ export interface JournalTransactionPublic {
    * Metadata of the directive
    */
   meta?: Record<string, string | number | boolean | null> | null;
+  /**
+   * Document Files
+   * Each of the entry's own `document*` metadata keys whose value names a `document` entry, mapped to that document's repository-relative filename (its row's `filename`). As Fava's journal links the value (`statement_path`), with or without the link_documents plugin: the first document in ledger order whose file is the value resolved from the entry's source file, or that has the value as its basename and is filed under one of the entry's accounts. A value that is not a string (a bare date) or that matches nothing has no key. Absent when no key has a file.
+   */
+  document_files?: Record<string, string>;
   /**
    * Entry Hash
    * Hash of the entry

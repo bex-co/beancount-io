@@ -382,6 +382,74 @@ describe("single-parse source details probe", () => {
       lineno: 3,
     });
   });
+
+  // w31/389: the journal resolves a `document*` value from the file of the
+  // entry it is on, so a syntax-only index keeps those entries' files too.
+  it("keeps the source of an entry with a document* key in a syntax-only index", () => {
+    const files = {
+      "books/2024.bean": [
+        '2024-01-05 document Expenses:Food "r.pdf"',
+        '2024-01-06 * "on the entry"',
+        '  document: "r.pdf"',
+        "  Expenses:Food  1 USD",
+        "  Assets:Cash",
+        '2024-01-07 * "on a posting"',
+        "  Expenses:Food  1 USD",
+        '    document_scan: "r.pdf"',
+        "  Assets:Cash",
+        '2024-01-08 * "none"',
+        '  receipt: "r.pdf"',
+        "  Expenses:Food  1 USD",
+        "  Assets:Cash",
+        "",
+      ].join("\n"),
+    };
+    const probe = buildSourceDetailsProbe(files);
+    const marker = (n: number) => ({ [probe.markerKey]: String(n) });
+    const posting = (account: string, meta?: Record<string, string>) => ({
+      account,
+      units: { number: "1", currency: "USD" },
+      ...(meta ? { meta } : {}),
+    });
+    const txn = (
+      date: string,
+      narration: string,
+      meta: Record<string, string>,
+      postingMeta?: Record<string, string>,
+    ): DirectiveJson => ({
+      type: "transaction",
+      date,
+      flag: "*",
+      narration,
+      tags: [],
+      links: [],
+      meta,
+      postings: [posting("Expenses:Food", postingMeta), posting("Assets:Cash")],
+    });
+    const directives: DirectiveJson[] = [
+      {
+        type: "document",
+        date: "2024-01-05",
+        account: "Expenses:Food",
+        path: "r.pdf",
+        meta: marker(0),
+      },
+      txn("2024-01-06", "on the entry", { document: "r.pdf", ...marker(1) }),
+      txn("2024-01-07", "on a posting", marker(2), { document_scan: "r.pdf" }),
+      txn("2024-01-08", "none", { receipt: "r.pdf", ...marker(3) }),
+    ];
+
+    const details = sourceDetailsFromProbe(directives, probe, {
+      syntaxOnly: true,
+    });
+    const lines = directives.map(
+      (directive) => details.get(hashEntry(directive))?.lineno,
+    );
+    expect(lines).toEqual([1, 2, 6, undefined]);
+    expect(details.get(hashEntry(directives[1]))?.filename).toBe(
+      "books/2024.bean",
+    );
+  });
 });
 
 // w21/655: Beancount gives a note its inline tags and links and gives a note or

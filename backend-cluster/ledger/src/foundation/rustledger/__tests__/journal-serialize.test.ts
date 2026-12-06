@@ -15,6 +15,7 @@ import {
   serializeDirective,
   type JournalItem,
 } from "../journal-serialize";
+import type { EntryDocumentFiles } from "../document-files";
 import golden from "./journal-serialize.golden.json";
 
 /**
@@ -175,6 +176,71 @@ describe("serializeDirective (golden parity)", () => {
     expect(serializeDirective(restored).entry_hash).toBe(
       serializeDirective(plain).entry_hash,
     );
+  });
+
+  // w31/389: the file a `document*` value names rides the entry and the
+  // posting the key is on, and only an entry that has one carries the field.
+  it("adds document_files to the entry and the posting a key is on, and nothing else", () => {
+    const receipt: DirectiveJson = {
+      type: "transaction",
+      date: "2024-01-06",
+      flag: "*",
+      narration: "receipts",
+      tags: [],
+      links: [],
+      meta: { document: "receipts/a.pdf" },
+      postings: [
+        { account: "Assets:Cash", units: { number: "-2", currency: "USD" } },
+        {
+          account: "Expenses:Food",
+          units: { number: "2", currency: "USD" },
+          meta: { document: "b.pdf" },
+        },
+      ],
+    };
+    const note: DirectiveJson = {
+      type: "note",
+      date: "2024-01-07",
+      account: "Expenses:Food",
+      comment: "scan",
+      meta: { document_scan: "b.pdf" },
+    };
+    const files = new Map<DirectiveJson, EntryDocumentFiles>([
+      [
+        receipt,
+        {
+          entry: { document: "receipts/a.pdf" },
+          postings: new Map([[1, { document: "books/b.pdf" }]]),
+        },
+      ],
+      [note, { entry: { document_scan: "books/b.pdf" } }],
+    ]);
+
+    const item = serializeDirective(
+      receipt,
+      undefined,
+      files,
+    ) as import("@/foundation/ledger-api-types").JournalTransactionPublic;
+    expect(item.document_files).toEqual({ document: "receipts/a.pdf" });
+    expect(item.postings[0]).not.toHaveProperty("document_files");
+    expect(item.postings[1].document_files).toEqual({
+      document: "books/b.pdf",
+    });
+    expect(serializeDirective(note, undefined, files)).toMatchObject({
+      document_files: { document_scan: "books/b.pdf" },
+    });
+    // The ID and every other field are as without it.
+    const { document_files: _files, postings, ...rest } = item;
+    const plain = serializeDirective(
+      receipt,
+    ) as import("@/foundation/ledger-api-types").JournalTransactionPublic;
+    expect({
+      ...rest,
+      postings: postings.map(({ document_files: _p, ...p }) => p),
+    }).toEqual(plain);
+    expect(plain).not.toHaveProperty("document_files");
+    expect(plain.postings[1]).not.toHaveProperty("document_files");
+    expect(serializeDirective(receipt, undefined, new Map())).toEqual(plain);
   });
 
   it("serializes transaction tags/links/postings and flags", () => {

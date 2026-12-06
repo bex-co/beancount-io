@@ -6,6 +6,7 @@ export * from "./snapshot-cache";
 export * from "./ledger-handle-cache";
 export * from "./rustledger-worker-pool";
 export * from "./directives-report";
+export * from "./document-files";
 export * from "./file-map-loader";
 export * from "./account-tree";
 export * from "./price-map";
