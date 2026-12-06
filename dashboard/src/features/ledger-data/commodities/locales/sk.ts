@@ -23,6 +23,12 @@ const skCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "Táto kniha neobsahuje žiadne ceny za vybrané obdobie. Zrušte časový filter a zobrazí sa celá história cien.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_one": {
     message: "Cenová história s {count} dátovým bodom",
     description:

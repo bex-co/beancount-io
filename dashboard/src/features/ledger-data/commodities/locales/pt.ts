@@ -23,6 +23,12 @@ const ptCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "Este livro não registra preços no período selecionado. Limpe o filtro de tempo para ver todo o histórico de preços.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_one": {
     message: "Histórico de preços com {count} ponto de dados",
     description:

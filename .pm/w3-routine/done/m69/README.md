@@ -1,18 +1,18 @@
 # w3-routine · m69 — Commodities honours the Time filter on every surface
 
-**Worker:** worker3 **Goal:** the commodities read takes an optional Fava `time` window in the ledger service, on REST, GraphQL and MCP, and on the dashboard's Commodities page, and keeps the price points Fava 1.31 keeps for that window. **Status:** todo
+**Worker:** worker3 **Goal:** the commodities read takes an optional Fava `time` window in the ledger service, on REST, GraphQL and MCP, and on the dashboard's Commodities page, and keeps the price points Fava 1.31 keeps for that window. **Status:** done
 
 ## Tasks (in order)
 
 | id | title | est | depends_on |
 | --- | --- | --- | --- |
-| t001 | Ledger service: keep only the price points inside the `time` window, as Fava's filtered `prices()` does | 30m | — |
-| t002 | backend-v2: optional `time` on the commodities read across GraphQL, REST and MCP | 45m | t001 |
-| t003 | Dashboard: Commodities shows the Time field and reads prices for it | 45m | t002 |
-| t004 | Adoption surface | 15m | t003 |
-| t005 | Simplify | 15m | t004 |
-| t006 | Test coverage | 30m | t004 |
-| t007 | Closeout | 10m | t005, t006 |
+| t001 | Ledger service: keep only the price points inside the `time` window, as Fava's filtered `prices()` does — **DONE** | 30m | — |
+| t002 | backend-v2: optional `time` on the commodities read across GraphQL, REST and MCP — **DONE** | 45m | t001 |
+| t003 | Dashboard: Commodities shows the Time field and reads prices for it — **DONE** | 45m | t002 |
+| t004 | Adoption surface — **DONE** | 15m | t003 |
+| t005 | Simplify — **DONE** | 15m | t004 |
+| t006 | Test coverage — **DONE** | 30m | t004 |
+| t007 | Closeout — **DONE** | 10m | t005, t006 |
 
 ## Definition of done
 

@@ -14920,7 +14920,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/commodities": {
       "get": {
         "summary": "List commodities and their price pairs",
-        "description": "Commodity pairs held in the ledger, with the prices recorded for them.",
+        "description": "Commodity pairs held in the ledger, with the prices recorded for them. With `time`, each pair keeps only its prices inside that window, and a pair with none there is left out, as in Fava.",
         "tags": [
           "Ledger v1"
         ],
@@ -14956,6 +14956,17 @@
             "description": "Ledger (repository) name",
             "name": "name",
             "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
+              "example": "2026"
+            },
+            "required": false,
+            "description": "Fava time expression. Relative words (day, week, month, quarter, year, fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the server's date in UTC, which is the user's tomorrow in an evening west of UTC and their yesterday in a morning east of it. For the user's own period, pass explicit dates: 2026-12, 2026-12-04, 2026-11-01 - 2026-11-30.",
+            "name": "time",
+            "in": "query"
           }
         ],
         "responses": {

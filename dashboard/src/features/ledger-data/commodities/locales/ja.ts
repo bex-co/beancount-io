@@ -23,6 +23,12 @@ const jaCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "選択した期間には、この帳簿に価格の記録がありません。価格の履歴全体を見るには、期間フィルターを解除してください。",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_other": {
     message: "{count}データポイントの価格履歴",
     description:

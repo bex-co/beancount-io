@@ -17,6 +17,10 @@ import {
   type LedgerSearchParams,
 } from "@/common/providers/ledger-search-params-provider";
 import {
+  LEDGER_FILTER_FIELDS,
+  type LedgerFilterField,
+} from "@/common/providers/ledger-search-params-provider/context";
+import {
   Combobox,
   type ComboboxOption,
 } from "@/common/components/ui/combobox.tsx";
@@ -106,10 +110,13 @@ export const SearchControlCombobox = ({
 export const LedgerSearchControls = ({
   ledgerId,
   layout = "inline",
+  fields = LEDGER_FILTER_FIELDS,
 }: {
   ledgerId: string;
   /** `stack` stacks the fields for narrow filter sheets. */
   layout?: "inline" | "stack";
+  /** The filters the page takes; all three by default. */
+  fields?: readonly LedgerFilterField[];
 }) => {
   const { t } = useTranslations();
   const { searchParams, setSearchParams } = useContext(
@@ -141,17 +148,13 @@ export const LedgerSearchControls = ({
     setSearchParams({ [filterType]: value });
   };
 
+  // Clear all clears what the page offers. A filter it does not offer stays
+  // in the address for the pages that take it.
   const handleClearAll = () => {
-    setSearchParams({
-      account: "",
-      filter: "",
-      time: "",
-    });
+    setSearchParams(Object.fromEntries(fields.map((field) => [field, ""])));
   };
 
-  const hasActiveFilters = Object.values(searchParams).some(
-    (value) => value !== "",
-  );
+  const hasActiveFilters = fields.some((field) => searchParams[field] !== "");
   const isStack = layout === "stack";
 
   // Loading state (initial load only; a refresh keeps the controls above)
@@ -164,9 +167,12 @@ export const LedgerSearchControls = ({
       >
         {/* As wide as the fields that replace them (236px each inline), so
             the header's controls do not move when the fields arrive. */}
-        <Skeleton className={cn("h-9", isStack ? "w-full" : "w-[14.75rem]")} />
-        <Skeleton className={cn("h-9", isStack ? "w-full" : "w-[14.75rem]")} />
-        <Skeleton className={cn("h-9", isStack ? "w-full" : "w-[14.75rem]")} />
+        {fields.map((field) => (
+          <Skeleton
+            key={field}
+            className={cn("h-9", isStack ? "w-full" : "w-[14.75rem]")}
+          />
+        ))}
       </div>
     );
   }
@@ -228,41 +234,47 @@ export const LedgerSearchControls = ({
           isStack ? "flex w-full flex-col gap-3" : "flex items-center gap-2",
         )}
       >
-        <SearchControlCombobox
-          items={years}
-          selected={searchParams.time}
-          onChange={(value) => handleFilterChange("time", value)}
-          placeholder={t("component.searchControls.time")}
-          className={cn(comboboxClass, !isStack && "min-w-[160px]")}
-          icon={CalendarDays}
-          allowCustom={true}
-          hierarchical={false}
-          triggerOn="blur"
-        />
+        {fields.includes("time") && (
+          <SearchControlCombobox
+            items={years}
+            selected={searchParams.time}
+            onChange={(value) => handleFilterChange("time", value)}
+            placeholder={t("component.searchControls.time")}
+            className={cn(comboboxClass, !isStack && "min-w-[160px]")}
+            icon={CalendarDays}
+            allowCustom={true}
+            hierarchical={false}
+            triggerOn="blur"
+          />
+        )}
 
-        <SearchControlCombobox
-          items={sortedAccounts}
-          selected={searchParams.account}
-          onChange={(value) => handleFilterChange("account", value)}
-          placeholder={t("component.searchControls.account")}
-          className={cn(comboboxClass, !isStack && "min-w-[180px]")}
-          icon={WalletCards}
-          allowCustom={true}
-          hierarchical={true}
-          triggerOn="blur"
-        />
+        {fields.includes("account") && (
+          <SearchControlCombobox
+            items={sortedAccounts}
+            selected={searchParams.account}
+            onChange={(value) => handleFilterChange("account", value)}
+            placeholder={t("component.searchControls.account")}
+            className={cn(comboboxClass, !isStack && "min-w-[180px]")}
+            icon={WalletCards}
+            allowCustom={true}
+            hierarchical={true}
+            triggerOn="blur"
+          />
+        )}
 
-        <SearchControlCombobox
-          items={fql_filter_suggestions}
-          selected={searchParams.filter}
-          onChange={(value) => handleFilterChange("filter", value)}
-          placeholder={t("component.searchControls.filterByTagPayee")}
-          className={cn(comboboxClass, !isStack && "min-w-[180px]")}
-          icon={ListFilter}
-          allowCustom={true}
-          hierarchical={false}
-          triggerOn="blur"
-        />
+        {fields.includes("filter") && (
+          <SearchControlCombobox
+            items={fql_filter_suggestions}
+            selected={searchParams.filter}
+            onChange={(value) => handleFilterChange("filter", value)}
+            placeholder={t("component.searchControls.filterByTagPayee")}
+            className={cn(comboboxClass, !isStack && "min-w-[180px]")}
+            icon={ListFilter}
+            allowCustom={true}
+            hierarchical={false}
+            triggerOn="blur"
+          />
+        )}
       </div>
     </div>
   );

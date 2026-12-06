@@ -1448,7 +1448,7 @@ lists the accounting and bank suffixes; replace the braces with your ledger and 
 
 | Family                                   | URI suffixes                                                                                                                                                                    |
 | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Vocabulary (11)                          | `payees`, `narrations`, `currencies`, `tags`, `links`, `years`, `commodities`, `events{?account,filter,time}`, `errors`, `attributes`, `managed-prices`                         |
+| Vocabulary (11)                          | `payees`, `narrations`, `currencies`, `tags`, `links`, `years`, `commodities{?time}`, `events{?account,filter,time}`, `errors`, `attributes`, `managed-prices`                  |
 | Analysis without required arguments (10) | `overview`, `documents`, `trial-balance`, `holdings`, `capital-gains`, `interval-totals`, `account-last-entries`, `entries-count`, `postings-per-account`, `account-directives` |
 | Analysis with required arguments (6)     | `account-report/{accountName}`, `register/{account}`, `payee-transactions/{payee}`, `narration-transactions{?narration}`, `payee-accounts/{payee}`, `entry-context/{entryHash}` |
 | Ledger options (3)                       | `options`, `fava-options`, `bcio-options`                                                                                                                                       |

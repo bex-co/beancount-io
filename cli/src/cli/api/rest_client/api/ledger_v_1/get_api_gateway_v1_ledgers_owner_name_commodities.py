@@ -7,13 +7,21 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.v1_error import V1Error
-from ...types import Response
+from ...types import UNSET, Response, Unset
 
 
 def _get_kwargs(
     owner: str,
     name: str,
+    *,
+    time: str | Unset = UNSET,
 ) -> dict[str, Any]:
+
+    params: dict[str, Any] = {}
+
+    params["time"] = time
+
+    params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
     _kwargs: dict[str, Any] = {
         "method": "get",
@@ -21,6 +29,7 @@ def _get_kwargs(
             owner=quote(str(owner), safe=""),
             name=quote(str(name), safe=""),
         ),
+        "params": params,
     }
 
     return _kwargs
@@ -97,14 +106,21 @@ def sync_detailed(
     name: str,
     *,
     client: AuthenticatedClient,
+    time: str | Unset = UNSET,
 ) -> Response[V1Error | list[Any]]:
     """List commodities and their price pairs
 
-     Commodity pairs held in the ledger, with the prices recorded for them.
+     Commodity pairs held in the ledger, with the prices recorded for them. With `time`, each pair keeps
+    only its prices inside that window, and a pair with none there is left out, as in Fava.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -117,6 +133,7 @@ def sync_detailed(
     kwargs = _get_kwargs(
         owner=owner,
         name=name,
+        time=time,
     )
 
     response = client.get_httpx_client().request(
@@ -131,14 +148,21 @@ def sync(
     name: str,
     *,
     client: AuthenticatedClient,
+    time: str | Unset = UNSET,
 ) -> V1Error | list[Any] | None:
     """List commodities and their price pairs
 
-     Commodity pairs held in the ledger, with the prices recorded for them.
+     Commodity pairs held in the ledger, with the prices recorded for them. With `time`, each pair keeps
+    only its prices inside that window, and a pair with none there is left out, as in Fava.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -152,6 +176,7 @@ def sync(
         owner=owner,
         name=name,
         client=client,
+        time=time,
     ).parsed
 
 
@@ -160,14 +185,21 @@ async def asyncio_detailed(
     name: str,
     *,
     client: AuthenticatedClient,
+    time: str | Unset = UNSET,
 ) -> Response[V1Error | list[Any]]:
     """List commodities and their price pairs
 
-     Commodity pairs held in the ledger, with the prices recorded for them.
+     Commodity pairs held in the ledger, with the prices recorded for them. With `time`, each pair keeps
+    only its prices inside that window, and a pair with none there is left out, as in Fava.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -180,6 +212,7 @@ async def asyncio_detailed(
     kwargs = _get_kwargs(
         owner=owner,
         name=name,
+        time=time,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -192,14 +225,21 @@ async def asyncio(
     name: str,
     *,
     client: AuthenticatedClient,
+    time: str | Unset = UNSET,
 ) -> V1Error | list[Any] | None:
     """List commodities and their price pairs
 
-     Commodity pairs held in the ledger, with the prices recorded for them.
+     Commodity pairs held in the ledger, with the prices recorded for them. With `time`, each pair keeps
+    only its prices inside that window, and a pair with none there is left out, as in Fava.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
         name (str): Ledger (repository) name Example: main-ledger.
+        time (str | Unset): Fava time expression. Relative words (day, week, month, quarter, year,
+            fiscal_year, fiscal_quarter, alone or with +N/-N as in month-1) resolve against the
+            server's date in UTC, which is the user's tomorrow in an evening west of UTC and their
+            yesterday in a morning east of it. For the user's own period, pass explicit dates:
+            2026-12, 2026-12-04, 2026-11-01 - 2026-11-30. Example: 2026.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -214,5 +254,6 @@ async def asyncio(
             owner=owner,
             name=name,
             client=client,
+            time=time,
         )
     ).parsed

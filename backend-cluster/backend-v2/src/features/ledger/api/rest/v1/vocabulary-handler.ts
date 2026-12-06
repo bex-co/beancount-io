@@ -30,7 +30,7 @@ interface VocabularyRead {
   readonly summary: string;
   readonly description: string;
   readonly schema: z.ZodTypeAny;
-  readonly query?: typeof filterQuerySchema;
+  readonly query?: typeof filterQuerySchema | typeof timeQuerySchema;
   /**
    * Narrowed to the one service it needs, rather than taking `AppLayers`.
    * Both surfaces hold that service and neither holds the same wrapper around
@@ -45,6 +45,9 @@ interface VocabularyRead {
 }
 
 const stringList = z.array(z.string());
+
+/** Only the Fava time window: the one filter that narrows a price history. */
+const timeQuerySchema = filterQuerySchema.pick({ time: true });
 
 const nullableString = z.string().nullable();
 
@@ -129,7 +132,8 @@ export const VOCABULARY_READS: readonly VocabularyRead[] = [
     segment: "commodities",
     summary: "List commodities and their price pairs",
     description:
-      "Commodity pairs held in the ledger, with the prices recorded for them.",
+      "Commodity pairs held in the ledger, with the prices recorded for them. With `time`, each pair keeps only its prices inside that window, and a pair with none there is left out, as in Fava.",
+    query: timeQuerySchema,
     schema: z.array(z.unknown()),
     fetch: (data, p) => data.getCommodities(p),
   },

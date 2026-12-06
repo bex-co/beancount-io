@@ -99,7 +99,9 @@ type AccountReportParams = ConversionParams & { accountName: string };
 interface ILedgerDataService {
   getAttributes(params: BaseParams): Promise<AttributesPublic>;
 
-  getCommodities(params: BaseParams): Promise<CommodityPairWithPricesPublic[]>;
+  getCommodities(
+    params: BaseParams & Pick<FilterParams, "time">,
+  ): Promise<CommodityPairWithPricesPublic[]>;
 
   getEvents(params: BaseParams & FilterParams): Promise<EventPublic[]>;
 
@@ -273,6 +275,29 @@ export class LedgerDataService implements ILedgerDataService {
     return collectAttributes(snapshot.directives, snapshot.fiscalYearEnd);
   }
 
+  /**
+   * Fava's `TimeFilter.date_range`: no window for an empty `time` (Fava's
+   * `if time:`), and a 400 for one it cannot read.
+   */
+  private timeWindow(
+    time: string | undefined,
+    fiscalYearEnd?: FiscalYearEndOption,
+  ): IntervalWindow | undefined {
+    if (!time) return undefined;
+    let range: IntervalWindow | undefined;
+    try {
+      range = parseDateRange(time, fiscalYearEnd);
+    } catch (error) {
+      if (error instanceof TimeFilterParseError) {
+        throw new BadUserInputError(error.message);
+      }
+      throw error;
+    }
+    if (!range)
+      throw new BadUserInputError(new TimeFilterParseError(time).message);
+    return range;
+  }
+
   /** Apply Fava `get_filtered`, mapping a bad `time` string to a 400. */
   private async applyFilters(
     directives: DirectiveJson[],
@@ -321,11 +346,9 @@ export class LedgerDataService implements ILedgerDataService {
         stockKeptEntries(directives),
         { account: opts.account, filter: opts.filter },
       );
-      // Empty string (dashboard's "no time filter") is treated as no filter,
-      // matching Fava's `if time:`.
-      if (!opts.time) return { directives: filtered };
-      const range = parseDateRange(opts.time, opts.fiscalYearEnd);
-      if (!range) throw new TimeFilterParseError(opts.time);
+      // Empty string (dashboard's "no time filter") is treated as no filter.
+      const range = this.timeWindow(opts.time, opts.fiscalYearEnd);
+      if (!range) return { directives: filtered };
       const clamped = clampDirectives(
         filtered,
         range.begin,
@@ -353,15 +376,21 @@ export class LedgerDataService implements ILedgerDataService {
   }
 
   async getCommodities(
-    params: BaseParams,
+    params: BaseParams & Pick<FilterParams, "time">,
   ): Promise<CommodityPairWithPricesPublic[]> {
-    const { ledgerId, userId } = params;
+    const { ledgerId, userId, time } = params;
     const snapshot = await this.loadSnapshot(ledgerId, userId);
     const operatingCurrencies =
       snapshot.options.operating_currencies.length > 0
         ? snapshot.options.operating_currencies
         : ["USD"];
-    return commodityPairsWithPrices(snapshot.directives, operatingCurrencies);
+    // Fava's filtered `prices()`: the pairs and their settled points come from
+    // the whole ledger, and only the points are cut to the `time` window.
+    return commodityPairsWithPrices(
+      snapshot.directives,
+      operatingCurrencies,
+      this.timeWindow(time, snapshot.fiscalYearEnd),
+    );
   }
 
   async getEvents(params: BaseParams & FilterParams): Promise<EventPublic[]> {

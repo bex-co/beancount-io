@@ -110,13 +110,20 @@ describe("ledger vocabulary reads", () => {
       const { resourceTemplates } = await client.listResourceTemplates();
       const uris = resourceTemplates.map((t) => t.uriTemplate);
 
+      const queries: Record<string, string> = {
+        events: "{?account,filter,time}",
+        commodities: "{?time}",
+      };
       for (const read of VOCABULARY_READS) {
-        const query = read.segment === "events" ? "{?account,filter,time}" : "";
+        const query = queries[read.segment] ?? "";
         expect(uris).toContain(
           `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}${query}`,
         );
       }
       expect(uris).not.toContain(`${RESOURCE_SCHEME}://{owner}/{name}/events`);
+      expect(uris).not.toContain(
+        `${RESOURCE_SCHEME}://{owner}/{name}/commodities`,
+      );
     } finally {
       await close();
     }

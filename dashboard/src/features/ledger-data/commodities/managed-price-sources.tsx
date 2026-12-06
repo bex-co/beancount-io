@@ -21,6 +21,7 @@ import {
   GetLedgerCommoditiesDocument,
   GetLedgerManagedPricesDocument,
   RefreshLedgerManagedPricesDocument,
+  type GetLedgerCommoditiesQueryVariables,
   type ManagedPriceSourceFieldsFragment,
 } from "@/graphql/definitions";
 import { commodityPairLabel } from "./commodity-pair-label";
@@ -105,9 +106,12 @@ function ManagedPriceSourceRow({
  */
 export function ManagedPriceSources({
   ledgerId,
+  chartVariables,
   canWrite,
 }: {
   ledgerId: string;
+  /** The variables of the page's chart read, which a reload repeats. */
+  chartVariables: GetLedgerCommoditiesQueryVariables;
   canWrite: boolean;
 }) {
   const { t } = useTranslations();
@@ -141,7 +145,7 @@ export function ManagedPriceSources({
     client
       .query({
         query: GetLedgerCommoditiesDocument,
-        variables: { ledgerId },
+        variables: chartVariables,
         fetchPolicy: "network-only",
       })
       .then(

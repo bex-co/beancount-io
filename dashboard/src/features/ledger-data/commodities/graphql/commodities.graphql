@@ -1,5 +1,5 @@
-query GetLedgerCommodities($ledgerId: String!) {
-  getLedgerCommodities(ledgerId: $ledgerId) {
+query GetLedgerCommodities($ledgerId: String!, $time: String) {
+  getLedgerCommodities(ledgerId: $ledgerId, time: $time) {
     base
     quote
     prices {

@@ -23,6 +23,12 @@ const ruCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "В этой книге нет цен за выбранный период. Сбросьте фильтр по времени, чтобы увидеть всю историю цен.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_one": {
     message: "История цен с {count} точкой данных",
     description:

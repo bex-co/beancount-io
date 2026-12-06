@@ -35,7 +35,14 @@ type AccountReportParams = ConversionParams & { accountName: string };
 export interface ILedgerDataService {
   getAttributes(params: BaseParams): Promise<AttributesPublic>;
 
-  getCommodities(params: BaseParams): Promise<CommodityPairWithPricesPublic[]>;
+  /**
+   * Commodity pairs and their prices. A `time` window keeps each pair's
+   * points inside it and drops a pair left with none, as Fava's filtered
+   * `prices()`; the pairs themselves come from the whole ledger.
+   */
+  getCommodities(
+    params: BaseParams & Pick<FilterParams, "time">,
+  ): Promise<CommodityPairWithPricesPublic[]>;
 
   getEvents(params: BaseParams & FilterParams): Promise<EventPublic[]>;
 
@@ -152,15 +159,17 @@ export class LedgerDataService
   }
 
   async getCommodities(
-    params: BaseParams,
+    params: BaseParams & Pick<FilterParams, "time">,
   ): Promise<CommodityPairWithPricesPublic[]> {
-    const { ledgerId, identity } = params;
+    const { ledgerId, identity, time } = params;
     const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
       ledgerId,
       identity,
     );
     return unwrapFavaResponse(
-      favaApiClient.reports.getLedgerCommodities(ledgerOwner, ledgerName),
+      favaApiClient.reports.getLedgerCommodities(ledgerOwner, ledgerName, {
+        time,
+      }),
       "get ledger commodities",
     );
   }

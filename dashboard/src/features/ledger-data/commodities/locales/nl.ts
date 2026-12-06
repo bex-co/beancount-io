@@ -23,6 +23,12 @@ const nlCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "Dit grootboek bevat geen koersen in de gekozen periode. Wis het tijdfilter om de volledige koershistorie te zien.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_one": {
     message: "Prijsgeschiedenis met {count} datapunt",
     description:

@@ -59,8 +59,10 @@ type Query {
   """Get the filter options of a specific ledger"""
   getLedgerAttributes(ledgerId: String!): LedgerAttributes!
 
-  """Get the commodities of a specific ledger"""
-  getLedgerCommodities(ledgerId: String!): [CommodityPairWithPrices!]!
+  """
+  Get the commodity pairs of a specific ledger and their prices, optionally only the prices inside a time window
+  """
+  getLedgerCommodities(time: String, ledgerId: String!): [CommodityPairWithPrices!]!
 
   """Export events from a specific ledger with optional filtering"""
   getLedgerEvents(account: String, filter: String, time: String, ledgerId: String!): [Event!]!

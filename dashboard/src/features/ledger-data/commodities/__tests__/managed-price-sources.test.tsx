@@ -55,7 +55,11 @@ const statusMock = (sources: unknown[]) => ({
 function renderPanel(mocks: unknown[], canWrite = true) {
   return render(
     <MockedProvider mocks={mocks as never}>
-      <ManagedPriceSources ledgerId={LEDGER} canWrite={canWrite} />
+      <ManagedPriceSources
+        ledgerId={LEDGER}
+        chartVariables={{ ledgerId: LEDGER }}
+        canWrite={canWrite}
+      />
     </MockedProvider>,
   );
 }
@@ -146,7 +150,11 @@ describe("ManagedPriceSources", () => {
     });
     render(
       <ApolloProvider client={client}>
-        <ManagedPriceSources ledgerId={LEDGER} canWrite />
+        <ManagedPriceSources
+          ledgerId={LEDGER}
+          chartVariables={{ ledgerId: LEDGER }}
+          canWrite
+        />
       </ApolloProvider>,
     );
     const button = await screen.findByRole("button", {

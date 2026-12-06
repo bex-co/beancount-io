@@ -22,6 +22,12 @@ const zhCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "该账本在所选期间内没有记录任何价格。清除时间筛选即可查看完整的价格历史。",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_other": {
     message: "价格历史记录，包含 {count} 个数据点",
     description:

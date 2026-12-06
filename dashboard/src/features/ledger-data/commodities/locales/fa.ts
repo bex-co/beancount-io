@@ -23,6 +23,12 @@ const faCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "در این دفتر برای بازهٔ انتخاب\u200cشده هیچ قیمتی ثبت نشده است. برای دیدن کل تاریخچهٔ قیمت\u200cها، فیلتر زمان را پاک کنید.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_one": {
     message: "تاریخچه قیمت با {count} نقطه داده",
     description:

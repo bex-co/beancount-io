@@ -23,6 +23,12 @@ const ukCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "У цій книзі немає цін за вибраний період. Скиньте фільтр за часом, щоб побачити всю історію цін.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_one": {
     message: "Історія цін із {count} точкою даних",
     description:

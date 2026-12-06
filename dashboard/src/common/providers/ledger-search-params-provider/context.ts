@@ -6,6 +6,16 @@ export interface LedgerSearchParams {
   time: string;
 }
 
+/** One of the shared report filters. */
+export type LedgerFilterField = keyof LedgerSearchParams;
+
+/** Every shared report filter, in the order the header shows them. */
+export const LEDGER_FILTER_FIELDS: readonly LedgerFilterField[] = [
+  "time",
+  "account",
+  "filter",
+];
+
 interface ILedgerSearchParamsContext {
   searchParams: LedgerSearchParams;
   /**

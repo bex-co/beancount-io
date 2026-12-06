@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { shouldShowLedgerFilters } from "../ledger-filter-pages";
+import { ledgerFilterFields } from "../ledger-filter-pages";
 
 /**
  * Report filters follow the ledger page, never a name inside the path: a
  * Files page for `journal.txt` is not the Journal (w4/1102).
  */
-describe("shouldShowLedgerFilters", () => {
+describe("ledgerFilterFields", () => {
   it.each([
     "/ledger/alice/books",
     "/ledger/alice/books/",
@@ -18,8 +18,16 @@ describe("shouldShowLedgerFilters", () => {
     "/ledger/alice/books/statistics",
     "/ledger/alice/books/cash-flow",
     "/ledger/alice/books/account/Assets%3ABank",
-  ])("shows them on %s", (pathname) => {
-    expect(shouldShowLedgerFilters(pathname)).toBe(true);
+  ])("offers all three on %s", (pathname) => {
+    expect(ledgerFilterFields(pathname)).toEqual(["time", "account", "filter"]);
+  });
+
+  // A price history narrows by date only, as in Fava (w3-routine/m69).
+  it.each([
+    "/ledger/alice/books/commodities",
+    "/ledger/alice/books/commodities/",
+  ])("offers only Time on %s", (pathname) => {
+    expect(ledgerFilterFields(pathname)).toEqual(["time"]);
   });
 
   it.each([
@@ -28,17 +36,20 @@ describe("shouldShowLedgerFilters", () => {
     "/ledger/alice/books/files/blob/main/qa-route-scope/notes.txt",
     "/ledger/alice/books/files/tree/main/events/statistics",
     "/ledger/alice/books/files/blob/main/account/cash-flow.bean",
+    "/ledger/alice/books/files/tree/main/commodities",
     // Owner and ledger names that read like report pages.
     "/ledger/journal/books/settings",
     "/ledger/alice/journal/settings",
     "/ledger/cash-flow/statistics/files",
+    "/ledger/commodities/books/settings",
     "/ledger/alice/books/accounts",
     "/ledger/alice/books/account",
     "/ledger/alice/books/settings",
     "/ledger/alice/books/import",
     "/ledger/alice/books/journalx",
+    "/ledger/alice/books/commodities/extra",
     "/dashboard/journal",
-  ])("hides them on %s", (pathname) => {
-    expect(shouldShowLedgerFilters(pathname)).toBe(false);
+  ])("offers none on %s", (pathname) => {
+    expect(ledgerFilterFields(pathname)).toEqual([]);
   });
 });

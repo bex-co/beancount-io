@@ -1,0 +1,99 @@
+import { MockedProvider } from "@apollo/client/testing/react";
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { GetLedgerAttributesDocument } from "@/graphql/definitions";
+import {
+  LedgerSearchParamsContext,
+  type LedgerSearchParams,
+} from "@/common/providers/ledger-search-params-provider";
+import type { LedgerFilterField } from "@/common/providers/ledger-search-params-provider/context";
+import { LedgerSearchControls } from "../index";
+
+const LEDGER = "alice/books";
+const FILTER_PLACEHOLDER = "Filter by tag, payee, ...";
+
+const attributesMock = {
+  request: {
+    query: GetLedgerAttributesDocument,
+    variables: { ledgerId: LEDGER },
+  },
+  result: {
+    data: {
+      getLedgerAttributes: {
+        __typename: "LedgerAttributes",
+        accounts: ["Assets:Bank"],
+        years: ["2016", "2017"],
+        tags: ["trip"],
+        links: [],
+        payees: [],
+        currencies: ["USD"],
+      },
+    },
+  },
+};
+
+function renderControls(
+  searchParams: LedgerSearchParams,
+  fields?: readonly LedgerFilterField[],
+) {
+  const setSearchParams = vi.fn();
+  render(
+    <MockedProvider mocks={[attributesMock]}>
+      <LedgerSearchParamsContext.Provider
+        value={{ searchParams, setSearchParams }}
+      >
+        <LedgerSearchControls ledgerId={LEDGER} fields={fields} />
+      </LedgerSearchParamsContext.Provider>
+    </MockedProvider>,
+  );
+  return { setSearchParams };
+}
+
+/**
+ * A page offers the filters that change it (w3-routine/m69): Commodities
+ * takes only Time, so its header must not offer an account or advanced filter
+ * that would leave the prices unchanged.
+ */
+describe("LedgerSearchControls offered fields", () => {
+  it("renders all three filters by default", async () => {
+    renderControls({ time: "", account: "", filter: "" });
+    expect(await screen.findByPlaceholderText("Time")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Account")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(FILTER_PLACEHOLDER)).toBeInTheDocument();
+  });
+
+  it("renders only the offered filter", async () => {
+    renderControls({ time: "", account: "", filter: "" }, ["time"]);
+    expect(await screen.findByPlaceholderText("Time")).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Account")).not.toBeInTheDocument();
+    expect(
+      screen.queryByPlaceholderText(FILTER_PLACEHOLDER),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not offer Clear all for filters the page does not take", async () => {
+    renderControls({ time: "", account: "Assets:Bank", filter: "#trip" }, [
+      "time",
+    ]);
+    await screen.findByPlaceholderText("Time");
+    expect(
+      screen.queryByRole("button", {
+        name: "Clear all",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("clears only the offered filters", async () => {
+    const { setSearchParams } = renderControls(
+      { time: "2016", account: "Assets:Bank", filter: "#trip" },
+      ["time"],
+    );
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: "Clear all",
+      }),
+    );
+    expect(setSearchParams).toHaveBeenCalledWith({ time: "" });
+  });
+});

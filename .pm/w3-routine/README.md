@@ -98,7 +98,7 @@
 
 - [x] **m68** — [Git over HTTPS: personal access tokens instead of the account password](./done/m68/README.md) (7 tasks) ← user request via /pmx, 2026-11-15; user routed to w3-routine
 
-- [ ] **m69** — [Commodities honours the Time filter on every surface](./m69/README.md) (7 tasks) ← promoted 683 (routine `dashboard-qa` 2026-12-06)
+- [x] **m69** — [Commodities honours the Time filter on every surface](./done/m69/README.md) (7 tasks) ← promoted 683 (routine `dashboard-qa` 2026-12-06)
 
 ## Inbox
 
@@ -108,7 +108,7 @@
 
 ## Dropped
 
-- ~~**683**~~ — The Commodities page ignores the Time filter, and its price read accepts no time window on any surface — dropped 2026-12-06: promotion completed; carried as [m69](./m69/README.md) with its full record in `source-683.md`.
+- ~~**683**~~ — The Commodities page ignores the Time filter, and its price read accepts no time window on any surface — dropped 2026-12-06: promotion completed; carried as [m69](./done/m69/README.md) with its full record in `source-683.md`.
 - ~~**668**~~ — Check whether Bank Sync's transaction filter cuts long bank or account names mid-letter — dropped 2026-12-04: it reproduces, and it duplicates the shared `SelectTrigger` fix in w5/1410, whose Blast radius already names this caller. The bank filter (`TransactionFilterSelect`, `w-45`) passes nothing to `SelectValue`, so it gets the shared rule: in headless Chromium, "American Express Bank" reads "American Express Ba", cut mid-letter (130px of value box for 152px of text, `display: flex`, `text-overflow: clip`). With the value made a truncating block as w5/1410 proposes, the same trigger reads "American Express …", so no change of its own is needed; the dropdown already lists full names. The account filter (`TransactionMultiFilterSelect`) is a `Button` with a `truncate` span and already ends in "…".
 - ~~**666**~~ — Triage: ledger-card initials on profile pages fall just under 4.5:1 contrast — dropped 2026-12-04: the initials are decorative, so the text-contrast rule does not apply (WCAG 1.4.3 exempts pure decoration). Their badge is `aria-hidden="true"` in `dashboard/src/features/user-profile/components/repository-list-item.tsx` (since `5855c32a6`, so the deployed build has it too), and the same card shows the ledger name as its heading text, which also names the link.
 - ~~**665**~~ — Triage: the Events search does not match the dates it shows — dropped 2026-12-04: matching dates is not the dashboard's search convention. No other list search matches its displayed date: Journal has no local text search (its topbar filter takes tags and payees, dates go in the separate Time field), Documents filters by account only, there is no Notes page, and the Plaid review and import mapping tables show a date column but match only name/merchant or description/payee. Events already takes the topbar Time filter (`events` in `dashboard/src/common/components/ledger-layout/ledger-filter-pages.ts`), which narrows the list to a year such as `2016`.

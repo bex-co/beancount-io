@@ -44,7 +44,7 @@ import { UserNav } from "../user-nav.tsx";
 import { ImportDropdown } from "./import-dropdown.tsx";
 import { LedgerOutOfDateIndicator } from "./ledger-out-of-date-indicator";
 import { LedgerWritePermission } from "../ledger-permission/write.tsx";
-import { shouldShowLedgerFilters } from "./ledger-filter-pages";
+import { ledgerFilterFields } from "./ledger-filter-pages";
 
 export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
   const { isMobile, openMobile } = useSidebar();
@@ -81,9 +81,12 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
   // Only a phone needs it here: its sidebar is a drawer with no other way
   // in. Wider, the sidebar is always on screen and carries its own control.
   const showTrigger = isMobile && !openMobile;
-  const shouldShowFilters = shouldShowLedgerFilters(location.pathname);
-  const activeFilterCount = Object.values(searchParams).filter(
-    (value) => value !== "",
+  const filterFields = ledgerFilterFields(location.pathname);
+  const shouldShowFilters = filterFields.length > 0;
+  // Only the filters this page offers: one carried over from another page
+  // stays in the address but is not set here.
+  const activeFilterCount = filterFields.filter(
+    (field) => searchParams[field] !== "",
   ).length;
 
   return (
@@ -106,7 +109,11 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
                 ref={inlineFiltersRef}
                 className="hidden @min-[52rem]/ledger-header:block"
               >
-                <LedgerSearchControls ledgerId={ledgerId} layout="inline" />
+                <LedgerSearchControls
+                  ledgerId={ledgerId}
+                  layout="inline"
+                  fields={filterFields}
+                />
               </div>
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
@@ -153,7 +160,11 @@ export function LayoutHeader({ ledgerId }: { ledgerId: string }) {
                     </SheetDescription>
                   </SheetHeader>
                   <div className="px-4 pt-2">
-                    <LedgerSearchControls ledgerId={ledgerId} layout="stack" />
+                    <LedgerSearchControls
+                      ledgerId={ledgerId}
+                      layout="stack"
+                      fields={filterFields}
+                    />
                   </div>
                   {/* Filters apply as they are chosen; this is the way back
                       to the results. */}

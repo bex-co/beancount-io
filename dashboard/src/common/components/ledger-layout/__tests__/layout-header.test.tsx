@@ -6,6 +6,11 @@ import { LayoutHeader } from "../layout-header";
 const locationMock = vi.hoisted(() => ({
   pathname: "/ledger/alice/book",
 }));
+const searchParamsMock = vi.hoisted(() => ({
+  time: "2025",
+  account: "",
+  filter: "",
+}));
 
 vi.mock("@tanstack/react-router", () => ({
   useHydrated: () => true,
@@ -31,8 +36,16 @@ vi.mock("@/common/components/ui/sidebar.tsx", () => ({
 }));
 
 vi.mock("@/common/components/ledger-search-controls", () => ({
-  LedgerSearchControls: ({ layout }: { layout?: string }) => (
-    <div>Ledger search ({layout ?? "inline"})</div>
+  LedgerSearchControls: ({
+    layout,
+    fields,
+  }: {
+    layout?: string;
+    fields?: readonly string[];
+  }) => (
+    <div data-fields={fields?.join(",")}>
+      Ledger search ({layout ?? "inline"})
+    </div>
   ),
 }));
 
@@ -47,7 +60,7 @@ vi.mock("react", async () => {
   return {
     ...actual,
     useContext: () => ({
-      searchParams: { time: "2025", account: "", filter: "" },
+      searchParams: searchParamsMock,
       setSearchParams: vi.fn(),
     }),
   };
@@ -178,6 +191,39 @@ describe("LayoutHeader", () => {
     render(<LayoutHeader ledgerId="alice/book" />);
     expect(screen.getByText("Ledger search (inline)")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
+  });
+
+  it("offers only Time on Commodities and counts only the filters it offers (w3-routine/m69)", () => {
+    locationMock.pathname = "/ledger/alice/book/commodities";
+    Object.assign(searchParamsMock, {
+      time: "",
+      account: "Assets:Bank",
+      filter: "#trip",
+    });
+    try {
+      const { unmount } = render(<LayoutHeader ledgerId="alice/book" />);
+      expect(screen.getByText("Ledger search (inline)")).toHaveAttribute(
+        "data-fields",
+        "time",
+      );
+      // Account and filter carried over from another page are not set here.
+      expect(screen.getByRole("button", { name: "Filters" })).toHaveTextContent(
+        /^Filters$/,
+      );
+      unmount();
+
+      searchParamsMock.time = "2016";
+      render(<LayoutHeader ledgerId="alice/book" />);
+      expect(screen.getByRole("button", { name: "Filters" })).toHaveTextContent(
+        "Filters1",
+      );
+    } finally {
+      Object.assign(searchParamsMock, {
+        time: "2025",
+        account: "",
+        filter: "",
+      });
+    }
   });
 
   it("returns a signed-out visitor to this page, query and fragment (w4/237)", () => {

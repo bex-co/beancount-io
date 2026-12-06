@@ -13,6 +13,7 @@ import {
   isUncategorizedDirective,
   isUnbookedDirective,
 } from "./plugins/provenance";
+import type { IntervalWindow } from "./interval-series";
 import { settlePriceDays, type PriceQuote } from "./price-map";
 import { directiveStringList } from "./source-slice";
 
@@ -233,10 +234,15 @@ const pairKey = (base: string, quote: string): string =>
  * currencies) also emits the reverse pair. A winning quote keeps its exact
  * source string; the derived direction divides at high precision (see
  * `divideWithPythonDecimalContext`), and a zero quote has no inverse.
+ *
+ * With a `window`, Fava's filtered `prices()`: the pairs and their settled
+ * days still come from every quote, each pair keeps only its points dated in
+ * `[begin, end)`, and a pair left with none is omitted.
  */
 export function commodityPairsWithPrices(
   directives: DirectiveJson[],
   operatingCurrencies: string[],
+  window?: IntervalWindow,
 ): CommodityPair[] {
   const quotes: PriceQuote[] = [];
   const quoted = new Map<
@@ -312,7 +318,10 @@ export function commodityPairsWithPrices(
 
   const result: CommodityPair[] = [];
   ordered.forEach(([base, quote]) => {
-    const prices = priceMap.get(pairKey(base, quote));
+    const settled = priceMap.get(pairKey(base, quote));
+    const prices = window
+      ? settled?.filter(({ date }) => window.begin <= date && date < window.end)
+      : settled;
     if (prices && prices.length > 0) {
       result.push({ base, quote, prices });
     }

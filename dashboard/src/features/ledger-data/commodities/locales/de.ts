@@ -23,6 +23,12 @@ const deCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "Dieses Journal enthält im gewählten Zeitraum keine Kursnotierungen. Entfernen Sie den Zeitfilter, um den gesamten Kursverlauf zu sehen.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_one": {
     message: "Kursverlauf mit {count} Datenpunkt",
     description:

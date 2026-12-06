@@ -317,15 +317,22 @@ export class LedgerDataQueryResolver {
 
   @AllowAnonymous()
   @Query(() => [CommodityPairWithPrices], {
-    description: "Get the commodities of a specific ledger",
+    description:
+      "Get the commodity pairs of a specific ledger and their prices, optionally only the prices inside a time window",
   })
   async getLedgerCommodities(
     @Arg("ledgerId", () => String) ledgerId: string,
+    @Arg("time", () => String, {
+      nullable: true,
+      description: FAVA_TIME_DESCRIPTION,
+    })
+    time: string | undefined,
     @Ctx() ctx: IContext,
   ): Promise<CommodityPairWithPrices[]> {
     const data = await this.dataService.getCommodities({
       ledgerId,
       identity: ctx.identity,
+      time,
     });
     return data.map((commodity) => ({
       base: commodity.base,

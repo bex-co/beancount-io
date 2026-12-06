@@ -22,6 +22,12 @@ const koCommodities: Record<string, TranslationEntry> = {
     description:
       "Empty state description when the ledger records no commodity prices",
   },
+  "page.commodities.noPricesInPeriod": {
+    message:
+      "선택한 기간에는 이 장부에 가격 기록이 없습니다. 전체 가격 이력을 보려면 기간 필터를 지우세요.",
+    description:
+      "Empty state description when the Time filter selects a period with no commodity prices",
+  },
   "page.commodities.priceHistoryDataPoints_other": {
     message: "{count}개 데이터 포인트가 있는 가격 기록",
     description:

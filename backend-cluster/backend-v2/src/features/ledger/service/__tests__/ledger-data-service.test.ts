@@ -100,6 +100,22 @@ describe("LedgerDataService", () => {
     expect(result).toEqual(commodities);
   });
 
+  it("getCommodities — passes the time window to the ledger service", async () => {
+    mockReports.getLedgerCommodities.mockResolvedValue(ok([]));
+
+    await service.getCommodities({
+      ledgerId: LEDGER_ID,
+      identity: IDENTITY,
+      time: "2016",
+    });
+
+    expect(mockReports.getLedgerCommodities).toHaveBeenCalledWith(
+      "testowner",
+      "testledger",
+      { time: "2016" },
+    );
+  });
+
   it("getEvents — passes filter params", async () => {
     mockReports.getLedgerEvents.mockResolvedValue(ok([]));
 

@@ -117,15 +117,32 @@ describe("LedgerDataQueryResolver", () => {
         },
       ]);
 
-      const result = await resolver.getLedgerCommodities(ledgerId, mockContext);
+      const result = await resolver.getLedgerCommodities(
+        ledgerId,
+        undefined,
+        mockContext,
+      );
 
       expect(mockDataService.getCommodities).toHaveBeenCalledWith({
         ledgerId,
         identity: IDENTITY,
+        time: undefined,
       });
       expect(result).toHaveLength(1);
       expect(result[0].base).toBe("BTC");
       expect(result[0].prices[0].value).toBe("40000");
+    });
+
+    it("passes the time window through", async () => {
+      mockDataService.getCommodities.mockResolvedValue([]);
+
+      await resolver.getLedgerCommodities(ledgerId, "2016", mockContext);
+
+      expect(mockDataService.getCommodities).toHaveBeenCalledWith({
+        ledgerId,
+        identity: IDENTITY,
+        time: "2016",
+      });
     });
   });
 
