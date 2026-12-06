@@ -227,6 +227,18 @@ in metadata stays quoted (w31/257), and a total cost or price reads stock's
 per-unit figure (w31/265). On the example ledger, the 2,053 rows reload clean
 and equal stock's `PRINT` entry for entry, whitespace aside.
 
+As text (`queryShellText`: MCP `runBqlQuery`, REST `query` with
+`Accept: text/plain`, GraphQL `queryShellText`), plain `PRINT` is Beancount in
+the layout stock's shell writes (its `beancount` format,
+`printer.print_entries`): each directive as it is, a blank line before every
+transaction and commodity and wherever the directive type changes, and no
+header, rule or padding (`stockPrintText`, w31/418). It was the one-column
+text table, which padded every directive to the longest one: on a
+2,139-directive example ledger the text was 92% spaces, and `runBqlQuery`'s
+cap (1,002 lines or 100 KB) showed the first 82 directives, where it now shows
+331. `rowCount` stays the number of directives, and the structured result
+keeps one `directive` row per directive.
+
 Where it still differs from stock: a document's path is the ledger's own
 relative path, not the absolute one stock resolves; a note or event string is
 escaped, where stock writes it as it stands and its own output fails to reload;

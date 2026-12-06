@@ -11,6 +11,10 @@ import {
   loadCachedFileMapForRepo,
   type GiteaCommitClient,
 } from "@/foundation/clients/load-cached-ledger-file-map";
+import {
+  isPlainPrint,
+  stockPrintText,
+} from "@/foundation/rustledger/stock-print";
 import type { CacheHelper } from "@/shared/cache";
 import { BadUserInputError } from "@/shared/errors";
 import {
@@ -227,6 +231,11 @@ export class LedgerShellService implements ILedgerShellService {
   }): Promise<ShellTextResult> {
     const { ledgerId, userId, query } = params;
     const result = await this.runQuery(ledgerId, userId, query);
+    // The engine answers the same normalized text from the snapshot's
+    // entries; as text it is Beancount, not a one-column table (w31/418).
+    if (isPlainPrint(normalizeBqlQueryForEngine(query))) {
+      return { text: stockPrintText(result), rowCount: result.rows.length };
+    }
     const { roots, heads } = extractSelectAliasInfo(foldBqlWhitespace(query));
     return {
       text: queryResultToText(result, roots, heads),

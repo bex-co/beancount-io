@@ -110,20 +110,9 @@ const fixtures: {
       rows: [[printOpen], [printTransaction]],
       errors: [],
     },
-    // Fixed golden output: the transaction cell occupies 63 characters,
-    // including its two embedded newlines; the opening directive occupies 31.
-    text:
-      " ".repeat(29) +
-      "entry" +
-      " ".repeat(29) +
-      "\n" +
-      "-".repeat(63) +
-      "\n" +
-      printOpen +
-      " ".repeat(32) +
-      "\n" +
-      printTransaction +
-      "\n",
+    // Beancount, as stock's shell prints it: no header, rule or padding, and
+    // a blank line before the transaction (w31/418).
+    text: printOpen + "\n\n" + printTransaction + "\n",
   },
 ];
 

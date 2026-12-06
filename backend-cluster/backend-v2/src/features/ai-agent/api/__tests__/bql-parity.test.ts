@@ -540,18 +540,9 @@ const textCases: {
       rows: [[printOpen], [printTransaction]],
       t: "table",
     },
-    text:
-      " ".repeat(29) +
-      "entry" +
-      " ".repeat(29) +
-      "\n" +
-      "-".repeat(63) +
-      "\n" +
-      printOpen +
-      " ".repeat(32) +
-      "\n" +
-      printTransaction +
-      "\n",
+    // The ledger writes PRINT's text as Beancount, the layout stock's shell
+    // prints, not a padded table (w31/418); every surface carries it as is.
+    text: printOpen + "\n\n" + printTransaction + "\n",
   },
 ];
 

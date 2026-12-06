@@ -8,8 +8,10 @@
  * reload. The shell prints the snapshot's entries instead (`stock-print.ts`).
  *
  * `STOCK` is stock beanquery 0.2.0's `PRINT` of `LEDGER` on Beancount 3.2.3,
- * which reloads clean; rows compare with the spaces that align a column
- * collapsed. The engine also ignored `FROM OPEN ON` and `FROM CLOSE ON` and
+ * verbatim, which reloads clean; rows and the text compare with the spaces
+ * that align a column collapsed. The text is stock's layout, a blank line
+ * before each transaction and commodity and between runs of one directive
+ * type (w31/418). The engine also ignored `FROM OPEN ON` and `FROM CLOSE ON` and
  * printed the whole ledger, so the shell refuses them.
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
@@ -49,13 +51,9 @@ const LEDGER = String.raw`option "operating_currency" "USD"
 
 const STOCK = String.raw`2026-01-01 open Assets:Cash                                     USD
   institution: "Bank"
-
 2026-01-01 open Assets:Broker                                   VTI,USD "FIFO"
-
 2026-01-01 open Expenses:Food                                   USD
-
 2026-01-01 open Income:Gains
-
 2026-01-01 open Equity:Opening
 
 2026-01-01 commodity VTI
@@ -89,7 +87,7 @@ const STOCK = String.raw`2026-01-01 open Assets:Cash                            
 2026-01-13 balance Assets:Cash                                     700.00 USD
 `;
 
-/** A directive's lines, with the spaces that align a column collapsed. */
+/** Text's lines, with the spaces that align a column collapsed. */
 const collapsed = (text: string): string[] =>
   text
     .replace(/\n+$/, "")
@@ -127,10 +125,19 @@ export async function verifyStockPrint(): Promise<void> {
   deepStrictEqual(printed.table?.types, [{ name: "directive", dtype: "str" }]);
   deepStrictEqual(
     printed.table?.rows.map(([cell]) => collapsed(String(cell))),
-    STOCK.split("\n\n").map(collapsed),
+    // One row per directive: each starts at a dated line.
+    STOCK.split(/\n+(?=\d{4}-\d{2}-\d{2} )/).map(collapsed),
   );
   const text = await shell.queryShellText({ ...params, query: "print;" });
   deepStrictEqual(text.rowCount, 14);
+  // As text it is Beancount in stock's layout, blank lines included, with no
+  // header, rule or padding (w31/418).
+  deepStrictEqual(collapsed(text.text), collapsed(STOCK));
+  deepStrictEqual(
+    text.text.split("\n").filter((line) => line.endsWith(" ")),
+    [],
+    "no PRINT text line ends in a space",
+  );
 
   for (const [query, clause] of [
     ["PRINT FROM CLOSE ON 2026-01-03", "CLOSE ON"],
@@ -153,6 +160,6 @@ export async function verifyStockPrint(): Promise<void> {
   });
   deepStrictEqual(dated.table?.rows.length, 7);
   console.log(
-    "✓ hosted PRINT prints the lot costs, prices, metadata, flags, booking, tolerance, custom values and pad stock prints, with its strings escaped, and refuses OPEN ON/CLOSE ON windows (w31/322)",
+    "✓ hosted PRINT prints the lot costs, prices, metadata, flags, booking, tolerance, custom values and pad stock prints, with its strings escaped, and refuses OPEN ON/CLOSE ON windows (w31/322); as text it is Beancount in stock's layout, not a padded table (w31/418)",
   );
 }
