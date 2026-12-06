@@ -60,7 +60,6 @@ export function OpenAccountForm({
   });
 
   const onSubmit = async (data: OpenAccountFormData) => {
-    setError(null);
     try {
       const result = await entryWrite.send(() =>
         addEntryOpen({
@@ -91,7 +90,13 @@ export function OpenAccountForm({
     }
   };
 
-  const { submit, pending } = usePendingSubmit(form, onSubmit, onPendingChange);
+  // Each attempt clears the last one's alert, a refused one too (w3/682).
+  const { submit, pending } = usePendingSubmit(
+    form,
+    onSubmit,
+    onPendingChange,
+    () => setError(null),
+  );
   useReportDirty(form.formState.isDirty, onDirtyChange);
 
   return (

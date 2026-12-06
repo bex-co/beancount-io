@@ -223,8 +223,6 @@ export function TransactionForm({
   }, [watchedPostings, primaryCurrency]);
 
   const onSubmit = async (data: TransactionFormData) => {
-    setError(null);
-
     try {
       const named = data.postings.map((posting) => posting.account);
       if (accounts.blocks(named, data.date)) return;
@@ -385,7 +383,13 @@ export function TransactionForm({
     });
   };
 
-  const { submit, pending } = usePendingSubmit(form, onSubmit, onPendingChange);
+  // Each attempt clears the last one's alert, a refused one too (w3/682).
+  const { submit, pending } = usePendingSubmit(
+    form,
+    onSubmit,
+    onPendingChange,
+    () => setError(null),
+  );
   useReportDirty(form.formState.isDirty, onDirtyChange);
 
   return (

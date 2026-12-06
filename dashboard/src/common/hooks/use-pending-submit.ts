@@ -17,11 +17,17 @@ import { usePendingAction } from "./use-pending-action";
  * `onValid` resolves `true` once the entry is written. Anything else — a
  * refusal, a failed request — is a failure, and the control that submitted
  * gets focus back for the retry (w4/m42).
+ *
+ * `onAttempt` runs as each attempt starts, before the field check, so a form
+ * clears what its last attempt reported even when the check refuses this one:
+ * a "Connection problem" must not stay above a draft that sent nothing
+ * (w3/682). An attempt refused because a write is pending is not a new one.
  */
 export function usePendingSubmit<T extends FieldValues>(
   form: UseFormReturn<T>,
   onValid: (data: T) => Promise<boolean | void>,
   onPendingChange?: (pending: boolean) => void,
+  onAttempt?: () => void,
 ) {
   const { run, pending } = usePendingAction();
 
@@ -37,6 +43,7 @@ export function usePendingSubmit<T extends FieldValues>(
 
   const submit = async (event?: BaseSyntheticEvent) => {
     const submitting = run(async () => {
+      onAttempt?.();
       let written: boolean | void = false;
       await form.handleSubmit(async (data) => {
         written = await onValid(data);

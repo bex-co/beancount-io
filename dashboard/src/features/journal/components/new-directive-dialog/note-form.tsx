@@ -87,8 +87,6 @@ export function NoteForm({
   const account = form.watch("account");
 
   const onSubmit = async (data: NoteFormData) => {
-    setError(null);
-
     try {
       if (accounts.blocks([data.account], data.date)) return;
 
@@ -133,7 +131,13 @@ export function NoteForm({
     }
   };
 
-  const { submit, pending } = usePendingSubmit(form, onSubmit, onPendingChange);
+  // Each attempt clears the last one's alert, a refused one too (w3/682).
+  const { submit, pending } = usePendingSubmit(
+    form,
+    onSubmit,
+    onPendingChange,
+    () => setError(null),
+  );
   useReportDirty(form.formState.isDirty, onDirtyChange);
 
   return (
