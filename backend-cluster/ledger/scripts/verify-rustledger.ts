@@ -11463,6 +11463,34 @@ async function main(): Promise<void> {
     !docMissing.valid,
     "a ledger referencing a missing document is invalid",
   );
+  // w31/393: bean-check 3.2.3 reads each path with `os.path.exists`. A name
+  // holding a line break was dropped unread, and a folder was missing.
+  for (const [path, valid] of [
+    ["qa-x.pdf", false],
+    ["qa-x\ny.pdf", false],
+    ["qa-x\r\ny.pdf", false],
+    [".", true],
+    ["documents", true],
+    ["main.beancount", true],
+    ["./main.beancount", true],
+  ] as const) {
+    const edge = await parseLedgerFiles(
+      {
+        "main.beancount": `2026-01-01 open Assets:Cash\n2026-08-30 document Assets:Cash "${path}"\n`,
+      },
+      "main.beancount",
+      { repoPaths: ["main.beancount", "documents/2020-01-statement.pdf"] },
+    );
+    const shown = edge.errors.map((e) => `${e.line} ${e.code} ${e.message}`);
+    assert(
+      edge.valid === valid &&
+        JSON.stringify(shown) ===
+          JSON.stringify(
+            valid ? [] : [`2 E8001 Document file not found: ${path}`],
+          ),
+      `document ${JSON.stringify(path)} reads ${valid ? "clean" : "missing"}, as stock (got ${JSON.stringify(shown)})`,
+    );
+  }
 
   // `option "documents"` root (E7006): @rustledger/wasm ≥0.24 no longer emits
   // the check, and could not tell without a filesystem. Discovery reports a

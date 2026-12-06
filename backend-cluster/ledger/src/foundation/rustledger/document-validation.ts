@@ -23,9 +23,9 @@ import { getDirectiveSourceLocation } from "./plugins/provenance";
  * it does. So we FILTER the engine's document errors against the real repo file
  * inventory (`repoPaths` — the Gitea blob tree):
  *   - `E8001` (explicit `document`): the engine's error is KEPT (preserving its
- *     original source file/line) only when the referenced file is genuinely
+ *     original source file/line) only when the referenced path is genuinely
  *     absent from the repo — a real typo; otherwise it is a false positive and
- *     dropped.
+ *     dropped. Stock checks `os.path.exists`, so a folder exists too (w31/393).
  *   - `E7006` (`option "documents"` root): always dropped. Discovery
  *     (`document-discovery.ts`) walks each root in the same inventory and
  *     reports a root that does not exist itself, resolved against the entry
@@ -40,6 +40,7 @@ import { getDirectiveSourceLocation } from "./plugins/provenance";
  */
 
 const DOCUMENT_NOT_FOUND_CODE = "E8001";
+const FILE_NOT_FOUND = "Document file not found: ";
 const DOCUMENT_ROOT_TAG = "[E7006]";
 
 /**
@@ -51,7 +52,7 @@ const DOCUMENT_ROOT_TAG = "[E7006]";
 function isFileNotFound(error: BeancountError): boolean {
   return (
     error.code === DOCUMENT_NOT_FOUND_CODE &&
-    /Document file not found: /u.test(error.message)
+    error.message.includes(FILE_NOT_FOUND)
   );
 }
 
@@ -107,10 +108,41 @@ export function documentFilePath(
   return resolveDocumentPath(directive.path, declaringFile);
 }
 
-/** The document file named in an `E8001` message (`… not found: <path>`). */
-function extractDocumentPath(message: string): string | null {
-  const match = /Document file not found: (.+)$/u.exec(message);
-  return match === null ? null : match[1];
+/**
+ * The document file named in an `E8001` message (`… not found: <path>`): all
+ * of it, since a quoted filename may hold a line break, and stock checks such
+ * a name like any other (w31/393).
+ */
+function extractDocumentPath(message: string): string {
+  return message.slice(message.indexOf(FILE_NOT_FOUND) + FILE_NOT_FOUND.length);
+}
+
+/** The repository root (`.`) or a folder above it (`..`, `../..`). */
+const ROOT_OR_ABOVE = /^(?:\.|\.\.(?:\/\.\.)*)?$/u;
+
+/**
+ * Whether a resolved path exists in a checkout of `repoPaths`, as stock's
+ * `os.path.exists` answers for a `document`: a file, a folder that holds one
+ * (Git keeps no empty folder, the rule the `option "documents"` root check
+ * applies, w31/021), or the repository root or a folder above it, which a
+ * checkout always has (w31/393).
+ */
+function checkoutHas(repoPaths: readonly string[]): (path: string) => boolean {
+  const present = new Set<string>();
+  for (const repoPath of repoPaths) {
+    const path = normalizePath(repoPath);
+    present.add(path);
+    for (
+      let end = path.lastIndexOf("/");
+      end > 0;
+      end = path.lastIndexOf("/", end - 1)
+    ) {
+      const folder = path.slice(0, end);
+      if (present.has(folder)) break; // and so are the folders above it
+      present.add(folder);
+    }
+  }
+  return (path) => present.has(path) || ROOT_OR_ABOVE.test(path);
 }
 
 /**
@@ -123,17 +155,17 @@ export function reconcileDocumentErrors(
   errors: BeancountError[],
   repoPaths: string[] | undefined,
 ): BeancountError[] {
-  const repoSet = repoPaths ? new Set(repoPaths.map(normalizePath)) : undefined;
+  let exists: ((path: string) => boolean) | undefined;
 
   return errors.filter((error) => {
     if (isFileNotFound(error)) {
-      if (repoSet === undefined) return false; // nothing to validate against → drop
-      const path = extractDocumentPath(error.message);
-      // Keep the real error only when the referenced file is genuinely missing —
-      // resolving the path relative to the file that DECLARED it (beancount
+      if (repoPaths === undefined) return false; // nothing to validate against → drop
+      exists ??= checkoutHas(repoPaths);
+      // Keep the real error only when the referenced path is genuinely missing —
+      // resolving it relative to the file that DECLARED it (beancount
       // semantics), so a relative `document` in a subdirectory ledger validates.
-      return (
-        path !== null && !repoSet.has(resolveDocumentPath(path, error.file))
+      return !exists(
+        resolveDocumentPath(extractDocumentPath(error.message), error.file),
       );
     }
     // Discovery reports a missing root (see the module doc).

@@ -340,6 +340,17 @@ describe("checkProjectedErrors", () => {
       ).toEqual(["main.bean:4 E8001 Document file not found: ref.txt"]);
     });
 
+    // w31/393: a `document` naming a folder exists while a file is in it.
+    it("reports a `document` folder once a deletion empties it", async () => {
+      const folder = DOCUMENTS.replace('"ref.txt"', '"docs/Assets"');
+      committed({ "main.bean": folder }, { [STATEMENT]: "statement\n" });
+      expect(await preview([write("main.bean", folder)])).toEqual([]);
+      expect(await preview([remove(STATEMENT)])).toEqual([
+        "main.bean:3 E7006 Document root 'docs' does not exist",
+        "main.bean:4 E8001 Document file not found: docs/Assets",
+      ]);
+    });
+
     it("finds the files a write adds with the root and the `document`", async () => {
       committed({ "main.bean": MAIN }, {});
       expect(
