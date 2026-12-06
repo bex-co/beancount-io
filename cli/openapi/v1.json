@@ -10401,11 +10401,11 @@
             "schema": {
               "type": "string",
               "default": "monthly",
-              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
               "example": "month"
             },
             "required": false,
-            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
             "name": "interval",
             "in": "query"
           },
@@ -16235,11 +16235,11 @@
             "schema": {
               "type": "string",
               "default": "monthly",
-              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
               "example": "month"
             },
             "required": false,
-            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
             "name": "interval",
             "in": "query"
           },
@@ -17370,11 +17370,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
               "example": "month"
             },
             "required": false,
-            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
             "name": "interval",
             "in": "query"
           },
@@ -17596,11 +17596,11 @@
           {
             "schema": {
               "type": "string",
-              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+              "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
               "example": "month"
             },
             "required": false,
-            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.",
+            "description": "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.",
             "name": "interval",
             "in": "query"
           },

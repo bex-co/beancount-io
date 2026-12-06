@@ -156,7 +156,9 @@ def sync_detailed(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
@@ -230,7 +232,9 @@ def sync(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
@@ -299,7 +303,9 @@ async def asyncio_detailed(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
@@ -371,7 +377,9 @@ async def asyncio(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Example: month.
         conversion (str | Unset): Value amounts as: a currency code; `units` (unconverted);
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held

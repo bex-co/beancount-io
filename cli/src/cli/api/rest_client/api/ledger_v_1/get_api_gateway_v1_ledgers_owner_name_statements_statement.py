@@ -171,7 +171,9 @@ def sync_detailed(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameStatementsStatementShape | Unset): summary returns
             totals and non-zero accounts in one currency, as JSON numbers exact to 15 significant
             digits; fava returns the full chart payload, with exact decimal strings. Default:
@@ -247,7 +249,9 @@ def sync(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameStatementsStatementShape | Unset): summary returns
             totals and non-zero accounts in one currency, as JSON numbers exact to 15 significant
             digits; fava returns the full chart payload, with exact decimal strings. Default:
@@ -318,7 +322,9 @@ async def asyncio_detailed(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameStatementsStatementShape | Unset): summary returns
             totals and non-zero accounts in one currency, as JSON numbers exact to 15 significant
             digits; fava returns the full chart payload, with exact decimal strings. Default:
@@ -392,7 +398,9 @@ async def asyncio(
         interval (str | Unset): Group the period by `day`, `week`, `month`, `quarter`, or `year`
             (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31,
             also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month;
-            elsewhere they are refused. Default: `monthly`. Default: 'monthly'. Example: month.
+            elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals
+            (ten years of days); a span that splits into more is refused, so pass a coarser `interval`
+            or a shorter `time`. Default: 'monthly'. Example: month.
         shape (GetApiGatewayV1LedgersOwnerNameStatementsStatementShape | Unset): summary returns
             totals and non-zero accounts in one currency, as JSON numbers exact to 15 significant
             digits; fava returns the full chart payload, with exact decimal strings. Default:
