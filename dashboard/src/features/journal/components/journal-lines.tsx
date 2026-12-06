@@ -566,6 +566,8 @@ function LineRows({
             <JournalMetadata
               directive={directive}
               showMetadata={showMetadata}
+              ledgerOwner={ledgerOwner}
+              ledgerName={ledgerName}
             />
           </td>
         </tr>

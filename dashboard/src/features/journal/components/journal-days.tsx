@@ -565,6 +565,8 @@ function DayEntryRows({
             <JournalMetadata
               directive={directive}
               showMetadata={showMetadata}
+              ledgerOwner={ledgerOwner}
+              ledgerName={ledgerName}
             />
           </TableCell>
         </TableRow>

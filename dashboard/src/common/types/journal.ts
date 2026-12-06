@@ -48,6 +48,13 @@ export interface JournalDirective {
   entry_hash: string;
   date: string; // ISO date string
   meta?: Record<string, unknown> | null;
+  /**
+   * Each of the entry's own `document*` metadata keys whose value names a
+   * `document` entry, mapped to that document's repository-relative file, as
+   * Fava's statement link matches it. Absent when no key has a file, and from
+   * a ledger service older than w31/389.
+   */
+  document_files?: Record<string, string> | null;
   directive_type: DirectiveType;
 }
 
