@@ -385,6 +385,76 @@ describe("LedgerCollaboratorsWorkflow authorization", () => {
     ]);
   });
 
+  // w31/415: a self-hosted stack puts every account on the unlimited top
+  // tier. The commit skips the member list there, but a preview still needs
+  // it to tell a permission change from a new grant.
+  describe("on a self-hosted stack, where every plan is unlimited", () => {
+    const original = process.env.SELF_HOST;
+    beforeEach(() => {
+      process.env.SELF_HOST = "true";
+      listLedgerCollaborators.mockResolvedValue({
+        data: { success: true, data: [{ login: "owner" }, { login: "bob" }] },
+      });
+      getLedgerCollaboratorPermission.mockResolvedValue({
+        data: { success: true, data: { permission: "read" } },
+      });
+    });
+    afterEach(() => {
+      if (original === undefined) delete process.env.SELF_HOST;
+      else process.env.SELF_HOST = original;
+    });
+    const preview = (collaborator: string) =>
+      workflow.addOrUpdateCollaborator({
+        identity,
+        ledgerId,
+        collaborator,
+        permission: "write",
+        input: { dryRun: true },
+      });
+
+    it("renders an existing collaborator's permission change, not a new grant", async () => {
+      const result = await preview("bob");
+
+      expect(addOrUpdateLedgerCollaborator).not.toHaveBeenCalled();
+      expect(result.preview).toMatchObject({
+        collaborator: "bob",
+        current: "read",
+        requested: "write",
+      });
+      expect(result.preview?.warnings).toEqual([
+        "This would change bob's access to owner/main from read to write.",
+      ]);
+    });
+
+    it("still renders a user with no grant as a new one", async () => {
+      const result = await preview("carol");
+
+      expect(addOrUpdateLedgerCollaborator).not.toHaveBeenCalled();
+      expect(result.preview).toMatchObject({
+        collaborator: "carol",
+        current: null,
+        requested: "write",
+      });
+      expect(result.preview?.warnings).toEqual([
+        "This would add carol to owner/main with write access.",
+        "If carol names no known user, applying this would fail.",
+      ]);
+    });
+
+    it("commits without listing the members, as there is no limit to check", async () => {
+      await expect(
+        workflow.addOrUpdateCollaborator({
+          identity,
+          ledgerId,
+          collaborator: "bob",
+          permission: "write",
+        }),
+      ).resolves.toMatchObject({ success: true, dryRun: false });
+      expect(listLedgerCollaborators).not.toHaveBeenCalled();
+      expect(addOrUpdateLedgerCollaborator).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("renders the revocation and revokes nothing on a remove preview", async () => {
     const result = await workflow.deleteCollaborator({
       identity,

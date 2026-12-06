@@ -267,6 +267,41 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
+    // w31/415: an unlimited plan (Enterprise, or any account on a
+    // self-hosted stack) skips the limit's member list, but the preview still
+    // reads it, so a member's change is not rendered as a new grant.
+    it("renders a member's permission change on an unlimited plan", async () => {
+      (getUserTier as jest.Mock)
+        .mockClear()
+        .mockResolvedValueOnce(SubscriptionTier.ENTERPRISE);
+      const f = await fixture();
+      try {
+        const { success, result } = await f.call(surface, "set", {
+          collaborator: "carol",
+          permission: "write",
+          ...echoFor(surface, true),
+        });
+        expect(success).toBe(true);
+        expect(getUserTier).toHaveBeenCalledTimes(1);
+        expect(f.updateSpy).not.toHaveBeenCalled();
+        expect(f.members.get("carol")).toBe("read");
+        expect(result).toMatchObject({
+          success: true,
+          ...echoFor(surface, true),
+          preview: {
+            collaborator: "carol",
+            current: "read",
+            requested: "write",
+          },
+        });
+        expect((result?.preview as { warnings: string[] }).warnings).toEqual([
+          "This would change carol's access to alice/main from read to write.",
+        ]);
+      } finally {
+        await f.close();
+      }
+    });
+
     it("refuses conflicting twins", async () => {
       const f = await fixture();
       try {

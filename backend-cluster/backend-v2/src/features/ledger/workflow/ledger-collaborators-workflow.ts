@@ -219,7 +219,8 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
   /**
    * Every collaborator on the ledger, for the limit check and for previews
    * to tell a new grant from a permission change. A list that cannot be
-   * read refuses the change rather than skipping the limit.
+   * read refuses the change or the preview, rather than skipping the limit
+   * or guessing.
    */
   private async listAllMembers(
     favaApiClient: FavaPublicClient,
@@ -343,12 +344,15 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
     // Gitea logins are case-insensitive.
     const is = (login: string | null | undefined, name: string) =>
       login?.toLowerCase() === name.toLowerCase();
+    // The limit check needs the members only on a limited plan, so an
+    // unlimited commit never lists them. A preview lists them on every plan:
+    // without the list it cannot tell a permission change from a new grant
+    // (w31/415).
     const existing =
-      max !== -1
+      max !== -1 || input?.dryRun === true
         ? await this.listAllMembers(favaApiClient, ledgerOwner, ledgerName)
         : [];
-    const isNew =
-      max === -1 || !existing.some((c) => is(c.login, collaborator));
+    const isNew = !existing.some((c) => is(c.login, collaborator));
 
     // The preview renders the would-be grant — new or changed — under the
     // commit's authority, and runs the same limit check, so "would grant"
@@ -413,7 +417,7 @@ export class LedgerCollaboratorsWorkflow implements ILedgerCollaboratorsWorkflow
   /**
    * The collaborator limit both the commit and the set preview enforce: a
    * new grant at the cap refuses, whatever the path. Unlimited plans
-   * (`max === -1`) skip the list entirely, as before.
+   * (`max === -1`) skip the check, and their commit never lists.
    */
   private assertWithinLimit(
     ownerTier: Parameters<typeof getTierLimits>[0],
