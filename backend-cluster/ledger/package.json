@@ -17,6 +17,7 @@
     "test:parity": "jest -c jest.parity.config.js",
     "test:watch": "jest --watch --testPathIgnorePatterns='\\.integration\\.test\\.ts$'",
     "lint": "eslint src server.ts --fix --quiet && yarn lint:deadcode",
+    "lint:check": "eslint src server.ts --quiet",
     "lint:deadcode": "knip --include files,exports,types",
     "lint:deadcode:fix": "knip --include files,exports,types --fix --fix-type files,exports,types --allow-remove-files --format",
     "typecheck": "tsc --noEmit --skipLibCheck",

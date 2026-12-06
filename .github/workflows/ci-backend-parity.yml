@@ -43,6 +43,9 @@ jobs:
       # backend-v2 uses Yarn Classic and has no tracked lockfile yet.
       - run: yarn install
       - run: yarn typecheck
+      # ESLint without --fix, so CI reports instead of rewriting (`yarn lint`
+      # fixes). Includes the GraphQL access-decorator rule.
+      - run: yarn lint:check
       # Unused files, exports and exported types fail the lint gate the root
       # AGENTS.md promises every JS/TS package (w23/223).
       - run: yarn lint:deadcode

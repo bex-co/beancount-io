@@ -1,14 +1,6 @@
 ---
 name: rt-abstraction-police
-description: Autonomous maintenance routine that finds imports crossing a stated
-  architectural boundary the wrong way — cross-package imports, dashboard
-  features reaching into each other, backend-v2 transport adapters touching
-  models, mobile routes bypassing screens — and fixes each violation by moving
-  code or inverting the dependency, landing via /land. Use only when the user
-  explicitly invokes /rt-abstraction-police or asks to fix layering
-  violations. Only rules stated in a AGENTS.md count; SKIP for too-many-layers
-  (rt-abstraction-improver) and duplicated logic (rt-dup-unifier). The
-  core trigger is "this import points the wrong way across a stated boundary".
+description: "Maintenance routine: fix imports that cross a stated architectural boundary the wrong way, by moving code or inverting the dependency, landing each via /land. Use only when the user explicitly invokes /rt-abstraction-police or asks to fix layering violations."
 metadata: {"internal": true}
 ---
 
@@ -42,8 +34,8 @@ Resolve scope per the contract.
 
 ### 2. Discover — the stated rules and their greps
 
-- **Repo-wide** (root `AGENTS.md`): no cross-package imports — grep for
-  relative imports escaping the package root and cross-package path aliases.
+- **Repo-wide**: no cross-package imports — `python3 scripts/check-repo-rules.py`
+  enforces it; anything it lets through is a gap in that check, fix the check.
 - **dashboard** (`dashboard/AGENTS.md`): one feature must not import another
   feature's private component/utility (cross-feature infrastructure belongs in
   `src/common/`); route files under `src/routes/` stay thin and import the

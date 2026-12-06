@@ -1,15 +1,6 @@
 ---
 name: rt-shipped-feature-inliner
-description: Autonomous maintenance routine that finds gates for fully shipped
-  features — flags, env switches, boolean guards that have held one value
-  everywhere for a long time — triages deliberate gates from forgotten ones,
-  inlines the enabled path, deletes the dead branch and the flag itself, and
-  lands each removal via /land. Use only when the user explicitly invokes
-  /rt-shipped-feature-inliner or asks to clean up shipped/stale feature
-  flags. SKIP for unreachable code not behind a flag (rt-dead-code-removal)
-  and for changing what any flag is set to — this routine never flips a value.
-  The core trigger is "this feature fully shipped; remove its flag and inline
-  the winning path".
+description: "Maintenance routine: remove the gates of fully shipped features (flags, env switches, constant guards) and inline the enabled path, landing via /land; never flips a value. Use only when the user explicitly invokes /rt-shipped-feature-inliner or asks to clean up stale flags."
 metadata: {"internal": true}
 ---
 

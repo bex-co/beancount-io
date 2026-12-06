@@ -1,6 +1,6 @@
 ---
 name: loopx
-description: Autonomously drain a `.pm` workstream — each pending milestone or inbox note goes to a fresh-context worker that lands it, closes it, blocks it, or drops it; once drained, run the workstream's scheduled routines and listen for new items on origin/main (`--no-listen` exits instead). Use when the user explicitly invokes $loopx or asks to loop, drain, or work through a whole workstream's backlog (e.g. `$loopx w1`). Not for a single task or ordinary code edits.
+description: "Drain a .pm workstream: each pending milestone or inbox note goes to a fresh worker that lands, closes, blocks or drops it; then run its routines and listen on origin/main (--no-listen exits). Use when the user invokes $loopx wN or asks to work through a workstream backlog."
 metadata: {"internal": true}
 ---
 
@@ -121,7 +121,7 @@ When an item is blocked, keep going. Milestones that depend on it show up under 
 
 ## Own CI failures
 
-`/land` ends at the push, so nothing else reads CI. The guard records the commits of every verified worker and asks `gh` about them, on each `board` call and on each poll while listening. It reports a workflow only when the first failing run of its current red streak is on one of this loop's commits. Red that began on someone else's commit is not this loop's to chase: see "Failing checks" in the root `AGENTS.md`.
+`/land` ends at the push, so nothing else reads CI. The guard records the commits of every verified worker and asks `gh` about them, on each `board` call and on each poll while listening. It reports a workflow only when the first failing run of its current red streak is on one of this loop's commits. Red that began on someone else's commit is not this loop's to chase (`worker.md`, failing checks).
 
 A run whose every failed job was cancelled before GitHub gave it a runner is an outage, not a failure: `board` lists it under `ci.starved` with its run URL, never under `own_failures`, and it does not raise `attempt`. Dispatch nothing for it (`CI (cli) runner retry` re-runs `CI (cli)` once by itself), and name any run still listed there in the drained report.
 

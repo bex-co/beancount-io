@@ -1,14 +1,6 @@
 ---
 name: rt-logic-simplifier
-description: Autonomous maintenance routine that finds one convoluted unit of
-  business logic in a monorepo package — deep nesting, boolean spaghetti,
-  interleaved concerns — pins its behavior with tests, simplifies it in place
-  with zero behavior change, and lands via /land. Use only when the user
-  explicitly invokes /rt-logic-simplifier or asks to simplify convoluted
-  existing logic. SKIP for reviewing the current diff (/simplify), removing
-  indirection layers (rt-abstraction-improver), and fixing wrong behavior
-  (rt-logic-bugfixer). The core trigger is "make this convoluted logic read
-  simply without changing what it does".
+description: "Maintenance routine: pin one convoluted unit of business logic with tests and simplify it with zero behavior change, landing via /land. Use only when the user explicitly invokes /rt-logic-simplifier or asks to simplify convoluted existing logic."
 metadata: {"internal": true}
 ---
 

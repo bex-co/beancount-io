@@ -49,7 +49,7 @@ jobs:
           cache-dependency-glob: cli/uv.lock
       - name: Sync CLI (customer bea + upstream oracle)
         working-directory: cli
-        run: uv sync --all-groups
+        run: uv sync --all-groups --locked
       - name: Run skills checks
         env:
           SKILLS_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}

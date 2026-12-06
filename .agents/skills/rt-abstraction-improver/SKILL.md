@@ -1,15 +1,6 @@
 ---
 name: rt-abstraction-improver
-description: Autonomous maintenance routine that flattens over-engineered
-  abstractions in a monorepo package — interfaces with one implementation and no
-  stated reason, passthrough wrappers, one-product factories, delegate-only
-  manager layers — by inlining the single thing behind them and landing via
-  /land. Use only when the user explicitly invokes /rt-abstraction-improver
-  or asks to flatten needless indirection. SKIP for convoluted logic inside one
-  unit (rt-logic-simplifier), imports crossing stated boundaries
-  (rt-abstraction-police), and duplicated implementations
-  (rt-dup-unifier). The core trigger is "remove indirection that has
-  exactly one thing behind it".
+description: "Maintenance routine: inline indirection with exactly one thing behind it (single-implementation interfaces, passthrough wrappers, one-product factories), landing each via /land. Use only when the user explicitly invokes /rt-abstraction-improver or asks to flatten needless indirection."
 metadata: {"internal": true}
 ---
 

@@ -16,8 +16,8 @@ import {
 /**
  * Provisions per-user and admin Gitea API clients. Extracted from
  * `ServerContainer` so workflows/services can depend on this narrow factory
- * instead of the full `IService` container. See backend-v2/AGENTS.md
- * "Composition root".
+ * instead of the full `IService` container (layering:
+ * `src/__tests__/architecture.test.ts`).
  */
 export interface IGiteaClientFactory {
   getPublicApiClient(

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Tests for check-docker-targets.py: the real Docker targets pass, and each
 setting that keeps sign-in and Git working fails on its own when it is removed
-or changed, in either production target and, for Git, in docker-mac.
+or changed, in either production target and, for Git, in docker-mac; so does a
+host port published by a service that must stay internal, and a backend-v2
+that can start before its migrations (Compose or bex.yaml) have run.
 
     python3 scripts/test_check_docker_targets.py
 """
@@ -13,6 +15,7 @@ import pathlib
 import shutil
 import tempfile
 import unittest
+import unittest.mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("check_docker_targets", HERE / "check-docker-targets.py")
@@ -35,6 +38,22 @@ def files(target: pathlib.Path) -> tuple[str, str]:
 def replaced(text: str, old: str, new: str) -> str:
     assert text.count(old) == 1, f"fixture expects exactly one {old!r}"
     return text.replace(old, new)
+
+
+def replaced_in(compose: str, service: str, old: str, new: str) -> str:
+    """Replace the one OLD inside SERVICE's block of a Compose file."""
+    start = compose.index(f"\n  {service}:\n")
+    end = compose.find("\n  ", start + 1)
+    while end != -1 and compose[end + 3] == " ":
+        end = compose.find("\n  ", end + 1)
+    end = len(compose) if end == -1 else end
+    return compose[:start] + replaced(compose[start:end], old, new) + compose[end:]
+
+
+def published(compose: str, service: str, port: str) -> str:
+    """COMPOSE with SERVICE also publishing PORT."""
+    header = f"\n  {service}:\n"
+    return replaced(compose, header, f'{header}    ports:\n      - "{port}"\n')
 
 
 class RealTargets(unittest.TestCase):
@@ -135,6 +154,121 @@ class DockerMacGitAddress(unittest.TestCase):
         # It signs OAuth with a development key, so the production checks do not apply.
         self.assertNotIn("OAUTH_JWKS_FROM_AUTH_SECRET", files(LOCAL)[0])
         self.assertEqual(guard.check_local(files(LOCAL)[0]), [])
+
+
+class PublishedPorts(unittest.TestCase):
+    """Only Caddy's HTTP(S) edge (production) or the three development services (docker-mac) listen on the host."""
+
+    def test_an_internal_service_publishing_a_port_fails(self) -> None:
+        for target in TARGETS:
+            for service, port in (("redis", "6379:6379"), ("ledger", "8000:8000"), ("backend-v2", "4104:4104")):
+                with self.subTest(target=target.name, service=service):
+                    compose, example = files(target)
+                    found = guard.check(published(compose, service, port), example)
+                    self.assertEqual(len(found), 1, found)
+                    self.assertIn(f"{service} publishes host ports; only caddy may", found[0])
+
+    def test_caddy_publishing_more_than_its_http_edge_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                found = guard.check(replaced_in(compose, "caddy", '"80:80"', '"2019:2019"'), example)
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("caddy publishes container port 2019", found[0])
+
+    def test_docker_mac_keeps_datastores_and_the_ledger_internal(self) -> None:
+        compose = files(LOCAL)[0]
+        for service, port in (("postgres", "5432:5432"), ("redis", "6379:6379"), ("ledger", "42603:8000")):
+            with self.subTest(service=service):
+                found = guard.check_local(published(compose, service, port))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"{service} publishes host ports; only backend-v2, dashboard, gitea may", found[0])
+
+    def test_ports_in_a_shared_block_fail(self) -> None:
+        compose, example = files(TARGETS[0])
+        header = "x-logging: &default-logging\n"
+        anchored = replaced(compose, header, f'{header}  ports:\n    - "5432:5432"\n')
+        found = guard.check(anchored, example)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn("`ports:` under `x-logging`", found[0])
+
+
+class MigrationOrder(unittest.TestCase):
+    """backend-v2 never serves against a schema its migrator has not finished."""
+
+    def assert_one_problem(self, compose: str, example: str, needle: str) -> None:
+        found = guard.check(compose, example)
+        self.assertEqual(len(found), 1, found)
+        self.assertIn(needle, found[0])
+
+    def test_backend_v2_starting_before_the_migrator_completes_fails(self) -> None:
+        wait = "      backend-migrate:\n        condition: service_completed_successfully\n"
+        for new in ("      backend-migrate:\n        condition: service_started\n", ""):
+            for target in TARGETS:
+                with self.subTest(target=target.name, new=new):
+                    compose, example = files(target)
+                    changed = replaced_in(compose, "backend-v2", wait, new)
+                    self.assert_one_problem(changed, example, "backend-v2 must wait for backend-migrate")
+
+    def test_a_migrator_that_does_not_migrate_or_is_missing_fails(self) -> None:
+        for target in TARGETS:
+            with self.subTest(target=target.name):
+                compose, example = files(target)
+                self.assert_one_problem(
+                    replaced_in(compose, "backend-migrate", "scripts/migrate-deploy.js", "scripts/other.js"),
+                    example,
+                    "backend-migrate must run `node scripts/migrate-deploy.js`",
+                )
+                self.assert_one_problem(
+                    replaced(compose, "\n  backend-migrate:\n", "\n  backend-migrator:\n"),
+                    example,
+                    "no `backend-migrate` service",
+                )
+
+    def test_single_psql_waits_for_its_roles_and_databases(self) -> None:
+        compose, example = files(TARGETS[1])
+        wait = "      postgres-init:\n        condition: service_completed_successfully\n"
+        for service in ("backend-migrate", "gitea"):
+            with self.subTest(service=service):
+                self.assert_one_problem(
+                    replaced_in(compose, service, wait, "      postgres-init:\n        condition: service_started\n"),
+                    example,
+                    f"{service} must wait for postgres-init",
+                )
+
+
+class BexMigratesBeforeServing(unittest.TestCase):
+    START = "node scripts/migrate-deploy.js; exec yarn start"
+
+    def setUp(self) -> None:
+        self.blueprint = guard.BLUEPRINT.read_text()
+
+    def test_the_real_blueprint_passes(self) -> None:
+        self.assertEqual(guard.blueprint_problems(self.blueprint), [])
+
+    def test_dropping_reordering_or_ignoring_a_failed_migration_fails(self) -> None:
+        for old, new, needle in (
+            (self.START, "exec yarn start", "no dockerCommand runs"),
+            (self.START, "yarn start & node scripts/migrate-deploy.js", "must `exec yarn start` after"),
+            ("sh -c 'set -e; export PUBLIC_URL_FROM", "sh -c 'export PUBLIC_URL_FROM", "must stop the container"),
+        ):
+            with self.subTest(new=new):
+                found = guard.blueprint_problems(replaced(self.blueprint, old, new))
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(needle, found[0])
+
+    def test_chaining_the_start_with_and_also_stops_on_failure(self) -> None:
+        chained = replaced(self.blueprint, "sh -c 'set -e; export PUBLIC_URL_FROM", "sh -c 'export PUBLIC_URL_FROM")
+        chained = replaced(chained, self.START, "node scripts/migrate-deploy.js && exec yarn start")
+        self.assertEqual(guard.blueprint_problems(chained), [])
+
+    def test_the_default_run_checks_the_blueprint(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            broken = pathlib.Path(scratch) / "bex.yaml"
+            broken.write_text(replaced(self.blueprint, self.START, "exec yarn start"))
+            with unittest.mock.patch.object(guard, "BLUEPRINT", broken):
+                self.assertEqual(guard.main(["check-docker-targets.py"]), 1)
+                self.assertEqual(guard.main(["check-docker-targets.py", str(LOCAL)]), 0)
 
 
 class CommandLine(unittest.TestCase):

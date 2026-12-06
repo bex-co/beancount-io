@@ -1,11 +1,6 @@
 ---
 name: qa-find-bugs-cli
-description: >-
-  Hunt bugs in the Beancount.io bea CLI by running real commands against isolated
-  synthetic ledgers, checking output and file effects, reproducing failures,
-  tracing root causes, and deduplicating findings. Use for CLI QA or a terminal
-  bug hunt. Skip ordinary code review, bug implementation, ledger bookkeeping,
-  and browser or native-mobile QA.
+description: "Hunt bugs in the bea CLI by running real commands against isolated synthetic ledgers, reproducing failures, tracing root causes and deduplicating findings. Use for CLI QA or a terminal bug hunt; not for code review, implementing fixes, or browser or mobile QA."
 metadata: {"internal": true}
 ---
 

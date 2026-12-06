@@ -73,7 +73,7 @@ If `/land` surfaces a failure it cannot fix (a rebase conflict it can't resolve,
 
 ## Failing checks
 
-The repo-wide rule is "Failing checks" in the root `AGENTS.md`: speed comes first, your own red is always fixed, and someone else's red never stops you. Applied here:
+The rule for failing checks: speed comes first, your own red is always fixed, and someone else's red never stops you. A check is yours when it passes without your change and fails with it. Applied here:
 
 - **Yours**: the check passes without your change and fails with it. Fix it before you land. If you cannot, the item is a block.
 - **Not yours**: the check already fails without your change. Show it: run the same check with your change set aside (a named stash), or point to the same failure in a recent CI run on `main`. Then fix it in its own commit if that takes a few minutes. If it does not, leave it, land your own work, and name the check and the evidence in `notes`. It never blocks your item.

@@ -204,7 +204,51 @@ def check_skill_md() -> None:
             fail(f"{rel}: a customer skill must not set metadata internal; public installers would hide it")
         if not customer_facing and data.get("internal") is not True:
             fail(f"{rel}: a development skill must set metadata: {{\"internal\": true}} so public installers skip it")
+        if customer_facing:
+            check_registry_frontmatter(rel, meta, data)
         print(f"OK frontmatter {rel}")
+
+
+# What registries read from every customer skill: the suite's one license
+# (skills/LICENSE), the binary OpenClaw/ClawHub require with the installs that
+# provide it, and the Hermes Agent category and tags.
+CUSTOMER_LICENSE = "MIT-0"
+OPENCLAW_BINS = {"bea", "bean-check"}
+BEA_INSTALLS = {"brew": ("formula", "bex-co/tap/bea"), "uv": ("package", "beancount-io")}
+
+
+def check_registry_frontmatter(rel: Path, meta: dict[str, str], data: dict) -> None:
+    if meta.get("license") != CUSTOMER_LICENSE:
+        fail(
+            f"{rel}: frontmatter must declare `license: {CUSTOMER_LICENSE}`; everything under skills/ ships "
+            "under the one canonical skills/LICENSE"
+        )
+    openclaw, hermes = data.get("openclaw"), data.get("hermes")
+    if not isinstance(openclaw, dict) or not isinstance(hermes, dict):
+        fail(
+            f"{rel}: metadata needs `openclaw` (required binary and bea installs) and `hermes` (category and "
+            "tags) mappings for the registry hosts; copy the block from a sibling customer skill"
+        )
+    requires = openclaw.get("requires")
+    bins = requires.get("anyBins") if isinstance(requires, dict) else None
+    if not isinstance(bins, list) or "bea" not in bins or not set(bins) <= OPENCLAW_BINS:
+        fail(f"{rel}: metadata.openclaw.requires.anyBins must list `bea`, optionally `bean-check`, nothing else")
+    installs = openclaw.get("install")
+    for kind, (field, value) in BEA_INSTALLS.items():
+        if not isinstance(installs, list) or not any(
+            isinstance(item, dict)
+            and item.get("kind") == kind
+            and item.get(field) == value
+            and "bea" in (item.get("bins") or [])
+            for item in installs
+        ):
+            fail(
+                f"{rel}: metadata.openclaw.install needs a `kind: {kind}` entry with `{field}: {value}` and "
+                "`bins: [bea]`, so a host can install bea"
+            )
+    category, tags = hermes.get("category"), hermes.get("tags")
+    if not isinstance(category, str) or not category or not isinstance(tags, list) or not tags:
+        fail(f"{rel}: metadata.hermes needs a `category` and a non-empty `tags` list")
 
 
 def metadata_block(path: Path) -> list[str] | None:
@@ -655,6 +699,11 @@ def check_plugin_manifests() -> None:
             fail(f"plugin manifests disagree on {field}: marketplace entry {entry.get(field)!r} vs plugin.json {plugin.get(field)!r} (one shared suite version — bump both together)")
     if not SEMVER.match(str(entry.get("version", ""))):
         fail(f"plugin manifests: version {entry.get('version')!r} is not semver X.Y.Z")
+    if plugin.get("license") != CUSTOMER_LICENSE:
+        fail(
+            f"plugin manifests: license must be {CUSTOMER_LICENSE!r}, the license of every customer skill "
+            f"(skills/LICENSE), not {plugin.get('license')!r}"
+        )
     codex_entries = codex_marketplace.get("plugins") or []
     if (
         codex_marketplace.get("name") != "beancount-io"

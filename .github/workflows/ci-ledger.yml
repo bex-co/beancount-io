@@ -40,10 +40,10 @@ jobs:
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn typecheck
-      # Knip's dead-code gate only. `yarn lint` is deliberately NOT used here:
-      # it runs `eslint --fix`, which in CI would rewrite files and pass
-      # instead of reporting. Splitting that script into a checking `lint` and
-      # a separate `lint:fix` would let CI enforce the ESLint rules too.
+      # ESLint without --fix, then Knip's dead-code gate. `yarn lint` is not
+      # used here: it runs `eslint --fix`, which in CI would rewrite files and
+      # pass instead of reporting.
+      - run: yarn lint:check
       - run: yarn lint:deadcode
       # WASM-free unit suites: the worker-pool protocol (a poisoned thread is
       # retired, an ordinary error is not), the BQL complexity guard, and the

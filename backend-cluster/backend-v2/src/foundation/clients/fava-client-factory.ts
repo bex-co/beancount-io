@@ -17,8 +17,8 @@ import {
 /**
  * Provisions per-user / per-ledger Fava API clients. Extracted from
  * `ServerContainer` so workflows and services can depend on this narrow factory
- * without reaching for the full `IService` container. See
- * backend-v2/AGENTS.md "Composition root".
+ * without reaching for the full `IService` container (layering:
+ * `src/__tests__/architecture.test.ts`).
  */
 export interface IFavaClientFactory {
   getApiContext(userId: string): Promise<FavaApiContext>;

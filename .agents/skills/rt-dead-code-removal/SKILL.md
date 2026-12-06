@@ -1,16 +1,6 @@
 ---
 name: rt-dead-code-removal
-description: Autonomous maintenance routine that deletes provably unreachable code
-  from one monorepo package using the repo's own detectors (yarn lint:deadcode /
-  make deadcode / scripts/lint-deadcode.sh), verifies every hit against dynamic
-  references before deleting, and lands each removal via /land. Use only when the
-  user explicitly invokes /rt-dead-code-removal or asks to find and delete
-  dead or unused code. SKIP for dead branches behind a feature flag
-  (rt-shipped-feature-inliner), live duplicates whose callers need repointing
-  (rt-dup-unifier), tests that pass but assert nothing
-  (rt-useless-test-pruner), or live single-implementation indirection
-  (rt-abstraction-improver). The core trigger is "find and delete code
-  nothing can reach".
+description: "Maintenance routine: delete code the dead-code detectors flag and a dynamic-reference check proves unreachable, landing each removal via /land. Use only when the user explicitly invokes /rt-dead-code-removal or asks to find and delete dead code."
 metadata: {"internal": true}
 ---
 
@@ -72,7 +62,7 @@ so the detector stays trustworthy.
 
 - Prefer the safe fixers where they apply: `yarn lint:deadcode:fix` /
   `make deadcode-fix` — then **review the resulting diff before keeping it**
-  (root `AGENTS.md` rule). Discard anything the proof step didn't cover.
+  (the fixers can delete files). Discard anything the proof step didn't cover.
 - Delete manually what the fixers can't reach (commented-out blocks,
   unreachable branches).
 - Delete tests and fixtures whose only purpose was exercising the removed code

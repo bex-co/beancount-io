@@ -1,10 +1,6 @@
 ---
 name: qa-find-bugs-mobile
-description: >-
-  Hunt bugs in the running Beancount mobile app using local Expo MCP on the
-  iPhone 17e simulator, sign in with QA_EMAIL and QA_PASSWORD, reproduce failures,
-  trace root causes, and deduplicate findings. Use for native mobile QA. Skip
-  browser-only dashboard QA, ordinary code review, and store releases.
+description: "Hunt bugs in the running mobile app with Expo MCP on the iPhone 17e simulator (QA_EMAIL and QA_PASSWORD), reproduce failures, trace root causes and deduplicate findings. Use for native mobile QA; not for dashboard QA, code review or store releases."
 metadata: {"internal": true}
 ---
 

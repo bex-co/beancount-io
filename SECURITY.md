@@ -12,8 +12,8 @@ Security fixes target the following versions:
 | Source builds and self-hosted deployments | Current `main`, with the owning package's supported runtime and dependencies |
 
 See the [releases](https://github.com/bex-co/beancount-io/releases) for published
-CLI and mobile versions, and [AGENTS.md](./AGENTS.md#tooling) for runtime
-requirements. Reports about older versions are welcome, but maintainers may ask
+CLI and mobile versions, and each package's `package.json` `engines` field (or
+`cli/pyproject.toml`) for runtime requirements. Reports about older versions are welcome, but maintainers may ask
 you to reproduce the issue on a supported version. Backports to older releases
 are not guaranteed.
 

@@ -1,14 +1,6 @@
 ---
 name: rt-flaky-test-fixer
-description: Autonomous maintenance routine that root-causes intermittently
-  failing CI tests — mining GitHub Actions history for same-commit red-to-green
-  reruns, reproducing locally with repeated runs, fixing the real
-  nondeterminism (timers, teardown, ordering, unawaited promises), and landing
-  via /land after 20 consecutive green runs. Use only when the user explicitly
-  invokes /rt-flaky-test-fixer or asks to hunt down flaky tests. SKIP for
-  tests that can never fail (rt-useless-test-pruner) and for logic bugs
-  that fail deterministically (rt-logic-bugfixer). The core trigger is
-  "this test sometimes fails; make it deterministic".
+description: "Maintenance routine: find intermittently failing CI tests from same-commit reruns, fix the real nondeterminism, and land via /land after 20 consecutive green runs. Use only when the user explicitly invokes /rt-flaky-test-fixer or asks to hunt flaky tests."
 metadata: {"internal": true}
 ---
 

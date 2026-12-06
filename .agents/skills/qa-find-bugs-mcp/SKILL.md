@@ -1,13 +1,6 @@
 ---
 name: qa-find-bugs-mcp
-description: >-
-  Hunt bugs in the Beancount.io remote MCP server by driving the real
-  POST /api-gateway/mcp endpoint with JSON-RPC and real MCP clients, checking
-  transport, discovery, credential boundaries, tool and resource results, the
-  result envelope and prompts against REST/GraphQL controls, reproducing
-  failures, tracing root causes, and deduplicating findings. Use for MCP QA or
-  an agent-endpoint bug hunt. Skip ordinary code review, bug implementation,
-  browser, native-mobile, and CLI QA.
+description: "Hunt bugs in the remote MCP server by driving POST /api-gateway/mcp with JSON-RPC and real MCP clients, comparing with REST and GraphQL, reproducing failures and deduplicating findings. Use for MCP QA or an agent-endpoint bug hunt; not for code review or other QA."
 metadata: {"internal": true}
 ---
 

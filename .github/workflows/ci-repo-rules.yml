@@ -1,0 +1,23 @@
+name: CI (repo rules)
+
+# Repo-wide rules from the root AGENTS.md, checked on every change: package
+# independence, GPL containment, no tracked or cited scratch, the ADR index.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: repo-rules-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    name: repo rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check-repo-rules.py
+      - name: checker tests
+        run: python3 scripts/test_check_repo_rules.py

@@ -1,6 +1,6 @@
 ---
 name: prune-agent-docs
-description: Audit unstructured agent-facing prose (AGENTS.md files, skills, cursor rules, architecture/spec markdown) and replace as much as possible with executable code, types, lints, and tests, then prove empirically which text earns its context window. Use only when the user explicitly invokes /prune-agent-docs or asks to audit, prune, or evaluate agent instructions and skills.
+description: "Replace agent-facing prose (AGENTS.md, skills, rules, spec docs) with code, lints and tests, then prove by ablation which text earns its context. Use only when the user explicitly invokes /prune-agent-docs or asks to audit, prune, or evaluate agent instructions and skills."
 metadata: {"internal": true}
 ---
 

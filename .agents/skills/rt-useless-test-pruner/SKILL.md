@@ -1,14 +1,6 @@
 ---
 name: rt-useless-test-pruner
-description: Autonomous maintenance routine that finds tests that cannot fail —
-  no real assertions, tautologies that assert a mock returns what it was told,
-  mock-everything tests that never touch the unit — proves it mechanically by
-  breaking the covered behavior and watching the test stay green, deletes them,
-  and lands via /land. Use only when the user explicitly invokes
-  /rt-useless-test-pruner or asks to prune useless/worthless tests. SKIP
-  for tests that fail intermittently (rt-flaky-test-fixer), tests of code
-  being deleted (they travel with their code), and slow-but-valid tests. The
-  core trigger is "delete tests that can't fail".
+description: "Maintenance routine: delete tests that cannot fail, proven by breaking the covered behavior and watching them stay green, landing via /land. Use only when the user explicitly invokes /rt-useless-test-pruner or asks to prune useless tests."
 metadata: {"internal": true}
 ---
 

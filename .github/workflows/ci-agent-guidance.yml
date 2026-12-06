@@ -12,6 +12,17 @@ on:
       - ".agents/skills/**"
       - "skills/**"
       - "scripts/check-agent-guidance.py"
+      - "**/CLAUDE.md"
+      - "**/GEMINI.md"
+      - "**/.cursorrules"
+      - "**/.windsurfrules"
+      - "**/.clinerules"
+      - "**/.cursor/**"
+      - "**/copilot-instructions.md"
+      - ".github/instructions/**"
+      - ".claude/commands/**"
+      - "scripts/git-guard.py"
+      - "scripts/test_git_guard.py"
       - "scripts/loopx-guard.py"
       - "scripts/test_loopx_guard.py"
       - "scripts/bash-rm-guard.py"
@@ -30,6 +41,17 @@ on:
       - ".agents/skills/**"
       - "skills/**"
       - "scripts/check-agent-guidance.py"
+      - "**/CLAUDE.md"
+      - "**/GEMINI.md"
+      - "**/.cursorrules"
+      - "**/.windsurfrules"
+      - "**/.clinerules"
+      - "**/.cursor/**"
+      - "**/copilot-instructions.md"
+      - ".github/instructions/**"
+      - ".claude/commands/**"
+      - "scripts/git-guard.py"
+      - "scripts/test_git_guard.py"
       - "scripts/loopx-guard.py"
       - "scripts/test_loopx_guard.py"
       - "scripts/bash-rm-guard.py"
@@ -53,5 +75,7 @@ jobs:
         run: python3 scripts/test_loopx_guard.py
       - name: background rm-guard hook tests
         run: python3 scripts/test_bash_rm_guard.py
+      - name: worktree and no-verify guard hook tests
+        run: python3 scripts/test_git_guard.py
       - name: routine pre-PR check tests
         run: bash scripts/rt-pre-pr-check.test.sh

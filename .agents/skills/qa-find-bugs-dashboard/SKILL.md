@@ -1,10 +1,6 @@
 ---
 name: qa-find-bugs-dashboard
-description: >-
-  Exercise the running Beancount.io dashboard with headless Playwright, use QA_EMAIL and
-  QA_PASSWORD for login, reproduce bugs, trace fixes to source, and deduplicate
-  findings. Use for dashboard QA or a browser bug hunt. Skip ordinary code review,
-  bug implementation, and native-mobile QA (use qa-find-bugs-mobile).
+description: "Exercise the running dashboard with headless Playwright (QA_EMAIL and QA_PASSWORD login), reproduce bugs, trace them to source and deduplicate findings. Use for dashboard QA or a browser bug hunt; not for code review, fixes, or native mobile (qa-find-bugs-mobile)."
 metadata: {"internal": true}
 ---
 

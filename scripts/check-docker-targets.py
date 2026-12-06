@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guard the Docker targets' sign-in and Git wiring.
+"""Guard the Docker targets' sign-in and Git wiring, published ports, and migration order.
 
 `deploy/docker` and `deploy/docker-single-psql` are what a self-hoster follows
 step by step, and two settings in them decide whether the mobile app, OAuth
@@ -18,6 +18,16 @@ MCP hosts and Git over HTTPS work at all (w0/m10). For each of them this checks:
 applies there: its `GIT_PUBLIC_URL` is `${SERVER_URL}/git`, the published
 backend port, not Gitea's (w0/057).
 
+Every target keeps the ledger, PostgreSQL, Redis and the app services on the
+Compose network: in `docker` and `docker-single-psql` only Caddy publishes host
+ports, and only its HTTP(S) edge (80/443); in `docker-mac` only the three
+user-facing development services do. Schema migrations finish before
+backend-v2 serves: in the production targets backend-v2 waits for the one-shot
+`backend-migrate` service to complete, which waits for `postgres-init` when the
+target has one; on bex (the root `bex.yaml`, checked in the default run) the
+API's start command runs `scripts/migrate-deploy.js`, stopping on failure,
+before `yarn start`.
+
     python3 scripts/check-docker-targets.py [target directory ...]
 
 It reads the files as text (the standard library has no YAML parser) and
@@ -34,7 +44,16 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRODUCTION_TARGETS = [ROOT / "deploy" / "docker", ROOT / "deploy" / "docker-single-psql"]
 LOCAL_TARGET = ROOT / "deploy" / "docker-mac"
 DEFAULT_TARGETS = [*PRODUCTION_TARGETS, LOCAL_TARGET]
+BLUEPRINT = ROOT / "bex.yaml"
 NO_BACKEND = "docker-compose.yml: no `environment:` found for the backend-v2 service"
+
+# The only services that may publish host ports. Anything else stays on the
+# Compose network (`expose:`); a new publisher needs a documented operational
+# reason in the target's README and an entry here.
+EDGE_PUBLISHERS = {"caddy"}
+EDGE_PORTS = {"80", "443"}
+LOCAL_PUBLISHERS = {"dashboard", "backend-v2", "gitea"}
+MIGRATOR = "scripts/migrate-deploy.js"
 
 SERVICE = re.compile(r"^  ([A-Za-z0-9_.-]+):\s*$")
 ENVIRONMENT = re.compile(r"^    environment:\s*$")
@@ -42,6 +61,7 @@ ENV_ENTRY = re.compile(r"^      ([A-Z0-9_]+):\s*(.*?)\s*$")
 PASS_THROUGH = re.compile(r"^\$\{OAUTH_JWKS_FROM_AUTH_SECRET(:?-)?\}$")
 GIT_PROXY = re.compile(r"^https://\$\{API_DOMAIN(:?[?-][^}]*)?\}/git$")
 LOCAL_GIT_PROXY = re.compile(r"^\$\{SERVER_URL(:?-[^}]*)?\}/git$")
+TOP_LEVEL = re.compile(r"^([A-Za-z0-9_.-]+):")
 
 
 def without_comment(line: str) -> str:
@@ -69,6 +89,149 @@ def backend_environment(compose: str) -> dict[str, str]:
     return env
 
 
+def services(compose: str) -> dict[str, list[str]]:
+    """Each service under `services:` with its comment-free body lines."""
+    found: dict[str, list[str]] = {}
+    section: str | None = None
+    current: str | None = None
+    for raw in compose.splitlines():
+        line = without_comment(raw)
+        if not line.strip():
+            continue
+        if top := TOP_LEVEL.match(line):
+            section, current = top.group(1), None
+        elif section == "services" and (match := SERVICE.match(line)):
+            current = match.group(1)
+            found[current] = []
+        elif current is not None:
+            found[current].append(line)
+    return found
+
+
+def service_key(body: list[str], key: str) -> list[str] | None:
+    """A service-level KEY's inline value and nested lines, stripped; None when absent."""
+    value: list[str] | None = None
+    inside = False
+    for line in body:
+        if len(line) - len(line.lstrip()) == 4:
+            name, _, inline = line.strip().partition(":")
+            inside = name == key
+            if inside:
+                value = [inline.strip()] if inline.strip() else []
+        elif inside and value is not None:
+            value.append(line.strip())
+    return value
+
+
+def dependencies(body: list[str]) -> dict[str, str]:
+    """A service's `depends_on`, each dependency with its condition (`service_started` by default)."""
+    deps: dict[str, str] = {}
+    current: str | None = None
+    for line in service_key(body, "depends_on") or []:
+        if line.startswith("- "):
+            deps[line[2:].strip().strip("'\"")] = "service_started"
+        elif line.endswith(":"):
+            current = line[:-1].strip()
+            deps[current] = "service_started"
+        elif current is not None and line.startswith("condition:"):
+            deps[current] = line.partition(":")[2].strip()
+    return deps
+
+
+def port_problems(compose: str, publishers: set[str], edge_only: bool) -> list[str]:
+    """Only PUBLISHERS publish host ports; with EDGE_ONLY, only Caddy's HTTP(S) ports."""
+    problems: list[str] = []
+    section: str | None = None
+    for raw in compose.splitlines():
+        line = without_comment(raw)
+        if top := TOP_LEVEL.match(line):
+            section = top.group(1)
+        elif line.strip() == "ports:" or line.strip().startswith("ports: "):
+            if section != "services":
+                problems.append(
+                    f"docker-compose.yml: `ports:` under `{section}` publishes ports for every service that "
+                    "merges it; publish per service so this check can see who listens on the host"
+                )
+    allowed = ", ".join(sorted(publishers))
+    for name, body in services(compose).items():
+        ports = service_key(body, "ports")
+        if ports is None:
+            continue
+        if name not in publishers:
+            problems.append(
+                f"docker-compose.yml: {name} publishes host ports; only {allowed} may. Keep the ledger, "
+                "PostgreSQL, Redis and app services on the Compose network (`expose:`), or document the "
+                "operational need in the target's README and add the service to scripts/check-docker-targets.py"
+            )
+            continue
+        if not edge_only:
+            continue
+        for entry in ports:
+            entry = entry.removeprefix("- ").strip().strip("'\"")
+            key, _, value = entry.partition(":")
+            if key == "target":
+                container = value.strip()
+            elif re.fullmatch(r"[a-z_]+", key):
+                continue  # another long-syntax field (published, protocol, mode)
+            else:
+                container = entry.rsplit(":", 1)[-1].split("/")[0]
+            if container not in EDGE_PORTS:
+                problems.append(
+                    f"docker-compose.yml: {name} publishes container port {container}; the edge serves only "
+                    "HTTP(S) on 80 and 443 (Git over SSH is the opt-in docker-compose.ssh.yml overlay)"
+                )
+    return problems
+
+
+def migration_problems(compose: str) -> list[str]:
+    """backend-v2 starts only after `backend-migrate` applied the schema, which waits for `postgres-init`."""
+    found = services(compose)
+    migrate = found.get("backend-migrate")
+    if migrate is None:
+        return [
+            "docker-compose.yml: no `backend-migrate` service; a one-shot service running "
+            f"`node {MIGRATOR}` must apply the schema before backend-v2 starts"
+        ]
+    problems: list[str] = []
+    if MIGRATOR not in " ".join(service_key(migrate, "command") or []):
+        problems.append(f"docker-compose.yml: backend-migrate must run `node {MIGRATOR}`")
+    waits = [("backend-v2", "backend-migrate")]
+    if "postgres-init" in found:
+        waits += [("backend-migrate", "postgres-init"), ("gitea", "postgres-init")]
+    for service, dependency in waits:
+        condition = dependencies(found.get(service, [])).get(dependency)
+        if condition != "service_completed_successfully":
+            problems.append(
+                f"docker-compose.yml: {service} must wait for {dependency} with "
+                f"`depends_on: {dependency}: condition: service_completed_successfully` "
+                f"(found: {condition or 'no dependency'}), or it starts before its schema, roles or databases exist"
+            )
+    return problems
+
+
+def blueprint_problems(blueprint: str) -> list[str]:
+    """bex: the API migrates in its start command, stopping on failure, before it serves."""
+    lines = [without_comment(raw) for raw in blueprint.splitlines()]
+    commands = [line.partition("dockerCommand:")[2] for line in lines if "dockerCommand:" in line]
+    migrating = [command for command in commands if MIGRATOR in command]
+    if not migrating:
+        return [
+            f"bex.yaml: no dockerCommand runs `node {MIGRATOR}`; the API applies its schema in its start "
+            "command, because bex's pre-deploy job cannot reach the database"
+        ]
+    problems: list[str] = []
+    for command in migrating:
+        before, _, after = command.partition(MIGRATOR)
+        if "yarn start" not in after:
+            problems.append(f"bex.yaml: the API's dockerCommand must `exec yarn start` after `node {MIGRATOR}`")
+        if "set -e" not in before and not re.match(r"\s*&&", after):
+            problems.append(
+                f"bex.yaml: a failed `node {MIGRATOR}` must stop the container (`set -e` first, or `&&` "
+                "before the start), not serve against an unmigrated schema"
+            )
+    return problems
+
+
 def env_example_values(text: str) -> dict[str, str]:
     """The uncommented `KEY=value` lines of an `.env` file."""
     values: dict[str, str] = {}
@@ -89,9 +252,11 @@ def git_problems(env: dict[str, str], pattern: re.Pattern[str], wanted: str) -> 
 
 
 def check_local(compose: str) -> list[str]:
-    """docker-mac: only the Git address applies."""
+    """docker-mac: the Git address and its three published development ports."""
     env = backend_environment(compose)
-    return git_problems(env, LOCAL_GIT_PROXY, "${SERVER_URL}/git") if env else [NO_BACKEND]
+    if not env:
+        return [NO_BACKEND]
+    return git_problems(env, LOCAL_GIT_PROXY, "${SERVER_URL}/git") + port_problems(compose, LOCAL_PUBLISHERS, False)
 
 
 def check(compose: str, env_example: str) -> list[str]:
@@ -113,6 +278,8 @@ def check(compose: str, env_example: str) -> list[str]:
         )
 
     problems += git_problems(env, GIT_PROXY, "https://${API_DOMAIN}/git")
+    problems += port_problems(compose, EDGE_PUBLISHERS, True)
+    problems += migration_problems(compose)
 
     values = env_example_values(env_example)
     if values.get("OAUTH_JWKS_FROM_AUTH_SECRET") != "true":
@@ -131,6 +298,14 @@ def check(compose: str, env_example: str) -> list[str]:
 def main(argv: list[str]) -> int:
     targets = [pathlib.Path(arg) for arg in argv[1:]] or DEFAULT_TARGETS
     failed = False
+    if not argv[1:]:
+        if problems := blueprint_problems(BLUEPRINT.read_text()):
+            failed = True
+            print(f"{BLUEPRINT.name}: {len(problems)} problem(s)", file=sys.stderr)
+            for problem in problems:
+                print(f"  {problem}", file=sys.stderr)
+        else:
+            print(f"OK: {BLUEPRINT.name} migrates before the API serves")
     for target in targets:
         compose = (target / "docker-compose.yml").read_text()
         local = target.name == LOCAL_TARGET.name
@@ -141,9 +316,12 @@ def main(argv: list[str]) -> int:
             for problem in problems:
                 print(f"  {problem}", file=sys.stderr)
         elif local:
-            print(f"OK: {target.name} serves Git through its proxy")
+            print(f"OK: {target.name} serves Git through its proxy and publishes only its development ports")
         else:
-            print(f"OK: {target.name} derives its OAuth key from AUTH_SECRET and serves Git through its proxy")
+            print(
+                f"OK: {target.name} derives its OAuth key from AUTH_SECRET, serves Git through its proxy, "
+                "publishes only Caddy's edge, and migrates before backend-v2 starts"
+            )
     return 1 if failed else 0
 
 

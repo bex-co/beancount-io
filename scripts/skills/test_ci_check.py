@@ -32,6 +32,33 @@ def load_ci_check():
 
 ci_check = load_ci_check()
 
+# The registry frontmatter every customer skill carries (license and metadata).
+REGISTRY_FRONTMATTER = (
+    "license: MIT-0\n"
+    "metadata:\n"
+    "  openclaw:\n"
+    "    homepage: 'https://example.com/skills'\n"
+    "    requires:\n"
+    "      anyBins:\n"
+    "        - bea\n"
+    "        - bean-check\n"
+    "    install:\n"
+    "      - id: brew\n"
+    "        kind: brew\n"
+    "        formula: bex-co/tap/bea\n"
+    "        bins:\n"
+    "          - bea\n"
+    "      - id: uv\n"
+    "        kind: uv\n"
+    "        package: beancount-io\n"
+    "        bins:\n"
+    "          - bea\n"
+    "  hermes:\n"
+    "    category: finance\n"
+    "    tags:\n"
+    "      - beancount\n"
+)
+
 
 class TestSkillTrees(unittest.TestCase):
     def setUp(self):
@@ -63,8 +90,8 @@ class TestSkillTrees(unittest.TestCase):
         path = directory / name / "SKILL.md"
         path.parent.mkdir(parents=True)
         # A valid development fixture carries the internal flag, like the real tree.
-        flag = 'metadata: {"internal": true}\n' if directory == self.development else ""
-        path.write_text(f"---\nname: {name}\ndescription: A fixture skill.\n{flag}---\n")
+        extra = 'metadata: {"internal": true}\n' if directory == self.development else REGISTRY_FRONTMATTER
+        path.write_text(f"---\nname: {name}\ndescription: A fixture skill.\n{extra}---\n")
         return path
 
     def test_separate_trees_are_validated(self):
@@ -141,13 +168,7 @@ class TestSkillTrees(unittest.TestCase):
         self.assertEqual((meta["name"], meta["description"]), ("beancount-ask", "d"))
 
     def test_customer_metadata_must_be_a_block_yaml_mapping(self):
-        block = (
-            "name: beancount-ask\ndescription: d\nmetadata:\n"
-            "  openclaw:\n    homepage: 'https://example.com/skills'\n"
-            "    requires:\n      anyBins:\n        - bea\n    install:\n"
-            "      - id: uv\n        bins:\n          - bea\n"
-            "  hermes:\n    tags:\n      - beancount\n"
-        )
+        block = f"name: beancount-ask\ndescription: d\n{REGISTRY_FRONTMATTER}"
         self.assertEqual(self.check_frontmatter(block), "")
         path = self.customer / "beancount-ask/SKILL.md"
         self.assertEqual(
@@ -155,10 +176,13 @@ class TestSkillTrees(unittest.TestCase):
             {
                 "openclaw": {
                     "homepage": "https://example.com/skills",
-                    "requires": {"anyBins": ["bea"]},
-                    "install": [{"id": "uv", "bins": ["bea"]}],
+                    "requires": {"anyBins": ["bea", "bean-check"]},
+                    "install": [
+                        {"id": "brew", "kind": "brew", "formula": "bex-co/tap/bea", "bins": ["bea"]},
+                        {"id": "uv", "kind": "uv", "package": "beancount-io", "bins": ["bea"]},
+                    ],
                 },
-                "hermes": {"tags": ["beancount"]},
+                "hermes": {"category": "finance", "tags": ["beancount"]},
             },
         )
         for metadata, why in (
@@ -172,6 +196,39 @@ class TestSkillTrees(unittest.TestCase):
             "name: beancount-ask\ndescription: d\nmetadata:\n  openclaw: {requires: {}}\n"
         )
         self.assertIn("uses YAML this checker does not read", flow)
+
+    def test_customer_skills_declare_the_suite_license(self):
+        for line, why in (
+            ("license: MIT-0\n", ""),
+            ("", "must declare `license: MIT-0`"),
+            ("license: MIT\n", "must declare `license: MIT-0`"),
+        ):
+            with self.subTest(line=line):
+                registry = REGISTRY_FRONTMATTER.replace("license: MIT-0\n", line)
+                frontmatter = f"name: beancount-ask\ndescription: d\n{registry}"
+                err = self.check_frontmatter(frontmatter)
+                if why:
+                    self.assertIn(why, err)
+                else:
+                    self.assertEqual(err, "")
+
+    def test_customer_skills_carry_openclaw_and_hermes_metadata(self):
+        for old, new, why in (
+            ("  hermes:\n    category: finance\n    tags:\n      - beancount\n", "", "metadata needs `openclaw`"),
+            ("        - bea\n        - bean-check\n", "        - bean-check\n", "anyBins must list `bea`"),
+            ("        - bean-check\n", "        - python3\n", "anyBins must list `bea`"),
+            ("formula: bex-co/tap/bea", "formula: bea", "`kind: brew` entry with `formula: bex-co/tap/bea`"),
+            ("package: beancount-io", "package: beancount", "`kind: uv` entry with `package: beancount-io`"),
+            ("    tags:\n      - beancount\n", "", "metadata.hermes needs a `category`"),
+            ("    category: finance\n", "", "metadata.hermes needs a `category`"),
+        ):
+            with self.subTest(new=new, why=why):
+                registry = REGISTRY_FRONTMATTER.replace(old, new)
+                self.assertNotEqual(registry, REGISTRY_FRONTMATTER)
+                err = self.check_frontmatter(f"name: beancount-ask\ndescription: d\n{registry}")
+                self.assertIn(why, err)
+        without = "name: beancount-ask\ndescription: d\nlicense: MIT-0\n"
+        self.assertIn("metadata needs `openclaw`", self.check_frontmatter(without))
 
     def test_inconsistent_metadata_indentation_is_rejected(self):
         err = self.check_frontmatter(
@@ -381,7 +438,7 @@ class TestPluginManifests(unittest.TestCase):
             "source": "./skills",
             "description": "Ledger skills.",
             "version": "0.1.0",
-            "license": "MIT",
+            "license": "MIT-0",
             "skills": ["./beancount-add", "./beancount-ask"],
         }
         for patch in (
@@ -395,7 +452,7 @@ class TestPluginManifests(unittest.TestCase):
     def write_manifests(self, entry=None, plugin=None, codex=None):
         entry = dict(self.entry, **(entry or {}))
         plugin = dict(
-            {"name": "beancount-io", "version": "0.1.0", "description": "Ledger skills.", "license": "MIT"},
+            {"name": "beancount-io", "version": "0.1.0", "description": "Ledger skills.", "license": "MIT-0"},
             **(plugin or {}),
         )
         (self.root / ".claude-plugin/marketplace.json").write_text(
@@ -449,6 +506,10 @@ class TestPluginManifests(unittest.TestCase):
             with self.subTest(field=field):
                 self.write_manifests(plugin={field: "different"})
                 self.assertIn(f"plugin manifests disagree on {field}", self.check())
+
+    def test_the_suite_license_is_mit_0_on_both_hosts(self):
+        self.write_manifests(entry={"license": "MIT"}, plugin={"license": "MIT"})
+        self.assertIn("license must be 'MIT-0'", self.check())
 
     def test_claude_source_cannot_reach_development_skills(self):
         self.write_manifests(entry={"source": "./.agents/skills"})

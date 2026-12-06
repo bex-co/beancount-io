@@ -35,8 +35,8 @@ The CLI uses uv. For a backend change, read the owning service's guide rather
 than treating `backend-cluster/` as one Node package. For deployment changes,
 choose one target and read its README before running Compose commands.
 
-The [root tooling guide](./AGENTS.md#tooling) records supported runtimes and
-path-filtered CI. Use the **Quality bar** table under
+Each package's `package.json` `engines` field (or `cli/pyproject.toml`) records
+its supported runtime, and `.github/workflows/` holds its path-filtered CI. Use the **Quality bar** table under
 [Run from source in the README](./README.md#run-from-source) for the dashboard,
 mobile, CLI, and skills checks; backend services and deployment targets document
 their native validation in their scoped `AGENTS.md` files. Use those canonical

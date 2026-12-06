@@ -1,14 +1,6 @@
 ---
 name: rt-dup-unifier
-description: Autonomous maintenance routine that finds duplicated implementations
-  of the same logic within one monorepo package, merges them into the single best
-  copy, repoints every caller, deletes the rest, and lands each unification via
-  /land. Use only when the user explicitly invokes /rt-dup-unifier or asks
-  to merge/deduplicate duplicated code. SKIP for code with no remaining callers
-  (rt-dead-code-removal), needless indirection around a single
-  implementation (rt-abstraction-improver), and duplication across two
-  packages — that is reported, never merged. The core trigger is "these are two
-  copies of the same logic; make them one".
+description: "Maintenance routine: merge duplicated implementations within one package into the best copy, repoint callers, delete the rest, and land via /land; cross-package duplicates are only reported. Use only when the user explicitly invokes /rt-dup-unifier or asks to deduplicate code."
 metadata: {"internal": true}
 ---
 

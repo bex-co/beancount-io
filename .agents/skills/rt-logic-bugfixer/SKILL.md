@@ -1,15 +1,6 @@
 ---
 name: rt-logic-bugfixer
-description: Autonomous maintenance routine that picks one tricky logic unit in a
-  monorepo package — state machines, date/period math, sign conventions, dedup
-  windows, pagination — models its states and edge cases exhaustively, proves any
-  divergence from documented intent with a failing test, makes the minimal
-  root-cause fix plus regression test, and lands via /land. Use only when the
-  user explicitly invokes /rt-logic-bugfixer or asks to hunt for logic bugs.
-  SKIP for test-infrastructure failures and intermittent tests
-  (rt-flaky-test-fixer) and for merely convoluted-but-correct code
-  (rt-logic-simplifier). The core trigger is "model this tricky logic and
-  fix what's provably wrong".
+description: "Maintenance routine: model one tricky logic unit, prove a divergence from documented intent with a failing test, fix the root cause, and land via /land. Use only when the user explicitly invokes /rt-logic-bugfixer or asks to hunt for logic bugs."
 metadata: {"internal": true}
 ---
 

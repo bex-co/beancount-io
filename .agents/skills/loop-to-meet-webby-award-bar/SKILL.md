@@ -1,14 +1,6 @@
 ---
 name: loop-to-meet-webby-award-bar
-description: >-
-  Loop one or more dashboard or website pages toward a Webby-Awards-level bar:
-  review each page at several viewport sizes for user experience and the six
-  Webby judging criteria, redesign or polish what falls short, and review again
-  until every page passes or the round limit is reached. Changes stay in the
-  working tree. Use only when the user explicitly invokes
-  $loop-to-meet-webby-award-bar or asks to bring named pages up to Webby
-  quality. Skip bug hunts (qa-find-bugs-dashboard), native mobile screens, and
-  ordinary feature work.
+description: "Review named dashboard or website pages at several viewport sizes against the six Webby criteria and redesign until each passes or the round limit is reached; changes stay uncommitted. Use only when the user explicitly invokes it or asks for Webby-level pages. Not for bug hunts."
 metadata: {"internal": true}
 ---
 
@@ -53,8 +45,7 @@ before touching it.
 | dashboard | thin routes in `dashboard/src/routes/`, implementation in `dashboard/src/features/<feature>/`, shared pieces in `dashboard/src/common/` | `dashboard/AGENTS.md` and any nested feature guide | `yarn install --immutable`, then `yarn dev`, inside `dashboard/` |
 | website | the website repository's checkout under the repo-root `.internal/` | that checkout's own `AGENTS.md` | the commands its guidance names, run inside the checkout |
 
-The website is a separate repository (root `AGENTS.md`, "The public website
-lives in a separate repository"). Its checkout is a clone with its own git
+The marketing site, docs and blog live in a separate website repository. Its checkout is a clone with its own git
 history: edits there are edits to that repository, left uncommitted like the
 rest. If no checkout exists, ask the user for the clone URL and clone it under
 `.internal/`; do not write the repository's name or URL into tracked files.

@@ -1,6 +1,6 @@
 ---
 name: unblock
-description: Guide the owner in Chinese through concrete actions and decisions that unblock a .pm worker queue. Use for /unblock wN or requests to help a worker move forward. Recommend what the owner can do next, use a wizard for quick choices or focused discussion for complex tradeoffs, and record outcomes through /pm; leave implementation to the worker.
+description: "Guide the owner, in Chinese, through the decisions and actions that unblock a .pm worker queue, and record outcomes through /pm; implementation stays with the worker. Use for /unblock wN or a request to help a worker move forward."
 metadata: {"internal": true}
 ---
 

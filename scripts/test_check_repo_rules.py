@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Tests for scripts/check-repo-rules.py: every rule passes a clean tree and bites on a violation."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+SPEC = importlib.util.spec_from_file_location("check_repo_rules", Path(__file__).with_name("check-repo-rules.py"))
+rules = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(rules)
+
+ADR_README = """# ADRs
+
+Status as of **2026-01-01**. Of the 2 ADRs, **1 are Done, 1 are Proposed, 0 are Draft, and 0 are Rejected**.
+
+| ADR | Status | Evidence |
+| --- | --- | --- |
+| [001 · One](./ADR001-cli-one.md) | Done | x |
+| [002 · Two](./ADR002-dashboard-two.md) | Proposed | y |
+"""
+
+CLEAN = {
+    "dashboard/src/a.ts": "import { b } from './b';\nimport x from '@/thing';\n",
+    "dashboard/src/b.ts": "export const b = 1;\n",
+    "dashboard/tsconfig.json": '{\n  // comment\n  "compilerOptions": {"paths": {"@/*": ["./src/*"]}},\n  "include": ["src"],\n}\n',
+    "backend-cluster/ledger/package.json": json.dumps({"dependencies": {"@rustledger/wasm": "1.0.0"}}),
+    "backend-cluster/ledger/src/engine.ts": "import wasm from '@rustledger/wasm';\n",
+    "backend-cluster/backend-v2/package.json": json.dumps({"dependencies": {"express": "5"}}),
+    "docs/guide.md": "See [the doc](./other.md) and `.internal/qa-2026/` for scratch.\n",
+    "docs/adrs/README.md": ADR_README,
+    "docs/adrs/ADR001-cli-one.md": "# One\n\n- Status: Done\n- Status notes: shipped\n",
+    "docs/adrs/ADR002-dashboard-two.md": "# Two\n\n- Status: Proposed\n",
+}
+
+
+class RepoRulesTest(unittest.TestCase):
+    def repo(self, files: dict[str, str]) -> Path:
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text)
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        return root
+
+    def assertFails(self, errors: list[str], fragment: str) -> None:
+        self.assertTrue(any(fragment in e for e in errors), f"expected {fragment!r} in {errors}")
+
+    def test_clean_tree_passes(self) -> None:
+        self.assertEqual(rules.run(self.repo(CLEAN)), [])
+
+    def test_cross_package_import_fails(self) -> None:
+        files = dict(CLEAN, **{"dashboard/src/c.ts": "import { x } from '../../mobile/src/x';\n"})
+        self.assertFails(rules.run(self.repo(files)), "into mobile")
+
+    def test_require_outside_repo_fails(self) -> None:
+        files = dict(CLEAN, **{"cli/scripts/x.js": "const y = require('../../../elsewhere');\n"})
+        self.assertFails(rules.run(self.repo(files)), "outside the repository")
+
+    def test_tsconfig_path_into_another_package_fails(self) -> None:
+        files = dict(CLEAN, **{"dashboard/tsconfig.json": '{"compilerOptions": {"paths": {"@be/*": ["../backend-cluster/backend-v2/src/*"]}}}'})
+        self.assertFails(rules.run(self.repo(files)), "tsconfig stays inside its package")
+
+    def test_gpl_dependency_outside_ledger_fails(self) -> None:
+        files = dict(CLEAN, **{"backend-cluster/backend-v2/package.json": json.dumps({"devDependencies": {"@rustledger/wasm": "1"}})})
+        self.assertFails(rules.run(self.repo(files)), "lists @rustledger/wasm in devDependencies")
+
+    def test_gpl_import_outside_ledger_fails(self) -> None:
+        files = dict(CLEAN, **{"dashboard/src/engine.ts": "const m = await import('@rustledger/wasm/pkg');\n"})
+        self.assertFails(rules.run(self.repo(files)), "imports @rustledger/wasm")
+
+    def test_tracked_wasm_fails(self) -> None:
+        files = dict(CLEAN, **{"backend-cluster/ledger/vendor/engine.wasm": "\0asm"})
+        self.assertFails(rules.run(self.repo(files)), "tracked rustledger/WASM")
+
+    def test_tracked_scratch_fails(self) -> None:
+        root = self.repo(CLEAN)
+        (root / ".internal").mkdir()
+        (root / ".internal/run.log").write_text("x")
+        subprocess.run(["git", "add", "-f", ".internal/run.log"], cwd=root, check=True)
+        self.assertFails(rules.run(root), "scratch is tracked")
+
+    def test_link_into_internal_fails(self) -> None:
+        files = dict(CLEAN, **{"cli/docs/RELEASE.md": "Evidence: [log](../../.internal/release-2026/log.txt)\n"})
+        self.assertFails(rules.run(self.repo(files)), "links to '../../.internal/release-2026/log.txt'")
+
+    def test_adr_name_fails(self) -> None:
+        files = dict(CLEAN, **{"docs/adrs/ADR3-thing.md": "- Status: Draft\n"})
+        self.assertFails(rules.run(self.repo(files)), "ADR<NNN>-<package>-<slug>.md")
+
+    def test_adr_duplicate_number_fails(self) -> None:
+        files = dict(CLEAN, **{"docs/adrs/ADR002-cli-again.md": "- Status: Draft\n"})
+        self.assertFails(rules.run(self.repo(files)), "ADR number 002 is already used")
+
+    def test_adr_bad_status_fails(self) -> None:
+        files = dict(CLEAN, **{"docs/adrs/ADR002-dashboard-two.md": "- Status: Accepted (2026-01-02)\n"})
+        self.assertFails(rules.run(self.repo(files)), "exactly one '- Status:")
+
+    def test_adr_missing_index_row_fails(self) -> None:
+        files = dict(CLEAN, **{"docs/adrs/ADR003-mobile-three.md": "- Status: Draft\n"})
+        errors = rules.run(self.repo(files))
+        self.assertFails(errors, "no index row for ADR003-mobile-three.md")
+        self.assertFails(errors, "the status summary says")
+
+    def test_adr_index_status_mismatch_fails(self) -> None:
+        files = dict(CLEAN, **{"docs/adrs/ADR001-cli-one.md": "- Status: Rejected\n"})
+        self.assertFails(rules.run(self.repo(files)), "is 'Rejected' in the record but 'Done' in the index")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

@@ -121,8 +121,7 @@ in its summary only.
 Run the checks the change touches and make them pass before landing — always
 `cd` into the package first. A check that already fails without your change is
 not yours and is not a reason to stop: fix it in its own commit when that is
-quick, otherwise carry on and name it in the summary (root `AGENTS.md`,
-"Failing checks"). Never delete, skip, or weaken a check to get past it.
+quick, otherwise carry on and name it in the summary. Never delete, skip, or weaken a check to get past it.
 
 - **Pre-push / pre-PR fast gate (mandatory before pushing or opening/updating a PR):**
   run `bash scripts/rt-pre-pr-check.sh origin/main` from the repo root. It
@@ -147,8 +146,8 @@ quick, otherwise carry on and name it in the summary (root `AGENTS.md`,
 - any `AGENTS.md` or skill change → `python3 scripts/check-agent-guidance.py` (from the repo root)
 - before every landing → `python3 scripts/scan-secrets.py` (from the repo root)
 
-**If no automated check covers the changed behavior** (deploy has no
-package-wide CI workflow), STOP and report the finding instead of landing it.
+**If no automated check covers the changed behavior**, STOP and report the
+finding instead of landing it.
 
 ## Land protocol
 

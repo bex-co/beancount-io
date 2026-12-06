@@ -1,6 +1,6 @@
 ---
 name: pmx
-description: Route one specific piece of work onto a named .pm workstream and drain that workstream in a single command — materialize the work through /pm (a loose inbox note when it is sub-hour, a milestone with the standing closing tasks when it is larger), land that board addition, then run /loopx on the same workstream. Use only when the user explicitly invokes $pmx `<work> to <wN>` or asks to add specific work to a worker's queue and then work that queue. Do not use to only add or arrange board items (that is pm), to propose or brainstorm work (that is pm-brainstorm), to drain a workstream without adding anything (that is loopx), or for a single code change.
+description: "Add one piece of work to a named .pm workstream through /pm, land that board change, then run /loopx on the same workstream. Use only when the user explicitly invokes $pmx <work> to <wN> or asks to queue specific work and then work that queue."
 metadata: {"internal": true}
 ---
 

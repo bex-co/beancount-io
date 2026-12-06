@@ -18,6 +18,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check \"src/**/*.ts\"",
     "lint": "eslint src --fix --ext .ts --quiet && yarn lint:deadcode",
+    "lint:check": "eslint src --ext .ts --quiet",
     "lint:deadcode": "knip --include files,exports,types",
     "lint:deadcode:fix": "knip --include files,exports,types --fix --fix-type files,exports,types --allow-remove-files --format",
     "typecheck": "tsc --noEmit --skipLibCheck -p tsconfig.json",

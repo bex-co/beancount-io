@@ -315,7 +315,7 @@ async function assertRenameTargetFree(
  * locking, DTO mapping) so the resolvers become thin transport adapters.
  *
  * Dependencies are narrow injected interfaces (no `IService`); request data
- * (`userId`) is passed per method. See backend-v2/AGENTS.md "Workflow layer".
+ * (`userId`) is passed per method; `src/__tests__/architecture.test.ts` holds the layering.
  */
 export interface LegacyLedgerMetadata {
   success: boolean;
