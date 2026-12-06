@@ -340,8 +340,7 @@ dated call):
   again with `value(sum(…))` and `sum(value(…))` added, and the two must agree
   in every group. `SELECT account, value(sum(position)) … GROUP BY account`
   answers wherever no account holds a lot beside a currency the lot's could
-  price, as the dashboard's holdings statements, grouped by commodity and
-  cost currency, always do.
+  price, as a query grouped by commodity and cost currency always does.
 - `value(balance)`, `value(last(balance))`, `last(value(balance))`:
   `value(balance)` and `value(position)` over the SELECT's own `FROM` and
   `WHERE`; every running balance must be the running sum of its postings'
@@ -3825,6 +3824,16 @@ order"). `verifyCrossFileDrawnPrices` (`scripts/cross-file-drawn-prices.ts`)
 pins the commodities, the `prices` table, `getprice` and the `at_value` balance
 sheet under every booking method with the include above or below the sale, and
 fails its raw-engine check once the engine draws the sale's price itself.
+
+A managed price feed is one of the loaded files (w5/1477). The source helpers
+(`loadedFiles`, `stockLoadOrder`) follow a URL include to the virtual file the
+overlay writes under its resolved key, as the engine loads it, so the
+stock-ordered run writes the feed's prices and the snapshot keeps them, counted
+as written, not drawn. Skipping the include dropped every feed price from a
+ledger with same-day lots in two files: `open_ledger/crypto-example` read BTC at
+its last purchase while Commodities called the feed up to date. A feed the
+overlay could not validate has no key and is still reported at its include.
+`verifyCrossFileFeedPrices` (`scripts/cross-file-feed-prices.ts`) pins it.
 
 The second run happens only when a day has postings at cost of one commodity
 to one account in two files, and the engine's order of that day's transactions
