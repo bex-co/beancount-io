@@ -104,8 +104,9 @@ describe("translatePythonPattern where case counts", () => {
 
 /**
  * backend-v2 keeps its own copy of the port and of the table, for the
- * `account` argument of the register, holdings and capital gains (w31/280).
- * Packages import nothing from each other, so the copies are compared here.
+ * `account` argument of the register, holdings and capital gains (w31/280),
+ * and of the limits on how complex such a pattern may be (w31/387). Packages
+ * import nothing from each other, so the copies are compared here.
  */
 describe("backend-v2's copy", () => {
   const copy = (file: string) =>
@@ -118,6 +119,8 @@ describe("backend-v2's copy", () => {
   it.each([
     ["../python-pattern.ts", "python-pattern.ts"],
     ["./python-pattern-cases.ts", "__tests__/python-pattern-cases.ts"],
+    ["../pattern-complexity.ts", "pattern-complexity.ts"],
+    ["./pattern-complexity.test.ts", "__tests__/pattern-complexity.test.ts"],
   ])("of %s is the same file", (here, there) => {
     expect(readFileSync(copy(there), "utf8")).toBe(
       readFileSync(path.resolve(__dirname, here), "utf8"),
