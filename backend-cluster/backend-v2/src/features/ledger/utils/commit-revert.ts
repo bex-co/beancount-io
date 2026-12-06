@@ -1,4 +1,5 @@
 import { isUtf8 } from "buffer";
+import { ConflictError } from "@/shared/errors";
 
 /**
  * Reverting one commit as a single new commit (w23/m42).
@@ -109,6 +110,37 @@ export function planRevert(
     }
   }
   return { operations, conflicts };
+}
+
+/**
+ * What a revert is told when another write lands between its read and its
+ * commit. It takes a commit, never a file `sha`, and chooses no path, so the
+ * hints a lost race otherwise maps to (the file write's, w31/405, or the
+ * create's, w31/008) name an argument it cannot send (w31/406).
+ */
+export const REVERT_WRITE_RACE_HINT =
+  "Another write changed a file this revert touches after the revert read it, so nothing was reverted. Send the same call again: it re-reads the files, then reverts the commit, or refuses naming each file a newer commit changed.";
+
+/**
+ * Commit a revert, answering a lost race in the revert's own terms.
+ *
+ * The revert commits against the blob shas it read, so a write that lands in
+ * between refuses it. The ledger words that as a stale file `sha`, as a
+ * create over a path that exists when the revert restores a removed file, or
+ * not at all. Every one is a lost race here: the plan creates only paths it
+ * found empty and checked for collisions.
+ */
+export async function commitRevert<T>(commit: () => Promise<T>): Promise<T> {
+  try {
+    return await commit();
+  } catch (error) {
+    if (!(error instanceof ConflictError)) throw error;
+    throw new ConflictError(
+      "Ledger",
+      "another write changed a file this revert touches after the revert read it; nothing was reverted",
+      { hint: REVERT_WRITE_RACE_HINT },
+    );
+  }
 }
 
 /**

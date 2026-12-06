@@ -172,6 +172,7 @@ import {
 import { runWriteWithValidation } from "@/features/ledger/utils/write-validation";
 import { MAKE_PUBLIC_WARNING } from "@/features/ledger/utils/ledger-visibility";
 import {
+  commitRevert,
   commitSubject,
   defaultRevertMessage,
   modifiedTexts,
@@ -1957,13 +1958,16 @@ export class LedgerWorkflow implements ILedgerWorkflow {
     };
     if (dryRun) return summary;
 
-    const changed = await unwrapFavaResponse(
-      favaApiClient.ledgers.changeLedgerFiles(ledgerOwner, ledgerName, {
-        files: plan.operations,
-        message,
-      }),
-      "revert commit",
-      (cause) => operationNotAllowedFromCause("revert commit", cause),
+    // A write that lands after the read refuses the commit (w31/406).
+    const changed = await commitRevert(() =>
+      unwrapFavaResponse(
+        favaApiClient.ledgers.changeLedgerFiles(ledgerOwner, ledgerName, {
+          files: plan.operations,
+          message,
+        }),
+        "revert commit",
+        (cause) => operationNotAllowedFromCause("revert commit", cause),
+      ),
     );
     const moved =
       (await this.accountRename?.moveBankMappings({

@@ -17,6 +17,8 @@ import { graphqlScopeMiddleware } from "@/server/graphql/scope-middleware";
 import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import { formatError } from "@/server/graphql/format-error";
+import { FavaApiError } from "@/foundation/fava/api-client";
+import { REVERT_WRITE_RACE_HINT } from "@/features/ledger/utils/commit-revert";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -93,7 +95,14 @@ type Answer = {
   code?: string;
   field?: string;
   message?: string;
+  hint?: string;
   result?: Record<string, unknown>;
+};
+
+/** A ledger service file commit, as `changeLedgerFiles` takes it. */
+type CommitBody = {
+  files: { operation: string; path: string; content?: string | null }[];
+  message?: string;
 };
 
 async function fixture(
@@ -102,6 +111,55 @@ async function fixture(
   bank = fakeBank(),
 ) {
   const ledger = createFakeLedger(history);
+  /** A commit made some other way than the surfaces under test. */
+  const land = async (message: string, files: Snapshot) => {
+    const client = await ledger.fava.getPublicApiClient();
+    await client.ledgers.changeLedgerFiles("alice", "main", {
+      message,
+      files: Object.entries(files).map(([path, content]) => ({
+        operation: "update",
+        path,
+        content: Buffer.from(content, "utf-8").toString("base64"),
+      })),
+    });
+  };
+  /**
+   * Another caller's write, armed by `overtake`. It lands as the next commit
+   * starts, after that commit's reads (w31/406). Gitea then refuses the
+   * commit, for a blob sha the rival made stale or for the branch that moved
+   * under it, and the ledger answers `answer`; a create over a path the rival
+   * took is answered in the ledger's wording for that.
+   */
+  let rival: { files: Snapshot; answer: string } | undefined;
+  const fava = {
+    ...ledger.fava,
+    getPublicApiClient: async () => {
+      const client = await ledger.fava.getPublicApiClient();
+      const commit = client.ledgers.changeLedgerFiles;
+      const overtaken = async (
+        owner: string,
+        name: string,
+        body: CommitBody,
+      ) => {
+        const racing = rival;
+        if (!racing) return commit(owner, name, body);
+        rival = undefined;
+        await land("rival", racing.files);
+        const taken = body.files.find(
+          ({ operation, path }) =>
+            operation === "create" && ledger.snapshot()[path] !== undefined,
+        );
+        const error = taken
+          ? `${taken.path} already exists; update it with its sha, or choose another path`
+          : racing.answer;
+        throw new FavaApiError(error, 409, { error } as never);
+      };
+      return {
+        ...client,
+        ledgers: { ...client.ledgers, changeLedgerFiles: overtaken },
+      };
+    },
+  };
   const getUserApiClient = jest.spyOn(
     ledger.giteaClientFactory,
     "getUserApiClient",
@@ -117,15 +175,15 @@ async function fixture(
       {} as never,
       models as never,
       {} as never,
-      ledger.fava as never,
+      fava as never,
     ),
   );
   const ledgerData = {
     getErrors: jest.fn(async () => ledger.errors()),
   };
-  const ledgerRepo = new LedgerRepoService(ledger.fava as never, authorization);
+  const ledgerRepo = new LedgerRepoService(fava as never, authorization);
   const workflow = new LedgerWorkflow(
-    ledger.fava as never,
+    fava as never,
     ledger.giteaClientFactory as never,
     {} as never,
     {} as never,
@@ -185,6 +243,7 @@ async function fixture(
             code: body.error?.code,
             field: body.error?.metadata?.field,
             message: body.error?.message,
+            hint: body.error?.metadata?.hint,
           };
     }
     if (surface === "gql") {
@@ -207,6 +266,7 @@ async function fixture(
           code: formatted.extensions?.code as string,
           field: formatted.extensions?.field as string | undefined,
           message: formatted.message,
+          hint: formatted.extensions?.hint as string | undefined,
         };
       }
       return {
@@ -228,13 +288,14 @@ async function fixture(
     const content = response.structuredContent as {
       ok?: boolean;
       result?: Record<string, unknown>;
-      error?: { code?: string; message?: string };
+      error?: { code?: string; message?: string; hint?: string };
     };
     return response.isError
       ? {
           ok: false,
           code: content.error?.code,
           message: content.error?.message,
+          hint: content.error?.hint,
         }
       : { ok: true, result: content.result };
   };
@@ -248,16 +309,13 @@ async function fixture(
         input: { from, to },
       }),
     /** A commit pushed some other way, with its own message. */
-    push: async (message: string, files: Snapshot) => {
-      const client = await ledger.fava.getPublicApiClient();
-      await client.ledgers.changeLedgerFiles("alice", "main", {
-        message,
-        files: Object.entries(files).map(([path, content]) => ({
-          operation: "update",
-          path,
-          content: Buffer.from(content, "utf-8").toString("base64"),
-        })),
-      });
+    push: land,
+    /**
+     * Land `files` as another caller's commit while the next commit is under
+     * way; the ledger refuses that commit with `answer`.
+     */
+    overtake: (files: Snapshot, answer: string) => {
+      rival = { files, answer };
     },
     getUserApiClient,
     snapshot: ledger.snapshot,
@@ -1087,6 +1145,104 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
         }
         expect(f.snapshot()).toEqual(BANK);
         expect(bank.accounts().pa_own).toBe("Assets:Bank:Main");
+      } finally {
+        await f.close();
+      }
+    });
+  });
+
+  // w31/406: another write lands between the revert's reads and its commit,
+  // so the ledger refuses the commit as a lost race, or as a create over a
+  // path that exists when the revert restores a removed file. The revert
+  // takes a commit, never a file `sha`, and chooses no path, yet it read the
+  // file write's hint (retry with the file's current `sha`) or the create's
+  // (update the file, or choose another path).
+  describe("a revert another write overtakes at commit time (w31/406)", () => {
+    /** The ledger's two wordings for a commit that lost its race. */
+    const LOST_RACE = [
+      // Its error middleware, for a commit Gitea refused.
+      "the ledger changed under a concurrent write; re-read it and retry",
+      // Its file routes, for one they settled by reading back.
+      "Ledger file conflict: the ledger changed under a concurrent write; re-read it and retry",
+    ];
+    const RIVAL = "BAD\n; rival\n";
+
+    /** The one refusal, whichever way the ledger refused the commit. */
+    const expectRaced = (answer: Answer) => {
+      expect(answer).toMatchObject({
+        ok: false,
+        code: "CONFLICT",
+        message: expect.stringContaining(
+          "another write changed a file this revert touches after the revert read it; nothing was reverted",
+        ),
+        hint: REVERT_WRITE_RACE_HINT,
+      });
+      // No argument the revert lacks, and no write it does not make.
+      expect(answer.hint).not.toMatch(
+        /sha|readLedgerFiles|getLedgerFile|getEntryContext|another path/,
+      );
+    };
+
+    it.each(LOST_RACE)(
+      "a rival on a file it restores is CONFLICT with the resend hint, and the resend names the file (ledger said %p)",
+      async (lostRace) => {
+        const f = await fixture([FINE, BROKEN]);
+        try {
+          f.overtake({ "ok.bean": RIVAL }, lostRace);
+          expectRaced(await f.call(surface, { sha: "c1" }));
+          // Nothing reverted: only the rival landed.
+          expect(f.snapshot()).toEqual({ ...FINE, "ok.bean": RIVAL });
+          expect(f.shas()).toEqual(["c0", "c1", "c2"]);
+
+          // The resend the hint asks for reads what landed and keeps it.
+          expect(await f.call(surface, { sha: "c1" })).toMatchObject({
+            ok: false,
+            code: "CONFLICT",
+            message: expect.stringContaining(
+              "ok.bean has changed since the commit",
+            ),
+          });
+          expect(f.shas()).toEqual(["c0", "c1", "c2"]);
+        } finally {
+          await f.close();
+        }
+      },
+    );
+
+    it("a rival on another file is the same refusal, and the resend reverts on top of it", async () => {
+      const f = await fixture([FINE, BROKEN]);
+      try {
+        f.overtake({ "notes.bean": "; rival\n" }, LOST_RACE[0]!);
+        expectRaced(await f.call(surface, { sha: "c1" }));
+        expect(f.shas()).toEqual(["c0", "c1", "c2"]);
+
+        expect(common(await f.call(surface, { sha: "c1" }))).toMatchObject({
+          ok: true,
+          sha: "c1",
+          files: [{ path: "ok.bean", change: "updated" }],
+          commit: "c3",
+        });
+        expect(f.snapshot()).toEqual({ ...FINE, "notes.bean": "; rival\n" });
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("a rival that creates a file it restores is the same refusal, not the create's", async () => {
+      const f = await fixture([{ ...FINE, "old.bean": "; old\n" }, FINE]);
+      try {
+        f.overtake({ "old.bean": "; theirs\n" }, LOST_RACE[0]!);
+        expectRaced(await f.call(surface, { sha: "c1" }));
+        expect(f.snapshot()).toEqual({ ...FINE, "old.bean": "; theirs\n" });
+
+        expect(await f.call(surface, { sha: "c1" })).toMatchObject({
+          ok: false,
+          code: "CONFLICT",
+          message: expect.stringContaining(
+            "old.bean was removed by the commit and exists again",
+          ),
+        });
+        expect(f.snapshot()["old.bean"]).toBe("; theirs\n");
       } finally {
         await f.close();
       }

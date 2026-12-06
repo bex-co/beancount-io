@@ -335,7 +335,7 @@ export function favaApiErrorToDomainError(
       // wordings. Without a hint the category fallback names an entry
       // `sha256sum`, which cannot satisfy it (w23/178, w31/405). The writes
       // with a better answer rewrite it: entry writes and exact-text edits
-      // retry, renames say to resend.
+      // retry, renames and reverts say to resend (w31/406).
       if (LEDGER_FILE_CONFLICT.test(message)) {
         return new ConflictError("Ledger resource", message, {
           hint: FILE_SHA_CONFLICT_HINT,
