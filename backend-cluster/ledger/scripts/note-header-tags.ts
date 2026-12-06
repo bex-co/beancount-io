@@ -164,6 +164,31 @@ export async function verifyNoteHeaderTags(): Promise<void> {
     ],
     "the journal's #trip filter lists the CRLF note and document (w31/296)",
   );
+  // Fava 1.31's `tags:`/`links:` read the Note's attributes, pushed tags
+  // included, on this text (w31/416).
+  deepStrictEqual(
+    kept("tags:trip"),
+    [
+      ["2026-02-01", "transaction"],
+      ["2026-02-08", "note"],
+      ["2026-02-09", "document"],
+    ],
+    "the journal's tags:trip filter lists the pushed note and document (w31/416)",
+  );
+  deepStrictEqual(
+    kept("links:n-1"),
+    [["2026-02-10", "note"]],
+    "the journal's links:n-1 filter lists the note (w31/416)",
+  );
+  deepStrictEqual(
+    kept("-tags:trip"),
+    [
+      ["2026-01-01", "open"],
+      ["2026-01-01", "open"],
+      ["2026-02-10", "note"],
+    ],
+    "the journal's -tags:trip filter drops the pushed note (w31/416)",
+  );
   const bql = async (lines: string[], ending: string) =>
     (
       await queryLedgerFilesResult(

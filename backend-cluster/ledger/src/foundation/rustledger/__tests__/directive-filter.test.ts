@@ -911,6 +911,85 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     expect(filterDirectives([note], { filter: "#other" })).toEqual([]);
   });
 
+  // w31/416: Beancount 3's Note, like its Document and Transaction, has
+  // `tags` and `links` attributes, so Fava 1.31's `tags:`/`links:` read them
+  // (pushed tags included) and never the metadata. Expected sets are Fava's
+  // `FilteredLedger` on the same text.
+  it("matches the tags: and links: attributes of notes and documents as Fava does", () => {
+    const own = {
+      type: "note",
+      date: "2026-08-30",
+      account: "Assets:Cash",
+      comment: "tagged note",
+      tags: ["trip", "food"],
+      links: ["case-1"],
+    } as DirectiveJson;
+    // Inside `pushtag #away`: the parse restored the pushed tag (w21/655).
+    const pushed = {
+      type: "note",
+      date: "2026-08-31",
+      account: "Assets:Cash",
+      comment: "pushed note",
+      tags: ["away"],
+    } as DirectiveJson;
+    // The attribute shadows a metadata key of the same name.
+    const plain = {
+      type: "note",
+      date: "2026-09-01",
+      account: "Assets:Cash",
+      comment: "plain note",
+      meta: { tags: "metatag" },
+    } as DirectiveJson;
+    const document = {
+      type: "document",
+      date: "2026-09-02",
+      account: "Assets:Cash",
+      path: "statements/2026-01.pdf",
+      tags: ["trip"],
+      links: ["case-1"],
+    } as DirectiveJson;
+    const bareDocument = {
+      type: "document",
+      date: "2026-09-03",
+      account: "Assets:Cash",
+      path: "statements/2026-01.pdf",
+    } as DirectiveJson;
+    const txn = {
+      type: "transaction",
+      date: "2026-09-04",
+      flag: "*",
+      narration: "tagged control",
+      tags: ["trip"],
+      links: ["case-1"],
+      postings: [],
+    } as DirectiveJson;
+    const open = {
+      type: "open",
+      date: "2026-01-01",
+      account: "Assets:Cash",
+    } as DirectiveJson;
+    const all = [own, pushed, plain, document, bareDocument, txn, open];
+    const kept = (filter: string) => filterDirectives(all, { filter });
+
+    expect(kept("tags:trip")).toEqual([own, document, txn]);
+    expect(kept("tags:away")).toEqual([pushed]);
+    expect(kept("links:case-1")).toEqual([own, document, txn]);
+    expect(kept("-tags:trip")).toEqual([pushed, plain, bareDocument, open]);
+    expect(kept("-tags:away")).toEqual([
+      own,
+      plain,
+      document,
+      bareDocument,
+      txn,
+      open,
+    ]);
+    expect(kept("-links:case-1")).toEqual([pushed, plain, bareDocument, open]);
+    expect(kept('tags:"^$"')).toEqual([plain, bareDocument]);
+    expect(kept('links:"^$"')).toEqual([pushed, plain, bareDocument]);
+    expect(kept("tags:metatag")).toEqual([]);
+    expect(kept("tags:trip comment:note")).toEqual([own]);
+  });
+
   it("does not expose Object prototype members as directive attributes", () => {
     expect(
       filterDirectives(DIRECTIVES, { filter: "constructor:native" }),

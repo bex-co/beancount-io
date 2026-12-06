@@ -1068,10 +1068,15 @@ function directiveAttribute(
       };
       return ownAttribute(values, key);
     }
+    // Beancount 3's Note and Document carry `tags` and `links` (pushed tags
+    // included), so `tags:`/`links:` read them and never fall through to the
+    // metadata (w31/416). The parse restores them on the directive.
     case "note": {
       const values: Record<string, unknown> = {
         account: directive.account,
         comment: directive.comment,
+        tags: directiveStringList(directive, "tags"),
+        links: directiveStringList(directive, "links"),
       };
       return ownAttribute(values, key);
     }
@@ -1079,8 +1084,8 @@ function directiveAttribute(
       const values: Record<string, unknown> = {
         account: directive.account,
         filename: directive.path,
-        tags: directive.tags,
-        links: directive.links,
+        tags: directiveStringList(directive, "tags"),
+        links: directiveStringList(directive, "links"),
       };
       return ownAttribute(values, key);
     }
