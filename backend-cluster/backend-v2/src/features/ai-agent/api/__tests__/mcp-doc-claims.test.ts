@@ -184,6 +184,28 @@ const CLAIMS: Claim[] = [
       MAX_PREVIEW_LINES === 10_000 ? [] : ["MAX_PREVIEW_LINES"],
   },
   {
+    // w31/392: the ledger service refuses a report series of more intervals
+    // (`MAX_REPORT_INTERVALS`); each read that takes `interval` says so.
+    id: "a report holds at most 3,660 intervals",
+    doc: "A report holds at most 3,660 intervals",
+    violations: (s) => {
+      const reads = [...s.templates.values()].filter((template) =>
+        template.description?.includes("`interval`:"),
+      );
+      return [
+        ...(reads.length >= 5 ? [] : ["templates that take interval"]),
+        ...reads
+          .filter(
+            (template) =>
+              !template.description?.includes(
+                "A report holds at most 3,660 intervals",
+              ),
+          )
+          .map((template) => template.uriTemplate),
+      ];
+    },
+  },
+  {
     id: "an entry write retries a lost race up to 3 attempts",
     doc: "commit on top of it, up to 3 attempts",
     violations: () =>

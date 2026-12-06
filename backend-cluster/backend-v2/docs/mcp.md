@@ -1546,8 +1546,13 @@ GraphQL. `interval` takes `day`, `week`, `month`, `quarter`, or `year` (or
 `12-31`, it also takes `fiscal_year`, and `fiscal_quarter` when that fiscal year
 starts on the first of a month, as Fava 1.31 does; each period is labelled by
 its last day. Elsewhere the two fiscal names are refused with
-`BAD_USER_INPUT`, naming the option. The same values apply to `interval-totals`
-and `account-report`, on REST and GraphQL too. Events and documents accept
+`BAD_USER_INPUT`, naming the option. A report holds at most 3,660 intervals:
+ten years of days, 70 years of weeks, three centuries of months. A `time`
+span, or without `time` the ledger's own span, that splits into more is
+refused with `BAD_USER_INPUT` naming the count and the limit, never cut
+short; pass a coarser `interval` or a shorter `time`. The same values and
+limit apply to `interval-totals` and `account-report`, on REST and GraphQL
+too. Events and documents accept
 `account`, `filter`, and `time`. Event
 reads retain date order; omitting filters returns every Event directive. For
 example, `beancount://alice/main/events?time=2016` selects that year. Accounts accept

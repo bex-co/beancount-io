@@ -13,7 +13,7 @@ export const BALANCE_CONVERSION_DESCRIPTION =
  * them only for a fiscal year that does not end on 12-31 (w31/222).
  */
 export const REPORT_INTERVAL_DESCRIPTION =
-  "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`.";
+  "Group the period by `day`, `week`, `month`, `quarter`, or `year` (or `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not 12-31, also `fiscal_year`, and `fiscal_quarter` when that year starts on the first of a month; elsewhere they are refused. Default: `monthly`. A report holds at most 3,660 intervals (ten years of days); a span that splits into more is refused, so pass a coarser `interval` or a shorter `time`.";
 
 /**
  * Report conversion targets shared by the finance reads, mirroring

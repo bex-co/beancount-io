@@ -48,7 +48,17 @@ export class TrialBalanceArgs extends BaseQueryArgs {
   conversion?: string;
 }
 
-@ObjectType()
+/**
+ * One interval of a report series. The ledger service answers up to 3,660 of
+ * them in each series (`MAX_REPORT_INTERVALS`), so a row's fields resolve as
+ * plain properties (`simpleResolvers`) rather than through the global
+ * middlewares. Those act on root fields only, yet TypeGraphQL ran every field
+ * of every row through their async chain: 85% of the 0.85 s a 20-year daily
+ * overview took to resolve, during which no other request was served
+ * (w31/392). The other series rows (`DateAndBalanceWithAccountBalance`,
+ * `IntervalTotalItem`) resolve the same way.
+ */
+@ObjectType({ simpleResolvers: true })
 export class DateAndBalance {
   @Field(() => String)
   date: string;

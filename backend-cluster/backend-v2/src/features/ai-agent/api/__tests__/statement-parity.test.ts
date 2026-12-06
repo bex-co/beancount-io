@@ -855,3 +855,91 @@ describe("a relayed refusal of a value that holds a quote", () => {
     },
   );
 });
+
+/**
+ * w31/392. The ledger service refuses a report whose `interval` splits its
+ * span into more intervals than a report holds, instead of building them all
+ * (an anonymous daily overview of 1980-2020 held the API for 12 s) or cutting
+ * the last row short. Every surface relays the refusal whole, as
+ * BAD_USER_INPUT, for each read that takes `interval`, in both shapes.
+ */
+describe("a relayed refusal of too many intervals", () => {
+  const refusal =
+    'Too many intervals: "day" splits 1000-01-01 through 9000-01-01 into 2,921,941 intervals, and a report holds at most 3,660 (ten years of days). Pass a coarser interval or a shorter time.';
+  const query = { interval: "day", time: "1000-01-01 - 9000-01-01" };
+  /**
+   * Field, REST and MCP path, the GraphQL arguments beside the query's, and
+   * the shapes the read serves (the account report has one).
+   */
+  const reads: Array<[string, string, string, string, string[]]> = [
+    ...fixtures.map(
+      ({ field, path }): [string, string, string, string, string[]] => [
+        field,
+        path,
+        path,
+        "",
+        ["summary", "fava"],
+      ],
+    ),
+    [
+      "getLedgerIntervalTotals",
+      "interval-totals?accountName=Expenses",
+      "interval-totals?accountName=Expenses",
+      'accountName: "Expenses", ',
+      ["summary", "fava"],
+    ],
+    [
+      "getLedgerAccountReport",
+      "account-report?accountName=Expenses",
+      "account-report/Expenses",
+      'accountName: "Expenses", ',
+      ["summary"],
+    ],
+  ];
+  const withQuery = (path: string, shape?: string) =>
+    `${path}${path.includes("?") ? "&" : "?"}${resourceQuery({
+      ...query,
+      ...(shape === "fava" ? { shape } : {}),
+    })}`;
+
+  it.each(reads)(
+    "%s refuses it on every surface",
+    async (field, restPath, mcpPath, args, shapes) => {
+      const f = await fixture();
+      const refused = jest
+        .fn()
+        .mockRejectedValue(
+          new FavaApiError("Bad Request", 400, { error: refusal }),
+        );
+      Object.assign(f.reports, { [field]: refused });
+      try {
+        for (const shape of shapes) {
+          const rest = await f.rest(withQuery(restPath, shape));
+          expect(rest.status).toBe(400);
+          expect((await rest.json()).error).toMatchObject({
+            code: "BAD_USER_INPUT",
+            message: refusal,
+          });
+
+          const resource = await f
+            .mcp(withQuery(mcpPath, shape))
+            .catch((error: McpError) => error);
+          expect(resource).toMatchObject({ data: { code: "BAD_USER_INPUT" } });
+          expect((resource as McpError).message).toContain(refusal);
+        }
+
+        const gql = await f.gql(
+          `${field}(ledgerId: "alice/main", ${args}interval: "day", time: "1000-01-01 - 9000-01-01") { __typename }`,
+        );
+        const error = gql.errors?.[0];
+        expect(error).toBeDefined();
+        const formatted = formatError(error!.toJSON(), error!);
+        expect(formatted.extensions?.code).toBe("BAD_USER_INPUT");
+        expect(formatted.message).toBe(refusal);
+        expect(refused).toHaveBeenCalled();
+      } finally {
+        await f.close();
+      }
+    },
+  );
+});

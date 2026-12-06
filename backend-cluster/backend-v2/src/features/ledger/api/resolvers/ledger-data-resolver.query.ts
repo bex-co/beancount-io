@@ -252,7 +252,8 @@ class AccountReport {
   accountBalanceData: DateAndBalance[];
 }
 
-@ObjectType()
+/** An interval of interval totals; resolves as `DateAndBalance` does. */
+@ObjectType({ simpleResolvers: true })
 class IntervalTotalItem {
   @Field(() => String)
   date: string;

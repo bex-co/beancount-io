@@ -32,7 +32,8 @@ interface ApiTreeNode {
   cost_children?: Record<string, string> | null;
 }
 
-@ObjectType()
+/** An interval of a flow series; resolves as `DateAndBalance` does. */
+@ObjectType({ simpleResolvers: true })
 class DateAndBalanceWithAccountBalance {
   @Field(() => String)
   date: string;
