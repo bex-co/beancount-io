@@ -219,6 +219,44 @@ describe("balance-sheet summary of a cancelling transfer (w6/006)", () => {
     }
   });
 
+  // w31/413: with no conversion the ledger service converted to USD, the
+  // operating currency, and left a EUR account and its fund as they were.
+  it("labels an omitted conversion that reached nothing as units", async () => {
+    const held = { EUR: "4000.00", QAVWCE: "10" };
+    const f = await fixture(
+      {
+        ...transfer("EUR"),
+        net_worth_data: [{ date: "2026-03-31", balance: held }],
+        assets_hierarchy_data: {
+          ...root("Assets", [
+            leaf("Assets:Qa:Broker", { QAVWCE: "10" }),
+            leaf("Assets:Qa:Eur", { EUR: "4000.00" }),
+          ]),
+          balance_children: held,
+        },
+      },
+      { account: "Qa" },
+    );
+    try {
+      expect(await f.read({})).toEqual({
+        asOf: "2026-03-31",
+        currency: "EUR",
+        valuation: "units",
+        otherCurrencies: { QAVWCE: 10 },
+        assets: 4000,
+        liabilities: 0,
+        equity: 0,
+        netWorth: 4000,
+        byAccount: [{ account: "Assets:Qa:Eur", balance: 4000 }],
+      });
+      // The ledger service chose the conversion: none was sent.
+      for (const [, , query] of f.getLedgerBalanceSheet.mock.calls)
+        expect(query).not.toHaveProperty("conversion");
+    } finally {
+      await f.close();
+    }
+  });
+
   it("reads a non-USD ledger's currency from its accounts", async () => {
     const f = await fixture(transfer("CHF"));
     try {

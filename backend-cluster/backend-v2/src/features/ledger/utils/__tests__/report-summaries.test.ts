@@ -218,11 +218,13 @@ describe("summarizeBalanceSheet", () => {
 
     // w31/362: the operating currency is a fallback, not evidence. A USD
     // ledger's EUR-only transfer reads in EUR, as its accounts hold it.
+    // Omitted, the conversion went to USD and left the EUR as it was, so
+    // the EUR figures are units (w31/413).
     it.each([
       ["units", "units"],
       ["at_cost", "cost"],
       ["at_value", "latest-price"],
-      [undefined, "latest-price"],
+      [undefined, "units"],
     ])(
       "reads a USD ledger's EUR-only transfer in EUR with conversion=%s",
       (conversion, valuation) => {
@@ -1275,6 +1277,117 @@ describe("what the stated currency leaves out", () => {
       total: 7,
       otherCurrencies: { VACHR: 2 },
     });
+  });
+});
+
+/**
+ * w31/413. An omitted conversion is a conversion: the ledger service values
+ * in the first operating currency, else USD. A summary stated in another
+ * currency read `latest-price` all the same, so an agent took a EUR account's
+ * cash, with the fund it holds left in `otherCurrencies`, as market value.
+ * The sheets are the live engine's for the note's ledgers.
+ */
+describe("the valuation of an omitted conversion", () => {
+  /** EUR cash and 10 units of a fund priced in EUR, nothing in USD. */
+  const eurHolding = (fund: string, cash: string, opening: string) =>
+    ({
+      net_worth_data: [
+        { date: "2026-09-30", balance: { EUR: cash, [fund]: "10" } },
+      ],
+      assets_data: [],
+      liabilities_data: [],
+      equity_data: [],
+      assets_hierarchy_data: node(
+        "Assets",
+        {},
+        [
+          node("Assets:Broker", { [fund]: "10" }, [], { [fund]: "10" }),
+          node("Assets:Cash", { EUR: cash }, [], { EUR: cash }),
+        ],
+        { [fund]: "10", EUR: cash },
+      ),
+      liabilities_hierarchy_data: node("Liabilities", {}),
+      equity_hierarchy_data: node(
+        "Equity",
+        {},
+        [
+          node("Equity:Opening", { EUR: `-${opening}` }),
+          node("Equity:Unrealized", { EUR: "1000.00", [fund]: "-10" }),
+        ],
+        { EUR: `-${cash}`, [fund]: "-10" },
+      ),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    }) as any;
+
+  it("reads units when the stated currency is not the operating currency", () => {
+    // The QA probe: a USD ledger's EUR account holding 10 QAVWCE at 130 EUR.
+    // At value it reads 5300 EUR; this is the cash alone.
+    expect(
+      summarizeBalanceSheet(
+        eurHolding("QAVWCE", "4000.00", "5000.00"),
+        undefined,
+        ["USD"],
+      ),
+    ).toMatchObject({
+      currency: "EUR",
+      valuation: "units",
+      assets: 4000,
+      otherCurrencies: { QAVWCE: 10 },
+    });
+  });
+
+  it("reads units on a ledger with no operating currency whose books are not in USD", () => {
+    // Converted to USD by default, with no USD price: nothing moved.
+    const sheet = eurHolding("VWCE", "6920.00", "7920.00");
+    expect(summarizeBalanceSheet(sheet, undefined, [])).toMatchObject({
+      currency: "EUR",
+      valuation: "units",
+      assets: 6920,
+      otherCurrencies: { VWCE: 10 },
+    });
+    // An empty conversion is the omitted one, as the ledger service reads it.
+    expect(summarizeBalanceSheet(sheet, "", []).valuation).toBe("units");
+    // `conversion=EUR` is the one that values the fund.
+    expect(summarizeBalanceSheet(sheet, "EUR", []).valuation).toBe(
+      "latest-price",
+    );
+  });
+
+  it("stays latest-price when stated in the currency it defaults to, and only that one", () => {
+    const usd = {
+      net_worth_data: [{ date: "2026-09-30", balance: { USD: "250.00" } }],
+      assets_data: [],
+      liabilities_data: [],
+      equity_data: [],
+      assets_hierarchy_data: node(
+        "Assets",
+        {},
+        [node("Assets:Cash", { USD: "250.00" })],
+        { USD: "250.00" },
+      ),
+      liabilities_hierarchy_data: node("Liabilities", {}),
+      equity_hierarchy_data: node(
+        "Equity",
+        {},
+        [node("Equity:Opening", { USD: "-250.00" })],
+        { USD: "-250.00" },
+      ),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any;
+    expect(summarizeBalanceSheet(usd, undefined, ["USD"]).valuation).toBe(
+      "latest-price",
+    );
+    // A ledger with no operating currency defaults to USD.
+    expect(summarizeBalanceSheet(usd, undefined, []).valuation).toBe(
+      "latest-price",
+    );
+    // An omitted conversion goes to the first operating currency only.
+    expect(
+      summarizeBalanceSheet(usd, undefined, ["USD", "EUR"]).valuation,
+    ).toBe("latest-price");
+    expect(
+      summarizeBalanceSheet(usd, undefined, ["EUR", "USD"]).valuation,
+    ).toBe("units");
   });
 });
 

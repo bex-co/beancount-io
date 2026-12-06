@@ -1625,7 +1625,11 @@ stocks lists them there. The balance sheet adds `valuation`: `units`
 conversion or `at_value`, priced as of `asOf`: the latest price on or before
 it). A
 conversion to a currency the ledger has no prices for converts nothing, so it
-reads `units` and reports in the currency the data does carry.
+reads `units` and reports in the currency the data does carry. An omitted
+conversion is labelled by the currency it defaults to, the first operating
+currency or else `USD`: a EUR account holding a fund, read with no
+`conversion` on a USD ledger with no EUR price, reads `units` in EUR with the
+fund in `otherCurrencies`, and `conversion=EUR` values it (w31/413).
 `conversion=units_by_cost` reads `units` too: its balances are raw units keyed
 by cost currency — `VTI {EUR}` for units held at a EUR cost, `EUR {}` for units
 held without one — so a client can tell cash from a cost-basis holding in the

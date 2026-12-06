@@ -83,7 +83,8 @@ export interface BalanceSheetSummary {
    * conversion or `at_value` — at the latest price on or before `asOf`, so a
    * past period is priced as of its own last day (w3/500, w1/193). A
    * conversion to a currency the ledger has no prices for converts nothing,
-   * so it reads `units` (w23/050).
+   * so it reads `units` (w23/050). An omitted conversion is the conversion
+   * to the currency it defaults to, and is labelled the same way (w31/413).
    */
   readonly valuation: "units" | "cost" | "latest-price";
   /** What `netWorth` leaves out, per other currency. */
@@ -326,6 +327,21 @@ function requestedCurrency(conversion?: string): string | undefined {
     : conversion;
 }
 
+/**
+ * The currency the ledger service converted to: the one requested, or for an
+ * omitted conversion the one it defaults to, the first operating currency,
+ * else USD (`resolveConversion` in the ledger service). Nothing for a
+ * strategy. An omitted conversion on a EUR ledger that declares no operating
+ * currency still converts to USD, so with no USD prices it values nothing
+ * (w31/413).
+ */
+function conversionTarget(
+  conversion: string | undefined,
+  operating: readonly string[],
+): string | undefined {
+  return conversion ? requestedCurrency(conversion) : (operating[0] ?? "USD");
+}
+
 /** Every node's own balance in a hierarchy, descendants included. */
 function ownBalances(
   node: SerializableTreeNodePublic | null | undefined,
@@ -417,6 +433,7 @@ export function summarizeBalanceSheet(
   const liabilities = total(data.liabilities_hierarchy_data, currency);
   const equity = total(data.equity_hierarchy_data, currency);
   const requested = requestedCurrency(conversion);
+  const target = conversionTarget(conversion, operating);
   const others = otherCurrencies(
     [
       ...rootBalances(data.assets_hierarchy_data),
@@ -430,7 +447,7 @@ export function summarizeBalanceSheet(
     valuation:
       conversion === "units" ||
       conversion === "units_by_cost" ||
-      (requested && currency !== requested)
+      (target && currency !== target)
         ? "units"
         : conversion === "at_cost"
           ? "cost"
