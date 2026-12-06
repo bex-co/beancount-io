@@ -1956,9 +1956,23 @@ a posting to the account it names with no lot or no units, or, for an error
 that names no account, any such posting; a twin the ledger refused itself is
 not one (`pairBookErrors`, w31/315). Its error is placed on its line, every
 balance, BQL and the checking plugins leave it out, and a write that adds or
-removes a valid twin adds no error. Twins the engine left alike stay counted,
-and an error among twins in two files keeps no place, since the engine's
-order of them and stock's differ. A write check matches an error with no file
+removes a valid twin adds no error. Twins the engine left alike stay counted.
+The stream does not place an error among twins in two files, since the
+engine's order of them and stock's differ; the twins' text does, for a failed
+reduction (`No matching lot`, `Ambiguous lot match`, `Not enough units`): the
+one twin that writes a posting to the account the error names, in the
+commodity it names or of the units it asks for, is it (`mayBeAbout`). So a
+wallet count in an included file that fails beside a same-day sale in the main
+file with the same empty narration, and every sale it sets off, opens on its
+line, as `bean-check` reports it. A twin whose posting to that account leaves
+its number or currency out may be it too, and the error then keeps no place.
+Twins exactly as many as their errors all failed, one error each, and are
+paired in order within one file. Across files that order is not the engine's,
+so each error the text places goes there first and the rest pair in order with
+the twins left, when as many are left; otherwise those stay unplaced. Two
+failing twins in two files, a wallet count and a sale of shares not held, so
+open on their own lines rather than each other's.
+A write check matches an error with no file
 to the same message in any file, so a place gained or lost is not a new error.
 Against stock 3.2.3 on 600 random ledgers of same-day buys, sales, transfers
 and coffees under FIFO, LIFO, HIFO, STRICT and NONE, the units by account and

@@ -300,11 +300,12 @@ describe("same-day twins the engine left apart", () => {
     ).toEqual([1]);
   });
 
-  it("leaves the error unplaced without the booked stream, as before", () => {
+  it("places the error by the twins' text without the booked stream", () => {
+    // Only the sale writes a posting to the account the error names.
     expect(
       locateBookErrors([notEnough("Sell QAX")], saleAndTransfer, "main.bean")[0]
         .line,
-    ).toBeNull();
+    ).toBe(1);
   });
 
   it("names the second of two sales from one account, which the engine left without a lot", () => {
@@ -450,7 +451,7 @@ describe("same-day twins the engine left apart", () => {
     ).toEqual([1]);
   });
 
-  it("marks a twin in another file but leaves its error unplaced", () => {
+  it("marks a twin in another file and places its error by the twins' text", () => {
     const files = {
       "main.bean": 'include "a.bean"\ninclude "b.bean"',
       "a.bean":
@@ -460,8 +461,162 @@ describe("same-day twins the engine left apart", () => {
     expect(
       unbookedTransactions([notEnough("Sell QAX")], [sale, transfer]),
     ).toEqual([sale]);
-    expect(linesOf([notEnough("Sell QAX")], files, [sale, transfer])).toEqual([
-      null,
+    expect(
+      locateBookErrors([notEnough("Sell QAX")], files, "main.bean", {
+        directives: () => [sale, transfer],
+      })[0],
+    ).toMatchObject({ file: "b.bean", line: 3, column: 1 });
+  });
+});
+
+// A wallet counted in an included file: the count failed beside a same-day
+// sale in the main file with the same empty narration, and the error had no
+// file or line, so the first of the errors it set off could not be opened.
+// Stock's `bean-check` 3.2.3 reports these at count.bean:5 and main.bean:15.
+describe("same-day twins in two files, told apart by their text", () => {
+  const files = {
+    "main.bean": [
+      "2026-01-01 open Assets:Wallet",
+      "2026-01-01 open Assets:Bank USD",
+      "2026-01-01 open Income:Sales USD",
+      "2026-01-01 open Expenses:Food USD",
+      'include "count.bean"',
+      "",
+      '2026-03-31 * "Sale" ""',
+      "  Assets:Wallet  2 QAV5 {5.00 USD}",
+      "  Income:Sales  -10.00 USD",
+      "",
+      '2026-03-31 * "Interest" ""',
+      "  Assets:Bank  1.00 USD",
+      "  Income:Sales  -1.00 USD",
+      "",
+      '2026-04-01 * "Lunch" ""',
+      "  Assets:Wallet  -2 QAV5 {5.00 USD}",
+      "  Expenses:Food  10.00 USD",
+    ].join("\n"),
+    "count.bean": [
+      '2026-03-22 * "count" ""',
+      "  Assets:Wallet  4 QAV5 {5.00 USD}",
+      "  Assets:Bank  -20.00 USD",
+      "",
+      '2026-03-31 * "count" ""',
+      "  Assets:Wallet  -6 QAV5 {5.00 USD}",
+      "  Assets:Bank  30.00 USD",
+      "",
+      '2026-04-01 * "Fee" ""',
+      "  Assets:Bank  -1.00 USD",
+      "  Expenses:Food  1.00 USD",
+    ].join("\n"),
+  };
+  // The engine's messages for the fixture.
+  const count = book(
+    'Not enough units in Assets:Wallet: requested 6, available 4; not enough to reduce (2026-03-31, "")',
+  );
+  const lunch = book(
+    'Ambiguous lot match for QAV5: 2 lots match in Assets:Wallet (2026-04-01, "")',
+  );
+  const places = (
+    errors: BeancountError[],
+    source: Record<string, string> = files,
+  ) =>
+    locateBookErrors(errors, source, "main.bean").map(({ file, line }) => ({
+      file,
+      line,
+    }));
+
+  it("places a failed count and the sale it set off where stock does", () => {
+    expect(places([count, lunch])).toEqual([
+      { file: "count.bean", line: 5 },
+      { file: "main.bean", line: 15 },
+    ]);
+  });
+
+  it("leaves it unplaced when two twins write the units asked for", () => {
+    // Above, the sale writes Assets:Wallet too, but 2 units where the count
+    // asks 6; here it writes 6 as well.
+    const sixToo = {
+      ...files,
+      "main.bean": files["main.bean"].replace(
+        "  Assets:Wallet  2 QAV5",
+        "  Assets:Wallet  6 QAV5",
+      ),
+    };
+    expect(places([count], sixToo)).toEqual([{ file: null, line: null }]);
+  });
+
+  it("tells twins in one account apart by the commodity the error names", () => {
+    const twenties = {
+      ...files,
+      "count.bean": files["count.bean"].replace(
+        "  Assets:Bank  -1.00 USD\n  Expenses:Food  1.00 USD",
+        "  Assets:Wallet  -1 QAV20 {20.00 USD}\n  Expenses:Food  20.00 USD",
+      ),
+    };
+    expect(places([lunch], twenties)).toEqual([
+      { file: "main.bean", line: 15 },
+    ]);
+  });
+
+  it("leaves it unplaced when a twin's posting to the account writes no units", () => {
+    const elided = {
+      ...files,
+      "main.bean": files["main.bean"].replace(
+        "  Assets:Bank  1.00 USD\n  Income:Sales  -1.00 USD",
+        "  Assets:Wallet\n  Income:Sales  -1.00 USD",
+      ),
+    };
+    expect(places([count], elided)).toEqual([{ file: null, line: null }]);
+  });
+
+  it("leaves an error that names no reduction unplaced", () => {
+    const error = book(
+      'interpolation failed: cannot infer currency for posting to account Assets:Wallet (2026-03-31, "")',
+    );
+    expect(places([error])).toEqual([{ file: null, line: null }]);
+  });
+
+  // As many errors as twins: each twin is one error's, but the twins' order in
+  // the files (main.bean first) is not the engine's, which books the count
+  // first. Paired in that order, the two errors swapped places.
+  const twoFailing = {
+    ...files,
+    "main.bean": files["main.bean"]
+      .replace(
+        '\n\n2026-03-31 * "Interest" ""\n  Assets:Bank  1.00 USD\n  Income:Sales  -1.00 USD',
+        "",
+      )
+      .replace(
+        "  Assets:Wallet  2 QAV5 {5.00 USD}",
+        "  Assets:Wallet  2 QAV5 {5.00 USD}\n  Assets:Broker  -2 HOOL {10.00 USD}",
+      ),
+  };
+  const broker = book(
+    'Not enough units in Assets:Broker: requested 2, available 1; not enough to reduce (2026-03-31, "")',
+  );
+
+  it("places as many errors as twins in two files by the twins' text, not their order", () => {
+    expect(places([count, broker], twoFailing)).toEqual([
+      { file: "count.bean", line: 5 },
+      { file: "main.bean", line: 7 },
+    ]);
+  });
+
+  it("pairs an error the text cannot place with the twin left", () => {
+    const error = book('interpolation failed: x (2026-03-31, "")');
+    expect(places([count, error], twoFailing)).toEqual([
+      { file: "count.bean", line: 5 },
+      { file: "main.bean", line: 7 },
+    ]);
+  });
+
+  it("leaves the rest unplaced when the text leaves more twins than errors", () => {
+    // The text places both reductions on the count, which leaves two twins
+    // for the third error and no way to say which is its own.
+    const error = book('interpolation failed: x (2026-03-31, "")');
+    expect(places([count, count, error])).toEqual([
+      { file: "count.bean", line: 5 },
+      { file: "count.bean", line: 5 },
+      { file: null, line: null },
     ]);
   });
 });

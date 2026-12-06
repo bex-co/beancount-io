@@ -123,6 +123,87 @@ const COFFEE = [
   "",
 ].join("\n");
 
+/**
+ * A wallet counted in an included file. Stock books a day's transactions by
+ * line number across files, so the 03-31 count (count.bean:5) comes before
+ * the sale (main.bean:7) and asks for 6 bills where 4 are held; the lunch
+ * after it then matches two lots. Each shares its date and empty narration
+ * with a transaction in the other file, whose order the stream cannot give,
+ * so both errors had no file or line; the twins' text tells them apart.
+ */
+const WALLET = {
+  "main.bean": [
+    "2026-01-01 open Assets:Wallet",
+    "2026-01-01 open Assets:Bank USD",
+    "2026-01-01 open Income:Sales USD",
+    "2026-01-01 open Expenses:Food USD",
+    'include "count.bean"',
+    "",
+    '2026-03-31 * "Sale" ""',
+    "  Assets:Wallet  2 QAV5 {5.00 USD}",
+    "  Income:Sales  -10.00 USD",
+    "",
+    '2026-03-31 * "Interest" ""',
+    "  Assets:Bank  1.00 USD",
+    "  Income:Sales  -1.00 USD",
+    "",
+    '2026-04-01 * "Lunch" ""',
+    "  Assets:Wallet  -2 QAV5 {5.00 USD}",
+    "  Expenses:Food  10.00 USD",
+    "",
+  ].join("\n"),
+  "count.bean": [
+    '2026-03-22 * "count" ""',
+    "  Assets:Wallet  4 QAV5 {5.00 USD}",
+    "  Assets:Bank  -20.00 USD",
+    "",
+    '2026-03-31 * "count" ""',
+    "  Assets:Wallet  -6 QAV5 {5.00 USD}",
+    "  Assets:Bank  30.00 USD",
+    "",
+    '2026-04-01 * "Fee" ""',
+    "  Assets:Bank  -1.00 USD",
+    "  Expenses:Food  1.00 USD",
+    "",
+  ].join("\n"),
+};
+
+/**
+ * Two same-day twins in two files that both fail: the count in count.bean, as
+ * in WALLET, and a sale in main.bean of shares the broker does not hold. Their
+ * errors are as many as the twins, so each twin is one error's; paired in the
+ * files' order, main.bean first, the two errors swapped places.
+ */
+const TWO_FAILING = {
+  "main.bean": [
+    "2026-01-01 open Assets:Wallet",
+    "2026-01-01 open Assets:Bank USD",
+    "2026-01-01 open Assets:Broker",
+    "2026-01-01 open Income:Sales USD",
+    'include "count.bean"',
+    "",
+    '2026-02-01 * "Buy" ""',
+    "  Assets:Broker  1 HOOL {10.00 USD}",
+    "  Assets:Bank  -10.00 USD",
+    "",
+    '2026-03-31 * "Sale" ""',
+    "  Assets:Wallet  2 QAV5 {5.00 USD}",
+    "  Assets:Broker  -2 HOOL {10.00 USD}",
+    "  Income:Sales  10.00 USD",
+    "",
+  ].join("\n"),
+  "count.bean": [
+    '2026-03-22 * "count" ""',
+    "  Assets:Wallet  4 QAV5 {5.00 USD}",
+    "  Assets:Bank  -20.00 USD",
+    "",
+    '2026-03-31 * "count" ""',
+    "  Assets:Wallet  -6 QAV5 {5.00 USD}",
+    "  Assets:Bank  30.00 USD",
+    "",
+  ].join("\n"),
+};
+
 type Tree = {
   account: string;
   balance: Record<string, string>;
@@ -170,6 +251,32 @@ async function surfaces(name: string, source: string) {
     balances: (
       await new LedgerShellService(repo, {} as never).queryShell({
         ...params,
+        query:
+          "SELECT account, units(sum(position)) AS units " +
+          "GROUP BY account ORDER BY account",
+      })
+    ).table?.rows,
+  };
+}
+
+/** A ledger of several files' errors, by file and line, and BQL's units by account. */
+async function placedInFiles(name: string, files: Record<string, string>) {
+  const snapshot = await parseLedgerFiles(files, "main.bean", {
+    today: "2099-01-01",
+  });
+  return {
+    errors: snapshot.errors.map((error) => [
+      error.file,
+      error.line,
+      error.message,
+    ]),
+    balances: (
+      await new LedgerShellService(
+        fileMapRepoFactory(files) as never,
+        {} as never,
+      ).queryShell({
+        ledgerId: `synthetic/twins-${name}`,
+        userId: undefined,
         query:
           "SELECT account, units(sum(position)) AS units " +
           "GROUP BY account ORDER BY account",
@@ -278,6 +385,63 @@ export async function verifySameDayTwins(): Promise<void> {
   );
   console.log(
     "✓ a transaction that fails booking beside a same-day twin with its narration is placed and counted as stock (w31/315)",
+  );
+
+  // Twins in two files: stock's `bean-check` and `bean-query` 3.2.3 on WALLET.
+  deepStrictEqual(
+    await placedInFiles("wallet", WALLET),
+    {
+      errors: [
+        [
+          "count.bean",
+          5,
+          'Not enough units in Assets:Wallet: requested 6, available 4; not enough to reduce (2026-03-31, "")',
+        ],
+        [
+          "main.bean",
+          15,
+          'Ambiguous lot match for QAV5: 2 lots match in Assets:Wallet (2026-04-01, "")',
+        ],
+      ],
+      balances: [
+        ["Assets:Bank", units("-20.00", "USD")],
+        ["Assets:Wallet", units("6", "QAV5")],
+        ["Expenses:Food", units("1.00", "USD")],
+        ["Income:Sales", units("-11.00", "USD")],
+      ],
+    },
+    "a wallet count that fails beside a same-day twin in another file, and the sale it sets off, are placed where stock places them",
+  );
+  console.log(
+    "✓ a failed reduction among same-day twins in two files is placed by the twins' text",
+  );
+
+  // Stock's `bean-check` and `bean-query` 3.2.3 on TWO_FAILING.
+  deepStrictEqual(
+    await placedInFiles("two-failing", TWO_FAILING),
+    {
+      errors: [
+        [
+          "count.bean",
+          5,
+          'Not enough units in Assets:Wallet: requested 6, available 4; not enough to reduce (2026-03-31, "")',
+        ],
+        [
+          "main.bean",
+          11,
+          'Not enough units in Assets:Broker: requested 2, available 1; not enough to reduce (2026-03-31, "")',
+        ],
+      ],
+      balances: [
+        ["Assets:Bank", units("-30.00", "USD")],
+        ["Assets:Broker", units("1", "HOOL")],
+        ["Assets:Wallet", units("4", "QAV5")],
+      ],
+    },
+    "two same-day twins in two files that both fail are each placed where stock places them, not swapped",
+  );
+  console.log(
+    "✓ as many failed twins in two files as errors are placed by their text, not their order",
   );
 
   // Appending the valid twin, as backend-v2's appendLedgerText checks it:

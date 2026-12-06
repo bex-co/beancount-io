@@ -1,6 +1,13 @@
 import type { BeancountError, DirectiveJson } from "@rustledger/wasm";
+import type BigNumber from "bignumber.js";
+import {
+  indexBlocks,
+  transactionPostings,
+  type BlockIndex,
+} from "./block-index";
+import { postingDecimals } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
-import { splitIntoBlocks } from "./source-slice";
+import { splitIntoBlocks, type SourceBlock } from "./source-slice";
 
 /**
  * Put booking and interpolation errors on the transaction they are about.
@@ -14,7 +21,9 @@ import { splitIntoBlocks } from "./source-slice";
  * are told apart by order, as the engine reports them in the order it books
  * them (w21/534). When the counts of errors and transactions differ, the
  * transaction the engine left unbooked is the one ({@link pairBookErrors},
- * w31/315); when that does not settle it either, the error is left as it was.
+ * w31/315); else, the one transaction whose text writes the posting a failed
+ * reduction names ({@link mayBeAbout}); when that does not settle it either,
+ * the error is left as it was.
  */
 
 const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
@@ -234,14 +243,65 @@ function transactionLines(
   return found;
 }
 
+/** A posting line's account, units currency and units number, where it writes them. */
+function readPosting(
+  line: string,
+):
+  | { account: string; units: string | undefined; number?: BigNumber }
+  | undefined {
+  const read = postingDecimals(line);
+  if (read === undefined) return undefined;
+  return {
+    account: read.account,
+    units: read.units.currency,
+    number: read.units.number?.value,
+  };
+}
+
+/**
+ * Whether the transaction written at `block` may be the one a failed reduction
+ * is about, as its text reads. The engine's error (`No matching lot`,
+ * `Ambiguous lot match`, `Not enough units`) names the account of its posting,
+ * and its commodity or the units it asks for: a transaction that writes no
+ * such posting is not it. A posting that leaves its currency or number out may
+ * be it, and so may a transaction whose lines do not all read as postings.
+ */
+function mayBeAbout(
+  reduced: NonNullable<ReturnType<typeof reduction>>,
+  block: SourceBlock,
+): boolean {
+  const postings = transactionPostings(block, readPosting);
+  if (postings === null) return true;
+  return postings.some(
+    ({ read }) =>
+      read.account === reduced.account &&
+      (reduced.commodity === undefined ||
+        read.units === undefined ||
+        read.units === reduced.commodity) &&
+      (reduced.requested === undefined ||
+        read.number === undefined ||
+        read.number.abs().eq(reduced.requested)),
+  );
+}
+
 /**
  * `errors` with each engine `BOOK` error placed on its transaction's first
  * line. `booked.directives` is the booked stream the errors came from, read
  * only when a date and narration names more transactions than errors: the
  * twin the engine left unbooked is the one ({@link pairBookErrors}, with
  * `booked.settled`), placed on the line of its place among its twins in the
- * text (w31/315). Twins in several files stay unplaced then: the stream's
- * order of them is the engine's or stock's, and the two differ.
+ * text (w31/315). Twins in several files are not placed so: the stream's
+ * order of them is the engine's or stock's, and the two differ. Those, and
+ * twins the stream does not tell apart, are told apart by their text: of a
+ * failed reduction's twins, the only one that writes a posting to the account
+ * it names, in its commodity or of the units it asks for, is the one
+ * ({@link mayBeAbout}). A wallet count in an included file that fails beside
+ * a same-day sale with the same narration in the main file is placed so.
+ *
+ * Twins exactly as many as their errors are each one error's, and are paired
+ * in order. Across files that order is not the engine's, so a pair in order
+ * could swap two errors: there each error the text places goes there first,
+ * and the rest pair in order with the twins left, when as many are left.
  */
 export function locateBookErrors(
   errors: readonly BeancountError[],
@@ -261,23 +321,23 @@ export function locateBookErrors(
   const blocks = transactionLines(files, entryPoint);
   const keyOf = (match: RegExpExecArray) =>
     entryKey(match[1], unescape(match[2]));
-  const errorCounts = new Map<string, number>();
+  const keyed = new Map<string, BeancountError[]>();
   for (const error of errors) {
     const match = wanted(error);
-    if (match) {
-      errorCounts.set(keyOf(match), (errorCounts.get(keyOf(match)) ?? 0) + 1);
-    }
+    if (!match) continue;
+    const list = keyed.get(keyOf(match)) ?? [];
+    list.push(error);
+    keyed.set(keyOf(match), list);
   }
   const seen = new Map<string, number>();
+  const inSeveralFiles = (candidates: readonly Block[]) =>
+    candidates.some(({ file }) => file !== candidates[0]!.file);
   let paired: Map<BeancountError, PairedBookError> | undefined;
   // The stream's twins are in the text's order within one file. Across files
   // the engine's order and stock's (by line number alone) differ, so the
   // index of a twin in one is not its place in the other.
   const twinOf = (error: BeancountError, candidates: readonly Block[]) => {
-    if (booked === undefined) return undefined;
-    if (candidates.some(({ file }) => file !== candidates[0]!.file)) {
-      return undefined;
-    }
+    if (booked === undefined || inSeveralFiles(candidates)) return undefined;
     paired ??= pairBookErrors(
       errors.filter(wanted),
       booked.directives(),
@@ -288,6 +348,39 @@ export function locateBookErrors(
       ? candidates[pair.nth]
       : undefined;
   };
+  let index: BlockIndex | undefined;
+  const onlyFitting = (error: BeancountError, candidates: readonly Block[]) => {
+    const reduced = reduction(error);
+    if (reduced === undefined) return undefined;
+    const blocks = (index ??= indexBlocks(files));
+    const fitting = candidates.filter(({ file, line }) => {
+      const block = blocks.at(file, line);
+      return block === undefined || mayBeAbout(reduced, block);
+    });
+    return fitting.length === 1 ? fitting[0] : undefined;
+  };
+  // Each error's twin, for a key whose twins are as many as its errors and in
+  // several files: the one the text places, else the next left, in order.
+  const acrossFiles = new Map<BeancountError, Block>();
+  const pairedKeys = new Set<string>();
+  const pairAcrossFiles = (key: string, candidates: readonly Block[]) => {
+    if (pairedKeys.has(key)) return;
+    pairedKeys.add(key);
+    const taken = new Set<Block>();
+    const left: BeancountError[] = [];
+    for (const error of keyed.get(key)!) {
+      const at = onlyFitting(error, candidates);
+      if (at === undefined) {
+        left.push(error);
+      } else {
+        acrossFiles.set(error, at);
+        taken.add(at);
+      }
+    }
+    const free = candidates.filter((block) => !taken.has(block));
+    if (left.length !== free.length) return;
+    left.forEach((error, n) => acrossFiles.set(error, free[n]!));
+  };
   return errors.map((error) => {
     const match = wanted(error);
     if (!match) return error;
@@ -295,12 +388,17 @@ export function locateBookErrors(
     const candidates = blocks.get(key);
     if (!candidates) return error;
     let at: Block | undefined;
-    if (candidates.length === errorCounts.get(key)) {
-      const n = seen.get(key) ?? 0;
-      seen.set(key, n + 1);
-      at = candidates[n];
+    if (candidates.length === keyed.get(key)!.length) {
+      if (inSeveralFiles(candidates)) {
+        pairAcrossFiles(key, candidates);
+        at = acrossFiles.get(error);
+      } else {
+        const n = seen.get(key) ?? 0;
+        seen.set(key, n + 1);
+        at = candidates[n];
+      }
     } else {
-      at = twinOf(error, candidates);
+      at = twinOf(error, candidates) ?? onlyFitting(error, candidates);
     }
     if (at === undefined) return error;
     return {
