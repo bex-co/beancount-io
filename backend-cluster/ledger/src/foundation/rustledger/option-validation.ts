@@ -1,5 +1,6 @@
 import type { BeancountError } from "@rustledger/wasm";
 import { isValidLeafAccount } from "./stock-account-names";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Reconcile the engine's option-value checks with Beancount's.
@@ -67,8 +68,9 @@ export function reconcileOptionErrors(
  * `option "name" "value"`, a top-level directive: a comment never matches,
  * nor a line with text after the value, which stock does not apply (w31/184).
  */
-const OPTION_RE =
-  /^[^\S\r\n]*option[^\S\r\n]+"([^"]*)"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu;
+const OPTION_RE = withStockLines(
+  /^[^\S\r\n]*option[^\S\r\n]+"([^"]*)"[^\S\r\n]+"([^"]*)"[^\S\r\n]*(?:;.*)?$/gmu,
+);
 
 /** An engine option error: its `[E70xx]` tag leads the message and `code` is null. */
 const OPTION_ERROR = /^\[(E70\d\d)\] ([\s\S]*)$/u;

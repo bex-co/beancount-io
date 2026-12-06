@@ -7,6 +7,7 @@ import {
   isUrlIncludeTarget,
   resolveIncludeTarget,
 } from "./file-map-loader";
+import { withStockLines } from "./stock-lines";
 
 /**
  * The key a glob include's list file has: at the repository root, so its
@@ -16,9 +17,13 @@ const GLOB_LIST_KEY = "\0include-glob-";
 /** Written before a glob that reaches no file, so the engine's finds none. */
 const NO_MATCH = "\0";
 /** An `include` line as `extractIncludeTargets` reads it, its target apart. */
-const INCLUDE_TARGET_RE = /^([^\S\r\n]*include[^\S\r\n]+")([^"]*)"/gmu;
+const INCLUDE_TARGET_RE = withStockLines(
+  /^([^\S\r\n]*include[^\S\r\n]+")([^"]*)"/gmu,
+);
 /** An `include` whose target holds a glob character. */
-const GLOB_INCLUDE_RE = /^[^\S\r\n]*include[^\S\r\n]+"[^"]*[*?[]/mu;
+const GLOB_INCLUDE_RE = withStockLines(
+  /^[^\S\r\n]*include[^\S\r\n]+"[^"]*[*?[]/mu,
+);
 
 /** `text` with each glob character in a class of its own, so it is literal. */
 function escapeGlob(text: string): string {

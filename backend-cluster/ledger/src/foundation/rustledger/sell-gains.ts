@@ -19,6 +19,7 @@ import {
   scanToleranceMultiplier,
   type ToleranceRow,
 } from "./tolerance-options";
+import { withStockLines } from "./stock-lines";
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
@@ -210,12 +211,17 @@ function toleranceRow(
   };
 }
 
+const DEFAULT_TOLERANCE = withStockLines(
+  /^option\s+"inferred_tolerance_default"\s+"([^":]+):([^"]+)"[ \t]*(?:;.*)?$/gmu,
+);
+const ROOT_NAME_OPTION = withStockLines(
+  /^option\s+"name_(?:assets|liabilities|equity|income|expenses)"/mu,
+);
+
 /** `option "inferred_tolerance_default" "CUR:value"` lines of the entry point. */
 function defaultTolerances(source: string | undefined): Map<string, BigNumber> {
   const found = new Map<string, BigNumber>();
-  for (const match of (source ?? "").matchAll(
-    /^option\s+"inferred_tolerance_default"\s+"([^":]+):([^"]+)"[ \t]*(?:;.*)?$/gmu,
-  )) {
+  for (const match of (source ?? "").matchAll(DEFAULT_TOLERANCE)) {
     found.set(match[1]!, new BigNumber(match[2]!));
   }
   return found;
@@ -251,12 +257,7 @@ export function sellGainsErrors(
 ): BeancountError[] {
   const source = files[entryPoint];
   const runs = beancountPluginRuns(source, "sellgains");
-  if (
-    runs.length === 0 ||
-    /^option\s+"name_(?:assets|liabilities|equity|income|expenses)"/mu.test(
-      source ?? "",
-    )
-  ) {
+  if (runs.length === 0 || ROOT_NAME_OPTION.test(source ?? "")) {
     return [];
   }
   const defaults = defaultTolerances(source);

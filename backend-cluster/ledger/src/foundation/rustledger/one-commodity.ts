@@ -6,6 +6,7 @@ import { scanDirectives } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 const PLUGIN = "beancount.plugins.onecommodity";
 
@@ -21,7 +22,7 @@ const HEADER = new RegExp(
 /** An `open`'s header, and the account it opens. */
 const OPEN = new RegExp(String.raw`^${SOURCE_DATE}\s+open\s+(\S+)`, "u");
 /** The opt-out's line in an `open`, and the first character of its value. */
-const OPT_OUT = /^[ \t]+onecommodity:[ \t]*(.)?/mu;
+const OPT_OUT = withStockLines(/^[ \t]+onecommodity:[ \t]*(.)?/mu);
 /** A zero, as the engine writes a number. */
 const ZERO = /^-?0+(?:\.0+)?$/u;
 

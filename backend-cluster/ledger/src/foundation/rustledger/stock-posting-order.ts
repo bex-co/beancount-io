@@ -11,6 +11,7 @@ import {
 } from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks, type SourceBlock } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A transaction that weighs in two or more currencies lists its postings one
@@ -91,8 +92,9 @@ function readPosting(line: string): WrittenPosting | undefined {
  * A posting line's amounts: what follows its flag and account, up to a
  * comment. A metadata line starts in lower case.
  */
-const POSTING_AMOUNTS =
-  /^[ \t]+(?:\S{1,2}[ \t]+)?(?![a-z])[^\s;:]+:[^\s;]*([^;\n]*)/gmu;
+const POSTING_AMOUNTS = withStockLines(
+  /^[ \t]+(?:\S{1,2}[ \t]+)?(?![a-z])[^\s;:]+:[^\s;]*([^;\n]*)/gmu,
+);
 const STRING = /"(?:[^"\\]|\\.)*"/gu;
 /** A currency as the posting reader reads one, a lone capital included. */
 const CURRENCY = new RegExp(`${STOCK_CURRENCY}|[A-Z](?=[ \\t\\r]|$)`, "u");

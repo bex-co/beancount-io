@@ -13,6 +13,7 @@ import {
 import { STOCK_CURRENCY } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * The prices stock's `implicit_prices` draws, and the order stock lists a
@@ -62,20 +63,20 @@ type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
 type Price = Extract<DirectiveJson, { type: "price" }>;
 
+const PRICE_SOURCE = String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([^\r\n;]*)`;
 /** A written `price` directive: its date, currency and the rest of its line. */
-const PRICE_LINE = new RegExp(
-  String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([^\r\n;]*)`,
-  "gmu",
-);
+const PRICE_LINE = withStockLines(new RegExp(PRICE_SOURCE, "gmu"));
 /** {@link PRICE_LINE}, read from the start of one block. */
-const PRICE_HEADER = new RegExp(PRICE_LINE.source, "u");
+const PRICE_HEADER = new RegExp(PRICE_SOURCE, "u");
 /** The rest of a `price` line read as a plain number and its quote. */
 const PLAIN_AMOUNT = new RegExp(
   String.raw`^([-+]?[\d,]*\.?\d+|[-+]?[\d,]+\.?)[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
   "u",
 );
 /** A dated line, read from its start: its date and its keyword or flag. */
-const DATED_LINE = new RegExp(String.raw`^(${SOURCE_DATE})[ \t]+(\S+)`, "gmu");
+const DATED_LINE = withStockLines(
+  new RegExp(String.raw`^(${SOURCE_DATE})[ \t]+(\S+)`, "gmu"),
+);
 
 /** A number's value, so `100` and `100.00` are one, as Decimals are. */
 const valueOf = (number: string) =>

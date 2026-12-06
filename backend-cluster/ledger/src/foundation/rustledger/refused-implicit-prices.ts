@@ -4,6 +4,7 @@ import { collectLedgerPlugins } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { loadedFiles } from "./source-slice";
 import { STOCK_CURRENCY } from "./posting-syntax-errors";
+import { withStockLines } from "./stock-lines";
 
 /**
  * The prices `implicit_prices` drew from a transaction the ledger refuses
@@ -21,9 +22,11 @@ import { STOCK_CURRENCY } from "./posting-syntax-errors";
 const IMPLICIT_PRICES = "beancount.plugins.implicit_prices";
 
 /** A written `price` directive: its date, currency, number and quote. */
-const PRICE = new RegExp(
-  String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([-+]?[\d,]*\.?\d*)[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
-  "gmu",
+const PRICE = withStockLines(
+  new RegExp(
+    String.raw`^(${SOURCE_DATE})[ \t]+price[ \t]+(${STOCK_CURRENCY})[ \t]+([-+]?[\d,]*\.?\d*)[ \t]+(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])`,
+    "gmu",
+  ),
 );
 
 const priceKey = (

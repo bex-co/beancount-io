@@ -3,6 +3,7 @@ import { STOCK_ACCOUNT, STOCK_CURRENCY } from "./posting-syntax-errors";
 import { pythonStringRepr } from "./python-literal";
 import { SOURCE_DATE } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Beancount's `Booking` names: the only spellings it reads as a booking
@@ -28,23 +29,27 @@ const OPEN_CURRENCY = String.raw`(?:${STOCK_CURRENCY}|[A-Z](?=[ \t]))`;
  * too, which stock applies) or an `open` line that ends at its quoted
  * method, the text before the method and the method captured.
  */
-const BOOKING_METHOD_OR_TOKEN_RE = new RegExp(
-  [
-    String.raw`^[*#:!&?%][^\n]*`,
-    String.raw`(^[ \t]*option[ \t]*"booking_method"[ \t]*)${LITERAL}`,
-    String.raw`(^${SOURCE_DATE}[ \t]+open[ \t]+(?:${STOCK_ACCOUNT})(?:[ \t]+${OPEN_CURRENCY}(?:[ \t]*,[ \t]*${OPEN_CURRENCY})*)?[ \t]*)${LITERAL}`,
-    String.raw`"(?:[^"\\]|\\.)*"`,
-    String.raw`;[^\n]*`,
-  ].join("|"),
-  "gmu",
+const BOOKING_METHOD_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    [
+      String.raw`^[*#:!&?%][^\n]*`,
+      String.raw`(^[ \t]*option[ \t]*"booking_method"[ \t]*)${LITERAL}`,
+      String.raw`(^${SOURCE_DATE}[ \t]+open[ \t]+(?:${STOCK_ACCOUNT})(?:[ \t]+${OPEN_CURRENCY}(?:[ \t]*,[ \t]*${OPEN_CURRENCY})*)?[ \t]*)${LITERAL}`,
+      String.raw`"(?:[^"\\]|\\.)*"`,
+      String.raw`;[^\n]*`,
+    ].join("|"),
+    "gmu",
+  ),
 );
 /**
  * An option's or an `open`'s string that is not a `Booking` name as written:
  * a ledger whose every method is one is left unread.
  */
-const MAY_HOLD_UNREAD_METHOD_RE = new RegExp(
-  String.raw`(?:"booking_method"[ \t]*|^${SOURCE_DATE}[ \t]+open[ \t][^\n;"]*)"(?!(?:${[...BOOKING_METHODS].join("|")})")`,
-  "mu",
+const MAY_HOLD_UNREAD_METHOD_RE = withStockLines(
+  new RegExp(
+    String.raw`(?:"booking_method"[ \t]*|^${SOURCE_DATE}[ \t]+open[ \t][^\n;"]*)"(?!(?:${[...BOOKING_METHODS].join("|")})")`,
+    "mu",
+  ),
 );
 
 const ESCAPES: Readonly<Record<string, string>> = { n: "\n", t: "\t", r: "\r" };

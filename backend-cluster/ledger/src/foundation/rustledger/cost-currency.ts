@@ -15,6 +15,7 @@ import {
 } from "./posting-syntax-errors";
 import { sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks, type SourceBlock } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A sale written without its lot's currency (`-0.2 QABTCX {} @ 40000 USD`)
@@ -74,8 +75,9 @@ const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
  * only to skip a text that holds none. No two runs can share a space, so a
  * long line fails in one pass.
  */
-const MAY_LEAVE_UNITS_OUT =
-  /^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?[^\s;:]+:[^\s;]*[ \t]+(?:[-+*/().,\d][-+*/().,\d \t]*)?[@{]/mu;
+const MAY_LEAVE_UNITS_OUT = withStockLines(
+  /^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?[^\s;:]+:[^\s;]*[ \t]+(?:[-+*/().,\d][-+*/().,\d \t]*)?[@{]/mu,
+);
 
 /**
  * A price after a cost spec with nothing but a number expression up to the
@@ -83,8 +85,9 @@ const MAY_LEAVE_UNITS_OUT =
  * skip a text that holds none; the class after the first character holds the
  * spaces, so a long line fails in one pass.
  */
-const MAY_LEAVE_PRICE_OUT =
-  /\}[ \t]*@@?[ \t]*[-+*/().,\d][-+*/().,\d \t]*(?:;|\r?$)/mu;
+const MAY_LEAVE_PRICE_OUT = withStockLines(
+  /\}[ \t]*@@?[ \t]*[-+*/().,\d][-+*/().,\d \t]*(?:;|\r?$)/mu,
+);
 
 /**
  * Whether `text` may hold a cost spec with no currency in it, labels aside,

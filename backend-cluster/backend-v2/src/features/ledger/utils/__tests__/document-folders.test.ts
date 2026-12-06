@@ -39,6 +39,25 @@ describe("documentRoots", () => {
     ).toEqual([]);
   });
 
+  // w31/401: Beancount's lexer ends a line at "\n" alone, so the option is
+  // still the comment's text after each of these, as discovery reads it.
+  it.each([
+    ["U+2028", "\u2028"],
+    ["U+2029", "\u2029"],
+    ["U+0085", "\u0085"],
+    ["a lone \\r", "\r"],
+  ])("reads no root after %s in a comment", (_name, separator) => {
+    expect(
+      documentRoots(
+        `; note${separator}option "documents" "old"\n`,
+        "main.bean",
+      ),
+    ).toEqual([]);
+    expect(
+      documentRoots(`; note\noption "documents" "old"\r\n`, "main.bean"),
+    ).toEqual(["old"]);
+  });
+
   it("names each account's folder under its root", () => {
     expect(accountFolder("docs", "Assets:Bank:Checking")).toBe(
       "docs/Assets/Bank/Checking",

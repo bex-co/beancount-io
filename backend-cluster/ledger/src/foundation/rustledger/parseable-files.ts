@@ -36,6 +36,7 @@ import {
   STATEMENT_KEYWORD_RE,
   type TagLineStop,
 } from "./tag-lines";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Beancount skips a whole line that starts with `*`, `#`, `:`, `!`, `&`, `?`
@@ -54,11 +55,12 @@ import {
  * a directive after the tag is read, so {@link withDeclarationsRecovered}
  * hands the engine what stock reads of it.
  */
-export const SKIPPED_LINE_OR_TOKEN_RE = new RegExp(
-  String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*"|;[^\n]*`,
-  "gmu",
+export const SKIPPED_LINE_OR_TOKEN_RE = withStockLines(
+  new RegExp(String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*"|;[^\n]*`, "gmu"),
 );
-const SKIPPED_LINE_START_RE = new RegExp(`^${SKIPPED_LINE}`, "mu");
+const SKIPPED_LINE_START_RE = withStockLines(
+  new RegExp(`^${SKIPPED_LINE}`, "mu"),
+);
 const SKIPPED_LINE_RE = new RegExp(`^${SKIPPED_LINE}`, "u");
 
 /**
@@ -95,9 +97,11 @@ const STOCK_DATE_START = String.raw`\d{4,}[-/]\d+[-/]\d`;
  * keyword, on it, first or later (w31/289). The cheap test before a file's
  * lines are read (w31/285).
  */
-const MAY_RECOVER_RE = new RegExp(
-  String.raw`^(?:(?!(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$))[^\d \t\r\n;*:!&?%#\uFEFF]|#[A-Za-z0-9_/.-]|\d(?!${STOCK_DATE_START})|(?:${STATEMENT_KEYWORDS})[ \t][^\n;]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|${STOCK_DATE_START}[^\n]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|[ \t]+(?:[^ \t\r\n;][^\n]*?)?(?:${STATEMENT_KEYWORDS}|\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]))`,
-  "mu",
+const MAY_RECOVER_RE = withStockLines(
+  new RegExp(
+    String.raw`^(?:(?!(?:${STATEMENT_KEYWORDS})(?:[ \t\r;]|$))[^\d \t\r\n;*:!&?%#\uFEFF]|#[A-Za-z0-9_/.-]|\d(?!${STOCK_DATE_START})|(?:${STATEMENT_KEYWORDS})[ \t][^\n;]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|${STOCK_DATE_START}[^\n]*?(?:${STATEMENT_KEYWORDS}|${STOCK_DATE_START})|[ \t]+(?:[^ \t\r\n;][^\n]*?)?(?:${STATEMENT_KEYWORDS}|\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]))`,
+    "mu",
+  ),
 );
 const TAG_LINE_START_RE = /^#[A-Za-z0-9_/.-]/u;
 const DATED_LINE_RE = new RegExp(String.raw`^${SOURCE_DATE}\b`, "u");
@@ -205,9 +209,12 @@ export function withDeclarationsAsRead(source: string): string {
  * account. `#` is left out: stock reads `#Assets` as a tag. Strings and `;`
  * comments are matched whole and left alone.
  */
-const FLAG_AGAINST_ACCOUNT_OR_TOKEN_RE =
-  /^([ \t]+)([*!&?%])(?=[A-Z]|\P{ASCII})|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu;
-const FLAG_AGAINST_ACCOUNT_RE = /^[ \t]+[*!&?%](?:[A-Z]|\P{ASCII})/mu;
+const FLAG_AGAINST_ACCOUNT_OR_TOKEN_RE = withStockLines(
+  /^([ \t]+)([*!&?%])(?=[A-Z]|\P{ASCII})|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu,
+);
+const FLAG_AGAINST_ACCOUNT_RE = withStockLines(
+  /^[ \t]+[*!&?%](?:[A-Z]|\P{ASCII})/mu,
+);
 
 /**
  * `source` (after {@link commentSkippedLines}) with a space between each
@@ -270,14 +277,15 @@ export function withStockDates(source: string): string {
  * a posting's flag or stock's syntax error. Strings and `;` comments are
  * matched whole and left alone; a column-0 `%` line is already a comment.
  */
-const PERCENT_FLAG_OR_TOKEN_RE = new RegExp(
-  String.raw`^((?:${SOURCE_DATE})?[ \t]+)%|"(?:[^"\\]|\\.)*"|;[^\n]*`,
-  "gmu",
+const PERCENT_FLAG_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`^((?:${SOURCE_DATE})?[ \t]+)%|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+    "gmu",
+  ),
 );
 /** What a dated line's date, or an indented line's indent, is followed by. */
-const FLAG_SLOT_RE = new RegExp(
-  String.raw`^(?:${SOURCE_DATE})?[ \t]+(\S)`,
-  "gmu",
+const FLAG_SLOT_RE = withStockLines(
+  new RegExp(String.raw`^(?:${SOURCE_DATE})?[ \t]+(\S)`, "gmu"),
 );
 /**
  * Flags the engine reads in place of `%`. A capital only where every `%` is
@@ -454,7 +462,9 @@ export function withoutStrayQuoteDirectives(source: string): string {
 }
 
 /** A line that starts with a statement's keyword, as stock's lexer reads one. */
-const STATEMENT_LINE_RE = new RegExp(STATEMENT_KEYWORD_RE.source, "mu");
+const STATEMENT_LINE_RE = withStockLines(
+  new RegExp(STATEMENT_KEYWORD_RE.source, "mu"),
+);
 
 /**
  * `source` with each `option`, `include`, `plugin` and tag or metadata stack
@@ -660,10 +670,12 @@ export function withCollapsedSigns(source: string): string {
   );
 }
 
-const TOLERANCE_FROM_COST_RE =
-  /^[ \t]*option[ \t]*"infer_tolerance_from_cost"/mu;
-const TOLERANCE_FROM_COST_OR_TOKEN_RE =
-  /^([ \t]*option[ \t]*"infer_tolerance_from_cost"[ \t]*)"([^"\\\n]*)"|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu;
+const TOLERANCE_FROM_COST_RE = withStockLines(
+  /^[ \t]*option[ \t]*"infer_tolerance_from_cost"/mu,
+);
+const TOLERANCE_FROM_COST_OR_TOKEN_RE = withStockLines(
+  /^([ \t]*option[ \t]*"infer_tolerance_from_cost"[ \t]*)"([^"\\\n]*)"|"(?:[^"\\]|\\.)*"|;[^\n]*/gmu,
+);
 
 /**
  * `source` with each `option "infer_tolerance_from_cost"` value the engine
@@ -707,13 +719,14 @@ export const OPTION_WITH_TRAILER_RE = new RegExp(
   `^(${OPTION_HEAD})${OPTION_TRAILER}`,
   "u",
 );
-const OPTION_WITH_TRAILER_ANYWHERE_RE = new RegExp(
-  `^${OPTION_HEAD}${OPTION_TRAILER}`,
-  "mu",
+const OPTION_WITH_TRAILER_ANYWHERE_RE = withStockLines(
+  new RegExp(`^${OPTION_HEAD}${OPTION_TRAILER}`, "mu"),
 );
-const OPTION_WITH_TRAILER_OR_TOKEN_RE = new RegExp(
-  String.raw`^${OPTION_HEAD}${OPTION_TRAILER}|"(?:[^"\\]|\\.)*"|;[^\n]*`,
-  "gmu",
+const OPTION_WITH_TRAILER_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`^${OPTION_HEAD}${OPTION_TRAILER}|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+    "gmu",
+  ),
 );
 
 /** Whether `source` may hold an option line with text after its value. */

@@ -16,6 +16,7 @@ import {
   splitIntoBlocks,
   stockLoadOrder,
 } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Same-day lots, pads and balances in two files (w31/178, w31/331, w31/375).
@@ -115,7 +116,7 @@ function crossFileLotDays(files: FileMap): Set<string> {
 }
 
 /** Every pad header of a file. */
-const PAD_HEADERS = new RegExp(PAD_HEADER.source, "gmu");
+const PAD_HEADERS = withStockLines(new RegExp(PAD_HEADER.source, "gmu"));
 
 /**
  * The days on which two files pad one account. Cheap and loose like

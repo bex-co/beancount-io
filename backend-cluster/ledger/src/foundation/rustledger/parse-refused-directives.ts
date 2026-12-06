@@ -7,6 +7,7 @@ import {
 import { splitIntoBlocks } from "./source-slice";
 import { withStrayQuotesMasked } from "./stray-quotes";
 import { SKIPPED_LINE } from "./tag-lines";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A dated directive the engine cannot parse a line of (w31/255).
@@ -160,8 +161,9 @@ export function refusesLineStart(line: string, endsFile: boolean): boolean {
  * Beancount skips starts with, and with no statement's keyword. The cheap
  * test before a file's blocks are read.
  */
-const MAYBE_REFUSED_LINE_START =
-  /^(?:(?!(?:option|plugin|include|pushtag|poptag|pushmeta|popmeta)[ \t])[^\d \t\r\n;*:!&?%#]|\d[\d,]*,)/mu;
+const MAYBE_REFUSED_LINE_START = withStockLines(
+  /^(?:(?!(?:option|plugin|include|pushtag|poptag|pushmeta|popmeta)[ \t])[^\d \t\r\n;*:!&?%#]|\d[\d,]*,)/mu,
+);
 
 /** Whether `written` may hold a column-0 line that starts with a token stock's lexer refuses. */
 export function mayRefuseALineStart(written: string): boolean {

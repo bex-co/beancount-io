@@ -22,6 +22,7 @@
  * itself, which is the cue to delete this file.
  */
 import { SKIPPED_LINE } from "./tag-lines";
+import { withStockLines } from "./stock-lines";
 
 /**
  * The word at a token's start: after a space or a tab, since a value never
@@ -33,9 +34,11 @@ const MAYBE_LOWERCASE_BOOL = new RegExp(LOWERCASE_BOOL, "u");
  * A line Beancount skips, a string (one that never closes runs to the end, so
  * nothing after its quote is read), a `;` comment, or the word.
  */
-const LOWERCASE_BOOL_OR_TOKEN_RE = new RegExp(
-  String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${LOWERCASE_BOOL}`,
-  "gmu",
+const LOWERCASE_BOOL_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${LOWERCASE_BOOL}`,
+    "gmu",
+  ),
 );
 
 /** The offset in `source` of each token stock's lexer refuses as a lowercase or capitalized bool, in order. */

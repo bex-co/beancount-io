@@ -3,6 +3,7 @@ import {
   type Decimal,
   type NumberExpression,
 } from "./posting-syntax-errors";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A division in ledger text, written as the number stock gives it (w31/228).
@@ -138,9 +139,11 @@ export function withStockQuotients(source: string): string {
  * values: strings, which may run on over lines, `;` comments and anything
  * else up to the line's end. The keyword is captured, then the values.
  */
-const CUSTOM_LINE_RE = new RegExp(
-  String.raw`^(${DATE}[ \t]+custom)(?=[ \t"])((?:"(?:[^"\\]|\\.)*"|;[^\n]*|[^\n";])*)`,
-  "gmu",
+const CUSTOM_LINE_RE = withStockLines(
+  new RegExp(
+    String.raw`^(${DATE}[ \t]+custom)(?=[ \t"])((?:"(?:[^"\\]|\\.)*"|;[^\n]*|[^\n";])*)`,
+    "gmu",
+  ),
 );
 
 /**

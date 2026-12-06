@@ -1,15 +1,18 @@
 import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { buildEntryIdMap } from "./entry-hash";
 import { splitIntoBlocks } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /** A block that is a `pushmeta`/`popmeta` statement. */
 const META_STACK_RE = /^(?:pushmeta|popmeta)[^\S\r\n]/u;
 /** Any line that may start one, to skip files without a stack. */
-const META_STACK_LINE_RE = /^(?:pushmeta|popmeta)[^\S\r\n]/mu;
+const META_STACK_LINE_RE = withStockLines(/^(?:pushmeta|popmeta)[^\S\r\n]/mu);
 /** A line that may start a `pushmeta`. */
-const PUSHMETA_LINE_RE = /^pushmeta[^\S\r\n]/mu;
+const PUSHMETA_LINE_RE = withStockLines(/^pushmeta[^\S\r\n]/mu);
 /** A pushed key; the lexer's key has two characters at least (w23/237). */
-const PUSHED_KEY_RE = /^pushmeta[^\S\r\n]+([a-z][A-Za-z0-9_-]+):/gmu;
+const PUSHED_KEY_RE = withStockLines(
+  /^pushmeta[^\S\r\n]+([a-z][A-Za-z0-9_-]+):/gmu,
+);
 
 /** Every key a `pushmeta` in `files` pushes. */
 function pushedKeys(files: FileMap): Set<string> {
@@ -56,7 +59,9 @@ export function sourceMayShadowPushedMeta(files: FileMap): boolean {
   return Object.values(files).some((source) => {
     const keys = [...source.matchAll(PUSHED_KEY_RE)].map(([, key]) => key);
     if (keys.length === 0) return false;
-    return new RegExp(`^[ \\t]+(?:${keys.join("|")}):`, "mu").test(source);
+    return withStockLines(
+      new RegExp(`^[ \\t]+(?:${keys.join("|")}):`, "mu"),
+    ).test(source);
   });
 }
 

@@ -2,6 +2,7 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { bodyLines, entryLocator, indexBlocks } from "./block-index";
 import { unbookedTransactions } from "./book-errors";
 import { postingAmounts } from "./posting-syntax-errors";
+import { withStockLines } from "./stock-lines";
 
 type Posting = Extract<
   DirectiveJson,
@@ -16,7 +17,7 @@ const PRICE_AT_COST = "Cannot infer price for postings with units held at cost";
  * currency, a comment or the line's end. A ledger with none skips the rule,
  * and a line with none is no such posting.
  */
-const PRICE_LEFT_OUT = /\}[ \t]*@@?[ \t]*(?:[A-Z/;\r]|$)/mu;
+const PRICE_LEFT_OUT = withStockLines(/\}[ \t]*@@?[ \t]*(?:[A-Z/;\r]|$)/mu);
 
 /**
  * Whether `text` may write a price with no number after a cost spec

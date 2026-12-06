@@ -297,6 +297,7 @@ import {
   type QuotedMetaLookup,
 } from "./source-meta-quoting";
 import { getRustledgerWorkerPool } from "./rustledger-worker-pool";
+import { withStockLines } from "./stock-lines";
 
 const UNSUPPORTED_JS_INTEGER_MESSAGE =
   "can't be represented as a JavaScript number";
@@ -1106,7 +1107,9 @@ function mergeSourceSyntax(
 }
 
 // A dated directive's keyword, its date any spelling the lexer reads (w31/107).
-const PAD_LINE = new RegExp(String.raw`^${SOURCE_DATE}\s+pad\s`, "mu");
+const PAD_LINE = withStockLines(
+  new RegExp(String.raw`^${SOURCE_DATE}\s+pad\s`, "mu"),
+);
 /**
  * A note's or document's date and keyword wherever they are on a line: stock's
  * parser reads one indented, or past an error on its line, too (w31/295), and

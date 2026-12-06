@@ -24,6 +24,7 @@ import {
   indentedLineRecovery,
   opensTransaction,
 } from "./tag-lines";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A ledger source file that is not UTF-8 text (w23/011).
@@ -77,21 +78,27 @@ export const MAX_INCLUDE_GLOB_WORK = 10_000_000;
  * Beancount's `include "path"` directive. `include` must be the first token on
  * the line (a top-level directive), so a comment (`; include "x"`) or a string
  * value never matches. Only the double-quoted form exists in beancount syntax.
+ * The file is read as committed, so its lines are stock's
+ * ({@link withStockLines}): a comment holding U+2028 or a lone `\r` runs on
+ * past it, and an `include` there is still comment (w31/401).
  */
-const INCLUDE_RE = /^[^\S\n]*include[^\S\n]+"([^"]*)"/gmu;
+const INCLUDE_RE = withStockLines(/^[^\S\n]*include[^\S\n]+"([^"]*)"/gmu);
 /**
  * A column-0 line with an `include` and a quote later on it: one stock's
  * parser may read an include on past an error (`// include "x"`, `#TODO
  * include "x"`, `option "title" "t" include "x"`, w31/285).
  */
-const LATER_INCLUDE_RE = /^[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu;
+const LATER_INCLUDE_RE = withStockLines(
+  /^[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu,
+);
 /**
  * An indented line with an `include` and a quote after its first character:
  * one stock's parser may read an include on past an error in a dated
  * directive (`  Assets:Cash -5.00 USD include "x"`, w31/289).
  */
-const INDENTED_LATER_INCLUDE_RE =
-  /^[ \t]+[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu;
+const INDENTED_LATER_INCLUDE_RE = withStockLines(
+  /^[ \t]+[^ \t\r\n;][^\n]*?include[^\S\r\n]+"/gmu,
+);
 /** What may follow an include's path: spaces, then a comment or the line's end. */
 const NOTHING_AFTER_RE = /^[ \t\r]*(?:;|$)/u;
 /** An include read past an error, written from its line's start. */

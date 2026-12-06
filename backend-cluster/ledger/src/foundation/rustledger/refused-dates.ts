@@ -1,6 +1,7 @@
 import { DATE_TOKEN_START } from "./source-date";
 import { utcDate } from "./utc-date";
 import { SKIPPED_LINE } from "./tag-lines";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A date that is no calendar day (w31/259): `2026-02-30`, `0000-00-00`,
@@ -34,9 +35,11 @@ const DATE_PARTS = String.raw`${DATE_TOKEN_START}(\d{4,})[-/](\d+)[-/](\d+)`;
  * A line Beancount skips, a string (one that never closes runs to the end, so
  * nothing after its quote is read), a `;` comment, or a date token.
  */
-const DATE_OR_TOKEN_RE = new RegExp(
-  String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${DATE_PARTS}`,
-  "gmu",
+const DATE_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|${DATE_PARTS}`,
+    "gmu",
+  ),
 );
 /**
  * A date some part of which may be refused, the cheap test first: a year of
@@ -58,9 +61,8 @@ const MAYBE_REFUSED_DATE_RE = new RegExp(MAYBE_REFUSED_DATE, "u");
  * {@link MAYBE_REFUSED_DATE_RE}), to its end: the cheap test for a column-0
  * date stock's lexer refuses (w31/270).
  */
-export const LINE_START_MAYBE_REFUSED_DATE_RE = new RegExp(
-  String.raw`^(?:${MAYBE_REFUSED_DATE})[^\n]*`,
-  "gmu",
+export const LINE_START_MAYBE_REFUSED_DATE_RE = withStockLines(
+  new RegExp(String.raw`^(?:${MAYBE_REFUSED_DATE})[^\n]*`, "gmu"),
 );
 
 /**

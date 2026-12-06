@@ -64,6 +64,7 @@ import {
   type TokenWalk,
   unexpectedAt,
 } from "./stock-token-walk";
+import { withStockLines } from "./stock-lines";
 
 /**
  * What stock `bean-check` refuses that rustledger 0.24.0 loads without a word
@@ -2237,8 +2238,9 @@ function refusedLineErrors(
  * flag or a keyword, on it, first or later (w31/285, w31/289): the cheap test
  * before one is read for a declaration.
  */
-const MAY_INDENT_DECLARATION =
-  /^[ \t]+(?:[^ \t\r\n;][^\n]*?)?(?:\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]|option|plugin|include|pushtag|poptag|pushmeta|popmeta)/mu;
+const MAY_INDENT_DECLARATION = withStockLines(
+  /^[ \t]+(?:[^ \t\r\n;][^\n]*?)?(?:\d{4,}[-/]\d+[-/]\d+[ \t]*[*!&#?%A-Za-z]|option|plugin|include|pushtag|poptag|pushmeta|popmeta)/mu,
+);
 /** The tokens a statement starts with, as stock's grammar names them. */
 const STATEMENT_TOKENS: ReadonlySet<string> = new Set([
   "OPTION",

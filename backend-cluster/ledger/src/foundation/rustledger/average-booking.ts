@@ -6,10 +6,13 @@ import {
   transactionEntryKey,
 } from "./book-errors";
 import { BOOKING_METHODS } from "./stock-booking-methods";
+import { withStockLines } from "./stock-lines";
 
 const AVERAGE = "AVERAGE";
 /** Text after the value makes the line a syntax error stock drops (w31/184). */
-const OPTION = /^option\s+"booking_method"\s+"([A-Z_]+)"[ \t]*(?:;.*)?$/gmu;
+const OPTION = withStockLines(
+  /^option\s+"booking_method"\s+"([A-Z_]+)"[ \t]*(?:;.*)?$/gmu,
+);
 const MESSAGE = "AVERAGE method is not supported";
 /**
  * A posting line's account, number and commodity, after its flag if it has

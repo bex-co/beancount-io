@@ -19,6 +19,7 @@ import {
   type QuotedMetaLookup,
 } from "./source-meta-quoting";
 import { includeTraversalOrder } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /** The engine's two findings, each without a location; this check replaces them. */
 const ENGINE_FINDING =
@@ -161,7 +162,9 @@ export function reconcileCommodityAttrErrors(
     value: string,
   ) => {
     const escaped = key.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&");
-    const line = new RegExp(String.raw`^[ \t]+${escaped}:[ \t]*(.)?`, "mu");
+    const line = withStockLines(
+      new RegExp(String.raw`^[ \t]+${escaped}:[ \t]*(.)?`, "mu"),
+    );
     const first = written === undefined ? null : line.exec(written);
     if (first !== null) return first[1] === '"';
     if (lookup === null) lookup = quotedMetaInSource(files, entryPoint);

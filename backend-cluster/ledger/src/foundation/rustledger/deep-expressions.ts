@@ -1,4 +1,5 @@
 import { SKIPPED_LINE } from "./tag-lines";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A number expression nested deeper than this service reads (w31/293).
@@ -25,9 +26,8 @@ import { SKIPPED_LINE } from "./tag-lines";
 export const MAX_EXPRESSION_DEPTH = 500;
 
 /** A line long enough to hold an expression past the limit: the cheap test. */
-const LONG_LINE_RE = new RegExp(
-  String.raw`^[^\n]{${MAX_EXPRESSION_DEPTH + 1}}`,
-  "mu",
+const LONG_LINE_RE = withStockLines(
+  new RegExp(String.raw`^[^\n]{${MAX_EXPRESSION_DEPTH + 1}}`, "mu"),
 );
 
 /**
@@ -35,9 +35,11 @@ const LONG_LINE_RE = new RegExp(
  * so nothing after its quote is read), a `;` comment, or a run of the
  * characters a number expression is written with (captured).
  */
-const RUN_OR_TOKEN_RE = new RegExp(
-  String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|([-+*/()\d.,][-+*/() \t\d.,]*)`,
-  "gmu",
+const RUN_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`^${SKIPPED_LINE}|"(?:[^"\\]|\\.)*(?:"|$)|;[^\n]*|([-+*/()\d.,][-+*/() \t\d.,]*)`,
+    "gmu",
+  ),
 );
 
 /** A number as stock's lexer reads one, or one with no leading digit. */

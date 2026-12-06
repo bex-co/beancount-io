@@ -19,6 +19,7 @@ import {
   type ToleranceMode,
   type ToleranceRow,
 } from "./tolerance-options";
+import { withStockLines } from "./stock-lines";
 
 /**
  * The number stock books for an elided posting, written into its line before
@@ -546,8 +547,9 @@ const unitsLeftOutAtCompound = ({ units, cost }: PostingDecimals): boolean =>
  * A posting line that may be one: an account, a currency, then a `{` that
  * holds a `#`. Read only to skip a file that holds none.
  */
-const MAY_LEAVE_UNITS_OUT_AT_COMPOUND_RE =
-  /^[ \t]+(?:\S[ \t]+)?\S+[ \t]+\/?[A-Z][A-Z0-9'._-]*[ \t]*\{[^{}\n]*#/mu;
+const MAY_LEAVE_UNITS_OUT_AT_COMPOUND_RE = withStockLines(
+  /^[ \t]+(?:\S[ \t]+)?\S+[ \t]+\/?[A-Z][A-Z0-9'._-]*[ \t]*\{[^{}\n]*#/mu,
+);
 
 /**
  * The units stock books for the one posting of a transaction that leaves them

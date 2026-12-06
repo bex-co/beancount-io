@@ -7,6 +7,7 @@ import {
   ENGINE_ROOT_START,
   UNREADABLE_PART,
 } from "./unreadable-accounts";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Account names stock Beancount refuses and the engine reads (w31/251).
@@ -118,14 +119,16 @@ const MAY_HOLD_ACCOUNT_OPTION_RE = /option[ \t]*"(?:name|account)_/u;
  * its name and value captured, with any space and comment after it but not a
  * CRLF line's `\r`.
  */
-const OPTION_OR_TOKEN_RE = new RegExp(
-  [
-    String.raw`^[*#:!&?%][^\n]*`,
-    String.raw`^[ \t]*option[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*(?:;[^\r\n]*)?(?=\r?$)`,
-    String.raw`"(?:[^"\\]|\\.)*"`,
-    String.raw`;[^\n]*`,
-  ].join("|"),
-  "gmu",
+const OPTION_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    [
+      String.raw`^[*#:!&?%][^\n]*`,
+      String.raw`^[ \t]*option[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*"((?:[^"\\\r\n]|\\.)*)"[ \t]*(?:;[^\r\n]*)?(?=\r?$)`,
+      String.raw`"(?:[^"\\]|\\.)*"`,
+      String.raw`;[^\n]*`,
+    ].join("|"),
+    "gmu",
+  ),
 );
 
 /** A `name_*` or leaf option a file sets. */

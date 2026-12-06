@@ -2,13 +2,15 @@ import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
 import { sourceDateOf } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * An indented line's metadata key (lowercase first, as Beancount requires) or
  * posting account (after its flag, if it has one).
  */
-const LINE =
-  /^[ \t]+(?:([a-z][A-Za-z0-9_-]*):(?=\s|$)|(?:[*!&#?%][ \t]*|[PSTCURM][ \t]+)?([^\s;a-z]\S*:\S*))/gmu;
+const LINE = withStockLines(
+  /^[ \t]+(?:([a-z][A-Za-z0-9_-]*):(?=\s|$)|(?:[*!&#?%][ \t]*|[PSTCURM][ \t]+)?([^\s;a-z]\S*:\S*))/gmu,
+);
 
 type Written = {
   /** The entry's own keys, as written. */

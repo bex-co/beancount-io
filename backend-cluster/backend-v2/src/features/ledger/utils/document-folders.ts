@@ -7,10 +7,13 @@ import { posix } from "node:path";
  * document of `Assets:Bank:Checking` while some entry names that account. The
  * hosted engine reads the option from the entry point alone, with this
  * pattern (`backend-cluster/ledger`, `document-discovery.ts`), so an account
- * rename finds the folders it has to move the same way (w31/149).
+ * rename finds the folders it has to move the same way (w31/149). A line
+ * starts at the text's start or after a `\n` alone, as Beancount's lexer
+ * reads one: a comment holding U+2028, U+2029 or a lone `\r` runs on to that
+ * `\n`, so an option after one is no root (w31/401).
  */
 const DOCUMENTS_OPTION =
-  /^[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"/gmu;
+  /(?<![^\n])[^\S\r\n]*option[^\S\r\n]+"documents"[^\S\r\n]+"([^"]*)"/gu;
 
 /**
  * Each documents root `source` (the entry point's text) declares, as a

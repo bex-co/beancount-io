@@ -30,6 +30,7 @@ import {
   loadedFiles,
   type SourceBlock,
 } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A posting at cost into an account that holds the commodity without a cost,
@@ -58,9 +59,11 @@ import {
 const LINE_BREAK = /\r?\n/u;
 
 /** A posting line's account, units currency, and the text after them. */
-const POSTING_UNITS = new RegExp(
-  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?(${STOCK_ACCOUNT})[ \t]+[-+]?(?:\d[\d,]*)?\.?\d*[ \t]*(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])([^;\r\n]*)`,
-  "gmu",
+const POSTING_UNITS = withStockLines(
+  new RegExp(
+    String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?(${STOCK_ACCOUNT})[ \t]+[-+]?(?:\d[\d,]*)?\.?\d*[ \t]*(${STOCK_CURRENCY})(?![A-Za-z0-9'._-])([^;\r\n]*)`,
+    "gmu",
+  ),
 );
 
 /** What one text writes: each account and currency held at cost, and without. */

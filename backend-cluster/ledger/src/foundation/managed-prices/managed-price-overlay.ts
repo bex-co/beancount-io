@@ -16,6 +16,7 @@ import {
   type ManagedPriceFeedDeps,
 } from "./managed-price-cache";
 import type { ManagedPriceFeedSummary } from "./managed-price-feed";
+import { withStockLines } from "@/foundation/rustledger/stock-lines";
 
 const log = logger.child({ module: "managed-prices" });
 
@@ -76,8 +77,9 @@ const SHADOWED_LINE = "; shadowed by a ledger-authored price for the same date";
 // or two digit month and day); feed dates are always ISO, so normalise first.
 // The amount is any number expression (`90000 * 1`, `(90000 + 0)`), so it
 // runs up to the quote commodity rather than to the first space (w5/378).
-const LEDGER_PRICE_RE =
-  /^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+[-+*/(),.0-9 \t]+?([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![A-Za-z0-9'._-])/gmu;
+const LEDGER_PRICE_RE = withStockLines(
+  /^([0-9]{4})[-/]([0-9]{1,2})[-/]([0-9]{1,2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+[-+*/(),.0-9 \t]+?([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)(?![A-Za-z0-9'._-])/gmu,
+);
 // What the engine reads as one token before a line could start
 // (`SKIPPED_LINE_OR_TOKEN_RE`): a string, which may span lines, a comment,
 // which may hold a `"`, and a line Beancount skips whole (an org heading `*`,
@@ -105,7 +107,9 @@ export function collectLedgerPricePairs(
     // A leading byte-order mark would keep line 1 from starting with its date.
     const directives = withStrayQuotesMasked(files[path] ?? "")
       .replace(/^\uFEFF/u, "")
-      .replace(SKIPPED_LINE_OR_TOKEN_RE, (token) => (token.startsWith('"') ? "x" : token));
+      .replace(SKIPPED_LINE_OR_TOKEN_RE, (token) =>
+        token.startsWith('"') ? "x" : token,
+      );
     for (const match of directives.matchAll(LEDGER_PRICE_RE)) {
       const [, year, month, day, base, quote] = match;
       const date = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
@@ -147,7 +151,8 @@ export function applyLedgerPricePrecedence(
     // feed (w5/632, as the CLI's w5/477). Blank lines are kept as they are.
     for (
       let next = price.line;
-      next < lines.length && (lines[next].trim() === "" || /^[ \t]/u.test(lines[next]));
+      next < lines.length &&
+      (lines[next].trim() === "" || /^[ \t]/u.test(lines[next]));
       next += 1
     ) {
       if (lines[next].trim() !== "") lines[next] = `; ${lines[next].trim()}`;
@@ -214,7 +219,8 @@ export function managedPriceSourceFor(
   for (const source of sources) {
     if (
       source.includedFrom.some(
-        (include) => resolveIncludeTarget(include.file, include.target) === path,
+        (include) =>
+          resolveIncludeTarget(include.file, include.target) === path,
       )
     ) {
       return source.url;
@@ -245,7 +251,8 @@ function latestManagedPriceDate(
   prices: ReadonlyArray<{ date: string }>,
 ): string | null {
   let latest: string | null = null;
-  for (const { date } of prices) if (latest === null || date > latest) latest = date;
+  for (const { date } of prices)
+    if (latest === null || date > latest) latest = date;
   return latest;
 }
 
@@ -290,7 +297,9 @@ function collectManagedIncludes(
 ): PendingSource[] {
   const byUrl = new Map<string, PendingSource>();
   for (const file of reachable) {
-    for (const { target, line } of extractIncludeDeclarations(files[file] ?? "")) {
+    for (const { target, line } of extractIncludeDeclarations(
+      files[file] ?? "",
+    )) {
       if (!isUrlIncludeTarget(target)) continue;
       const decision = parseManagedPriceUrl(target, origins);
       if (!decision.allowed) continue;
@@ -369,7 +378,8 @@ export async function overlayManagedPrices(
   // it, so the same load re-fetches it.
   const resolved = await Promise.all(
     sources.map(async (source) => {
-      if (options.refresh) await requestManagedPriceRefresh(source.url, deps.cache);
+      if (options.refresh)
+        await requestManagedPriceRefresh(source.url, deps.cache);
       return resolveManagedPriceFeed(source.url, source.alias, deps);
     }),
   );
@@ -381,7 +391,9 @@ export async function overlayManagedPrices(
   const managedPricePaths: string[] = [];
   const managedPrices = sources.map((source, index): ManagedPriceSource => {
     const { blob, head } = resolved[index];
-    const latestPriceDate = blob ? latestManagedPriceDate(blob.feed.prices) : null;
+    const latestPriceDate = blob
+      ? latestManagedPriceDate(blob.feed.prices)
+      : null;
     const effective = blob
       ? applyLedgerPricePrecedence(blob.text, blob.feed, ledgerPairs)
       : null;
@@ -403,7 +415,9 @@ export async function overlayManagedPrices(
       latestPriceDate,
       fetchedAt: iso(blob?.fetchedAt ?? null),
       nextRefreshAt: iso(head.nextRefreshAt),
-      freshness: blob ? managedPriceFreshness(latestPriceDate, now()) : "unavailable",
+      freshness: blob
+        ? managedPriceFreshness(latestPriceDate, now())
+        : "unavailable",
       error: head.lastError,
       shadowedCount: effective?.shadowedCount ?? 0,
       effectiveDates: effective?.effectiveDates ?? [],
