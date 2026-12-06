@@ -1675,6 +1675,30 @@ and with files already in order, and fails its "raw engine still lists a
 day's transactions from two files in load order" check once an engine bump
 sorts as stock does, the cue to delete the check and this section.
 
+## Source labels: same-day twins in two files
+
+Two entries alike but for the file they are written in share a content hash,
+so an entry's ID tells them apart by an occurrence number, counted in the
+order the stream lists them: stock's, by line number with no file in the key.
+The source probe, which gives each ID its file and line, read the engine's
+load order instead. With the same `document` on line 2 of `books/a.bean` and
+line 1 of `other/c.bean`, or on line 5 of `main.bean` and line 1 of a file it
+includes, each twin took the other's file and line: its Entry Context, its
+edit and delete, the path a document resolves to, the Journal's order of the
+two rows, and the file a `document*` value links to, where Fava's
+`statement_path` opens the copy stock lists first (w31/390). The probe's
+entries are now put in the stream's order, read from the lines of the files
+the engine booked, before they are numbered. Every kind was affected alike.
+Twins on one line of two files keep load order, as above.
+
+`verifyCrossFileTwinSources` (`scripts/cross-file-twin-sources.ts`) pins
+stock's file and line for each row of twin documents, notes, events, prices,
+balances, opens and transactions in both layouts, with the file each edit and
+delete touches and Fava's linked file with and without
+`fava.plugins.link_documents`, and fails its "raw engine still lists a day's
+documents from two files in load order" check once an engine bump sorts as
+stock does.
+
 ## A transaction in two currencies: posting order
 
 Stock books a transaction one currency group at a time and lists its postings

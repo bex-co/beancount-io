@@ -115,6 +115,7 @@ import { verifyPostingComments } from "./posting-comments";
 import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyCrossFilePadSource } from "./cross-file-pad-source";
 import { verifyCrossFileBalancePad } from "./cross-file-balance-pad";
+import { verifyCrossFileTwinSources } from "./cross-file-twin-sources";
 import { verifyPreOpenPads } from "./pre-open-pads";
 import { verifyPaddingMeta } from "./padding-meta";
 import { verifyPaddingScale } from "./padding-scale";
@@ -12788,6 +12789,7 @@ poptag #qa-pushed
   await verifyTwinPadPadding();
   await verifyCrossFilePadSource();
   await verifyCrossFileBalancePad();
+  await verifyCrossFileTwinSources();
   await verifyPreOpenPads();
   await verifyPaddingMeta();
   await verifyPaddingScale();

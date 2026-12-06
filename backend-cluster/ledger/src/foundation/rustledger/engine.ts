@@ -1477,9 +1477,14 @@ async function parseLedgerFilesUncached(
       files,
       withDeclarationsAsRead,
     );
-    // Booked as `raw` is, so an entry's ID hashes the lots it took.
-    const probedDirectives = await bookedDirectives(
-      sourceProbe.files,
+    // Booked as `raw` is, so an entry's ID hashes the lots it took, and put
+    // in the stream's order, read from the lines of the files `raw` came
+    // from, not the probe's: an ID numbers twins in the order it meets them,
+    // so two same-day twins in files loaded otherwise than stock sorts them
+    // took each other's file and line (w31/390).
+    const probedDirectives = restoreEntrySortOrder(
+      await bookedDirectives(sourceProbe.files, entryPoint),
+      engineFiles,
       entryPoint,
     );
     sourceDetails = sourceDetailsFromProbe(probedDirectives, sourceProbe, {
