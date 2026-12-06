@@ -1,12 +1,17 @@
+import { readFileSync } from "fs";
+import path from "path";
 import type { DirectiveJson } from "@rustledger/wasm";
 import { buildPriceMap } from "../price-map";
+import { BadUserInputError } from "@/shared/errors";
 import {
   accountBalanceSeries,
   intervalRanges,
   intervalTotals,
+  MAX_REPORT_INTERVALS,
   type IntervalKey,
 } from "../interval-series";
 import favaFiscalGolden from "./fava-fiscal-intervals.golden.json";
+import favaIntervalCounts from "./fava-interval-counts.golden.json";
 
 describe("intervalRanges", () => {
   it("buckets months (with a leap-year February end)", () => {
@@ -77,10 +82,12 @@ describe("intervalRanges", () => {
   });
 
   it("preserves chart series when a ledger includes a 9999-12-31 transaction", () => {
+    // The first entry is within ten years of it: from 2024 the years are
+    // more than a report holds (w31/392).
     const directives: DirectiveJson[] = [
       {
         type: "transaction",
-        date: "2024-01-15",
+        date: "9990-01-15",
         flag: "*",
         narration: "jan",
         tags: [],
@@ -114,7 +121,7 @@ describe("intervalRanges", () => {
       buildPriceMap([]),
     );
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0].date).toBe("2024-12-31");
+    expect(rows[0].date).toBe("9990-12-31");
     expect(rows[0].balance).toEqual({ USD: "10" });
   });
 });
@@ -1065,5 +1072,179 @@ describe("an empty selection still validates the interval (w31/307)", () => {
       intervalRanges("2026-02-01", "2026-01-01", "bogus" as IntervalKey),
     ).toThrow('Unsupported interval "bogus"');
     expect(intervalRanges("2026-02-01", "2026-01-01", "month")).toEqual([]);
+  });
+});
+
+/**
+ * w31/392. A report took a span of any length: `interval=day` over 1980-2020
+ * held the API for 12 s in production, and past a 100,000-step loop guard the
+ * last row silently covered every remaining year, holding every expense of
+ * the ledger. A span of more intervals than a report holds is refused before
+ * any row is built, naming the count Fava 1.31 would build.
+ */
+describe("the report interval limit (w31/392)", () => {
+  const corpus = favaIntervalCounts as unknown as {
+    cases: Array<[IntervalKey, string, string, string, boolean, number]>;
+  };
+  const dayBefore = (date: string) =>
+    new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+  const refusal = (key: string, begin: string, end: string, count: number) =>
+    `Too many intervals: "${key}" splits ${begin} through ${dayBefore(end)} into ${count.toLocaleString("en-US")} intervals, and a report holds at most 3,660 (ten years of days). Pass a coarser interval or a shorter time.`;
+
+  it("is ten years of days", () => {
+    expect(MAX_REPORT_INTERVALS).toBe(3_660);
+  });
+
+  it("is the limit backend-v2 states on REST, GraphQL and MCP", () => {
+    // Packages import nothing from each other, so its text is read here: the
+    // `interval` description each surface serves, and the MCP guide.
+    const backendV2 = (file: string) =>
+      readFileSync(
+        path.resolve(__dirname, "../../../../../backend-v2", file),
+        "utf8",
+      ).replace(/\s+/g, " ");
+    const stated = `A report holds at most ${MAX_REPORT_INTERVALS.toLocaleString("en-US")} intervals`;
+    expect(
+      backendV2("src/features/ledger/utils/report-conversion.ts"),
+    ).toContain(stated);
+    expect(backendV2("docs/mcp.md")).toContain(stated);
+  });
+
+  it("answers each span of the corpus within the limit and refuses the rest, counting as Fava 1.31 does", () => {
+    // Fava 1.31's count for each span (`fava-interval-counts.golden.json`):
+    // each interval at the limit and one past it, from several starts.
+    expect(corpus.cases.length).toBeGreaterThanOrEqual(250);
+    for (const key of [
+      "day",
+      "week",
+      "month",
+      "quarter",
+      "year",
+      "fiscal_year",
+      "fiscal_quarter",
+    ]) {
+      const counts = corpus.cases
+        .filter((entry) => entry[0] === key)
+        .map((entry) => entry[5]);
+      expect(counts).toContain(MAX_REPORT_INTERVALS);
+      expect(counts).toContain(MAX_REPORT_INTERVALS + 1);
+    }
+    const differences = corpus.cases.filter(
+      ([key, fye, begin, end, complete, count]) => {
+        let actual: number | string;
+        try {
+          actual = intervalRanges(begin, end, key, complete, fye).length;
+        } catch (error) {
+          actual = (error as Error).message;
+        }
+        const expected =
+          count <= MAX_REPORT_INTERVALS
+            ? count
+            : refusal(key, begin, end, count);
+        return actual !== expected;
+      },
+    );
+    expect(differences).toEqual([]);
+  });
+
+  const expense = (date: string): DirectiveJson => ({
+    type: "transaction",
+    date,
+    flag: "*",
+    narration: "spend",
+    tags: [],
+    links: [],
+    postings: [
+      { account: "Expenses:Food", units: { number: "5", currency: "USD" } },
+      { account: "Assets:Cash", units: { number: "-5", currency: "USD" } },
+    ],
+  });
+  const ledger = [expense("1500-06-01"), expense("2016-03-02")];
+  const series = {
+    intervalTotals: (key: IntervalKey, window?: IntervalWindowArg) =>
+      intervalTotals(ledger, key, ["Expenses"], "USD", usdMap, window),
+    accountBalanceSeries: (key: IntervalKey, window?: IntervalWindowArg) =>
+      accountBalanceSeries(ledger, key, ["Assets"], "USD", usdMap, window, {
+        today: "2026-12-01",
+      }),
+  };
+  type IntervalWindowArg = { begin: string; end: string };
+  const NAMES = Object.keys(series) as Array<keyof typeof series>;
+
+  it.each(NAMES)(
+    "%s refuses the note's day and week spans instead of folding the rest into a last row",
+    (name) => {
+      const window = { begin: "1000-01-01", end: "9000-01-01" };
+      for (const [key, count] of [
+        ["day", 2_921_940],
+        ["daily", 2_921_940],
+        ["week", 417_421],
+      ] as const) {
+        const read = () => series[name](key, window);
+        expect(read).toThrow(BadUserInputError);
+        expect(read).toThrow(
+          refusal(
+            key.slice(0, 3) === "dai" ? "day" : key,
+            "1000-01-01",
+            "9000-01-01",
+            count,
+          ),
+        );
+      }
+    },
+  );
+
+  it.each(NAMES)(
+    "%s answers every row at the limit and refuses one past it",
+    (name) => {
+      // 2006-01-01 through 2016-01-08: 3,660 days.
+      const atLimit = series[name]("day", {
+        begin: "2006-01-01",
+        end: "2016-01-09",
+      });
+      expect(atLimit).toHaveLength(MAX_REPORT_INTERVALS);
+      expect(atLimit[0].date).toBe("2006-01-01");
+      expect(atLimit.at(-1)?.date).toBe("2016-01-08");
+      expect(() =>
+        series[name]("day", { begin: "2006-01-01", end: "2016-01-10" }),
+      ).toThrow(refusal("day", "2006-01-01", "2016-01-10", 3_661));
+      // Months over the same span are 121 rows.
+      expect(
+        series[name]("month", { begin: "2006-01-01", end: "2016-01-10" }),
+      ).toHaveLength(121);
+    },
+  );
+
+  it.each(NAMES)(
+    "%s refuses a ledger's own span past the limit and answers it coarser",
+    (name) => {
+      // No `time`: the span is the ledger's transactions, 1500 to 2016.
+      expect(() => series[name]("week")).toThrow(
+        refusal("week", "1500-06-01", "2016-03-03", 26_912),
+      );
+      const yearly = series[name]("year");
+      expect(yearly).toHaveLength(517);
+      expect(yearly.at(-1)?.date).toBe("2016-12-31");
+    },
+  );
+
+  it("refuses a far-future entry's years from 2024 and answers them in a time window", () => {
+    const farFuture = [expense("2024-01-15"), expense("9999-12-31")];
+    const totals = (window?: IntervalWindowArg) =>
+      intervalTotals(farFuture, "year", ["Expenses"], "USD", usdMap, window);
+    expect(() => totals()).toThrow(
+      refusal("year", "2024-01-15", "9999-12-31", 7_976),
+    );
+    expect(totals({ begin: "2024-01-01", end: "2027-01-01" })).toEqual([
+      {
+        date: "2024-12-31",
+        balance: { USD: "5" },
+        account_balances: { "Expenses:Food": { USD: "5" } },
+      },
+      { date: "2025-12-31", balance: {}, account_balances: {} },
+      { date: "2026-12-31", balance: {}, account_balances: {} },
+    ]);
   });
 });

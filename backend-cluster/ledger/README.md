@@ -51,6 +51,26 @@ the latest 100 intervals: a full non-leap year with `interval=daily` returns
 365 rows. Consumers should aggregate or window charts explicitly if needed;
 the report service does not apply a chart display limit to financial data.
 
+A series holds at most **3,660 intervals** (`MAX_REPORT_INTERVALS` in
+`interval-series.ts`): ten years of days, which any ten calendar years fit,
+70 years of weeks, or three centuries of months. The overview, both
+statements, `/interval-totals` and `/account-report` refuse a longer span
+with `BAD_USER_INPUT` before they build a row, naming the interval, the span,
+how many intervals it makes (Fava 1.31's count) and the limit, and asking for
+a coarser `interval` or a shorter `time`. Without `time`, the span is the
+ledger's own, from its first transaction to its last transaction or price. A
+report never cuts a series short: before the limit, a 100,000-step loop guard
+let the last row of `interval=day` over `1000-01-01 - 9000-01-01` cover every
+remaining year (w31/392).
+
+Each interval costs this service's request thread (every held lot valued at
+each interval's end) and backend-v2 (every row resolved). In production,
+`interval=day` over 1980-2020 (14,611 days) held the API for 12 s and a
+concurrent request got 502. In process, the overview of the 2,053-entry
+example ledger at the limit takes 0.2 s here, and of a ten-year
+`bean-example` ledger with 3,794 transactions 0.75 s, most of it the lots it
+values each day (2,000 days still take 0.58 s). Fava has no such limit.
+
 ## BQL column types
 
 BQL query tables include column names and `dtype` labels. The pinned

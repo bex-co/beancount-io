@@ -71,18 +71,39 @@ function addDays(isoDate: string, days: number): string {
   dt.setUTCDate(dt.getUTCDate() + days);
   return iso(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
 }
+/** Days from 1970-01-01, negative before it. */
+function epochDay(isoDate: string): number {
+  const [y, m, d] = parts(isoDate);
+  return Math.round(utcDate(y, m - 1, d).getTime() / 86_400_000);
+}
+/** Months from January of year 0. */
+function monthIndex(isoDate: string): number {
+  const [y, m] = parts(isoDate);
+  return y * 12 + m - 1;
+}
 
 interface Interval {
+  /** The canonical name, for a refusal. */
+  name: string;
   getPrev(isoDate: string): string;
   getNext(isoDate: string): string;
+  /**
+   * The number of the interval holding `isoDate`: consecutive intervals have
+   * consecutive numbers, so a span's count is a subtraction
+   * ({@link intervalCount}) rather than a walk.
+   */
+  ordinal(isoDate: string): number;
 }
 
 const INTERVALS: Record<string, Interval> = {
   year: {
+    name: "year",
     getPrev: (s) => iso(parts(s)[0], 1, 1),
     getNext: (s) => iso(parts(s)[0] + 1, 1, 1),
+    ordinal: (s) => parts(s)[0],
   },
   quarter: {
+    name: "quarter",
     // The containing quarter includes its first month: Fava floors with
     // `(month - 1) // 3 * 3 + 1`, so April 1 opens Q2 rather than rounding a
     // report back into an empty Q1 (w6/011).
@@ -96,8 +117,10 @@ const INTERVALS: Record<string, Interval> = {
       for (const i of [4, 7, 10]) if (m < i) return iso(y, i, 1);
       return iso(y + 1, 1, 1);
     },
+    ordinal: (s) => Math.floor(monthIndex(s) / 3),
   },
   month: {
+    name: "month",
     getPrev: (s) => {
       const [y, m] = parts(s);
       return iso(y, m, 1);
@@ -108,8 +131,10 @@ const INTERVALS: Record<string, Interval> = {
       const year = y + (m + 1 > 12 ? 1 : 0);
       return iso(year, month, 1);
     },
+    ordinal: monthIndex,
   },
   week: {
+    name: "week",
     getPrev: (s) => {
       const [y, m, d] = parts(s);
       const mondayBased = (utcDate(y, m - 1, d).getUTCDay() + 6) % 7;
@@ -120,10 +145,14 @@ const INTERVALS: Record<string, Interval> = {
       const mondayBased = (utcDate(y, m - 1, d).getUTCDay() + 6) % 7;
       return addDays(s, 7 - mondayBased);
     },
+    // 1970-01-01 is a Thursday, three days into the week Monday opens.
+    ordinal: (s) => Math.floor((epochDay(s) + 3) / 7),
   },
   day: {
+    name: "day",
     getPrev: (s) => s,
     getNext: (s) => addDays(s, 1),
+    ordinal: epochDay,
   },
 };
 
@@ -137,7 +166,12 @@ function fiscalYearInterval(fye: FiscalYearEnd): Interval {
     const first = fiscalYearBegin(fye, { year, month, day });
     return iso(first.year + years, first.month, first.day);
   };
-  return { getPrev: (s) => begin(s, 0), getNext: (s) => begin(s, 1) };
+  return {
+    name: "fiscal_year",
+    getPrev: (s) => begin(s, 0),
+    getNext: (s) => begin(s, 1),
+    ordinal: (s) => parts(begin(s, 0))[0],
+  };
 }
 
 /**
@@ -153,7 +187,13 @@ function fiscalQuarterInterval(fye: FiscalYearEnd): Interval {
       month - monthInFiscalQuarter(fye, month) + months,
     );
   };
-  return { getPrev: (s) => begin(s, 0), getNext: (s) => begin(s, 3) };
+  return {
+    name: "fiscal_quarter",
+    getPrev: (s) => begin(s, 0),
+    getNext: (s) => begin(s, 3),
+    // Each quarter opens three months after the last.
+    ordinal: (s) => Math.floor(monthIndex(begin(s, 0)) / 3),
+  };
 }
 
 /**
@@ -239,8 +279,8 @@ const MAX_DATE = "9999-12-31";
 /**
  * Fava's every `get_next` catches the year-10000 overflow and saturates at
  * `date.max`. Without that, a step past New Year 10000 builds "10000-01-01",
- * which sorts before every four-digit year and spins the range loop below to
- * its guard, emitting garbage ranges — so saturate here, where every step
+ * which sorts before every four-digit year and spun the range loop below to
+ * its old guard, emitting garbage ranges — so saturate here, where every step
  * passes. A plain `next > MAX_DATE` cannot see it (`"10000-…" < "9999-…"`
  * lexicographically), hence the length check.
  */
@@ -276,9 +316,48 @@ export function intervalRanges(
 }
 
 /**
+ * The most intervals a report's series may hold: ten years of days, which any
+ * ten calendar years fit (3,653 at most). Every report reads one row per
+ * interval in each of its series, and backend-v2 resolves each row, so the
+ * work grows with the count. Before, `interval=day` over 1980-2020 (14,611
+ * days) held the API for 12 s in production, and past a 100,000-step loop
+ * guard the last row silently covered every remaining year (w31/392). The
+ * limit is 70 years of weeks and three centuries of months.
+ */
+export const MAX_REPORT_INTERVALS = 3_660;
+
+/**
+ * The intervals `rangesBetween` cuts `[firstDate, lastDate)` into, counted
+ * without walking them: one for each interval that holds a day of the span,
+ * whether the ends are rounded out (`complete`) or not.
+ */
+function intervalCount(
+  firstDate: string,
+  lastDate: string,
+  interval: Interval,
+): number {
+  if (firstDate >= lastDate) return 0;
+  return (
+    interval.ordinal(addDays(lastDate, -1)) - interval.ordinal(firstDate) + 1
+  );
+}
+
+function tooManyIntervals(
+  firstDate: string,
+  lastDate: string,
+  interval: Interval,
+): BadUserInputError {
+  const count = (n: number) => n.toLocaleString("en-US");
+  return new BadUserInputError(
+    `Too many intervals: "${interval.name}" splits ${firstDate} through ${addDays(lastDate, -1)} into ${count(intervalCount(firstDate, lastDate, interval))} intervals, and a report holds at most ${count(MAX_REPORT_INTERVALS)} (ten years of days). Pass a coarser interval or a shorter time.`,
+  );
+}
+
+/**
  * {@link intervalRanges} for an interval already resolved. Callers resolve the
  * key before any early return, so an unknown name refuses even when the span
- * is empty (w31/307).
+ * is empty (w31/307). A span of more than {@link MAX_REPORT_INTERVALS} is
+ * refused before any range is built (w31/392).
  */
 function rangesBetween(
   firstDate: string,
@@ -287,15 +366,20 @@ function rangesBetween(
   complete: boolean,
 ): DateRange[] {
   if (firstDate >= lastDate && firstDate !== lastDate) return [];
+  if (intervalCount(firstDate, lastDate, interval) > MAX_REPORT_INTERVALS) {
+    throw tooManyIntervals(firstDate, lastDate, interval);
+  }
   const ends: string[] = [];
   // `interval_ends`: current = get_prev(begin) if complete else begin.
   let current = complete ? interval.getPrev(firstDate) : firstDate;
-  // Guard against pathological loops.
-  let guard = 0;
-  while (current < lastDate && guard < 100_000) {
+  while (current < lastDate) {
+    // The count above is what this loop walks; a series it missed is refused
+    // too, never cut short into a last row that covers the rest.
+    if (ends.length === MAX_REPORT_INTERVALS) {
+      throw tooManyIntervals(firstDate, lastDate, interval);
+    }
     ends.push(current);
     current = saturate(interval.getNext(current));
-    guard += 1;
   }
   // Final yielded end: `current if complete else end`.
   ends.push(complete ? current : lastDate);
