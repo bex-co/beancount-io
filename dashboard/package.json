@@ -14,7 +14,7 @@
   "packageManager": "yarn@4.17.0",
   "scripts": {
     "dev": "vite dev --port 5173",
-    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build",
+    "build": "NODE_OPTIONS=--max-old-space-size=4096 vite build && node scripts/check-linked-assets.mjs",
     "start": "PORT=5173 node .output/server/index.mjs",
     "generate-routes": "tsr generate",
     "preview": "yarn build && yarn start",

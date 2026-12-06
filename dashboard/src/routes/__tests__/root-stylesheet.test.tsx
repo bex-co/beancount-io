@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { renderToString } from "react-dom/server";
 import {
   createMemoryHistory,
@@ -11,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createLocalization } from "@/i18n/init";
 import type { RouterContext } from "@/common/types/router-context";
 import { Route as RootRoute } from "@/routes/__root";
+import { compileAppStylesheet } from "@/test/tailwind";
 
 // Vitest does not build CSS, so `?url` would resolve to "": stand in the
 // hashed file name a build emits.
@@ -81,5 +83,19 @@ describe("root stylesheet delivery", () => {
     expect(links[0].parentElement).toBe(doc.head);
     expect(doc.querySelectorAll("style")).toHaveLength(0);
     expect(doc.body.textContent).toContain("Page content");
+  });
+
+  it("takes class names from src/ only, so the server links the file the client build emits", async () => {
+    // The server and client builds each compile src/style.css, and the server
+    // links its own result's file name. Scanning the whole package let the
+    // server build read the client build's .output/ where no .gitignore hid
+    // it (the Docker context), so production linked a stylesheet that was
+    // never emitted (w5/1467). scripts/check-linked-assets.mjs catches the
+    // mismatch after a build; this pins the cause.
+    const { root } = await compileAppStylesheet();
+    // null would be the unpinned whole-package scan.
+    expect(root && root !== "none" && resolve(root.base, root.pattern)).toBe(
+      resolve("src"),
+    );
   });
 });

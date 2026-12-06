@@ -1,4 +1,9 @@
-@import "tailwindcss";
+/* Class names come from src/ only. Unpinned, Tailwind scans the whole package
+   minus what .gitignore lists, and the Docker build context has no .gitignore:
+   the server build then also scanned the client build's fresh .output/ and
+   compiled a different stylesheet, so every page linked a file that was never
+   emitted (w5/1467). scripts/check-linked-assets.mjs fails the build on that. */
+@import "tailwindcss" source("./");
 @import "tw-animate-css";
 /* Geist for the interface, Geist Mono for amounts: self-hosted (OFL-1.1), so
    no page asks a font service for anything. Scripts Geist does not cover

@@ -10,9 +10,15 @@ import { compile } from "tailwindcss";
  * class-name check alone cannot show.
  */
 export async function compileAppCss(classes: string[]): Promise<string> {
+  const compiler = await compileAppStylesheet();
+  return compiler.build([...new Set(classes)]);
+}
+
+/** Tailwind's compiler for src/style.css, as the build's plugin loads it. */
+export function compileAppStylesheet() {
   const require = createRequire(`${process.cwd()}/`);
   const path = resolve("src/style.css");
-  const compiler = await compile(readFileSync(path, "utf8"), {
+  return compile(readFileSync(path, "utf8"), {
     base: dirname(path),
     loadStylesheet: async (id, base) => {
       // tw-animate-css exposes a CSS-only `style` export, not a Node main.
@@ -32,7 +38,6 @@ export async function compileAppCss(classes: string[]): Promise<string> {
       };
     },
   });
-  return compiler.build([...new Set(classes)]);
 }
 
 /**

@@ -11,7 +11,9 @@ import { detectLanguage } from "@/i18n/detect-language";
 // rules included) as one hashed, immutable /lgassets/*.css file, linked rather
 // than inlined: the HTML is no-cache, so an inline copy was downloaded again
 // on every full load (w3/681). A stylesheet link in <head> blocks first paint,
-// so server-rendered HTML never shows unstyled.
+// so server-rendered HTML never shows unstyled. The server build names this
+// file from its own compile, so both builds must compile the same CSS
+// (style.css pins Tailwind's sources; yarn build checks the file exists, w5/1467).
 import appCss from "../style.css?url";
 
 export const Route = createRootRouteWithContext<RouterContext>()({
