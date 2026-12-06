@@ -4,6 +4,8 @@
 
 ## Milestones
 
+- [ ] **m1** — [Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins](./m1/README.md) (7 tasks; A1) ← from `/qa-find-bugs-mcp w31 LAND=1` (routine `mcp-qa`), 2026-12-06
+
 ## Dropped
 
 - ~~**002**~~ — Production `/.well-known/mcp.json` reports `revision: "unknown"` — dropped 2026-11-15: the deployed-revision report it asked the owner to feed was removed (see `w22` Dropped, m11), so the field and its variable no longer exist.
