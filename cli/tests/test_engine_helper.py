@@ -132,7 +132,7 @@ class TestList:
                 "currency": "BTC",
                 "amount": {"number": "62000.00", "currency": "USD"},
                 # Empty because this fixture carries none, but present: every
-                # listed directive kind reports `meta` (w3/289, w3/393).
+                # listed directive kind reports `meta` (w3-routine/289, w3-routine/393).
                 "meta": {},
             }
         ]

@@ -522,7 +522,7 @@ describe("LedgerWorkflow", () => {
       );
     });
 
-    describe("setup and idempotent creation (w3/m53/t003)", () => {
+    describe("setup and idempotent creation (w3-routine/m53/t003)", () => {
       const createdLedger = {
         data: {
           success: true,
@@ -967,7 +967,7 @@ describe("LedgerWorkflow", () => {
       );
     });
 
-    describe("starter currency (w3/m62)", () => {
+    describe("starter currency (w3-routine/m62)", () => {
       const created = {
         data: {
           success: true,

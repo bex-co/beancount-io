@@ -34,7 +34,7 @@ export const overviewLoader: RouteLoader<
   const { account, filter, time, month: requestedMonth } = deps;
   const today = toLocalISODate(new Date());
   // A reader who has already left gets no read at all, and once they leave
-  // no further read starts (w3/680).
+  // no further read starts (w3-routine/680).
   assertStillOnPage(signal);
 
   // Client navigation keeps optional panels nonblocking. Initial public SSR

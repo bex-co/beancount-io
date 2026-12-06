@@ -6,7 +6,7 @@ the period started at the first dated fact, so a ledger whose first entry is
 dozens of zero months. The feed values holdings; it is not ledger activity,
 the same reason placeholder `custom` and `query` directives stopped bounding
 the period (w5/193). The end still reaches the feed's newest quote, a written
-`price` still starts the period (w3/349), and a ledger with no dated fact of
+`price` still starts the period (w3-routine/349), and a ledger with no dated fact of
 its own falls back to the feed's dates.
 """
 
@@ -128,7 +128,7 @@ def test_an_account_filter_keeps_the_ledgers_own_start(tmp_path: Path, served: s
 
 
 def test_a_written_price_before_the_first_transaction_still_starts_the_period(tmp_path: Path, served: str) -> None:
-    """The w3/349 control: a `price` the user wrote is a dated fact."""
+    """The w3-routine/349 control: a `price` the user wrote is a dated fact."""
     extra = "2025-12-15 price BTC 70000.00 USD\n"
 
     data = _report(tmp_path, served, _write(tmp_path, _ledger(served, extra)), "balance-sheet")

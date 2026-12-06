@@ -103,7 +103,7 @@ interface Lookup {
 
 const lookups: Lookup[] = [
   {
-    // w3/629: a missing or refused file path is a 404, not an indexable 200.
+    // w3-routine/629: a missing or refused file path is a 404, not an indexable 200.
     kind: "file",
     document: GetLedgerFileDocument,
     operation: "GetLedgerFile",

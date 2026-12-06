@@ -1015,7 +1015,7 @@ const ruCommon: Record<string, TranslationEntry> = {
     message:
       "Эта запись ещё сохранялась, поэтому она, возможно, уже есть в вашей книге. Проверьте журнал, прежде чем сохранять её снова.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

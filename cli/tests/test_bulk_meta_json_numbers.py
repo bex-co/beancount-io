@@ -1,4 +1,4 @@
-"""Bulk JSON meta may use bare integers; coerce to Decimal (w3/230).
+"""Bulk JSON meta may use bare integers; coerce to Decimal (w3-routine/230).
 
 An untagged float is refused since w5/420: it was written with its binary
 error, so a decimal goes in as a tagged number instead.

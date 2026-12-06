@@ -1,4 +1,4 @@
-"""`bea add commodity --meta` registers what a symbol is (w3/354)."""
+"""`bea add commodity --meta` registers what a symbol is (w3-routine/354)."""
 
 from __future__ import annotations
 

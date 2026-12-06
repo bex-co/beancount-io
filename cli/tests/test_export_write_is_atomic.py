@@ -1,6 +1,6 @@
-"""A failed export write leaves the previous export intact (w3/404).
+"""A failed export write leaves the previous export intact (w3-routine/404).
 
-w3/380 stopped a *query* failure from destroying an existing export by
+w3-routine/380 stopped a *query* failure from destroying an existing export by
 rendering into a buffer first. The write itself was still `output.open("w")`,
 which truncates before any byte is safely down — so an I/O failure partway
 through replaced the last good export with a fragment of the new one.
@@ -160,7 +160,7 @@ def test_a_successful_export_still_replaces(tmp_path: Path, ledger: Path, export
 
 
 def test_a_failed_query_still_preserves(tmp_path: Path, ledger: Path, export: Path) -> None:
-    """w3/380's guarantee, which this change must not undo."""
+    """w3-routine/380's guarantee, which this change must not undo."""
     done = _run(tmp_path, "--file", str(ledger), "query", "SELECT FROM WHERE bad", "--output", str(export))
 
     assert done.returncode == 2

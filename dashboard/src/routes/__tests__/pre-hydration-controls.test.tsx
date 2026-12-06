@@ -21,8 +21,8 @@ import { routeTree } from "@/routeTree.gen";
  * A control the server renders enabled but that only acts once React has
  * hydrated drops every click and keystroke made before then: 6–7 s on a slow
  * phone, with nothing to say the input was ignored. Items have gated such
- * controls one at a time (w4/209, w4/211, w4/1101, w3/673 and more). This
- * guard (w3/674) serves the main ledger pages through the real route tree,
+ * controls one at a time (w4/209, w4/211, w4/1101, w3-routine/673 and more). This
+ * guard (w3-routine/674) serves the main ledger pages through the real route tree,
  * loaders and SSR boundary, and fails on any control in the server HTML that a
  * reader can operate but that is neither a real link nor disabled until
  * hydration.

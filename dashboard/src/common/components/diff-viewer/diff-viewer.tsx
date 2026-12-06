@@ -82,7 +82,7 @@ function isRenamed(file: FileData): boolean {
 
 /**
  * A rename names both sides, `old → new`; the section id stays on the new
- * path so links and rename-alias focus keep working (w2/109, w3/482).
+ * path so links and rename-alias focus keep working (w2/109, w3-routine/482).
  */
 function getDiffFileHeading(file: FileData): string {
   return isRenamed(file)

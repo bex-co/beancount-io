@@ -14,7 +14,7 @@ const regenerate = vi.fn();
 const chat = vi.hoisted(() => ({ error: null as Error | null }));
 
 vi.mock("@tanstack/react-router", () => ({
-  // The page guards unsaved input with a router blocker (w3/675).
+  // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
   useParams: () => ({ ledgerOwner: "alice", ledgerName: "book" }),
   useSearch: () => ({}),

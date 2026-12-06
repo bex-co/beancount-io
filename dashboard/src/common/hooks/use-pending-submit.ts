@@ -21,7 +21,7 @@ import { usePendingAction } from "./use-pending-action";
  * `onAttempt` runs as each attempt starts, before the field check, so a form
  * clears what its last attempt reported even when the check refuses this one:
  * a "Connection problem" must not stay above a draft that sent nothing
- * (w3/682). An attempt refused because a write is pending is not a new one.
+ * (w3-routine/682). An attempt refused because a write is pending is not a new one.
  */
 export function usePendingSubmit<T extends FieldValues>(
   form: UseFormReturn<T>,

@@ -35,7 +35,7 @@ const ALL_OPERATION_CAPABILITIES: ReadonlySet<OperationClass> = new Set([
  * fabricated browser session. A predecessor named `trustedIdentity` was built
  * *inside* service methods, where claiming full capability was invisible: a
  * scoped token reached the service, the service promptly forgot it was scoped,
- * and the transport gate became the only enforcement (w3/m9). Worse, the
+ * and the transport gate became the only enforcement (w3-routine/m9). Worse, the
  * rebuilt value carries no `ledgerScope`, so the PDP has nothing left to check
  * and silently passes.
  *
@@ -424,7 +424,7 @@ export async function resolveIdentity(
 
   // The key path already read the account row and refused it there. An OAuth
   // token or session outlives the moment its account is blocked or deleted, so
-  // both are checked against the account on every request (w3/651).
+  // both are checked against the account on every request (w3-routine/651).
   if (!identity || identity.method === "apikey") return identity;
   const user = await database.models.user.getById(database.db, identity.userId);
   return accountMayAuthenticate(user) ? identity : undefined;
@@ -434,7 +434,7 @@ export async function resolveIdentity(
  * Whether an account may sign in by any credential: it exists and is not
  * blocked. Every credential path calls this — the API identity resolver, the
  * Git HTTPS proxy, and the SSH proxy — so blocking an account ends all of its
- * ways in at once, not only dashboard sign-in (w3/651).
+ * ways in at once, not only dashboard sign-in (w3-routine/651).
  */
 export function accountMayAuthenticate(
   user: Pick<User, "isBlocked"> | null | undefined,
@@ -479,7 +479,7 @@ const lastUsedThrottle = new Map<string, number>();
  * which keys were once real, and learn when one was revoked.
  *
  * Exported for the Git HTTPS proxy, which takes a key as a Basic Auth password
- * (w3/m68): one resolution path, so a key REST refuses Git refuses too.
+ * (w3-routine/m68): one resolution path, so a key REST refuses Git refuses too.
  */
 export async function resolveApiKeyIdentity(
   token: string,
@@ -502,7 +502,7 @@ export async function resolveApiKeyIdentity(
   // A key whose account is gone is no identity at all. Deletion now removes
   // a user's keys, but one left by an earlier deletion still resolved, and
   // endpoints that never read the user row accepted it (w21/156).
-  // A blocked account's keys are refused the same way (w3/651).
+  // A blocked account's keys are refused the same way (w3-routine/651).
   if (
     !accountMayAuthenticate(
       await database.models.user.getById(database.db, key.userId),

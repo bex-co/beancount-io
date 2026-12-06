@@ -182,13 +182,13 @@ describe("op-class coverage", () => {
     // The counts are asserted, not just membership, because a schema that
     // silently shrank would leave this test green on a table full of stale
     // rows the reverse check would then have to catch alone.
-    // 78 since w3/m44 added `introspectToken`, the GraphQL twin of the RFC 7662
+    // 78 since w3-routine/m44 added `introspectToken`, the GraphQL twin of the RFC 7662
     // introspection endpoint (ADR 0017); 79 since w2/m32 added
     // `getLedgerManagedPrices` (ADR 015 managed price status); 80 since w6/m3
     // added `getLedgerOptions`, the root twin of the nested `Ledger.options`
     // that REST `/options` and the `ledgerOptions` resource bind to; 81 since
     // w1/m39 added `previewPlanChange` (PRFAQ005), browser-session billing;
-    // 82 since w3/m53 added `previewLedgerSetup` (ADR026 setup preview);
+    // 82 since w3-routine/m53 added `previewLedgerSetup` (ADR026 setup preview);
     // 83 since w22/m6:t001 added `getLedgerHoldings`, the holdings report;
     // 84 since w22/m6:t002 added `getLedgerRegister`, the register report;
     // 85 since w22/m6:t003 added `getLedgerCapitalGains`, the gains report;
@@ -352,7 +352,7 @@ describe("op-class coverage", () => {
 
   it("covers every MCP tool, and budgets tools separately from resources", () => {
     // Four ledger tools, three key-management tools (w1/m22), and the two bank
-    // tools w3/m8 added. Two rather than one because the op-class registry
+    // tools w3-routine/m8 added. Two rather than one because the op-class registry
     // refuses a tool spanning `write` and `admin` — a credential that may
     // import transactions must not thereby be able to sever the connection.
     //
@@ -392,7 +392,7 @@ describe("op-class coverage", () => {
     // w1/m38 splits the grouped tools into one tool per operation (ADR 019,
     // 2026-10-18): the two bank tools become eight, and ledger lifecycle,
     // collaborators, and pull requests become three each, and the two editing
-    // tools become three each, so 43 here. w3/m53 adds the 44th,
+    // tools become three each, so 43 here. w3-routine/m53 adds the 44th,
     // previewLedgerSetup, the read-only twin of createLedger's setup input.
     // w23/m42 adds the 45th, revertCommit, the undo of one commit.
     // w1/m43 adds the 46th, renameAccount; w1/m45 the 47th, moveEntrySources.
@@ -402,8 +402,8 @@ describe("op-class coverage", () => {
     // selection (ADR 0008 D2), which is the entire reason 50 in-scope reads can
     // reach MCP at all — so they must not be held to the tool budget, and a
     // single number covering both would quietly do exactly that.
-    // Ten vocabulary reads (w3/m6), sixteen analysis reads (w3/m7 + postings
-    // counts + w22/m6 holdings, register, and gains), seven bank reads (w3/m8), and the file template m5 proved the
+    // Ten vocabulary reads (w3-routine/m6), sixteen analysis reads (w3-routine/m7 + postings
+    // counts + w22/m6 holdings, register, and gains), seven bank reads (w3-routine/m8), and the file template m5 proved the
     // shape with. This number is expected to climb as
     // the read surface ports; the tool count above is not.
     // w2/m27 drops the three legacy compat resources from MCP (compat-only

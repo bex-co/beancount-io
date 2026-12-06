@@ -61,7 +61,7 @@ describe("SearchControlCombobox", () => {
     const options = await screen.findAllByRole("option");
     // A root keeps the list's own padding. Each level below it indents from
     // the leading edge: a physical `padding-left` pads the trailing side under
-    // dir="rtl", which left every Persian option flush (w3/659).
+    // dir="rtl", which left every Persian option flush (w3-routine/659).
     expect(
       options.map((option) => [
         option.textContent,

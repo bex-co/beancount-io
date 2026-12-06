@@ -139,7 +139,7 @@ const SINGLE_COMMA_THREE = /^\d+,\d{3}$/;
 const DOT_GROUPING_TWO = /^[1-9]\d{0,2}(?:\.\d{3}){2,}$/;
 
 // Symbols that name the currency a row must post, ported from the CLI's
-// `_SYMBOL_CURRENCIES` (w3/421, w4/m44). `£` is also GIP, FKP, SHP and EGP,
+// `_SYMBOL_CURRENCIES` (w3-routine/421, w4/m44). `£` is also GIP, FKP, SHP and EGP,
 // and `₩` is also KPW, so those accept any currency they name. `$` (dollars
 // of a dozen countries) and `¥` (JPY and CNY) are deliberately absent: they
 // say nothing a row can be refused over, and every `$` column keeps importing.

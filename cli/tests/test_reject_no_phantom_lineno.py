@@ -1,4 +1,4 @@
-"""Rejected adds must not cite phantom ledger line numbers (w3/264)."""
+"""Rejected adds must not cite phantom ledger line numbers (w3-routine/264)."""
 
 from __future__ import annotations
 

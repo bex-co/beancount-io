@@ -1000,7 +1000,7 @@ const jaCommon: Record<string, TranslationEntry> = {
     message:
       "この記帳はまだ保存中だったため、すでに台帳に入っている可能性があります。もう一度保存する前に仕訳帳を確認してください。",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

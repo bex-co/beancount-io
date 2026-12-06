@@ -27,7 +27,7 @@ export function useUserLimits() {
   const userProfile = data?.userProfile;
   const tier = (userProfile?.tier as UserTier) || "FREE";
   const limits: UserLimits | null = userProfile?.limits || null;
-  // The saved currency preference new ledgers start in (w3/m62).
+  // The saved currency preference new ledgers start in (w3-routine/m62).
   const defaultCurrency = userProfile?.defaultCurrency ?? null;
 
   // Helper booleans. -1 is an unlimited allowance, which no count reaches

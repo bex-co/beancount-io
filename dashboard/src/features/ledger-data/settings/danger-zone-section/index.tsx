@@ -75,7 +75,7 @@ export function DangerZoneSection({
       });
 
       // The ledger is gone, and with it any unsaved General settings edit:
-      // nothing is left to ask about (w3/675).
+      // nothing is left to ask about (w3-routine/675).
       const ledgers = ledgersData?.listLedgers || [];
       if (ledgers.length > 0) {
         const firstLedger = ledgers[0];

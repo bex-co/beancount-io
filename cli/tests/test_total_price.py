@@ -1,4 +1,4 @@
-"""A `@@` total price is written back as a total, never divided (w3/309)."""
+"""A `@@` total price is written back as a total, never divided (w3-routine/309)."""
 
 from __future__ import annotations
 

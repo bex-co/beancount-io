@@ -1,4 +1,4 @@
-"""add open --currency strips padding and refuses blank tokens (w3/341, w5/491)."""
+"""add open --currency strips padding and refuses blank tokens (w3-routine/341, w5/491)."""
 
 from __future__ import annotations
 

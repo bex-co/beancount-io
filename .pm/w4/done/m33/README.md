@@ -67,7 +67,7 @@ Coordinate with w4/238's post-write focus repair without treating focus restorat
 
 ## Dedupe and deployed source
 
-All board states searched for New Entry/Note submission timing, pending edits, late success, reset and a newly opened dialog. Completed w3/499 protects balance validation, w3/560 protects account availability, and w3/640 reports writes that leave errors; none owns pending draft lifetime. Current history through `b47c3133d` retains the reset/close pattern. No newer repair or matching pending item was found.
+All board states searched for New Entry/Note submission timing, pending edits, late success, reset and a newly opened dialog. Completed w3-routine/499 protects balance validation, w3-routine/560 protects account availability, and w3-routine/640 reports writes that leave errors; none owns pending draft lifetime. Current history through `b47c3133d` retains the reset/close pattern. No newer repair or matching pending item was found.
 
 Deployed `ledger._ledgerOwner._ledgerName.journal-DFfgnGSN.js.map` exactly matches all five local sources:
 

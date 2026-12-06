@@ -3,7 +3,7 @@ import currencies from "./ledger-currencies.json";
 
 /**
  * The codes a new ledger can take: a copy of backend-v2's setup
- * `currencies.json`, which refuses anything else (w3/m62).
+ * `currencies.json`, which refuses anything else (w3-routine/m62).
  */
 export const LEDGER_CURRENCIES: readonly string[] =
   currencies.supportedCurrencies;
@@ -33,7 +33,7 @@ function regionOf(locale: string): string | undefined {
 }
 
 /**
- * The currency the create form opens with (w3/m62): the saved profile
+ * The currency the create form opens with (w3-routine/m62): the saved profile
  * preference, then the currency of the first browser locale that names a
  * region, then USD.
  */
@@ -53,7 +53,7 @@ export function defaultLedgerCurrency({
 /**
  * The currency a creation sends, or undefined to send CreateLedger exactly as
  * before the field existed: only a Starter takes one, and USD is what the
- * server writes anyway (w3/m62, see useCreateLedger).
+ * server writes anyway (w3-routine/m62, see useCreateLedger).
  */
 export function currencyToSend({
   template,

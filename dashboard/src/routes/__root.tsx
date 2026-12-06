@@ -10,7 +10,7 @@ import { detectLanguage } from "@/i18n/detect-language";
 // The whole app stylesheet (src/style.css @imports the rest, statement print
 // rules included) as one hashed, immutable /lgassets/*.css file, linked rather
 // than inlined: the HTML is no-cache, so an inline copy was downloaded again
-// on every full load (w3/681). A stylesheet link in <head> blocks first paint,
+// on every full load (w3-routine/681). A stylesheet link in <head> blocks first paint,
 // so server-rendered HTML never shows unstyled. The server build names this
 // file from its own compile, so both builds must compile the same CSS
 // (style.css pins Tailwind's sources; yarn build checks the file exists, w5/1467).

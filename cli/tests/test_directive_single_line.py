@@ -1,4 +1,4 @@
-"""note/event/custom string fields flatten CR/LF like narration (w3/252)."""
+"""note/event/custom string fields flatten CR/LF like narration (w3-routine/252)."""
 
 from __future__ import annotations
 

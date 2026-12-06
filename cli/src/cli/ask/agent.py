@@ -148,7 +148,7 @@ TOOL_CALLS_LIMIT = 10
 #: reserves the model's whole default allowance, and the hosted proxy budgets
 #: against what a request reserves: at the edge of an account's window the
 #: uncapped request is the first one refused, while a modestly capped one still
-#: fits (w3/446). An answer here is prose about a ledger — a few paragraphs, or a
+#: fits (w3-routine/446). An answer here is prose about a ledger — a few paragraphs, or a
 #: short table — so this is generous for the job and small against a window.
 MAX_OUTPUT_TOKENS = 1500
 
@@ -372,7 +372,7 @@ def _model_api_error(exc: BaseException) -> BeaError:
 def _quota_refusal(body: object, written: str = "nothing was written to your ledger") -> str | None:
     """An AI quota refusal, said as the quota that refused: which one, and when it comes back.
 
-    The server names the scope in `error.metadata` (w3/m52): `account_monthly`
+    The server names the scope in `error.metadata` (w3-routine/m52): `account_monthly`
     is this account's own monthly entitlement; `shared_service` is the hosted
     service's shared provider capacity, which is not the account's quota and
     which a refused question does not consume.
@@ -400,12 +400,12 @@ def _quota_refusal(body: object, written: str = "nothing was written to your led
 
 
 def _legacy_provider_quota(body: object) -> tuple[str | None, str | None]:
-    """Compatibility with servers before w3/m52/t002, which passed the provider's own refusal through.
+    """Compatibility with servers before w3-routine/m52/t002, which passed the provider's own refusal through.
 
     That `QUOTA_EXCEEDED` meters the service's one provider credential, never
     an account, so it is the shared scope. It may sit inside a JSON document
     that is itself the value of a JSON string, so the quotes around the reset
-    may be escaped once (w3/445 is the same envelope).
+    may be escaped once (w3-routine/445 is the same envelope).
     """
     text = body if isinstance(body, str) else json.dumps(body, default=str)
     if "QUOTA_EXCEEDED" not in text:

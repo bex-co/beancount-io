@@ -1,4 +1,4 @@
-"""query -o out.csv without --format writes CSV (w3/324)."""
+"""query -o out.csv without --format writes CSV (w3-routine/324)."""
 
 from __future__ import annotations
 

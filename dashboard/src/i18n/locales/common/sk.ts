@@ -1013,7 +1013,7 @@ const skCommon: Record<string, TranslationEntry> = {
     message:
       "Tento záznam sa ešte ukladal, takže už môže byť vo vašej knihe. Pred ďalším uložením skontrolujte denník.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

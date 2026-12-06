@@ -42,7 +42,7 @@ const routes = {
 // What TanStack's JSON search parsing hands over for ordinary typos.
 const typos: unknown[] = [123, true, [1], { a: 1 }, null, "Misspelled"];
 
-describe("mistyped search values never throw (w3/630)", () => {
+describe("mistyped search values never throw (w3-routine/630)", () => {
   for (const [route, [validator, keys]] of Object.entries(routes)) {
     for (const key of keys) {
       it.each(typos.map((value) => [JSON.stringify(value), value]))(

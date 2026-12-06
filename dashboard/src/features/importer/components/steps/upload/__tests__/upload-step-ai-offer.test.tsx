@@ -4,7 +4,7 @@ import { UploadStep } from "../index";
 import { TEST_LOCATION_HREF } from "@/test/mocks/router";
 
 // The real CSV parser runs; only the server's AI parser is stubbed, so a test
-// that never sees it called proves no AI tokens were spent (w3/643).
+// that never sees it called proves no AI tokens were spent (w3-routine/643).
 const parseLLMFile = vi.fn();
 
 vi.mock("@/common/hooks/use-store-upgrade-key", () => ({

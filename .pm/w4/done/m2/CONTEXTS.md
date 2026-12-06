@@ -7,7 +7,7 @@
 
 - **w4/m3「Ledger-declared cash-flow roles」已完成并归档**:10/10 任务 done,位于 `.pm/w4/done/m3/`,w4 README 已勾选。
 - **所有代码改动仍未 commit**。`git status` 里同时存在 m2(cash-flow 报表)与 m3(cash-flow-role)两代未提交工作。
-- **本地落后 origin/main 23 个提交**。远端把 w4/w5 主题改成了 "General adoption worker queue"(改了 `.pm/w4/README.md` 头部两行)并新增了 w1/m5、w3/m8 等。本地 w4 README 只在底部加了 m3 行,rebase 时顶部两行可能有小冲突。
+- **本地落后 origin/main 23 个提交**。远端把 w4/w5 主题改成了 "General adoption worker queue"(改了 `.pm/w4/README.md` 头部两行)并新增了 w1/m5、w3-routine/m8 等。本地 w4 README 只在底部加了 m3 行,rebase 时顶部两行可能有小冲突。
 - **被中断的进行中工作**:用户要求"树表不要用假合成节点,用真的 account 节点"。设计简报已写好但 agent-11 被用户中止,**未实施**。完整设计见第 6 节。
 
 ## 2. 环境事实(本地 dev 拓扑)

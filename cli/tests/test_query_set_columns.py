@@ -1,4 +1,4 @@
-"""DISTINCT/GROUP BY on tags and links explains itself and offers a recipe (w3/353)."""
+"""DISTINCT/GROUP BY on tags and links explains itself and offers a recipe (w3-routine/353)."""
 
 from __future__ import annotations
 

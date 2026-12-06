@@ -81,7 +81,7 @@ export interface BalanceSheetSummary {
    * How every amount below is valued (w6/009). `units` reports positions
    * unconverted, `cost` at their booked cost, and `latest-price` — a currency
    * conversion or `at_value` — at the latest price on or before `asOf`, so a
-   * past period is priced as of its own last day (w3/500, w1/193). A
+   * past period is priced as of its own last day (w3-routine/500, w1/193). A
    * conversion to a currency the ledger has no prices for converts nothing,
    * so it reads `units` (w23/050). An omitted conversion is the conversion
    * to the currency it defaults to, and is labelled the same way (w31/413).

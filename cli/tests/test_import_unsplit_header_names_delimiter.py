@@ -1,6 +1,6 @@
 """A forced `--delimiter` that does not split the header is named, on every path (w5/622).
 
-w3/226 named the delimiter only for `--csv auto` and only for `;`, tab and
+w3-routine/226 named the delimiter only for `--csv auto` and only for `;`, tab and
 `|` in the header. An explicit mapping was told `Date` was missing, and a
 forced `;` on a comma file got a mapping to paste that failed the same way.
 """

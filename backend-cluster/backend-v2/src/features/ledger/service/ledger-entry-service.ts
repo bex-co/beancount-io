@@ -446,7 +446,7 @@ export interface ILedgerEntryService {
     allowInvalid?: boolean,
     /** Run every check the write would and commit nothing (w23/m7/t002). */
     dryRun?: boolean,
-    /** Retry key: the same id and request return the first result (w3/m61). */
+    /** Retry key: the same id and request return the first result (w3-routine/m61). */
     requestId?: string | null,
   ): Promise<AddBulkEntriesResult>;
 
@@ -462,7 +462,7 @@ export interface ILedgerEntryService {
     ledgerOwner: string,
     ledgerName: string,
     input: AppendDirectiveTextInput,
-    /** Retry key: the same id and request return the first result (w3/m61). */
+    /** Retry key: the same id and request return the first result (w3-routine/m61). */
     requestId?: string | null,
   ): Promise<AppendDirectiveTextResult>;
 }

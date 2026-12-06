@@ -98,7 +98,7 @@ export class SshAuthenticator {
       return null;
     }
     if (!accountMayAuthenticate(user)) {
-      // Blocking ends SSH access too; Gitea knows nothing about it (w3/651).
+      // Blocking ends SSH access too; Gitea knows nothing about it (w3-routine/651).
       log.warn("ssh key owner is blocked", { fingerprint });
       return null;
     }

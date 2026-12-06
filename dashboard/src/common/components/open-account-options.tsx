@@ -27,7 +27,7 @@ const LEDGER_DEFAULT = "ledger-default";
 /**
  * The optional half of an `open`, shared by the Accounts dialog and the New
  * Entry "Account" tab: the commodities the account may hold and its booking
- * method (w3/669). Both start empty, so an account is unrestricted and books
+ * method (w3-routine/669). Both start empty, so an account is unrestricted and books
  * by the ledger's default unless the reader says otherwise; the operating
  * currency is deliberately not pre-filled (w21/687).
  */

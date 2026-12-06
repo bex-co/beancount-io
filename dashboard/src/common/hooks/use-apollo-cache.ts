@@ -5,7 +5,7 @@ import { useCallback } from "react";
 /**
  * Counts cache clears. A clear refetches every query on screen, so whatever
  * the ledger's head is after it, the page shows it: the Out of date indicator
- * re-baselines on each tick instead of flagging the user's own write (w3/650).
+ * re-baselines on each tick instead of flagging the user's own write (w3-routine/650).
  */
 export const cacheClears = makeVar(0);
 

@@ -1,4 +1,4 @@
-"""list event/custom --type filters by directive type (w3/350)."""
+"""list event/custom --type filters by directive type (w3-routine/350)."""
 
 from __future__ import annotations
 

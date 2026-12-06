@@ -81,7 +81,7 @@ export interface ILedgerReceiptWorkflow {
     receiptObjectKey: string;
     input: InsertReceiptInput;
     identity: Identity;
-    /** Retry key: the same id and request return the first result (w3/m61). */
+    /** Retry key: the same id and request return the first result (w3-routine/m61). */
     requestId?: string | null;
   }): Promise<InsertReceiptResult>;
 }
@@ -162,7 +162,7 @@ export class LedgerReceiptWorkflow implements ILedgerReceiptWorkflow {
     receiptObjectKey: string;
     input: InsertReceiptInput;
     identity: Identity;
-    /** Retry key: the same id and request return the first result (w3/m61). */
+    /** Retry key: the same id and request return the first result (w3-routine/m61). */
     requestId?: string | null;
   }): Promise<InsertReceiptResult> {
     const { ledgerId, receiptObjectKey, input, identity } = params;

@@ -1,4 +1,4 @@
-"""An ancestor kept for structure contributes none of its own balance (w3/396).
+"""An ancestor kept for structure contributes none of its own balance (w3-routine/396).
 
 `_prune_tree` keeps a node when it matches *or* when a child survived, but it
 always rolled `node.balance` into the subtree total. So filtering to a child

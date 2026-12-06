@@ -228,7 +228,7 @@ describe("EntriesCountByType locale percentages", () => {
   });
 });
 
-describe("EntriesCountByType type names (w3/562)", () => {
+describe("EntriesCountByType type names (w3-routine/562)", () => {
   it("names each type in German, as the Journal does, in German order", async () => {
     await setup("de");
     const table = screen.getByRole("table", {

@@ -1,4 +1,4 @@
-"""Bulk add rejects empty postings arrays (w3/261)."""
+"""Bulk add rejects empty postings arrays (w3-routine/261)."""
 
 from __future__ import annotations
 

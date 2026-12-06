@@ -1,8 +1,8 @@
-"""The same BQL text means the same thing however it is submitted (w3/398).
+"""The same BQL text means the same thing however it is submitted (w3-routine/398).
 
 `_executed` applies bea's pre-execution handling — quoting the reserved table
-names that BQL also uses as keywords (w3/246, w3/247) and refusing a zero-day
-`OPEN ON … CLOSE ON …` window (w3/372) — but it wraps the *outer* request. For
+names that BQL also uses as keywords (w3-routine/246, w3-routine/247) and refusing a zero-day
+`OPEN ON … CLOSE ON …` window (w3-routine/372) — but it wraps the *outer* request. For
 `.run accounts` that request is the dot command, not the stored SQL, and
 interactively typed SQL reached upstream's `execute` directly.
 

@@ -110,7 +110,7 @@ describe("LedgerForm", () => {
     ).toBeInTheDocument();
   });
 
-  it("should describe the Starter as empty books in every locale (w3/648)", () => {
+  it("should describe the Starter as empty books in every locale (w3-routine/648)", () => {
     render(<LedgerForm onSubmit={mockOnSubmit} onCancel={mockOnCancel} />);
     expect(
       screen.getByText("Empty books with a standard chart of accounts."),
@@ -208,7 +208,7 @@ describe("LedgerForm", () => {
     }
   });
 
-  it("draws keyboard focus on the template card whose hidden radio has it (w3/561)", async () => {
+  it("draws keyboard focus on the template card whose hidden radio has it (w3-routine/561)", async () => {
     const user = userEvent.setup();
     render(<LedgerForm onSubmit={mockOnSubmit} onCancel={mockOnCancel} />);
     const sample = screen.getByRole("radio", { name: /Sample ledger/i });

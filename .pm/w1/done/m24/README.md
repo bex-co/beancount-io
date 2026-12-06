@@ -30,8 +30,8 @@
 
 ## Source + Goal linkage
 
-- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 2. Absorbs continuous CLI QA inbox notes w3/226 (major), 227, 237 (major), 256, 263, 265, 276, 279 (major), 280, 281, 308 (major), 310, 311 (major), 342, 368, and w5/003 (same cause as w3/281).
+- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 2. Absorbs continuous CLI QA inbox notes w3-routine/226 (major), 227, 237 (major), 256, 263, 265, 276, 279 (major), 280, 281, 308 (major), 310, 311 (major), 342, 368, and w5/003 (same cause as w3-routine/281).
 - **Goal linkage:** **A2 — Frictionless onboarding**, with **A1** for the agent route: the no-code CSV import is the tutorial's fourth step and the `beancount-import` skill's primary path. An import that fails on the first real bank file is an onboarding cliff, not a missing power feature.
 - **Expected outcome:** A newcomer with a non-US or Windows-exported bank file completes the tutorial's import step with the file they already have, and the `beancount-import` skill stops falling back to "write a Python importer" for ordinary exports.
-- **Why now:** w1/m16 shipped the no-code path and w1/m14 fixed its dedup convention; this is the second wave, found by running real export shapes through it. `w3/226` currently stops every semicolon-delimited export on step one and then offers a recovery that cannot work, so the documented path is broken for a large share of non-US users. Sequenced before further import features so they build on a parser that reads real files.
+- **Why now:** w1/m16 shipped the no-code path and w1/m14 fixed its dedup convention; this is the second wave, found by running real export shapes through it. `w3-routine/226` currently stops every semicolon-delimited export on step one and then offers a recovery that cannot work, so the documented path is broken for a large share of non-US users. Sequenced before further import features so they build on a parser that reads real files.
 - **Adoption surface:** included — the importing guide, the tutorial, the generated reference and the `beancount-import` / `beancount-migrate` skills are all customer- and agent-facing.

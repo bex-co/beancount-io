@@ -43,7 +43,7 @@ import {
 import type { RecentTransactionExample } from "../types";
 import { logger } from "@/shared/logger";
 
-/** The output cap the raw proxy sends when a request names none (w3/m52/t001). */
+/** The output cap the raw proxy sends when a request names none (w3-routine/m52/t001). */
 const DEFAULT_PROXY_MAX_COMPLETION_TOKENS = 1500;
 
 /** Image formats the parsing models read. */

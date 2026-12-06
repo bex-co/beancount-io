@@ -1,4 +1,4 @@
-"""Refuse absurd format alignment widths that bloat ledgers (w3/331)."""
+"""Refuse absurd format alignment widths that bloat ledgers (w3-routine/331)."""
 
 from __future__ import annotations
 

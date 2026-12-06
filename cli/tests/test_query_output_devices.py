@@ -1,6 +1,6 @@
 """`-o /dev/null` discards a result and `-o /dev/stdout` prints it (w1/103).
 
-Exports are staged beside the destination and swapped in atomically (w3/404),
+Exports are staged beside the destination and swapped in atomically (w3-routine/404),
 which for `/dev/null` meant creating a temp file in `/dev` — a raw `[Errno 1]`
 — and, where `/dev` is writable, replacing the device with a regular file.
 `/dev/stdout` reached the engine, whose stdout is the envelope pipe, and

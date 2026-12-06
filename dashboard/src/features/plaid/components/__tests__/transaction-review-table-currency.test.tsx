@@ -87,7 +87,7 @@ const account = (id: string, currency: string) => ({
   currency,
 });
 
-describe("TransactionReviewTable amounts and dates (w3/559)", () => {
+describe("TransactionReviewTable amounts and dates (w3-routine/559)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUseUnsyncedTransactions.mockReturnValue({

@@ -328,7 +328,7 @@ def test_in_place_format_failure_reports_partial_changes(
     finally:
         readonly.chmod(0o644)
     # A read-only file is the filesystem refusing, which is exit 3 for every
-    # writer here now that `format -i` replaces the file itself (w3/m47).
+    # writer here now that `format -i` replaces the file itself (w3-routine/m47).
     assert result.returncode == 3
     assert result.stdout == ""
     assert str(readonly) in result.stderr

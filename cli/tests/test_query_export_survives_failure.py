@@ -1,4 +1,4 @@
-"""A failed `bea query -o FILE` leaves the previous export intact (w3/380).
+"""A failed `bea query -o FILE` leaves the previous export intact (w3-routine/380).
 
 `cli/docs/USAGE.md`: "a failed query or write preserves an existing export."
 `text_answer` opened the destination for write *before* running the query, so

@@ -66,7 +66,7 @@
   <text x="44" y="538" font-size="11" fill="#57606a">• A first visit is English whatever the browser asks for.</text>
   <text x="44" y="558" font-size="11" fill="#57606a">• The language a person registers in is not saved.</text>
   <text x="44" y="578" font-size="11" fill="#57606a">• The app never asks for a currency, so non-US newcomers get USD books.</text>
-  <text x="44" y="598" font-size="11" fill="#57606a">• The saved defaultCurrency (w3/m60) has no screen that reads or writes it</text>
+  <text x="44" y="598" font-size="11" fill="#57606a">• The saved defaultCurrency (w3-routine/m60) has no screen that reads or writes it</text>
   <text x="54" y="618" font-size="11" fill="#57606a">since the 2026-11-07 revert.</text>
   <rect x="730" y="490" width="680" height="196" rx="6" fill="#eefbf1" stroke="#2f8f4e" stroke-width="1"/>
   <text x="744" y="514" font-size="13" fill="#2f8f4e" font-weight="600">ADR026 rules</text>

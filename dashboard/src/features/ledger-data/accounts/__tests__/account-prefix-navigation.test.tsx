@@ -107,7 +107,7 @@ describe("AccountPrefixNavigation", () => {
     expect(us).not.toHaveClass("bg-muted");
   });
 
-  it("copies the name on one line (w3/676)", async () => {
+  it("copies the name on one line (w3-routine/676)", async () => {
     await renderLedgerNavigation(
       <AccountPrefixNavigation
         accountName={account}

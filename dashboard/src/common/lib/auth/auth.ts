@@ -166,7 +166,7 @@ export const requireAuth = (fallbackPath?: string) => {
     location: RequireAuthLocation;
   }): void => {
     // An outage is not a sign-out: throw so the route's error boundary
-    // offers a retry on this URL instead of a login form (w3/646). Only a
+    // offers a retry on this URL instead of a login form (w3-routine/646). Only a
     // genuine signed-out state may redirect.
     if (!context.userProfile && context.authStatus === "unavailable") {
       throw new AuthUnavailableError(

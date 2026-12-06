@@ -117,7 +117,7 @@ async function setup(time: string | undefined) {
   });
 }
 
-describe("Accounts directory under a carried-over Time filter (w3/568)", () => {
+describe("Accounts directory under a carried-over Time filter (w3-routine/568)", () => {
   it("says its balances are current and the period does not apply", async () => {
     await setup("2026-07");
 

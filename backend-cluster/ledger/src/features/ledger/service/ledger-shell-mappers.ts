@@ -581,7 +581,7 @@ function compareInventoryPositions(
  * result and stock show, not an invented `0 USD` (w23/200). The positions that
  * remain print in stock's order, not the engine's, which follows the order the
  * rows' postings came in: a yearly income column read `USD, VACHR, IRAUSD`
- * for one year and `IRAUSD, USD, VACHR` for the next (w3/672).
+ * for one year and `IRAUSD, USD, VACHR` for the next (w3-routine/672).
  */
 function formatInventoryText(cell: {
   positions: { units: AmountValue }[];

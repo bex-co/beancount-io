@@ -97,7 +97,7 @@ export function getErrorMessageKey(
   error: unknown,
   fallbackKey: string = GENERIC_ERROR_KEY,
 ): string {
-  // requireAuth's outage throw (w3/646), recognized by name so it survives
+  // requireAuth's outage throw (w3-routine/646), recognized by name so it survives
   // SSR error serialization; it carries the probe failure's own key.
   if (error instanceof Error && error.name === "AuthUnavailableError") {
     const key = (error as { messageKey?: unknown }).messageKey;
@@ -106,7 +106,7 @@ export function getErrorMessageKey(
       : "common.errors.serviceUnavailable";
   }
 
-  // A retry-safe write still in progress after every retry (w3/m61).
+  // A retry-safe write still in progress after every retry (w3-routine/m61).
   if (error instanceof EntryWriteMaybeSavedError) {
     return "common.errors.entryMaybeSaved";
   }

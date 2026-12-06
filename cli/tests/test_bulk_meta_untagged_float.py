@@ -1,6 +1,6 @@
 """An untagged JSON float in bulk metadata is refused, not rounded into the ledger (w5/420).
 
-w3/230 coerced it through `Decimal(str(value))`, recording its binary value:
+w3-routine/230 coerced it through `Decimal(str(value))`, recording its binary value:
 `12345678901234567890.123` became `12345678901234567000` and `0.3`-style
 values kept their noise, while the same float in a tagged object or an
 amount is refused.

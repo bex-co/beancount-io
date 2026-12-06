@@ -116,7 +116,7 @@ describe("ledger layout route loader", () => {
   });
 });
 
-describe("ledger route slugs (w3/628)", () => {
+describe("ledger route slugs (w3-routine/628)", () => {
   function run(
     params: { ledgerOwner: string; ledgerName: string },
     href: string,

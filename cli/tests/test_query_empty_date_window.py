@@ -1,4 +1,4 @@
-"""A BQL window of zero days is refused, not answered with (no rows) (w3/372)."""
+"""A BQL window of zero days is refused, not answered with (no rows) (w3-routine/372)."""
 
 from __future__ import annotations
 

@@ -211,7 +211,7 @@ describe("Accounts table identity", () => {
   );
 });
 
-describe("Account type headings (w3/664)", () => {
+describe("Account type headings (w3-routine/664)", () => {
   // Two Assets accounts and one Equity account, both with balances, so
   // neither heading carries a note after its count.
   const rows = [

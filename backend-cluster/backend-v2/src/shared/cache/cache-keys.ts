@@ -127,7 +127,7 @@ export const CACHE_KEYS = {
     createRequestByUserAndId: (userId: string, requestId: string) =>
       `ledger:create_request:user:${userId}:id:${requestId}`,
     /**
-     * An entry write's idempotency record (w3/m61), per user and ledger. The
+     * An entry write's idempotency record (w3-routine/m61), per user and ledger. The
      * ledger is keyed by `canonicalLedgerId`, so `Alice/books` and
      * `alice/books` share a record (w1/234); a key per ledger is built here, not
      * from the spelling a caller sent.

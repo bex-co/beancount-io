@@ -36,7 +36,7 @@ async function writeAndReport(ledgerId = "alice/books") {
   return leftErrors;
 }
 
-describe("useWriteOutcome (w3/640)", () => {
+describe("useWriteOutcome (w3-routine/640)", () => {
   beforeEach(() => {
     vi.mocked(toast.warning).mockClear();
     vi.mocked(toast.dismiss).mockClear();

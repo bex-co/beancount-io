@@ -855,7 +855,7 @@ def _forward_scoped(op: str, ctx: typer.Context) -> None:
         _refuse_partial_load(op, located[0])
     # Through the helper rather than the `bean-doctor` script: same upstream
     # command, run where bea can number its balance tree from the entries in
-    # scope instead of from the whole ledger's display context (w3/352).
+    # scope instead of from the whole ledger's display context (w3-routine/352).
     completed = _replayed(launch.capture_engine(["scoped", op, *args]), args)
     rest = [
         line

@@ -1,4 +1,4 @@
-"""--output to a directory must be a clear usage error (w3/250)."""
+"""--output to a directory must be a clear usage error (w3-routine/250)."""
 
 from __future__ import annotations
 

@@ -147,7 +147,7 @@ def test_two_feeds_whose_aliases_differ_only_by_case_get_two_files(feed_server: 
 
 
 def test_an_exact_case_name_exports_as_before(feed_server: str, tmp_path: Path) -> None:
-    """The control (w3/413): the copy keeps its name and the feed takes `-managed`."""
+    """The control (w3-routine/413): the copy keeps its name and the feed takes `-managed`."""
     ledger = _books(tmp_path, feed_server, "BTC-USD.beancount")
 
     out = _export(tmp_path, feed_server, ledger)

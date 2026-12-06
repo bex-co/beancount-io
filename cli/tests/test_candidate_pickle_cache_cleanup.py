@@ -1,4 +1,4 @@
-"""A staged write leaves no pickle-cache sidecar beside the ledger (w3/390).
+"""A staged write leaves no pickle-cache sidecar beside the ledger (w3-routine/390).
 
 `bea` stages a write in `.bea-XXXXXXXX.tmp` beside the ledger and loads that
 file to validate it. A load slow enough to cross Beancount's one-second

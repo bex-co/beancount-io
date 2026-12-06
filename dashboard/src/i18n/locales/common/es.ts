@@ -1011,7 +1011,7 @@ const esCommon: Record<string, TranslationEntry> = {
     message:
       "Este asiento aún se estaba guardando, así que puede que ya esté en tu libro. Revisa el diario antes de volver a guardarlo.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

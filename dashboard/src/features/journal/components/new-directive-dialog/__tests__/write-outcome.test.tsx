@@ -55,7 +55,7 @@ function renderDialog(
   );
 }
 
-describe("New Entry reports a write that broke the ledger (w3/640)", () => {
+describe("New Entry reports a write that broke the ledger (w3-routine/640)", () => {
   beforeEach(() => {
     vi.mocked(toast.warning).mockClear();
     vi.mocked(toast.dismiss).mockClear();

@@ -26,7 +26,7 @@ export function StarButton({
 }: StarButtonProps) {
   const { t } = useTranslations();
   const navigate = useNavigate();
-  // A click before hydration reaches no handler and is lost (w3/674).
+  // A click before hydration reaches no handler and is lost (w3-routine/674).
   const hydrated = useHydrated();
   const { starLedger, loading: starLoading } = useStarLedger(ledgerId);
   const { unstarLedger, loading: unstarLoading } = useUnstarLedger(ledgerId);

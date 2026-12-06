@@ -1,6 +1,6 @@
-"""A cell error names the line the record really starts on (w3/406).
+"""A cell error names the line the record really starts on (w3-routine/406).
 
-w3/385 gave `import` one row vocabulary — `Row N (line M)`, where N is the
+w3-routine/385 gave `import` one row vocabulary — `Row N (line M)`, where N is the
 preview's data-row ordinal and M the physical file line — and explicitly left
 quoted multiline cells unverified. This is that case.
 
@@ -146,12 +146,12 @@ def test_a_multiline_description_still_imports(tmp_path: Path, ledger: Path) -> 
     assert done.returncode == 0, done.stderr
     written = ledger.read_text(encoding="utf-8")
     assert "-5.00 USD" in written or "-5 USD" in written
-    # w3/392 collapses the embedded newlines into one line of ledger text.
+    # w3-routine/392 collapses the embedded newlines into one line of ledger text.
     assert "Coffee and food" in written, written
 
 
 def test_the_row_ordinal_is_unchanged(tmp_path: Path, ledger: Path) -> None:
-    """w3/385's vocabulary stays; only the parenthesised line was wrong."""
+    """w3-routine/385's vocabulary stays; only the parenthesised line was wrong."""
     message = _message(_import(tmp_path, ledger, MULTILINE + ",,\n2026-13-02,-7,Dinner\n"))
 
     assert message.startswith("Row 2 "), "the blank row still does not consume an ordinal"

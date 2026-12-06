@@ -1,4 +1,4 @@
-"""format -i normalizes tab postings to two-space indent (w3/267)."""
+"""format -i normalizes tab postings to two-space indent (w3-routine/267)."""
 
 from __future__ import annotations
 

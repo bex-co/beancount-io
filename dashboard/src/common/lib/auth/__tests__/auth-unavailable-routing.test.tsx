@@ -1,5 +1,5 @@
 /**
- * w3/646: a brief API outage must not sign the user out in the UI.
+ * w3-routine/646: a brief API outage must not sign the user out in the UI.
  *
  * Drives a real TanStack router whose root `beforeLoad` runs the real
  * `fetchUserProfile` against a stub Apollo client, exactly as `__root.tsx`
@@ -71,7 +71,7 @@ function buildRouter(query: ReturnType<typeof vi.fn>) {
   });
 }
 
-describe("protected routes during a GetCurrentUser outage (w3/646)", () => {
+describe("protected routes during a GetCurrentUser outage (w3-routine/646)", () => {
   it("stays on the URL with a retryable service-unavailable state, then recovers via Try Again", async () => {
     const user = userEvent.setup();
     const query = vi.fn(async () => {

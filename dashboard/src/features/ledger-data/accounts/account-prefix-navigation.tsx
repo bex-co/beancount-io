@@ -32,7 +32,7 @@ export function AccountPrefixNavigation({
     // narrow list only the last part shows here, the row setting the parent
     // path under it. The parts are inline blocks, not flex items: Chrome's
     // plain-text copy breaks the line around every block, flex items
-    // included, so a copied name read "Assets:", "US:", "BofA" (w3/676).
+    // included, so a copied name read "Assets:", "US:", "BofA" (w3-routine/676).
     <div
       className="grid max-w-full grid-cols-[minmax(0,1fr)] text-start outline-none"
       title={accountName}

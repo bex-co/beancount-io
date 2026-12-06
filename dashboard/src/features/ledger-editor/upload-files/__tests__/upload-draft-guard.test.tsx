@@ -1,6 +1,6 @@
 /**
  * Files chosen on Upload Files and not uploaded yet were lost to Back,
- * Cancel or a reload without a word (w3/675). The page now asks first, as
+ * Cancel or a reload without a word (w3-routine/675). The page now asks first, as
  * New Entry does (w5/1166). An empty page, a finished upload and a batch
  * still uploading (which carries on, w4/305) leave at once.
  */

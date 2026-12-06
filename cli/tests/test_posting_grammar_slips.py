@@ -169,7 +169,7 @@ def test_compound_cost_shorthand_points_to_structured_cost(tmp_path: Path, bea_c
 
 def test_pure_total_shorthand_keeps_both_remedies(tmp_path: Path, bea_config_dir: Path) -> None:
     # A pure total (`{{...}}`, `{# ...}`) is accurately described as a total
-    # cost; w3/240 pins the split-or-structured remedies, so only genuinely
+    # cost; w3-routine/240 pins the split-or-structured remedies, so only genuinely
     # compound costs get the new telling.
     for amount in ["2 HOOL {# 5 USD}", "2 HOOL {{5 USD}}"]:
         book = tmp_path / "main.bean"

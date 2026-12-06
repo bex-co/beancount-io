@@ -10,7 +10,7 @@ vi.mock("../../../../hooks/use-import-duplicates", () => ({
   useImportDuplicates: () => new Set<string>(),
 }));
 
-// The post-write error check (w3/640) has its own suite.
+// The post-write error check (w3-routine/640) has its own suite.
 vi.mock("@/common/hooks/use-write-outcome", () => ({
   useWriteOutcome: () => ({ snapshot: () => null, report: async () => false }),
 }));
@@ -140,7 +140,7 @@ async function importAll(csv: string, reviewedAmounts?: string[]) {
   );
 }
 
-describe("Smart Import writes the amount the preview showed (w3/564)", () => {
+describe("Smart Import writes the amount the preview showed (w3-routine/564)", () => {
   it("displays the exact posting decimals before submitting (w5/1162)", async () => {
     expect(
       await importAll(

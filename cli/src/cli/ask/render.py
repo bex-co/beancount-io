@@ -219,7 +219,7 @@ def answer_markdown(text: str, *, piped: bool = False) -> Any:
     """The model's answer as Rich Markdown, every character of it shown.
 
     The answer is model-controlled text on its way to a terminal, so it obeys
-    the invariant every untrusted string does (w3/392): no control character
+    the invariant every untrusted string does (w3-routine/392): no control character
     reaches the screen raw, and a link shows its target instead of becoming an
     OSC 8 hyperlink whose visible text the model chose. Nor may text vanish
     (w1/097): Rich drops inline and block HTML, so `--account <ACCOUNT>` read

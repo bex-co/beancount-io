@@ -1,4 +1,4 @@
-"""Empty custom directives must not be written (w3/232)."""
+"""Empty custom directives must not be written (w3-routine/232)."""
 
 from __future__ import annotations
 

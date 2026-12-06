@@ -90,7 +90,7 @@ function amount(row: HTMLElement, text: string) {
 }
 
 describe.each(["lines", "days"] as const)(
-  "Balance rows show the asserted amount (w3/556) (%s)",
+  "Balance rows show the asserted amount (w3-routine/556) (%s)",
   (layout) => {
     it.each([
       ["the journal", false],

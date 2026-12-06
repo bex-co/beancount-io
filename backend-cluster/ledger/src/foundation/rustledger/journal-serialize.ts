@@ -68,7 +68,7 @@ import { perUnitFromTotalCostString } from "./total-cost";
  *   onto the directive as beancount's `actual − expected` (w21/087).
  * - `Balance` also carries the asserted `amount` and its explicit `tolerance`,
  *   which the Python `serialize_directive` dropped, so a journal row can show
- *   what was asserted (w3/556). The fields are additive.
+ *   what was asserted (w3-routine/556). The fields are additive.
  * - `directiveToText` renders numbers from rustledger's own source-preserving
  *   strings rather than reproducing beancount's ledger-global `DisplayContext`
  *   (`MOST_COMMON` precision), which can re-pad numbers to a ledger-wide common

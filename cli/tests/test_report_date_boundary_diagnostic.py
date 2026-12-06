@@ -1,4 +1,4 @@
-"""A report blames the ledger date, not an absent `--time` (w3/407).
+"""A report blames the ledger date, not an absent `--time` (w3-routine/407).
 
 A report's period is exclusive at the end, so building one adds a day to the
 last dated entry. `datetime.date` has no day after 9999-12-31, so a ledger

@@ -27,7 +27,7 @@
 
 ## Source + Goal linkage
 
-- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 4. Absorbs continuous CLI QA inbox notes w3/248, 251, 252, 257, 258, 266, 275, 278 (major), 283.
+- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 4. Absorbs continuous CLI QA inbox notes w3-routine/248, 251, 252, 257, 258, 266, 275, 278 (major), 283.
 - **Goal linkage:** **A2 — Frictionless onboarding**, with **A1** for agent writes: a first-contact failure on the first file a Windows editor produces is the steepest possible onboarding cliff, and an agent writing through an editor that emits CRLF hits the same wall.
 - **Expected outcome:** A Windows user installs `bea`, creates a ledger in whatever editor they already use, and every command works — instead of `Invalid token: '\ufeffoption'` on the first `bea check`.
 - **Why now:** w1/m22 put Windows wheel and sdist installs into CI, so `bea` installs cleanly on Windows today; the first ledger a Windows editor saves then fails to load. Shipping the install path without the file-convention fixes leaves that audience one step from working. The Unicode half is the same class of defect and shares the reader and writer code paths.

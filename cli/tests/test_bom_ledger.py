@@ -1,4 +1,4 @@
-"""Ledgers saved with a UTF-8 BOM behave like plain UTF-8 ones (w3/257)."""
+"""Ledgers saved with a UTF-8 BOM behave like plain UTF-8 ones (w3-routine/257)."""
 
 from __future__ import annotations
 

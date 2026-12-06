@@ -75,7 +75,7 @@ const sentPostings = (mutate: ReturnType<typeof vi.fn>) =>
  * Whether postings balance is the ledger's call: a ledger can configure its
  * tolerance (`option "inferred_tolerance_default" "USD:0.01"`), which New
  * Entry cannot see, so it sends the entry and reports the ledger's UNBALANCED
- * refusal with its residual (w3/499, w4/1026).
+ * refusal with its residual (w3-routine/499, w4/1026).
  */
 describe("New Entry leaves balancing to the ledger", () => {
   let addTransaction: ReturnType<typeof vi.fn>;

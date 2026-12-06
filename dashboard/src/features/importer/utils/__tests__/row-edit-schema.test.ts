@@ -239,7 +239,7 @@ describe("row-edit-schema", () => {
     });
   });
 
-  describe("createEditableRowSchema amount convention (w3/644)", () => {
+  describe("createEditableRowSchema amount convention (w3-routine/644)", () => {
     const row = (amount: string) => ({
       date: "2026-09-05",
       payee: "QA",

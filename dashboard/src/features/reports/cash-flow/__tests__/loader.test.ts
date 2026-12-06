@@ -169,7 +169,7 @@ describe("cashFlowLoader", () => {
     ).toBe(false);
   });
 
-  it("sends no activity read once the reader leaves while membership loads (w3/680)", async () => {
+  it("sends no activity read once the reader leaves while membership loads (w3-routine/680)", async () => {
     let membership!: (value: unknown) => void;
     const query = vi.fn((options: QueryOptions) =>
       options.query === GetLedgerCashFlowAccountsDocument

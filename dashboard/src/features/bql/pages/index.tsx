@@ -55,7 +55,7 @@ export default function LedgerQueryPage() {
   const [queryText, setQueryText] = useState(openingQuery);
   // The last text this page put in the editor itself: the opening or linked
   // query, a run, a chosen snippet. Editor text that differs from it was
-  // typed here and is lost by leaving, so leaving asks first (w3/675).
+  // typed here and is lost by leaving, so leaving asks first (w3-routine/675).
   const [pageQuery, setPageQuery] = useState(openingQuery);
   const typedQuery =
     queryText.trim() !== "" && queryText.trim() !== pageQuery.trim();

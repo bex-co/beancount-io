@@ -11,7 +11,7 @@ import {
 } from "../ledger-currency";
 
 /**
- * w3/m62: the create screen's one Currency field. It opens on the saved
+ * w3-routine/m62: the create screen's one Currency field. It opens on the saved
  * preference, then the device's currency, then the device region's, then USD;
  * only a non-USD Starter sends it, through its own document, so every other
  * creation is the request installed apps and older servers already exchange.

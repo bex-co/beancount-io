@@ -15,11 +15,11 @@ vi.mock("@apollo/client/react", () => ({
 }));
 
 /**
- * w3/m62: a server validates the whole document, so one declaring `currency`
+ * w3-routine/m62: a server validates the whole document, so one declaring `currency`
  * is refused by a server older than the argument even with no currency sent.
  * Only a Starter in another currency may send the document that declares it.
  */
-describe("useCreateLedger (w3/m62)", () => {
+describe("useCreateLedger (w3-routine/m62)", () => {
   const sent: { document: unknown; variables: unknown }[] = [];
 
   beforeEach(() => {

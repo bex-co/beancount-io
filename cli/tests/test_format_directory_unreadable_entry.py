@@ -1,4 +1,4 @@
-"""A directory walk names an unreadable .bean entry instead of dropping it (w3/362)."""
+"""A directory walk names an unreadable .bean entry instead of dropping it (w3-routine/362)."""
 
 from __future__ import annotations
 

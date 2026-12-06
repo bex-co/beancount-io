@@ -1073,7 +1073,7 @@ describe("EntryContextDialog", () => {
   });
 });
 
-describe("EntryContextDialog unsaved edits (w3/565)", () => {
+describe("EntryContextDialog unsaved edits (w3-routine/565)", () => {
   function Harness() {
     const [open, setOpen] = useState(true);
     const opener = useRef<HTMLButtonElement>(null);
@@ -1210,7 +1210,7 @@ describe("EntryContextDialog unsaved edits (w3/565)", () => {
   });
 });
 
-describe("EntryContextDialog save after the entry changed elsewhere (w3/642)", () => {
+describe("EntryContextDialog save after the entry changed elsewhere (w3-routine/642)", () => {
   beforeEach(() => {
     mocks.canWrite = true;
     mocks.language = null;

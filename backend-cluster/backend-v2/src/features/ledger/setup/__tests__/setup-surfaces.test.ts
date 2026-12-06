@@ -43,7 +43,7 @@ const SETUP = {
   ],
 };
 
-describe("setup surfaces (w3/m53/t008)", () => {
+describe("setup surfaces (w3-routine/m53/t008)", () => {
   it("REST parses setup and requestId into the workflow shape", () => {
     const parsed = ledgerCreateInput.parse({
       name: "household",

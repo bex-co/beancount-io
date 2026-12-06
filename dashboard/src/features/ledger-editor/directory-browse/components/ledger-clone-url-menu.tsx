@@ -114,7 +114,7 @@ export function CloneUrlInput({
  * What Git needs to sign in over HTTPS, under the HTTP clone URL.
  *
  * Git asks for a password there; the account password is being phased out on
- * that endpoint in favor of a token (w3/m68). A self-hosted server also signs
+ * that endpoint in favor of a token (w3-routine/m68). A self-hosted server also signs
  * Git in through bea (w22/m12), so there the command comes first; the managed
  * service keeps SSH keys for that. Its own component so the deployment is
  * asked only once someone opens the HTTP tab, not on every ledger page.

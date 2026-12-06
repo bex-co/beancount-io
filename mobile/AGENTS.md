@@ -12,7 +12,7 @@ React Native iOS/Android app for [Beancount.io](https://beancount.io/), built wi
 - **Styling**: StyleSheet + custom theme system (light / dark / system)
 - **i18n**: `i18n-js` with 13 locales (en, zh, bg, ca, de, es, fa, fr, nl, pt, ru, sk, uk)
 - **Errors**: no error-reporting SDK
-- **Analytics**: none; the app ships no event tracking (adding it is a board decision, `.pm` `w3/001`)
+- **Analytics**: none; the app ships no event tracking (adding it is a board decision, `.pm` `w3-routine/001`)
 - **TypeScript**: strict (`noImplicitAny`, `strictNullChecks`, `noUnusedLocals`, …); path alias `@/*` → `src/*`
 
 ## Layout
@@ -108,7 +108,7 @@ Notes that keep costing time when forgotten:
   intent→call mapping with unit tests and hand the feel check to the user.
 - **There is no analytics to verify** — the app emits no events at all. Don't add
   a tracking call to "measure" a change; there is no sink, and reviving one is a
-  board decision (`.pm` `w3/001`), not a screen-level one.
+  board decision (`.pm` `w3-routine/001`), not a screen-level one.
 - **A missing native permission at runtime means a stale dev build**, not a code bug:
   the installed binary predates an `app.json` change. Rebuild the dev client
   (`npx expo run:ios`) or work around the screen.
@@ -200,7 +200,7 @@ The Apollo cache is persisted and restored before first render, so the client's 
 
 `src/generated-graphql/` is produced by `yarn codegen` (config in `codegen.ts`, `apollo.config.json`) and ignored by ESLint. Re-run codegen after schema changes; never hand-edit.
 
-A store build talks to servers older than itself: the hosted API before its deploy, and self-hosted servers nobody has upgraded. A server validates the whole document before running it, so adding a field or an argument to an existing document breaks it on every older server, even when the variable is null. Put the addition in its own document and send it only when the request needs it, keeping the old document byte-for-byte for every other case; recognise a refusal with `isUnsupportedDocumentError` (`src/common/graphql-unsupported.ts`) and fall back or say what the server cannot do. Check both documents against `src/common/__tests__/fixtures/older-server.schema.graphql`, which stays apart from the regenerated snapshot. Examples: the errors read (w21/591), and `CreateLedgerInCurrency`, sent only for a Starter in a currency other than USD (w3/m62). Deploy the backend before releasing an app that sends a new document.
+A store build talks to servers older than itself: the hosted API before its deploy, and self-hosted servers nobody has upgraded. A server validates the whole document before running it, so adding a field or an argument to an existing document breaks it on every older server, even when the variable is null. Put the addition in its own document and send it only when the request needs it, keeping the old document byte-for-byte for every other case; recognise a refusal with `isUnsupportedDocumentError` (`src/common/graphql-unsupported.ts`) and fall back or say what the server cannot do. Check both documents against `src/common/__tests__/fixtures/older-server.schema.graphql`, which stays apart from the regenerated snapshot. Examples: the errors read (w21/591), and `CreateLedgerInCurrency`, sent only for a Starter in a currency other than USD (w3-routine/m62). Deploy the backend before releasing an app that sends a new document.
 
 ### Screens
 

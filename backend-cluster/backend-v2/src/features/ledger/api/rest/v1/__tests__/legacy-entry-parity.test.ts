@@ -293,7 +293,7 @@ describe.each(["rest", "gql"])("legacy entries via %s", (surface) => {
   });
 });
 
-// Every mobile transaction saves through this legacy path (w3/m61).
+// Every mobile transaction saves through this legacy path (w3-routine/m61).
 describe.each(["rest", "gql"])("legacy entries requestId via %s", (surface) => {
   beforeEach(() => fakeRedisIdempotencyState.reset());
 

@@ -1,4 +1,4 @@
-"""list custom human VALUES preserve typed kinds (w3/305)."""
+"""list custom human VALUES preserve typed kinds (w3-routine/305)."""
 
 from __future__ import annotations
 

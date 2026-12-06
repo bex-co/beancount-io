@@ -3076,7 +3076,7 @@ def _invalid_name(entry: Any) -> str | None:
     Only membership in the ledger's opens was asked, so an importer's
     `Expenses:food stuff` or `usd` was "not open", with an `add open` or
     widen-the-open remedy that `add` refuses (w5/637, the importer side of
-    w3/386). These are the validators `add` uses.
+    w3-routine/386). These are the validators `add` uses.
     """
     from beancount.core.data import Balance, Transaction
 

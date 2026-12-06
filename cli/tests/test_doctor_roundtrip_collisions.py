@@ -1,4 +1,4 @@
-"""`doctor roundtrip` never destroys a file that was already there (w3/409).
+"""`doctor roundtrip` never destroys a file that was already there (w3-routine/409).
 
 Upstream's `roundtrip` writes its comparison to `<stem>.roundtrip1<suffix>` and
 `<stem>.roundtrip2<suffix>` beside the ledger, opening both with `w`, and
@@ -175,7 +175,7 @@ def test_an_ordinary_roundtrip_still_runs(tmp_path: Path) -> None:
 
 
 def test_an_invalid_ledger_keeps_its_own_diagnostic(tmp_path: Path) -> None:
-    """w3/371's behaviour: no congratulations, non-zero, source untouched."""
+    """w3-routine/371's behaviour: no congratulations, non-zero, source untouched."""
     ledger = tmp_path / "main.bean"
     ledger.write_text("this is not beancount\n", encoding="utf-8")
     before = _digest(ledger)

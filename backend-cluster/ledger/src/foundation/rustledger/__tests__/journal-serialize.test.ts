@@ -78,7 +78,7 @@ function normalizeItem(item: Record<string, unknown>): Record<string, unknown> {
     delete normalized.filename;
   }
   // The Python serializer dropped a Balance's asserted amount; ours adds it
-  // (w3/556) and the dedicated test below pins it.
+  // (w3-routine/556) and the dedicated test below pins it.
   if (item.directive_type === DirectiveType.Balance) {
     delete normalized.amount;
     delete normalized.tolerance;

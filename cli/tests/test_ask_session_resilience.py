@@ -1,4 +1,4 @@
-"""An `ask` session outlives a Ctrl-C and a failed turn, and owns its budget (w3/449, w3/454).
+"""An `ask` session outlives a Ctrl-C and a failed turn, and owns its budget (w3-routine/449, w3-routine/454).
 
 Three ways the flagship interactive surface used to die, all in the same five
 lines of `repl.py`:

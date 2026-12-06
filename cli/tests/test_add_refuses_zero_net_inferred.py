@@ -1,4 +1,4 @@
-"""Refuse zero-net adds with an inferred balancing leg (w3/339)."""
+"""Refuse zero-net adds with an inferred balancing leg (w3-routine/339)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Reject date-shaped --meta values that are not valid calendar dates (w3/347)."""
+"""Reject date-shaped --meta values that are not valid calendar dates (w3-routine/347)."""
 
 from __future__ import annotations
 

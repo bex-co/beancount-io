@@ -1,4 +1,4 @@
-"""Absolute document paths outside the ledger tree fail check (w3/351)."""
+"""Absolute document paths outside the ledger tree fail check (w3-routine/351)."""
 
 from __future__ import annotations
 

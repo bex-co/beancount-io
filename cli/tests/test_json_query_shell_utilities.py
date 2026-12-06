@@ -1,4 +1,4 @@
-"""`--json query` must not turn shell utilities into BQL syntax errors (w3/234)."""
+"""`--json query` must not turn shell utilities into BQL syntax errors (w3-routine/234)."""
 
 from __future__ import annotations
 

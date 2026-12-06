@@ -1,4 +1,4 @@
-"""`cloud ledger create --preset` sends the setup spec and a requestId (w3/m53/t004)."""
+"""`cloud ledger create --preset` sends the setup spec and a requestId (w3-routine/m53/t004)."""
 
 from __future__ import annotations
 
@@ -110,7 +110,7 @@ def test_create_rejects_unknown_preset_before_any_request(httpx_mock: HTTPXMock)
 
 
 def test_create_with_modules_sends_them_in_setup(httpx_mock: HTTPXMock) -> None:
-    """`--module` and `--property-name` ride in `setup.modules` (w3/m59/t003)."""
+    """`--module` and `--property-name` ride in `setup.modules` (w3-routine/m59/t003)."""
     httpx_mock.add_response(method="POST", url=f"{_API}/api-gateway/v1/ledgers", json=_WIRE)
     result = CliRunner().invoke(
         app,

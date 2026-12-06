@@ -1,4 +1,4 @@
-"""Interval series follow the same partial-valuation policy as their headline (w3/374)."""
+"""Interval series follow the same partial-valuation policy as their headline (w3-routine/374)."""
 
 from __future__ import annotations
 

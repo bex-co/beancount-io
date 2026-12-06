@@ -6,7 +6,7 @@ import { useCSVParser } from "../../../../hooks/use-csv-parser";
 import type { CSVParseResult } from "../../../../types";
 
 // The preview's inline check must read amounts with the parser's column
-// decision, or a comma-decimal file paints valid rows red (w3/644).
+// decision, or a comma-decimal file paints valid rows red (w3-routine/644).
 vi.mock("@/common/hooks/use-translations", () => ({
   useTranslations: () => ({
     t: (

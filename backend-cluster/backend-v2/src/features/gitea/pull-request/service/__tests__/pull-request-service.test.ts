@@ -943,7 +943,7 @@ describe("PullRequestService", () => {
       expect(mockClient.repos.repoDeleteBranch).not.toHaveBeenCalled();
     });
 
-    describe("a Gitea failure names its step (w3/645)", () => {
+    describe("a Gitea failure names its step (w3-routine/645)", () => {
       // The generated client throws the response; with a text body its JSON
       // parse fails, and the body is still readable from the response.
       const textFailure = (status: number, body: string) => ({

@@ -159,7 +159,7 @@ describe("SshAuthenticator", () => {
     await expect(auth.identify(blob)).resolves.toBeNull();
   });
 
-  it("refuses a key whose owner is blocked (w3/651)", async () => {
+  it("refuses a key whose owner is blocked (w3-routine/651)", async () => {
     const gitea = giteaHolding([{ fingerprint, login: "un_alice" }]);
     const blocked = new SshAuthenticator(
       gitea.factory as never,

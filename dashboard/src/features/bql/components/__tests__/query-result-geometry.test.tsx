@@ -356,7 +356,7 @@ describe("BQL result End navigation (w4/183)", () => {
   });
 });
 
-describe("BQL results for assistive technology (w3/631)", () => {
+describe("BQL results for assistive technology (w3-routine/631)", () => {
   const numbers = (count: number) =>
     tableResult(
       [{ name: "n", dtype: "int" }],

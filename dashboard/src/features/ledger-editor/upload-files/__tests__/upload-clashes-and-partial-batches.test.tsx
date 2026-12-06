@@ -9,7 +9,7 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
-  // The page guards unsaved input with a router blocker (w3/675).
+  // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
   useHydrated: () => true,
   useParams: () => ({
@@ -205,7 +205,7 @@ describe("Upload Files names the server cannot store (w2/127)", () => {
   });
 });
 
-describe("Upload Files clashes, duplicates and partial batches (w3/563)", () => {
+describe("Upload Files clashes, duplicates and partial batches (w3-routine/563)", () => {
   it("keeps each unloaded path visible after a successful batch", async () => {
     mutate.mockResolvedValueOnce({
       data: {

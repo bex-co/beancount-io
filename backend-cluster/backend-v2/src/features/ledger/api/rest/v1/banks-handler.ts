@@ -12,7 +12,7 @@ import type { Identity } from "@/server/api/identity";
 
 /**
  * The bank-import family: everything a customer does with a bank that is
- * already linked (w3/m8).
+ * already linked (w3-routine/m8).
  *
  * Deliberately absent: the Plaid Link ceremony — `createLinkToken`,
  * `createUpdateModeLinkToken`, `exchangePublicToken`. Those are not endpoints

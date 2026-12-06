@@ -5,7 +5,7 @@ import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { FileActionButtons } from "../../non-text-file-views";
 import LedgerFileView from "../index";
 
-// The post-write error check (w3/640) has its own suite.
+// The post-write error check (w3-routine/640) has its own suite.
 vi.mock("@/common/hooks/use-write-outcome", () => ({
   useWriteOutcome: () => ({ snapshot: () => null, report: async () => false }),
 }));
@@ -48,7 +48,7 @@ vi.mock("../file-content-view", () => ({
   },
 }));
 
-describe("deleting the ledger's root file (w3/626)", () => {
+describe("deleting the ledger's root file (w3-routine/626)", () => {
   it.each([
     ["main.bean", false],
     ["/main.bean", false],

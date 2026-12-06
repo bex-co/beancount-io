@@ -135,7 +135,7 @@ describe("an emptied lot beside a held one", () => {
 });
 
 /**
- * w3/672: the engine lists an inventory's positions in the order the rows'
+ * w3-routine/672: the engine lists an inventory's positions in the order the rows'
  * postings came in, so a yearly income column read `USD, VACHR, IRAUSD` for one
  * year and `IRAUSD, USD, VACHR` for the next. Stock `bean-query` (beanquery
  * 0.2.0, `InventoryRenderer.positionsortkey`) lists every row by currency, A to

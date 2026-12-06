@@ -1,4 +1,4 @@
-"""`format --in-place` is a locked, atomic write (w3/434, w3/435).
+"""`format --in-place` is a locked, atomic write (w3-routine/434, w3-routine/435).
 
 Two symptoms of one defect: the formatter used to hand the user's file to
 upstream's `--in-place` and then rewrite it a second time itself, taking no lock
@@ -67,7 +67,7 @@ def _litter(directory: Path) -> list[str]:
 
 
 def test_in_place_waits_for_the_ledger_lock_and_keeps_the_write_it_waited_for(tmp_path: Path) -> None:
-    """The lost concurrent append (w3/434), without sweeping offsets.
+    """The lost concurrent append (w3-routine/434), without sweeping offsets.
 
     Holding the lock stands in for an `add` that is mid-write: the formatter must
     not read or replace the file until that writer is done. Before the fix it
@@ -263,7 +263,7 @@ def test_lock_release_failure_keeps_all_completed_replacements(tmp_path: Path, m
 
 
 def test_the_target_is_never_observed_empty_during_a_run(tmp_path: Path) -> None:
-    """Sampling the size for a whole run never sees 0 — it saw it twice (w3/435)."""
+    """Sampling the size for a whole run never sees 0 — it saw it twice (w3-routine/435)."""
     file = _ledger(tmp_path, entries=4000)
     unformatted = file.stat().st_size
     sizes: list[int] = []

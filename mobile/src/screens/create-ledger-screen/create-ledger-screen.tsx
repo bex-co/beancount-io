@@ -192,7 +192,7 @@ export function CreateLedgerScreen(): JSX.Element {
   const { ledgers, loading: directoryLoading, refresh } = useLedgerDirectory();
   const [createLedger, { loading }] = useCreateLedgerMutation();
   const [createLedgerInCurrency] = useCreateLedgerInCurrencyMutation();
-  // w3/m62: null on a server that predates the saved preference, and the
+  // w3-routine/m62: null on a server that predates the saved preference, and the
   // currency then comes from the device alone.
   const savedCurrency = useSavedDefaultCurrency();
   const prefilledCurrency = useMemo(() => {
@@ -231,7 +231,7 @@ export function CreateLedgerScreen(): JSX.Element {
           template: z.enum(["STARTER", "SAMPLE"]),
           currency: z.string(),
         })
-        // Only a Starter shows and sends the currency (w3/m62).
+        // Only a Starter shows and sends the currency (w3-routine/m62).
         .refine(
           (values) =>
             values.template !== "STARTER" || isLedgerCurrency(values.currency),
@@ -266,7 +266,7 @@ export function CreateLedgerScreen(): JSX.Element {
   });
 
   // Prefill once the saved preference is known; a currency the user typed is
-  // never replaced (w3/m62).
+  // never replaced (w3-routine/m62).
   useEffect(() => {
     if (getFieldState("currency").isDirty) return;
     setValue("currency", prefilledCurrency);
@@ -304,7 +304,7 @@ export function CreateLedgerScreen(): JSX.Element {
     };
     try {
       // Without a currency, CreateLedger goes out exactly as before the field
-      // existed, so older servers keep accepting it (w3/m62).
+      // existed, so older servers keep accepting it (w3-routine/m62).
       const result = currency
         ? await createLedgerInCurrency({
             variables: { ...common, currency },

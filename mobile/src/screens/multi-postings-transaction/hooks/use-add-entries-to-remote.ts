@@ -23,7 +23,7 @@ export const useAddEntriesToRemote = () => {
 
   const mutateAndInvalidate = useCallback<typeof mutate>(
     async (options) => {
-      // Retry-safe (w3/m61): a resend of the same entries reuses the id.
+      // Retry-safe (w3-routine/m61): a resend of the same entries reuses the id.
       const result = await entryWrite.send(() =>
         mutate({
           ...options,

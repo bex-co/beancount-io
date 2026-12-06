@@ -1,4 +1,4 @@
-"""format -i must name the path on non-UTF-8 decode failure (w3/251)."""
+"""format -i must name the path on non-UTF-8 decode failure (w3-routine/251)."""
 
 from __future__ import annotations
 

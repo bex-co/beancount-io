@@ -11,7 +11,7 @@ import { isUnsupportedDocumentError } from "@/common/graphql-unsupported";
 // Servers whose schema rejected `avatarUrl`. A rejected query is never
 // cached, so without this every mount would ask again and fail again.
 const serversWithoutAvatars = new Set<string>();
-// Servers whose schema rejected `defaultCurrency` (w3/m62), for the same reason.
+// Servers whose schema rejected `defaultCurrency` (w3-routine/m62), for the same reason.
 const serversWithoutDefaultCurrency = new Set<string>();
 
 /** The signed-in account's profile, shared by the drawer, Settings and the
@@ -50,7 +50,7 @@ export function useCurrentUser() {
 }
 
 /**
- * The saved currency a new ledger opens with (w3/m62), or null where none is
+ * The saved currency a new ledger opens with (w3-routine/m62), or null where none is
  * saved or the server predates the field. Its own query, so an older server
  * refuses only this read, and only once.
  */

@@ -8,7 +8,7 @@ import { buildActivityForest } from "../statement-tree";
 
 /**
  * Synthetic balanced fixture built from the public example's partial 2016
- * Federal parent/child rows (see .pm/w3/m16), completed with explicit cash
+ * Federal parent/child rows (see .pm/w3-routine/m16), completed with explicit cash
  * counterparts. These are not independently verified public cash movements.
  * Federal USD and PreTax401k IRAUSD are direct postings, not rollups.
  */

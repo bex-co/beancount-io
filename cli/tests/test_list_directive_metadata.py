@@ -1,6 +1,6 @@
-"""Every `list` directive kind includes user metadata (w3/289, extended by w3/393).
+"""Every `list` directive kind includes user metadata (w3-routine/289, extended by w3-routine/393).
 
-w3/289 repaired six kinds. `balance`, `price`, `pad` and `close` were left
+w3-routine/289 repaired six kinds. `balance`, `price`, `pad` and `close` were left
 out: their models had no `meta` field and their readers never called
 `metadata_to_json`, so an agent inspecting reconciliation provenance or a
 quote's source got nothing, while `query PRINT` showed the metadata was
@@ -76,7 +76,7 @@ def test_list_directives_include_user_metadata(tmp_path: Path) -> None:
         "open": ("friendly", "Cash"),
         "custom": ("note", "q1"),
         "document": ("scanned", True),
-        # The four w3/289 missed.
+        # The four w3-routine/289 missed.
         "pad": ("audit", "opening-pad"),
         "balance": ("audit", "bank-statement"),
         "price": ("audit", "manual-quote"),

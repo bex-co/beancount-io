@@ -37,7 +37,7 @@ const toggle = () =>
 const dialog = () =>
   screen.queryByRole("alertdialog", { name: "page.settings.makePublicTitle" });
 
-describe("making a private ledger public asks first (w3/633)", () => {
+describe("making a private ledger public asks first (w3-routine/633)", () => {
   beforeEach(() => {
     mutate.mockReset().mockResolvedValue({ data: {} });
   });

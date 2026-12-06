@@ -1,6 +1,6 @@
 """A filter that starts partway through an interval drops its empty leading fragment (w5/365).
 
-w3/375 dropped a quiet *trailing* fragment from flow series; the first range
+w3-routine/375 dropped a quiet *trailing* fragment from flow series; the first range
 is clipped the same way, and `-t 2026-03 -i weekly` opened with a one-day
 Sunday "week" of zeros. Fragments holding entries, a filter's only range and
 balance series keep every bucket.

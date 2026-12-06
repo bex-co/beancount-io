@@ -4,7 +4,7 @@ import * as locales from "@/i18n/locales";
 /**
  * The Ledger Settings heading promised "Manage operating currencies" in every
  * language, yet no section of the page changes them: operating_currency is
- * only a read-only row of the Beancount options table (w3/660). The heading
+ * only a read-only row of the Beancount options table (w3-routine/660). The heading
  * names only what the page can change, so a reader is not sent looking for a
  * control that does not exist.
  */
@@ -27,7 +27,7 @@ const CURRENCY: Record<keyof typeof locales, RegExp> = {
   zh: /货币|币种/,
 };
 
-describe("Ledger Settings description (w3/660)", () => {
+describe("Ledger Settings description (w3-routine/660)", () => {
   it.each(Object.entries(locales))(
     "does not promise a currency control in %s",
     (language, labels) => {

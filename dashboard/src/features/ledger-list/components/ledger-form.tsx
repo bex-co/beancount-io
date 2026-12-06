@@ -93,7 +93,7 @@ const createLedgerFormSchema = (t: (key: string) => string) =>
       template: z.enum([LedgerTemplate.Starter, LedgerTemplate.Sample]),
       currency: z.string(),
     })
-    // Only a Starter shows and sends the currency (w3/m62).
+    // Only a Starter shows and sends the currency (w3-routine/m62).
     .refine(
       (values) =>
         values.template !== LedgerTemplate.Starter ||
@@ -156,7 +156,7 @@ export function LedgerForm({
     },
   });
 
-  // Prefill the currency once the profile is known (w3/m62): the saved
+  // Prefill the currency once the profile is known (w3-routine/m62): the saved
   // preference, else the browser region's currency, else USD. Browser locales
   // are read after mount, so server and client render the same first frame;
   // a currency the customer picked is never replaced.

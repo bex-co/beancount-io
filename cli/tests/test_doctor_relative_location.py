@@ -1,4 +1,4 @@
-"""`doctor context`/`linked`/`region` resolve a relative location against the ledger (w3/355)."""
+"""`doctor context`/`linked`/`region` resolve a relative location against the ledger (w3-routine/355)."""
 
 from __future__ import annotations
 

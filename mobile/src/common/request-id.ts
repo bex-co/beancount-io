@@ -1,6 +1,6 @@
 /**
  * Client request ids and the fingerprints that pair them with a request:
- * ledger creation (w21/434) and retry-safe entry writes (w3/m61) both send one
+ * ledger creation (w21/434) and retry-safe entry writes (w3-routine/m61) both send one
  * id per request and keep it only while the request stays the same.
  */
 

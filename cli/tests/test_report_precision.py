@@ -1,4 +1,4 @@
-"""Human tables honor the ledger's display precision and bound conversions (w3/304, w3/365)."""
+"""Human tables honor the ledger's display precision and bound conversions (w3-routine/304, w3-routine/365)."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
-"""`doctor` reads its operands wherever the options sit (w3/403).
+"""`doctor` reads its operands wherever the options sit (w3-routine/403).
 
-w3/355 made `context`, `linked` and `region` resolve a relative location
+w3-routine/355 made `context`, `linked` and `region` resolve a relative location
 against the root ledger's directory, so `txns/jan.bean:1:3` works from outside
 the books tree — exactly how the ledger's own `include` spells that file.
 
@@ -135,7 +135,7 @@ class TestOperandReading:
         assert resolved[1:3] == ["--conversion", "cost"], "the option and its value are untouched"
 
     def test_a_location_that_already_resolves_is_left_alone(self, tmp_path: Path, books: tuple[Path, Path]) -> None:
-        """The rule w3/355 set: only turn a guaranteed failure into an answer."""
+        """The rule w3-routine/355 set: only turn a guaranteed failure into an answer."""
         ledger, _ = books
         absolute = f"{ledger.parent / 'txns' / 'jan.bean'}:1:3"
 

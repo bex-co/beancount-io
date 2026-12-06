@@ -769,7 +769,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       // below or share a blank Redis key across callers (w21/203, w31/044).
       assertRequestId(input.requestId);
     }
-    // w3/m62: `currency` only re-denominates the STARTER template. Omitted,
+    // w3-routine/m62: `currency` only re-denominates the STARTER template. Omitted,
     // the request creates exactly what it did before the field existed, so
     // installed clients that never send it are unaffected.
     if (input.currency != null) {
@@ -840,7 +840,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
                 template: input.template ?? null,
                 setup: input.setup ?? null,
                 // Only when sent, so a request without it keeps the hash it
-                // had before the field existed (w3/m62).
+                // had before the field existed (w3-routine/m62).
                 ...(input.currency != null ? { currency: input.currency } : {}),
               }),
             }
@@ -2359,7 +2359,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       nonEmptyLedgers,
       async (ledger) => {
         // No caller to authorize as: the admin endpoint above names the
-        // subject by email. Exempt under a name that greps (w3/m9).
+        // subject by email. Exempt under a name that greps (w3-routine/m9).
         const counts = await this.ledgerDataService.getEntriesCountPerType({
           ledgerId: ledger.id,
           identity,

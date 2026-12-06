@@ -92,7 +92,7 @@ export function VisibilitySection({
     getOriginSnapshot,
     getOriginServerSnapshot,
   );
-  // The copy buttons act only from their click handlers (w3/674).
+  // The copy buttons act only from their click handlers (w3-routine/674).
   const hydrated = useHydrated();
   const copiedUrlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copiedCodeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);

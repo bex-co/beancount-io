@@ -18,12 +18,12 @@ vi.mock(
 );
 
 /**
- * w3/m62: the create form's one Currency field. It opens on the saved
+ * w3-routine/m62: the create form's one Currency field. It opens on the saved
  * preference, else the browser region's currency, else USD; only a Starter
  * sends it, and USD is left out so the request stays the one installed
  * clients and older servers already exchange.
  */
-describe("LedgerForm currency (w3/m62)", () => {
+describe("LedgerForm currency (w3-routine/m62)", () => {
   const onSubmit = vi.fn();
 
   const mockProfile = (defaultCurrency: string | null) => {

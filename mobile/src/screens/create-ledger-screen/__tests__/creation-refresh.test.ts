@@ -201,7 +201,7 @@ describe("ledger creation directory refresh", () => {
   });
 });
 
-// w3/m62: only a non-USD Starter sends the document that declares `currency`;
+// w3-routine/m62: only a non-USD Starter sends the document that declares `currency`;
 // everything else is the CreateLedger request installed apps already send.
 describe("ledger creation currency", () => {
   it("sends CreateLedger unchanged for a USD Starter", async () => {

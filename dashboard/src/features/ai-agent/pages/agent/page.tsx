@@ -77,7 +77,7 @@ export function AgentPageImpl() {
   const [input, setInput] = useState(() => initialQuestion?.trim() ?? "");
   // The question this page offered: the linked one (`q`, which a reload
   // brings back) or a chosen starter prompt. A question typed here, or a
-  // staged file, is lost by leaving, so leaving asks first (w3/675).
+  // staged file, is lost by leaving, so leaving asks first (w3-routine/675).
   const [offeredInput, setOfferedInput] = useState(input);
   const [stagedFiles, setStagedFiles] = useState<StagedFile[]>([]);
   const unsentInput =

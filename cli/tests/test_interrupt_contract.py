@@ -1,8 +1,8 @@
-"""Ctrl-C at a prompt exits 130 without a message, as the exit table promises (w3/388).
+"""Ctrl-C at a prompt exits 130 without a message, as the exit table promises (w3-routine/388).
 
 `USAGE.md` carves out exactly two signals that mean the run was ended on
 purpose: Ctrl-C exits 130 and a closed downstream pipe exits 141, both without
-a message. The pipe half was fixed in w3/378. This is the SIGINT half.
+a message. The pipe half was fixed in w3-routine/378. This is the SIGINT half.
 
 A mid-computation Ctrl-C already complied. `bea query`'s interactive shell is
 not a run to end: there Ctrl-C cancels the line, as under `bean-query` (w1/066).

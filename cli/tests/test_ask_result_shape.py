@@ -1,4 +1,6 @@
-"""What a ledger query looks like by the time the model reads it (w3/447, w3/455, w3/448, w3/446).
+"""What a ledger query looks like by the time the model reads it.
+
+w3-routine/447, w3-routine/455, w3-routine/448, w3-routine/446.
 
 `ask` handed the model the engine's rendered text table, unbounded and untyped.
 Three wrong answers came out of that one decision, and all three are pinned here:
@@ -6,12 +8,12 @@ Three wrong answers came out of that one decision, and all three are pinned here
 * a zero total rendered as a blank cell, so "what is my net worth as of
   2024-03-01?" was answered "there are no entries in your ledger" on a ledger
   worth 4500.00 USD, and "how much EUR do I hold?" with "there is no EUR
-  balance" on one holding 800.00 EUR (w3/447);
+  balance" on one holding 800.00 EUR (w3-routine/447);
 * nothing said what a row was, so "how many transactions?" was answered with the
   posting count — 22 for 11 transactions — and nothing steered "largest" to
-  `ORDER BY … DESC` (w3/455);
+  `ORDER BY … DESC` (w3-routine/455);
 * nothing bounded the result, so enumerating a real-sized ledger put megabytes
-  into the request body and the gateway refused it (w3/448).
+  into the request body and the gateway refused it (w3-routine/448).
 
 The queries below run against the real engine on the note's own fixture, so what
 they pin is the number the model is shown, not a prompt's wording — the prompt
@@ -35,7 +37,7 @@ from cli.ask.agent import MAX_OUTPUT_TOKENS, BqlDeps, make_agent, model_settings
 from cli.main import app
 from tests.conftest import StubModel, model_answer, model_tool_call
 
-# The 11-transaction, 22-posting multi-currency fixture from w3/455, holding
+# The 11-transaction, 22-posting multi-currency fixture from w3-routine/455, holding
 # 800.00 EUR in Assets:Bank:Euro and 2,414.75 USD in checking.
 MULTI = """option "operating_currency" "USD"
 2024-01-01 open Assets:Bank:Checking USD
@@ -103,7 +105,7 @@ def query_tool(file: Path) -> Any:
     return run
 
 
-# ── w3/447: a zero total is a zero, and says so ────────────────────────────
+# ── w3-routine/447: a zero total is a zero, and says so ────────────────────────────
 
 
 def test_a_total_that_nets_to_zero_is_a_visible_zero_and_not_a_blank(multi: Path) -> None:
@@ -137,7 +139,7 @@ def test_no_rows_is_reported_as_no_rows_rather_than_as_a_zero(multi: Path) -> No
     assert "not an error and not a zero" in answer
 
 
-# ── w3/455: the numbers the prompt promises, on the note's fixture ──────────
+# ── w3-routine/455: the numbers the prompt promises, on the note's fixture ──────────
 
 
 def test_counting_entries_and_counting_postings_are_told_apart(multi: Path) -> None:
@@ -171,7 +173,7 @@ def test_the_grain_of_a_row_travels_with_every_result(multi: Path) -> None:
 
 
 def test_balances_and_period_totals_still_come_back_right(multi: Path) -> None:
-    """The question shapes w3/455 recorded as correct, which must not regress."""
+    """The question shapes w3-routine/455 recorded as correct, which must not regress."""
     run = query_tool(multi)
 
     assert "2414.75 USD" in run("SELECT sum(position) WHERE account = 'Assets:Bank:Checking'")
@@ -184,7 +186,7 @@ def test_balances_and_period_totals_still_come_back_right(multi: Path) -> None:
 
 
 def test_the_documented_prompt_examples_all_run(multi: Path) -> None:
-    """An example the engine rejects is worse than no example (w3/455 item 3)."""
+    """An example the engine rejects is worse than no example (w3-routine/455 item 3)."""
     run = query_tool(multi)
     for query in (
         "SELECT count(*) FROM #entries WHERE type = 'transaction'",
@@ -197,7 +199,7 @@ def test_the_documented_prompt_examples_all_run(multi: Path) -> None:
         assert "row(s)" in answer, query
 
 
-# ── w3/448: the result is bounded, and says that it was ────────────────────
+# ── w3-routine/448: the result is bounded, and says that it was ────────────────────
 
 
 def _rows(count: int) -> dict[str, object]:
@@ -323,7 +325,7 @@ def test_one_huge_narration_stays_within_budget_on_the_wire(
     assert len(str(stub_model.requests[1])) < 30_000, "the whole cell rode along in the next request"
 
 
-# ── w3/446: every request carries an explicit output cap ───────────────────
+# ── w3-routine/446: every request carries an explicit output cap ───────────────────
 
 
 def test_the_output_cap_is_declared_rather_than_left_to_the_model_default() -> None:
@@ -350,7 +352,7 @@ def test_the_cap_is_on_the_wire(
     assert cap == MAX_OUTPUT_TOKENS, body
 
 
-# ── w3/448: a connection failure reads the same in `ask` and in `cloud` ────
+# ── w3-routine/448: a connection failure reads the same in `ask` and in `cloud` ────
 
 
 def test_a_dead_proxy_gets_the_network_sentence_the_rest_of_the_cli_uses(
@@ -411,7 +413,7 @@ def _refusal(body: object) -> str:
 
 
 def test_the_account_monthly_quota_is_named_as_the_account_s_own() -> None:
-    """The server's `account_monthly` refusal (w3/m52): the account's plan quota, with its reset."""
+    """The server's `account_monthly` refusal (w3-routine/m52): the account's plan quota, with its reset."""
     message = _refusal(
         {
             "ok": False,
@@ -430,7 +432,7 @@ def test_the_account_monthly_quota_is_named_as_the_account_s_own() -> None:
 
 
 def test_shared_capacity_is_never_called_the_account_s_quota() -> None:
-    """Owner decision 2026-11-02 (w3/m52): say it is not the account's quota and used none of it."""
+    """Owner decision 2026-11-02 (w3-routine/m52): say it is not the account's quota and used none of it."""
     message = _refusal(
         {
             "ok": False,

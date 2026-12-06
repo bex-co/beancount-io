@@ -1,4 +1,7 @@
-"""Retried price and balance writes stay single, and conflicts name both values (w3/291, w3/297, w3/367)."""
+"""Retried price and balance writes stay single, and conflicts name both values.
+
+w3-routine/291, w3-routine/297, w3-routine/367.
+"""
 
 from __future__ import annotations
 

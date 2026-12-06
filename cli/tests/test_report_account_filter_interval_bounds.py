@@ -1,6 +1,6 @@
 """`--account` interval series cover the whole report period (w1/051).
 
-w3/292 bounded a filtered report's period by the whole ledger, so the headline
+w3-routine/292 bounded a filtered report's period by the whole ledger, so the headline
 and `as_of` reached 2024-03-31. The interval ranges were still cut from the
 account-filtered entries, so a Broker series stopped at the Broker's last
 transaction (January) while its headline was valued on 2024-03-31, and an

@@ -18,7 +18,7 @@
 
 ## Definition of done
 
-- Under `--json`, `json.loads` succeeds on the error output of every reproducer from the absorbed notes (w3/233, 234, 238, 239, 250, 268, 270, 274, 286, 287, 294, 296, 298, 299, 302, 312, 314, 327, 328, 333, 335, 358, 359, 360 and w5/004). No Python traceback reaches stdout or stderr unless `--debug` is passed.
+- Under `--json`, `json.loads` succeeds on the error output of every reproducer from the absorbed notes (w3-routine/233, 234, 238, 239, 250, 268, 270, 274, 286, 287, 294, 296, 298, 299, 302, 312, 314, 327, 328, 333, 335, 358, 359, 360 and w5/004). No Python traceback reaches stdout or stderr unless `--debug` is passed.
 - A failed multi-file operation reports the files it already wrote: `bea --json format -i` over a tree containing one unwritable file names the rewritten files and the file that failed.
 - The BQL shell answers `.help`, `help`, `help select`, and `.parse …` without a traceback and never reports `engine did not answer`; unsupported query constructs return a BQL error naming the construct.
 - `--json` composes with `--format` and `-o` under one documented rule and is never silently ignored; `price` and `ingest` emit an envelope or a clean refusal; `--json import` carries the engine notes human mode prints; `bea --json --version` answers in JSON.
@@ -27,7 +27,7 @@
 
 ## Source + Goal linkage
 
-- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 3. Absorbs continuous CLI QA inbox notes w3/233 (major), 234, 238, 239, 250, 268, 270, 274, 286, 287, 294, 296, 298, 299, 302, 312, 314, 327, 328, 333, 335, 358, 359, 360, and w5/004.
+- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 3. Absorbs continuous CLI QA inbox notes w3-routine/233 (major), 234, 238, 239, 250, 268, 270, 274, 286, 287, 294, 296, 298, 299, 302, 312, 314, 327, 328, 333, 335, 358, 359, 360, and w5/004.
 - **Goal linkage:** **A1 — Agent-native accounting.** `--json` is the contract every coding agent and every `beancount-*` skill depends on. A traceback on stderr is unparseable, and a filter that treats an empty template hole as "match everything" silently returns the wrong answer, which is worse than an error.
 - **Expected outcome:** A coding agent can branch on `bea`'s failures programmatically instead of pattern-matching English, and a skill that builds a filter from a variable gets an error rather than a full-ledger result when the variable is empty.
 - **Why now:** w1/m13 established the strict-for-automation contract and w1/m22 patched three leaks in it; the 2026-09-15/16 sweep found twenty-four more places where it still leaks, concentrated at the engine and native-forward boundary. One boundary fix closes most of them, and the empty-value class is a silent-wrong-answer bug rather than a cosmetic one.

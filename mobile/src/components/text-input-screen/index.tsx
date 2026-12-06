@@ -173,7 +173,7 @@ export const TextInputScreen: React.FC<TextInputScreenProps> = ({
     router.back();
   };
 
-  // The suggestions card. Narration's multiline layout (w3/211) rendered only
+  // The suggestions card. Narration's multiline layout (w3-routine/211) rendered only
   // the input, so the ledger's narrations were fetched and never shown
   // (w21/082).
   const suggestionsList =

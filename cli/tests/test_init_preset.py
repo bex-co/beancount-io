@@ -1,4 +1,4 @@
-"""`bea init --preset` builds the setup-catalog chart, not the fixed one (w3/m53/t004)."""
+"""`bea init --preset` builds the setup-catalog chart, not the fixed one (w3-routine/m53/t004)."""
 
 from __future__ import annotations
 

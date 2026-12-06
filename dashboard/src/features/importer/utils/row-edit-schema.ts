@@ -22,7 +22,7 @@ type AmountColumnConvention = {
 /**
  * Schema for a single editable row. The amount is read with its column's
  * convention, the same rule `buildParsedRow` and Configure apply, so a
- * comma-decimal `-4,50` the parser accepted is not flagged here (w3/644).
+ * comma-decimal `-4,50` the parser accepted is not flagged here (w3-routine/644).
  */
 export const createEditableRowSchema = ({
   decimalComma = false,

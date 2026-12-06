@@ -262,7 +262,7 @@ describe("Overview chart data alternatives", () => {
     },
   );
 
-  describe("amounts without binary noise (w3/627)", () => {
+  describe("amounts without binary noise (w3-routine/627)", () => {
     it("writes a computed Net at the unit's precision", async () => {
       await mount(
         <IncomeExpensesChart

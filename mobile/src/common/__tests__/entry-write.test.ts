@@ -14,7 +14,7 @@ import { graphQLErrorExtensions } from "../graphql-error-codes";
 import { fnv1a32, newRequestId } from "../request-id";
 import { ledgerWriteFailureMessage } from "../ledger-refusal";
 
-/** Retry-safe entry writes (w3/m61). */
+/** Retry-safe entry writes (w3-routine/m61). */
 const inProgress = () =>
   new ApolloError({
     graphQLErrors: [

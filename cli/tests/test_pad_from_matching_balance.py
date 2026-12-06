@@ -1,4 +1,4 @@
-"""Matching --pad-from must not circular-hint Unused Pad (w3/224)."""
+"""Matching --pad-from must not circular-hint Unused Pad (w3-routine/224)."""
 
 from __future__ import annotations
 

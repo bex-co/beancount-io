@@ -1,4 +1,4 @@
-"""list open exposes booking method when present (w3/290)."""
+"""list open exposes booking method when present (w3-routine/290)."""
 
 from __future__ import annotations
 

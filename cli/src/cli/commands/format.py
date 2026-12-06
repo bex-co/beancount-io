@@ -10,7 +10,7 @@ Rewriting a file is `bea-engine format --in-place` rather than upstream's own
 `--in-place`, because upstream truncates the file it was given. The engine runs
 the same alignment on the bytes it read and replaces each target atomically
 under the ledger lock, which is what makes `-i` safe to run beside another
-`bea` write or to interrupt (w3/434, w3/435).
+`bea` write or to interrupt (w3-routine/434, w3-routine/435).
 
 **Breaking change (ADR014).** Formatting used to rewrite the files it was given.
 It now writes to stdout, like `bean-format`, and rewriting is `--in-place`.
@@ -383,7 +383,7 @@ def _changed(files: list[Path], alignment: list[str], *, in_place: bool) -> list
     disagree about what would change. The rewrite itself belongs there too:
     `bea-engine format --in-place` takes the same ledger lock every other writer
     takes and replaces each file atomically from a staged candidate, which is
-    what upstream's own `--in-place` cannot do (w3/434, w3/435).
+    what upstream's own `--in-place` cannot do (w3-routine/434, w3-routine/435).
     """
     if not files:
         return []
@@ -591,7 +591,7 @@ def _syntax_failures(files: list[Path]) -> dict[str, list[str]]:
 
 
 # Upstream pads with spaces to these columns; unbounded values rewrite a ledger
-# into hundreds of KiB of whitespace (w3/331). 200 is well above useful layouts.
+# into hundreds of KiB of whitespace (w3-routine/331). 200 is well above useful layouts.
 _MAX_ALIGNMENT_WIDTH = 200
 
 

@@ -1,4 +1,4 @@
-"""report -a prunes counterparties like bea balance (w3/322)."""
+"""report -a prunes counterparties like bea balance (w3-routine/322)."""
 
 from __future__ import annotations
 

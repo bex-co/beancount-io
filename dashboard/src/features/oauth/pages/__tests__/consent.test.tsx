@@ -141,7 +141,7 @@ describe("MCP consent", () => {
   });
 });
 
-describe("MCP consent keyboard focus (w3/561)", () => {
+describe("MCP consent keyboard focus (w3-routine/561)", () => {
   it("draws focus on the ledger card whose hidden radio has it, before any choice", async () => {
     const user = userEvent.setup();
     render(<OAuthConsentPage />);

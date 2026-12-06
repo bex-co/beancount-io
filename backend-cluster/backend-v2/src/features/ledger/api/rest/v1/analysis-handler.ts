@@ -28,7 +28,7 @@ import {
  * interval, the transactions behind a payee, the context around one entry.
  *
  * Sixteen reads are listed here for REST/MCP. Remaining family members keep
- * reasons that survived re-reading (w3/m7/t001): two journals and a plaintext
+ * reasons that survived re-reading (w3-routine/m7/t001): two journals and a plaintext
  * journal are already covered by the paged `/journal` endpoint, two ledger-list
  * reads are client-side filtering over `GET /v1/ledgers`, `journalEntries` is a
  * legacy resolver on the removal path, and `getLedgerOverview` really is eleven

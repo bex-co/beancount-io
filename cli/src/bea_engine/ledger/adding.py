@@ -2652,7 +2652,7 @@ def _bulk_meta_problems(location: str, meta: dict[str, Any]) -> list[str]:
                     )
                     continue
         elif isinstance(value, (float, JsonFloat)):
-            # Written through `Decimal(str(value))` (w3/230), a float recorded
+            # Written through `Decimal(str(value))` (w3-routine/230), a float recorded
             # its binary value: 12345678901234567890.123 became
             # 12345678901234567000, and 0.3-style values kept their noise
             # (w5/420). A JSON integer is exact and stays accepted.

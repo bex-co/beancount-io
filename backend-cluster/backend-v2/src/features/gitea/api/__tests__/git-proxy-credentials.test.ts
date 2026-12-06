@@ -35,7 +35,7 @@ import {
 } from "../git-proxy-handler";
 
 /**
- * How the Git HTTPS proxy signs a request in (w3/m68): a personal access token
+ * How the Git HTTPS proxy signs a request in (w3-routine/m68): a personal access token
  * authorized like REST authorizes it, and the two password paths under each
  * `gitHttp.passwordAuth` value.
  */
@@ -427,7 +427,7 @@ describe("gitHttp.passwordAuth", () => {
   );
 });
 
-describe("a blocked account (w3/651)", () => {
+describe("a blocked account (w3-routine/651)", () => {
   const clone = ENDPOINTS[1];
   const push = ENDPOINTS[3];
   const CREDENTIALS = [

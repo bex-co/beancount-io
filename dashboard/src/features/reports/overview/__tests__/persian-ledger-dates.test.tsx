@@ -69,7 +69,7 @@ afterEach(cleanup);
 const GREGORIAN_AUGUST = "اوت";
 const HIJRI_SHAHRIVAR = "شهریور";
 
-describe("Persian ledger dates stay Gregorian (w3/632)", () => {
+describe("Persian ledger dates stay Gregorian (w3-routine/632)", () => {
   it("formats with Persian names and digits on the Gregorian calendar", () => {
     const text = ledgerDateFormat("fa", {
       month: "long",

@@ -41,7 +41,7 @@ export function currencyList(text: string): string[] {
 /**
  * The `open` a form writes. An account is unrestricted unless currencies were
  * typed, and books by the ledger's default unless a method was chosen; neither
- * is sent otherwise (w3/669).
+ * is sent otherwise (w3-routine/669).
  */
 export function openAccountInput(data: OpenAccountFormData): LedgerOpenInput {
   const currencies = currencyList(data.currencies);

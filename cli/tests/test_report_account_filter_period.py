@@ -1,4 +1,4 @@
-"""report --account Nomatch keeps the ledger period (w3/292)."""
+"""report --account Nomatch keeps the ledger period (w3-routine/292)."""
 
 from __future__ import annotations
 

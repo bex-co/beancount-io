@@ -1,4 +1,7 @@
-"""--into under an include glob may create a new matching file (w3/228), never one named as a pattern (w1/422)."""
+"""--into under an include glob may create a new matching file, never one named as a pattern.
+
+w3-routine/228 (new matching file), w1/422 (never a pattern).
+"""
 
 from __future__ import annotations
 

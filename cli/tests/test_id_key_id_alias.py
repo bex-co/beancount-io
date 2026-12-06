@@ -1,4 +1,4 @@
-"""`--id-key id` must still dedupe CSV bank_id metadata (w3/237)."""
+"""`--id-key id` must still dedupe CSV bank_id metadata (w3-routine/237)."""
 
 from __future__ import annotations
 

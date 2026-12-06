@@ -1,4 +1,4 @@
-"""Header option errors must not blame postings (w3/223)."""
+"""Header option errors must not blame postings (w3-routine/223)."""
 
 from __future__ import annotations
 

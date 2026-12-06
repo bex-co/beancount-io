@@ -1,4 +1,4 @@
-"""Bulk add transactions accepts UTF-8 BOM JSON (w3/248)."""
+"""Bulk add transactions accepts UTF-8 BOM JSON (w3-routine/248)."""
 
 from __future__ import annotations
 

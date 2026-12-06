@@ -1,4 +1,4 @@
-"""Import discovery must name UTF-8 failures, not pretend columns are empty (w3/227)."""
+"""Import discovery must name UTF-8 failures, not pretend columns are empty (w3-routine/227)."""
 
 from __future__ import annotations
 
@@ -159,7 +159,7 @@ def test_bom_import_unchanged(books: Path, tmp_path: Path) -> None:
 
 
 def test_cp1252_auto_suggests_override(books: Path, tmp_path: Path) -> None:
-    """Auto still refuses (w3/227) but names the working decoding (m24/t002)."""
+    """Auto still refuses (w3-routine/227) but names the working decoding (m24/t002)."""
     export = tmp_path / "latin1.csv"
     export.write_bytes(CP1252_BODY)
     result = _bea(

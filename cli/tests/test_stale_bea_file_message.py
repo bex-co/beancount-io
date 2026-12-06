@@ -1,4 +1,4 @@
-"""Stale $BEA_FILE must not suggest cwd main.bean discovery (w3/340)."""
+"""Stale $BEA_FILE must not suggest cwd main.bean discovery (w3-routine/340)."""
 
 from __future__ import annotations
 

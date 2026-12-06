@@ -37,7 +37,7 @@ describe("addEntriesSucceeded", () => {
 });
 
 /**
- * Every mobile entry save is retry-safe (w3/m61): it names the write with a
+ * Every mobile entry save is retry-safe (w3-routine/m61): it names the write with a
  * requestId and sends it through the in-progress retry.
  */
 describe("retry-safe entry saves", () => {

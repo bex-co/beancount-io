@@ -1,4 +1,4 @@
-"""JSON check must refuse bean-check-only flags as usage errors (w3/222)."""
+"""JSON check must refuse bean-check-only flags as usage errors (w3-routine/222)."""
 
 from __future__ import annotations
 

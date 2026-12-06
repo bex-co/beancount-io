@@ -1013,7 +1013,7 @@ const enCommon: Record<string, TranslationEntry> = {
     message:
       "This entry was still being saved, so it may already be in your ledger. Check the journal before saving it again.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

@@ -57,7 +57,7 @@ The same shared service supplies eligible REST, GraphQL and MCP entry-context an
 
 ## Dedupe, evidence and cleanup
 
-All board states searched for multiline Note context, source-block/string boundaries, source-slice lookup and the scanner/probe symbols. w4/251 is a dashboard route retaining an old hash after its own save; here the newly loaded current hash fails before any edit. w1/blocked/033 records historical delete visibility and does not identify quoted-source boundaries. w3/done/415 and w5/done/378 repair separate Python CLI string scans. No matching pending or landed ledger repair was found; source-slice history through `7721820ae` retains the line-based splitter.
+All board states searched for multiline Note context, source-block/string boundaries, source-slice lookup and the scanner/probe symbols. w4/251 is a dashboard route retaining an old hash after its own save; here the newly loaded current hash fails before any edit. w1/blocked/033 records historical delete visibility and does not identify quoted-source boundaries. w3-routine/done/415 and w5/done/378 repair separate Python CLI string scans. No matching pending or landed ledger repair was found; source-slice history through `7721820ae` retains the line-based splitter.
 
 Ignored dashboard evidence: `dashboard/tmp/qa-20261020/dashboard-loop/note-text-roundtrip-control.json`, visually inspected `note-text-context-390.png` and `note-text-context-1440.png`. Local source proof: `backend-cluster/ledger/tmp/qa-20261020/source-note-probe.cjs` and `source-note-probe.json`. Initial wrong row-button naming and a background-row read while a modal hid it timed out; those harness errors are excluded. Authoritative UI repeats use the observed named button and actual settled error.
 

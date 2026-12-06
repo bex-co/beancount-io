@@ -88,7 +88,7 @@ function breaksPortablePath(path: string): boolean {
 
 /**
  * Check a typed new-file name. A relative path into folders (`sub/notes`)
- * is allowed, as the server and the dashboard allow it (w3/196): each segment
+ * is allowed, as the server and the dashboard allow it (w3-routine/196): each segment
  * must be non-empty and not `.` or `..`, and backslashes and control
  * characters are refused. A last segment with no extension gets `.bean`.
  * Each refusal says which rule it broke so the dialog can name it (w21/014).
@@ -272,7 +272,7 @@ export function buildLedgerFilePath(
  * Whether Files offers Delete for the file at `path`. Only the ledger's root
  * `main.bean` is protected, as the server's `deleteLedgerFile` rule is; a
  * folder's own `main.bean` used to be locked too because the bare name was
- * compared (w21/049, the dashboard's w3/626).
+ * compared (w21/049, the dashboard's w3-routine/626).
  */
 export function canDeleteLedgerFile(path: string): boolean {
   return path.replace(/^\/+/, "") !== "main.bean";

@@ -242,7 +242,7 @@ describe("Entry Context pending save", () => {
     saves[0].succeed();
     await closed();
     // "Saved" waits for the check, so a write that broke the ledger can say
-    // that instead (w3/640); nothing else does.
+    // that instead (w3-routine/640); nothing else does.
     expect(toast.success).not.toHaveBeenCalled();
     settle(false);
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));

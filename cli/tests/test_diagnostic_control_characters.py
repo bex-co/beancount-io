@@ -3,7 +3,7 @@
 A document name or include path is quoted verbatim by loader errors, warning
 banners, `list transaction --details` source lines and `format` progress. Text
 output must show its control characters as visible `\\x1b`, as tables already
-do (w3/392); JSON keeps the exact value.
+do (w3-routine/392); JSON keeps the exact value.
 """
 
 from __future__ import annotations

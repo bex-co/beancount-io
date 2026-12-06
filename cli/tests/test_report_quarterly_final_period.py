@@ -1,6 +1,6 @@
-"""A complete final quarter is a reporting period even when it is empty (w3/384).
+"""A complete final quarter is a reporting period even when it is empty (w3-routine/384).
 
-`_flow_ranges` (w3/375) drops a *clipped fragment* that carries no entries, and
+`_flow_ranges` (w3-routine/375) drops a *clipped fragment* that carries no entries, and
 decides "whole vs fragment" with `interval.get_prev(last.begin) == last.begin`.
 That test assumes `get_prev` is idempotent on a period start — true for year,
 month, week and day, but `_IntervalQuarter.get_prev` scanned `[10, 7, 4]` with
@@ -177,7 +177,7 @@ def test_intervals_agree_about_the_same_filter(tmp_path: Path) -> None:
 
 
 class TestWeeklyFragmentsStillDropped:
-    """w3/375's definition of done, which this fix must not undo."""
+    """w3-routine/375's definition of done, which this fix must not undo."""
 
     def test_month_filter_ends_on_its_last_whole_week(self, tmp_path: Path) -> None:
         ledger = _ledger(tmp_path, WEEKLY_LEDGER)

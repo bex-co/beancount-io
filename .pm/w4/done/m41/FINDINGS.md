@@ -22,7 +22,7 @@ There is one production StarButton caller, Overview, and the two hooks serve tha
 
 ## Dedupe and delivery
 
-All board states/tombstones and relevant source history were searched for star/unstar acknowledgement, refetch and refresh failures. Completed w3/107 owns success:false rollback, which remains required; this is success:true followed by a different operation's failure. W4/248 covers the analogous file/create refresh lifecycle in other components; its repair does not reach these hooks. The latest relevant source history includes af04f1a0e and 9ee517cd1; no acknowledgement/read separation exists through `6dac9a38d`.
+All board states/tombstones and relevant source history were searched for star/unstar acknowledgement, refetch and refresh failures. Completed w3-routine/107 owns success:false rollback, which remains required; this is success:true followed by a different operation's failure. W4/248 covers the analogous file/create refresh lifecycle in other components; its repair does not reach these hooks. The latest relevant source history includes af04f1a0e and 9ee517cd1; no acknowledgement/read separation exists through `6dac9a38d`.
 
 Production ledger._ledgerOwner._ledgerName.index-Cbj55-6v.js.map matches all three current files exactly: use-star-ledger.ts SHA-256 `8a4d8be82b854f2308cecb58468757fe53e47f2f55e9a292f2be7ea2329dbef8`, use-unstar-ledger.ts `5dd5cc75158d085371d8357ee8767c744e920f0df71e6939342d32bdb52be356`, StarButton index.tsx `53e3431126e0595ac8825cac22b813c91538fada23a42592f400332d7813ba7e`.
 

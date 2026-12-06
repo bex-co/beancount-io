@@ -688,7 +688,7 @@ export function setGitProxyHandler(
 
   /**
    * Forward as the app user's generated Gitea credential — unless the account
-   * is blocked, which every path that reaches here has to refuse (w3/651).
+   * is blocked, which every path that reaches here has to refuse (w3-routine/651).
    */
   const signedInAs = (user: User): GitAuthentication =>
     !accountMayAuthenticate(user)

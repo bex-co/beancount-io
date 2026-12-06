@@ -1,4 +1,4 @@
-"""One-shot query help/parse must stay inside the engine JSON envelope (w3/233)."""
+"""One-shot query help/parse must stay inside the engine JSON envelope (w3-routine/233)."""
 
 from __future__ import annotations
 

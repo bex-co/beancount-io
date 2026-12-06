@@ -1,4 +1,4 @@
-"""`list open` says an unrestricted account takes any currency (w3/361)."""
+"""`list open` says an unrestricted account takes any currency (w3-routine/361)."""
 
 from __future__ import annotations
 

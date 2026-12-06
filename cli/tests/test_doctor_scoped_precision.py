@@ -1,4 +1,4 @@
-"""`doctor region`/`linked` number the tree from the scope, not the ledger (w3/352)."""
+"""`doctor region`/`linked` number the tree from the scope, not the ledger (w3-routine/352)."""
 
 from __future__ import annotations
 

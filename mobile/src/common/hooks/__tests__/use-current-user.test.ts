@@ -178,7 +178,7 @@ describe("useCurrentUser", () => {
   });
 });
 
-// w3/m62: the create screen's saved currency, read on its own like the avatar.
+// w3-routine/m62: the create screen's saved currency, read on its own like the avatar.
 describe("useSavedDefaultCurrency", () => {
   beforeEach(() => {
     session = { serverUrl: "https://beancount.io/" };

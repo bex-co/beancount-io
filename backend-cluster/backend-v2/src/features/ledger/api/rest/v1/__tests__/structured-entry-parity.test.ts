@@ -2551,7 +2551,7 @@ it("refuses non-string transaction metadata before writing", async () => {
 });
 
 describe.each(["rest", "gql", "mcp"])(
-  "malformed amounts via %s (w3/641)",
+  "malformed amounts via %s (w3-routine/641)",
   (surface) => {
     const posting = (number: string) => ({
       account: "Expenses:Food",

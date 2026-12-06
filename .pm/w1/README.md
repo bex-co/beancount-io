@@ -43,9 +43,9 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 - [x] **m33** — [Tools-only hosts can finish the bank flow and key management](./done/m33/README.md) (10 tasks) ← `/pm-brainstorm for w1` 2026-10-06 item 4; ADR 019 D7 + D2
 - [ ] **m34** — [Drive every named host through a real sign-in on the hosted endpoint](./blocked/m34/README.md) (8 tasks) ← `/pm-brainstorm for w1` 2026-10-06 item 6; after m30, m31, m33 are on production — **blocked:** the deploy landed (2026-10-08); needs the user for browser consent with each host account
 - [x] **m35** — [Verify and resolve the review findings on the ADR 019 work](./done/m35/README.md) (12 tasks) ← code review of `main` 2026-10-07 (w1/m30–m33); each finding is verified, then fixed or abandoned with evidence
-- [x] **m25** — [Every failure is a JSON envelope, and empty inputs are errors](./done/m25/README.md) (9 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 3; absorbs 24 CLI QA notes from w3 plus w5/004
-- [x] **m26** — [Ledgers survive Windows editors and Unicode](./done/m26/README.md) (9 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 4; absorbs 9 CLI QA notes from w3
-- [x] **m27** — [Amounts are exact on the way in and out](./done/m27/README.md) (10 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 5; absorbs 10 CLI QA notes from w3
+- [x] **m25** — [Every failure is a JSON envelope, and empty inputs are errors](./done/m25/README.md) (9 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 3; absorbs 24 CLI QA notes from w3-routine plus w5/004
+- [x] **m26** — [Ledgers survive Windows editors and Unicode](./done/m26/README.md) (9 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 4; absorbs 9 CLI QA notes from w3-routine
+- [x] **m27** — [Amounts are exact on the way in and out](./done/m27/README.md) (10 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 5; absorbs 10 CLI QA notes from w3-routine
 - [x] **m29** — [`bea` resolves managed price includes locally](./done/m29/README.md) (10 tasks) ← promoted [w2/027](../w2/done/027.md); ADR 015 + PRFAQ002
 
 ## Dropped
@@ -56,8 +56,8 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ### Complete
 
-- [x] **m24** — [Bank CSVs import as exported: delimiters, amounts, encodings, IDs](./done/m24/README.md) (12 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 2; absorbs 15 CLI QA notes from w3 plus w5/003
-- [x] **m23** — [Exit status tells the truth: no success without the effect](./done/m23/README.md) (11 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 1; absorbs 24 CLI QA notes from w3
+- [x] **m24** — [Bank CSVs import as exported: delimiters, amounts, encodings, IDs](./done/m24/README.md) (12 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 2; absorbs 15 CLI QA notes from w3-routine plus w5/003
+- [x] **m23** — [Exit status tells the truth: no success without the effect](./done/m23/README.md) (11 tasks) ← `/pm-brainstorm for w1` 2026-09-16 item 1; absorbs 24 CLI QA notes from w3-routine
 - [x] **m22** — [Fix published CLI exports, native help, and shell output reset](./done/m22/README.md) (7 tasks) ← published 0.2.0 QA, 2026-09-12; user routed to w1
 
 - [x] **m19** — [Independent Beancount engine and complete bea command parity](./done/m19/README.md) (23 tasks) ← ADR014 replan, 2026-09-11; license resolution, complete engine separation, and installed-artifact proof
@@ -85,7 +85,7 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 ## Inbox
 
 - [537](./537.md) — `cloud logout`, `cloud git setup [--undo]` and Git's helper wait up to 90 s on another bea's Git sign-in lock without a word, while bea's ledger-write and engine-install locks announce their wait after a second (A1; routine cli-qa, 2026-12-05; gap in w1/535)
-- [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3/m67) was dropped the same day; owner re-funds the port or drops the note
+- [241](./blocked/241.md) — Port the CLI off typer's private click so typer 0.29+ can install (A2; follow-up to the 239 stopgap) — **blocked:** its 2026-11-14 promotion (w3-routine/m67) was dropped the same day; owner re-funds the port or drops the note
 
 
 The three MCP QA findings filed on 2026-09-21/22 were drained on 2026-09-23: [035](./done/035.md), [036](./done/036.md), and [037](./done/037.md) shipped with regression coverage.
@@ -103,16 +103,16 @@ Blocked notes live under [`blocked/`](./blocked/) with their reason and **Unbloc
 
 ## Absorbed CLI QA notes (m23–m27)
 
-The 2026-09-15/16 continuous CLI QA sweep filed 151 findings in `w3`. Eighty-two of them share five root-cause classes and are absorbed by m23–m27 rather than drained one at a time; each absorbed note carries a **Promoted** disposition line naming its milestone and task, and stays open in `w3` as the reproducer of record until that milestone's closeout closes it with `/pm done`. The remaining `w3` notes have heterogeneous causes and stay in that queue for `/loopx w3`.
+The 2026-09-15/16 continuous CLI QA sweep filed 151 findings in `w3-routine`. Eighty-two of them share five root-cause classes and are absorbed by m23–m27 rather than drained one at a time; each absorbed note carries a **Promoted** disposition line naming its milestone and task, and stays open in `w3-routine` as the reproducer of record until that milestone's closeout closes it with `/pm done`. The remaining `w3-routine` notes have heterogeneous causes and stay in that queue for `/loopx w3-routine`.
 
-**Coordination with `/loopx w3`.** A concurrent drain of `w3` is fixing some of these notes individually, which is fine and is not wasted work — but it means an absorbed note may already be shipped by the time its milestone is picked up. The rule: before starting any task in m23–m27, check whether its absorbed notes already sit in `w3/done/`; if one does, read the shipped fix and its regression test first, then narrow the task to what is genuinely left. At closeout, a task whose work landed that way is closed with a `## Closed by triage` section citing the commit and tests, per `.agents/skills/pm/SKILL.md`. A milestone keeps its value even when most of its notes arrive pre-fixed, because the shared contract, the matrix test and the documentation are the parts no individual note fix delivers — but if every note in a cluster is fixed and that contract already holds, close the milestone rather than inventing work for it.
+**Coordination with `/loopx w3-routine`.** A concurrent drain of `w3-routine` is fixing some of these notes individually, which is fine and is not wasted work — but it means an absorbed note may already be shipped by the time its milestone is picked up. The rule: before starting any task in m23–m27, check whether its absorbed notes already sit in `w3-routine/done/`; if one does, read the shipped fix and its regression test first, then narrow the task to what is genuinely left. At closeout, a task whose work landed that way is closed with a `## Closed by triage` section citing the commit and tests, per `.agents/skills/pm/SKILL.md`. A milestone keeps its value even when most of its notes arrive pre-fixed, because the shared contract, the matrix test and the documentation are the parts no individual note fix delivers — but if every note in a cluster is fixed and that contract already holds, close the milestone rather than inventing work for it.
 
-Already fixed by `/loopx w3` as of 2026-09-16 (fourteen of the eighty-two, plus w5/003 and w5/004, all now in their queues' `done/`): m23 — w3/236, 249. m24 — w3/226, 227, 237. m25 — w3/233, 234, 238, 239, 250. m26 — w3/248, 251, 252. m27 — w3/240. This list is a snapshot, not a ledger; re-check `w3/done/` at pickup time.
+Already fixed by `/loopx w3-routine` as of 2026-09-16 (fourteen of the eighty-two, plus w5/003 and w5/004, all now in their queues' `done/`): m23 — w3-routine/236, 249. m24 — w3-routine/226, 227, 237. m25 — w3-routine/233, 234, 238, 239, 250. m26 — w3-routine/248, 251, 252. m27 — w3-routine/240. This list is a snapshot, not a ledger; re-check `w3-routine/done/` at pickup time.
 
 | Milestone | Absorbed notes |
 | --- | --- |
-| m23 | w3/236, 249, 262, 269, 273, 277, 282, 300, 301, 317, 318, 319, 320, 321, 323, 332, 336, 338, 345, 363, 364, 369, 370, 371 |
-| m24 | w3/226, 227, 237, 256, 263, 265, 276, 279, 280, 281, 308, 310, 311, 342, 368; w5/003 |
-| m25 | w3/233, 234, 238, 239, 250, 268, 270, 274, 286, 287, 294, 296, 298, 299, 302, 312, 314, 327, 328, 333, 335, 358, 359, 360; w5/004 |
-| m26 | w3/248, 251, 252, 257, 258, 266, 275, 278, 283 |
-| m27 | w3/240, 259, 260, 272, 291, 297, 304, 309, 365, 367 |
+| m23 | w3-routine/236, 249, 262, 269, 273, 277, 282, 300, 301, 317, 318, 319, 320, 321, 323, 332, 336, 338, 345, 363, 364, 369, 370, 371 |
+| m24 | w3-routine/226, 227, 237, 256, 263, 265, 276, 279, 280, 281, 308, 310, 311, 342, 368; w5/003 |
+| m25 | w3-routine/233, 234, 238, 239, 250, 268, 270, 274, 286, 287, 294, 296, 298, 299, 302, 312, 314, 327, 328, 333, 335, 358, 359, 360; w5/004 |
+| m26 | w3-routine/248, 251, 252, 257, 258, 266, 275, 278, 283 |
+| m27 | w3-routine/240, 259, 260, 272, 291, 297, 304, 309, 365, 367 |

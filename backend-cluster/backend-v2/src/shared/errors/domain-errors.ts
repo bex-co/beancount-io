@@ -387,7 +387,7 @@ export class ServiceUnavailableError extends DomainError {
 export type LimitOwner = "REQUESTER" | "LEDGER_OWNER";
 
 /**
- * Which AI quota refused a model request (w3/m52): the account's own monthly
+ * Which AI quota refused a model request (w3-routine/m52): the account's own monthly
  * entitlement, or the hosted service's shared provider capacity, which is not
  * the account's quota and which a refused request does not consume.
  */

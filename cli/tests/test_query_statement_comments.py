@@ -1,4 +1,4 @@
-"""Statement counting reads BQL comments as comments (w3/402).
+"""Statement counting reads BQL comments as comments (w3-routine/402).
 
 `_split_statements` tracked quotes but not comments, and failed in both
 directions:
@@ -12,7 +12,7 @@ directions:
 The grammar here was probed against the parser rather than assumed. BQL has
 `/* */` block comments and escapes a quote by doubling it. It has **no**
 line-comment form: `--`, `#` and a bare `;` are each a syntax error. An earlier
-pass (w3/399) modelled `--` as a comment in the engine's `_code_mask`; that was
+pass (w3-routine/399) modelled `--` as a comment in the engine's `_code_mask`; that was
 wrong and is corrected with this change, so both twins now describe the same
 real grammar.
 

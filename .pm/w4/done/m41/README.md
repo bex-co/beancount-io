@@ -29,7 +29,7 @@ Continuous dashboard QA requested for w4, 2026-10-20. [Findings](./FINDINGS.md) 
 
 ## Scope
 
-Overview StarButton and its star/unstar hooks, plus AddBudgetDialog's Add/Update consumers. Separate action acknowledgement from metadata refresh using existing response/cache/error contracts. A bounded shared helper is optional only if it improves these real callers; do not add a new mutation framework, import one feature's policy into another or globally remove awaited refetch behavior. No API/schema/parity, dependency or native-mobile change. Preserve completed w3/107 business-failure rollback and W4/248's separate file-write handling.
+Overview StarButton and its star/unstar hooks, plus AddBudgetDialog's Add/Update consumers. Separate action acknowledgement from metadata refresh using existing response/cache/error contracts. A bounded shared helper is optional only if it improves these real callers; do not add a new mutation framework, import one feature's policy into another or globally remove awaited refetch behavior. No API/schema/parity, dependency or native-mobile change. Preserve completed w3-routine/107 business-failure rollback and W4/248's separate file-write handling.
 
 ## Deployment verification
 

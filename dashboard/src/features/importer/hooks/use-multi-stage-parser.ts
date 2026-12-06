@@ -76,7 +76,7 @@ export function useMultiStageParser() {
         }
         console.warn("Client-side CSV parsing failed", err);
       }
-      // Never spend AI tokens on a CSV without asking (w3/643).
+      // Never spend AI tokens on a CSV without asking (w3-routine/643).
       offeredFile.current = file;
       setStage("ai-offer");
       return null;

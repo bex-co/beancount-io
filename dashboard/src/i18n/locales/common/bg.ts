@@ -1008,7 +1008,7 @@ const bgCommon: Record<string, TranslationEntry> = {
     message:
       "Този запис все още се запазваше, така че може вече да е в книгата ви. Проверете дневника, преди да го запазите отново.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

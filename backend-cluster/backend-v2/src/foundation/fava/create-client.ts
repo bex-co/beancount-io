@@ -4,7 +4,7 @@ import { FavaApiClient } from "./types";
 /**
  * Entry/bulk writes can cold-start past the shared 30s read default (WASM load
  * or git warm-up). Aborting after the ledger already committed makes a user
- * retry duplicate the append — see `.pm/w3/003.md`. Prefer a longer write
+ * retry duplicate the append — see `.pm/w3-routine/003.md`. Prefer a longer write
  * budget on authenticated clients that own mutations.
  */
 export const FAVA_WRITE_TIMEOUT_MS = 90_000;

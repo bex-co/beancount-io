@@ -1,4 +1,7 @@
-"""`format --check` / `-i` see whole ledgers: includes, parse errors, missing targets (w3/273, w3/332, w3/370)."""
+"""`format --check` / `-i` see whole ledgers: includes, parse errors, missing targets.
+
+w3-routine/273, w3-routine/332, w3-routine/370.
+"""
 
 from __future__ import annotations
 

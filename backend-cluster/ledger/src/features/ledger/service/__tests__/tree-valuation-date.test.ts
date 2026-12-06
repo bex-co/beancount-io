@@ -111,7 +111,7 @@ function usd(node: Tree, account: string): string | undefined {
   return undefined;
 }
 
-describe("tree balances at market value use the period's prices (w3/500)", () => {
+describe("tree balances at market value use the period's prices (w3-routine/500)", () => {
   it("values a 2016 balance sheet at the 2016-12-31 price", async () => {
     const report = await finance().getBalanceSheet({
       ...params,

@@ -13,7 +13,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
  */
 
 vi.mock("@tanstack/react-router", () => ({
-  // The page guards unsaved input with a router blocker (w3/675).
+  // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
   useHydrated: () => true,
   useParams: () => ({

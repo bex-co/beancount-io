@@ -1,4 +1,4 @@
-"""Generated import ids keep exact amounts and commodities apart (w3/m45).
+"""Generated import ids keep exact amounts and commodities apart (w3-routine/m45).
 
 `_hash_base` rendered a single source amount with `.2f` and dropped its
 commodity, so `-0.001 ETH` and `-0.002 ETH` shared a base, as did `-1 ETH` and

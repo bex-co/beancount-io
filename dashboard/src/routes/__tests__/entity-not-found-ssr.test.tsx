@@ -104,7 +104,7 @@ const entities = [
   },
   { name: "profile", path: "/ledger/alice", operation: "GetUserProfile" },
   {
-    // w3/629: a stale file link was an indexable 200.
+    // w3-routine/629: a stale file link was an indexable 200.
     name: "file",
     path: `${ledger}/files/blob/main/README.md`,
     operation: "GetLedgerFile",

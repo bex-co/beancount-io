@@ -55,7 +55,7 @@ export const cpuUsage = new Gauge({
 // GraphQL errors are tracked in application logs - use query duration/volume for performance monitoring
 
 // Git over HTTPS sign-ins that used a password rather than a personal access
-// token, while `gitHttp.passwordAuth` is `warn` (w3/m68). `path` is `email`
+// token, while `gitHttp.passwordAuth` is `warn` (w3-routine/m68). `path` is `email`
 // (account email + password) or `gitea` (the generated Gitea credential).
 export const gitHttpPasswordAuthTotal = new Counter({
   name: `git_http_password_auth_total`,

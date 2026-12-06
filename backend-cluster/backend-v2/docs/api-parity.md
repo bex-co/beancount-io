@@ -101,7 +101,7 @@ none can dissolve into stale exemption prose:
    `next` parameter, including its query and fragment; email, code and password
    are never added to that link.
 8. **Token introspection is not an MCP tool.** `credentials.introspect`
-   (ADR 0017, w3/m44) reaches GraphQL and REST; its `mcpExempt` records why it
+   (ADR 0017, w3-routine/m44) reaches GraphQL and REST; its `mcpExempt` records why it
    stops there. The caller is a token _validator_ — a gateway, a proxy, an
    agent runtime's auth layer — deciding whether to admit a request it is
    holding. An MCP client is the thing being validated, not the thing
@@ -391,7 +391,7 @@ A ledger is spelled `owner/name` on every surface, and a spelling means one thin
 
 A paginated read says whether more remains without changing its result's shape. The rule and the per-read table are in [the MCP guide](./mcp.md#pagination); the three channels are REST headers (`X-Has-More`, `X-Total-Count`, `Link`), an MCP `page` object beside `result` (or the resource content's `_meta.page`), and GraphQL `extensions.page`. `src/server/api/page-signals.ts` is the one table every channel reads, and `page-signals.test.ts` fails when a REST route, MCP resource or MCP tool that takes `limit`, `offset` or `page` is not in it. The OpenAPI spec documents the headers on each paginated route's 200 response.
 
-## Retry-safe entry writes (w3/m61)
+## Retry-safe entry writes (w3-routine/m61)
 
 Every entry append accepts an optional `requestId` with one contract on every
 surface. It is enforced in the three services they converge on, not in the
@@ -590,7 +590,7 @@ do not establish live Gitea integration.
 
 Ledger creation, update, and deletion now have REST bindings and the MCP tools
 `createLedger`, `updateLedger`, and `deleteLedger` over `LedgerWorkflow`. Creation accepts a
-setup specification (`setup`, ADR026, including the personal-only `modules`), a Starter `currency` (w3/m62), and an idempotency `requestId` on all three surfaces, and
+setup specification (`setup`, ADR026, including the personal-only `modules`), a Starter `currency` (w3-routine/m62), and an idempotency `requestId` on all three surfaces, and
 `previewLedgerSetup` (REST `POST …/ledgers/preview`, GraphQL query, MCP tool) returns the files
 and accounts a specification would create, with bean-check's `validation` of those files, without
 creating anything (creation refuses a setup whose files would not load, w23/048), under the same
@@ -707,7 +707,7 @@ the existing protected usage service and GraphQL's two-field mapping, with no
 caller-selected account. The `beancount://account/ai-cfo-usage` resource was
 retired from MCP on 2026-10-09 (ADR 019 amendment; see `mcp.md`), so MCP is a
 documented exemption. It reports only the account's monthly usage and limit;
-shared model capacity is not exposed (w3/m52). Tests
+shared model capacity is not exposed (w3-routine/m52). Tests
 execute both adapters through real usage services and the source-backed PDP
 with controlled billing and usage-model fixtures. They cover current-month and
 cross-account isolation, pinned and unpinned grants, API keys, missing capability,

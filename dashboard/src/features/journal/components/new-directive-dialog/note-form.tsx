@@ -131,7 +131,7 @@ export function NoteForm({
     }
   };
 
-  // Each attempt clears the last one's alert, a refused one too (w3/682).
+  // Each attempt clears the last one's alert, a refused one too (w3-routine/682).
   const { submit, pending } = usePendingSubmit(
     form,
     onSubmit,

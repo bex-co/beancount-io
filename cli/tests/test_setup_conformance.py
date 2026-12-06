@@ -132,7 +132,7 @@ def _group_totals(tmp_path: Path, ledger: Path) -> dict[str, Decimal]:
 
 
 def test_module_fixtures_open_the_promised_accounts(tmp_path: Path) -> None:
-    """Each module alone and all three together, against the hosted builder's account list (w3/m59/t004)."""
+    """Each module alone and all three together, against the hosted builder's account list (w3-routine/m59/t004)."""
     fixtures = _module_fixtures()
     assert len(fixtures) == 4
     for fixture in fixtures:

@@ -32,7 +32,7 @@ vi.mock("@/common/lib/errors/error-message", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
-  // The page guards unsaved input with a router blocker (w3/675).
+  // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
 }));
 
@@ -72,7 +72,7 @@ async function rename(value: string) {
   return user;
 }
 
-describe("Ledger Settings rename feedback (w3/566)", () => {
+describe("Ledger Settings rename feedback (w3-routine/566)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     updateLedger.mockResolvedValue({

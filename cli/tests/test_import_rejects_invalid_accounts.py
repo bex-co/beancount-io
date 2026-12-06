@@ -1,4 +1,4 @@
-"""An unopenable account name is a usage error, not an unopened account (w3/386).
+"""An unopenable account name is a usage error, not an unopened account (w3-routine/386).
 
 `bea import` never validated the account names it was given, so a name the
 loader could never accept — a space, a lowercase root, an illegal character —

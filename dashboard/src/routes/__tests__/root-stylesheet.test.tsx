@@ -69,7 +69,7 @@ async function serverRenderedDocument() {
 }
 
 // The stylesheet is one immutable /lgassets file the browser caches, not a
-// copy inlined into every no-cache HTML response (w3/681). Statement print
+// copy inlined into every no-cache HTML response (w3-routine/681). Statement print
 // rules ride the same file through src/style.css (w4/001).
 describe("root stylesheet delivery", () => {
   it("links the app stylesheet from the server-rendered head instead of inlining it", async () => {

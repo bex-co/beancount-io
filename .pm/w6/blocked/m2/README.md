@@ -88,7 +88,7 @@ The three string-literal probes declare `str` independently of aliases. Ordinary
 
 ## Dedupe and limits
 
-Searched all board states for dtype inference, numeric strings, aliased types, leading-zero query values and `ledger-shell-mappers`. Completed w3/m37 repairs dashboard rendering of correctly typed Inventory/Amount cells; w6/done/m1 repairs canonical row counts. Neither repairs expression typing. The mapper history still contains this inference in current main; no overlapping repair was found. Null-to-empty-string serialization is explicitly preserved compatibility and is not this finding.
+Searched all board states for dtype inference, numeric strings, aliased types, leading-zero query values and `ledger-shell-mappers`. Completed w3-routine/m37 repairs dashboard rendering of correctly typed Inventory/Amount cells; w6/done/m1 repairs canonical row counts. Neither repairs expression typing. The mapper history still contains this inference in current main; no overlapping repair was found. Null-to-empty-string serialization is explicitly preserved compatibility and is not this finding.
 
 Unverified: complete type behavior for arbitrary expressions beyond these probes, downstream identifier coercion beyond the dashboard case documented below, the available upstream metadata solution, and a deployed fix. No ledger/account data changed; no product fix implemented.
 

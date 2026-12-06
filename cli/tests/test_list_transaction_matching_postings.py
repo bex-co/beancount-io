@@ -1,4 +1,4 @@
-"""`--json list transaction --account` exposes the postings the filter matched (w3/376)."""
+"""`--json list transaction --account` exposes the postings the filter matched (w3-routine/376)."""
 
 from __future__ import annotations
 

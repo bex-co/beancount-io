@@ -1,7 +1,7 @@
 import currencies from "./ledger-currencies.json";
 
 /**
- * w3/m62: the create screen's one Currency field. The codes come from a copy of
+ * w3-routine/m62: the create screen's one Currency field. The codes come from a copy of
  * backend-v2's setup `currencies.json`, which refuses anything else.
  *
  * Free of `@/` imports so the jest-lite runner can require it.

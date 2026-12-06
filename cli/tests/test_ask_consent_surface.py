@@ -1,7 +1,7 @@
-"""What `bea ask` shows before a write is what the write will do (w3/451, w3/452).
+"""What `bea ask` shows before a write is what the write will do (w3-routine/451, w3-routine/452).
 
 Two defects met in one panel. `ask` was the one surface outside the sanitizer
-`w3/392` installed everywhere else: the approval panel rendered model-proposed
+`w3-routine/392` installed everywhere else: the approval panel rendered model-proposed
 directive text verbatim, so the consent surface could be repainted by the very
 text it was asking about, and approving it persisted those bytes into the `.bean`
 file — while `bea add` escaped the same payload correctly. And the panel was
@@ -39,7 +39,7 @@ from cli.ask.agent import BqlDeps, WritePermission, make_agent
 from tests.conftest import StubModel, model_answer, model_tool_call
 
 ESC = "\x1b"
-#: The payload class `w3/done/392` describes: cursor up, erase line, then a
+#: The payload class `w3-routine/done/392` describes: cursor up, erase line, then a
 #: plausible-looking replacement for the row it erased.
 CURSOR_ATTACK = f"{ESC}[1A{ESC}[2KAPPROVED"
 CLEAN_DIRECTIVE = '2024-03-05 * "Deli" "lunch"\n  Expenses:Food   7.00 USD\n  Assets:Cash\n'
@@ -65,7 +65,7 @@ def split_ledger(tmp_path: Path) -> Path:
     return tmp_path / "main.bean"
 
 
-# ── the write path refuses control characters (w3/451) ─────────────────────
+# ── the write path refuses control characters (w3-routine/451) ─────────────────────
 
 
 @pytest.mark.parametrize(
@@ -110,7 +110,7 @@ def test_a_clean_directive_still_appends(split_ledger: Path) -> None:
     assert "side.bean" in str(result["target"])
 
 
-# ── the panel names the real destination, readably (w3/452) ────────────────
+# ── the panel names the real destination, readably (w3-routine/452) ────────────────
 
 
 def _unwrapped(shown: str) -> str:

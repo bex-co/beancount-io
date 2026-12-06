@@ -1,4 +1,4 @@
-"""`.output` refuses every loaded file, not just the ones holding entries (w3/400).
+"""`.output` refuses every loaded file, not just the ones holding entries (w3-routine/400).
 
 `_loaded_files` built its protection set from `entries[].meta.filename`, so an
 included child containing only `option` lines, comments or further includes

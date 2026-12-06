@@ -47,7 +47,7 @@ export const cashFlowLoader: RouteLoader<
   const directives = accounts?.data?.getLedgerAccountDirectives;
   if (!directives) return;
   const options = ledger?.data?.getLedger?.options;
-  // A reader who left while membership loaded gets no activity read (w3/680).
+  // A reader who left while membership loaded gets no activity read (w3-routine/680).
   await whileOnPage(signal, () =>
     Promise.allSettled([
       context.client.query({

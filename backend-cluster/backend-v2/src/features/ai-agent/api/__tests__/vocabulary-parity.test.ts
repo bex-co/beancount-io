@@ -65,7 +65,7 @@ async function connect(toolCtx: McpRequestContext) {
 }
 
 /**
- * w3/m6 — the ledger-vocabulary reads on REST and MCP (ten ported there, plus
+ * w3-routine/m6 — the ledger-vocabulary reads on REST and MCP (ten ported there, plus
  * w2/m32's managed price status).
  *
  * The property worth testing is not "the resource returns data" but that both

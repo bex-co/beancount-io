@@ -1,4 +1,4 @@
-"""`cloud ledger create` checks the name before credentials (w3/356)."""
+"""`cloud ledger create` checks the name before credentials (w3-routine/356)."""
 
 from __future__ import annotations
 

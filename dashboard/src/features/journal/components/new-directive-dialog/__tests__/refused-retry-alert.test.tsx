@@ -46,7 +46,7 @@ const create = () =>
 const amount = (index: number) => screen.getAllByRole("spinbutton")[index]!;
 
 /**
- * The form-level alert speaks for the last attempt only (w3/682). An attempt
+ * The form-level alert speaks for the last attempt only (w3-routine/682). An attempt
  * the field check refuses sends nothing, so the network failure of the one
  * before it must not stay above the draft as if this one had met it too.
  */

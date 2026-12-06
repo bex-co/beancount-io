@@ -194,7 +194,7 @@ describe("directive amount precision", () => {
     ["12345678901234567.89", "12345678901234567.89"],
     // Same spelling rule as the Transaction form: exponents expand exactly.
     ["1e3", "1000"],
-  ])("submits Balance %s as %s (w3/558)", async (typed, sent) => {
+  ])("submits Balance %s as %s (w3-routine/558)", async (typed, sent) => {
     const user = userEvent.setup();
     const addBalance = vi.fn().mockResolvedValue({
       data: { bulkEntries: { success: true } },

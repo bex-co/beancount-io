@@ -980,7 +980,7 @@ describe("HierarchyList", () => {
     });
   });
 
-  describe("plain-text copy (w3/676)", () => {
+  describe("plain-text copy (w3-routine/676)", () => {
     // Chrome's plain-text copy breaks the line around every block, flex
     // items included, so a row whose cells hold flex rows or block amounts
     // copied as "Assets", "80,149.81" and "25 VACHR" on lines of their own.

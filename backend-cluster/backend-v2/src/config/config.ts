@@ -234,7 +234,7 @@ export function getDevelopmentPremiumUserIds(
 }
 
 /**
- * Whether Git over HTTPS still takes a password (w3/m68).
+ * Whether Git over HTTPS still takes a password (w3-routine/m68).
  *
  * - `allow`: the account email + password and the generated Gitea credential
  *   both sign in, as they always did.
@@ -505,7 +505,7 @@ export const config: AppConfig = {
       environment,
     ),
   },
-  // `deny` is the owner's call once the `warn` counts are in (w3/m68).
+  // `deny` is the owner's call once the `warn` counts are in (w3-routine/m68).
   gitHttp: { passwordAuth: "warn" },
   env: environment,
   project: "beancount-io",

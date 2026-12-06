@@ -12,7 +12,7 @@ export type UserProfile = NonNullable<GetCurrentUserQuery["userProfile"]>;
  * The identity probe has three outcomes, not two. A transport or 5xx failure
  * says nothing about the session, so it must stay distinguishable from "no
  * session": treating an outage as signed-out sends a signed-in user to the
- * login form (w3/646).
+ * login form (w3-routine/646).
  */
 export type AuthStatus = "signed-in" | "signed-out" | "unavailable";
 

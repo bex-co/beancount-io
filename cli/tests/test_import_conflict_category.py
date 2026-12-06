@@ -1,4 +1,4 @@
-"""A concurrent edit during `import --apply` is a conflict, not a validation error (w3/389).
+"""A concurrent edit during `import --apply` is a conflict, not a validation error (w3-routine/389).
 
 `USAGE.md`: "An external edit detected before replacement produces exit 4 and
 is preserved", and the exit table assigns 4 to `conflict` and 1 to

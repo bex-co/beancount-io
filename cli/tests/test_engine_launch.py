@@ -97,7 +97,7 @@ class TestHelperJson:
         assert "exit 9" in str(raised.value)
 
     def test_a_writer_that_answers_nothing_reports_an_unknown_outcome(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A write whose envelope never arrived may already have happened (w3/414).
+        """A write whose envelope never arrived may already have happened (w3-routine/414).
 
         Reporting it as a plain failure invited the retry that appended the
         directive a second time; exit 4 is the documented "outcome unknown".

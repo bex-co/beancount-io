@@ -2,7 +2,7 @@
 
 Beancount accepts `"usd"`, so `check` passed and every fallback failed its own
 way: `report` asked for `USD → usd` prices, `add` reported a token error and
-`import` cited `column None`. w3/427 already named the same typo for `-x`.
+`import` cited `column None`. w3-routine/427 already named the same typo for `-x`.
 """
 
 from __future__ import annotations

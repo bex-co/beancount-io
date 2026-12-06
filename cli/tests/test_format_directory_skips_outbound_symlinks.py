@@ -1,4 +1,4 @@
-"""Directory-scoped format must not follow outbound symlinks (w3/329)."""
+"""Directory-scoped format must not follow outbound symlinks (w3-routine/329)."""
 
 from __future__ import annotations
 

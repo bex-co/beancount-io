@@ -34,7 +34,7 @@ type CompactStyle = {
  * German *Billion* is 10¹² (w21/177). Hand-kept rather than
  * `Intl.NumberFormat`'s compact notation, which Hermes on iOS cannot be
  * relied on for. Full amounts follow the language too (`number-locale.ts`,
- * w21/882, reversing w3/189), so a tick and the amount beside it agree.
+ * w21/882, reversing w3-routine/189), so a tick and the amount beside it agree.
  */
 const COMPACT_STYLES: Record<string, CompactStyle> = {
   en: {

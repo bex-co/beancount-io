@@ -116,7 +116,7 @@ export async function reconcileAccounts(
   // The diff above is the whole decision — what Plaid shares, what we store,
   // and which of the difference `allowDeletes` permits acting on. Returning it
   // here is an exact preview, not an estimate, because the write below acts on
-  // these very lists (w3/m8).
+  // these very lists (w3-routine/m8).
   if (dryRun) {
     return {
       addedAccounts: [],

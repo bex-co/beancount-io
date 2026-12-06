@@ -1,4 +1,4 @@
-"""A string `SystemExit` code from upstream is a message, not a traceback (w3/382).
+"""A string `SystemExit` code from upstream is a message, not a traceback (w3-routine/382).
 
 `scoped._invoke` runs `doctor region`/`linked` in-process and assumed
 `SystemExit.code` was int-or-None. Upstream `bean-doctor linked` validates the

@@ -116,7 +116,7 @@ const setAccount = (value: string, index = 0) =>
   );
 const sentEntries = () => mutate.mock.calls[0]?.[0]?.variables?.entries;
 
-describe("New Entry refuses accounts the ledger would reject (w3/560)", () => {
+describe("New Entry refuses accounts the ledger would reject (w3-routine/560)", () => {
   it("blocks a Balance on a never-opened account until it is also opened", async () => {
     const user = userEvent.setup();
     render(<BalanceForm ledgerId="owner/ledger" />);

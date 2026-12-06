@@ -20,7 +20,7 @@ const page = vi.hoisted(() => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  // The page guards unsaved input with a router blocker (w3/675).
+  // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
   useHydrated: () => true,
   useParams: () => ({

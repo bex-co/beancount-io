@@ -6,7 +6,7 @@
  * out. An element is block-level when its own display is (a `div`, or a
  * `block`, `flex` or `grid` class) or when its parent is a flex or grid
  * container, which makes every child a block, even a `span` or an
- * `inline-flex` link (w3/676). Display comes from the tag and the element's
+ * `inline-flex` link (w3-routine/676). Display comes from the tag and the element's
  * unprefixed Tailwind display class; responsive variants are not modeled.
  */
 export function copiedPlainText(root: Element): string {

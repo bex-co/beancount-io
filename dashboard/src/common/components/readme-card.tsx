@@ -34,7 +34,7 @@ export function ReadmeCard({
 }: ReadmeCardProps) {
   const fileNavigate = useFileNavigate();
   // Edit navigates from a click handler, which a click before hydration
-  // never reaches: it stays unavailable until then (w3/674).
+  // never reaches: it stays unavailable until then (w3-routine/674).
   const hydrated = useHydrated();
   const { t } = useTranslations();
   const { content, loading } = useLedgerReadme(ledgerId, initialReadme, path);

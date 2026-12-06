@@ -1336,7 +1336,7 @@ describe("AccountService", () => {
       );
     });
 
-    describe("defaultCurrency (ADR026, w3/m60/t001)", () => {
+    describe("defaultCurrency (ADR026, w3-routine/m60/t001)", () => {
       it("stores a supported currency and leaves the names alone when sent by itself", async () => {
         await accountService.updateProfile(identity(userId), {
           defaultCurrency: "EUR",

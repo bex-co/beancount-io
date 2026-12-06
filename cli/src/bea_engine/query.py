@@ -713,7 +713,7 @@ def text_answer(
         _replay_init(shell, buffer if output is not None else None)
         _executed(shell.context, query_string, shell.onecmd, errors, file=file)
         if output is not None:
-            # Rendered whole, then swapped in atomically. w3/380 moved this past
+            # Rendered whole, then swapped in atomically. w3-routine/380 moved this past
             # the *query*; the write itself still had to become atomic.
             _export(shell, output, buffer.getvalue())
             # The export is the result; the frontend has nothing left to print.

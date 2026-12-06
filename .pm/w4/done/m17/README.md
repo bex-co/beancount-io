@@ -30,4 +30,4 @@
 - **Expected outcome:** selecting a filtered card reliably opens it and preserves a usable return journey.
 - **Why now:** the URL persistence repair4d701a91 introduced a delayed relative navigation that can fire after another navigation has already begun.
 - **Adoption surface:** verify the existing public profile search, result cards and browser navigation; no new feature documentation needed.
-- **Coordination:** completed w3/164 supplies the history contract. w4/m13 affects LedgerLayout's list remounts, while this profile is outside that layout. w4/093 owns a separate account-journal offset lifetime.
+- **Coordination:** completed w3-routine/164 supplies the history contract. w4/m13 affects LedgerLayout's list remounts, while this profile is outside that layout. w4/093 owns a separate account-journal offset lifetime.

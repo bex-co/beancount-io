@@ -27,7 +27,7 @@ const identity: Identity = {
 };
 
 /**
- * w3/m8 — `dry_run` promises that nothing changes.
+ * w3-routine/m8 — `dry_run` promises that nothing changes.
  *
  * A preview that quietly wrote would keep every wire-level test green while
  * severing a customer's bank connection, so the assertion here is on the

@@ -1,6 +1,6 @@
 /**
  * A question typed into Ask and not sent, or a staged file, was lost to Back
- * or a reload without a word (w3/675). Ask now asks first, as New Entry does
+ * or a reload without a word (w3-routine/675). Ask now asks first, as New Entry does
  * (w5/1166). The linked question, a starter prompt and a sent question are
  * not drafts and leave at once.
  */

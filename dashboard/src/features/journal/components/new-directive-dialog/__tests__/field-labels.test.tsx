@@ -26,7 +26,7 @@ function expectLabelled(names: string[]) {
   }
 }
 
-describe("New Entry field labels (w3/498)", () => {
+describe("New Entry field labels (w3-routine/498)", () => {
   it("names every Transaction field, with posting fields numbered", () => {
     render(<TransactionForm ledgerId="owner/ledger" />);
 

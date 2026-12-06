@@ -1,4 +1,4 @@
-"""Missing `.run` stored queries must be usage failures (w3/236)."""
+"""Missing `.run` stored queries must be usage failures (w3-routine/236)."""
 
 from __future__ import annotations
 
@@ -70,7 +70,7 @@ def test_run_known_query_succeeds(tmp_path: Path) -> None:
 @pytest.mark.parametrize("blank", ["   ", "\n", "\t"])
 @pytest.mark.parametrize("mode", ["human", "csv", "json"])
 def test_blank_query_is_usage_error(tmp_path: Path, blank: str, mode: str) -> None:
-    """A whitespace-only argv query is refused like whitespace on stdin (w3/262)."""
+    """A whitespace-only argv query is refused like whitespace on stdin (w3-routine/262)."""
     ledger = tmp_path / "main.bean"
     ledger.write_text(LEDGER)
     args = ["--json"] if mode == "json" else []
@@ -83,7 +83,7 @@ def test_blank_query_is_usage_error(tmp_path: Path, blank: str, mode: str) -> No
 
 
 def test_one_shot_output_refuses_with_guidance(tmp_path: Path) -> None:
-    """A one-shot `.output` names `--output FILE` instead of writing emptiness (w3/277)."""
+    """A one-shot `.output` names `--output FILE` instead of writing emptiness (w3-routine/277)."""
     ledger = tmp_path / "main.bean"
     ledger.write_text(LEDGER)
     target = tmp_path / "out.txt"
@@ -98,7 +98,7 @@ def test_one_shot_output_refuses_with_guidance(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("query", ["SELECT account LIMIT 1", "SELECT account WHERE false"])
 def test_beancount_format_refuses_empty_column_results(tmp_path: Path, query: str) -> None:
-    """Emptiness must not hide an incompatible `--format beancount` (w3/269)."""
+    """Emptiness must not hide an incompatible `--format beancount` (w3-routine/269)."""
     ledger = tmp_path / "main.bean"
     ledger.write_text(LEDGER)
     result = _bea(tmp_path, "--file", str(ledger), "query", "--format", "beancount", query)
@@ -118,7 +118,7 @@ def test_beancount_format_still_renders_entries(tmp_path: Path) -> None:
 
 
 def test_multi_statement_query_is_refused(tmp_path: Path) -> None:
-    """A second top-level statement is named, not silently dropped (w3/282)."""
+    """A second top-level statement is named, not silently dropped (w3-routine/282)."""
     ledger = tmp_path / "main.bean"
     ledger.write_text(LEDGER)
     result = _bea(tmp_path, "--file", str(ledger), "query", "SELECT account LIMIT 1; SELECT narration LIMIT 1")

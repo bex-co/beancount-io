@@ -20,7 +20,7 @@
 | [t010](done/t010.md) | Adoption surface — **DONE** | 30m | t009 |
 | [t011](done/t011.md) | Simplify — **DONE** | 30m | t010 |
 | [t012](done/t012.md) | Test coverage — **DONE** | 45m | t010, t011 |
-| [t013](done/t013.md) | Closeout after the listings are live — **DONE** | 15m | t008, t012, w3/m55/t002, w3/m55/t003, w3/m56/t002, w3/m56/t003, w3/m57/t003, w3/m57/t004 |
+| [t013](done/t013.md) | Closeout after the listings are live — **DONE** | 15m | t008, t012, w3-routine/m55/t002, w3-routine/m55/t003, w3-routine/m56/t002, w3-routine/m56/t003, w3-routine/m57/t003, w3-routine/m57/t004 |
 
 ## Closeout — 2026-10-22 UTC
 
@@ -192,7 +192,7 @@ All five 1.0.1 updates are public by 18:23 UTC, and all eleven latest downloads 
 
 ## Concurrent twelfth skill — 2026-10-20
 
-Main adds `beancount-roll-forward` through active w3/m55 after the eleven-skill 0.3.3 dispatch. Its two-client evals/routing and adoption checks (t002/t003) are prerequisites for first registry publication; t013 records those dependencies. The catalog inventory/version repair advances the source plugin to 0.3.4 and passes structural, bundle and recipe checks. **Unblock:** the owning w3 worker completes those checks, the repository worker publishes and verifies roll-forward, and ClawHub promotes the eleven existing pending updates. No user input is needed.
+Main adds `beancount-roll-forward` through active w3-routine/m55 after the eleven-skill 0.3.3 dispatch. Its two-client evals/routing and adoption checks (t002/t003) are prerequisites for first registry publication; t013 records those dependencies. The catalog inventory/version repair advances the source plugin to 0.3.4 and passes structural, bundle and recipe checks. **Unblock:** the owning w3-routine worker completes those checks, the repository worker publishes and verifies roll-forward, and ClawHub promotes the eleven existing pending updates. No user input is needed.
 
 ## Resume evidence — 2026-10-20
 
@@ -203,7 +203,7 @@ The source inventory is now thirteen, including accruals and the later ask/close
 
 The 04:23 UTC anonymous API/download check verifies all eleven accepted suite 0.3.3 versions and all 105 authored files, including the newly promoted close/options 1.0.1. The earlier registry wait is cleared. Current source remains at thirteen skills/suite 0.3.5; no skill, script or client-gate source changed since the last validation ship.
 
-A minimal native Claude Code 2.1.304 Sonnet request still returns first-party HTTP 429 `usage_limit_reached`, zero input/output tokens and the same weekly-limit message before inference. Thus t013 remains blocked on the current-source Claude and w3/m55–m57 adoption checks, followed by protected publication and current-content host verification. This is not an outstanding login or owner decision. The existing Codex evidence and recorded PDF first-open limitation remain unchanged. See [t013](done/t013.md) for current results and the exact unblock condition.
+A minimal native Claude Code 2.1.304 Sonnet request still returns first-party HTTP 429 `usage_limit_reached`, zero input/output tokens and the same weekly-limit message before inference. Thus t013 remains blocked on the current-source Claude and w3-routine/m55–m57 adoption checks, followed by protected publication and current-content host verification. This is not an outstanding login or owner decision. The existing Codex evidence and recorded PDF first-open limitation remain unchanged. See [t013](done/t013.md) for current results and the exact unblock condition.
 
 
 Close/options 1.0.1 subsequently pass fresh native installs in both supported hosts with all 29 authored files matching per host. This completes individual install verification of the accepted eleven-skill release alongside the prior results; Hermes init retains its recorded exception. See the registry rehearsal for audit labels and retained scanner findings. No current thirteen-skill release or new authenticated agent-query journey is claimed.
@@ -223,12 +223,12 @@ validation and the subsequent release/host gates remain open.
 
 ## Unblocked — 2026-10-21
 
-Verified source0.3.7 and final native routing are on main at703fe36ca. All six explicit w3 prerequisites are done; no owning whole-w3 milestone is closed by those records. Continue protected publication of nine changed/new bundles, skip four unchanged trees, verify each independently public candidate and supported-host install, then recheck DoD before closing t013. Prior quota/routing conditions above are retained as history.
+Verified source0.3.7 and final native routing are on main at703fe36ca. All six explicit w3-routine prerequisites are done; no owning whole-w3-routine milestone is closed by those records. Continue protected publication of nine changed/new bundles, skip four unchanged trees, verify each independently public candidate and supported-host install, then recheck DoD before closing t013. Prior quota/routing conditions above are retained as history.
 
 
 ## Blocked on actual 0.3.7 promotion — 2026-10-21 UTC
 
-Source0.3.7 shipped directly at703fe36ca; complete skillsCI39678149471, guidance, secret scan and hosted thirteen-plan validation pass. All six named w3 prerequisites are done in separate main commits (d0b33bbdc,813ad9ae4,bd4d92747,1493b0023,c154bd7c5,2d7c6ae4c).
+Source0.3.7 shipped directly at703fe36ca; complete skillsCI39678149471, guidance, secret scan and hosted thirteen-plan validation pass. All six named w3-routine prerequisites are done in separate main commits (d0b33bbdc,813ad9ae4,bd4d92747,1493b0023,c154bd7c5,2d7c6ae4c).
 
 Protected run39679035375 from main5e1b38a2c succeeds after the owner-authorized environment review. It accepts nine exact-candidate fingerprints as pending-publication: accruals/roll-forward1.0.0, add/import/migrate/reconcile1.0.3, ask/close/trade1.0.2. Four unchanged versions are skipped; publisher-credential cleanup succeeds. No duplicate pending content is submitted.
 

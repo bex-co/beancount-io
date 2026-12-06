@@ -130,7 +130,7 @@ describe("statement print stylesheet delivery", () => {
 
   it("has no bare or inlined .css imports outside the linked root stylesheet", () => {
     // `?inline` puts the stylesheet into the no-cache HTML and the entry
-    // chunk, downloaded again on every full load (w3/681).
+    // chunk, downloaded again on every full load (w3-routine/681).
     const bareCssImports: string[] = [];
     const inlineCssImports: string[] = [];
     const walk = (dir: string) => {

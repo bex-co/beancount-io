@@ -1008,7 +1008,7 @@ const nlCommon: Record<string, TranslationEntry> = {
     message:
       "Deze boeking werd nog opgeslagen en staat mogelijk al in je grootboek. Controleer het journaal voordat je haar opnieuw opslaat.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

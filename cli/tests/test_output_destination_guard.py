@@ -1,8 +1,8 @@
-"""One output-destination rule: no `-o` replaces a file the command was not given (w3/m48).
+"""One output-destination rule: no `-o` replaces a file the command was not given (w3-routine/m48).
 
 `ingest extract -o` and `treeify -o` used to forward the destination straight to
 the native writer, which truncated the root ledger or one of its includes and
-exited 0 (`w3/431`). The refusal happens in the frontend, before the native
+exited 0 (`w3-routine/431`). The refusal happens in the frontend, before the native
 writer is launched, so these tests need no optional engine feature.
 """
 

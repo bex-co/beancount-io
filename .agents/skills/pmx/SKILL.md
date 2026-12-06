@@ -6,13 +6,13 @@ metadata: {"internal": true}
 
 # Task: Route work onto a worker's queue, then drain it
 
-Usage: `/pmx <work> to <wN> [--no-listen]` — e.g. `/pmx make bea doctor print a fix hint for every failed check to w3`
+Usage: `/pmx <work> to <wN> [--no-listen]` — e.g. `/pmx make bea doctor print a fix hint for every failed check to w3-routine`
 
 `/pmx` is `/pm` → `/land` → `/loopx <wN>` as one command: put the work on worker `<wN>`'s queue, land the board addition by itself, then drain the whole queue. It adds no board conventions and no loop rules of its own. [`.agents/skills/pm/SKILL.md`](../pm/SKILL.md) stays the canonical board definition and [`.agents/skills/loopx/SKILL.md`](../loopx/SKILL.md) stays the canonical loop; read both when this file and your memory of them disagree. `/pm` remains the only writer to `.pm/`, so this skill never edits a board file by hand.
 
 ## 0. Parse the arguments
 
-`$ARGUMENTS` must end in ` to <wN>` (an optional trailing `worker` is allowed: `to w3 worker`), optionally followed by `--no-listen`, which is passed through to `/loopx` in step 5. The work is everything before the last ` to w<digits>`; the worker is that `wN`.
+`$ARGUMENTS` must end in ` to <wN>` (an optional trailing `worker` is allowed: `to w3-routine worker`), optionally followed by `--no-listen`, which is passed through to `/loopx` in step 5. The work is everything before the last ` to w<digits>` (with its optional `-<slug>` suffix, as in `w3-routine`); the worker is that `wN`.
 
 - No work text, or no trailing `wN`: **STOP** and ask. Never guess a worker, and never pick one by topic — workers are general-purpose queues.
 - `.pm/<wN>/README.md` must exist. If it does not, **STOP** and report. Creating a workstream is a deliberate `/pm new workstream`, not a side effect of routing.

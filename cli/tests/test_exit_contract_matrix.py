@@ -1,11 +1,11 @@
 """The m23 exit-contract matrix: one parameterized test over every absorbed reproducer.
 
-Each row replays one w3 finding and asserts the exit code plus the on-disk
+Each row replays one w3-routine finding and asserts the exit code plus the on-disk
 effect: refusals leave the ledger hash-identical, and the four plugin rows
 assert exit 0 with the synthesized row marked generated. Every row fails
 against pre-milestone behavior (verified in a worktree at the milestone's
-base) except w3/236, whose fix predates the milestone (99eb18a1) — that row
-is a regression pin. The interactive-shell `.output` variant of w3/300 stays
+base) except w3-routine/236, whose fix predates the milestone (99eb18a1) — that row
+is a regression pin. The interactive-shell `.output` variant of w3-routine/300 stays
 in test_ledger_safety.py because `bea query` needs a terminal there.
 """
 
@@ -165,7 +165,7 @@ CHECKERS: dict[str, Callable[[Path, subprocess.CompletedProcess[str]], None]] = 
 CASES: list[dict[str, Any]] = [
     # t001: output destinations that alias the ledger.
     {
-        "id": "w3/300",
+        "id": "w3-routine/300",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--file", "main.bean", "query", "PRINT", "-o", "main.bean"],
         "exit": 2,
@@ -173,7 +173,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["would overwrite the ledger it reads"],
     },
     {
-        "id": "w3/300-relative",
+        "id": "w3-routine/300-relative",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--file", "main.bean", "query", "PRINT", "-o", "./main.bean"],
         "exit": 2,
@@ -181,7 +181,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["would overwrite the ledger it reads"],
     },
     {
-        "id": "w3/300-hardlink",
+        "id": "w3-routine/300-hardlink",
         "files": {"main.bean": QUERY_LEDGER},
         "link": ("main.bean", "link.bean"),
         "args": ["--file", "main.bean", "query", "PRINT", "-o", "link.bean"],
@@ -190,7 +190,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["would overwrite the ledger it reads"],
     },
     {
-        "id": "w3/300-include",
+        "id": "w3-routine/300-include",
         "files": {"main.bean": 'include "accounts.beancount"\n', "accounts.beancount": ACCOUNTS_CHILD},
         "args": ["--file", "main.bean", "query", "SELECT account", "-o", "accounts.beancount"],
         "exit": 2,
@@ -198,7 +198,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["would overwrite the ledger it reads"],
     },
     {
-        "id": "w3/300-json",
+        "id": "w3-routine/300-json",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--json", "--file", "main.bean", "query", "PRINT", "-o", "main.bean"],
         "exit": 2,
@@ -207,7 +207,7 @@ CASES: list[dict[str, Any]] = [
         "json_error": {"category": "usage", "message_has": ["would overwrite the ledger it reads"]},
     },
     {
-        "id": "w3/336",
+        "id": "w3-routine/336",
         "files": {"victim.bean": "Real books\n"},
         "args": ["example", "--date-begin", "2020-01-01", "--date-end", "2020-02-01", "-s", "7", "-o", "victim.bean"],
         "exit": 4,
@@ -216,7 +216,7 @@ CASES: list[dict[str, Any]] = [
     },
     # t002: --allow-errors scoped to pre-existing errors.
     {
-        "id": "w3/321",
+        "id": "w3-routine/321",
         "files": {"main.bean": IMPORT_SEED, "bank.csv": "date,amount,description\n2020-08-01,-2.00,coffee\n"},
         "args": [
             "--json",
@@ -238,7 +238,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["Import needs review; nothing was written", "Expenses:Uncategorized"],
     },
     {
-        "id": "w3/323",
+        "id": "w3-routine/323",
         "files": {"main.bean": 'include "accounts.beancount"\n', "accounts.beancount": ACCOUNTS_CHILD},
         "args": [
             "--json",
@@ -260,7 +260,7 @@ CASES: list[dict[str, Any]] = [
     },
     # t003: format --check/-i honor the include closure.
     {
-        "id": "w3/370",
+        "id": "w3-routine/370",
         "files": {"main.bean": 'include "missing.bean"\n2020-01-01 open Assets:Cash USD\n'},
         "args": ["format", "main.bean", "--check"],
         "exit": 1,
@@ -268,7 +268,7 @@ CASES: list[dict[str, Any]] = [
         "combined_has": ['missing include: "missing.bean"', "main.bean"],
     },
     {
-        "id": "w3/332",
+        "id": "w3-routine/332",
         "files": {
             "main.bean": 'include "child.bean"\n2020-01-01 open Assets:Cash USD\n',
             "child.bean": MISALIGNED_CHILD,
@@ -279,7 +279,7 @@ CASES: list[dict[str, Any]] = [
         "combined_has": ["child.bean"],
     },
     {
-        "id": "w3/273",
+        "id": "w3-routine/273",
         "files": {"garbage.bean": "not beancount\n"},
         "args": ["format", "garbage.bean", "--check"],
         "exit": 1,
@@ -288,7 +288,7 @@ CASES: list[dict[str, Any]] = [
     },
     # t004: doctor diagnostics mapped to exit status.
     {
-        "id": "w3/345-parse",
+        "id": "w3-routine/345-parse",
         "files": {"half.bean": "2026-01-01 open\n"},
         "args": ["doctor", "parse", "half.bean"],
         "exit": 1,
@@ -296,7 +296,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["half.bean"],
     },
     {
-        "id": "w3/345-lex",
+        "id": "w3-routine/345-lex",
         "files": {"half.bean": "2026-01-01 open\n"},
         "args": ["doctor", "lex", "half.bean"],
         "exit": 1,
@@ -304,7 +304,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["half.bean"],
     },
     {
-        "id": "w3/345-print-options",
+        "id": "w3-routine/345-print-options",
         "files": {"half.bean": "2026-01-01 open\n"},
         "args": ["doctor", "print-options", "half.bean"],
         "exit": 1,
@@ -313,7 +313,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["cannot load"],
     },
     {
-        "id": "w3/363-linked",
+        "id": "w3-routine/363-linked",
         "files": {"linked.bean": LINKED_LEDGER},
         "args": ["doctor", "linked", "linked.bean", "^does-not-exist"],
         "exit": 1,
@@ -322,7 +322,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["^does-not-exist"],
     },
     {
-        "id": "w3/363-region",
+        "id": "w3-routine/363-region",
         "files": {"linked.bean": LINKED_LEDGER},
         "args": ["doctor", "region", "linked.bean", "999:999"],
         "exit": 1,
@@ -330,7 +330,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["999:999"],
     },
     {
-        "id": "w3/364",
+        "id": "w3-routine/364",
         "files": {"closed-only.bean": CLOSED_LEDGER},
         "args": ["doctor", "missing-open", "closed-only.bean"],
         "exit": 1,
@@ -338,7 +338,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["Assets:Bank:Checking"],
     },
     {
-        "id": "w3/369",
+        "id": "w3-routine/369",
         "files": {"main.bean": QUERY_LEDGER, "docs_bad/Wrong/Account": None},
         "args": ["doctor", "directories", "main.bean", "docs_bad"],
         "exit": 1,
@@ -346,7 +346,7 @@ CASES: list[dict[str, Any]] = [
         "stdout_has": ["Wrong:Account"],
     },
     {
-        "id": "w3/371",
+        "id": "w3-routine/371",
         "files": {"half.bean": "2026-01-01 open\n"},
         "args": ["doctor", "roundtrip", "half.bean"],
         "exit": 1,
@@ -355,7 +355,7 @@ CASES: list[dict[str, Any]] = [
     },
     # t005: query one-shots exiting 0 on nothing.
     {
-        "id": "w3/236",
+        "id": "w3-routine/236",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--file", "main.bean", "query", ".run missing"],
         "exit": 2,
@@ -363,7 +363,7 @@ CASES: list[dict[str, Any]] = [
         "check": "run-missing",
     },
     {
-        "id": "w3/262",
+        "id": "w3-routine/262",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--file", "main.bean", "query", "   "],
         "exit": 2,
@@ -371,7 +371,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["A query is required as an argument or on stdin."],
     },
     {
-        "id": "w3/269",
+        "id": "w3-routine/269",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--file", "main.bean", "query", "--format", "beancount", "SELECT account WHERE false"],
         "exit": 2,
@@ -379,7 +379,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["must return entries"],
     },
     {
-        "id": "w3/277",
+        "id": "w3-routine/277",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--file", "main.bean", "query", ".output out.txt"],
         "exit": 2,
@@ -388,7 +388,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["--output FILE"],
     },
     {
-        "id": "w3/282",
+        "id": "w3-routine/282",
         "files": {"main.bean": QUERY_LEDGER},
         "args": ["--file", "main.bean", "query", "SELECT account LIMIT 1; SELECT narration LIMIT 1"],
         "exit": 2,
@@ -397,7 +397,7 @@ CASES: list[dict[str, Any]] = [
     },
     # t006: no-op failures for treeify, ingest, and format.
     {
-        "id": "w3/338",
+        "id": "w3-routine/338",
         "files": {},
         "args": ["treeify"],
         "stdin": "hello\nworld\n",
@@ -406,7 +406,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["no hierarchical column"],
     },
     {
-        "id": "w3/317",
+        "id": "w3-routine/317",
         "files": {"importers.py": "CONFIG = []\n", "downloads": None},
         "args": ["ingest", "identify", "--config", "importers.py", "downloads"],
         "exit": 2,
@@ -414,7 +414,7 @@ CASES: list[dict[str, Any]] = [
         "stderr_has": ["bea import --config"],
     },
     {
-        "id": "w3/249",
+        "id": "w3-routine/249",
         "files": {"emptydir": None},
         "args": ["--json", "format", "-i", "emptydir"],
         "exit": 2,
@@ -423,7 +423,7 @@ CASES: list[dict[str, Any]] = [
     },
     # t007: plugin-synthesized rows marked generated.
     {
-        "id": "w3/301",
+        "id": "w3-routine/301",
         "files": {"main.bean": AUTO_BOOK},
         "args": ["--json", "--file", "main.bean", "list", "open"],
         "exit": 0,
@@ -431,7 +431,7 @@ CASES: list[dict[str, Any]] = [
         "check": "auto-accounts",
     },
     {
-        "id": "w3/318",
+        "id": "w3-routine/318",
         "files": {"main.bean": IMPLICIT_BOOK},
         "args": ["--json", "--file", "main.bean", "list", "price"],
         "exit": 0,
@@ -439,7 +439,7 @@ CASES: list[dict[str, Any]] = [
         "check": "implicit-prices",
     },
     {
-        "id": "w3/319",
+        "id": "w3-routine/319",
         "files": {"main.bean": CURRENCY_BOOK},
         "args": ["--json", "--file", "main.bean", "list", "open"],
         "exit": 0,
@@ -447,7 +447,7 @@ CASES: list[dict[str, Any]] = [
         "check": "currency-accounts",
     },
     {
-        "id": "w3/320",
+        "id": "w3-routine/320",
         "files": {"main.bean": CLOSE_BOOK},
         "args": ["--json", "--file", "main.bean", "list", "close"],
         "exit": 0,

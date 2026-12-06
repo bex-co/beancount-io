@@ -34,12 +34,12 @@
 
 ## Scope and dedupe
 
-Dashboard CSV parsing, Configure validation and the existing prepared transaction boundary only. [W0/007](../../../w0/done/007.md) added accepted bank spellings; retain that support. [W3/421](../../../w3/done/421.md), completed through CLI milestone49, owns the equivalent separate CLI currency resolution/refusal. [W3/640](../../../w3/done/640.md) adds post-write ledger-error warnings, which cannot detect that a numerically valid USD request originally contained euros. Existing decimal normalization, draft and pending-edit repairs remain required. No cross-package import, backend/API/parity change, dependency, FX calculation, account-currency inference overhaul or per-row currency feature.
+Dashboard CSV parsing, Configure validation and the existing prepared transaction boundary only. [W0/007](../../../w0/done/007.md) added accepted bank spellings; retain that support. [W3/421](../../../w3-routine/done/421.md), completed through CLI milestone49, owns the equivalent separate CLI currency resolution/refusal. [W3/640](../../../w3-routine/done/640.md) adds post-write ledger-error warnings, which cannot detect that a numerically valid USD request originally contained euros. Existing decimal normalization, draft and pending-edit repairs remain required. No cross-package import, backend/API/parity change, dependency, FX calculation, account-currency inference overhaul or per-row currency feature.
 
 ## Closeout (2026-10-22)
 
 - **Implementation:**
-  - The dashboard reads each amount cell's currency symbol with the CLI's table (w3/421) and keeps the parser's numeric normalization unchanged.
+  - The dashboard reads each amount cell's currency symbol with the CLI's table (w3-routine/421) and keeps the parser's numeric normalization unchanged.
   - Configure refuses selected rows whose symbol rules out the chosen Currency. A live alert names the rows, symbol, possible currencies and chosen currency, with the single-currency remedy. Import sends nothing and moves focus to that alert until the reader chooses the matching currency, deselects the rows, or edits the amount.
   - `$`, `¥` and bare numbers never conflict.
   - The messages are translated in 15 locales, and the importer's `AGENTS.md` records the rule.

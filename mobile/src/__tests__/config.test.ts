@@ -49,7 +49,7 @@ describe("config", () => {
     });
 
     it("carries no analytics configuration", () => {
-      // The Mixpanel wrapper was retired (.pm w3/001): every event went to a
+      // The Mixpanel wrapper was retired (.pm w3-routine/001): every event went to a
       // dead sink. A token reappearing here means the sink came back with it.
       const { config } = require("../config");
       expect("analytics" in config).toBe(false);

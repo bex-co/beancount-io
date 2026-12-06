@@ -1,4 +1,4 @@
-"""`bea … | head` exits 141 without a message, as the exit table promises (w3/378).
+"""`bea … | head` exits 141 without a message, as the exit table promises (w3-routine/378).
 
 Python ignores SIGPIPE, so before the fix a closed reader surfaced as a
 `BrokenPipeError` inside the frontend and was reported like any other failure:

@@ -1,4 +1,4 @@
-"""`GROUP BY 1` on `accounts` gets the w3/358 refusal, not a raw TypeError (w5/313).
+"""`GROUP BY 1` on `accounts` gets the w3-routine/358 refusal, not a raw TypeError (w5/313).
 
 The refusal looked only at GROUP BY items with a name, so a positional item
 naming the `accounts` target fell through to Beanquery's `issubclass()`

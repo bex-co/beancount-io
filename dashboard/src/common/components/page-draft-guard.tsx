@@ -8,7 +8,7 @@ import { isLanguageOnlyTransition } from "@/common/lib/router/language-only-tran
  * draft dialogs ask (w5/1166), and lets the browser warn before a reload or a
  * document exit. Pass `dirty` only while the input differs from what the page
  * would show again after a reload, so a page with nothing typed leaves at once
- * (w3/197). The page's own exit after a save passes `ignoreBlocker`. A
+ * (w3-routine/197). The page's own exit after a save passes `ignoreBlocker`. A
  * language change keeps the page and its input, so it does not ask (w4/1088).
  */
 export function PageDraftGuard({ dirty }: { dirty: boolean }) {

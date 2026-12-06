@@ -173,7 +173,7 @@ describe("requireAuth", () => {
     ).not.toThrow();
   });
 
-  it("does not send an outage to login: it throws AuthUnavailableError instead (w3/646)", () => {
+  it("does not send an outage to login: it throws AuthUnavailableError instead (w3-routine/646)", () => {
     const guard = requireAuth("/settings");
     vi.mocked(redirect).mockClear();
     let thrown: unknown;

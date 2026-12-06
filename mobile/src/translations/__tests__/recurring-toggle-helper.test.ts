@@ -1,7 +1,7 @@
 import { translationLocales } from "./locale-parity";
 
 // w21/830: the English helper became "Whether this merchant is treated as
-// recurring…" (w3/188), and every other language still said "Pin this
+// recurring…" (w3-routine/188), and every other language still said "Pin this
 // merchant in Recurring", though turning the switch off unpins it.
 describe("the Recurring switch's helper", () => {
   const pin =

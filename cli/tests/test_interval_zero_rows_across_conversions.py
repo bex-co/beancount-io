@@ -1,4 +1,4 @@
-"""A quiet interval row keeps its place in every conversion mode (w3/373)."""
+"""A quiet interval row keeps its place in every conversion mode (w3-routine/373)."""
 
 from __future__ import annotations
 

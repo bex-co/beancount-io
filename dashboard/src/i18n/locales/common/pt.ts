@@ -1010,7 +1010,7 @@ const ptCommon: Record<string, TranslationEntry> = {
     message:
       "Este lançamento ainda estava sendo salvo, então pode já estar no seu livro. Verifique o diário antes de salvá-lo novamente.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

@@ -154,7 +154,7 @@ async function listen(server: http.Server): Promise<string> {
   return `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 }
 
-describe("bulk entries refuse amounts that are not decimals (w3/641)", () => {
+describe("bulk entries refuse amounts that are not decimals (w3-routine/641)", () => {
   let server: http.Server;
   let url: string;
 

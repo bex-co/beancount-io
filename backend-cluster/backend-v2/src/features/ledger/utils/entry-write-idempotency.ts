@@ -102,7 +102,7 @@ export function replayedPreviewMessage(commit: string | undefined): string {
 }
 
 /**
- * Run an entry write at most once per `requestId` (w3/m61, owner decision
+ * Run an entry write at most once per `requestId` (w3-routine/m61, owner decision
  * 2026-11-02, after ledger creation's ADR026 contract).
  *
  * - No `requestId`: the write runs exactly as before and the store is never

@@ -1,4 +1,4 @@
-"""Unbalanced stock reductions get a cost-lot hint, not FX (w3/303, w1/398)."""
+"""Unbalanced stock reductions get a cost-lot hint, not FX (w3-routine/303, w1/398)."""
 
 from __future__ import annotations
 

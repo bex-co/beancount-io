@@ -1,4 +1,4 @@
-"""`init --currency` follows the loader's commodity tokens, including single letters (w3/411, w5/693).
+"""`init --currency` follows the loader's commodity tokens, including single letters (w3-routine/411, w5/693).
 
 The validator required two characters (`[A-Z][A-Z0-9'._-]*[A-Z0-9]`), so a
 single-letter ticker like `F` or `C` was refused — even though Beancount

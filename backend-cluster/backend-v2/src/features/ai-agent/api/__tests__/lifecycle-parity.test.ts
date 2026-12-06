@@ -853,7 +853,7 @@ describe("ledger lifecycle through actual adapters and workflow", () => {
       }
     },
   );
-  // w3/m62: one optional argument, the same rules on every surface.
+  // w3-routine/m62: one optional argument, the same rules on every surface.
   it.each(surfaces)(
     "creates a Starter in the currency asked for via %s, and refuses it where it does not apply",
     async (surface) => {

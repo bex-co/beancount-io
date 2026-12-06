@@ -24,7 +24,7 @@ export interface LegacyEntryCommand {
   ledgerId?: string | null;
   entriesInput: LegacyEntryInput[];
   platform: "web" | "mobile";
-  /** Retry key: the same id and request return the first result (w3/m61). */
+  /** Retry key: the same id and request return the first result (w3-routine/m61). */
   requestId?: string | null;
 }
 export interface ILegacyEntryWorkflow {

@@ -1006,7 +1006,7 @@ const faCommon: Record<string, TranslationEntry> = {
     message:
       "این ثبت هنوز در حال ذخیره بود، پس ممکن است از قبل در دفتر شما باشد. پیش از ذخیرهٔ دوباره، دفتر روزنامه را بررسی کنید.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

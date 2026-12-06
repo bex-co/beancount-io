@@ -71,7 +71,7 @@ const surfaces = [
   },
 ];
 
-describe.each(surfaces)("Open Account in $name (w3/557)", (surface) => {
+describe.each(surfaces)("Open Account in $name (w3-routine/557)", (surface) => {
   const type = async (value: string) => {
     fireEvent.change(surface.field(), { target: { value } });
     await waitFor(() => expect(surface.field()).toHaveValue(value));

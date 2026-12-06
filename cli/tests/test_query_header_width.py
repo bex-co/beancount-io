@@ -1,4 +1,4 @@
-"""One-shot query text tables must keep full headers (w3/253)."""
+"""One-shot query text tables must keep full headers (w3-routine/253)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""PRINT with --format csv must be a usage error (w3/242)."""
+"""PRINT with --format csv must be a usage error (w3-routine/242)."""
 
 from __future__ import annotations
 

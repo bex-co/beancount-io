@@ -14,7 +14,7 @@ let seededHistory: string[] = [];
 let urlQuery: string | undefined;
 
 vi.mock("@tanstack/react-router", () => ({
-  // The page guards unsaved input with a router blocker (w3/675).
+  // The page guards unsaved input with a router blocker (w3-routine/675).
   useBlocker: () => ({ status: "idle" }),
   useParams: () => ({ ledgerOwner: "open_ledger", ledgerName: "example" }),
   useSearch: () => ({ query: urlQuery }),

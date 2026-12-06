@@ -1,4 +1,4 @@
-"""Directive query exports must reload with their original values (w3/457)."""
+"""Directive query exports must reload with their original values (w3-routine/457)."""
 
 from __future__ import annotations
 

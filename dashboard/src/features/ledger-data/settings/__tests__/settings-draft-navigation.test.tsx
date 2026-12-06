@@ -1,6 +1,6 @@
 /**
  * An unsaved ledger name or description was lost to Back or a reload without
- * a word (w3/675). Ledger Settings now asks first, as New Entry does
+ * a word (w3-routine/675). Ledger Settings now asks first, as New Entry does
  * (w5/1166). A saved edit, and a rename's move to the ledger's new address,
  * leave at once.
  */

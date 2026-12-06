@@ -256,7 +256,7 @@
 
   <rect x="494" y="1120" width="72" height="28" rx="5" fill="#cf222e"/>
   <text x="530" y="1138" text-anchor="middle" fill="#ffffff" font-weight="600">Save</text>
-  <text x="54" y="1138" fill="#cf222e" font-size="11">Button reads "Save", not "Create ledger" (w3/648's fix was lost in the revert)</text>
+  <text x="54" y="1138" fill="#cf222e" font-size="11">Button reads "Save", not "Create ledger" (w3-routine/648, lost in the revert)</text>
 
   <!-- Native screen -->
   <text x="630" y="780" fill="#57606a">Native · New ledger</text>
@@ -296,7 +296,7 @@
   <text x="978" y="824" font-weight="600">1. Sign-up with next lands on an empty /ledger</text>
   <text x="992" y="842" fill="#57606a">Path B never shows welcome. Decided, not built.</text>
   <text x="978" y="870" font-weight="600">2. The web create button reads "Save"</text>
-  <text x="992" y="888" fill="#57606a">Native says "Create"; web lost the w3/648 rename.</text>
+  <text x="992" y="888" fill="#57606a">Native says "Create"; web lost the w3-routine/648 rename.</text>
   <text x="978" y="916" font-weight="600">3. Sample sits beside Starter as a peer choice</text>
   <text x="992" y="934" fill="#57606a">Web and native: nothing says it is fictional,</text>
   <text x="992" y="950" fill="#57606a">and ledger lists do not mark demo ledgers.</text>

@@ -1,4 +1,4 @@
-"""Bulk transaction JSON must reject unknown top-level fields (w3/225)."""
+"""Bulk transaction JSON must reject unknown top-level fields (w3-routine/225)."""
 
 from __future__ import annotations
 

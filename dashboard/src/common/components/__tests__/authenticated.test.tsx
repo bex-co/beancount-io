@@ -19,7 +19,7 @@ function renderGate() {
   );
 }
 
-describe("Authenticated during an API outage (w3/646)", () => {
+describe("Authenticated during an API outage (w3-routine/646)", () => {
   it("shows the children when signed in", () => {
     state.context = { userProfile: { id: "u1" }, authStatus: "signed-in" };
     renderGate();

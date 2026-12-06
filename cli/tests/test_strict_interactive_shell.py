@@ -1,4 +1,4 @@
-"""`--strict` refuses an interactive session on a ledger that does not load (w3/401).
+"""`--strict` refuses an interactive session on a ledger that does not load (w3-routine/401).
 
 `--strict` refuses a partial answer for a one-shot query, but the no-query/TTY
 branch launched the engine's `shell` command without forwarding the resolved

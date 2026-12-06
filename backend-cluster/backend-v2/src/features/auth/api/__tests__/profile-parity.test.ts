@@ -204,7 +204,7 @@ describe("profile reads through actual adapters and exact-self authorization", (
       await f.close();
     }
   });
-  it("returns a null defaultCurrency alike when none is saved (ADR026, w3/m60/t001)", async () => {
+  it("returns a null defaultCurrency alike when none is saved (ADR026, w3-routine/m60/t001)", async () => {
     const { defaultCurrency: _, ...unset } = user;
     const f = await fixture(caller, true, [], unset);
     try {

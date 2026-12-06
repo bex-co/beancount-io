@@ -203,16 +203,18 @@ DURATION = re.compile(r"(\d+(?:\.\d+)?)\s*(m|h|d|w)")
 DURATION_UNITS = {"m": 60, "h": 3600, "d": 86400, "w": 7 * 86400}
 
 SESSION_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-WORKSTREAM = re.compile(r"w\d+")
+# A workstream: `w<N>`, optionally named with lowercase slug words (`w3-routine`).
+WS = r"w\d+(?:-[a-z0-9]+)*"
+WORKSTREAM = re.compile(WS)
 ITEM_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
 # A worker with no board item: `routine:<name>` or `ci:<workflow slug>`.
 PSEUDO_ID = re.compile(r"(?:routine|ci):[a-z0-9][a-z0-9-]{0,63}")
-ITEM_LABEL = re.compile(r"(w\d+)/([A-Za-z0-9][A-Za-z0-9_.-]{0,127})")
+ITEM_LABEL = re.compile(rf"({WS})/([A-Za-z0-9][A-Za-z0-9_.-]{{0,127}})")
 COMMIT = re.compile(r"[0-9a-fA-F]{7,40}")
 TASK_FILE = re.compile(r"t\d+[\w.-]*\.md")
-DEP_TASK = re.compile(r"(w\d+)/(m[\w.]+)/(t[\w.-]+)")
-DEP_MILESTONE = re.compile(r"(w\d+)/(m[\w.]+)")
-DEP_NOTE = re.compile(r"(w\d+)/(\d[\w.-]*)")
+DEP_TASK = re.compile(rf"({WS})/(m[\w.]+)/(t[\w.-]+)")
+DEP_MILESTONE = re.compile(rf"({WS})/(m[\w.]+)")
+DEP_NOTE = re.compile(rf"({WS})/(\d[\w.-]*)")
 REMOTE_REF = "origin/main"
 
 
@@ -1162,7 +1164,7 @@ def read_payload() -> dict:
 
 def check_workstream(workstream: str) -> None:
     if not WORKSTREAM.fullmatch(workstream):
-        print(f"loopx guard: {workstream!r} is not a workstream id like w2", file=sys.stderr)
+        print(f"loopx guard: {workstream!r} is not a workstream id like w2 or w3-routine", file=sys.stderr)
         sys.exit(2)
 
 
@@ -1231,13 +1233,13 @@ def cmd_forget() -> None:
 def worker_label(label: str) -> str | None:
     """LABEL as `outcome` and `routine-done` settle it, or None when no worker has it.
 
-    A routine or CI fix belongs to no workstream: `w3/routine:dashboard-qa` is
+    A routine or CI fix belongs to no workstream: `w3-routine/routine:dashboard-qa` is
     `routine:dashboard-qa`. A mark kept under the longer form never settled,
     and every routine run ended on the in-flight timer instead.
     """
     if ITEM_LABEL.fullmatch(label):
         return label
-    bare = re.sub(r"^w\d+/", "", label)
+    bare = re.sub(rf"^{WS}/", "", label)
     return bare if PSEUDO_ID.fullmatch(bare) else None
 
 

@@ -365,7 +365,7 @@ export function ledgerWriteFailureMessage(
       limit: limit.toLocaleString(),
     });
   }
-  // Still being written after every retry (w3/m61): it may have landed.
+  // Still being written after every retry (w3-routine/m61): it may have landed.
   // Matched by name: importing the class would pull Apollo and the cache
   // invalidation into every reader of this module.
   if (error instanceof Error && error.name === "EntryWriteMaybeSavedError") {

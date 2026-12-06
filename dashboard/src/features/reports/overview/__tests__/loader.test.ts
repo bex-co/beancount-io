@@ -362,7 +362,7 @@ describe("overviewLoader, the opening month's balances", () => {
     expect(settled).not.toHaveBeenCalled();
   });
 
-  it("starts no month read once the reader leaves while the flows load (w3/680)", async () => {
+  it("starts no month read once the reader leaves while the flows load (w3-routine/680)", async () => {
     vi.stubEnv("SSR", false);
     vi.useFakeTimers({ now: new Date(2026, 10, 16, 12), toFake: ["Date"] });
     let release!: () => void;
@@ -395,7 +395,7 @@ describe("overviewLoader, the opening month's balances", () => {
     expect(stopped).toBe("AbortError");
   });
 
-  it("starts no read for a reader who left before the loader ran (w3/680)", async () => {
+  it("starts no read for a reader who left before the loader ran (w3-routine/680)", async () => {
     vi.stubEnv("SSR", true);
     const query = serve(() => Promise.resolve({ data: {} }));
     const input = unfiltered(query);

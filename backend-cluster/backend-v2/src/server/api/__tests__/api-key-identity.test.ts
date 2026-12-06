@@ -100,7 +100,7 @@ describe("resolving an API key", () => {
     ).resolves.toBeUndefined();
   });
 
-  // w3/651: blocking an account ends its keys too — REST, GraphQL, MCP, and
+  // w3-routine/651: blocking an account ends its keys too — REST, GraphQL, MCP, and
   // Git over HTTPS all resolve keys here.
   it("refuses a key whose account is blocked, and accepts it once unblocked", async () => {
     await expect(

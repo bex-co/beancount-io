@@ -147,7 +147,7 @@ Both catch defects found in the table today, and both are conditions on the row 
 1. **An escape hatch must be able to do the job.** An exemption citing a read-only alternative must not sit on a `write` or `admin` verb.
 2. **An exemption that depends on another decision must cite it by id**, so changing that decision can enumerate what it re-opens.
 
-### D5a — The family parameter shape, settled once (w3/m7/t001)
+### D5a — The family parameter shape, settled once (w3-routine/m7/t001)
 
 The read families take date ranges, accounts, intervals and filters, and answering that per verb would produce sixteen APIs wearing one prefix. It is settled by **reusing what `/journal` already publishes** rather than by inventing:
 
@@ -197,9 +197,9 @@ Every one of the 80 in-scope verbs missing from REST is **also** missing from MC
 
 | Family                     | Verbs | Milestone | Note                                                                                                                                              |
 | -------------------------- | ----- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ledger vocabulary reads    | 11    | `w3/m6`   | Uniform, no arguments — where the porting pattern gets proven cheaply                                                                             |
-| Report and journal reads   | 16    | `w3/m7`   | One design question: parameter and bounding shape for the family                                                                                  |
-| Bank import (Plaid)        | 15    | `w3/m8`   | The D4a family. Needs an authorization decision before a port                                                                                     |
+| Ledger vocabulary reads    | 11    | `w3-routine/m6`   | Uniform, no arguments — where the porting pattern gets proven cheaply                                                                             |
+| Report and journal reads   | 16    | `w3-routine/m7`   | One design question: parameter and bounding shape for the family                                                                                  |
+| Bank import (Plaid)        | 15    | `w3-routine/m8`   | The D4a family. Needs an authorization decision before a port                                                                                     |
 | Files and documents        | 10    | —         | Asset upload/download URLs need a separate decision because they redirect to object storage; archive downloads now use standard v1 identity auth  |
 | Ledger lifecycle and misc  | 10    | —         | `createLedger` / `deleteLedger` / star, plus `health` and `featureFlags` (`public`)                                                               |
 | Collaboration and keys     | 8     | —         | All `admin`. Whether an agent should add collaborators is the same shape of question as m8/t001                                                   |
@@ -242,7 +242,7 @@ The honest long answer: if every verb declared its shape once, parity would be s
 
 ## Open Questions
 
-- ~~Does the URI scheme belong on `beancount://` or `https://`?~~ **Settled in w3/m5/t004: `beancount://{owner}/{name}/…`.** The spec reserves `https://` for resources a client can fetch directly from the web, and these cannot be — reaching one needs the caller's credential, a per-call ledger authorization, and this server in the path. Advertising them as `https://` would invite a client to fetch them itself and collect a 401 from somewhere it did not expect.
+- ~~Does the URI scheme belong on `beancount://` or `https://`?~~ **Settled in w3-routine/m5/t004: `beancount://{owner}/{name}/…`.** The spec reserves `https://` for resources a client can fetch directly from the web, and these cannot be — reaching one needs the caller's credential, a per-call ledger authorization, and this server in the path. Advertising them as `https://` would invite a client to fetch them itself and collect a 401 from somewhere it did not expect.
 - Should reads be reachable **both** ways during the transition, or does a resource replace `runBqlQuery` for the reports it covers? Both is friendlier and doubles the surface. m5 shipped `ledgerFile` alongside the `readLedgerFiles` tool, so the first instance is "both" — one `VERB_TABLE` row now carries `mcp` and `mcpResource` together, which is at least cheap to reverse.
 - Should a resource read be rate-limited on the same budget as a tool call? It is today. But an agent pulling six files into context is one logical act, and charging it six writes' worth of budget may be the wrong shape once the port grows.
 - Does D6's ceiling belong per surface, or per surface × class? A ceiling that lets 20 reads land while an admin verb slips through is not measuring the risky thing.

@@ -50,7 +50,7 @@ Actual native asset `ledger._ledgerOwner._ledgerName.index-Dt5Wt5tH.js`: **whole
 
 ## Dedupe, scope and artifacts
 
-All board states and targeted distribution/quantity/precision searches were checked. [W3/627](../../../w3/done/627.md) fixed floating residue and locale formatting in three tables, retaining the numeric source; its source-driven commodity case was not exercised. m21 fixed unit separation, m52 and1015 exact card text, and1001 the separate shared LineChart text pipeline. None preserves decimals in these distribution items/grouping/renderers. No matching open distribution precision repair was found. Record a residual of1015, without reopening those completed scopes.
+All board states and targeted distribution/quantity/precision searches were checked. [W3/627](../../../w3-routine/done/627.md) fixed floating residue and locale formatting in three tables, retaining the numeric source; its source-driven commodity case was not exercised. m21 fixed unit separation, m52 and1015 exact card text, and1001 the separate shared LineChart text pipeline. None preserves decimals in these distribution items/grouping/renderers. No matching open distribution precision repair was found. Record a residual of1015, without reopening those completed scopes.
 
 This needs data/grouping and renderer changes plus meaningful regression/native coverage, so it is a milestone rather than a sub-hour note. Dashboard only; no backend/API/dependency change, new unit preference, persistent state or product flow is needed. The original distribution cases did not establish Income-vs-expenses or Sankey precision; the independent extension below now does.
 

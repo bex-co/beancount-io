@@ -1013,7 +1013,7 @@ const caCommon: Record<string, TranslationEntry> = {
     message:
       "Aquest assentament encara s'estava desant, així que potser ja és al vostre llibre. Comproveu el diari abans de tornar-lo a desar.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

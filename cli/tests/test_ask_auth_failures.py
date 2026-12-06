@@ -1,4 +1,4 @@
-"""`bea ask` reports a rejected credential like every other command (w3/381).
+"""`bea ask` reports a rejected credential like every other command (w3-routine/381).
 
 `ask` without credentials exits 3 with "Not logged in…". `ask` with a
 *rejected* credential — same meaning, same remedy — exited **1** with the AI

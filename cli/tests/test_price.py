@@ -2195,7 +2195,7 @@ class TestAuthenticatedPrices:
             # `http://`: matching the raw header against a set of literal
             # spellings listed only the `https://` form, so the single most
             # likely failure of the feature reported "redirects are not
-            # followed (HTTP 302)" instead of saying to sign in (w3/386→387).
+            # followed (HTTP 302)" instead of saying to sign in (w3-routine/386→387).
             pytest.param("http://beancount.io/auth/login?next=%2Fprices%2FBTC-USD", id="production-http-with-next"),
             pytest.param("https://beancount.io/auth/login?next=%2Fprices%2FBTC-USD", id="https-with-next"),
             pytest.param("https://beancount.io/auth/login", id="https-bare"),

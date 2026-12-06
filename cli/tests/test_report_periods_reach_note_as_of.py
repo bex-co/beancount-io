@@ -1,4 +1,4 @@
-"""Interval series must reach report as_of when notes post-date txns (w3/349)."""
+"""Interval series must reach report as_of when notes post-date txns (w3-routine/349)."""
 
 from __future__ import annotations
 

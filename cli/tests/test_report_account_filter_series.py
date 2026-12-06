@@ -1,6 +1,6 @@
-"""A filtered report's interval series agree with its headline (w3/395).
+"""A filtered report's interval series agree with its headline (w3-routine/395).
 
-w3/322 pruned the statement trees to the filtered accounts, and w3/379 made
+w3-routine/322 pruned the statement trees to the filtered accounts, and w3-routine/379 made
 that prune honour regexes. The interval series were never narrowed: they came
 straight from the chart module, which aggregates every posting under a root.
 So one successful report gave two different amounts for the same account on

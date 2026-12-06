@@ -5,7 +5,7 @@ import { findImportCurrencyConflicts } from "../import-currency-conflicts";
 /**
  * Smart Import stripped `€`/`£` to parse the number and then posted every row
  * in the one chosen Currency, so `€-1.25` under USD was prepared as
- * -1.25 USD (w4/m44). The symbol table is the CLI's (w3/421).
+ * -1.25 USD (w4/m44). The symbol table is the CLI's (w3-routine/421).
  */
 const POUND = ["GBP", "GIP", "FKP", "SHP", "EGP"];
 

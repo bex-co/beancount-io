@@ -1,4 +1,4 @@
-"""cloud ledger delete must fail auth before asking for --yes (w3/337)."""
+"""cloud ledger delete must fail auth before asking for --yes (w3-routine/337)."""
 
 from __future__ import annotations
 

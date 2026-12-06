@@ -1,4 +1,4 @@
-"""The ledger must hold the value, sign and commodity that were asked for (w3/m49).
+"""The ledger must hold the value, sign and commodity that were asked for (w3-routine/m49).
 
 Every assertion here reads the written file back through Beancount, because the
 bugs these cover all passed `bea check`: the printed preview and the JSON answer
@@ -66,7 +66,7 @@ def _reloaded_values(ledger: Path) -> list[list[Any]]:
 
 
 class TestCustomNegativeValues:
-    """`custom` values must reload as the values that were requested (w3/430)."""
+    """`custom` values must reload as the values that were requested (w3-routine/430)."""
 
     def test_a_negative_number_does_not_merge_into_the_number_before_it(self, tmp_path: Path) -> None:
         ledger = tmp_path / "main.bean"
@@ -205,7 +205,7 @@ class TestCustomNegativeValues:
 
 
 class TestCostSpecWrites:
-    """A cost constraint is written and reported as given (w3/414, w3/416)."""
+    """A cost constraint is written and reported as given (w3-routine/414, w3-routine/416)."""
 
     @pytest.mark.parametrize("spec", ["{}", "{2026-03-01}"])
     def test_a_currencyless_cost_appends_once_and_answers(self, tmp_path: Path, spec: str) -> None:

@@ -19,7 +19,7 @@ Use correctly serialized router-relative destinations consistently across all th
 
 ## Deduplication and evidence
 
-Completed w3/104 added Star/Follow continuations (hook history `af04f1a0`); completed w3/170 hardened safe-next URL validation. Neither owns this component-serialization defect. Preserve both contracts, including unsafe-next rejection. Existing requireAuth tests use empty hashes and do not cover the observed router shape.
+Completed w3-routine/104 added Star/Follow continuations (hook history `af04f1a0`); completed w3-routine/170 hardened safe-next URL validation. Neither owns this component-serialization defect. Preserve both contracts, including unsafe-next rejection. Existing requireAuth tests use empty hashes and do not cover the observed router shape.
 
 Local evidence: `dashboard/tmp/qa-20260917/login-next-hash.json`. No credentials or private data are required to reproduce the public examples. No product fix has been made.
 

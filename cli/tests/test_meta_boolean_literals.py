@@ -1,4 +1,4 @@
-"""CLI --meta true/false must write Beancount boolean metadata (w3/235)."""
+"""CLI --meta true/false must write Beancount boolean metadata (w3-routine/235)."""
 
 from __future__ import annotations
 

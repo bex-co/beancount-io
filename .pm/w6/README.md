@@ -564,7 +564,7 @@ The refreshed eleven-bundle preflight passes ClawHub 0.23.3 dry runs and carries
 The approved local m8–m10/041/042 drafts were copied into an isolated checkout and shipped; the original dirty drafts remain untouched. All marketplace artifacts/evidence are under `backend-cluster/backend-v2/docs/marketplace-submissions/` and the inventory links from the MCP guide. No repository PR, upstream PR/issue, email, paid placement, new project dependency or ledger modification was made. Temporary third-party validation/runtime dependencies and private login URL logs were removed after use; only public-safe provenance/results remain in package tmp.
 
 
-**m6 executable again — 2026-10-21:** final0.3.7 native routing and all six named w3 prerequisites are verified and shipped. Protected nine-bundle publication and independent public-byte/host checks proceed from the live milestone; no new user answer is needed.
+**m6 executable again — 2026-10-21:** final0.3.7 native routing and all six named w3-routine prerequisites are verified and shipped. Protected nine-bundle publication and independent public-byte/host checks proceed from the live milestone; no new user answer is needed.
 
 
 **m6 submission complete — 2026-10-21:** the execution phase above is followed by successful protected submission39679035375 and an actual public-promotion wait. Continue independent w6 work and every newly public listing; no repeat upload or user resume is needed.

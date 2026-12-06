@@ -1015,7 +1015,7 @@ const frCommon: Record<string, TranslationEntry> = {
     message:
       "Cette écriture était encore en cours d'enregistrement ; elle est peut-être déjà dans votre registre. Vérifiez le journal avant de l'enregistrer à nouveau.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

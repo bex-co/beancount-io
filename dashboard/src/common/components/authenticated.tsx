@@ -16,7 +16,7 @@ export const Authenticated = ({ children, fallback }: AuthenticatedProps) => {
   const authStatus = useAuthStatus();
   // While the identity probe is unavailable (an API outage, not a sign-out),
   // show neither side: the fallback is signed-out UI such as "Log In", which
-  // would tell a signed-in user their session is gone (w3/646).
+  // would tell a signed-in user their session is gone (w3-routine/646).
   if (authStatus === "unavailable") {
     return null;
   }

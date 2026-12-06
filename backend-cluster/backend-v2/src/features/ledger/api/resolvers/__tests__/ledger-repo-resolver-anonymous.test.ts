@@ -9,7 +9,7 @@ import { UnauthenticatedError } from "@/shared/errors";
 
 /**
  * w1/223. `listCommits` and `getCommitDetails` answer anonymously on a public
- * ledger (w3/497), but `getLatestLedgerCommit` carried `@Authenticated()` and
+ * ledger (w3-routine/497), but `getLatestLedgerCommit` carried `@Authenticated()` and
  * refused before the repository-read check that admits such a visitor. Run
  * through the real decorators, scope gate and authorization service.
  */

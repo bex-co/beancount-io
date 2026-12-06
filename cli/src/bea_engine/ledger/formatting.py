@@ -4,9 +4,9 @@ Formatting used to happen in the frontend around `bean-format --in-place`: the
 user's own file was handed to upstream, which truncates it and writes the
 aligned text back, and then the frontend rewrote it a second time for the
 canonical posting indent. Neither write was staged and neither took the ledger
-lock, so an interrupt could leave the file empty (w3/435) and a concurrent
+lock, so an interrupt could leave the file empty (w3-routine/435) and a concurrent
 `bea add` that had already reported success could be silently discarded
-(w3/434).
+(w3-routine/434).
 
 Upstream's alignment is a pure text transformation — `align_beancount` *is*
 `bean-format`, which deliberately does not parse — so the engine runs it in

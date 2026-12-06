@@ -10,7 +10,7 @@ import { DraftSessionNotice } from "@/common/components/draft-session-notice";
  * dialog it guards. Pass `navigation` while a dialog is open to guard browser
  * exits too. Keep editing returns focus to the specified field or to the
  * control that had focus when leaving was requested.
- * Entry Context asks the same way (w3/565); New Entry and Add Budget closed
+ * Entry Context asks the same way (w3-routine/565); New Entry and Add Budget closed
  * on one stray click (w2/123).
  */
 export function useDiscardDraftGuard(

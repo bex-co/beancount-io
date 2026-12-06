@@ -19,7 +19,7 @@ const EXPECTED_PRESETS = [
   "blank@1",
 ];
 
-describe("setup catalog (w3/m53/t001)", () => {
+describe("setup catalog (w3-routine/m53/t001)", () => {
   it("freezes every ADR026 preset at version 1", () => {
     expect(setupCatalog.presets.map((preset) => preset.id)).toEqual(
       EXPECTED_PRESETS,
@@ -75,7 +75,7 @@ describe("setup catalog (w3/m53/t001)", () => {
   });
 });
 
-describe("setup catalog modules (w3/m59/t001)", () => {
+describe("setup catalog modules (w3-routine/m59/t001)", () => {
   const EXPECTED_MODULES = [
     "investments@1",
     "rental-property@1",

@@ -1,4 +1,4 @@
-"""Mid-period reports must not invent Equity:Opening-Balances (w3/288)."""
+"""Mid-period reports must not invent Equity:Opening-Balances (w3-routine/288)."""
 
 from __future__ import annotations
 

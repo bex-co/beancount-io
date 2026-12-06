@@ -60,7 +60,7 @@ export default function ErrorPage({ error, reset }: ErrorComponentProps) {
     error?.constructor?.name === "ZodError";
 
   // A recognized failure category (a gateway 502, a network failure, …)
-  // names itself truthfully instead of the generic page copy (w3/646).
+  // names itself truthfully instead of the generic page copy (w3-routine/646).
   const mappedDescription = t(
     getErrorMessageKey(error, "common.errorDescription"),
   );

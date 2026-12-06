@@ -1,6 +1,6 @@
-"""A failed `doctor roundtrip` comparison exits 1 (w3/410).
+"""A failed `doctor roundtrip` comparison exits 1 (w3-routine/410).
 
-w3/371 stopped `roundtrip` reporting success for input that does not parse.
+w3-routine/371 stopped `roundtrip` reporting success for input that does not parse.
 This is the other half: input that parses fine, whose *comparison* fails.
 Upstream logs `Entries differ!` and returns 0 regardless, so a valid ledger
 that does not survive its own print/parse cycle looked identical to a clean
@@ -106,7 +106,7 @@ def test_the_native_trace_is_still_shown(tmp_path: Path) -> None:
 
 
 def test_unparseable_input_keeps_its_own_failure(tmp_path: Path) -> None:
-    """w3/371's behaviour, which shares this wrapper."""
+    """w3-routine/371's behaviour, which shares this wrapper."""
     ledger = _ledger(tmp_path, "this is not beancount\n")
 
     done = _bea(tmp_path, "doctor", "roundtrip", str(ledger))
@@ -117,7 +117,7 @@ def test_unparseable_input_keeps_its_own_failure(tmp_path: Path) -> None:
 
 
 def test_the_collision_guard_still_runs_first(tmp_path: Path) -> None:
-    """w3/409 shares this wrapper too; neither safeguard may displace the other."""
+    """w3-routine/409 shares this wrapper too; neither safeguard may displace the other."""
     ledger = _ledger(tmp_path, PLAIN)
     artifact = tmp_path / "main.roundtrip1.bean"
     artifact.write_text("; mine\n", encoding="utf-8")

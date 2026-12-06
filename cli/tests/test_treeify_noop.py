@@ -55,7 +55,7 @@ def test_treeify_success_path_renders_tree(tmp_path: Path) -> None:
 
 
 def test_treeify_refuses_an_existing_ledger_file_unless_forced(tmp_path: Path) -> None:
-    """A ledger file treeify was never given is not replaced without `--force` (w3/m48)."""
+    """A ledger file treeify was never given is not replaced without `--force` (w3-routine/m48)."""
     foreign = tmp_path / "somebody-else.bean"
     foreign.write_text('option "title" "OTHER LEDGER"\n')
 

@@ -1,4 +1,4 @@
-"""A generated feed never overwrites a copied local file (w3/413).
+"""A generated feed never overwrites a copied local file (w3-routine/413).
 
 `export_portable` built two destination maps independently: copied files kept
 their paths under the root, and each managed feed went to

@@ -740,7 +740,7 @@ describe("Saving a file", () => {
     });
   }
 
-  it("does not report the user's own save as out of date (w3/650)", async () => {
+  it("does not report the user's own save as out of date (w3-routine/650)", async () => {
     await save();
     expect(server.head).toBe("c3");
     await poll();

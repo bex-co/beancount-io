@@ -31,4 +31,4 @@
 - **Expected outcome:** useful multi-unit aggregates and PRINT results remain readable at both widths.
 - **Why now:** m37's multi-unit renderer and valid engine strings meet a36px/nowrap virtual cell that cannot display them completely.
 - **Adoption surface:** verify existing BQL examples, query execution and result affordances; document a new full-value action only if the chosen repair introduces one.
-- **Coordination:** preserve completed w3/m28 and m37. w4/077 is a separate row-count translation; w4/081 is a different hierarchy amount renderer.
+- **Coordination:** preserve completed w3-routine/m28 and m37. w4/077 is a separate row-count translation; w4/081 is a different hierarchy amount renderer.

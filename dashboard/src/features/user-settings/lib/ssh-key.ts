@@ -12,7 +12,7 @@ const PUTTY_PRIVATE_KEY = /^PuTTY-User-Key-File-\d+:/im;
 
 /**
  * Whether pasted text is (or contains) a private key, so the dialog can keep
- * it in the browser instead of sending it to be refused (w3/678).
+ * it in the browser instead of sending it to be refused (w3-routine/678).
  */
 export function looksLikePrivateKey(text: string): boolean {
   return PRIVATE_KEY_HEADER.test(text) || PUTTY_PRIVATE_KEY.test(text);

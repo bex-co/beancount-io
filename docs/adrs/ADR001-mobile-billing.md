@@ -390,7 +390,7 @@ What a subscriber sees depends on three things: which source bills them (none, S
 - Plan state now lives in two shapes: Stripe through `paid_customers` and live reads, stores through `store_subscriptions`.
 - A subscriber can manage billing only on the plan's home surface. Stripe subscribers cannot manage it from the apps, and store subscribers cannot change it from the Web.
 - Store receipts are not business invoices, and outside the US the apps cannot say that the Web provides them. A business that needs invoices switches to Stripe (D15).
-- The app's own purchase funnel cannot be measured, because the app ships no analytics (`.pm` `w3/001`). Measuring it would need a board decision to bring analytics back.
+- The app's own purchase funnel cannot be measured, because the app ships no analytics (`.pm` `w3-routine/001`). Measuring it would need a board decision to bring analytics back.
 
 ## Alternatives Considered
 

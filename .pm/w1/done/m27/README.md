@@ -29,7 +29,7 @@
 
 ## Source + Goal linkage
 
-- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 5. Absorbs continuous CLI QA inbox notes w3/240 (major), 259, 260 (major), 272, 291, 297, 304, 309 (major), 365, 367.
+- **Source:** `/pm-brainstorm for w1` 2026-09-16, item 5. Absorbs continuous CLI QA inbox notes w3-routine/240 (major), 259, 260 (major), 272, 291, 297, 304, 309 (major), 365, 367.
 - **Goal linkage:** **A1 — Agent-native accounting.** `bea add transactions --from -` is the write primitive every `beancount-*` skill uses, and the value an agent computes must be the value the books record. Silent rounding is the one class of accounting bug a user cannot see.
 - **Expected outcome:** An agent can pipe computed amounts into the ledger and know the books hold exactly what it sent, and a retried write after a timeout leaves one directive rather than two.
 - **Why now:** w1/028 removed IEEE-754 rounding from three write paths, but the bulk JSON path — the one the skills actually use — still accepts floats and writes their binary expansion. The idempotency half matters for the same audience: agents retry, and today a retry silently duplicates a price or an assertion.

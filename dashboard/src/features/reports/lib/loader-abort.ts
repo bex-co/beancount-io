@@ -1,5 +1,5 @@
 /**
- * Report loaders stop reading once the reader has left the page (w3/680).
+ * Report loaders stop reading once the reader has left the page (w3-routine/680).
  *
  * The router aborts a loader's `abortController` when navigation moves on.
  * From then on a report loader starts no further read and settles at once

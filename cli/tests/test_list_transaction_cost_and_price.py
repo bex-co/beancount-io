@@ -1,4 +1,4 @@
-"""The transaction table carries cost and price, not bare units (w3/366)."""
+"""The transaction table carries cost and price, not bare units (w3-routine/366)."""
 
 from __future__ import annotations
 

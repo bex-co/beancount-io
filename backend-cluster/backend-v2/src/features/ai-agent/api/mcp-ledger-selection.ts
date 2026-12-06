@@ -36,7 +36,7 @@ export const ledgerSelection = z
   .describe("Ledger as owner/name; see the server instructions.");
 
 /**
- * MCP's `requestId` (w3/m61). It carries no description because every write
+ * MCP's `requestId` (w3-routine/m61). It carries no description because every write
  * tool repeats it in tools/list, which has a byte budget; the server
  * instructions explain it once, and a mismatched or in-progress id explains
  * itself in its refusal. REST and GraphQL carry the full description; the

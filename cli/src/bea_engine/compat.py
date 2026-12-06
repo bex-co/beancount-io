@@ -137,7 +137,7 @@ def _install_source_locations() -> None:
     the entry to a file that does not exist: `list --on-disk` hid it, `list`
     called it generated, `import` and `add balance` wrote it again, and a date
     there failed every `list` (w5/630). The location stays, and the key is an
-    error at its directive, as bulk input already refuses it (w3/284). Every
+    error at its directive, as bulk input already refuses it (w3-routine/284). Every
     parse goes through the builder, so one patch covers every reader.
     """
     from beancount.parser import grammar

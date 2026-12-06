@@ -1,4 +1,4 @@
-"""Unquoted FROM accounts/balances must hit the real tables (w3/246, w3/247)."""
+"""Unquoted FROM accounts/balances must hit the real tables (w3-routine/246, w3-routine/247)."""
 
 from __future__ import annotations
 

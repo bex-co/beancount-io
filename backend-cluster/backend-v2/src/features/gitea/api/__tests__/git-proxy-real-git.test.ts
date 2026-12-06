@@ -36,7 +36,7 @@ import { clearRateLimitStores } from "@/shared/rate-limiter";
 import { setGitProxyHandler } from "../git-proxy-handler";
 
 /**
- * Git over HTTPS as a real `git` client sees it (w3/m68): the proxy in front
+ * Git over HTTPS as a real `git` client sees it (w3-routine/m68): the proxy in front
  * of a stand-in Gitea that is `git http-backend`, so the 401 text, the 403
  * text, and the `remote:` hint are checked as git prints them, and a clone or
  * push that the proxy lets through actually completes.

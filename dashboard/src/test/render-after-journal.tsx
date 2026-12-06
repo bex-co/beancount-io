@@ -13,7 +13,7 @@ import { onTestFinished } from "vitest";
 /**
  * Opens `url` one Back step after Journal, in a real router on the browser's
  * own history, so a test can press Back and raise `beforeunload` the way a
- * reader's browser does (w5/1166, w3/675). Journal and the Files tree render
+ * reader's browser does (w5/1166, w3-routine/675). Journal and the Files tree render
  * their names as headings, for a test to see where a departure landed.
  */
 export async function renderAfterJournal(

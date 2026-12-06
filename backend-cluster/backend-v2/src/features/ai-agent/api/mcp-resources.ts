@@ -64,9 +64,9 @@ import type { LedgerArchive } from "@/features/ledger/service/ledger-archive-ser
  * primitives, and it is the line this fragment follows: reads here, actions in
  * `mcp-tools.ts`.
  *
- * Twenty-one templates: the ledger's vocabulary (w3/m6), its analysis reads
- * (w3/m7), and file contents — the one w3/m5 proved the shape with. The
- * bank-import family follows in w3/m8.
+ * Twenty-one templates: the ledger's vocabulary (w3-routine/m6), its analysis reads
+ * (w3-routine/m7), and file contents — the one w3-routine/m5 proved the shape with. The
+ * bank-import family follows in w3-routine/m8.
  */
 
 /**
@@ -243,7 +243,7 @@ const vocabularyResources: readonly McpResourceDescriptor[] =
 const INTERVAL_HINT = `\`interval\`: ${REPORT_INTERVAL_DESCRIPTION}`;
 
 /**
- * The analysis reads, as templates (w3/m7).
+ * The analysis reads, as templates (w3-routine/m7).
  *
  * Same construction as the vocabulary ones and the same reason: one
  * `ANALYSIS_READS` list, two adapters.
@@ -300,7 +300,7 @@ const analysisResources: readonly McpResourceDescriptor[] = ANALYSIS_READS.map(
 );
 
 /**
- * The bank reads, as templates (w3/m8).
+ * The bank reads, as templates (w3-routine/m8).
  *
  * Hand-written rather than derived from a shared list, because unlike the
  * ledger families these do not share one service signature — some take an item

@@ -1,4 +1,4 @@
-"""Non-partial bulk add must not overstate --partial write counts (w3/231)."""
+"""Non-partial bulk add must not overstate --partial write counts (w3-routine/231)."""
 
 from __future__ import annotations
 

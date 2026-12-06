@@ -10,14 +10,14 @@
 - Replaces: PRFAQ001 (Start a ledger that fits your life and work), ADR021 (Ledger creation experience), and the 2026-10-26 ADR026 (Locale, language, and currency defaults). Those three described one journey from three angles, disagreed on which governed, and drifted from the code; they are deleted. Number 021 stays unused, like 004–006.
 - Scope: everything between a visitor deciding to try Beancount.io and their first useful financial result: sign-up and where it lands, creating the first ledger, the shared setup contract every client and agent uses, the starter catalog, language and currency defaults, and the first steps after creation. This record adds no roadmap items; only `/pm` writes the board.
 
-> **Suspended 2026-11-12 by the owner.** The design, especially the creation form in [section 2](#2-creating-the-first-ledger), is not yet good enough to build. Until a new owner decision revives this record, do not schedule work from it. Still in effect: what is already shipped (the setup specification, preview, catalog, and idempotent create on REST, GraphQL, and MCP; `bea init` and `bea cloud ledger create` presets; the profile `defaultCurrency`) and today's single creation form, which since 2026-11-12 carries a prefilled Currency field ([w3/m62](../../.pm/w3/README.md)). The decisions marked "not built" below, including the zero-ledger landing and the multi-select form, are paused, not approved.
+> **Suspended 2026-11-12 by the owner.** The design, especially the creation form in [section 2](#2-creating-the-first-ledger), is not yet good enough to build. Until a new owner decision revives this record, do not schedule work from it. Still in effect: what is already shipped (the setup specification, preview, catalog, and idempotent create on REST, GraphQL, and MCP; `bea init` and `bea cloud ledger create` presets; the profile `defaultCurrency`) and today's single creation form, which since 2026-11-12 carries a prefilled Currency field ([w3-routine/m62](../../.pm/w3-routine/README.md)). The decisions marked "not built" below, including the zero-ledger landing and the multi-select form, are paused, not approved.
 
 ## Context
 
 A newcomer should go from zero to a ledger that fits their life, with one useful result, in minutes, in the browser, the native app, or the terminal, and an agent should be able to do the same through the API. Three earlier records each covered part of that journey. Measured against the code on 2026-11-08, the result is:
 
 - **The contract is good and shipped.** One versioned setup specification creates a ledger on REST, GraphQL, and MCP, with a preview, idempotent retries, a catalog of eight starters and three personal modules, and the same presets in `bea init` and `bea cloud ledger create`. See [What is built](#what-is-built).
-- **The guided screens were not good, and were reverted.** A staged flow (w3/m54, 2026-10-20) and its two-step successor (w3/m60, 2026-11-01) put nine choice cards on the first screen: eight purposes plus a separately boxed Sample. Each card was described by the starter's internal first-result line ("Record a purchase and understand its effect on money remaining"), not by who it is for. A note that only made sense under Personal ("a company, a club, or money shared with other people belongs in its own ledger") sat between the groups for every choice, and nothing said the separated Sample was fictional. On 2026-11-07 the owner judged it too rough and both clients went back to the single form: name, Starter or Sample, description, visibility.
+- **The guided screens were not good, and were reverted.** A staged flow (w3-routine/m54, 2026-10-20) and its two-step successor (w3-routine/m60, 2026-11-01) put nine choice cards on the first screen: eight purposes plus a separately boxed Sample. Each card was described by the starter's internal first-result line ("Record a purchase and understand its effect on money remaining"), not by who it is for. A note that only made sense under Personal ("a company, a club, or money shared with other people belongs in its own ledger") sat between the groups for every choice, and nothing said the separated Sample was fictional. On 2026-11-07 the owner judged it too rough and both clients went back to the single form: name, Starter or Sample, description, visibility.
 - **Nobody owned the moment after sign-up.** A visitor who follows the marketing site's sign-in link (`/ledger?utm_…`), then signs up, is sent back to `next` = `/ledger`, an empty ledger list. They never see the welcome page, because only a sign-up without `next` goes there ([`register-otp.tsx`](../../dashboard/src/features/auth/pages/register/register-otp.tsx)) and the list does not redirect a user with no ledgers.
 
 ![Onboarding as built on 2026-11-09: five paths to a first ledger, the two creation screens, and the gaps](../images/ADR026-onboarding-today.svg)
@@ -102,7 +102,7 @@ Show one recommended next action with the others visible: **Record a transaction
 
 ## Setup specification
 
-`setup` is one optional object on ledger creation. Callers that omit it get today's Starter, unchanged. Shipped on REST (`POST /api-gateway/v1/ledgers`), GraphQL (`createLedger`), and MCP (`createLedger`), in w3/m53 and w3/m59.
+`setup` is one optional object on ledger creation. Callers that omit it get today's Starter, unchanged. Shipped on REST (`POST /api-gateway/v1/ledgers`), GraphQL (`createLedger`), and MCP (`createLedger`), in w3-routine/m53 and w3-routine/m59.
 
 | Field | Meaning | Default |
 | --- | --- | --- |
@@ -121,7 +121,7 @@ Rules:
 - `unknown`, `zero`, and `known` stay distinct. `unknown` writes no posting and marks the account unverified in portable metadata (`bcio_opening_balance_status`); `zero` is a confirmed start; `known` writes the opening transaction the day before `historyStart` and a balance assertion on it. Money the customer says they owe is stored as the negative liability posting.
 - `name` stays the ASCII repository address. Clients suggest it from the title and fall back to `my-book` when the title cannot form one (`家計簿`). The server never derives an address.
 - **Preview** (`previewLedgerSetup` on GraphQL, its REST and MCP twins) runs the same builder and validation under the same `LEDGER_CREATE` authorization and creates nothing.
-- **Idempotent create:** an optional `requestId` (1–200 characters). Within 24 hours the same id with the same request returns the original ledger, the same id with a different request is a validation error, and a repeat while the first attempt runs is a retryable in-progress answer. Entry writes use the same contract (w3/m61).
+- **Idempotent create:** an optional `requestId` (1–200 characters). Within 24 hours the same id with the same request returns the original ledger, the same id with a different request is a validation error, and a repeat while the first attempt runs is a retryable in-progress answer. Entry writes use the same contract (w3-routine/m61).
 - **Older backends** refuse `setup` and `requestId` as unknown input. A client must say "this server does not support guided setup" and offer the server's defaults as an explicit choice, never drop the fields and retry silently. Deploy backend support before any client sends them.
 - Parity follows the [required workflow](../../backend-cluster/backend-v2/AGENTS.md#required-api-parity-workflow). Sign-up's default-ledger options are GraphQL-only by the documented session-ceremony exemption.
 
@@ -165,7 +165,7 @@ Inference happens only on a client a person is looking at; servers never infer.
 
 **Interface language**, first match wins: `?lang=`, then the `i18nextLng` cookie (written only by an explicit choice), then the account's saved `locale`, then the request's `Accept-Language`, then `en`. An inferred language is never saved. Registration stores the language the customer registered in instead of the hardcoded `"en"` ([`auth-service.ts`](../../backend-cluster/backend-v2/src/features/auth/service/auth-service.ts)), and changing language while signed in writes `locale` through `updateProfile`. Not yet built.
 
-**Saved currency preference:** the account's nullable `defaultCurrency` (shipped in w3/m60: readable on REST, GraphQL, and MCP; written only through GraphQL `updateProfile`). It is written when the customer changes a suggested currency during creation or in settings, and when an unchanged suggestion is accepted while none is stored. It is a suggestion, never a constraint, and API creation never reads it.
+**Saved currency preference:** the account's nullable `defaultCurrency` (shipped in w3-routine/m60: readable on REST, GraphQL, and MCP; written only through GraphQL `updateProfile`). It is written when the customer changes a suggested currency during creation or in settings, and when an unchanged suggestion is accepted while none is stored. It is a suggestion, never a constraint, and API creation never reads it.
 
 **Currency suggestion**, resolved once per flow and kept across re-renders, back navigation, errors, and OTP:
 
@@ -185,17 +185,17 @@ When step 4 applies and the browser's time zone maps to a different currency, st
 
 | Part | Status |
 | --- | --- |
-| Setup specification, preview, catalog, fixtures, both engines | Shipped (w3/m53, w3/m59) on REST, GraphQL, MCP |
-| `requestId` idempotent creation | Shipped (w3/m53); entry writes too (w3/m61) |
+| Setup specification, preview, catalog, fixtures, both engines | Shipped (w3-routine/m53, w3-routine/m59) on REST, GraphQL, MCP |
+| `requestId` idempotent creation | Shipped (w3-routine/m53); entry writes too (w3-routine/m61) |
 | `bea init --preset/--module/--title`; `bea cloud ledger create --preset/--module/--title/--currency` with a `requestId` | Shipped |
 | Private default ledger at consent sign-up; Starter without example money | Shipped (`80e3b7cd`, `2d754ae2`) |
-| `defaultCurrency` on the profile | Shipped (w3/m60) |
+| `defaultCurrency` on the profile | Shipped (w3-routine/m60) |
 | Guided creation screens on web and native | Shipped 2026-11-01, reverted 2026-11-07; single form today |
-| Web create button labelled **Create ledger** | Lost in the revert, restored with w3/m62 |
+| Web create button labelled **Create ledger** | Lost in the revert, restored with w3-routine/m62 |
 | Zero-ledger landing on welcome | Not built |
 | Next step after creation | Not built |
 | Language from `Accept-Language`, saved `locale`, CLI locale prefill | Not built |
-| Currency suggestion on screen | Reverted with the guided screens. Since w3/m62 the single form has one Currency field for Starter, prefilled from the saved `defaultCurrency`, then the device or browser region, then USD, with no source label or time-zone candidate. `createLedger` takes an optional `currency`; a request without it is unchanged |
+| Currency suggestion on screen | Reverted with the guided screens. Since w3-routine/m62 the single form has one Currency field for Starter, prefilled from the saved `defaultCurrency`, then the device or browser region, then USD, with no source label or time-zone candidate. `createLedger` takes an optional `currency`; a request without it is unchanged |
 | Sign-up currency for the default ledger | Not built |
 | Local-to-hosted `--from`, example experience before sign-up | Not built |
 

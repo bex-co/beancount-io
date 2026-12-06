@@ -1,4 +1,4 @@
-"""import ID conflicts must not recommend --duplicates (w3/326)."""
+"""import ID conflicts must not recommend --duplicates (w3-routine/326)."""
 
 from __future__ import annotations
 

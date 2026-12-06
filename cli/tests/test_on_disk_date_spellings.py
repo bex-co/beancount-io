@@ -1,4 +1,4 @@
-"""Any date spelling Beancount accepts still counts as written on disk (w3/394).
+"""Any date spelling Beancount accepts still counts as written on disk (w3-routine/394).
 
 `entry_generated()` decides whether a plugin synthesized an entry by looking at
 the source line and checking that it starts this directive — "exactly what

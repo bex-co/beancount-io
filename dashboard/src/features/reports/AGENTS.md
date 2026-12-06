@@ -263,7 +263,7 @@ first client rendering. The file query uses `no-cache` and writes the request
 cache only on timely success, so even an uncancelled late response cannot race
 the router's single cache extraction. Keep that handoff when changing hydration.
 
-A report loader stops once the reader leaves (w3/680). Start each of its
+A report loader stops once the reader leaves (w3-routine/680). Start each of its
 read stages through `whileOnPage(abortController.signal, …)`
 (`lib/loader-abort.ts`), or call `assertStillOnPage` before reads it starts
 directly: a read that depends on an earlier one (Cash Flow's activity read

@@ -315,7 +315,7 @@ def test_hash_matches_the_skill_worked_example(tmp_path: Path) -> None:
     )
     assert run(book, source, "--apply", config=config).exit_code == 0
     # The worked example from the skill reference, recomputed for the exact
-    # amount form: `-54.20` is written `-54.2 USD` (w3/m45).
+    # amount form: `-54.20` is written `-54.2 USD` (w3-routine/m45).
     base = b"2026-05-07|-54.2 USD|TRADER JOES #123 SEATTLE WA|Assets:Bank:Checking"
     assert _import_ids(book) == ["csv:sha256:" + hashlib.sha256(base).hexdigest()[:16]]
 
@@ -571,7 +571,7 @@ def test_csv_bad_row_reports_line_and_column(book: Path, isolated_config: Path) 
     result = csv_result(book, CSV_HEADER + CSV_ROW.replace("-5.25", "five"))
     assert result.exit_code == 2
     # The sole data row is Row 1; "line 2" is its physical line, labelled as
-    # such so the two numbers cannot be read as one (w3/385).
+    # such so the two numbers cannot be read as one (w3-routine/385).
     assert "Row 1 (line 2)" in result.stderr and "'Amount'" in result.stderr
 
 
@@ -2050,7 +2050,7 @@ class TestImportFixtureSet:
 
 
 class TestCsvDebitCreditSigns:
-    """A debit posts negative by magnitude, and a zero cell is an empty cell (w3/424)."""
+    """A debit posts negative by magnitude, and a zero cell is an empty cell (w3-routine/424)."""
 
     MAPPING = "date=Date,debit=Money Out,credit=Money In,narration=Description"
 
@@ -2107,7 +2107,7 @@ class TestCsvDebitCreditSigns:
 
 
 class TestCsvRowCurrency:
-    """An imported row's commodity comes from the account, not the ledger (w3/421)."""
+    """An imported row's commodity comes from the account, not the ledger (w3-routine/421)."""
 
     MAPPING = "date=Date,amount=Amount,narration=Description"
 

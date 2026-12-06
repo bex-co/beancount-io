@@ -1,4 +1,4 @@
-"""A CSV row wider than its header is refused, not silently truncated (w3/405).
+"""A CSV row wider than its header is refused, not silently truncated (w3-routine/405).
 
 `open_records` keyed each row by enumerating the headers, so everything past
 the last one vanished and the surviving cells shifted. An unquoted thousands

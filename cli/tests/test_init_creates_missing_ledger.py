@@ -1,4 +1,4 @@
-"""bea init must create a ledger that does not exist yet (regression after w3/264)."""
+"""bea init must create a ledger that does not exist yet (regression after w3-routine/264)."""
 
 from __future__ import annotations
 

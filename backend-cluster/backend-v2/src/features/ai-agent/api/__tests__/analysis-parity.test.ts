@@ -142,7 +142,7 @@ const uriFor = (read: (typeof ANALYSIS_READS)[number]) => {
 };
 
 /**
- * w3/m7 — the ten analysis reads on REST and MCP.
+ * w3-routine/m7 — the ten analysis reads on REST and MCP.
  *
  * As in m6, the property under test is that the two surfaces resolve through
  * the same service call. Each fake returns a value naming its own method, so a

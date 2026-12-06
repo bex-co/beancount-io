@@ -3203,7 +3203,7 @@ were committed, and the hint says to send the same call again, with the same
 
 `addLedgerEntries`, `appendLedgerText`, and `insertReceiptTransaction` take an
 optional `requestId` (1–200 characters), as do their REST and GraphQL twins and
-the legacy `addEntries` (w3/m61). It copies ledger creation's contract
+the legacy `addEntries` (w3-routine/m61). It copies ledger creation's contract
 (ADR026). Send a new id for each write, and reuse it only to retry that write
 after a timeout or a dropped reply (a ledger timeout answers `SERVICE_UNAVAILABLE` with a hint saying so):
 

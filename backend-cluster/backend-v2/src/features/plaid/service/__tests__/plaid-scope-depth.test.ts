@@ -17,7 +17,7 @@ import type { Identity } from "@/server/api/identity";
 const authorizeOrThrow = jest.fn().mockResolvedValue({ allowed: true });
 
 /**
- * w3/m9 — a Plaid service authorizes as its caller.
+ * w3-routine/m9 — a Plaid service authorizes as its caller.
  *
  * Driven through a real service method with **no transport in the picture**,
  * which is the whole point. Before m9 the services rebuilt

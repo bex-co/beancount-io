@@ -1,4 +1,4 @@
-"""`bea init --module` adds the setup-catalog modules to a personal ledger (w3/m59/t003)."""
+"""`bea init --module` adds the setup-catalog modules to a personal ledger (w3-routine/m59/t003)."""
 
 from __future__ import annotations
 

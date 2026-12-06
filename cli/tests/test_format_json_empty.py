@@ -1,4 +1,4 @@
-"""--json format -i on an empty tree must emit an envelope (w3/249)."""
+"""--json format -i on an empty tree must emit an envelope (w3-routine/249)."""
 
 from __future__ import annotations
 

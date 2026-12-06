@@ -34,7 +34,7 @@
 
 - `backend-cluster/ledger/src/features/ledger/service/ledger-journal-service.ts`: `deleteSourceSlice` (line 788), `deleteMultiSourceSlices` (835) and `updateSourceSlice` (904) call `commitTransforms` directly. None of them projects the result through `checkProjectedErrors` the way `backend-cluster/ledger/src/api/entries.ts:223-247` does before committing.
 - MCP's `editEntrySource` / delete tools wrap the same calls in `withPostWriteValidation` (`backend-cluster/backend-v2/src/features/ai-agent/api/mcp-source-slices.ts:54`). They report new errors *after* the commit, so an agent learns the ledger is broken only once it already is.
-- The dashboard covers this after the fact with `useWriteOutcome` (w3/640). Mobile has no equivalent: no screen compares ledger errors before and after a write.
+- The dashboard covers this after the fact with `useWriteOutcome` (w3-routine/640). Mobile has no equivalent: no screen compares ledger errors before and after a write.
 
 ## Fix
 
@@ -44,7 +44,7 @@
 
 ## Source + Goal linkage
 
-- **Source:** mobile QA run 2026-10-20 (`/qa-find-bugs-mobile w21`), the repros above. It extends w0/m2 (done), which deliberately covered only structured adds, and w3/640 (done), which added the dashboard's after-the-fact warning.
+- **Source:** mobile QA run 2026-10-20 (`/qa-find-bugs-mobile w21`), the repros above. It extends w0/m2 (done), which deliberately covered only structured adds, and w3-routine/640 (done), which added the dashboard's after-the-fact warning.
 - **Goal linkage:** **A1 — Agent-native accounting.** An agent editing or deleting entries through MCP or REST gets a refusal it can act on, instead of a broken ledger and a post-hoc validation note. **A2:** native-app users stop being told "saved" / "deleted" when the write just broke their balance assertions.
 - **Expected outcome:** no client can break a hosted ledger by accident with a single edit or delete. Every structured write path (add, edit, delete) shares one refusal contract and one opt-out.
 - **Why now:** w0/m2 shipped the refusal for adds three days ago, so add and edit now disagree. An edit can produce exactly the state an add is refused for. The shared contract and error mapping already exist, so this is the cheapest moment to close the gap.

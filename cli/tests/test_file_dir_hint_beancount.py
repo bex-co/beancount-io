@@ -1,4 +1,4 @@
-"""Directory --file hints prefer an existing main.beancount (w3/343)."""
+"""Directory --file hints prefer an existing main.beancount (w3-routine/343)."""
 
 from __future__ import annotations
 

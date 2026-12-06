@@ -1445,7 +1445,7 @@ def _pad_past_valueless_customs() -> None:
     failed too: `check` named neither the line to fix nor a true failure. The
     plugin now pads with those customs holding an empty list of values, as
     every reader here already treats them, and reports each one at its line
-    with the remedy `bea add custom` gives (w3/232). The error is the plugin's
+    with the remedy `bea add custom` gives (w3-routine/232). The error is the plugin's
     own `PadError`, so Beancount's load cache stays readable by upstream tools.
     """
     from beancount.core.data import Custom

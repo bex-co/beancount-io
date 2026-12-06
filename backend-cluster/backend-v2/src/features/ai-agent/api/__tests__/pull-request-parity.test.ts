@@ -967,7 +967,7 @@ describe("PR creation, inspection, and review through real adapters/workflow/ser
       }
     },
   );
-  describe("a Gitea failure while creating names its step on every surface (w3/645)", () => {
+  describe("a Gitea failure while creating names its step on every surface (w3-routine/645)", () => {
     const input = { title: "Patch", ...validCreate, changes };
     const createMutation = `mutation($input:CreatePRFromPatchInput!){createPullRequestFromPatch(input:$input){${resultFields}}}`;
     const mcpCreate = (f: Awaited<ReturnType<typeof fixture>>) =>

@@ -1,4 +1,4 @@
-"""One bank row keeps one import-id across Unicode normalizations (w3/377).
+"""One bank row keeps one import-id across Unicode normalizations (w3-routine/377).
 
 Ledger text loads NFC-normalized while an export's rows arrive in whatever
 form the bank wrote, so before this the same row hashed two ways: a re-import
@@ -110,7 +110,7 @@ def test_an_ascii_id_is_the_documented_digest(tmp_path: Path) -> None:
     """The id is exactly what the published normalization says it is.
 
     This pinned a literal before, as the "ASCII ids are byte-identical across
-    the NFC change" guarantee. w3/m45 changed the amount field — `-28.40`
+    the NFC change" guarantee. w3-routine/m45 changed the amount field — `-28.40`
     became `-28.4 USD` so that sub-cent amounts and commodities stay distinct
     — so the digest moved on purpose. Computing it from the documented base
     keeps the test saying what the format *is* rather than what it once

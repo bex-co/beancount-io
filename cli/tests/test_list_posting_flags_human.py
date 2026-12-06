@@ -1,4 +1,4 @@
-"""list transaction human table shows posting flags (w3/330)."""
+"""list transaction human table shows posting flags (w3-routine/330)."""
 
 from __future__ import annotations
 

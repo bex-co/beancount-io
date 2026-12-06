@@ -5,7 +5,7 @@ import { graphQLErrorExtensions } from "./graphql-error-codes";
 import { fnv1a32, newRequestId } from "./request-id";
 
 /**
- * Retry-safe entry writes (w3/m61). Every entry save sends a `requestId`; the
+ * Retry-safe entry writes (w3-routine/m61). Every entry save sends a `requestId`; the
  * server returns the first result to a repeat of the same id and request
  * instead of writing it twice.
  *

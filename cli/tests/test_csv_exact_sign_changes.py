@@ -1,4 +1,4 @@
-"""Changing a CSV amount's sign does not change the amount (w3/408).
+"""Changing a CSV amount's sign does not change the amount (w3-routine/408).
 
 Unary minus is arithmetic: it applies the active decimal context and rounds to
 its precision, 28 significant digits by default. A bank amount is parsed

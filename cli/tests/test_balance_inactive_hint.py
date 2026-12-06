@@ -1,4 +1,4 @@
-"""Plain add balance must not say “to use --pad-from” (w3/243)."""
+"""Plain add balance must not say “to use --pad-from” (w3-routine/243)."""
 
 from __future__ import annotations
 

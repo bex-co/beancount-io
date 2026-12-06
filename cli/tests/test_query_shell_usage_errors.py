@@ -1,4 +1,4 @@
-"""The query shell reports bea's own usage errors without a traceback (w3/397).
+"""The query shell reports bea's own usage errors without a traceback (w3-routine/397).
 
 `do_run` and `on_Print` raise `protocol.UsageError` for ordinary bad input.
 Upstream's `cmdloop` catches everything and renders anything it does not

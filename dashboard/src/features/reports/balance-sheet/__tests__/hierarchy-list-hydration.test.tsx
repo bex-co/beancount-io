@@ -8,7 +8,7 @@ import { HierarchyList } from "../hierarchy-list";
 /**
  * Balance Sheet, Income Statement and Trial Balance server-render their
  * account tree with its "Toggle children of …" expanders. A click before
- * hydration attaches onClick was dropped and not replayed (w3/673), and the
+ * hydration attaches onClick was dropped and not replayed (w3-routine/673), and the
  * "+N more" amounts toggle had the same window. Both stay disabled, named and
  * showing their state in server markup, and the first click once hydrated
  * takes effect. Real SSR markup, real hydration.

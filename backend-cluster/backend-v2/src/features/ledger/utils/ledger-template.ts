@@ -1,4 +1,4 @@
-/** The STARTER files in an operating currency, USD unless asked (w3/m62). */
+/** The STARTER files in an operating currency, USD unless asked (w3-routine/m62). */
 export const starterLedgerTemplate = (
   currency = "USD",
 ): Record<string, string> => ({

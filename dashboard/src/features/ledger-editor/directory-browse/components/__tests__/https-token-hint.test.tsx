@@ -7,7 +7,7 @@ import LedgerCloneUrlMenu from "../ledger-clone-url-menu";
 
 /**
  * Git prompts for a username and password on an HTTPS clone, and the account
- * password is being phased out on that endpoint (w3/m68). The HTTPS option has
+ * password is being phased out on that endpoint (w3-routine/m68). The HTTPS option has
  * to say the password is a personal access token and lead to where one is made.
  */
 

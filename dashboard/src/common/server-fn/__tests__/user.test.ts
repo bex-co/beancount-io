@@ -16,7 +16,7 @@ const graphQLError = (code: string) =>
     errors: [{ message: `error ${code}`, extensions: { code } }],
   });
 
-describe("fetchUserProfile auth states (w3/646)", () => {
+describe("fetchUserProfile auth states (w3-routine/646)", () => {
   it("reports signed-in when the query returns a profile", async () => {
     const profile = { id: "u1", email: "qa@example.com" };
     const client = clientWith(

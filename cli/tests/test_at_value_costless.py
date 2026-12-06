@@ -1,4 +1,4 @@
-"""at_value must price costless @ lots when a price exists (w3/241)."""
+"""at_value must price costless @ lots when a price exists (w3-routine/241)."""
 
 from __future__ import annotations
 

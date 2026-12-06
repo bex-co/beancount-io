@@ -1,4 +1,4 @@
-"""Native pass-throughs must reject --json with a parseable usage error (w3/221)."""
+"""Native pass-throughs must reject --json with a parseable usage error (w3-routine/221)."""
 
 from __future__ import annotations
 

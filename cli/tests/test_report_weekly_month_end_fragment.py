@@ -1,4 +1,4 @@
-"""A calendar-month filter's clipped trailing week is a period only when it has entries (w3/375)."""
+"""A calendar-month filter's clipped trailing week is a period only when it has entries (w3-routine/375)."""
 
 from __future__ import annotations
 

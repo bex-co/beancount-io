@@ -1,4 +1,4 @@
-"""`--json import` must retain notes and effective date_format (w3/238)."""
+"""`--json import` must retain notes and effective date_format (w3-routine/238)."""
 
 from __future__ import annotations
 

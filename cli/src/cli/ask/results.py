@@ -8,14 +8,14 @@ wrong answers rather than cosmetics:
   date <= 2024-03-01` — correct BQL, and zero because every transaction balances
   — arrived as a header, a rule and a blank cell. Nothing in it said whether the
   total was zero or there were no rows, and the model told the user their ledger
-  had no entries (w3/447). The same blank answered "how much EUR do I hold?"
+  had no entries (w3-routine/447). The same blank answered "how much EUR do I hold?"
   with "there is no EUR balance" on a ledger holding 800.00 EUR.
 * Nothing said how many rows came back, or what a row *is*. `SELECT count(*)`
   over the default table counts postings, so "how many transactions do I have?"
-  was answered with the posting count, twice out of two (w3/455).
+  was answered with the posting count, twice out of two (w3-routine/455).
 * Nothing bounded the result. A 15,000-transaction ledger and "list every
   transaction" put a 15,000-row table into the request body, which the gateway
-  refuses with `request entity too large` (w3/448).
+  refuses with `request entity too large` (w3-routine/448).
 
 So the tool asks the engine for rows and columns (`--format json`) and renders
 them here: a row count, the relation and what one of its rows is, cells whose
@@ -37,7 +37,7 @@ from typing import Any
 #: How much of a result may reach the model. A tool result is not a file the
 #: model can page through: it is spent, whole, in every later request of the
 #: same question. The gateway accepts a body around 100 KB and refuses one in
-#: the megabytes (w3/448), and `TOOL_CALLS_LIMIT` results accumulate inside one
+#: the megabytes (w3-routine/448), and `TOOL_CALLS_LIMIT` results accumulate inside one
 #: question — so the per-result budget is deliberately a fraction of that.
 #: Enumerating a ledger is the question that hits this, and the right answer to
 #: it is an aggregate, which the truncation line says.

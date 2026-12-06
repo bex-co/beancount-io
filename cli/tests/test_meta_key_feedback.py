@@ -1,4 +1,4 @@
-"""Single-letter --meta keys must fail as meta errors, not posting blame (w3/229)."""
+"""Single-letter --meta keys must fail as meta errors, not posting blame (w3-routine/229)."""
 
 from __future__ import annotations
 

@@ -221,7 +221,7 @@ describe("account name reasons (w0/017)", () => {
   });
 });
 
-describe("accounts the ledger already opens (w3/557)", () => {
+describe("accounts the ledger already opens (w3-routine/557)", () => {
   const existing = new Map([
     ["Assets:Cash", { openedAt: "2026-01-01", closedAt: null }],
     ["Assets:Old", { openedAt: "2025-01-01", closedAt: "2025-12-31" }],

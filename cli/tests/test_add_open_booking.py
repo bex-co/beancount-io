@@ -1,4 +1,4 @@
-"""add open --booking writes FIFO/STRICT onto the open line (w3/306)."""
+"""add open --booking writes FIFO/STRICT onto the open line (w3-routine/306)."""
 
 from __future__ import annotations
 

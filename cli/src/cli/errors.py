@@ -258,7 +258,7 @@ def limit_owner(body: object) -> str | None:
 
 
 def quota_scope(body: object) -> str | None:
-    """Which AI quota refused a request: `account_monthly` or `shared_service` (w3/m52)."""
+    """Which AI quota refused a request: `account_monthly` or `shared_service` (w3-routine/m52)."""
     return _metadata_text(body, "quotaScope")
 
 

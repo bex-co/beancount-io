@@ -181,7 +181,7 @@ const R = {
   plaidBinding:
     "Plaid binding runs through Link, a browser widget — the link token and its public-token exchange are only meaningful as callbacks from that widget. Covers the Link ceremony only; operating an already-linked bank is `plaidOperation` (ADR 0008 D4a).",
   plaidOperation:
-    "Operating an already-linked bank — listing items, mapping accounts, syncing and submitting transactions — needs no browser and is squarely customer-facing. Deferred pending the authorization decision in w3/m8/t001, not excused (ADR 0008 D4a).",
+    "Operating an already-linked bank — listing items, mapping accounts, syncing and submitting transactions — needs no browser and is squarely customer-facing. Deferred pending the authorization decision in w3-routine/m8/t001, not excused (ADR 0008 D4a).",
   archiveDownload:
     "REST callers download the archive bytes directly from the v1 archive endpoint. This GraphQL field only gives the browser that endpoint's URL, so publishing a second REST URL-discovery operation would add an unnecessary round trip.",
   llm: "LLM-assisted helper whose contract is a prompt and its response shape, both still moving. Publishing it as REST would freeze what we are still iterating on.",
@@ -234,7 +234,7 @@ const M = {
   plaidBinding:
     "Bank binding runs through the Plaid Link browser widget, which an agent cannot drive. Covers the Link ceremony only — three verbs. Operating an already-linked bank is `plaidOperation` (ADR 0008 D4a).",
   plaidOperation:
-    "Operating an already-linked bank needs no browser, and importing transactions into a ledger is close to the whole customer job. Deferred pending w3/m8/t001's decision on what an agent may do to a bank link, not excused (ADR 0008 D4a).",
+    "Operating an already-linked bank needs no browser, and importing transactions into a ledger is close to the whole customer job. Deferred pending w3-routine/m8/t001's decision on what an agent may do to a bank link, not excused (ADR 0008 D4a).",
   dashboardShaped:
     "Screen-shaped payload: an agent wants the underlying ledger data, which `runBqlQuery` already gives it in a form it can reason about.",
   coveredByBql:

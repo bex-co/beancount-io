@@ -1,7 +1,7 @@
 """An explicit `list --limit 50` is told to raise it, not to pass it (w5/836).
 
 The notice compared the value with the default, so `-l 50` typed out was
-told "pass --limit for more", the advice w3/325 meant only for a run that
+told "pass --limit for more", the advice w3-routine/325 meant only for a run that
 gave none.
 """
 

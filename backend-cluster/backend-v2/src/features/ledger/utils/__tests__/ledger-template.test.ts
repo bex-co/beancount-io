@@ -86,7 +86,7 @@ describe("ledger templates", () => {
     });
   });
 
-  // w3/m62: createLedger's `currency` re-denominates the Starter.
+  // w3-routine/m62: createLedger's `currency` re-denominates the Starter.
   describe("starterLedgerTemplate", () => {
     it("is the USD Starter when no currency is given", () => {
       expect(starterLedgerTemplate()).toEqual(simpleLedgerTemplate);
@@ -153,7 +153,7 @@ describe("ledger templates", () => {
   });
 });
 
-describe("demo identity (w3/m54/t003)", () => {
+describe("demo identity (w3-routine/m54/t003)", () => {
   it("stamps the sample ledger as fictional, in the ledger itself", () => {
     const main = ledgerWithMultipleFilesTemplate["main.bean"];
     expect(main).toContain("Demo ledger: fictional example data for learning");

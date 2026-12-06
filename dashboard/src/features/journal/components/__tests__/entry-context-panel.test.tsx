@@ -129,7 +129,7 @@ vi.mock("sonner", () => ({
 
 import { EntryContextPanel } from "../entry-context-panel";
 
-// The post-write error check (w3/640) has its own suite.
+// The post-write error check (w3-routine/640) has its own suite.
 vi.mock("@/common/hooks/use-write-outcome", () => ({
   useWriteOutcome: () => ({ snapshot: () => null, report: async () => false }),
 }));

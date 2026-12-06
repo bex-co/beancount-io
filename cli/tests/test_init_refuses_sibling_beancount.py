@@ -1,4 +1,4 @@
-"""init must not create main.bean beside existing main.beancount (w3/346)."""
+"""init must not create main.bean beside existing main.beancount (w3-routine/346)."""
 
 from __future__ import annotations
 

@@ -29,7 +29,7 @@ Continuous dashboard QA requested for w4, 2026-10-20. [Findings](./FINDINGS.md) 
 
 ## Scope
 
-Common DatePicker popup sizing and an appropriate shared/consumer integration for portaled scrolling inside Dialog/Sheet. DatePicker has seven feature callers; Combobox serves shared ledger filters and account/currency/source-file/payee/narration/operating-currency wrappers. Live failures are Accounts Open Date and the shared Filter Sheet's Account list; other callers are compatibility scope. Keep the existing Combobox viewport-height fix from w3/169 and coordinate the independent IME fixes W4/286/288/292 without conflating their event semantics. This milestone makes no ledger writes, backend/parity changes or native-mobile changes.
+Common DatePicker popup sizing and an appropriate shared/consumer integration for portaled scrolling inside Dialog/Sheet. DatePicker has seven feature callers; Combobox serves shared ledger filters and account/currency/source-file/payee/narration/operating-currency wrappers. Live failures are Accounts Open Date and the shared Filter Sheet's Account list; other callers are compatibility scope. Keep the existing Combobox viewport-height fix from w3-routine/169 and coordinate the independent IME fixes W4/286/288/292 without conflating their event semantics. This milestone makes no ledger writes, backend/parity changes or native-mobile changes.
 
 ## Deployment verification
 

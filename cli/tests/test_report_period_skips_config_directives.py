@@ -6,7 +6,7 @@ Open, Close and Commodity for that reason; a `custom` or a stored `query` was
 taken as the first day of the ledger, so the heading read "1970-01-01 through
 2024-05-17" and the monthly series carried 652 empty months.
 
-Notes, balances and events stay dated facts (w3/349).
+Notes, balances and events stay dated facts (w3-routine/349).
 """
 
 from __future__ import annotations
@@ -119,7 +119,7 @@ def test_a_late_declaration_does_not_end_the_period(tmp_path: Path, directive: s
     ],
 )
 def test_an_early_dated_fact_still_starts_the_period(tmp_path: Path, fact: str) -> None:
-    """Notes and events date something that happened; w3/349 keeps them in."""
+    """Notes and events date something that happened; w3-routine/349 keeps them in."""
     opens = "2023-01-01 open Assets:Bank\n2023-01-01 open Income:Job\n"
     body = BODY.replace("2024-01-01 open Assets:Bank\n2024-01-01 open Income:Job\n", opens + fact)
     data = _data(tmp_path, _ledger(tmp_path, HEAD + body), "report", "income-statement")

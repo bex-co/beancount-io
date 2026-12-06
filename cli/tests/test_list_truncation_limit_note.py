@@ -1,4 +1,4 @@
-"""list truncation note says raise --limit when a limit is already set (w3/325)."""
+"""list truncation note says raise --limit when a limit is already set (w3-routine/325)."""
 
 from __future__ import annotations
 

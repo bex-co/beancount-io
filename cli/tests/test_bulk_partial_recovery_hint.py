@@ -1,4 +1,4 @@
-"""Non-partial bulk add mentions --partial when some rows are recoverable (w3/315)."""
+"""Non-partial bulk add mentions --partial when some rows are recoverable (w3-routine/315)."""
 
 from __future__ import annotations
 

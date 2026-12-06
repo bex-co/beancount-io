@@ -16,7 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("SidebarMenuSkeleton widths (w3/567)", () => {
+describe("SidebarMenuSkeleton widths (w3-routine/567)", () => {
   it("renders the same widths on every render, server or browser", () => {
     expect(renderToString(skeletons())).toBe(renderToString(skeletons()));
     const widths = [

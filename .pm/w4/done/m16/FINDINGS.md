@@ -21,13 +21,13 @@ The initial keyboard ArrowRight transition between Cash Flow tabs works and sett
 - balance-sheet/balance-sheet-content.tsx:81 owns selectedTab("netWorth"); balance-sheet/index.tsx:79 has the same pending replacement.
 - All paths are under dashboard/src/features/reports/. Each content component has its corresponding page as its production owner.
 - lib/select-settled-report-data.ts intentionally classifies every loading response as pending. Its documented stale-data contract is correct and must remain.
-- Commit05c78c69 replaced Cash Flow's old isLoading && !statement condition with the unconditional settled.pending branch and made analogous sibling changes. It repaired completed w3/m35's stale-report/export problem. Current main has no later selection-lifetime repair.
+- Commit05c78c69 replaced Cash Flow's old isLoading && !statement condition with the unconditional settled.pending branch and made analogous sibling changes. It repaired completed w3-routine/m35's stale-report/export problem. Current main has no later selection-lifetime repair.
 
 Move selection ownership to a lifetime that survives these same-page reads, or preserve an equivalent stable owner without rendering stale financial content. Keep the view selectors controlled and validated against each report's valid options. Avoid a global store, cross-feature imports, new dependencies, or restoring previousData rendering. Coordinate outer router remount behavior with w4/m13 without claiming that changing its boundary alone fixes this local-query reproduction.
 
 ## Dedupe and verification scope
 
-Searched all .pm including done/blocked for chart/tab reset, interval selection, retained view and report preferences. Completed w3/m35 owns request/data identity; this is a regression introduced by that safeguard, not a request to weaken it. Completed w3/158 concerns hierarchy expansion on unrelated rerenders. Completed w3/160 concerns Holdings grouping after drill-down/Back. Open w4/m13 concerns Accounts input and Journal offsets at the separate route boundary. No matching active chart-selection repair was found.
+Searched all .pm including done/blocked for chart/tab reset, interval selection, retained view and report preferences. Completed w3-routine/m35 owns request/data identity; this is a regression introduced by that safeguard, not a request to weaken it. Completed w3-routine/158 concerns hierarchy expansion on unrelated rerenders. Completed w3-routine/160 concerns Holdings grouping after drill-down/Back. Open w4/m13 concerns Accounts input and Journal offsets at the separate route boundary. No matching active chart-selection repair was found.
 
 Verified artifact: dashboard/tmp/qa-20260917/report-tab-reset.json records before/after selections, successful operation intervals, the cached Cash Flow positive control and the fresh narrow result. Actual screen-reader speech, other browsers, failed-read recovery and a patched implementation remain unverified. Test the latter before closing. No product changes, production mutations, commit or shipping in this QA run.
 

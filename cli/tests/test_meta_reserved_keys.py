@@ -1,4 +1,4 @@
-"""--meta reserved keys get a specific usage error (w3/284)."""
+"""--meta reserved keys get a specific usage error (w3-routine/284)."""
 
 from __future__ import annotations
 

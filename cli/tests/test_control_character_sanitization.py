@@ -1,4 +1,4 @@
-"""Untrusted text cannot drive the terminal or land in the ledger raw (w3/392).
+"""Untrusted text cannot drive the terminal or land in the ledger raw (w3-routine/392).
 
 `single_line()` collapsed CR/LF and let everything else through, including
 ESC. An imported bank description carrying `\\x1b[1A\\x1b[2K` (cursor up, erase

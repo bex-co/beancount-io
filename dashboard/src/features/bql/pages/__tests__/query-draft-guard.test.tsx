@@ -1,6 +1,6 @@
 /**
  * A query typed on the Query page and not run yet was lost to Back or a
- * reload without a word (w3/675). The page now asks first, as New Entry does
+ * reload without a word (w3-routine/675). The page now asks first, as New Entry does
  * (w5/1166); the query it opened with, a snippet and a query just run are
  * not drafts and leave at once.
  */

@@ -45,7 +45,7 @@ describe("manual gesture release", () => {
   it("marks both terminators as worklets for UI-runtime gesture callbacks", () => {
     // Gesture-handler touch callbacks run on the UI runtime. Without the
     // worklet directive these imports are remote functions and throw
-    // "Tried to synchronously call a Remote Function" (w3/191).
+    // "Tried to synchronously call a Remote Function" (w3-routine/191).
     const source = fs.readFileSync(
       path.join(__dirname, "..", "common", "manual-gesture-release.ts"),
       "utf8",

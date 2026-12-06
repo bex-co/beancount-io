@@ -8,7 +8,7 @@ import { LedgerCommit } from "./ledger-repo-resolver.types";
 export class LedgerRepoQueryResolver {
   constructor(private readonly repoService: ILedgerRepoService) {}
 
-  // A public ledger's history is public, as `listCommits` answers it (w3/497);
+  // A public ledger's history is public, as `listCommits` answers it (w3-routine/497);
   // the service's repository-read check still keeps a private one (w1/223).
   @AllowAnonymous()
   @Query(() => LedgerCommit, { nullable: true })

@@ -1,4 +1,4 @@
-"""Repeatable --search AND-combines; documented as such (w3/334)."""
+"""Repeatable --search AND-combines; documented as such (w3-routine/334)."""
 
 from __future__ import annotations
 

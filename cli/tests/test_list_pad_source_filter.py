@@ -1,4 +1,4 @@
-"""list pad --account matches SOURCE as well as ACCOUNT (w3/285)."""
+"""list pad --account matches SOURCE as well as ACCOUNT (w3-routine/285)."""
 
 from __future__ import annotations
 

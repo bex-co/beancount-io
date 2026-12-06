@@ -18,7 +18,7 @@ export type CreateLedgerFormValues =
     });
 
 /**
- * Create a ledger with the document its values need (w3/m62). Without a
+ * Create a ledger with the document its values need (w3-routine/m62). Without a
  * currency this sends CreateLedger exactly as before the field existed, so a
  * server older than the `currency` argument keeps creating USD and Sample
  * ledgers; only a Starter in another currency sends CreateLedgerInCurrency.

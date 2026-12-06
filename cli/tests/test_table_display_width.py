@@ -1,4 +1,4 @@
-"""Tables pad by terminal columns, not code points (w3/391).
+"""Tables pad by terminal columns, not code points (w3-routine/391).
 
 `output.table()` sized and padded with `len()` and `str.ljust()`, which count
 characters. An East Asian Wide character occupies two terminal columns, so a

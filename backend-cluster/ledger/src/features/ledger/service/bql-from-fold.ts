@@ -21,7 +21,7 @@ import { matchFromKeyword, matchSelectKeyword } from "./bql-scan";
  *
  * - `accounts` — the one dual (a table and a postings column). Deliberately
  *   table-first in every unquoted form, a decision of the owner (w23/124,
- *   2026-10-30): the CLI's shipped contract (w3/247, w3/398, w5/560) already
+ *   2026-10-30): the CLI's shipped contract (w3-routine/247, w3-routine/398, w5/560) already
  *   resolves it to the table, and `bea`, MCP, REST and GraphQL stay
  *   consistent. This is a known divergence from stock 0.2.0, which folds the
  *   unquoted name to postings (34 rows where we return the 12 accounts);

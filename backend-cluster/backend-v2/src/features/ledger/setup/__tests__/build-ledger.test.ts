@@ -8,7 +8,7 @@ import {
 import fixturesJson from "../fixtures.json";
 import { setupCatalog } from "../index";
 
-describe("buildLedgerFiles (w3/m53/t002)", () => {
+describe("buildLedgerFiles (w3-routine/m53/t002)", () => {
   it("builds the personal preset with a known opening balance", () => {
     const files = buildLedgerFiles(
       {
@@ -171,7 +171,7 @@ describe("buildLedgerFiles (w3/m53/t002)", () => {
     );
   });
 
-  it("matches every clean conformance fixture (w3/m53/t005)", () => {
+  it("matches every clean conformance fixture (w3-routine/m53/t005)", () => {
     const clean = fixturesJson.fixtures.filter((fixture) =>
       fixture.id.endsWith("-clean"),
     );
@@ -916,7 +916,7 @@ describe("names and titles written into main.bean", () => {
   });
 });
 
-describe("personal modules (w3/m59/t002)", () => {
+describe("personal modules (w3-routine/m59/t002)", () => {
   const TODAY = "2026-01-01";
   const personal = (modules?: LedgerSetup["modules"], extra = {}) =>
     previewLedgerSetup(
@@ -1125,7 +1125,7 @@ describe("personal modules (w3/m59/t002)", () => {
   });
 });
 
-describe("module conformance fixtures (w3/m59/t004)", () => {
+describe("module conformance fixtures (w3-routine/m59/t004)", () => {
   type ModuleFixture = {
     id: string;
     spec: LedgerSetup;

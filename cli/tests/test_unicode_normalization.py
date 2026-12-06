@@ -1,4 +1,4 @@
-"""NFC and NFD spellings of one name resolve, match, and write as one (w3/275, w3/278)."""
+"""NFC and NFD spellings of one name resolve, match, and write as one (w3-routine/275, w3-routine/278)."""
 
 from __future__ import annotations
 

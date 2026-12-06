@@ -1,4 +1,4 @@
-"""`price export` never replaces a file it was not given (w3/436).
+"""`price export` never replaces a file it was not given (w3-routine/436).
 
 The guard refused only the ledger's own directory — "it holds main.bean, which
 the export would overwrite. Choose an empty or dedicated directory." — so any

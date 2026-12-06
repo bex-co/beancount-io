@@ -1,4 +1,4 @@
-"""`price export` never writes back into the ledger it is exporting (w3/412).
+"""`price export` never writes back into the ledger it is exporting (w3-routine/412).
 
 The destination guard canonicalized only paths that already existed:
 `target.resolve() if target.exists() else target.absolute()`. `absolute()`

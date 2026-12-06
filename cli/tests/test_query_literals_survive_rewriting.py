@@ -1,6 +1,6 @@
-"""Quoting reserved relations never edits the user's own text (w3/399).
+"""Quoting reserved relations never edits the user's own text (w3-routine/399).
 
-w3/246 and w3/247 quote `FROM accounts|balances`, because unquoted those names
+w3-routine/246 and w3-routine/247 quote `FROM accounts|balances`, because unquoted those names
 are BQL keywords: `accounts` binds to postings and `balances` is a parse error.
 The rewrite ran as a global regex over the raw query, so it could not tell a
 relation from words inside a literal. Searching for the narration
@@ -13,7 +13,7 @@ spaces and splices by offset, so code is rewritten and text is returned
 byte-for-byte. The table compatibility that motivated the rewrite is pinned
 here as a control: fixing literals must not un-fix relations.
 
-w3/398 extended this preparation to stored and interactive queries, so those
+w3-routine/398 extended this preparation to stored and interactive queries, so those
 paths are covered too.
 """
 
@@ -164,7 +164,7 @@ def test_the_text_renderer_shows_the_literal_unchanged(tmp_path: Path, ledger: P
     ],
 )
 def test_reserved_relations_still_resolve(tmp_path: Path, ledger: Path, sql: str, expected: int) -> None:
-    """The control: w3/246 and w3/247's compatibility must survive this fix."""
+    """The control: w3-routine/246 and w3-routine/247's compatibility must survive this fix."""
     assert _rows(tmp_path, ledger, sql) == [[expected]]
 
 
@@ -175,7 +175,7 @@ def test_the_balances_relation_still_parses(tmp_path: Path, ledger: Path) -> Non
 
 
 def test_a_stored_query_keeps_its_literal_too(tmp_path: Path, ledger: Path) -> None:
-    """w3/398 routed stored queries through this rewrite; they must be safe here."""
+    """w3-routine/398 routed stored queries through this rewrite; they must be safe here."""
     done = _bea(tmp_path, "--json", "--file", str(ledger), "query", ".run phrase")
 
     assert done.returncode == 0, done.stderr

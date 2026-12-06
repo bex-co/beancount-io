@@ -226,7 +226,7 @@ describe("Budget update triggers identify their card", () => {
       await waitFor(() => expect(mutate).toHaveBeenCalledOnce());
       expect(mutate.mock.calls[0][0].variables).toEqual({
         ledgerId: "alice/books",
-        // Every entry save is retry-safe (w3/m61).
+        // Every entry save is retry-safe (w3-routine/m61).
         requestId: expect.any(String),
         entries: [
           {

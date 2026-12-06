@@ -4,7 +4,7 @@ import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { describe, expect, it, vi } from "vitest";
 import LedgerFileView from "../index";
 
-// The post-write error check (w3/640) has its own suite.
+// The post-write error check (w3-routine/640) has its own suite.
 vi.mock("@/common/hooks/use-write-outcome", () => ({
   useWriteOutcome: () => ({ snapshot: () => null, report: async () => false }),
 }));
@@ -42,7 +42,7 @@ vi.mock("@/common/hooks/use-apollo-cache", () => ({
   useLedgerWriteRefresh: () => vi.fn(),
 }));
 
-describe("a file the server refuses to read (w3/629)", () => {
+describe("a file the server refuses to read (w3-routine/629)", () => {
   it("shows an unsafe path as not found, with no retry", () => {
     state.error = new CombinedGraphQLErrors({
       errors: [

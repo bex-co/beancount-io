@@ -1,4 +1,4 @@
-"""Document list filename must match relative add --path (w3/244)."""
+"""Document list filename must match relative add --path (w3-routine/244)."""
 
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ def test_relative_document_path_round_trips_list(tmp_path: Path) -> None:
 
 
 def test_absolute_document_path_refused_for_portability(tmp_path: Path) -> None:
-    # w3/351: add document requires relative paths so ledger copies stay portable.
+    # w3-routine/351: add document requires relative paths so ledger copies stay portable.
     ledger = tmp_path / "main.bean"
     ledger.write_text(LEDGER)
     receipt = tmp_path / "abs-receipt.pdf"

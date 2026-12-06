@@ -765,7 +765,7 @@ describe("entryInputToText with an elided posting", () => {
   });
 });
 
-describe("malformed posting amounts (w3/641)", () => {
+describe("malformed posting amounts (w3-routine/641)", () => {
   it.each(["(12.50)", "-1,234.56", "abc"])(
     "reports %s as not a number instead of throwing",
     (number) => {

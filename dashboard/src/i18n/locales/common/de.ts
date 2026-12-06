@@ -1011,7 +1011,7 @@ const deCommon: Record<string, TranslationEntry> = {
     message:
       "Dieser Eintrag wurde noch gespeichert und ist möglicherweise schon in Ihrem Hauptbuch. Prüfen Sie das Journal, bevor Sie ihn erneut speichern.",
     description:
-      "Shown when an entry save was still in progress after every retry (w3/m61)",
+      "Shown when an entry save was still in progress after every retry (w3-routine/m61)",
   },
   "common.errors.conflict": {
     message:

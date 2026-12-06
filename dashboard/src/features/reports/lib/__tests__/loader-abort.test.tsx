@@ -108,7 +108,7 @@ describe("whileOnPage", () => {
 describe.each([
   ["balance sheet", balanceSheetLoader, GetLedgerBalanceSheetDocument],
   ["income statement", incomeStatementLoader, GetLedgerIncomeStatementDocument],
-] as const)("%s loader (w3/680)", (_, loader, statement) => {
+] as const)("%s loader (w3-routine/680)", (_, loader, statement) => {
   it("sends no statement read once the reader leaves while the fiscal year loads", async () => {
     const ledger = held<unknown>();
     const query = vi.fn((options: QueryOptions) =>
@@ -136,7 +136,7 @@ describe.each([
   });
 });
 
-describe("trial balance loader (w3/680)", () => {
+describe("trial balance loader (w3-routine/680)", () => {
   it("starts no read for a reader who left before it ran", async () => {
     const query = vi.fn(() => Promise.resolve({ data: {} }));
     const input = loaderInput(query);
@@ -169,7 +169,7 @@ describe("trial balance loader (w3/680)", () => {
  * aborts the Cash Flow loader, which sends no further read and settles as a
  * cancelled load. The Journal page renders, never an error page.
  */
-describe("leaving a report through the router (w3/680)", () => {
+describe("leaving a report through the router (w3-routine/680)", () => {
   afterEach(() => {
     cleanup();
   });

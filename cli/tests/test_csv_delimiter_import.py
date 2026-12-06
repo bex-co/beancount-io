@@ -1,4 +1,4 @@
-"""CSV import accepts semicolon and tab delimiters (w3/226)."""
+"""CSV import accepts semicolon and tab delimiters (w3-routine/226)."""
 
 from __future__ import annotations
 

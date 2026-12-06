@@ -51,7 +51,7 @@ export interface PlaidSyncResult {
   transactionsModified: number;
   transactionsRemoved: number;
   message?: string;
-  /** Set only by a preview (w3/m8): what a real sync would do, having written nothing. */
+  /** Set only by a preview (w3-routine/m8): what a real sync would do, having written nothing. */
   dryRun?: true;
   wouldAdd?: number;
   wouldModify?: number;

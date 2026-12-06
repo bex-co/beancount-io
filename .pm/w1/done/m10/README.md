@@ -16,7 +16,7 @@ The 2026-09-06 repository audit found 144 registered verbs. Applying the current
 
 [The baseline coverage map](./COVERAGE.md) names every eligible verb and assigns every current gap to an implementation task. All 53 REST gaps are among the 63 MCP gaps. Counts measure registered operations, not URLs or tool names; grouped tools and reusable route variants must prove that each mapped operation can actually execute.
 
-The previous work in w3/m5–m8 completed the registry/resource foundation and selected read and bank families. It left the remaining families and several parameter differences unfinished. This milestone owns the entire current eligible remainder plus material differences in operations already mapped to all three surfaces.
+The previous work in w3-routine/m5–m8 completed the registry/resource foundation and selected read and bank families. It left the remaining families and several parameter differences unfinished. This milestone owns the entire current eligible remainder plus material differences in operations already mapped to all three surfaces.
 
 ### What parity means here
 
@@ -88,7 +88,7 @@ Primary implementation is in `backend-cluster/backend-v2/`. t005 separately owns
 
 ## Source + Goal linkage
 
-- **Source:** Explicit user request on 2026-09-06 to arrange one milestone in w1 achieving REST/MCP/GraphQL parity, following the repository MCP research and live parity audit. Sources are `backend-cluster/backend-v2/src/server/api/op-class.ts`, `src/server/api/__tests__/surface-parity.test.ts`, and [ADR 0008](../../../docs/adrs/ADR008-backend-v2-surface-parity.md). Prior completed work: [w3/m5](../../w3/done/m5/README.md), [w3/m6](../../w3/done/m6/README.md), [w3/m7](../../w3/done/m7/README.md), and [w3/m8](../../w3/done/m8/README.md).
+- **Source:** Explicit user request on 2026-09-06 to arrange one milestone in w1 achieving REST/MCP/GraphQL parity, following the repository MCP research and live parity audit. Sources are `backend-cluster/backend-v2/src/server/api/op-class.ts`, `src/server/api/__tests__/surface-parity.test.ts`, and [ADR 0008](../../../docs/adrs/ADR008-backend-v2-surface-parity.md). Prior completed work: [w3-routine/m5](../../w3-routine/done/m5/README.md), [w3-routine/m6](../../w3-routine/done/m6/README.md), [w3-routine/m7](../../w3-routine/done/m7/README.md), and [w3-routine/m8](../../w3-routine/done/m8/README.md).
 - **Goal linkage:** **A1 — Agent-native accounting**: agents can discover ledgers and complete accounting, collaboration, and supported ingestion workflows through MCP. **A2 — Frictionless onboarding**: documented credentials, selection, and parameters work consistently. **A3 — Community & distribution**: integrators can select REST, MCP, or GraphQL without discovering missing business capabilities.
 - **Expected outcome:** An authorized integrator or coding agent can choose any eligible surface for the same workflow, obtain equivalent results, and understand deliberate protocol/credential boundaries. CI reports zero operation and parameter debt and fails when a new divergence appears.
 - **Why now:** The shared services, centralized authorization, registration fragments, and initial parity tests already exist. The audit found 53 REST and 63 MCP gaps with no pending milestone owning completion; leaving them as documented exemptions would preserve the gap indefinitely.

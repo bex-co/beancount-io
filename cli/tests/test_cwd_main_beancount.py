@@ -1,4 +1,4 @@
-"""Cwd discovery accepts main.beancount when main.bean is absent (w3/307)."""
+"""Cwd discovery accepts main.beancount when main.bean is absent (w3-routine/307)."""
 
 from __future__ import annotations
 

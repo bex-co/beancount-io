@@ -152,7 +152,7 @@ function OtherBalancesCell({
   // Each amount is an inline block as wide as the cell, so the amounts stack
   // as before while a copied row stays on one line: Chrome's plain-text copy
   // breaks the line around every block, which put the first amount on a line
-  // of its own (w3/676). The space between them is where the line wraps, and
+  // of its own (w3-routine/676). The space between them is where the line wraps, and
   // what separates them in a copy. Line height 0 leaves the cell no strut of
   // its own, so the amounts keep their 20px lines and 4px gaps.
   return (
@@ -244,7 +244,7 @@ function TreeNode({
   const { ledgerOwner, ledgerName } = useLedger();
   const { t } = useTranslations();
   // The expander is server-rendered with the tree, but a click before
-  // hydration attaches onClick was dropped and not replayed (w3/673), so it
+  // hydration attaches onClick was dropped and not replayed (w3-routine/673), so it
   // stays disabled, named and showing its state, until it can respond.
   const hydrated = useHydrated();
   // Use balance_children for the total value (includes all children)
@@ -266,7 +266,7 @@ function TreeNode({
         {/* Inline boxes side by side, not a flex row: Chrome's plain-text
             copy breaks the line around every block, flex items included, so
             a copied row read "Assets", "80,149.81" and "25 VACHR" on lines of
-            their own (w3/676). Top-aligned 24px boxes keep the row's height
+            their own (w3-routine/676). Top-aligned 24px boxes keep the row's height
             and the label's place, and nowrap keeps the label beside its
             expander, as the row did; the table scrolls, never cuts it. */}
         <th
@@ -373,7 +373,7 @@ function SummaryRow({
   return (
     <tr className={cn(ROW_CLASS, row.bold && "font-semibold bg-muted/20")}>
       {/* Prose label: it wraps, under its own start, and is the cell's own
-          text so a copied row stays on one line (w3/676). */}
+          text so a copied row stays on one line (w3-routine/676). */}
       <th
         scope="row"
         className={cn(

@@ -17,7 +17,7 @@ import { previewLedgerSetup, type LedgerSetup } from "../build-ledger";
 
 /**
  * `setup.modules` means the same on REST, GraphQL, and MCP (ADR026 parity,
- * w3/m59/t002): each surface hands the specification to the one workflow,
+ * w3-routine/m59/t002): each surface hands the specification to the one workflow,
  * the shared builder turns it into the same files, and every refusal is the
  * builder's own and creates nothing.
  */
@@ -261,7 +261,7 @@ async function fixture() {
 
 const SURFACES: Surface[] = ["rest", "gql", "mcp"];
 
-describe("setup.modules on REST, GraphQL, and MCP (w3/m59/t002)", () => {
+describe("setup.modules on REST, GraphQL, and MCP (w3-routine/m59/t002)", () => {
   it("creates identical files for the same module specification", async () => {
     const f = await fixture();
     try {
@@ -339,7 +339,7 @@ describe("setup.modules on REST, GraphQL, and MCP (w3/m59/t002)", () => {
     },
   );
 
-  it("takes GraphQL's explicit nulls as omitted modules and property name (w3/m59/t007)", async () => {
+  it("takes GraphQL's explicit nulls as omitted modules and property name (w3-routine/m59/t007)", async () => {
     const f = await fixture();
     try {
       const preview = async (setup: Record<string, unknown>) =>

@@ -1,4 +1,4 @@
-"""Query CSV must not pad numeric cells for text alignment (w3/254)."""
+"""Query CSV must not pad numeric cells for text alignment (w3-routine/254)."""
 
 from __future__ import annotations
 

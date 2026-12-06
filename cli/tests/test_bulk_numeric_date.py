@@ -1,4 +1,4 @@
-"""Numeric bulk transaction dates must ask for YYYY-MM-DD (w3/245)."""
+"""Numeric bulk transaction dates must ask for YYYY-MM-DD (w3-routine/245)."""
 
 from __future__ import annotations
 

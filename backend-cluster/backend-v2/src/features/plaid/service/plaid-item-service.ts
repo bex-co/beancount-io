@@ -128,7 +128,7 @@ export interface PlaidAccountReconcileResult {
   success: boolean;
   addedCount: number;
   removedCount: number;
-  /** Set only by a preview (w3/m8): the diff a real reconcile would act on. */
+  /** Set only by a preview (w3-routine/m8): the diff a real reconcile would act on. */
   dryRun?: true;
   wouldAdd?: Array<{ accountId: string; accountName: string; mask?: string }>;
   wouldDelete?: Array<{
@@ -143,7 +143,7 @@ export interface PlaidAccountReconcileResult {
  *
  * A `dryRun` answer is not a guess: every check the real path makes has already
  * run by the time it is produced, so what it reports is the decision the write
- * would have acted on (w3/m8).
+ * would have acted on (w3-routine/m8).
  */
 export type PlaidUnlinkResult =
   | { dryRun: false; unlinked: true }

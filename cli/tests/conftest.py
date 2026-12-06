@@ -306,7 +306,7 @@ def monotonic_load_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 # OpenAI protocol from localhost, so nothing here is a statement about the hosted
 # AI service — what they pin is how `bea` reacts. A real PTY is required for the
 # rendering assertions, because a piped capture strips control sequences and
-# under-reports exactly the bytes at issue (w3/392's wrinkle), and because the
+# under-reports exactly the bytes at issue (w3-routine/392's wrinkle), and because the
 # interactive session's prompt never appears without a terminal.
 
 

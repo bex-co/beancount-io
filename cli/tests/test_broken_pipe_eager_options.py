@@ -2,7 +2,7 @@
 
 The root's eager options — `--version`, `--help`/`-h`, `--show-completion` —
 print and exit from inside argument parsing, before the group's `invoke` guard
-that gave command bodies the documented closed-pipe exit (w3/378). A reader
+that gave command bodies the documented closed-pipe exit (w3-routine/378). A reader
 that had already gone got `Error: [Errno 32] Broken pipe`, CPython's
 "Exception ignored on flushing sys.stdout" and exit 120, a code outside the
 exit table.

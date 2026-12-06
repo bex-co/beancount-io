@@ -111,7 +111,7 @@ async function renderCard(
   return router;
 }
 
-describe("Overview Accounts card under a Time filter (w3/568)", () => {
+describe("Overview Accounts card under a Time filter (w3-routine/568)", () => {
   it("links Money movement to the selected month and keeps account and filter", async () => {
     const router = await renderCard("2026-01", "2026-01", true);
     const link = screen.getByRole("link", { name: /Expenses:Housing:Rent/ });

@@ -124,7 +124,7 @@ export function countDeferred(
   table: readonly VerbEntry[],
 ): Record<"gql" | "rest" | "mcp", number> {
   // A verb is present on MCP if *either* primitive carries it. Counting only
-  // `mcp` would have left the vocabulary reads in the debt after w3/m6 ported
+  // `mcp` would have left the vocabulary reads in the debt after w3-routine/m6 ported
   // them as resources — the surface reaches them, which is the only question
   // parity asks.
   const present = (entry: VerbEntry, surface: "gql" | "rest" | "mcp") =>
@@ -181,7 +181,7 @@ describe("surface parity", () => {
     // ADR 0008): agents should never choose the legacy spelling when the
     // canonical verb serves the same capability.
     //
-    // The fifth is `credentials.introspect` (w3/m44, ADR 0017). Its caller is a
+    // The fifth is `credentials.introspect` (w3-routine/m44, ADR 0017). Its caller is a
     // token *validator* — a gateway, a proxy, an agent runtime's auth layer —
     // deciding whether to admit a request it is holding. An MCP client is the
     // thing being validated, not the thing validating, and it already learns

@@ -51,7 +51,7 @@ const PRIVATE_KEY_REFUSAL =
 /**
  * A pasted private key was sent to the server, a title of only spaces was
  * sent as is, and every refusal read "Some of the information provided is
- * invalid" (w3/678).
+ * invalid" (w3-routine/678).
  */
 describe("New SSH key checks what it sends and says why a key was refused", () => {
   beforeEach(() => {

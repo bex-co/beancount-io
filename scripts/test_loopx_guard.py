@@ -246,9 +246,18 @@ class GuardTest(GuardFixture):
         self.assertEqual(self.marks(), [])
 
     def test_rejects_a_workstream_that_is_not_an_id(self) -> None:
-        result = self.run_guard("start", "../w2", session=A)
-        self.assertEqual(result.returncode, 2)
+        for bad in ("../w2", "w3-", "w3-Routine", "w3_routine", "routine"):
+            result = self.run_guard("start", bad, session=A)
+            self.assertEqual(result.returncode, 2, bad)
         self.assertEqual(self.marks(), [])
+
+    def test_a_named_workstream_loops_like_a_numbered_one(self) -> None:
+        self.board("w3-routine", notes=["658.md"])
+        self.assertIn("armed for w3-routine", self.run_guard("start", "w3-routine", session=A).stdout)
+        self.assertIn("the next pick is w3-routine/658", self.stop(A)["reason"])
+        said = self.run_guard("dispatch", "w3-routine/658", session=A)
+        self.assertEqual(said.returncode, 0, said.stderr)
+        self.assertEqual(self.mark(A)["inflight"]["label"], "w3-routine/658")
 
     def test_unreadable_mark_is_cleared_rather_than_blocking(self) -> None:
         directory = self.repo / ".git" / "loopx"
@@ -307,6 +316,14 @@ class DependencyTest(GuardFixture):
         blocked.mkdir()
         (self.repo / ".pm" / "w5" / "m9").rename(blocked / "m9")
         self.assertEqual(self.stop(A), {})
+
+    def test_a_dependency_in_a_named_workstream_holds_the_milestone(self) -> None:
+        self.task("w2/m60/t001.md", depends_on=["w3-routine/m9/t003"])
+        self.task("w3-routine/m9/t003.md")
+        self.run_guard("start", "w2", session=A)
+        self.assertIn("nothing ready", self.stop(A)["reason"])
+        (self.repo / ".pm" / "w3-routine" / "m9" / "t003.md").unlink()  # dropped
+        self.assertIn("the next pick is w2/m60", self.stop(A)["reason"])
 
     def test_a_dependency_that_names_nothing_holds_nothing_back(self) -> None:
         self.run_guard("start", "w2", session=A)
@@ -1024,7 +1041,7 @@ class RoutineTest(RemoteFixture):
         self.assertNotIn("inflight", self.mark(A))
 
     def test_a_routine_dispatched_under_its_workstream_still_settles(self) -> None:
-        # `dispatch w3/routine:dashboard-qa` used to be marked as written; `routine-done`
+        # `dispatch w3-routine/routine:dashboard-qa` used to be marked as written; `routine-done`
         # settles `routine:dashboard-qa`, so the mark stayed until its timer ran out.
         self.fetch()
         self.run_guard("start", "w2", session=A)

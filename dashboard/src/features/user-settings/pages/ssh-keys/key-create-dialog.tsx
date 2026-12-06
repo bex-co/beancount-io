@@ -67,7 +67,7 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
   /**
    * Form validation schema for key creation with translations. Both fields
    * are checked and sent trimmed, so a title of only spaces is refused here
-   * (w3/678). A pasted private key is refused before anything is sent: it
+   * (w3-routine/678). A pasted private key is refused before anything is sent: it
    * must never leave the browser.
    */
   const keyCreateSchema = useMemo(
@@ -115,7 +115,7 @@ export function KeyCreateDialog({ children }: KeyCreateDialogProps) {
       return true;
     } catch (error) {
       console.error("Failed to create key:", error);
-      // A refused key says which of its fields to fix (w3/678).
+      // A refused key says which of its fields to fix (w3-routine/678).
       const refusal = keyRefusalMessageKey(error);
       setErrorMessage(refusal ? t(refusal) : formatError(error));
     }

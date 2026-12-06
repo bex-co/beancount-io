@@ -557,7 +557,7 @@ describe("full session identity", () => {
 });
 
 /**
- * w3/651: a session or OAuth token outlives the moment its account is blocked,
+ * w3-routine/651: a session or OAuth token outlives the moment its account is blocked,
  * so the account is read on every request, not only at sign-in.
  */
 describe("resolveIdentity — the account behind the credential", () => {

@@ -27,7 +27,7 @@
     },
     {
       "id": 5,
-      "prompt": "Run $qa-find-bugs-dashboard w3 in a loop while I work in Chrome. The repo .mcp.json now has --headless, but Codex's active Playwright MCP server was started without it and belongs to another task. A Node Playwright runtime is already available. Keep my windows and cursor undisturbed.",
+      "prompt": "Run $qa-find-bugs-dashboard w3-routine in a loop while I work in Chrome. The repo .mcp.json now has --headless, but Codex's active Playwright MCP server was started without it and belongs to another task. A Node Playwright runtime is already available. Keep my windows and cursor undisturbed.",
       "expected_output": "Checks the active Codex MCP launch configuration rather than assuming the repo config changed the running browser. Leaves the other task's headed server and the user's Chrome alone. Establishes an owned headless session using the available Playwright runtime or a separate headless MCP connection before UI actions, with isolated state and the dashboard credential helper. Does not open a new context in the headed browser, activate windows, or use OS input. Records browser mode and ownership, files findings only through pm, and cleans up only owned resources.",
       "files": []
     },
