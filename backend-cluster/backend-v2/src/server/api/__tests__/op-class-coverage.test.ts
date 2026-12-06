@@ -1,5 +1,10 @@
 import { getMetadataStorage } from "type-graphql";
-import { DIRECT_ONLY_ACTIONS, VERB_TABLE, classifiedOpIds } from "../op-class";
+import {
+  DIRECT_ONLY_ACTIONS,
+  VERB_TABLE,
+  classifiedOpIds,
+  type VerbEntry,
+} from "../op-class";
 import { ALWAYS_PUBLIC_OP_IDS } from "../always-public";
 import {
   AUTHORIZATION_ACTIONS,
@@ -39,6 +44,101 @@ export function findCoverageDrift(
     unclassified: liveOps.filter((op) => !table.has(op) && !excused.has(op)),
     stale: tableOps.filter((op) => !live.has(op)),
   };
+}
+
+/**
+ * w31/m1 — the op table binds root operations only, so a GraphQL field
+ * resolver nested under a root query's result has no op id, and the zero-gap
+ * parity gate cannot see it. `Ledger.favaOptions`, `Ledger.bcioOptions` and
+ * `PlaidItemType.lastSync` were GraphQL-only for that reason. Every field
+ * resolver now names the root twin REST and MCP bind to, or an exemption with
+ * its reason. (`lastSync` left this list: the service row every surface
+ * returns carries it, so there is no GraphQL-only producer to pair.)
+ */
+const NESTED_FIELD_TWINS: Readonly<Record<string, string>> = {
+  "Ledger.attributes": "Query.getLedgerAttributes",
+  "Ledger.options": "Query.getLedgerOptions",
+  "Ledger.favaOptions": "Query.getLedgerFavaOptions",
+  "Ledger.bcioOptions": "Query.getLedgerBcioOptions",
+};
+
+/** Nested reads with no root twin on purpose, with why. */
+const NESTED_FIELD_EXEMPT: Readonly<Record<string, string | undefined>> = {
+  // REST and MCP carry the caller's star state on the ledger metadata row
+  // instead (`getLedgerMetadata`, w23/009).
+  "Ledger.isStarred":
+    DIRECT_ONLY_ACTIONS[AUTHORIZATION_ACTIONS.LEDGER_SOCIAL_STAR_STATUS_READ],
+};
+
+interface GraphqlField {
+  /** `Parent.field` or `Query.field`. */
+  readonly name: string;
+  /** The GraphQL type it returns, e.g. `FavaOptions` or `[Ledger]`. */
+  readonly type: string;
+}
+
+/**
+ * Field resolvers with no REST and MCP twin, each named with what is wrong.
+ * Pure, so the guard can be shown failing below.
+ */
+export function findUnpairedFieldResolvers(
+  fieldResolvers: readonly GraphqlField[],
+  rootQueries: readonly GraphqlField[],
+  twins: Readonly<Record<string, string>>,
+  exempt: Readonly<Record<string, string | undefined>>,
+  table: readonly VerbEntry[],
+): string[] {
+  const roots = new Map(rootQueries.map((q) => [q.name, q.type]));
+  const live = new Set(fieldResolvers.map((f) => f.name));
+  const problems: string[] = [];
+  for (const field of fieldResolvers) {
+    const twin = twins[field.name];
+    if (twin === undefined) {
+      if (field.name in exempt) {
+        if ((exempt[field.name]?.trim().length ?? 0) < 40)
+          problems.push(`${field.name}: exempt without a written reason`);
+      } else {
+        problems.push(
+          `${field.name}: a GraphQL field resolver with no root twin bound in the op table and no exemption`,
+        );
+      }
+      continue;
+    }
+    const rootType = roots.get(twin);
+    if (rootType === undefined) {
+      problems.push(`${field.name}: its twin ${twin} is not a live root query`);
+      continue;
+    }
+    if (rootType !== field.type)
+      problems.push(
+        `${field.name}: returns ${field.type} but its twin ${twin} returns ${rootType}`,
+      );
+    const row = table.find((entry) => entry.gql === twin);
+    if (!row) {
+      problems.push(`${field.name}: its twin ${twin} has no op-table row`);
+      continue;
+    }
+    if (!row.rest)
+      problems.push(`${field.name}: its twin ${twin} binds no REST route`);
+    if (!row.mcp && !row.mcpResource)
+      problems.push(
+        `${field.name}: its twin ${twin} binds no MCP tool or resource`,
+      );
+  }
+  for (const name of [...Object.keys(twins), ...Object.keys(exempt)])
+    if (!live.has(name))
+      problems.push(`${name}: mapped, but no longer a field resolver`);
+  return problems;
+}
+
+/** The GraphQL name of what a resolver returns, from type-graphql metadata. */
+function graphqlTypeName(
+  getType: (() => unknown) | undefined,
+  array: boolean | undefined,
+): string {
+  const type = getType?.() as { name?: string } | undefined;
+  const name = type?.name ?? String(type);
+  return array ? `[${name}]` : name;
 }
 
 describe("op-class coverage", () => {
@@ -95,9 +195,12 @@ describe("op-class coverage", () => {
     // 86 since w7/m3:t001 added `storeBillingIdentity` (ADR 001 D13);
     // 87 since `deploymentInfo`, the sign-in and sign-up pages' anonymous probe
     // of a self-hosted deployment (a sign-up ceremony: no REST or MCP twin);
-    // 88 since `oidcLinked`, the Settings check for a linked OIDC sign-in.
+    // 88 since `oidcLinked`, the Settings check for a linked OIDC sign-in;
+    // 90 since w31/m1 added `getLedgerFavaOptions` and `getLedgerBcioOptions`,
+    // the root twins of the nested `Ledger.favaOptions` and
+    // `Ledger.bcioOptions` that REST and the resources bind to.
     expect(graphqlOps.filter((op) => op.startsWith("GQL Query.")).length).toBe(
-      88,
+      90,
     );
     // 63 since w2/m28:t005 added `appendLedgerText`, the Beancount-text
     // dialect of `bulkEntries`, on all three surfaces; 64 since w2/m32 added
@@ -147,6 +250,43 @@ describe("op-class coverage", () => {
       conflicting: [],
       legacyAuthorized: [],
     });
+  });
+
+  it("pairs every GraphQL field resolver with a REST and MCP twin, or a written exemption", () => {
+    const metadata = getMetadataStorage();
+    const typeName = (target: unknown) =>
+      metadata.objectTypes.find((type) => type.target === target)?.name ??
+      String((target as { name?: string } | undefined)?.name);
+    const fieldResolvers = metadata.fieldResolvers.map((resolver) => ({
+      name: `${typeName(resolver.getObjectType?.())}.${resolver.schemaName}`,
+      type: graphqlTypeName(resolver.getType, resolver.typeOptions?.array),
+    }));
+    const rootQueries = metadata.queries.map((query) => ({
+      name: `Query.${query.schemaName}`,
+      type: graphqlTypeName(
+        query.getReturnType,
+        query.returnTypeOptions?.array,
+      ),
+    }));
+
+    expect(
+      findUnpairedFieldResolvers(
+        fieldResolvers,
+        rootQueries,
+        NESTED_FIELD_TWINS,
+        NESTED_FIELD_EXEMPT,
+        VERB_TABLE,
+      ),
+    ).toEqual([]);
+    expect(Object.keys(NESTED_FIELD_EXEMPT)).toEqual(["Ledger.isStarred"]);
+    // Asserted after the pairing, so a new resolver fails above by name first.
+    expect(fieldResolvers.map((field) => field.name).sort()).toEqual([
+      "Ledger.attributes",
+      "Ledger.bcioOptions",
+      "Ledger.favaOptions",
+      "Ledger.isStarred",
+      "Ledger.options",
+    ]);
   });
 
   it("does not encode PDP credential reachability as an operational class", () => {
@@ -273,8 +413,10 @@ describe("op-class coverage", () => {
     // directory policy. w6/m3 adds `ledgerOptions`, the effective core
     // options GraphQL already served. w22/m6:t001 adds `ledgerHoldings`,
     // w22/m6:t002 adds `ledgerRegister`, w22/m6:t003 adds `ledgerCapitalGains`.
+    // w31/m1 adds `ledgerFavaOptions` and `ledgerBcioOptions`, the Fava and
+    // beancount.io options GraphQL already served.
     const resources = mcpOps.filter((op) => op.startsWith("MCP resource:"));
-    expect(resources).toHaveLength(66);
+    expect(resources).toHaveLength(68);
   });
 });
 
@@ -308,5 +450,88 @@ describe("findCoverageDrift", () => {
       new Set(["REST GET /healthz"]),
     );
     expect(drift).toEqual({ unclassified: [], stale: [] });
+  });
+});
+
+describe("findUnpairedFieldResolvers", () => {
+  // The guard, shown failing, as findCoverageDrift is above.
+  const roots = [
+    { name: "Query.getThing", type: "Thing" },
+    { name: "Query.getOther", type: "Other" },
+  ];
+  const row = (gql: string, extra: Partial<VerbEntry> = {}): VerbEntry =>
+    ({
+      verb: gql,
+      class: "read",
+      gql,
+      rest: `GET /api-gateway/v1/${gql}`,
+      mcpResource: gql,
+      ...extra,
+    }) as VerbEntry;
+
+  it("names a field resolver that has neither a twin nor an exemption", () => {
+    expect(
+      findUnpairedFieldResolvers(
+        [{ name: "Ledger.newThing", type: "Thing" }],
+        roots,
+        {},
+        {},
+        [],
+      ),
+    ).toEqual([
+      "Ledger.newThing: a GraphQL field resolver with no root twin bound in the op table and no exemption",
+    ]);
+  });
+
+  it("names a twin that is gone, or that REST or MCP no longer binds", () => {
+    const field = { name: "Ledger.thing", type: "Thing" };
+    const twins = { "Ledger.thing": "Query.getThing" };
+    expect(
+      findUnpairedFieldResolvers([field], [], twins, {}, [
+        row("Query.getThing"),
+      ]),
+    ).toEqual([
+      "Ledger.thing: its twin Query.getThing is not a live root query",
+    ]);
+    expect(
+      findUnpairedFieldResolvers([field], roots, twins, {}, [
+        row("Query.getThing", { rest: undefined, mcpResource: undefined }),
+      ]),
+    ).toEqual([
+      "Ledger.thing: its twin Query.getThing binds no REST route",
+      "Ledger.thing: its twin Query.getThing binds no MCP tool or resource",
+    ]);
+    expect(findUnpairedFieldResolvers([field], roots, twins, {}, [])).toEqual([
+      "Ledger.thing: its twin Query.getThing has no op-table row",
+    ]);
+  });
+
+  it("refuses a twin that returns something else", () => {
+    expect(
+      findUnpairedFieldResolvers(
+        [{ name: "Ledger.thing", type: "Thing" }],
+        roots,
+        { "Ledger.thing": "Query.getOther" },
+        {},
+        [row("Query.getOther")],
+      ),
+    ).toEqual([
+      "Ledger.thing: returns Thing but its twin Query.getOther returns Other",
+    ]);
+  });
+
+  it("refuses an exemption without a reason, and a mapping left behind", () => {
+    expect(
+      findUnpairedFieldResolvers(
+        [{ name: "Ledger.flag", type: "Boolean" }],
+        roots,
+        { "Ledger.gone": "Query.getThing" },
+        { "Ledger.flag": "later" },
+        [],
+      ),
+    ).toEqual([
+      "Ledger.flag: exempt without a written reason",
+      "Ledger.gone: mapped, but no longer a field resolver",
+    ]);
   });
 });

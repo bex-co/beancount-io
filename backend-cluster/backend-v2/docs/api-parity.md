@@ -843,6 +843,45 @@ workflow and PDP. It compares all ten fields with non-default values and an
 empty operating-currency list, and checks revoked access, a widened pin, and
 a ledger-service outage. The legacy `ledgerMeta` projection is unchanged.
 
+## Nested GraphQL reads (w31/m1)
+
+w6/m3 left three nested reads GraphQL-only: `Ledger.favaOptions` (the
+ledger's `custom "fava-option"` values with Fava's defaults: fiscal year end,
+conversion currencies, the upcoming-events horizon, display settings),
+`Ledger.bcioOptions` (the `custom "beancountio-option"` file routing and
+receipt storage), and `PlaidItemType.lastSync` (a bank connection's newest
+sync). The options pair follows the `Ledger.options` shape:
+`Query.getLedgerFavaOptions` and `Query.getLedgerBcioOptions` are the root
+twins, `GET /api-gateway/v1/ledgers/{owner}/{name}/fava-options` and
+`…/bcio-options` and the `ledgerFavaOptions` and `ledgerBcioOptions`
+resources bind to them, and all of them, nested fields included, call
+`LedgerWorkflow.getLedgerFavaOptions` or `getLedgerBcioOptions` under the
+reports-read decision. One list in `options-handler.ts` (`LEDGER_OPTIONS_READS`)
+builds both the REST routes and the resources, so the two cannot name a
+different read. `lastSync` needed no twin: `PlaidItemService` now reads the
+newest sync log for every connection row it returns, in one query per list,
+so REST `GET …/banks`, `GET …/banks/{itemId}` and `POST …/banks/{itemId}/refresh`,
+the `bankList` and `bank` resources, `listBankConnections`, and GraphQL's
+`PlaidItemType.lastSync` read one value: `status`, `timestamp` (completion,
+else start), `transactionsAdded`, `errorMessage`, or `null` for a connection
+that never synced. The GraphQL-only loader that used to produce it is gone.
+Bank rows were already on MCP under the bank credential policy
+(`ledger.admin` for connection metadata, ADR 019 D7 for the tool twin), so
+the field needs no new exception.
+
+The verb table still binds root operations only. The guard for this class is
+in `op-class-coverage.test.ts`: every GraphQL `@FieldResolver` names a root
+twin whose op-table row binds a REST route and an MCP tool or resource and
+returns the same type, or carries a written exemption. `Ledger.isStarred` is
+the one exemption, for its `DIRECT_ONLY_ACTIONS` reason: REST and MCP carry the
+star state on the ledger metadata row. `ledger-fava-bcio-options-parity.test.ts`
+drives REST over HTTP, GraphQL (root and nested), and an MCP client through the
+real workflow and PDP with non-default values and with Fava's defaults, and
+checks revoked access, a widened pin, and a ledger-service outage.
+`bank-item-read-parity.test.ts` compares `lastSync` on every bank surface
+after a success, after a failure, and for a connection that never synced, and
+checks that a list reads its sync logs once.
+
 ## Renaming an account (w1/m43)
 
 `renameAccount` (REST `POST …/rename-account`, GraphQL `renameLedgerAccount`)

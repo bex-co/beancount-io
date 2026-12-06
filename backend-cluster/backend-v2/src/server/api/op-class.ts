@@ -856,6 +856,8 @@ const LEDGER_READ_ACTION_BY_VERB = {
   "Query.getLedgerCapitalGains": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerAttributes": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerOptions": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
+  "Query.getLedgerFavaOptions": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
+  "Query.getLedgerBcioOptions": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerCommodities": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerEvents": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
   "Query.getLedgerDocuments": AUTHORIZATION_ACTIONS.LEDGER_REPORTS_READ,
@@ -1010,6 +1012,27 @@ const LEDGER_READ_VERBS: readonly VerbEntry[] = (
       mcpResource: "ledgerOptions",
       mcpExempt:
         "Reachable as the `ledgerOptions` resource rather than a tool: ledger configuration is context a client fetches, not an action a model decides to take (ADR 0008 D2).",
+    },
+    {
+      // The root twins of `Ledger.favaOptions` and `Ledger.bcioOptions`, bound
+      // the way `getLedgerOptions` is: dropping the REST route or the resource
+      // leaves a stale row the coverage test names (w31/m1).
+      verb: "Query.getLedgerFavaOptions",
+      class: "read",
+      gql: "Query.getLedgerFavaOptions",
+      rest: "GET /api-gateway/v1/ledgers/{owner}/{name}/fava-options",
+      mcpResource: "ledgerFavaOptions",
+      mcpExempt:
+        "Reachable as the `ledgerFavaOptions` resource rather than a tool: ledger configuration is context a client fetches, not an action a model decides to take (ADR 0008 D2).",
+    },
+    {
+      verb: "Query.getLedgerBcioOptions",
+      class: "read",
+      gql: "Query.getLedgerBcioOptions",
+      rest: "GET /api-gateway/v1/ledgers/{owner}/{name}/bcio-options",
+      mcpResource: "ledgerBcioOptions",
+      mcpExempt:
+        "Reachable as the `ledgerBcioOptions` resource rather than a tool: ledger configuration is context a client fetches, not an action a model decides to take (ADR 0008 D2).",
     },
     {
       verb: "Query.getLedgerCommodities",

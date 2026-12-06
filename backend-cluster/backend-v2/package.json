@@ -101,7 +101,6 @@
     "bignumber.js": "9.3.1",
     "cache-manager": "^7.2.8",
     "class-validator": "0.14.3",
-    "dataloader": "^2.2.3",
     "dotenv": "^17.2.2",
     "drizzle-orm": "^0.45.1",
     "graphql": "^16.11.0",

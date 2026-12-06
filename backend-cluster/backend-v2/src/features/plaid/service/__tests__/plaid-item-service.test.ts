@@ -75,12 +75,16 @@ const mockPlaidTransactionModel = {
   getUnsyncedByAccountId: jest.fn(),
   getUnsyncedByAccountIds: jest.fn(),
 };
+const mockPlaidSyncLogModel = {
+  getLatestByItemIds: jest.fn(async () => new Map()),
+};
 const mockUserModel = {};
 
 const mockModels = {
   plaidItem: mockPlaidItemModel,
   plaidAccount: mockPlaidAccountModel,
   plaidTransaction: mockPlaidTransactionModel,
+  plaidSyncLog: mockPlaidSyncLogModel,
   user: mockUserModel,
 } as any;
 
@@ -208,6 +212,70 @@ describe("PlaidItemService", () => {
       await expect(
         service.getItems(systemIdentity("user_other"), "owner/ledger"),
       ).rejects.toThrow("Forbidden");
+    });
+
+    // w31/m1: the rows REST, MCP and GraphQL all return carry the newest sync,
+    // read for the whole list in one query.
+    it("carries each connection's newest sync, null when it never synced", async () => {
+      const startedAt = new Date("2026-12-01T10:00:00Z");
+      const completedAt = new Date("2026-12-01T10:00:09Z");
+      mockPlaidItemModel.getByLedgerRepoIdAndUserId.mockResolvedValue([
+        makeItem({ id: "pitm_done" }),
+        makeItem({ id: "pitm_failed" }),
+        makeItem({ id: "pitm_never" }),
+      ]);
+      mockPlaidSyncLogModel.getLatestByItemIds.mockResolvedValueOnce(
+        new Map([
+          [
+            "pitm_done",
+            { status: "success", startedAt, completedAt, transactionsAdded: 5 },
+          ],
+          // The sync service logs a failure with no completion time.
+          [
+            "pitm_failed",
+            {
+              status: "failed",
+              startedAt,
+              transactionsAdded: 0,
+              errorMessage: "ITEM_LOGIN_REQUIRED",
+            },
+          ],
+        ]),
+      );
+
+      const result = await service.getItems(
+        systemIdentity("user_owner"),
+        "owner/ledger",
+      );
+
+      expect(mockPlaidSyncLogModel.getLatestByItemIds).toHaveBeenCalledTimes(1);
+      expect(mockPlaidSyncLogModel.getLatestByItemIds).toHaveBeenCalledWith(
+        mockDb,
+        ["pitm_done", "pitm_failed", "pitm_never"],
+      );
+      expect(result.map((row) => row.lastSync)).toEqual([
+        {
+          status: "success",
+          timestamp: completedAt,
+          transactionsAdded: 5,
+          errorMessage: null,
+        },
+        {
+          status: "failed",
+          timestamp: startedAt,
+          transactionsAdded: 0,
+          errorMessage: "ITEM_LOGIN_REQUIRED",
+        },
+        null,
+      ]);
+    });
+
+    it("reads no sync logs for a ledger with no connections", async () => {
+      mockPlaidItemModel.getByLedgerRepoIdAndUserId.mockResolvedValue([]);
+
+      await service.getItems(systemIdentity("user_owner"), "owner/ledger");
+
+      expect(mockPlaidSyncLogModel.getLatestByItemIds).not.toHaveBeenCalled();
     });
   });
 

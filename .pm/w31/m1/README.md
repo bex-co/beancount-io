@@ -1,6 +1,6 @@
 # w31 · m1 — Give GraphQL's nested Fava options, bcio options and bank last-sync reads their REST and MCP twins
 
-**Worker:** worker1 **Goal:** An agent or API client reads a ledger's Fava options (fiscal year end, conversion currencies, upcoming-events horizon, …), its beancount.io file-routing options and a bank connection's last sync over REST and MCP, as the dashboard already does over GraphQL, and the parity gate notices the next nested field that has no twin. **Status:** todo
+**Worker:** worker1 **Goal:** An agent or API client reads a ledger's Fava options (fiscal year end, conversion currencies, upcoming-events horizon, …), its beancount.io file-routing options and a bank connection's last sync over REST and MCP, as the dashboard already does over GraphQL, and the parity gate notices the next nested field that has no twin. **Status:** todo (t001–t006 done)
 
 **Severity:** minor. **Owner:** `backend-cluster/backend-v2` (adapters, op table, docs), with the OpenAPI snapshot consumers in `cli/` and `backend-cluster/idl/`. **Estimate:** about 3.5–4 hours across seven tasks, following the w6/m3 precedent for `Ledger.options`.
 
@@ -8,12 +8,12 @@
 
 | id   | title | est | depends_on |
 | ---- | ----- | --- | ---------- |
-| t001 | Root twins, REST routes and MCP resources for Fava options and bcio options | 75m | — |
-| t002 | Bank connection rows carry their last sync on REST and MCP | 40m | — |
-| t003 | A parity guard for GraphQL nested field resolvers | 30m | t001, t002 |
-| t004 | Adoption surface | 20m | t003 |
-| t005 | Simplify | 15m | t004 |
-| t006 | Test coverage | 35m | t004, t005 |
+| t001 | Root twins, REST routes and MCP resources for Fava options and bcio options — **DONE** | 75m | — |
+| t002 | Bank connection rows carry their last sync on REST and MCP — **DONE** | 40m | — |
+| t003 | A parity guard for GraphQL nested field resolvers — **DONE** | 30m | t001, t002 |
+| t004 | Adoption surface — **DONE** | 20m | t003 |
+| t005 | Simplify — **DONE** | 15m | t004 |
+| t006 | Test coverage — **DONE** | 35m | t004, t005 |
 | t007 | Closeout | 10m | t006 |
 
 ## Live finding

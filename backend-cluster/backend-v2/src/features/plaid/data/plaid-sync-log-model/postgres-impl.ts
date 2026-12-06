@@ -73,7 +73,7 @@ export class PlaidSyncLogPostgresModel implements IPlaidSyncLogModel {
   public async getLatestByItemIds(
     db: DbExecutor,
     plaidItemIds: string[],
-  ): Promise<Map<string, PlaidSyncLog[]>> {
+  ): Promise<Map<string, PlaidSyncLog>> {
     if (plaidItemIds.length === 0) {
       return new Map();
     }
@@ -100,22 +100,13 @@ export class PlaidSyncLogPostgresModel implements IPlaidSyncLogModel {
       .where(inArray(plaidSyncLogs.plaidItemId, plaidItemIds))
       .orderBy(plaidSyncLogs.plaidItemId, desc(plaidSyncLogs.createdAt));
 
-    // Group results by plaidItemId (each item will have exactly one log - the latest)
-    const grouped = new Map<string, PlaidSyncLog[]>();
-
+    // DISTINCT ON leaves one row per item, its latest; an item with no log
+    // has no key.
+    const latest = new Map<string, PlaidSyncLog>();
     for (const row of result) {
-      if (!row.plaidItemId) continue;
-      grouped.set(row.plaidItemId, [this.toPlainObject(row)]);
+      if (row.plaidItemId) latest.set(row.plaidItemId, this.toPlainObject(row));
     }
-
-    // Ensure all requested IDs are in the map (even if empty)
-    for (const itemId of plaidItemIds) {
-      if (!grouped.has(itemId)) {
-        grouped.set(itemId, []);
-      }
-    }
-
-    return grouped;
+    return latest;
   }
 
   public async create(

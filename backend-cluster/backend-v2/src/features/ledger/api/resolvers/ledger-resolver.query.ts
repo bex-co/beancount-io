@@ -113,6 +113,38 @@ export class LedgerQueryResolver {
     return this.workflow.getLedgerOptions({ ledgerId, identity: ctx.identity });
   }
 
+  /** The root twin of `Ledger.favaOptions` that REST and MCP bind to (w31/m1). */
+  @AllowAnonymous()
+  @Query(() => FavaOptions, {
+    description:
+      "Get the effective Fava options of a ledger: fiscal year end, conversion currencies, upcoming-events horizon, display settings, and the other `fava-option` values, defaults included",
+  })
+  async getLedgerFavaOptions(
+    @Arg("ledgerId", () => String) ledgerId: string,
+    @Ctx() ctx: IContext,
+  ): Promise<FavaOptions> {
+    return this.workflow.getLedgerFavaOptions({
+      ledgerId,
+      identity: ctx.identity,
+    });
+  }
+
+  /** The root twin of `Ledger.bcioOptions` that REST and MCP bind to (w31/m1). */
+  @AllowAnonymous()
+  @Query(() => BcioOptions, {
+    description:
+      "Get the beancount.io options of a ledger: the default file and the file each directive type is routed to, plus receipt storage",
+  })
+  async getLedgerBcioOptions(
+    @Arg("ledgerId", () => String) ledgerId: string,
+    @Ctx() ctx: IContext,
+  ): Promise<BcioOptions> {
+    return this.workflow.getLedgerBcioOptions({
+      ledgerId,
+      identity: ctx.identity,
+    });
+  }
+
   @AllowAnonymous()
   @Query(() => LedgerFileContent, {
     description: "Get the content of a specific ledger file",

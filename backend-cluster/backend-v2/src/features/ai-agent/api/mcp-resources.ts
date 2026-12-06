@@ -48,7 +48,7 @@ import {
 import { type McpRequestContext, resolveMcpLedger } from "./mcp-context";
 import { createLedgerId, parseLedgerId } from "@/shared/str";
 import { VOCABULARY_READS } from "@/features/ledger/api/rest/v1/vocabulary-handler";
-import { LEDGER_OPTIONS_READ } from "@/features/ledger/api/rest/v1/options-handler";
+import { LEDGER_OPTIONS_READS } from "@/features/ledger/api/rest/v1/options-handler";
 import { ANALYSIS_READS } from "@/features/ledger/api/rest/v1/analysis-handler";
 import { NotFoundError, OperationNotAllowedError } from "@/shared/errors";
 import type { LedgerArchive } from "@/features/ledger/service/ledger-archive-service";
@@ -311,7 +311,8 @@ const bankResources: readonly McpResourceDescriptor[] = [
   {
     name: "bankList",
     title: "Linked Banks",
-    description: "Every bank connection linked to this ledger.",
+    description:
+      "Every bank connection linked to this ledger, with its status and its newest sync.",
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/banks`,
     read: async (ctx, vars) =>
@@ -325,7 +326,8 @@ const bankResources: readonly McpResourceDescriptor[] = [
   {
     name: "bank",
     title: "One Linked Bank",
-    description: "Status and institution details for a single bank connection.",
+    description:
+      "Status, institution details and newest sync for a single bank connection.",
     mimeType: "application/json",
     uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/banks/{itemId}`,
     read: async (ctx, vars) =>
@@ -832,20 +834,22 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
       );
     },
   },
-  {
-    name: "ledgerOptions",
-    title: LEDGER_OPTIONS_READ.summary,
-    description: LEDGER_OPTIONS_READ.description,
-    mimeType: "application/json",
-    uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/options`,
-    read: async (context, variables) =>
-      JSON.stringify(
-        await context.ledgerWorkflow.getLedgerOptions({
-          ledgerId: resolveLedgerId(context, variables),
-          identity: context.identity,
-        }),
-      ),
-  },
+  ...LEDGER_OPTIONS_READS.map(
+    (read): McpResourceDescriptor => ({
+      name: ledgerResourceName(read.segment),
+      title: read.summary,
+      description: read.description,
+      mimeType: "application/json",
+      uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/${read.segment}`,
+      read: async (context, variables) =>
+        JSON.stringify(
+          await read.fetch(context.ledgerWorkflow, {
+            ledgerId: resolveLedgerId(context, variables),
+            identity: context.identity,
+          }),
+        ),
+    }),
+  ),
   ...CATALOG_READS.map(
     (read): McpResourceDescriptor => ({
       name: read.name,

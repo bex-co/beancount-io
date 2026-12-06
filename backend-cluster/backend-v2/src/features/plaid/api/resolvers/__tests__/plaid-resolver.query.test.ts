@@ -27,9 +27,6 @@ function buildMockContext(userId = "user_test"): IContext {
       method: "session",
       scopes: new Set(),
     }),
-    loaders: {
-      plaidSyncLogsByItemId: { load: jest.fn() },
-    },
   } as unknown as IContext;
 }
 
@@ -77,6 +74,7 @@ describe("PlaidQueryResolver", () => {
           status: "active",
           errorCode: undefined,
           errorMessage: undefined,
+          lastSync: null,
           createdAt: now,
           updatedAt: now,
         },
@@ -101,6 +99,7 @@ describe("PlaidQueryResolver", () => {
       institutionId: "ins_1",
       institutionName: "Test Bank",
       status: "active",
+      lastSync: null,
       createdAt: now,
       updatedAt: now,
     };
@@ -315,40 +314,6 @@ describe("PlaidQueryResolver", () => {
         "pitm_1",
       );
       expect(result).toBe(expected);
-    });
-  });
-
-  describe("lastSync field resolver", () => {
-    it("should return last sync info when logs exist", async () => {
-      const now = new Date();
-      const mockLogs = [
-        {
-          status: "success",
-          completedAt: now,
-          startedAt: new Date(now.getTime() - 5000),
-          transactionsAdded: 3,
-          errorMessage: null,
-        },
-      ];
-      (ctx.loaders.plaidSyncLogsByItemId.load as jest.Mock).mockResolvedValue(
-        mockLogs,
-      );
-
-      const result = await resolver.lastSync({ id: "pitm_1" } as any, ctx);
-
-      expect(result).not.toBeNull();
-      expect(result!.status).toBe("success");
-      expect(result!.transactionsAdded).toBe(3);
-    });
-
-    it("should return null when no logs", async () => {
-      (ctx.loaders.plaidSyncLogsByItemId.load as jest.Mock).mockResolvedValue(
-        [],
-      );
-
-      const result = await resolver.lastSync({ id: "pitm_1" } as any, ctx);
-
-      expect(result).toBeNull();
     });
   });
 });

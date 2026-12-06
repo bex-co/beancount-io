@@ -1,4 +1,4 @@
-import { Arg, Ctx, FieldResolver, Query, Resolver, Root } from "type-graphql";
+import { Arg, Ctx, Query, Resolver } from "type-graphql";
 import { Authenticated } from "@/server/graphql/authenticated";
 import { IContext } from "@/server/graphql/context";
 import {
@@ -6,13 +6,12 @@ import {
   PlaidAccountType,
   PlaidAccountWithInstitutionType,
   PlaidTransactionType,
-  PlaidLastSync,
   PlaidAccountMappingSuggestion,
 } from "./plaid-resolver.types";
 import { CategorySuggestion } from "@/features/llm/api/ai-categorization-resolver.types";
 import type { IPlaidItemService } from "@/features/plaid/service/plaid-item-service";
 
-@Resolver(() => PlaidItemType)
+@Resolver()
 export class PlaidQueryResolver {
   constructor(private readonly plaidItemService: IPlaidItemService) {}
 
@@ -37,22 +36,6 @@ export class PlaidQueryResolver {
     @Ctx() ctx: IContext,
   ): Promise<PlaidItemType> {
     return this.plaidItemService.getItem(ctx.getCurrentIdentity(), id);
-  }
-
-  @FieldResolver(() => PlaidLastSync, { nullable: true })
-  async lastSync(
-    @Root() item: PlaidItemType,
-    @Ctx() ctx: IContext,
-  ): Promise<PlaidLastSync | null> {
-    const syncLogs = await ctx.loaders.plaidSyncLogsByItemId.load(item.id);
-    const lastSyncLog = syncLogs[0];
-    if (!lastSyncLog) return null;
-    return {
-      status: lastSyncLog.status,
-      timestamp: lastSyncLog.completedAt || lastSyncLog.startedAt,
-      transactionsAdded: lastSyncLog.transactionsAdded,
-      errorMessage: lastSyncLog.errorMessage,
-    };
   }
 
   @Authenticated()

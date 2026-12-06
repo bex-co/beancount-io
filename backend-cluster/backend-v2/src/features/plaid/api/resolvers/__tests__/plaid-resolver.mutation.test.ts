@@ -72,6 +72,7 @@ const mockItemResult = {
   institutionId: "ins_1",
   institutionName: "Test Bank",
   status: "active",
+  lastSync: null,
   createdAt: now,
   updatedAt: now,
 };

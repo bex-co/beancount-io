@@ -12,7 +12,7 @@ export class PlaidLinkToken {
 @ObjectType()
 export class PlaidLastSync {
   @Field(() => String)
-  status: string; // 'success', 'failed', 'in_progress'
+  status: string; // 'success', 'partial', 'failed'
 
   @Field(() => Date)
   timestamp: Date;
@@ -21,7 +21,7 @@ export class PlaidLastSync {
   transactionsAdded?: number;
 
   @Field(() => String, { nullable: true })
-  errorMessage?: string;
+  errorMessage?: string | null;
 }
 
 // Plaid Item Type
@@ -48,8 +48,12 @@ export class PlaidItemType {
   @Field(() => String, { nullable: true })
   errorMessage?: string;
 
+  /**
+   * The newest sync, carried on the row the service returns, so REST, MCP
+   * and GraphQL read one value (w31/m1); null when it never synced.
+   */
   @Field(() => PlaidLastSync, { nullable: true })
-  lastSync?: PlaidLastSync;
+  lastSync?: PlaidLastSync | null;
 
   @Field(() => Date)
   createdAt: Date;

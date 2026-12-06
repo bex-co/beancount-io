@@ -1,7 +1,7 @@
 import { z } from "@/shared/zod-openapi-setup";
 import { paginationSchema } from "@/server/rest/v1-schemas";
 import { ledgerIdOf, ledgerPathSchema } from "./schemas";
-import { booleanQuery } from "@/server/rest/v1-schemas";
+import { booleanQuery, json } from "@/server/rest/v1-schemas";
 import { v1Route } from "@/server/rest/v1-route";
 import { UnauthenticatedError } from "@/shared/errors";
 import {
@@ -81,10 +81,46 @@ const noPreviewQuery = z
     dryRun: z.literal("false").optional(),
   })
   .strict();
-const json = (description: string) => ({
-  description,
-  content: { "application/json": { schema: z.unknown() } },
-});
+
+/**
+ * A bank connection as every read returns it, with its newest sync — the
+ * value GraphQL's `PlaidItemType.lastSync` gives (w31/m1).
+ */
+const bankConnectionSchema = z
+  .object({
+    id: z.string().openapi({
+      description:
+        "The connection's own id (pitm_…), which the bank routes take",
+    }),
+    itemId: z.string().openapi({ description: "Plaid's item id" }),
+    institutionId: z.string(),
+    institutionName: z.string(),
+    status: z.string().openapi({
+      description: "`active`, `requires_reauth`, or `disabled`",
+    }),
+    errorCode: z.string().optional(),
+    errorMessage: z.string().optional(),
+    lastSync: z
+      .object({
+        status: z.string().openapi({
+          description: "`success`, `partial`, or `failed`",
+        }),
+        timestamp: z.string().openapi({
+          description:
+            "When the sync completed, or when it started for a sync logged without a completion time",
+        }),
+        transactionsAdded: z.number().int(),
+        errorMessage: z.string().nullable(),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "The connection's newest sync; null when it has never synced",
+      }),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .openapi("BankConnection");
 
 /**
  * The caller, as a value the Plaid services will accept.
@@ -113,9 +149,10 @@ export const BANK_ROUTES = [
     method: "get",
     path: `${V1}/banks`,
     summary: "List linked banks",
-    description: "Every bank connection linked to this ledger.",
+    description:
+      "Every bank connection linked to this ledger, with its status and its newest sync.",
     params: ledgerPathSchema,
-    responses: { 200: json("Linked banks") },
+    responses: { 200: json("Linked banks", z.array(bankConnectionSchema)) },
     handler: async ({ layers }, { identity, params }) =>
       layers.services.plaidItem.getItems(
         callerOf(identity),
@@ -126,9 +163,10 @@ export const BANK_ROUTES = [
     method: "get",
     path: `${V1}/banks/{itemId}`,
     summary: "Get one linked bank",
-    description: "Status and institution details for a single bank connection.",
+    description:
+      "Status, institution details and newest sync for a single bank connection.",
     params: itemPath,
-    responses: { 200: json("The bank connection") },
+    responses: { 200: json("The bank connection", bankConnectionSchema) },
     handler: async ({ layers }, { identity, params }) =>
       layers.services.plaidItem.getItem(
         callerOf(identity),
@@ -362,7 +400,9 @@ export const BANK_ROUTES = [
     params: itemPath,
     query: noPreviewQuery,
     body: z.object({}).strict().default({}),
-    responses: { 200: json("The refreshed connection") },
+    responses: {
+      200: json("The refreshed connection", bankConnectionSchema),
+    },
     handler: async ({ layers }, { identity, params }) =>
       layers.services.plaidItem.refreshItemStatus(
         callerOf(identity),

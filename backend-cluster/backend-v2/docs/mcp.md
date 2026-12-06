@@ -859,7 +859,8 @@ push that is never popped, or a pop with no push left to close, is refused
 naming the line. Each directive goes to the file the
 ledger's own `bcio` options assign its type and date, unless `path` names one
 (a `custom "budget"` is a budget, so `budget_file` routes it, while any other
-`custom` goes to `default_file`), and is inserted after the last directive
+`custom` goes to `default_file`; read the options as resolved at
+`beancount://{owner}/{name}/bcio-options` or REST `GET …/bcio-options`), and is inserted after the last directive
 dated on or before it rather than at the end of the file. When that directive is of another kind and org headings
 follow it, the new one goes under them, so the starter ledger's first
 transaction lands under `* Transactions`, not among the opens (w23/076). The
@@ -1105,7 +1106,10 @@ After linking:
    `listBankConnections`, to find connection IDs and ledger-account mappings.
    A connection's own `id` (pitm*…) and an account's own `id` (pacc*…) are
    the ids the bank tools take; the rows' `itemId` and `accountId` fields are
-   Plaid's, and the tools answer them `NOT_FOUND` (w1/224).
+   Plaid's, and the tools answer them `NOT_FOUND` (w1/224). Each connection
+   row carries `lastSync`: its newest sync's `status`, `timestamp`,
+   `transactionsAdded` and `errorMessage`, or `null` when it never synced, so
+   whether the feed is current needs no browser (w31/m1).
 2. Call `syncBankTransactions` with the connection's `id` as `itemId` to pull
    bank transactions into staging.
 3. Read `bank-transactions/unsynced` or call `listStagedBankTransactions`
@@ -1431,6 +1435,7 @@ lists the accounting and bank suffixes; replace the braces with your ledger and 
 | Vocabulary (11)                          | `payees`, `narrations`, `currencies`, `tags`, `links`, `years`, `commodities`, `events{?account,filter,time}`, `errors`, `attributes`, `managed-prices`                         |
 | Analysis without required arguments (10) | `overview`, `documents`, `trial-balance`, `holdings`, `capital-gains`, `interval-totals`, `account-last-entries`, `entries-count`, `postings-per-account`, `account-directives` |
 | Analysis with required arguments (6)     | `account-report/{accountName}`, `register/{account}`, `payee-transactions/{payee}`, `narration-transactions{?narration}`, `payee-accounts/{payee}`, `entry-context/{entryHash}` |
+| Ledger options (3)                       | `options`, `fava-options`, `bcio-options`                                                                                                                                       |
 | Bank connections and accounts (4)        | `banks`, `banks/{itemId}`, `banks/{itemId}/accounts`, `bank-accounts`                                                                                                           |
 | Bank staging and suggestions (3)         | `bank-transactions/unsynced{?accountId,page,limit}`, `bank-transactions/suggested-categories{?accountId}`, `banks/{itemId}/suggested-mapping`                                   |
 | File contents (1)                        | `files/{+path}`                                                                                                                                                                 |
@@ -1543,7 +1548,8 @@ Additional report resources are `overview`, `documents`, `accounts`,
 `time`, `conversion`, and `interval`; defaults are `USD` and `monthly`, matching
 GraphQL. `interval` takes `day`, `week`, `month`, `quarter`, or `year` (or
 `daily` … `yearly`). On a ledger whose `fiscal-year-end` Fava option is not
-`12-31`, it also takes `fiscal_year`, and `fiscal_quarter` when that fiscal year
+`12-31` (`fiscalYearEnd` at `beancount://{owner}/{name}/fava-options` says
+which), it also takes `fiscal_year`, and `fiscal_quarter` when that fiscal year
 starts on the first of a month, as Fava 1.31 does; each period is labelled by
 its last day. Elsewhere the two fiscal names are refused with
 `BAD_USER_INPUT`, naming the option. A report holds at most 3,660 intervals:
@@ -1765,6 +1771,24 @@ Beancount reports it as a syntax error, and so does the ledger check.
 lists every currency a posting uses. The read follows the same reports-read
 access as the statements. It is a resource only: no tool returns it, and the
 `getLedgerContext` vocabulary does not include it.
+
+The ledger's Fava options are at `beancount://{owner}/{name}/fava-options`
+(REST `GET /api-gateway/v1/ledgers/{owner}/{name}/fava-options`; GraphQL
+`getLedgerFavaOptions(ledgerId)` or the nested `Ledger.favaOptions`), and its
+beancount.io options at `beancount://{owner}/{name}/bcio-options` (REST
+`…/bcio-options`; GraphQL `getLedgerBcioOptions(ledgerId)` or the nested
+`Ledger.bcioOptions`). Each returns the same camel-case fields on every
+surface, with the defaults a ledger that sets none gets, so no `custom` line
+needs parsing (w31/m1). The Fava options are `fiscalYearEnd` (`{month, day}`,
+`12-31` by default, which decides the fiscal intervals above),
+`conversionCurrencies`, `upcomingEvents` (days ahead an event counts as
+upcoming, 7 by default) and Fava's display settings. The beancount.io options
+are `defaultFile` (`main.bean` by default), the file each directive type is
+routed to (`transactionFile`, `accountFile`, `priceFile`, `balanceFile`,
+`noteFile`, `padFile`, `budgetFile`, `documentFile`; `null` sends that type
+to `defaultFile`, and `{year}`, `{month}`, `{quarter}` and `{date}` fill from
+the entry's date), and `receiptStorage` and `receiptBaseFolder`. Both reads
+follow the same reports-read access as `options`, and both are resources only.
 
 Account discovery resources need no ledger target:
 

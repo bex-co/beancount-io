@@ -4,7 +4,6 @@ import { FavaApiContext } from "@/foundation/types";
 import type { DatabaseLayer } from "@/foundation/composition";
 import { AppConfig } from "@/config/config";
 import { UnauthenticatedError } from "@/shared/errors";
-import { GraphQLLoaders } from "../loaders";
 
 // Mock auth utils
 jest.mock("@/features/auth/utils/auth", () => ({
@@ -22,7 +21,6 @@ const makeTestContext = (overrides: Partial<IContext> = {}): IContext => ({
   platform: "web",
   config: {} as AppConfig,
   koaCtx: {} as IContext["koaCtx"],
-  loaders: {} as GraphQLLoaders,
   getCurrentUserId: jest.fn(),
   getCurrentUser: jest.fn(),
   getCurrentIdentity: jest.fn(),

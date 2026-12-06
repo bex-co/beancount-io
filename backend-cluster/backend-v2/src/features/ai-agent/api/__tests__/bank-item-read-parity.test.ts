@@ -30,9 +30,29 @@ const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const REPOS: Record<string, number> = { "alice/main": 1, "alice/other": 2 };
 const ITEMS = {
   pitm_main: { userId: "usr_alice", ledgerRepoId: 1 },
+  pitm_fresh: { userId: "usr_alice", ledgerRepoId: 1 },
   pitm_other: { userId: "usr_alice", ledgerRepoId: 2 },
   pitm_bob: { userId: "usr_bob", ledgerRepoId: 1 },
 } as const;
+/**
+ * The newest sync log per connection, as the sync service writes them: a
+ * success with its completion time, a failure with its error and none.
+ * `pitm_fresh` never synced.
+ */
+const SYNC_LOGS: Record<string, object> = {
+  pitm_main: {
+    status: "success",
+    startedAt: new Date("2026-12-01T10:00:00Z"),
+    completedAt: new Date("2026-12-01T10:00:09Z"),
+    transactionsAdded: 3,
+  },
+  pitm_other: {
+    status: "failed",
+    startedAt: new Date("2026-12-02T08:30:00Z"),
+    transactionsAdded: 0,
+    errorMessage: "ITEM_LOGIN_REQUIRED",
+  },
+};
 const admin: Identity = {
   userId: "usr_alice",
   method: "oauth",
@@ -115,9 +135,32 @@ async function fixture(identity: Identity) {
       : null,
   );
   const updateForItem = jest.fn(async () => true);
+  const getLatestByItemIds = jest.fn(async (_db: unknown, ids: string[]) => {
+    return new Map(
+      ids.filter((id) => id in SYNC_LOGS).map((id) => [id, SYNC_LOGS[id]]),
+    );
+  });
   const models = {
-    plaidItem: { getById },
-    plaidAccount: { getById: getAccountById, updateForItem },
+    plaidItem: {
+      getById,
+      getByLedgerRepoIdAndUserId: async (
+        _db: unknown,
+        repoId: number,
+        userId: string,
+      ) =>
+        (Object.keys(ITEMS) as (keyof typeof ITEMS)[])
+          .filter(
+            (id) =>
+              ITEMS[id].ledgerRepoId === repoId && ITEMS[id].userId === userId,
+          )
+          .map(stored),
+    },
+    plaidAccount: {
+      getById: getAccountById,
+      updateForItem,
+      getEnabledByLedgerRepoIdAndUserId: async () => [],
+    },
+    plaidSyncLog: { getLatestByItemIds },
   };
   const authorization = new AuthorizationService(
     new SourceBackedRelationshipEvaluator(
@@ -153,8 +196,78 @@ async function fixture(identity: Identity) {
   const client = new Client({ name: "bank-item-parity", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([client.connect(a), server.connect(b)]);
+  const gqlData = async (source: string, variableValues = {}) => {
+    const result = await graphql({
+      schema,
+      source,
+      variableValues,
+      contextValue: { identity, getCurrentIdentity: () => identity },
+    });
+    expect(result.errors).toBeUndefined();
+    return result.data as Record<string, unknown>;
+  };
+  const resourceJson = async (uri: string) => {
+    const content = (await client.readResource({ uri })).contents[0];
+    if (!("text" in content)) throw new Error("Expected text");
+    return JSON.parse(content.text);
+  };
+  const LAST_SYNC =
+    "lastSync { status timestamp transactionsAdded errorMessage }";
   return {
     authorizeOrThrow,
+    getLatestByItemIds,
+    /** Each surface's connection rows, as `{ id, lastSync }` (w31/m1). */
+    lastSyncs: async (ledger = "alice/main") => {
+      const pick = (rows: { id: string; lastSync: unknown }[]) =>
+        rows.map(({ id, lastSync }) => ({ id, lastSync }));
+      const restList = await fetch(
+        `${rest.url}/api-gateway/v1/ledgers/${ledger}/banks`,
+      );
+      expect(restList.status).toBe(200);
+      const tool = await client.callTool({
+        name: "listBankConnections",
+        arguments: { ledger },
+      });
+      expect(tool.isError).toBeFalsy();
+      const gql = await gqlData(
+        `query($ledgerId: String!) { getPlaidItems(ledgerId: $ledgerId) { id ${LAST_SYNC} } }`,
+        { ledgerId: ledger },
+      );
+      return {
+        rest: pick(await restList.json()),
+        mcp: pick(await resourceJson(`beancount://${ledger}/banks`)),
+        // The in-memory transport hands over the result object as built;
+        // the HTTP transport sends JSON, so compare what a client receives.
+        tool: pick(
+          JSON.parse(
+            JSON.stringify(
+              (
+                tool.structuredContent as {
+                  result: { connections: { id: string; lastSync: unknown }[] };
+                }
+              ).result.connections,
+            ),
+          ),
+        ),
+        gql: pick(gql.getPlaidItems as { id: string; lastSync: unknown }[]),
+      };
+    },
+    /** One connection's `lastSync` on each surface (w31/m1). */
+    lastSyncOf: async (id: string, ledger = "alice/main") => {
+      const restOne = await fetch(
+        `${rest.url}/api-gateway/v1/ledgers/${ledger}/banks/${id}`,
+      );
+      expect(restOne.status).toBe(200);
+      const gql = await gqlData(
+        `query($id: String!) { getPlaidItem(id: $id) { ${LAST_SYNC} } }`,
+        { id },
+      );
+      return {
+        rest: (await restOne.json()).lastSync,
+        mcp: (await resourceJson(`beancount://${ledger}/banks/${id}`)).lastSync,
+        gql: (gql.getPlaidItem as { lastSync: unknown }).lastSync,
+      };
+    },
     getLedger,
     getById,
     getAccountById,
@@ -564,4 +677,85 @@ describe("mapping a bank account on REST, MCP and GraphQL", () => {
       }
     },
   );
+});
+
+/**
+ * w31/m1. GraphQL resolved `PlaidItemType.lastSync` from a loader of its own,
+ * and the REST and MCP rows had no such field, so a client off GraphQL could
+ * not tell when a bank feed last synced or what that sync reported. The rows
+ * now carry it from the service read every surface shares.
+ */
+describe("a bank connection's last sync on REST, MCP and GraphQL", () => {
+  const succeeded = {
+    status: "success",
+    timestamp: "2026-12-01T10:00:09.000Z",
+    transactionsAdded: 3,
+    errorMessage: null,
+  };
+
+  it("lists the same last sync on every surface, null for a connection that never synced", async () => {
+    const f = await fixture(admin);
+    try {
+      const rows = [
+        { id: "pitm_main", lastSync: succeeded },
+        { id: "pitm_fresh", lastSync: null },
+      ];
+      expect(await f.lastSyncs()).toEqual({
+        rest: rows,
+        mcp: rows,
+        tool: rows,
+        gql: rows,
+      });
+      // One sync-log read per list, never one per connection.
+      expect(f.getLatestByItemIds).toHaveBeenCalledTimes(4);
+      for (const [, ids] of f.getLatestByItemIds.mock.calls)
+        expect(ids).toEqual(["pitm_main", "pitm_fresh"]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("reads one connection's last sync the same way on every surface", async () => {
+    const f = await fixture(admin);
+    try {
+      expect(await f.lastSyncOf("pitm_main")).toEqual({
+        rest: succeeded,
+        mcp: succeeded,
+        gql: succeeded,
+      });
+      // A failed sync is logged with no completion time: it reads when it
+      // began, and says why it failed.
+      const failed = {
+        status: "failed",
+        timestamp: "2026-12-02T08:30:00.000Z",
+        transactionsAdded: 0,
+        errorMessage: "ITEM_LOGIN_REQUIRED",
+      };
+      expect(await f.lastSyncOf("pitm_other", "alice/other")).toEqual({
+        rest: failed,
+        mcp: failed,
+        gql: failed,
+      });
+      expect(await f.lastSyncOf("pitm_fresh")).toEqual({
+        rest: null,
+        mcp: null,
+        gql: null,
+      });
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("refuses a credential without bank authority before reading any sync", async () => {
+    const f = await fixture(readWrite);
+    try {
+      expect((await f.rest("pitm_main")).status).toBe(403);
+      await expect(f.mcp("pitm_main")).rejects.toMatchObject({
+        data: { code: "FORBIDDEN" },
+      });
+      expect(f.getLatestByItemIds).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  });
 });

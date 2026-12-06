@@ -43,9 +43,10 @@ export interface IPlaidSyncLogModel {
     plaidItemId: string,
     limit?: number,
   ): Promise<PlaidSyncLog[]>;
+  /** Each item's newest log, keyed by item id; an item with none is absent. */
   getLatestByItemIds(
     db: DbExecutor,
     plaidItemIds: string[],
-  ): Promise<Map<string, PlaidSyncLog[]>>;
+  ): Promise<Map<string, PlaidSyncLog>>;
   create(db: DbExecutor, input: CreatePlaidSyncLogInput): Promise<PlaidSyncLog>;
 }

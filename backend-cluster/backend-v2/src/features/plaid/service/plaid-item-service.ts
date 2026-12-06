@@ -34,6 +34,8 @@ import type { PlaidAccountMappingSuggestion } from "../api/resolvers/plaid-resol
 import type { PlaidTransaction } from "../data/plaid-transaction-model/types";
 import type { PlaidAccount } from "../data/plaid-account-model/types";
 import type { PlaidItem } from "../data/plaid-item-model/types";
+import type { PlaidSyncLog } from "../data/plaid-sync-log-model/types";
+import type { PlaidSyncStatus } from "../types";
 
 const itemServiceLogger = logger.child({ module: "plaid-item-service" });
 
@@ -56,6 +58,18 @@ function assertBankCurrency(currency: string): void {
   }
 }
 
+/**
+ * A connection's newest sync: how it ended, when (`completedAt`, else
+ * `startedAt` for a log written without a completion time, as a failed sync
+ * is), and how many transactions it staged.
+ */
+interface PlaidLastSyncResult {
+  status: PlaidSyncStatus;
+  timestamp: Date;
+  transactionsAdded: number;
+  errorMessage: string | null;
+}
+
 export interface PlaidItemResult {
   id: string;
   itemId: string;
@@ -64,6 +78,8 @@ export interface PlaidItemResult {
   status: string;
   errorCode?: string;
   errorMessage?: string;
+  /** `null` for a connection that never synced. */
+  lastSync: PlaidLastSyncResult | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -253,11 +269,31 @@ export class PlaidItemService implements IPlaidItemService {
     private readonly favaClientFactory: IFavaClientFactory,
     private readonly models: Pick<
       IModels,
-      "plaidItem" | "plaidAccount" | "plaidTransaction" | "user"
+      | "plaidItem"
+      | "plaidAccount"
+      | "plaidTransaction"
+      | "plaidSyncLog"
+      | "user"
     >,
     private readonly db: DbExecutor,
     private readonly authorization: IAuthorizationService,
   ) {}
+
+  /**
+   * Connection rows as every surface returns them, each with its newest sync
+   * log (w31/m1). One query for the whole list, so GraphQL's `lastSync`, the
+   * REST and MCP rows, and `listBankConnections` read one value.
+   */
+  private async toItemResults(
+    items: readonly PlaidItem[],
+  ): Promise<PlaidItemResult[]> {
+    if (items.length === 0) return [];
+    const logs = await this.models.plaidSyncLog.getLatestByItemIds(
+      this.db,
+      items.map((item) => item.id),
+    );
+    return items.map((item) => toItemResult(item, logs.get(item.id)));
+  }
 
   // One client per service so provider wiring changes have a single seam.
   // Construction never throws, configured or not (ADR 0011).
@@ -380,7 +416,7 @@ export class PlaidItemService implements IPlaidItemService {
       ledgerRepoId,
       identity.userId,
     );
-    return items.map(toItemResult);
+    return this.toItemResults(items);
   }
 
   async getItem(
@@ -423,7 +459,8 @@ export class PlaidItemService implements IPlaidItemService {
         BANK_NOT_FOUND_HINT,
       );
     }
-    return toItemResult(item);
+    const [result] = await this.toItemResults([item]);
+    return result;
   }
 
   async getAccounts(
@@ -1081,7 +1118,10 @@ export class PlaidItemService implements IPlaidItemService {
       );
     }
 
-    return toItemResult(item);
+    // A webhook sync can already have logged against the new row while the
+    // accounts were mapped, so read it like every other row.
+    const [result] = await this.toItemResults([item]);
+    return result;
   }
 
   async updateAccountMapping(
@@ -1200,7 +1240,8 @@ export class PlaidItemService implements IPlaidItemService {
     if (!updatedItem) {
       throw new BadUserInputError("Failed to fetch updated item");
     }
-    return toItemResult(updatedItem);
+    const [result] = await this.toItemResults([updatedItem]);
+    return result;
   }
 
   async unlinkItem(
@@ -1266,17 +1307,10 @@ export class PlaidItemService implements IPlaidItemService {
   }
 }
 
-function toItemResult(item: {
-  id: string;
-  itemId: string;
-  institutionId: string;
-  institutionName: string;
-  status: string;
-  errorCode?: string;
-  errorMessage?: string;
-  createdAt: Date;
-  updatedAt: Date;
-}): PlaidItemResult {
+function toItemResult(
+  item: PlaidItem,
+  lastSyncLog: PlaidSyncLog | undefined,
+): PlaidItemResult {
   return {
     id: item.id,
     itemId: item.itemId,
@@ -1285,6 +1319,14 @@ function toItemResult(item: {
     status: item.status,
     errorCode: item.errorCode,
     errorMessage: item.errorMessage,
+    lastSync: lastSyncLog
+      ? {
+          status: lastSyncLog.status,
+          timestamp: lastSyncLog.completedAt ?? lastSyncLog.startedAt,
+          transactionsAdded: lastSyncLog.transactionsAdded,
+          errorMessage: lastSyncLog.errorMessage ?? null,
+        }
+      : null,
     createdAt: item.createdAt,
     updatedAt: item.updatedAt,
   };

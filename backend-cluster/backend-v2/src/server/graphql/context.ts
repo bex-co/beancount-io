@@ -9,7 +9,6 @@ import {
   type Identity,
   resolveIdentity,
 } from "@/server/api/identity";
-import { GraphQLLoaders, createLoaders } from "./loaders";
 import { logger } from "@/shared/logger";
 import { clientAddress } from "@/server/client-address";
 import { updateRequestContext } from "@/shared/async-context";
@@ -43,7 +42,6 @@ export interface IContext {
   platform: "web" | "mobile";
   config: AppConfig;
   koaCtx: ContextLike;
-  loaders: GraphQLLoaders;
   getCurrentUserId: () => string;
   getCurrentUser: () => Promise<User>;
   /** `getCurrentUserId`'s sibling for verbs that need the full Identity — the
@@ -120,9 +118,6 @@ export async function createContext(
 
   const platform = requestPlatform(ctx.headers);
 
-  // Create DataLoaders for this request
-  const loaders = createLoaders(database.db, database.models);
-
   return {
     identity,
     ...(rejection && { credentialRejection: rejection }),
@@ -136,7 +131,6 @@ export async function createContext(
     platform,
     config,
     koaCtx: ctx,
-    loaders,
     getCurrentUserId,
     getCurrentUser,
     getCurrentIdentity,
