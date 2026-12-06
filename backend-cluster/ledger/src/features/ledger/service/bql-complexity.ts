@@ -1,5 +1,6 @@
 import { orderByLookupRefusal } from "@/foundation/rustledger/order-by-lookups";
 import { selectColumnRefusal } from "@/foundation/rustledger/star-columns";
+import { stringOutputRefusal } from "@/foundation/rustledger/string-output";
 
 /**
  * Operator-scale limits for an incoming BQL query, enforced on the API thread
@@ -40,6 +41,12 @@ import { selectColumnRefusal } from "@/foundation/rustledger/star-columns";
  * hands the engine. It alone also bounds the work a query does on each row,
  * an `IN (…)` list's elements and its columns included, times the ledger's
  * rows (`row-work.ts`, w31/384 and w31/385), which this thread cannot count.
+ *
+ * And a call whose string, built on one row, can pass `MAX_CALL_BYTES`
+ * (`string-output.ts`, w31/386): `subst('', '<40,000 × x>', '<40,000 × y>')`
+ * built 1.6 GB and trapped the engine. This thread counts each value read
+ * from the ledger as a short one; the worker checks again with the longest
+ * values the ledger holds.
  */
 
 /**
@@ -306,5 +313,9 @@ export function bqlComplexityRefusal(query: string): string | undefined {
   if (totalOperators > MAX_TOTAL_OPERATORS) {
     return `Query refused: the query uses ${totalOperators} operators, over the limit of ${MAX_TOTAL_OPERATORS}. Split it into smaller queries.`;
   }
-  return selectColumnRefusal(query) ?? orderByLookupRefusal(query);
+  return (
+    selectColumnRefusal(query) ??
+    orderByLookupRefusal(query) ??
+    stringOutputRefusal(query)
+  );
 }

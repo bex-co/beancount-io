@@ -164,8 +164,10 @@ describe("query other_accounts of a transaction that names an account twice", ()
       "SELECT account WHERE 'Assets:Broker' IN other_accounts",
       "SELECT account, other_accounts",
     ]);
-    // Read once for the parsed ledger, not once per query.
-    expect(mockEngine.directiveReads).toBe(1);
+    // Read once for the parsed ledger, not once per query: for the accounts
+    // a transaction repeats, and for the longest values a joinstr() can
+    // write (`string-output.ts`, w31/386).
+    expect(mockEngine.directiveReads).toBe(2);
   });
 
   it("does not read the ledger for a query that does not read the column", async () => {

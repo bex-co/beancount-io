@@ -77,9 +77,15 @@ const ACCOUNTS = list(200, "'Expenses:Household:Groceries:Weekly'");
 
 describe("rowWork", () => {
   it("counts each word, literal and operator one, and each value eight more", () => {
-    expect(rowWork("SELECT date")).toEqual({ terms: 2, values: 1, work: 10 });
+    expect(rowWork("SELECT date")).toEqual({
+      terms: 2,
+      built: 0,
+      values: 1,
+      work: 10,
+    });
     expect(rowWork("SELECT date WHERE account IN ('a', 'b', 'c')")).toEqual({
       terms: 8,
+      built: 0,
       values: 1,
       work: 8 + VALUE_UNITS,
     });
@@ -89,7 +95,12 @@ describe("rowWork", () => {
       rowWork(
         "SELECT account, sum(position) WHERE year = 2026 GROUP BY account ORDER BY account, 2 DESC LIMIT 10",
       ),
-    ).toEqual({ terms: 18, values: 5, work: 18 + 5 * VALUE_UNITS });
+    ).toEqual({
+      terms: 18,
+      built: 0,
+      values: 5,
+      work: 18 + 5 * VALUE_UNITS,
+    });
   });
 
   it("counts every element of an IN (…) list and every argument of a call", () => {
@@ -99,6 +110,7 @@ describe("rowWork", () => {
     ).toBe(base + 999);
     expect(rowWork(`SELECT coalesce(${list(1000, "NULL")}, account)`)).toEqual({
       terms: 1003,
+      built: 0,
       values: 1,
       work: 1003 + VALUE_UNITS,
     });
@@ -119,6 +131,7 @@ describe("rowWork", () => {
   it("counts a * as the columns it stands for, and adds up every SELECT", () => {
     expect(rowWork("SELECT * FROM #postings")).toEqual({
       terms: 4,
+      built: 0,
       values: TABLE_STAR_COLUMNS,
       work: 4 + TABLE_STAR_COLUMNS * VALUE_UNITS,
     });
@@ -134,6 +147,7 @@ describe("rowWork", () => {
   it("counts the FROM of a statement that is not a SELECT", () => {
     expect(rowWork("JOURNAL 'Assets' FROM account IN ('a', 'b')")).toEqual({
       terms: 7,
+      built: 0,
       values: 0,
       work: 7,
     });

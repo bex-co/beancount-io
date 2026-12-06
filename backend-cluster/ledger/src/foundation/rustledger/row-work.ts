@@ -1,6 +1,7 @@
 import type { QueryResult } from "@rustledger/wasm";
 import { countOf, type Token, tokenize } from "./bql-tokens";
 import { capped, selectWidths } from "./star-columns";
+import { buildsStrings, stringCalls, VALUE_BYTES } from "./string-output";
 
 /**
  * A query whose work on each row, times the rows the ledger holds, passes
@@ -31,6 +32,10 @@ import { capped, selectWidths } from "./star-columns";
  *   bytes past its first {@link FREE_LITERAL_BYTES}: a column the engine
  *   copies it into, or a function it is read by, costs per byte on every
  *   row;
+ * - so is each string a `subst()`, `upper()`, `lower()` or `joinstr()` call
+ *   can build, a value read from the ledger counted as `VALUE_BYTES`
+ *   (`string-output.ts`, w31/386): the engine builds it on every row, and
+ *   `subst('', '<4,096 × x>', '<4,096 × y>')` builds 16 MB;
  * - each column a SELECT builds, a `*` counting as the columns of the table
  *   or `FROM (SELECT …)` it reads, and each `GROUP BY` and `ORDER BY` key, is
  *   {@link VALUE_UNITS} more: the engine keeps it on each row it answers.
@@ -81,17 +86,22 @@ export const ANY_LEDGER_ROW_WORK = 1024;
  */
 export const MAX_QUERY_WORK = 16_777_216;
 
-/** A query's units on each row: its words and literals, and its values. */
+/**
+ * A query's units on each row: its words and literals, the strings its calls
+ * build, and its values.
+ */
 type RowWork = {
   /** Its words, literals and operators, long literals by their bytes. */
   terms: number;
+  /** The strings its calls build, by their bytes as long literals. */
+  built: number;
   /** The columns and keys its SELECTs build, a `*` as its columns. */
   values: number;
-  /** `terms` and {@link VALUE_UNITS} for each value. */
+  /** `terms`, `built`, and {@link VALUE_UNITS} for each value. */
   work: number;
 };
 
-const NONE: RowWork = { terms: 0, values: 0, work: 0 };
+const NONE: RowWork = { terms: 0, built: 0, values: 0, work: 0 };
 
 /**
  * The units `query` does on each row it reads. None for a text with an
@@ -103,11 +113,27 @@ export function rowWork(query: string): RowWork {
   if (tokens === undefined) return NONE;
   const significant = tokens.filter((token) => token.kind !== "space");
   const terms = termsOf(significant);
+  let built = 0;
+  if (buildsStrings(query)) {
+    for (const bytes of stringCalls(significant).outputs) {
+      built = capped(built + bytesPast(bytes - FREE_LITERAL_BYTES));
+    }
+  }
   let values = 0;
   for (const { columns, keys } of selectWidths(significant)) {
     values = capped(values + columns + keys);
   }
-  return { terms, values, work: capped(terms + VALUE_UNITS * values) };
+  return {
+    terms,
+    built,
+    values,
+    work: capped(terms + built + VALUE_UNITS * values),
+  };
+}
+
+/** One unit for each {@link LITERAL_BYTES_PER_UNIT} of `past` bytes. */
+function bytesPast(past: number): number {
+  return Math.max(0, Math.ceil(past / LITERAL_BYTES_PER_UNIT));
 }
 
 /** Parentheses, commas and the marks inside a name: the engine reads none. */
@@ -125,8 +151,7 @@ function termsOf(significant: Token[]): number {
   for (let at = 0; at < significant.length; at += 1) {
     const { kind, text } = significant[at] as Token;
     if (kind === "string") {
-      const past = Buffer.byteLength(text) - FREE_LITERAL_BYTES;
-      terms += 1 + Math.max(0, Math.ceil(past / LITERAL_BYTES_PER_UNIT));
+      terms += 1 + bytesPast(Buffer.byteLength(text) - FREE_LITERAL_BYTES);
     } else if (kind === "word" || !PUNCTUATION.has(text)) {
       terms += 1;
       at += dateRest(significant, at);
@@ -165,20 +190,26 @@ export function rowWorkRefusal(
   // Each unit of a word, literal or operator takes a character at least,
   // and without a `*` each SELECT builds its commas and one for each of its
   // three lists at most (a list written twice is a syntax error the engine
-  // reports before it reads a row): a query that short is not parsed.
+  // reports before it reads a row): a query that short, and with no call
+  // that builds a string, is not parsed.
   if (
     !query.includes("*") &&
     query.length + VALUE_UNITS * (countOf(query, ",") + 3 * selects(query)) <=
-      ANY_LEDGER_ROW_WORK
+      ANY_LEDGER_ROW_WORK &&
+    !buildsStrings(query)
   ) {
     return undefined;
   }
-  const { terms, values, work } = rowWork(query);
+  const { terms, built, values, work } = rowWork(query);
   if (work <= ANY_LEDGER_ROW_WORK) return undefined;
   const n = rows();
   const total = capped(work * n);
   if (total <= MAX_QUERY_WORK) return undefined;
-  return `Query refused: it does ${count(work)} units of work on each row it reads, and this ledger's tables hold up to ${count(n)} rows: ${count(total)} units, more than the limit of ${count(MAX_QUERY_WORK)}. Each word, literal and operator is a unit, each element of an IN (…) list included and a string literal one more for each ${LITERAL_BYTES_PER_UNIT} bytes past its first ${FREE_LITERAL_BYTES} (${count(terms)} units here), and each column and GROUP BY or ORDER BY key its SELECTs build is ${VALUE_UNITS} more, a * building the columns of the table or FROM (SELECT …) it reads (${count(VALUE_UNITS * values)} units here). ${HINT}`;
+  const strings =
+    built === 0
+      ? ""
+      : `, each string a subst(), upper(), lower() or joinstr() call can build one more for each ${LITERAL_BYTES_PER_UNIT} bytes past its first ${FREE_LITERAL_BYTES}, a value read from the ledger counted as ${VALUE_BYTES} bytes (${count(built)} units here)`;
+  return `Query refused: it does ${count(work)} units of work on each row it reads, and this ledger's tables hold up to ${count(n)} rows: ${count(total)} units, more than the limit of ${count(MAX_QUERY_WORK)}. Each word, literal and operator is a unit, each element of an IN (…) list included and a string literal one more for each ${LITERAL_BYTES_PER_UNIT} bytes past its first ${FREE_LITERAL_BYTES} (${count(terms)} units here)${strings}, and each column and GROUP BY or ORDER BY key its SELECTs build is ${VALUE_UNITS} more, a * building the columns of the table or FROM (SELECT …) it reads (${count(VALUE_UNITS * values)} units here). ${HINT}`;
 }
 
 /** {@link rowWorkRefusal} as the query error the engine path returns. */

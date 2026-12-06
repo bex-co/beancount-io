@@ -76,6 +76,7 @@ import { otherAccountsError } from "../stock-other-accounts";
 import { parseDateLiteralError } from "../stock-parse-date";
 import { postingAccountsError } from "../stock-posting-accounts";
 import { stringConcatError } from "../string-concat-guard";
+import { stringOutputError } from "../string-output";
 
 /**
  * w31/379: the query guards read a query in time that grows with its length
@@ -171,6 +172,9 @@ const POSTINGS = {
     ),
   ].join("\n"),
 };
+
+/** A ledger's longest values, past the short ones the request thread reads. */
+const WIDE = () => ({ text: 4096, held: 4096 });
 
 /** Accounts that repeat on some posting, so the accounts guards read on. */
 const REPEATS = () => ({
@@ -326,6 +330,64 @@ describe("a query at the size cap, through the guards and rewrites", () => {
     expect(value.errors[0]?.message).toMatch(
       /^Query refused: it does [\d,]+ units of work on each row it reads, and this ledger's tables hold up to 1,000 rows/,
     );
+  });
+});
+
+/**
+ * w31/386: a call whose string can pass what a worker holds is refused
+ * before the engine builds it: `subst('', '<40,000 × x>', '<40,000 × y>')`,
+ * 80 KB, built 1.6 GB and trapped rustledger 0.24.0, and thirty nested
+ * `subst('.+', '$0$0', …)` around a column trapped it after 12 s. Calls
+ * that each build little are refused, over a ledger's rows, for what they
+ * build together on each row.
+ */
+describe("a query of string calls at the size cap", () => {
+  const BUILDS =
+    /^Query refused: its (subst|upper|joinstr)\(\) at position \d+ can build a string of up to [\d,]+ bytes on each row/;
+  it.each<[string, Sized, RegExp]>([
+    [
+      "a subst() of two long literals",
+      (size) =>
+        `SELECT subst('', '${half(size - 32, "x")}', '${half(size - 32, "y")}')`,
+      BUILDS,
+    ],
+    [
+      "a subst() of a long replacement over a column",
+      filled("SELECT subst('', '", "x", "', narration)"),
+      BUILDS,
+    ],
+    [
+      "nested subst() around a column",
+      nested("SELECT ", "subst('.+', '$0$0', ", "narration", ")"),
+      BUILDS,
+    ],
+    [
+      "nested upper() around a literal",
+      nested("SELECT ", "upper(", "'x'", ")"),
+      BUILDS,
+    ],
+    [
+      "SELECTs nested, each a subst() of the one inside",
+      nested(
+        "",
+        "SELECT subst('.+', '$0$0', s) AS s FROM (",
+        "SELECT narration AS s",
+        ")",
+      ),
+      BUILDS,
+    ],
+    [
+      "many subst() calls over a ledger's rows",
+      filled("SELECT ", "subst('', 'xx', narration), ", "date"),
+      /^Query refused: it does [\d,]+ units of work on each row it reads, and this ledger's tables hold up to 1,000 rows/,
+    ],
+  ])("%s reaches its refusal in linear time", async (_, sized, message) => {
+    const { query, value, ms, limit } = await atTheCap(sized, (text) =>
+      queryLedgerFilesResultInProcess(POSTINGS, "main.bean", text),
+    );
+    expect(query.length).toBeGreaterThan(CAP - 64);
+    expect(ms).toBeLessThan(limit);
+    expect(value.errors[0]?.message).toMatch(message);
   });
 });
 
@@ -514,6 +576,46 @@ describe("each query guard at the size cap", () => {
       "nested joinstr(",
       joinstrArityError,
       nested("SELECT ", "joinstr(", "tags", ")"),
+    ],
+    [
+      "nested subst( around a column",
+      (query) => stringOutputError(query, WIDE),
+      nested("SELECT ", "subst('.+', '$0$0', ", "narration", ")"),
+    ],
+    [
+      "deep parentheses inside upper(",
+      (query) => stringOutputError(query, WIDE),
+      (size) => `${nested("SELECT upper(", "(", "'x'", ")")(size - 1)})`,
+    ],
+    [
+      "many arguments of joinstr(",
+      (query) => stringOutputError(query, WIDE),
+      filled("SELECT joinstr(", "narration, ", "payee)"),
+    ],
+    [
+      "many subst( calls",
+      (query) => stringOutputError(query, WIDE),
+      filled("SELECT ", "subst('', 'x', payee), ", "date"),
+    ],
+    [
+      "literals with nothing between them inside upper(",
+      (query) => stringOutputError(query, WIDE),
+      filled("SELECT upper('", "x''", "x')"),
+    ],
+    [
+      "SELECTs nested, each a subst( of the one inside",
+      (query) => stringOutputError(query, WIDE),
+      nested(
+        "",
+        "SELECT subst('.+', '$0$0', s) AS s FROM (",
+        "SELECT narration AS s",
+        ")",
+      ),
+    ],
+    [
+      "many subst( calls over a ledger's rows",
+      (query) => rowWorkError(query, () => 1000),
+      filled("SELECT ", "subst('', 'xx', narration), ", "date"),
     ],
   ])("%s reads in linear time (%#)", async (_, guard, sized) => {
     const { query, ms, limit } = await atTheCap(sized, guard);

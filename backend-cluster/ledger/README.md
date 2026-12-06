@@ -814,10 +814,12 @@ The worker refuses such a query before the engine reads it (`row-work.ts`,
 `rowWorkRefusal`). It counts the units of work a query does on each row,
 over all of its text: each word, literal and operator is one, so each
 element of an `IN (…)` list is one; a string literal is one more for each
-16 bytes past its first 64; and each column a SELECT builds, a `*` as in the
-section above, and each `GROUP BY` and `ORDER BY` key, is 8 more. A unit is
-about what one `IN (…)` element costs on one row, and a date column about
-eight. A query of at most 1,024 units is answered over any ledger: about four
+16 bytes past its first 64; each string a `subst()`, `upper()`, `lower()` or
+`joinstr()` call can build counts as a literal of its bytes, a value read
+from the ledger as 64 (next section); and each column a SELECT builds, a `*`
+as in the section above, and each `GROUP BY` and `ORDER BY` key, is 8 more.
+A unit is about what one `IN (…)` element costs on one row, and a date column
+about eight. A query of at most 1,024 units is answered over any ledger: about four
 times `SELECT *` over `#postings` (252), so its cost grows with the ledger
 alone. An `IN (…)` list of 200 accounts does 213 and the widest query in the
 BQL oracle corpus 515. Past 1,024, the units times the rows of the ledger's
@@ -857,6 +859,77 @@ Upstream `main` evaluates a set literal the same way (checked 2026-12-05 at
 
 Once a release bounds a query's result and searches a literal set in
 constant time, and `verify:rustledger` shows it, the limit can go.
+
+## BQL strings a call builds
+
+The pinned engine builds a call's whole string before it returns it, and
+running out of memory traps the instance. Four functions build a string
+longer than their longest argument. `subst(pattern, replacement, text)`
+writes the replacement for each match, and a pattern that matches the empty
+string matches before every character and after the last, so it can write
+`(text + 1) × (replacement + 1) - 1` bytes; a `$0` or `$1` in the replacement
+copies a match, and nested calls, or a `FROM (SELECT …)` column read by
+another call, multiply again. `upper()` and `lower()` map a character to up
+to three (`ΐ`, two bytes, becomes six), and `joinstr()` writes all of its
+arguments, an inventory, a position or an entry as its text. Every other
+function returns at most its longest argument, a value the ledger holds or a
+short scalar, and `+` adds numbers only. In process, raw engine:
+
+- `SELECT subst('', '<40,000 × x>', '<40,000 × y>') LIMIT 1`, an 80 KB query,
+  built about 1.6 GB and trapped the instance (`unreachable`) in under a
+  second over two postings (w31/386).
+- Thirty nested `subst('.+', '$0$0', …)` around `narration`, 654 bytes,
+  trapped it after 12 s and 3.5 GB.
+- `SELECT subst('', '<64,000 × x>', narration)` over 2,000 postings answered
+  in 1.6 s with 3.1 GB, 384 KB in each row.
+
+A string of 16 MiB takes the engine about 10 ms to build, and one of 268 MB
+about 150 ms, on each row.
+
+The ledger service refuses a call that can build more than 16,777,216 bytes
+on one row before the engine reads the query (`string-output.ts`). It reads
+each call's arguments once, from the innermost out: a literal counts as its
+bytes, a nested call as what it can build, a `FROM (SELECT …)` column as its
+SELECT's longest item, and any other column or value read from the ledger as
+the longest such value. `bqlComplexityRefusal` counts those as 64 bytes on
+the request thread; the worker checks again each text it hands the engine,
+with the longest values this ledger holds: every string of one directive,
+its field names included, and for what `joinstr()` writes of an inventory,
+a lot for each posting at cost. It reads them once per cached ledger, and
+only for a query that calls one of the four functions within the limit with
+short values. The refusal names the call, its position, the bytes it can
+build and the limit. The repro is refused in under a millisecond on the
+request thread. At the limit `subst('', '<4,095 × x>', '<4,095 × y>')`
+builds 16,777,215 bytes in about 10 ms on each row, and the BQL oracle's
+string calls build at most 192 bytes with short values. What the calls build
+on each row also counts in the work above, so 4,095 × 4,095 is answered over
+two postings and refused over 1,000. `yarn verify:rustledger` checks both
+sides of the limit on the live engine (`scripts/string-output.ts`).
+
+Not yet reported upstream; the report needs the owner's authorization.
+Upstream `main` (checked 2026-12-05 at `e94ad99`,
+`crates/rustledger-query/src/executor/mod.rs`) reads `subst()` with Python's
+`re.sub` syntax (`\1` and `\g<name>` copy a group, `$1` is literal text) and
+refuses a pattern that can match the empty string, but still builds the whole
+result. The bound above holds for either syntax. The report, for the owner
+to file at `rustledger/rustledger` with the ones above:
+
+> **`subst()` builds its whole result with no bound, so a short query builds
+> gigabytes and traps the instance.** With 0.24.0,
+> `SELECT subst('', '<40,000 × x>', '<40,000 × y>') LIMIT 1` (80 KB) on a
+> two-posting ledger builds about 1.6 GB and traps with `unreachable` in under
+> a second; thirty nested `subst('.+', '$0$0', …)` around `narration` (654
+> bytes) trap after 12 s and 3.5 GB. On `main` the `SUBST` arm of
+> `executor/mod.rs` returns `re.replace_all(s, template).into_owned()`:
+> refusing a pattern that matches the empty string stops the first shape but
+> not `subst('.', …)`, or a replacement that repeats `\g<0>`. Counting the
+> matches times the replacement's length before building, or building into a
+> buffer that returns an error once it passes a limit the caller can set (and
+> the same for `upper`, `lower` and `joinstr`), would bound it, as would the
+> result-size limit asked for above.
+
+Once a release bounds what a call builds and `verify:rustledger` shows it,
+the limit can go.
 
 ## BQL `accounts` on `#entries`
 

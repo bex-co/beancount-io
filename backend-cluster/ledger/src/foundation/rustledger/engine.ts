@@ -240,6 +240,11 @@ import { ordinalRangeError } from "./ordinal-range-guard";
 import { orderByLookupError } from "./order-by-lookups";
 import { rowWorkError } from "./row-work";
 import { selectColumnError } from "./star-columns";
+import {
+  ledgerValueWidths,
+  stringOutputError,
+  type ValueWidths,
+} from "./string-output";
 import { collectLedgerCommodities } from "./cost-valuation";
 import { groupByCoverageError } from "./group-by-coverage-guard";
 import { stringConcatError } from "./string-concat-guard";
@@ -2434,7 +2439,8 @@ export async function queryLedgerFilesResultInProcess(
           postingAccountsError(query, () => repeatedAccountsIn(ledger));
         if (refused !== undefined) return refused;
         // After the guards, which read the user's spelling (w31/209).
-        const run = (text: string) => queryAsStock(mod, ledger, text);
+        const run = (text: string) =>
+          queryAsStock(mod, ledger, text, queryFiles);
         const result = run(query);
         // Preserve engine diagnostics for invalid grouping keys before checking
         // whether a successful query would return arbitrary first-row values.
@@ -2489,6 +2495,7 @@ function queryAsStock(
   mod: RustledgerModule,
   ledger: Ledger,
   query: string,
+  files: FileMap,
 ): QueryResult {
   // Kept by the retry as written: the engine's own reading of a short year
   // is a wrong date, not the user's spelling (w31/327), and a metadata value
@@ -2535,11 +2542,14 @@ function queryAsStock(
   // No text reaches the engine whose `*` items stand for more columns than a
   // query can name (w31/383), whose ORDER BY keys it would take seconds to
   // find, even when the stock ORDER BY keys grew it past the limit the
-  // request thread checked (w31/382), or whose work on each row times the
-  // ledger's rows would hold the worker for seconds (w31/384, w31/385).
+  // request thread checked (w31/382), with a call whose string can pass what
+  // a worker holds over this ledger's values (w31/386), or whose work on each
+  // row times the ledger's rows would hold the worker for seconds (w31/384,
+  // w31/385).
   const tooWide = (text: string) =>
     selectColumnError(text) ??
     orderByLookupError(text) ??
+    stringOutputError(text, () => valueWidthsIn(ledger, files)) ??
     rowWorkError(text, () => tableRowsIn(ledger));
   const refused =
     tooWide(query) ?? (rewritten === query ? undefined : tooWide(rewritten));
@@ -2610,6 +2620,23 @@ function tableRowsIn(ledger: Ledger): number {
     tableRowsByLedger.set(ledger, rows);
   }
   return rows;
+}
+
+/**
+ * The longest values the ledger gives a string-building call
+ * (`string-output.ts`). Read once for each parsed ledger the query cache
+ * holds, and only for a query that calls `subst()`, `upper()`, `lower()` or
+ * `joinstr()` within the limit with short values.
+ */
+const valueWidthsByLedger = new WeakMap<Ledger, ValueWidths>();
+
+function valueWidthsIn(ledger: Ledger, files: FileMap): ValueWidths {
+  let widths = valueWidthsByLedger.get(ledger);
+  if (widths === undefined) {
+    widths = ledgerValueWidths(ledger.getDirectives(), Object.keys(files));
+    valueWidthsByLedger.set(ledger, widths);
+  }
+  return widths;
 }
 
 /**

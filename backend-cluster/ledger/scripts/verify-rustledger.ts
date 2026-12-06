@@ -173,6 +173,7 @@ import { verifyNestedGroupKeys } from "./nested-group-keys";
 import { verifyOrderByLookups } from "./order-by-lookups";
 import { verifyStarColumns } from "./star-columns";
 import { verifyRowWork } from "./row-work";
+import { verifyStringOutput } from "./string-output";
 import { verifyBareNumberTokens } from "./bare-number-tokens";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyRepeatedEntries } from "./repeated-entries";
@@ -12598,6 +12599,8 @@ poptag #qa-pushed
   // w31/384, w31/385: and much work done on each of a ledger's rows: many
   // values, or a long IN (…) list.
   await verifyRowWork();
+  // w31/386: and a call whose string can pass what a worker holds.
+  await verifyStringOutput();
   await verifyBareNumberTokens();
   await verifyFuturesCurrencies();
   await verifyStockAccountNames();
