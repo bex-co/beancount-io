@@ -296,7 +296,9 @@ preview has none, and a write that landed but lost its answer names none rather
 than a wrong sha. `revertCommit` (REST `POST …/revert-commit`, GraphQL
 `revertLedgerCommit`) sets each file a commit touched back to its parent's
 contents as one new commit, previews with `dry_run`/`dryRun`, and refuses with
-`CONFLICT` when a later commit changed any of those files. The three surfaces
+`CONFLICT` when a later commit changed any of those files. That refusal's hint,
+and a root or merge commit's, name each surface's own read, file writes and
+commit list rather than one surface's tools (w31/407). The three surfaces
 agree on the preview, the commit, the conflict, an unknown commit, a root
 commit, a credential that may not write, and a budget the undo strands, which
 each names at its `file:line` without refusing (w31/171): `revert-commit-parity.test.ts`

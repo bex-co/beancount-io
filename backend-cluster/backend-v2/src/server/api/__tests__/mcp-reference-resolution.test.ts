@@ -42,11 +42,17 @@ const ALLOWED_PUBLISHED: Record<string, string> = {
 /** Hint sources that name another surface's operation on purpose. */
 const ALLOWED_HINT_SOURCES: Record<string, string> = {
   updateLedgerFile:
-    "the GraphQL mutation, named beside the MCP and REST spellings in the create-conflict hint",
+    "the GraphQL mutation, named beside the MCP and REST spellings in the create-conflict hint and the revert-conflict hint (w31/407)",
+  createLedgerFile:
+    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31/407, revert-commit-parity.test.ts)",
+  deleteLedgerFile:
+    "the GraphQL mutation, named beside the MCP and REST file writes in the revert-conflict hint (w31/407, revert-commit-parity.test.ts)",
   getLedgerDirContent:
     "the GraphQL query, in the hint of GraphQL's getLedgerFile; MCP reads get `listLedgerFiles` instead (file-read-directory-parity.test.ts)",
   getLedgerFile:
-    "the GraphQL query, named beside the MCP and REST reads in the file-sha conflict hint (w31/405, write-conflict-parity.test.ts)",
+    "the GraphQL query, named beside the MCP and REST reads in the file-sha conflict hint (w31/405, write-conflict-parity.test.ts) and the revert-conflict hint (w31/407)",
+  listCommits:
+    "the GraphQL query, named beside the MCP resource and REST route in the root-or-merge revert hint (w31/407, revert-commit-parity.test.ts)",
   listLedgerCollaborators:
     "the GraphQL query, named beside the MCP resource and REST route in the collaborator-permission NOT_FOUND hint (w31/010, collaborator-parity.test.ts)",
 };

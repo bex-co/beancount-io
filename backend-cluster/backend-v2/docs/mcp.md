@@ -1404,8 +1404,12 @@ previews with `dry_run`, and commits the undo as one new commit that sets each
 file the commit touched back to its parent's contents; its own result carries
 the new `commit`. It is refused with `CONFLICT` naming the file when a later
 commit changed any file the revert would touch, so an undo never discards newer
-work, and a merge or root commit cannot be reverted. A write that lands
-between the revert's reads and its commit refuses it as `CONFLICT` too, with
+work; its hint says to read the current files and change them yourself, naming
+each surface's read and file writes (MCP `readLedgerFiles` and the
+`…LedgerFiles` tools, GraphQL `getLedgerFile` and the `…LedgerFile` mutations,
+REST `GET`, `PUT` and `DELETE` on the file). A merge or root commit cannot be
+reverted; that hint names each surface's commit list (w31/407). A write that
+lands between the revert's reads and its commit refuses it as `CONFLICT` too, with
 nothing reverted; its hint says to send the same call again, which re-reads the
 files and either reverts or names the file the newer commit changed (w31/406).
 Undoing a `renameAccount` commit also moves back the bank mappings it moved,

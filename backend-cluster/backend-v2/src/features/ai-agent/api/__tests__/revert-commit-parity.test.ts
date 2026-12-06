@@ -18,7 +18,11 @@ import { assembleMcpRegistry } from "@/server/api/composition-root";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
 import { formatError } from "@/server/graphql/format-error";
 import { FavaApiError } from "@/foundation/fava/api-client";
-import { REVERT_WRITE_RACE_HINT } from "@/features/ledger/utils/commit-revert";
+import {
+  REVERT_NEWER_CHANGES_HINT,
+  REVERT_ORDINARY_COMMIT_HINT,
+  REVERT_WRITE_RACE_HINT,
+} from "@/features/ledger/utils/commit-revert";
 import type { Identity } from "@/server/api/identity";
 import type { AppConfig } from "@/config/config";
 import type { AppLayers } from "@/foundation/composition";
@@ -49,6 +53,34 @@ const FINE: Snapshot = {
 };
 const BROKEN: Snapshot = { ...FINE, "ok.bean": "BAD\n" };
 const WORSE: Snapshot = { ...FINE, "ok.bean": "BAD\nBAD\n" };
+
+/**
+ * Each surface's own spelling of reading a file and of the writes that
+ * change one, which the refusal of a revert that would lose newer changes
+ * names (w31/407).
+ */
+const FILE_READ_AND_WRITES: Record<string, string[]> = {
+  mcp: [
+    "MCP `readLedgerFiles`",
+    "`updateLedgerFiles`",
+    "`createLedgerFiles`",
+    "`deleteLedgerFiles`",
+  ],
+  gql: [
+    "GraphQL `getLedgerFile`",
+    "`updateLedgerFile`",
+    "`createLedgerFile`",
+    "`deleteLedgerFile`",
+  ],
+  rest: ["REST `GET` on the file", "`PUT`", "`DELETE`"],
+};
+
+/** Where each surface lists a ledger's commits (w31/407). */
+const COMMIT_LIST: Record<string, string> = {
+  mcp: "MCP `beancount://{owner}/{name}/commits`",
+  gql: "GraphQL `listCommits`",
+  rest: "REST `GET /api-gateway/v1/ledgers/{owner}/{name}/commits`",
+};
 
 /**
  * A ledger's bank mappings in memory, as `PlaidLedgerBankMappings` keeps them
@@ -418,13 +450,24 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
     }
   });
 
+  // w31/407: the hint names this surface's own read and file writes. It said
+  // `readLedgerFiles` and "the file tools" on REST and GraphQL too, which
+  // have neither.
   it("refuses a commit a later commit built on, writing nothing", async () => {
     const f = await fixture([FINE, BROKEN, WORSE]);
     try {
-      expect(common(await f.call(surface, { sha: "c1" }))).toMatchObject({
+      const answer = await f.call(surface, { sha: "c1" });
+      expect(answer).toMatchObject({
         ok: false,
         code: "CONFLICT",
+        message: expect.stringContaining(
+          "c1 cannot be reverted without losing newer changes: ok.bean has changed since the commit",
+        ),
+        hint: REVERT_NEWER_CHANGES_HINT,
       });
+      for (const name of FILE_READ_AND_WRITES[surface]!) {
+        expect(answer.hint).toContain(name);
+      }
       expect(f.snapshot()).toEqual(WORSE);
       expect(f.shas()).toEqual(["c0", "c1", "c2"]);
     } finally {
@@ -438,9 +481,16 @@ describe.each(["rest", "gql", "mcp"])("revertCommit via %s", (surface) => {
       expect(common(await f.call(surface, { sha: "nope" })).code).toBe(
         "NOT_FOUND",
       );
-      expect(common(await f.call(surface, { sha: "c0" })).code).toBe(
-        "BAD_USER_INPUT",
-      );
+      const root = await f.call(surface, { sha: "c0" });
+      expect(root).toMatchObject({
+        code: "BAD_USER_INPUT",
+        message: expect.stringContaining(
+          "c0 is a root commit, which cannot be reverted",
+        ),
+        hint: REVERT_ORDINARY_COMMIT_HINT,
+      });
+      // w31/407: where this surface lists the commits to choose from.
+      expect(root.hint).toContain(COMMIT_LIST[surface]!);
     } finally {
       await f.close();
     }

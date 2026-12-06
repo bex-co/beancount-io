@@ -113,6 +113,22 @@ export function planRevert(
 }
 
 /**
+ * What a revert is told when a later commit changed a file it would restore,
+ * so undoing the commit would discard that work. REST, GraphQL and MCP all
+ * reach it, so it names each surface's read and file writes, as
+ * `FILE_SHA_CONFLICT_HINT` does (w31/405, w31/407).
+ */
+export const REVERT_NEWER_CHANGES_HINT =
+  "Read the current files (MCP `readLedgerFiles`, GraphQL `getLedgerFile`, or REST `GET` on the file) and make the change yourself with the file writes (MCP `updateLedgerFiles`, `createLedgerFiles` and `deleteLedgerFiles`; GraphQL `updateLedgerFile`, `createLedgerFile` and `deleteLedgerFile`; REST `PUT` and `DELETE` on the file). Revert only a commit whose files nothing has changed since.";
+
+/**
+ * What a revert of a root or merge commit is told: where each surface lists
+ * the ordinary commits it can revert (w31/407).
+ */
+export const REVERT_ORDINARY_COMMIT_HINT =
+  "Pass the sha of an ordinary commit, one with a single parent, from the ledger's commits: MCP `beancount://{owner}/{name}/commits`, GraphQL `listCommits`, or REST `GET /api-gateway/v1/ledgers/{owner}/{name}/commits`.";
+
+/**
  * What a revert is told when another write lands between its read and its
  * commit. It takes a commit, never a file `sha`, and chooses no path, so the
  * hints a lost race otherwise maps to (the file write's, w31/405, or the

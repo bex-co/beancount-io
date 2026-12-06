@@ -177,6 +177,8 @@ import {
   defaultRevertMessage,
   modifiedTexts,
   planRevert,
+  REVERT_NEWER_CHANGES_HINT,
+  REVERT_ORDINARY_COMMIT_HINT,
   revertChanges,
   revertedStatus,
   type GitBlob,
@@ -1854,7 +1856,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       throw new BadUserInputError(
         `${commitSha.slice(0, 12)} is a ${parents.length === 0 ? "root" : "merge"} commit, which cannot be reverted`,
         "sha",
-        "Pass the sha of an ordinary commit that `beancount://{owner}/{name}/commits` lists.",
+        REVERT_ORDINARY_COMMIT_HINT,
       );
     }
     const parentSha = parents[0].sha;
@@ -1923,9 +1925,7 @@ export class LedgerWorkflow implements ILedgerWorkflow {
       throw new ConflictError(
         "Commit",
         `${commitSha.slice(0, 12)} cannot be reverted without losing newer changes: ${plan.conflicts.join("; ")}`,
-        {
-          hint: "Read the current files with `readLedgerFiles` and fix them with the file tools; revert only a commit whose files nothing has changed since.",
-        },
+        { hint: REVERT_NEWER_CHANGES_HINT },
       );
     }
     await this.assertRevertCreatesPortable(
