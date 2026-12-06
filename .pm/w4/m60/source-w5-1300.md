@@ -4,7 +4,7 @@
 
 ## This changes a recorded rule
 
-This is not a regression. The first bullet of [w3-routine/m26](../w3-routine/done/m26/README.md)'s definition of done skips a row with no account "whether the unused row has an empty amount or100". This note asks to change the `100` half. The empty half stays.
+This is not a regression. The first bullet of [w3-routine/m26](../../w3-routine/done/m26/README.md)'s definition of done skips a row with no account "whether the unused row has an empty amount or100". This note asks to change the `100` half. The empty half stays.
 
 - m26 fixed a real mismatch: a skipped row still counted toward the automatic amount, so the form could prepare 10 / −110 or `NaN`. Its source note (`w3-routine/067`, now only in git history: `git show a623f7451:.pm/w3-routine/067.md`) took "the existing intentional rule that skips blank-account rows" as given. Neither discusses refusing a row that has an amount.
 - The skip came with the original code import (`af5339de0`, 2026-07-28, comment "skip empty accounts"). Neither m26 nor 067 records an owner decision about it.
@@ -78,10 +78,10 @@ When no amount is blank, skipping a row can leave the rest unbalanced, and the l
 
 Searched `.pm/**`, including `done/` and `blocked/`, and git history for `isEligiblePosting`, `computeAutoBalance`, auto-balance, blank, unused or trailing rows, "without an account" and "skip empty accounts".
 
-- [w3-routine/m26](../w3-routine/done/m26/README.md) (done): see **This changes a recorded rule**.
-- [w3-routine/499](../w3-routine/done/499.md) and [w4/1026](../w4/done/1026.md) (done): entries that don't balance. This one does.
-- [w4/339](../w4/done/339.md) (done): the currency of an automatic amount. It confirms only that a fully blank third row is ignored.
-- [w5/1221](./1221.md) (open): an automatic amount in a foreign currency. It changes the same files, so coordinate the two.
+- [w3-routine/m26](../../w3-routine/done/m26/README.md) (done): see **This changes a recorded rule**.
+- [w3-routine/499](../../w3-routine/done/499.md) and [w4/1026](../../w4/done/1026.md) (done): entries that don't balance. This one does.
+- [w4/339](../../w4/done/339.md) (done): the currency of an automatic amount. It confirms only that a fully blank third row is ignored.
+- [w5/1221](../../w5/1221.md) (open): an automatic amount in a foreign currency. It changes the same files, so coordinate the two.
 
 ## Cleanup
 

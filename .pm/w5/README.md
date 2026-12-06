@@ -33,6 +33,20 @@
 
 ## Dropped
 
+- ~~**1450**~~ — Holdings fails on a zero-cost lot or an all-zero account, and so does every hosted holdings read — dropped 2026-12-06: promoted to [w4/m59](../w4/m59/README.md) (t001), with the full report kept as [source-w5-1450.md](../w4/m59/source-w5-1450.md); user routed it to w4 via `/pmx`.
+
+- ~~**1477**~~ — A managed price include loses every feed price once two files hold same-day lots, pads or balances — dropped 2026-12-06: promoted to [w4/m59](../w4/m59/README.md) (t002), with the full report kept as [source-w5-1477.md](../w4/m59/source-w5-1477.md); user routed it to w4 via `/pmx`.
+
+- ~~**1231**~~ — Holdings prices a lot from the ledger's own purchases — dropped 2026-12-06: promoted to [w4/m59](../w4/m59/README.md) (t003), with the full report kept as [source-w5-1231.md](../w4/m59/source-w5-1231.md); user routed it to w4 via `/pmx`.
+
+- ~~**1473**~~ — Comma-decimal languages book an ambiguous `1.234` as 1.234 — dropped 2026-12-06: promoted to [w4/m60](../w4/m60/README.md) (t001), with the full report kept as [source-w5-1473.md](../w4/m60/source-w5-1473.md); user routed it to w4 via `/pmx`.
+
+- ~~**1300**~~ — New Entry silently drops an amount typed on a row with no account — dropped 2026-12-06: promoted to [w4/m60](../w4/m60/README.md) (t002), with the full report kept as [source-w5-1300.md](../w4/m60/source-w5-1300.md); user routed it to w4 via `/pmx`.
+
+- ~~**1276**~~ — A refused Smart Import throws away the file and every account choice — dropped 2026-12-06: promoted to [w4/m61](../w4/m61/README.md) (t001), with the full report kept as [source-w5-1276.md](../w4/m61/source-w5-1276.md); user routed it to w4 via `/pmx`.
+
+- ~~**1311**~~ — Leaving Smart Import throws away the whole import without asking — dropped 2026-12-06: promoted to [w4/m61](../w4/m61/README.md) (t002), with the full report kept as [source-w5-1311.md](../w4/m61/source-w5-1311.md); user routed it to w4 via `/pmx`.
+
 - ~~**032**~~ — Catalog search `private` filter validated but inert — dropped 2026-10-02: the finding reads an include flag as an only filter. The upstream search takes `private` (include private ledgers the caller can see, on by default) and `is_private` (only private ones) as separate parameters, and the three transcripts — `private=true`, `private=false`, no filter — are each consistent with that. Mapping `private` onto `is_private`, or rejecting it, would break a working parameter. Re-file as a documentation note if the two names prove confusing in practice.
 - ~~**044**~~ — Mistyped list cursor returns -32603 with a raw Zod dump — dropped 2026-10-02: a numeric `cursor` or a `tools/call` with no `name` is a malformed protocol envelope that no conforming MCP client sends, and the MCP SDK's dispatcher refuses it before any handler of ours runs. Re-coding it means overriding the SDK's own request validation for every list method, for an input only a hand-written probe produces.
 - ~~**049**~~ — Responses without `Origin` carry an empty `Access-Control-Allow-Origin` — dropped 2026-10-02: no caller can observe a difference. A request with no `Origin` is not a cross-origin browser request, an empty allow-origin grants nothing, and non-browser clients ignore the header.
