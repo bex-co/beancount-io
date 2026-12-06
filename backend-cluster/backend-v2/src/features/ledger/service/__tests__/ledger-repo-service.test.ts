@@ -360,6 +360,8 @@ describe("LedgerRepoService", () => {
               size: 4,
               sha: "sa",
               last_commit_sha: "c1",
+              last_committer_date: "2026-08-18T22:59:09-07:00",
+              last_author_date: "2026-08-17T09:30:00Z",
             },
           ],
         },
@@ -370,7 +372,8 @@ describe("LedgerRepoService", () => {
         identity: IDENTITY,
       });
 
-      // w21/200: size, sha and the last commit travel with the listing.
+      // w21/200: size, sha and the last commit travel with the listing;
+      // w31/395: so do that commit's dates, null when the listing has none.
       expect(result).toEqual([
         {
           path: "sub",
@@ -379,6 +382,8 @@ describe("LedgerRepoService", () => {
           size: 0,
           sha: "ss",
           lastCommitSha: null,
+          lastCommitterDate: null,
+          lastAuthorDate: null,
         },
         {
           path: "a.bean",
@@ -387,6 +392,8 @@ describe("LedgerRepoService", () => {
           size: 4,
           sha: "sa",
           lastCommitSha: "c1",
+          lastCommitterDate: "2026-08-18T22:59:09-07:00",
+          lastAuthorDate: "2026-08-17T09:30:00Z",
         },
         {
           path: "z.bean",
@@ -395,6 +402,8 @@ describe("LedgerRepoService", () => {
           size: 9,
           sha: "sz",
           lastCommitSha: null,
+          lastCommitterDate: null,
+          lastAuthorDate: null,
         },
       ]);
     });

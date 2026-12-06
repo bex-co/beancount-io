@@ -64,7 +64,7 @@ describe("executeBqlQuery", () => {
 });
 
 describe("executeListLedgerFiles", () => {
-  it("returns the listing's name, size, sha and last commit with each entry", async () => {
+  it("returns the listing's name, size, sha, last commit and its dates with each entry", async () => {
     const ledgerRepo = {
       listDirContent: jest.fn().mockResolvedValue([
         {
@@ -74,6 +74,8 @@ describe("executeListLedgerFiles", () => {
           size: 12,
           sha: "abc",
           lastCommitSha: "c1",
+          lastCommitterDate: "2026-08-18T22:59:09-07:00",
+          lastAuthorDate: "2026-08-17T09:30:00Z",
         },
         {
           path: "sub",
@@ -82,6 +84,8 @@ describe("executeListLedgerFiles", () => {
           size: 0,
           sha: "def",
           lastCommitSha: null,
+          lastCommitterDate: null,
+          lastAuthorDate: null,
         },
       ]),
     };
@@ -103,6 +107,8 @@ describe("executeListLedgerFiles", () => {
           size: 12,
           sha: "abc",
           lastCommitSha: "c1",
+          lastCommitterDate: "2026-08-18T22:59:09-07:00",
+          lastAuthorDate: "2026-08-17T09:30:00Z",
         },
         {
           path: "sub",
@@ -111,6 +117,8 @@ describe("executeListLedgerFiles", () => {
           size: 0,
           sha: "def",
           lastCommitSha: null,
+          lastCommitterDate: null,
+          lastAuthorDate: null,
         },
       ],
     });

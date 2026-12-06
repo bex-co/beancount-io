@@ -117,6 +117,16 @@ const dirEntrySchema = z
     lastCommitSha: z.string().nullable().openapi({
       description: "The commit that last touched the entry, when known",
     }),
+    lastCommitterDate: z.string().nullable().openapi({
+      description:
+        "When that commit was committed (ISO 8601 with offset), when known",
+      example: "2026-08-18T22:59:09-07:00",
+    }),
+    lastAuthorDate: z.string().nullable().openapi({
+      description:
+        "When that commit was authored (ISO 8601 with offset), when known",
+      example: "2026-08-18T22:59:09-07:00",
+    }),
   })
   .openapi("LedgerDirEntry", {
     description: "One file or directory at a level of the repository",

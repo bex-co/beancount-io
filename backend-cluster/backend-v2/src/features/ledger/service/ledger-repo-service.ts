@@ -69,6 +69,9 @@ export type LedgerFileEntry = {
   sha: string;
   /** The commit that last touched the entry, when the listing knows it. */
   lastCommitSha: string | null;
+  /** That commit's committer and author dates (ISO 8601), when known. */
+  lastCommitterDate: string | null;
+  lastAuthorDate: string | null;
 };
 
 export type LedgerFileWithContent = {
@@ -308,6 +311,8 @@ export class LedgerRepoService
         size: e.size,
         sha: e.sha,
         lastCommitSha: e.last_commit_sha ?? null,
+        lastCommitterDate: e.last_committer_date ?? null,
+        lastAuthorDate: e.last_author_date ?? null,
       }));
   }
 

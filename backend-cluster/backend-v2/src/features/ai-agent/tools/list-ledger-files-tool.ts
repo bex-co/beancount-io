@@ -29,6 +29,8 @@ export const listLedgerFilesOutputSchema = toolOutputSchema(
       size: z.number(),
       sha: z.string(),
       lastCommitSha: z.string().nullable(),
+      lastCommitterDate: z.string().nullable(),
+      lastAuthorDate: z.string().nullable(),
     }),
   ),
 );
@@ -51,7 +53,8 @@ export async function executeListLedgerFiles(
         dirPath: normalizeAgentDirPath(input.dir_path),
       });
       // Everything the listing knows, as REST and GraphQL return it: sha is
-      // the lock of a delete or update (w21/200).
+      // the lock of a delete or update (w21/200), the dates say which files
+      // changed recently (w31/395).
       return entries.map((e) => ({
         path: e.path,
         name: e.name,
@@ -59,6 +62,8 @@ export async function executeListLedgerFiles(
         size: e.size,
         sha: e.sha,
         lastCommitSha: e.lastCommitSha,
+        lastCommitterDate: e.lastCommitterDate,
+        lastAuthorDate: e.lastAuthorDate,
       }));
     },
   });

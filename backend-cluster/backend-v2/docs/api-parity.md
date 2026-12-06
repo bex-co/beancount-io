@@ -935,3 +935,18 @@ read; without the flag the response is unchanged. The ledger service
 resolves the page in one batch over one file map. `journal-parity.test.ts`
 covers the forwarding, the absent flag and the conflict on all three
 surfaces.
+
+## Directory listing fields (w21/200, w31/395)
+
+REST `GET …/files`, MCP `listLedgerFiles` and GraphQL `getLedgerDirContent`
+list one directory level from the same ledger-service response, and each entry
+carries the same fields: `path`, `name`, `type`, `size`, `sha` (the lock a
+delete or update sends back), `lastCommitSha`, and that commit's
+`lastCommitterDate` and `lastAuthorDate` as the ledger service reports them
+(ISO 8601 with offset). A field the listing does not know is `null` on every
+surface. GraphQL's `LedgerFileContent` also has `content` and `encoding`, which
+the listing never fills, and `commit` and `notLoaded`, which only a write
+returns, so they have no listing twin. REST and MCP order directories first and
+then by name; GraphQL keeps the ledger service's order.
+`directory-listing-parity.test.ts` compares every field across the three
+surfaces, with one entry that has no last commit.

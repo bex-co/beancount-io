@@ -33,6 +33,9 @@ const entry = (path: string, type: "file" | "dir") => ({
   size: path.length,
   // One entry has no last commit, which every surface reports as null.
   last_commit_sha: path === "imports" ? undefined : `commit-${path}`,
+  // The two dates differ, so a surface that swaps them fails.
+  last_committer_date: path === "imports" ? null : "2026-08-18T22:59:09-07:00",
+  last_author_date: path === "imports" ? undefined : "2026-08-17T09:30:00Z",
 });
 // The ledger service's answers: a listing per existing directory, `[]` for a
 // missing one, and 404 when the path names a file.
@@ -143,7 +146,7 @@ async function fixture() {
       });
       const gql = await graphql({
         schema,
-        source: `{ getLedgerDirContent(ledgerId: "alice/main") { path name type size sha lastCommitSha } }`,
+        source: `{ getLedgerDirContent(ledgerId: "alice/main") { path name type size sha lastCommitSha lastCommitterDate lastAuthorDate } }`,
         contextValue: { identity: pinnedReadToken },
       });
       return {
@@ -181,6 +184,8 @@ describe("directory listing on REST, MCP and GraphQL", () => {
 
   // w21/200: REST and MCP dropped size, sha and lastCommitSha, which GraphQL
   // returned, so a client could not do a sha-guarded delete from a listing.
+  // w31/395: they dropped lastCommitterDate and lastAuthorDate too, so "which
+  // files changed recently?" took one commit read per file off GraphQL.
   it("returns the same fields for the same directory on every surface", async () => {
     const f = await fixture();
     try {
@@ -193,6 +198,8 @@ describe("directory listing on REST, MCP and GraphQL", () => {
           size: 7,
           sha: "sha-imports",
           lastCommitSha: null,
+          lastCommitterDate: null,
+          lastAuthorDate: null,
         },
         {
           path: "main.bean",
@@ -201,6 +208,8 @@ describe("directory listing on REST, MCP and GraphQL", () => {
           size: 9,
           sha: "sha-main.bean",
           lastCommitSha: "commit-main.bean",
+          lastCommitterDate: "2026-08-18T22:59:09-07:00",
+          lastAuthorDate: "2026-08-17T09:30:00Z",
         },
       ]);
       expect(mcp).toEqual(rest);
