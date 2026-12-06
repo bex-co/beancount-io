@@ -1,5 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
+import { Link, useParams } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { getDiffFileId } from "@/common/components/diff-viewer/diff-file-id";
 import type { GetLedgerFileQuery } from "@/graphql/definitions";
 import { Button } from "@/common/components/ui/button";
 import {
@@ -73,7 +75,8 @@ interface FileActionButtonsProps {
 }
 
 /**
- * File metadata bar component - displays file size, commit date, and commit SHA
+ * File metadata bar component - displays file size, commit date, and the last
+ * commit's SHA, linked to that commit in Version History
  */
 export const FileMetadataBar = ({ fileContent }: FileMetadataBarProps) => {
   return (
@@ -92,15 +95,44 @@ export const FileMetadataBar = ({ fileContent }: FileMetadataBarProps) => {
       )}
       <div className="flex shrink-0 items-center gap-1 font-mono">
         <GitCommit className="h-3 w-3 shrink-0" />
-        <span className="truncate">
-          {fileContent.lastCommitSha
-            ? fileContent.lastCommitSha.substring(0, 8)
-            : ""}
-        </span>
+        {fileContent.lastCommitSha ? (
+          <LastCommitLink
+            sha={fileContent.lastCommitSha}
+            path={fileContent.path}
+          />
+        ) : (
+          <span className="truncate" />
+        )}
       </div>
     </div>
   );
 };
+
+/**
+ * The commit that last changed the file, by its short hash: a link to that
+ * commit in Version History, opened at the file's diff.
+ */
+function LastCommitLink({ sha, path }: { sha: string; path: string }) {
+  const { t } = useTranslations();
+  const { ledgerOwner, ledgerName } = useParams({ strict: false });
+  const short = sha.substring(0, 8);
+  if (!ledgerOwner || !ledgerName) {
+    return <span className="truncate">{short}</span>;
+  }
+  const label = t("ledgerEditor.lastCommitLink", { sha: short });
+  return (
+    <Link
+      to="/ledger/$ledgerOwner/$ledgerName/commit/$commitSha"
+      params={{ ledgerOwner, ledgerName, commitSha: sha }}
+      hash={getDiffFileId(path)}
+      title={label}
+      aria-label={label}
+      className="truncate rounded-sm underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {short}
+    </Link>
+  );
+}
 
 /**
  * File action buttons component - displays Edit, Download, and Delete buttons

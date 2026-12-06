@@ -324,6 +324,33 @@ describe("file content preview through the actual editor and actions", () => {
     },
   );
 
+  it("links the last commit's hash to that commit in Version History, at the file's diff", async () => {
+    await setup(
+      fileContent("books/2026 q1.bean", "2026-01-01 open Assets:Cash\n", {
+        lastCommitSha: "0640cc12d4e5f6a7b8c90123456789abcdef0123",
+      }),
+    );
+    const link = screen.getByRole("link", {
+      name: "Open commit 0640cc12 in Version History",
+    });
+    expect(link).toHaveTextContent(/^0640cc12$/);
+    expect(link).toHaveAttribute(
+      "href",
+      "/ledger/alice/books/commit/0640cc12d4e5f6a7b8c90123456789abcdef0123#diff-file-books%2F2026%20q1.bean",
+    );
+  });
+
+  it("shows no commit link for a file with no commit", async () => {
+    await setup(
+      fileContent("draft.bean", "2026-01-01 open Assets:Cash\n", {
+        lastCommitSha: null,
+      }),
+    );
+    expect(
+      screen.queryByRole("link", { name: /in Version History$/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("retains the existing .env.example text preview", async () => {
     await setup(
       fileContent(".env.example", "EXAMPLE_URL=https://example.invalid\n"),

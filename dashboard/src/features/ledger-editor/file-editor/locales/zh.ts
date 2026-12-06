@@ -170,6 +170,11 @@ const zhFileEditor: Record<string, { message: string; description: string }> = {
     description:
       "On the page of a file that no longer exists (deleted or moved elsewhere) while the reader still holds an unsaved edit to it; Copy my edit and Discard follow",
   },
+  "ledgerEditor.lastCommitLink": {
+    message: "在版本历史中打开提交 {sha}",
+    description:
+      "Accessible name and tooltip of the short hash in a file's footer, a link to the commit that last changed the file in Version History; {sha} is the short commit hash",
+  },
 };
 
 export default zhFileEditor;
