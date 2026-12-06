@@ -78,7 +78,9 @@ describe("translatePythonPattern where case counts", () => {
 
 /**
  * The ledger service keeps the port for the journal's `filter` and `account`
- * (w31/278). Packages import nothing from each other, so the copies are
+ * (w31/278), and the limits on how complex such a pattern may be, which this
+ * package holds the register, holdings and capital gains' `account` to
+ * (w31/387). Packages import nothing from each other, so the copies are
  * compared here.
  */
 describe("the ledger service's copy", () => {
@@ -92,6 +94,8 @@ describe("the ledger service's copy", () => {
   it.each([
     ["../python-pattern.ts", "python-pattern.ts"],
     ["./python-pattern-cases.ts", "__tests__/python-pattern-cases.ts"],
+    ["../pattern-complexity.ts", "pattern-complexity.ts"],
+    ["./pattern-complexity.test.ts", "__tests__/pattern-complexity.test.ts"],
   ])("of %s is the same file", (here, there) => {
     expect(readFileSync(copy(there), "utf8")).toBe(
       readFileSync(path.resolve(__dirname, here), "utf8"),

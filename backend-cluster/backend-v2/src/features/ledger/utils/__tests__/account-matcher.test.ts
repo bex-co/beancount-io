@@ -7,6 +7,7 @@ import {
   loadsAsAccount,
   writtenAsAccount,
 } from "../account-matcher";
+import * as pythonPattern from "../python-pattern";
 
 const ROOTS = ["Assets", "Liabilities", "Equity", "Income", "Expenses"];
 
@@ -135,6 +136,18 @@ describe("accountPredicate", () => {
     ["Hisse", ["Assets:Yatırım:Hisse"]],
     ["^Assets:Bank:Checking", ["Assets:Bank:Checking"]],
     ["Checking$", ["Assets:Bank:Checking"]],
+    // Within the ledger service's limits (w31/387).
+    [".*Food.*", ["Expenses:Food:日本"]],
+    ["^Expenses:(Café|Food)", ["Expenses:Café", "Expenses:Food:日本"]],
+    [
+      "Assets:.*:.*",
+      [
+        "Assets:Banka:İzmir",
+        "Assets:Bank:Checking",
+        "Assets:Broker:AAPL",
+        "Assets:Yatırım:Hisse",
+      ],
+    ],
   ])("searches %j as Python's re does", (pattern, expected) => {
     expect(NAMES.filter(accountPredicate(pattern, ROOTS))).toEqual(expected);
   });
@@ -197,9 +210,83 @@ describe("assertValidAccountPattern", () => {
     },
   );
 
-  it("refuses a pattern nested past what compiles", () => {
+  it("refuses a pattern nested past what compiles, by its length", () => {
     const deep = `${"(".repeat(20000)}a${")".repeat(20000)}`;
     expect(() => assertValidAccountPattern(deep)).toThrow(BadUserInputError);
+  });
+
+  // w31/387: the value runs on the API process's one thread against every
+  // account a read checks, and `(.|.)*Z` took 22.8 s on one 31-character
+  // name. The ledger service's journal and statements refuse these values,
+  // and so do the register, holdings and capital gains, in the same words.
+  const ONE_TEXT_TWO_WAYS =
+    "Filter pattern is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*";
+  const TOO_LONG = "Filter pattern exceeds 256 characters";
+  it.each([
+    ["(.|.)*Z", "(.|.)*Z", ONE_TEXT_TWO_WAYS],
+    ["(a+)+$", "(a+)+$", ONE_TEXT_TWO_WAYS],
+    ["Assets:(\\w+\\s?)+$", "Assets:(\\w+\\s?)+$", ONE_TEXT_TWO_WAYS],
+    [
+      ".*.*.*Z",
+      ".*.*.*Z",
+      "Filter pattern is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
+    ],
+    [
+      "(.|.){32}",
+      "(.|.){32}",
+      "Filter pattern is too complex: it can match the same text in more than 64 ways",
+    ],
+    ["257 characters", "a".repeat(257), TOO_LONG],
+    [
+      "an alternative padded past 256 characters",
+      `^Assets:Bank:Checking$|${"x".repeat(300)}`,
+      TOO_LONG,
+    ],
+    [
+      "an account name past 256 characters",
+      `Assets:${"A".repeat(250)}`,
+      TOO_LONG,
+    ],
+  ])(
+    "refuses %s as the ledger service does, naming the account argument",
+    (_label, pattern, words) => {
+      let refusal: unknown;
+      try {
+        assertValidAccountPattern(pattern);
+      } catch (error) {
+        refusal = error;
+      }
+      expect(refusal).toBeInstanceOf(BadUserInputError);
+      expect(refusal).toMatchObject({
+        message: words,
+        metadata: { field: "account" },
+      });
+      expect(() => accountPredicate(pattern, ROOTS)).toThrow(words);
+    },
+  );
+
+  it.each([
+    "^Expenses:(Food|Rent)",
+    ".*Food.*",
+    "Expenses:Food$",
+    "Expenses:Food",
+    "Assets:Banka:İzmir",
+    "\\bbank\\b",
+    "a".repeat(256),
+  ])("accepts %j, within the limits", (pattern) => {
+    expect(() => assertValidAccountPattern(pattern)).not.toThrow();
+  });
+
+  it("refuses a 1 MiB value by its length, before reading it", () => {
+    const translate = jest.spyOn(pythonPattern, "translatePythonPattern");
+    try {
+      expect(() => assertValidAccountPattern("a".repeat(2 ** 20))).toThrow(
+        TOO_LONG,
+      );
+      expect(translate).not.toHaveBeenCalled();
+    } finally {
+      translate.mockRestore();
+    }
   });
 });
 

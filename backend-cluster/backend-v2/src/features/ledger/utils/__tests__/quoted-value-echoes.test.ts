@@ -23,6 +23,9 @@ const WORDS = Array.from({ length: 400 }, (_, i) => `w${i}`).join(" ");
 const DOUBLE = `x" ${WORDS}`;
 const SINGLE = `x' ${WORDS}`;
 const CSV = `"2026-01-01","Coffee Shop","4.50" ${WORDS}`;
+// An account filter past 256 characters is refused by its length, unquoted
+// (w31/387), so the longest one a refusal can quote is 256 characters.
+const ACCOUNT = `x' (${WORDS}`.slice(0, 256);
 
 const refusal = (thunk: () => unknown): DomainError => {
   try {
@@ -53,11 +56,7 @@ describe("a refusal that quotes a value holding its own quote", () => {
     ["a directive date", DOUBLE, () => parseDirectiveDate(DOUBLE)],
     ["a gains bound", SINGLE, () => resolveGainsBounds(SINGLE, undefined)],
     ["a posting amount", DOUBLE, () => parsePostingAmount(DOUBLE)],
-    [
-      "an account filter",
-      `x' (${WORDS}`,
-      () => assertValidAccountPattern(`x' (${WORDS}`),
-    ],
+    ["an account filter", ACCOUNT, () => assertValidAccountPattern(ACCOUNT)],
     [
       "a setup preset",
       DOUBLE,

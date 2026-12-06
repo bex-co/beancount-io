@@ -47,11 +47,45 @@ const PYTHON_REFUSES: Record<string, string> = {
 const refusal = (account: string) =>
   `Invalid account filter '${account}': ${PYTHON_REFUSES[account]}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`;
 
+/**
+ * [label, value, the ledger service's words]: values past its limits on how
+ * long and how complex a pattern may be (`pattern-complexity.ts`, w31/387).
+ */
+const PAST_LIMITS: [string, string, string][] = [
+  [
+    "(.|.)*Z",
+    "(.|.)*Z",
+    "Filter pattern is too complex: a repeated part can match the same text in more than one way, as in (a+)+ or (a|a)*",
+  ],
+  [
+    ".*.*.*Z",
+    ".*.*.*Z",
+    "Filter pattern is too complex: more than 2 repeats in a row can match the same text, as in .*.*.*",
+  ],
+  [
+    "a 323-character alternative",
+    `^Assets:Bank:Checking$|${"x".repeat(300)}`,
+    "Filter pattern exceeds 256 characters",
+  ],
+];
+
+/** The ledger service's words for each `account` value it refuses. */
+const LEDGER_REFUSES = new Map<string, string>([
+  ...Object.keys(PYTHON_REFUSES).map((account): [string, string] => [
+    account,
+    refusal(account),
+  ]),
+  ...PAST_LIMITS.map(([, account, words]): [string, string] => [
+    account,
+    words,
+  ]),
+]);
+
 /** The ledger service's 400 for an `account` value it refuses. */
 function ledgerRead(query: { account?: string } = {}) {
   const { account } = query;
-  if (account !== undefined && account in PYTHON_REFUSES) {
-    const error = refusal(account);
+  const error = account === undefined ? undefined : LEDGER_REFUSES.get(account);
+  if (error !== undefined) {
     throw new FavaApiError(error, 400, {
       success: false,
       error,
@@ -159,15 +193,17 @@ async function fixture() {
     return { code: error.code, message: error.message };
   };
 
+  /** `anonymous`: no credential, as anyone may read a public ledger. */
   const viaGraphql = async (
     source: string,
     account: string,
+    anonymous = false,
   ): Promise<Refused> => {
     const gql = await graphql({
       schema,
       source,
       variableValues: { a: account },
-      contextValue: { identity: pinnedReadToken },
+      contextValue: anonymous ? {} : { identity: pinnedReadToken },
     });
     const [error] = gql.errors ?? [];
     if (!error) return { ok: true };
@@ -175,18 +211,54 @@ async function fixture() {
     return { code: formatted.extensions?.code, message: formatted.message };
   };
 
-  /** Each surface's answer to one read with `account`. */
+  /** The three GraphQL queries backend-v2 computes itself (w31/280). */
+  const COMPUTED_QUERIES = {
+    register: `query($a: String!) { getLedgerRegister(ledgerId: "alice/main", account: $a) { account } }`,
+    holdings: `query($a: String) { getLedgerHoldings(ledgerId: "alice/main", account: $a) { groups { account } } }`,
+    capitalGains: `query($a: String) { getLedgerCapitalGains(ledgerId: "alice/main", account: $a) { rows { account } } }`,
+  };
+
+  /**
+   * Each surface's answer to one read with `account`, and how many ledger
+   * clients the reads backend-v2 computes itself asked for.
+   */
   const read = async (account: string) => {
     const query = new URLSearchParams({ account });
-    return {
+    factory.getPublicApiClient.mockClear();
+    const computed = {
       register: {
         rest: await viaRest(`register?${query}`),
         mcp: await viaMcp(`register/${encodeURIComponent(account)}`),
-        gql: await viaGraphql(
-          `query($a: String!) { getLedgerRegister(ledgerId: "alice/main", account: $a) { account } }`,
+        gql: await viaGraphql(COMPUTED_QUERIES.register, account),
+        gqlAnonymous: await viaGraphql(
+          COMPUTED_QUERIES.register,
           account,
+          true,
         ),
       },
+      holdings: {
+        rest: await viaRest(`holdings?${query}`),
+        mcp: await viaMcp(`holdings?${query}`),
+        gql: await viaGraphql(COMPUTED_QUERIES.holdings, account),
+        gqlAnonymous: await viaGraphql(
+          COMPUTED_QUERIES.holdings,
+          account,
+          true,
+        ),
+      },
+      capitalGains: {
+        rest: await viaRest(`capital-gains?${query}`),
+        mcp: await viaMcp(`capital-gains?${query}`),
+        gql: await viaGraphql(COMPUTED_QUERIES.capitalGains, account),
+        gqlAnonymous: await viaGraphql(
+          COMPUTED_QUERIES.capitalGains,
+          account,
+          true,
+        ),
+      },
+    };
+    const computedClients = factory.getPublicApiClient.mock.calls.length;
+    const forwarded = {
       incomeStatement: {
         rest: await viaRest(`statements/income-statement?${query}`),
         restFava: await viaRest(
@@ -216,10 +288,32 @@ async function fixture() {
         ),
       },
     };
+    return { answers: { ...computed, ...forwarded }, computedClients };
+  };
+
+  /** Every read on every surface answered `refused`. */
+  const expectEveryAnswer = (
+    answers: Awaited<ReturnType<typeof read>>["answers"],
+    refused: unknown,
+  ) => {
+    for (const [readName, surfaces] of Object.entries(answers)) {
+      for (const [surface, answer] of Object.entries(surfaces)) {
+        expect({ read: readName, surface, answer }).toEqual({
+          read: readName,
+          surface,
+          answer: refused,
+        });
+      }
+    }
   };
 
   return {
     read,
+    expectEveryAnswer,
+    viaMcp,
+    viaGraphql,
+    COMPUTED_QUERIES,
+    factory,
     reports,
     journal,
     close: async () => {
@@ -245,22 +339,14 @@ describe("an account pattern Python's re cannot compile", () => {
       f.reports.getLedgerIncomeStatement.mockClear();
       f.reports.getLedgerTrialBalance.mockClear();
       f.journal.getJournal.mockClear();
-      const answers = await f.read(account);
+      const { answers, computedClients } = await f.read(account);
       // MCP leads with the code and follows with a hint; the words between
       // are the ledger service's.
-      const refused = {
+      f.expectEveryAnswer(answers, {
         code: "BAD_USER_INPUT",
         message: expect.stringContaining(refusal(account)),
-      };
-      for (const [readName, surfaces] of Object.entries(answers)) {
-        for (const [surface, answer] of Object.entries(surfaces)) {
-          expect({ read: readName, surface, answer }).toEqual({
-            read: readName,
-            surface,
-            answer: refused,
-          });
-        }
-      }
+      });
+      expect(computedClients).toBe(0);
       // Each surface sent the value to the ledger service as it was written.
       for (const calls of [
         f.reports.getLedgerIncomeStatement.mock.calls,
@@ -272,4 +358,57 @@ describe("an account pattern Python's re cannot compile", () => {
       }
     },
   );
+});
+
+/**
+ * w31/387. The ledger service refuses a journal or statement `account` past
+ * its limits on how long and how complex a pattern may be. backend-v2 matches
+ * the register's, the holdings' and the capital gains' `account` itself, on
+ * the API process's one thread, and held it to neither: `(.|.)*Z` took 22.8 s
+ * on one 31-character name, asked anonymously of a public ledger over
+ * GraphQL, and a value too large for the engine to run answered the register
+ * with INTERNAL_SERVER_ERROR. Each of the three now refuses such a value in
+ * the ledger service's words before it asks for a ledger client.
+ */
+describe("an account pattern past the ledger service's limits", () => {
+  let f: Awaited<ReturnType<typeof fixture>>;
+  beforeAll(async () => {
+    f = await fixture();
+  });
+  afterAll(async () => {
+    await f.close();
+  });
+
+  it.each(PAST_LIMITS)(
+    "%s is BAD_USER_INPUT in the trial balance's words on every read and surface",
+    async (_label, account, words) => {
+      const { answers, computedClients } = await f.read(account);
+      f.expectEveryAnswer(answers, {
+        code: "BAD_USER_INPUT",
+        message: expect.stringContaining(words),
+      });
+      expect(computedClients).toBe(0);
+    },
+  );
+
+  // A query string this long never reaches REST: HTTP servers refuse the
+  // request line first.
+  it("refuses a value too large for the engine to run on the register's MCP and GraphQL", async () => {
+    const account = "[a-z]".repeat(40_000);
+    const refused = {
+      code: "BAD_USER_INPUT",
+      message: expect.stringContaining("Filter pattern exceeds 256 characters"),
+    };
+    f.factory.getPublicApiClient.mockClear();
+    expect({
+      mcp: await f.viaMcp(`register/${encodeURIComponent(account)}`),
+      gql: await f.viaGraphql(f.COMPUTED_QUERIES.register, account),
+      gqlAnonymous: await f.viaGraphql(
+        f.COMPUTED_QUERIES.register,
+        account,
+        true,
+      ),
+    }).toEqual({ mcp: refused, gql: refused, gqlAnonymous: refused });
+    expect(f.factory.getPublicApiClient).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,5 @@
 import { BadUserInputError, echoValue } from "@/shared/errors";
+import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import {
   PATTERN_FLAGS,
   PythonPatternError,
@@ -26,6 +27,13 @@ import {
  * does, by name. The loader-acceptance check restates the beancount lexer's
  * account token (`lexesAsAccount`) rather than running it, refusing the
  * spaces and controls the lexer would take.
+ *
+ * A pattern runs on the API process's one thread, against every account a
+ * read checks, so it is held to the ledger service's limits on the journal's
+ * and the statements' `account` (`pattern-complexity.ts`, this package's copy)
+ * and refused in their words: longer than 256 characters, before it is
+ * translated, or one whose repeats can read a name more than one way, such as
+ * `(.|.)*Z`, whose time doubled with each character of a name (w31/387).
  */
 
 const TYPE = "[\\p{Lu}][\\p{L}\\p{Nd}\\-]*";
@@ -161,9 +169,15 @@ export function isAccountSpelling(
  * The search an `account` value that is no account name runs. A value
  * Python's `re` refuses — `_invalid_pattern` — or one the port cannot match as
  * Python does is the caller's bad input: matched as plain text instead, it
- * silently misses accounts.
+ * silently misses accounts. So is one past the ledger service's limits.
  */
 function accountSearch(pattern: string): RegExp {
+  if (pattern.length > MAX_PATTERN_LENGTH) {
+    throw new BadUserInputError(
+      `Filter pattern exceeds ${MAX_PATTERN_LENGTH} characters`,
+      "account",
+    );
+  }
   let source: string;
   try {
     source = translatePythonPattern(pattern);
@@ -174,21 +188,16 @@ function accountSearch(pattern: string): RegExp {
         "account",
       );
     }
-    // Python's recursion limit refuses such a pattern too (w5/806).
-    const problem =
-      error instanceof PythonPatternError
-        ? error.message
-        : error instanceof RangeError
-          ? "nests too deeply to compile"
-          : undefined;
-    if (problem === undefined) throw error;
+    // A value nested deeper than the stack allows is refused by its length.
+    if (!(error instanceof PythonPatternError)) throw error;
     throw new BadUserInputError(
-      `Invalid account filter '${echoValue(pattern)}': ${problem}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`,
+      `Invalid account filter '${echoValue(pattern)}': ${error.message}. Pass a parent account such as Expenses:Food, or a regular expression such as 'Expenses:(Food|Rent)' or '.*Food.*'.`,
       "account",
     );
   }
+  let search: RegExp;
   try {
-    return new RegExp(source, PATTERN_FLAGS);
+    search = new RegExp(source, PATTERN_FLAGS);
   } catch {
     // Python compiles it, so no other reading would match as `bea report` does.
     throw new BadUserInputError(
@@ -196,12 +205,17 @@ function accountSearch(pattern: string): RegExp {
       "account",
     );
   }
+  const refusal = patternRefusal(source, search.flags, pattern);
+  if (refusal !== undefined) {
+    throw new BadUserInputError(`Filter pattern is ${refusal}`, "account");
+  }
+  return search;
 }
 
 /**
- * Refuse an `account` value before a read fetches anything: one that is
- * neither an account spelling nor a pattern {@link accountPredicate} can
- * search with. An account spelling is always such a pattern.
+ * Refuse an `account` value before a read fetches anything: one
+ * {@link accountPredicate} would refuse. An account spelling within the
+ * length limit is always accepted.
  */
 export function assertValidAccountPattern(pattern: string): void {
   accountSearch(pattern);
@@ -216,10 +230,10 @@ export function accountPredicate(
   roots: readonly string[],
 ): (name: string) => boolean {
   if (!pattern) return () => true;
+  const search = accountSearch(pattern);
   if (isAccountSpelling(pattern, roots)) {
     const prefix = `${pattern}:`;
     return (name) => name === pattern || name.startsWith(prefix);
   }
-  const search = accountSearch(pattern);
   return (name) => search.test(name);
 }
