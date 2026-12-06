@@ -8,9 +8,14 @@ import { DIRECTIVE_SORT_ORDER } from "./entry-sort-order";
 import { stockTokenAt } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { PushScopes, stockLoadOrder } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /** rustledger's `noduplicates` error, raised for each later copy. */
-const DUPLICATE = /^Duplicate transaction: (\d{4}-\d{2}-\d{2}) "(.*)"$/u;
+const DUPLICATE = withStockLines(
+  /^Duplicate transaction: (\d{4}-\d{2}-\d{2}) "(.*)"$/u,
+);
+/** A comment after a blank. */
+const COMMENT = withStockLines(/\s;.*$/u);
 /** A metadata line, which Beancount leaves out when it compares entries. */
 const METADATA = /^\s+[a-z][\w-]*:(?:\s|$)/u;
 
@@ -26,7 +31,7 @@ const identity = (text: string) =>
     .replace(LEADING_DATE, (date) => sourceDateOf(date)!)
     .split("\n")
     .filter((line) => !METADATA.test(line))
-    .map((line) => line.replace(/\s;.*$/u, "").trim())
+    .map((line) => line.replace(COMMENT, "").trim())
     .filter((line) => line !== "" && !line.startsWith(";"))
     .join("\n")
     .replace(/\s+/gu, " ");

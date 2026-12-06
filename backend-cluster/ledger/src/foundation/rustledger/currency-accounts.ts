@@ -9,11 +9,12 @@ import { alreadyClosed, postingsAfterCloses } from "./generated-closes";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { currencyAccountsBase } from "./plugins/strip";
 import { sourceDateOf } from "./source-date";
+import { withStockLines } from "./stock-lines";
 
 /** The engine's ways of saying a directive names an account it never saw opened. */
 const UNOPENED = [
   /^Account (\S+) was never opened$/u,
-  /^Invalid reference to unknown account '(.+)'$/u,
+  withStockLines(/^Invalid reference to unknown account '(.+)'$/u),
   /^Pad (?:target|source) account (\S+) was never opened$/u,
 ];
 

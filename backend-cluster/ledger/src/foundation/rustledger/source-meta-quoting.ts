@@ -10,6 +10,7 @@ import {
   PushScopes,
   type PushScope,
 } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Which number- and date-shaped metadata values the source writes in quotes
@@ -41,9 +42,11 @@ const BARE = 2;
 /** A quoted value that starts like a number or a date: worth indexing. */
 const QUOTED_LITERAL_SHAPE = /:[ \t]*"-?\d/u;
 /** An entry's or a posting's metadata line: its key and what follows. */
-const META_LINE = /^[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u;
+const META_LINE = withStockLines(/^[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u);
 /** A `pushmeta` statement: its key and value. */
-const PUSHMETA_LINE = /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u;
+const PUSHMETA_LINE = withStockLines(
+  /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u,
+);
 /** A whole quoted value with no escape in it, or a bare one. */
 const VALUE = /^(?:"([^"\\]*)"|([^\s";]+))/u;
 

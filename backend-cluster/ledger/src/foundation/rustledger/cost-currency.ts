@@ -63,11 +63,14 @@ type Slot = string | typeof MISSING | null;
 
 /** A one-line cost spec's inside, `{{…}}`'s too. */
 const BRACED = /\{([^{}\n]*)\}/gu;
-const STRING = /"(?:[^"\\]|\\.)*"/gu;
+const STRING = withStockLines(/"(?:[^"\\]|\\.)*"/gu);
 /** The date and narration that end an engine `BOOK` error with no place. */
-const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
+const BOOK_ENTRY = withStockLines(
+  /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u,
+);
+const ESCAPE = withStockLines(/\\(.)/gu);
 
-const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
+const unescape = (text: string): string => text.replace(ESCAPE, "$1");
 
 /**
  * A posting line that may leave its units currency out at a cost or a price:

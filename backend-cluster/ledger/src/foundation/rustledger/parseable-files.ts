@@ -243,9 +243,11 @@ export function withFlagsSpacedFromAccounts(source: string): string {
  * tag, link, currency or number runs into it ({@link DATE_TOKEN_START}).
  * Strings and `;` comments are matched whole and left alone.
  */
-const STOCK_DATE_OR_TOKEN_RE = new RegExp(
-  String.raw`${DATE_TOKEN_START}(${SOURCE_DATE})|"(?:[^"\\]|\\.)*"|;[^\n]*`,
-  "gu",
+const STOCK_DATE_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`${DATE_TOKEN_START}(${SOURCE_DATE})|"(?:[^"\\]|\\.)*"|;[^\n]*`,
+    "gu",
+  ),
 );
 /** A date part longer than the engine reads: the cheap test first. */
 const LONG_DATE_PART_RE = /\d{5}[-/]\d+[-/]\d|\d{4}[-/](?:\d{3}|\d+[-/]\d{3})/u;
@@ -410,8 +412,9 @@ export function withPercentFlagCells(
 }
 
 const LEADING_DOT_NUMBER_RE = /(?<![\w.:#^])\.\d/u;
-const LEADING_DOT_OR_TOKEN_RE =
-  /"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![\w.:#^])\.(?=\d)/gu;
+const LEADING_DOT_OR_TOKEN_RE = withStockLines(
+  /"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![\w.:#^])\.(?=\d)/gu,
+);
 
 /**
  * `source` with a number written without its leading zero (`.5`, `-.5`,
@@ -595,9 +598,8 @@ function withoutDirectivesHolding(source: string, offsets: number[]): string {
 /** Two signs, or one and a blank, before a number or a `(`. */
 const SIGN_RUN = String.raw`[-+](?:[ \t]*[-+][ \t]*|[ \t]+)(?:[\d(]|\.\d)`;
 const SIGN_RUN_RE = new RegExp(SIGN_RUN, "u");
-const SIGN_RUN_OR_QUOTED_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(${SIGN_RUN})`,
-  "gu",
+const SIGN_RUN_OR_QUOTED_RE = withStockLines(
+  new RegExp(String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(${SIGN_RUN})`, "gu"),
 );
 /**
  * A string, a comment, a date, a word a `-` can be part of (an account, a
@@ -606,17 +608,19 @@ const SIGN_RUN_OR_QUOTED_RE = new RegExp(
  * binary operator, captured apart, or otherwise two or more of them, or one
  * and a blank, not first on a line, which would then be indented.
  */
-const SIGN_RUN_OR_TOKEN_RE = new RegExp(
-  [
-    String.raw`"(?:[^"\\]|\\.)*"`,
-    String.raw`;[^\n]*`,
-    String.raw`\d{4,}[-/]\d+[-/]\d+`,
-    String.raw`[\p{L}_#^][\p{L}\p{M}\p{N}_#^'./:-]*`,
-    String.raw`((?:\d[\d,]*(?:\.\d*)?|\))[ \t]*[-+])((?:[ \t]*[-+])*[ \t]*)(?=[\d(]|\.\d)`,
-    String.raw`(?<=[^\n])(?<![-+][ \t]*)((?:[-+][ \t]*){2,}|[-+][ \t]+)(?=[\d(]|\.\d)`,
-    String.raw`\d[\d,]*(?:\.\d*)?`,
-  ].join("|"),
-  "gu",
+const SIGN_RUN_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    [
+      String.raw`"(?:[^"\\]|\\.)*"`,
+      String.raw`;[^\n]*`,
+      String.raw`\d{4,}[-/]\d+[-/]\d+`,
+      String.raw`[\p{L}_#^][\p{L}\p{M}\p{N}_#^'./:-]*`,
+      String.raw`((?:\d[\d,]*(?:\.\d*)?|\))[ \t]*[-+])((?:[ \t]*[-+])*[ \t]*)(?=[\d(]|\.\d)`,
+      String.raw`(?<=[^\n])(?<![-+][ \t]*)((?:[-+][ \t]*){2,}|[-+][ \t]+)(?=[\d(]|\.\d)`,
+      String.raw`\d[\d,]*(?:\.\d*)?`,
+    ].join("|"),
+    "gu",
+  ),
 );
 
 /**
@@ -715,9 +719,8 @@ const OPTION_TRAILER = String.raw`[ \t]*(?=[^\s;])(?:[^"\r\n;]|"(?:[^"\\\r\n]|\\
  * (`option "operating_currency" "EUR" "USD"`), the option's part captured.
  * Read it only on a line that starts outside a string.
  */
-export const OPTION_WITH_TRAILER_RE = new RegExp(
-  `^(${OPTION_HEAD})${OPTION_TRAILER}`,
-  "u",
+export const OPTION_WITH_TRAILER_RE = withStockLines(
+  new RegExp(`^(${OPTION_HEAD})${OPTION_TRAILER}`, "u"),
 );
 const OPTION_WITH_TRAILER_ANYWHERE_RE = withStockLines(
   new RegExp(`^${OPTION_HEAD}${OPTION_TRAILER}`, "mu"),
@@ -756,15 +759,17 @@ export function withoutOptionsWithTrailers(source: string): string {
  * outside them: `{{500 USD, "lotA"}}`, its inside captured.
  */
 const TOTAL_COST = String.raw`\{\{((?:[^{}#;"\n]|"(?:[^"\\\n]|\\.)*")*)\}\}`;
-const TOTAL_COST_OR_TOKEN_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${TOTAL_COST}`,
-  "gu",
+const TOTAL_COST_OR_TOKEN_RE = withStockLines(
+  new RegExp(String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${TOTAL_COST}`, "gu"),
 );
 /** A label or a date read whole, a number with its thousands commas, or a comma. */
-const COST_COMMA_RE = /"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\d[\d,]*\d|(,)/gu;
+const COST_COMMA_RE = withStockLines(
+  /"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\d[\d,]*\d|(,)/gu,
+);
 /** A cost's label, date or merge `*`, alone between its commas. */
-const COST_OTHER_PART_RE =
-  /^\s*(?:"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\*)\s*$/u;
+const COST_OTHER_PART_RE = withStockLines(
+  /^\s*(?:"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\*)\s*$/u,
+);
 /**
  * A cost's amount: a number, or an expression of numbers, then a currency,
  * the space between them optional (`500 USD`, `500USD`, `(250*2) USD`,
@@ -835,9 +840,8 @@ export function withCompoundTotalCosts(source: string): string {
  * `{{…}}` is not one.
  */
 const COMPOUND_COST = String.raw`(?<!\{)\{(?!\{)((?:[^{}#;"\n]|"(?:[^"\\\n]|\\.)*")*#(?:[^{}#;"\n]|"(?:[^"\\\n]|\\.)*")*)\}(?!\})`;
-const COMPOUND_COST_OR_TOKEN_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${COMPOUND_COST}`,
-  "gu",
+const COMPOUND_COST_OR_TOKEN_RE = withStockLines(
+  new RegExp(String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${COMPOUND_COST}`, "gu"),
 );
 /** `#` as Beancount lexes it: not the start of a tag (`#5`, `#USD`). */
 const HASH = String.raw`#(?![A-Za-z0-9_\-/.])`;

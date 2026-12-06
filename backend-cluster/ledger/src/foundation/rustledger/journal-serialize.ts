@@ -40,6 +40,7 @@ import {
   endsInsideString,
   type SourceSyntax,
 } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 import { stockPerUnitCost, stockPerUnitPrice } from "./stock-per-unit";
 import { perUnitFromTotalCostString } from "./total-cost";
 
@@ -254,8 +255,9 @@ const BALANCE_FAILED =
  * 0.001, got 100.00 USD (difference: 0.005)` (E2002): an assertion that wrote
  * its own `~ tolerance` fails with this, not with E2001 (w21/533).
  */
-const TOLERANCE_FAILED =
-  /^Balance exceeds explicit tolerance for (\S+): expected (-?[\d.]+) (\S+) ~ ([\d.]+), got (-?[\d.]+) (\S+)(?: \(difference: .*\))?$/;
+const TOLERANCE_FAILED = withStockLines(
+  /^Balance exceeds explicit tolerance for (\S+): expected (-?[\d.]+) (\S+) ~ ([\d.]+), got (-?[\d.]+) (\S+)(?: \(difference: .*\))?$/,
+);
 
 /** `got − expected`, exactly, at the finer of the two written scales. */
 function subtractDecimal(got: string, expected: string): string {
@@ -665,8 +667,9 @@ const CURRENCY_COLUMN = 61;
 const INDENT = "  ";
 const META_IGNORE = new Set(["filename", "lineno"]);
 // Matches `fava.core.misc.ALIGN_RE`.
-const ALIGN_RE =
-  /^([^";]*?)\s+([-+]?\s*[\d,]+(?:\.\d*)?)\s+([A-Z][A-Z0-9'._-]{0,22}[A-Z0-9]\b.*)$/;
+const ALIGN_RE = withStockLines(
+  /^([^";]*?)\s+([-+]?\s*[\d,]+(?:\.\d*)?)\s+([A-Z][A-Z0-9'._-]{0,22}[A-Z0-9]\b.*)$/,
+);
 // Matches beancount `align_position_strings`' currency-search (first uppercase).
 const FIRST_UPPER_RE = /[A-Z]/;
 

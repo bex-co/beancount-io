@@ -112,7 +112,10 @@ import { verifyByteOrderMark } from "./byte-order-mark";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyServedCrlfSource } from "./served-crlf-source";
 import { verifyStrayCarriageReturns } from "./stray-carriage-returns";
-import { verifyCommentedLineSeparators } from "./commented-line-separators";
+import {
+  verifyCommentedLineSeparators,
+  verifyTrailingCommentSeparators,
+} from "./commented-line-separators";
 import { verifyPostingComments } from "./posting-comments";
 import { verifyCrossFileDayOrder } from "./cross-file-day-order";
 import { verifyCrossFilePadSource } from "./cross-file-pad-source";
@@ -12715,6 +12718,7 @@ poptag #qa-pushed
   await verifyServedCrlfSource();
   await verifyStrayCarriageReturns();
   await verifyCommentedLineSeparators();
+  await verifyTrailingCommentSeparators();
   await verifyPostingComments();
   await verifyProjectedIncludes();
   await verifyByteOrderMark();

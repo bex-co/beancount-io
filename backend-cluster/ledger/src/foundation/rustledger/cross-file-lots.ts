@@ -143,10 +143,11 @@ function crossFilePadDays(files: FileMap): Set<string> {
 const BALANCE_KEYWORD = /[ \t]balance[ \t]/gu;
 
 /** A balance header's date, account, and the rest of its line. */
-const BALANCE_HEADER = new RegExp(
-  String.raw`^(${SOURCE_DATE})[ \t]+balance[ \t]+(\S+)(.*)$`,
-  "u",
+const BALANCE_HEADER = withStockLines(
+  new RegExp(String.raw`^(${SOURCE_DATE})[ \t]+balance[ \t]+(\S+)(.*)$`, "u"),
 );
+/** A trailing comment. */
+const COMMENT = withStockLines(/;.*$/u);
 
 /**
  * The days on which two files assert one account's balance, written two ways.
@@ -175,7 +176,7 @@ function crossFileBalanceDays(files: FileMap): Set<string> {
       const [, date, account, rest] = header;
       const day = sourceDateOf(date!)!;
       const key = `${day}|${account}`;
-      const written = rest!.replace(/;.*$/u, "").trim().replace(/\s+/gu, " ");
+      const written = rest!.replace(COMMENT, "").trim().replace(/\s+/gu, " ");
       const first = seen.get(key);
       if (first === undefined) {
         seen.set(key, { file, written, files: false, spellings: false });

@@ -1,4 +1,5 @@
 import { isIsoDate } from "@/foundation/rustledger/directive-filter";
+import { withStockLines } from "@/foundation/rustledger/stock-lines";
 
 /**
  * Fetch one managed price feed within hard bounds and accept only bodies that
@@ -145,18 +146,22 @@ const HEADER_KEYS = new Set(["alias", "commodity", "quote", "source", "revision"
 // CLI's Beancount cannot parse (w1/081). A metadata key carries its colon.
 const BLANK_RE = /^[ \t]*$/u;
 const COMMENT_RE = /^[ \t]*;/u;
-const HEADER_RE = /^;\s*([a-z][a-z0-9_-]*)\s*:\s*(.+?)\s*$/u;
+const HEADER_RE = withStockLines(/^;\s*([a-z][a-z0-9_-]*)\s*:\s*(.+?)\s*$/u);
 // A commodity ends in a letter or digit, as Beancount's lexer reads one:
 // `BTC-` lexed as `BTC` and a minus sign, a negative price, and `BTC.` broke
-// every load (w5/377).
-const PRICE_RE =
-  /^(\d{4}-\d{2}-\d{2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+([0-9]+(?:\.[0-9]+)?)[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]*(?:;.*)?$/u;
+// every load (w5/377). A trailing comment runs over U+2028 and U+2029, as
+// Beancount's does (w31/402).
+const PRICE_RE = withStockLines(
+  /^(\d{4}-\d{2}-\d{2})[ \t]+price[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]+([0-9]+(?:\.[0-9]+)?)[ \t]+([A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)[ \t]*(?:;.*)?$/u,
+);
 const FEED_COMMODITY_RE = /^[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?$/u;
 
 /** Whether `text` is a commodity the feed grammar accepts. */
 export const isFeedCommodity = (text: string): boolean =>
   FEED_COMMODITY_RE.test(text);
-const METADATA_RE = /^[ \t]+([a-z][A-Za-z0-9_-]*):[ \t]*(.*?)[ \t]*$/u;
+const METADATA_RE = withStockLines(
+  /^[ \t]+([a-z][A-Za-z0-9_-]*):[ \t]*(.*?)[ \t]*$/u,
+);
 const METADATA_VALUE_RE =
   /^(?:"[^"\\]*"|TRUE|FALSE|\d{4}-\d{2}-\d{2}|-?[0-9]+(?:\.[0-9]+)?)$/u;
 const MAX_COMMODITY_LENGTH = 24;

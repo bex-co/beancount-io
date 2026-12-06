@@ -8,6 +8,7 @@ import {
 } from "./file-map-loader";
 import { loadedFiles } from "./source-slice";
 import { scanDirectives } from "./plugins/collect-plugins";
+import { withStockLines } from "./stock-lines";
 
 const ENGINE_READ_FAILURE = "failed to read file ";
 
@@ -93,12 +94,17 @@ export function reportUrlIncludes(
   });
 }
 
-const GLOB_UNMATCHED = /^include pattern "(.*)" does not match any files$/u;
-const DUPLICATE_INCLUDE = /^Duplicate filename parsed: "(.*)"$/u;
-const PYTHON_PLUGIN =
-  /^Python plugin "(.*)" requires the python-plugins feature$/u;
+const GLOB_UNMATCHED = withStockLines(
+  /^include pattern "(.*)" does not match any files$/u,
+);
+const DUPLICATE_INCLUDE = withStockLines(
+  /^Duplicate filename parsed: "(.*)"$/u,
+);
+const PYTHON_PLUGIN = withStockLines(
+  /^Python plugin "(.*)" requires the python-plugins feature$/u,
+);
 /** A bare plugin name the engine does not know (w1/208). */
-const PLUGIN_NOT_FOUND = /^Plugin not found: "(.*)"$/u;
+const PLUGIN_NOT_FOUND = withStockLines(/^Plugin not found: "(.*)"$/u);
 
 /**
  * Put the engine's other include and plugin errors on the line they are

@@ -1,15 +1,18 @@
 import { posix } from "node:path";
 import { decodeStringLiteral } from "./plugins/collect-plugins";
 import { SOURCE_DATE } from "./source-date";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A `document` header up to the end of its filename: a date as the lexer reads
  * it (w31/106), the keyword, the account, then the filename as a one-line
  * double-quoted string. Whatever follows (tags, links, a comment) is kept.
  */
-const DOCUMENT_HEADER_RE = new RegExp(
-  String.raw`^(${SOURCE_DATE}[^\S\r\n]+document[^\S\r\n]+[^\s"]+[^\S\r\n]*)"((?:[^"\\\r\n]|\\.)*)"`,
-  "u",
+const DOCUMENT_HEADER_RE = withStockLines(
+  new RegExp(
+    String.raw`^(${SOURCE_DATE}[^\S\r\n]+document[^\S\r\n]+[^\s"]+[^\S\r\n]*)"((?:[^"\\\r\n]|\\.)*)"`,
+    "u",
+  ),
 );
 
 /**

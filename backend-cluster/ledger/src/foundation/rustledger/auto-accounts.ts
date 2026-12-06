@@ -17,6 +17,7 @@ import {
 import { errorKey } from "./pad-recheck";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
+import { withStockLines } from "./stock-lines";
 
 type Open = Extract<DirectiveJson, { type: "open" }>;
 
@@ -28,8 +29,10 @@ type Open = Extract<DirectiveJson, { type: "open" }>;
  */
 const UNOPENED = [
   /^Account (\S+) was never opened$/u,
-  /^Invalid reference to unknown account '(.+)'$/u,
-  /^Invalid reference to (?:unknown|inactive) account '([^']+)' \(document ".*"\)$/u,
+  withStockLines(/^Invalid reference to unknown account '(.+)'$/u),
+  withStockLines(
+    /^Invalid reference to (?:unknown|inactive) account '([^']+)' \(document ".*"\)$/u,
+  ),
 ];
 
 /**

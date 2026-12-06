@@ -6,6 +6,7 @@ import {
   type PostingDecimals,
 } from "./posting-syntax-errors";
 import { endsInsideString } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /** The places past the point rust_decimal holds at most. */
 const ENGINE_SCALE = 28;
@@ -42,7 +43,9 @@ function costParts(inner: string): string[] {
 const TOTAL_OR_COMPOUND_COST = /\{\{|\{[^{}\n]*#/u;
 
 /** A cost's date, label or merge `*`, alone between its commas. */
-const OTHER_PART_RE = /^\s*(?:"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\*)\s*$/u;
+const OTHER_PART_RE = withStockLines(
+  /^\s*(?:"(?:[^"\\]|\\.)*"|\d{4,}[-/]\d+[-/]\d+|\*)\s*$/u,
+);
 
 /**
  * The per-unit cost stock books a posting's total or compound cost at

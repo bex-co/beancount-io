@@ -95,7 +95,7 @@ function readPosting(line: string): WrittenPosting | undefined {
 const POSTING_AMOUNTS = withStockLines(
   /^[ \t]+(?:\S{1,2}[ \t]+)?(?![a-z])[^\s;:]+:[^\s;]*([^;\n]*)/gmu,
 );
-const STRING = /"(?:[^"\\]|\\.)*"/gu;
+const STRING = withStockLines(/"(?:[^"\\]|\\.)*"/gu);
 /** A currency as the posting reader reads one, a lone capital included. */
 const CURRENCY = new RegExp(`${STOCK_CURRENCY}|[A-Z](?=[ \\t\\r]|$)`, "u");
 const DIGIT = /\d/u;

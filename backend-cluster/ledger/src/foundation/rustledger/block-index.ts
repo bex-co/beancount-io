@@ -6,6 +6,7 @@ import {
   splitIntoBlocks,
   type SourceBlock,
 } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Each file's top-level blocks, split on first use and kept for the pass. A
@@ -94,7 +95,9 @@ export function bodyLines(
 }
 
 /** A string, its inside captured, or the `;` that starts a comment. */
-const QUOTED_OR_COMMENT = /"((?:[^"\\]|\\.)*)"|;/gu;
+const QUOTED_OR_COMMENT = withStockLines(/"((?:[^"\\]|\\.)*)"|;/gu);
+/** An escaped character in a string. */
+const ESCAPE = withStockLines(/\\(.)/gu);
 
 /**
  * The narration a one-line transaction header ends its strings with, as the
@@ -105,7 +108,7 @@ export function headerNarration(block: SourceBlock): string | undefined {
   let narration = "";
   for (const token of block.text.split("\n")[0]!.matchAll(QUOTED_OR_COMMENT)) {
     if (token[1] === undefined) break;
-    narration = token[1].replace(/\\(.)/gu, "$1");
+    narration = token[1].replace(ESCAPE, "$1");
   }
   return narration;
 }

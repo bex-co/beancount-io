@@ -1,4 +1,5 @@
 import BigNumber from "bignumber.js";
+import { withStockLines } from "./stock-lines";
 
 /**
  * The transaction tolerance options both engines read, shared by the
@@ -154,6 +155,10 @@ export function resolvedTolerance(
     : BigNumber.min(implied, own);
 }
 
+const INFERRED_TOLERANCE_DEFAULT = withStockLines(
+  /^\s*option\s+"inferred_tolerance_default"\s+"([^"]+)"\s*(;.*)?$/,
+);
+
 /**
  * Scan raw file contents for `option "inferred_tolerance_default"
  * "<CURRENCY>:<tolerance>"` declarations, Beancount lexer semantics (quoted
@@ -169,10 +174,7 @@ export function scanInferredToleranceDefaults(
   const defaults = new Map<string, BigNumber>();
   for (const content of contents) {
     for (const line of content.split("\n")) {
-      const value =
-        /^\s*option\s+"inferred_tolerance_default"\s+"([^"]+)"\s*(;.*)?$/.exec(
-          line,
-        )?.[1];
+      const value = INFERRED_TOLERANCE_DEFAULT.exec(line)?.[1];
       const entry =
         value === undefined
           ? null
@@ -184,7 +186,9 @@ export function scanInferredToleranceDefaults(
 }
 
 const lineOption = (names: string) =>
-  new RegExp(`^\\s*option\\s+"(?:${names})"\\s+"([^"]*)"\\s*(;.*)?$`);
+  withStockLines(
+    new RegExp(`^\\s*option\\s+"(?:${names})"\\s+"([^"]*)"\\s*(;.*)?$`),
+  );
 
 /**
  * The effective `tolerance_multiplier` read from the entry point's text: the

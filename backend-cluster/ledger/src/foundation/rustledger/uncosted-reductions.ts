@@ -330,8 +330,9 @@ interface Source {
   spec: CostSpec;
 }
 
-const QUOTED = /"((?:[^"\\]|\\.)*)"/gu;
-const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
+const QUOTED = withStockLines(/"((?:[^"\\]|\\.)*)"/gu);
+const ESCAPE = withStockLines(/\\(.)/gu);
+const unescape = (text: string): string => text.replace(ESCAPE, "$1");
 
 /** The narration a transaction's first line ends its strings with. */
 function headerNarration(block: SourceBlock): string {

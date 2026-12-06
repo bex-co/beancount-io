@@ -14,6 +14,7 @@
  */
 import { deepStrictEqual } from "node:assert";
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
+import { deriveBeancountOptions } from "@/foundation/rustledger/beancount-options";
 import { parseLedgerFiles } from "@/foundation/rustledger/engine";
 import { collectSourceFiles } from "@/foundation/rustledger/file-map-loader";
 import { fileMapRepoFactory } from "./single-file-repo";
@@ -105,5 +106,80 @@ export async function verifyCommentedLineSeparators(): Promise<void> {
   }
   console.log(
     "✓ a comment holding U+2028, U+2029, U+0085 or a lone \\r names no include, booking method or documents root, as stock reads it (w31/401)",
+  );
+}
+
+/**
+ * A live line whose trailing comment holds U+2028, U+2029 or U+0085, on the
+ * live engine (w31/402). The line scanners without the `m` flag read one
+ * line, but their `.` stopped at U+2028 and U+2029, so such a line matched no
+ * `(?:;.*)?$`: the options endpoint answered `name_assets` `Assets`, and a
+ * `closing: "yes"` was no closing posting, so `check_closing`'s balance
+ * failure went unheard. Stock `bean-check` 3.2.3 reads `Activos` and the
+ * failure (`expected 0 USD != accumulated -50 USD`) with each separator.
+ */
+const closingLedger = (line: (written: string) => string) =>
+  [
+    line('option "name_assets" "Activos"'),
+    'plugin "beancount.plugins.check_closing"',
+    "2024-01-01 open Activos:Cash USD",
+    "2024-01-01 open Liabilities:Loan USD",
+    "",
+    '2024-01-01 * "borrow"',
+    "  Liabilities:Loan  -100 USD",
+    "  Activos:Cash  100 USD",
+    "",
+    '2024-01-02 * "pay"',
+    "  Liabilities:Loan  50 USD",
+    line('    closing: "yes"'),
+    "  Activos:Cash  -50 USD",
+    "",
+  ].join("\n");
+
+async function closingSurfaces(source: string) {
+  const files = { "main.bean": source };
+  const snapshot = await parseLedgerFiles(files, "main.bean", {
+    repoPaths: Object.keys(files),
+    today: "2099-01-01",
+  });
+  return {
+    nameAssets: deriveBeancountOptions({
+      title: snapshot.options.title,
+      operatingCurrencies: snapshot.options.operating_currencies ?? [],
+      source,
+    }).name_assets,
+    balanceErrors: snapshot.errors
+      .map((error) => error.message.split("\n")[0])
+      .filter((message) => message?.startsWith("Balance failed")),
+  };
+}
+
+export async function verifyTrailingCommentSeparators(): Promise<void> {
+  const LIVE = {
+    nameAssets: "Activos",
+    balanceErrors: [
+      "Balance failed for Liabilities:Loan: expected 0 USD, got -50 USD",
+    ],
+  };
+  // With both lines commented out, neither applies: the probe below reads
+  // what it is meant to.
+  deepStrictEqual(
+    await closingSurfaces(
+      closingLedger((written) => written.replace(/^[ \t]*/u, "$&; ")),
+    ),
+    { nameAssets: "Assets", balanceErrors: [] },
+    "a commented-out option or closing marker now applies; the probe below proves nothing (w31/402)",
+  );
+  for (const [name, separator] of [["a space", " "], ...SEPARATORS.slice(0, 3)]) {
+    deepStrictEqual(
+      await closingSurfaces(
+        closingLedger((written) => `${written} ; note${separator}more`),
+      ),
+      LIVE,
+      `a trailing comment holding ${name} leaves its line live, as stock reads it (w31/402)`,
+    );
+  }
+  console.log(
+    "✓ a trailing comment holding U+2028, U+2029 or U+0085 leaves its option and closing marker live, as stock reads them (w31/402)",
   );
 }

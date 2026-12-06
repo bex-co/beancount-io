@@ -11,7 +11,7 @@ import { withStockLines } from "./stock-lines";
 const PLUGIN = "beancount.plugins.onecommodity";
 
 /** rustledger's own check: once per transaction, with none of the opt-outs. */
-const RUSTLEDGER = /^Account '.*' uses multiple currencies: /u;
+const RUSTLEDGER = withStockLines(/^Account '.*' uses multiple currencies: /u);
 /** A posting line's account, after its flag if it has one. */
 const POSTING = /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)/u;
 /** An entry's header; its date any spelling the lexer reads (w31/107). */

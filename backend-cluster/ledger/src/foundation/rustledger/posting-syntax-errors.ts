@@ -3,6 +3,7 @@ import {
   divideWithPythonDecimalContext,
   roundWithPythonDecimalContext,
 } from "./decimal-context";
+import { withStockLines } from "./stock-lines";
 import { utcDate } from "./utc-date";
 
 /**
@@ -103,7 +104,8 @@ type Token = (
 ) & { start: number; end: number };
 
 const WHITESPACE = /[ \t\r]+/y;
-const STRING = /"((?:[^\\"]|\\.)*)"/y;
+const STRING = withStockLines(/"((?:[^\\"]|\\.)*)"/y);
+const ESCAPE = withStockLines(/\\(.)/gu);
 const DATE = /\d{4,}[-/]\d+[-/]\d+/y;
 const NUMBER = /(?:\d[\d,]*\d|\d)(?:\.\d*)?/y;
 /**
@@ -160,7 +162,7 @@ function lex(text: string): { tokens: Token[]; whole: boolean; stop: number } {
       if (found === null) return stop(); // the string goes on past this line
       tokens.push({
         kind: "string",
-        value: found[1]!.replace(/\\(.)/gu, (_, char: string) =>
+        value: found[1]!.replace(ESCAPE, (_, char: string) =>
           Object.hasOwn(ESCAPES, char) ? ESCAPES[char]! : char,
         ),
         start: at,

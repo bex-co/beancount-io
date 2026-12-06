@@ -4,6 +4,7 @@ import { bodyLines, entryLocator, indexBlocks } from "./block-index";
 import { bookErrorEntryKey, transactionEntryKey } from "./book-errors";
 import { bookedNumber } from "./decimal-context";
 import { SOURCE_DATE } from "./source-date";
+import { withStockLines } from "./stock-lines";
 
 type Posting = Extract<
   DirectiveJson,
@@ -16,7 +17,7 @@ type Posting = Extract<
  */
 const COSTED_POSTING =
   /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?(\S+)\s+([^;{]*)\{([^}]*)/u;
-const STRING = /"(?:[^"\\]|\\.)*"/gu;
+const STRING = withStockLines(/"(?:[^"\\]|\\.)*"/gu);
 /** Units written as one plain number and a commodity: `0`, `-0.00`, `1,000`. */
 const PLAIN_UNITS = /^[-+]?(\d[\d,]*(?:\.\d*)?)\s+(\S+)$/u;
 const DATE = new RegExp(SOURCE_DATE, "gu");

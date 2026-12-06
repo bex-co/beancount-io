@@ -1,4 +1,5 @@
 import type { BeancountErrorPublic } from "@/foundation/ledger-api-types";
+import { withStockLines } from "@/foundation/rustledger/stock-lines";
 import {
   NewLedgerErrorsError,
   UnbalancedTransactionError,
@@ -11,7 +12,7 @@ import {
  * is refused as UNBALANCED like an add, not VALIDATION_FAILED (w23/087).
  */
 const IMBALANCE_PREFIX = "Transaction does not balance";
-const RESIDUAL_SUFFIX = /residual (.+)$/;
+const RESIDUAL_SUFFIX = withStockLines(/residual (.+)$/);
 
 /**
  * `onecommodity`'s error, once per account (`one-commodity.ts`): it sits on

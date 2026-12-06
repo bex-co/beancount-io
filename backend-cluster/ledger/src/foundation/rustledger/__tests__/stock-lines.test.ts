@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import ts from "typescript";
 import { withStockLines } from "../stock-lines";
 
@@ -54,10 +54,35 @@ describe("withStockLines (w31/401)", () => {
   });
 });
 
+describe("withStockLines on a pattern without the m flag (w31/402)", () => {
+  it.each(NOT_LINE_BREAKS.slice(0, 3))(
+    "reads a trailing comment holding %s on the line",
+    (_, char) => {
+      const option = /^option "([^"]*)" "([^"]*)"[ \t]*(?:;.*)?$/u;
+      expect(withStockLines(option).exec(`option "a" "b" ;${char}x`)?.[2]).toBe(
+        "b",
+      );
+    },
+  );
+
+  it("keeps its anchors at the text's ends, and . off \\n and \\r", () => {
+    const line = withStockLines(/^x.*$/u);
+    expect(line.source).toBe(String.raw`^x[^\r\n]*$`);
+    expect(line.test("x\ny")).toBe(false);
+    expect(line.test("y\nx")).toBe(false);
+    expect(line.test("x\ry")).toBe(false);
+    expect(withStockLines(/^x.$/su).source).toBe("^x.$");
+  });
+});
+
 /**
  * Every pattern under `src` written with the `m` flag reads stock's lines: it
  * is handed to {@link withStockLines}, so no scanner starts a line inside a
- * comment again.
+ * comment again. So is every one with a `.` the `s` flag does not cover, so
+ * none stops `.` at U+2028 or U+2029 (w31/402). A pattern built from strings
+ * is read with the constants it names, in its file or imported from another;
+ * a function's parameter is read as nothing. `shared/` reads paths, never
+ * ledger text or an engine message.
  */
 describe("the ledger's line scanners", () => {
   const src = join(__dirname, "../../..");
@@ -69,27 +94,146 @@ describe("the ledger's line scanners", () => {
       }
       return name.endsWith(".ts") && !name.endsWith(".test.ts") ? [path] : [];
     });
-
-  it("each take an m-flag pattern through withStockLines", () => {
-    const bare: string[] = [];
-    let wrapped = 0;
-    for (const file of sources(src)) {
+  const modules = new Map(
+    sources(src).map((file) => {
       const source = ts.createSourceFile(
         file,
         readFileSync(file, "utf8"),
         ts.ScriptTarget.Latest,
         true,
       );
+      const constants = new Map<string, ts.Expression>();
+      const imports = new Map<string, { from: string; name: string }>();
+      for (const statement of source.statements) {
+        if (ts.isVariableStatement(statement)) {
+          for (const { name, initializer } of statement.declarationList
+            .declarations) {
+            if (ts.isIdentifier(name) && initializer !== undefined) {
+              constants.set(name.text, initializer);
+            }
+          }
+        } else if (
+          ts.isImportDeclaration(statement) &&
+          ts.isStringLiteral(statement.moduleSpecifier)
+        ) {
+          const specifier = statement.moduleSpecifier.text;
+          const from = specifier.startsWith("@/")
+            ? join(src, specifier.slice(2))
+            : join(dirname(file), specifier);
+          const bindings = statement.importClause?.namedBindings;
+          if (bindings !== undefined && ts.isNamedImports(bindings)) {
+            for (const element of bindings.elements) {
+              imports.set(element.name.text, {
+                from,
+                name: (element.propertyName ?? element.name).text,
+              });
+            }
+          }
+        }
+      }
+      return [file, { source, constants, imports }];
+    }),
+  );
+
+  /** The pattern text `node` spells, its constants read; what it cannot read is left out. */
+  const patternText = (file: string, node: ts.Expression): string => {
+    const { source, constants, imports } = modules.get(file)!;
+    const read = (expression: ts.Expression) => patternText(file, expression);
+    if (ts.isParenthesizedExpression(node)) return read(node.expression);
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
+      return node.text;
+    }
+    if (
+      ts.isTaggedTemplateExpression(node) &&
+      node.tag.getText(source) === "String.raw"
+    ) {
+      const { template } = node;
+      return ts.isNoSubstitutionTemplateLiteral(template)
+        ? (template.rawText ?? template.text)
+        : (template.head.rawText ?? template.head.text) +
+            template.templateSpans
+              .map(
+                (span) =>
+                  read(span.expression) +
+                  (span.literal.rawText ?? span.literal.text),
+              )
+              .join("");
+    }
+    if (ts.isTemplateExpression(node)) {
+      return (
+        node.head.text +
+        node.templateSpans
+          .map((span) => read(span.expression) + span.literal.text)
+          .join("")
+      );
+    }
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.PlusToken
+    ) {
+      return read(node.left) + read(node.right);
+    }
+    // An array's parts, as `.join("|")` puts them together.
+    if (ts.isArrayLiteralExpression(node)) {
+      return node.elements
+        .map((element) =>
+          read(ts.isSpreadElement(element) ? element.expression : element),
+        )
+        .join("|");
+    }
+    if (
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "join"
+    ) {
+      return read(node.expression.expression);
+    }
+    if (ts.isIdentifier(node)) {
+      const constant = constants.get(node.text);
+      if (constant !== undefined) return read(constant);
+      const imported = imports.get(node.text);
+      const from = [`${imported?.from}.ts`, `${imported?.from}/index.ts`].find(
+        (path) => modules.has(path),
+      );
+      const value =
+        from === undefined
+          ? undefined
+          : modules.get(from)!.constants.get(imported!.name);
+      return value === undefined ? "" : patternText(from!, value);
+    }
+    return "";
+  };
+  /** Whether `pattern` holds a `.` that is not escaped or in a class. */
+  const hasDot = (pattern: string) =>
+    pattern.replace(/\\[^]|\[(?:\\[^]|[^\]\\])*\]/gu, "").includes(".");
+
+  it("each take a pattern with the m flag, or a `.`, through withStockLines", () => {
+    const bare: string[] = [];
+    let wrapped = 0;
+    for (const [file, { source }] of modules) {
+      const readsLedgerText = !relative(src, file).startsWith(`shared${sep}`);
       const visit = (node: ts.Node) => {
-        const flags = ts.isRegularExpressionLiteral(node)
-          ? node.text.slice(node.text.lastIndexOf("/") + 1)
+        const [text, flags] = ts.isRegularExpressionLiteral(node)
+          ? [
+              node.text.slice(1, node.text.lastIndexOf("/")),
+              node.text.slice(node.text.lastIndexOf("/") + 1),
+            ]
           : ts.isNewExpression(node) &&
-              node.expression.getText(source) === "RegExp" &&
-              node.arguments?.[1] !== undefined &&
-              ts.isStringLiteralLike(node.arguments[1])
-            ? node.arguments[1].text
-            : "";
-        if (flags.includes("m")) {
+              node.expression.getText(source) === "RegExp"
+            ? [
+                node.arguments?.[0] === undefined
+                  ? ""
+                  : patternText(file, node.arguments[0]),
+                node.arguments?.[1] !== undefined &&
+                ts.isStringLiteralLike(node.arguments[1])
+                  ? node.arguments[1].text
+                  : "",
+              ]
+            : ["", ""];
+        if (
+          flags.includes("m") ||
+          (readsLedgerText && !flags.includes("s") && hasDot(text))
+        ) {
           const { parent } = node;
           if (
             ts.isCallExpression(parent) &&
@@ -108,6 +252,6 @@ describe("the ledger's line scanners", () => {
       ts.forEachChild(source, visit);
     }
     expect(bare).toEqual([]);
-    expect(wrapped).toBeGreaterThan(40);
+    expect(wrapped).toBeGreaterThan(120);
   });
 });

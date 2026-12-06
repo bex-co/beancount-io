@@ -299,9 +299,11 @@ import { withStockLines } from "./stock-lines";
 const CURRENCY = String.raw`/?[A-Z][A-Z0-9'._-]*`;
 const BOOKING_METHODS = "STRICT_WITH_SIZE|STRICT|FIFO|LIFO|HIFO|AVERAGE|NONE";
 /** `open <account> <currencies> <BOOKING>`: a bare word after a currency list. */
-const OPEN_WITH_BARE_BOOKING = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+open[ \t]+\S+[ \t]+${CURRENCY}(?:[ \t]*,[ \t]*${CURRENCY})*[ \t]+(${BOOKING_METHODS})[ \t]*(?:;.*)?$`,
-  "u",
+const OPEN_WITH_BARE_BOOKING = withStockLines(
+  new RegExp(
+    String.raw`^${SOURCE_DATE}[ \t]+open[ \t]+\S+[ \t]+${CURRENCY}(?:[ \t]*,[ \t]*${CURRENCY})*[ \t]+(${BOOKING_METHODS})[ \t]*(?:;.*)?$`,
+    "u",
+  ),
 );
 const COMMODITY = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+commodity[ \t]+([^\s;]+)`,
@@ -389,7 +391,9 @@ const META_KEY = /^[ \t]+([a-z][A-Za-z0-9_-]*):(?=[ \t"]|$)/u;
 /** A line that starts with a tag or a link: `#` alone is a posting's flag. */
 const TAGS_LINE = /^[ \t]+[#^][A-Za-z0-9_/.-]/u;
 /** A line of tags and links only, as stock's lexer reads them (`#a#b ^c ; x`). */
-const TAGS_LINKS_ONLY = /^[ \t]+((?:[#^][A-Za-z0-9_/.-]+[ \t\r]*)+)(?:;.*)?$/u;
+const TAGS_LINKS_ONLY = withStockLines(
+  /^[ \t]+((?:[#^][A-Za-z0-9_/.-]+[ \t\r]*)+)(?:;.*)?$/u,
+);
 const TAG_OR_LINK = /([#^])([A-Za-z0-9_/.-]+)/gu;
 /**
  * The engine's own error for a header's `|` (`P0024`). It is raised only when
@@ -398,8 +402,9 @@ const TAG_OR_LINK = /([#^])([A-Za-z0-9_/.-]+)/gu;
  */
 export const ENGINE_PIPE_ERROR = /^Pipe symbol is deprecated$/u;
 /** `option "allow_pipe_separator" "<value>"`, which turns the pipe's error off. */
-const ALLOW_PIPE =
-  /^option[ \t]+"allow_pipe_separator"[ \t]+"([^"\\]*)"[ \t\r]*(?:;.*)?$/u;
+const ALLOW_PIPE = withStockLines(
+  /^option[ \t]+"allow_pipe_separator"[ \t]+"([^"\\]*)"[ \t\r]*(?:;.*)?$/u,
+);
 /** A dated line whose next token is a string: no flag, `txn` or keyword. */
 const FLAGLESS_HEADER = new RegExp(String.raw`^${SOURCE_DATE}[ \t]*"`, "u");
 
@@ -414,9 +419,11 @@ const FLAGLESS_HEADER = new RegExp(String.raw`^${SOURCE_DATE}[ \t]*"`, "u");
  */
 const COLON_AFTER_ACCOUNT = String.raw`:(?![A-Za-z0-9:.]|[^\x00-\x7f])`;
 const colonRule = (before: string, expecting: string | null) => ({
-  pattern: new RegExp(
-    String.raw`^(?:${before})(${STOCK_ACCOUNT})${COLON_AFTER_ACCOUNT}`,
-    "u",
+  pattern: withStockLines(
+    new RegExp(
+      String.raw`^(?:${before})(${STOCK_ACCOUNT})${COLON_AFTER_ACCOUNT}`,
+      "u",
+    ),
   ),
   expecting,
 });
@@ -510,9 +517,11 @@ const KEY_VALUE_MINUS_RULES = [
  * `-`; not a date's digits. After the number, `TRUE` is a bool value of its
  * own and the `-` the next value's sign all the same; `NULL` is no value there.
  */
-const CUSTOM_AMOUNT_MINUS = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+custom[ \t]+"[^"]*".*?[ \t](?!\d{4,}[-/]\d+[-/]\d+)${NUMBER_EXPR}[ \t]*${keywordless("NULL")}${VALUE_THEN_MINUS}`,
-  "u",
+const CUSTOM_AMOUNT_MINUS = withStockLines(
+  new RegExp(
+    String.raw`^${SOURCE_DATE}[ \t]+custom[ \t]+"[^"]*".*?[ \t](?!\d{4,}[-/]\d+[-/]\d+)${NUMBER_EXPR}[ \t]*${keywordless("NULL")}${VALUE_THEN_MINUS}`,
+    "u",
+  ),
 );
 /**
  * The token after that `-` stock refuses, since a custom value's `-` is the
@@ -561,9 +570,11 @@ const LONE_CAPITAL = String.raw`[A-Z](?![ \t\nA-Za-z0-9'._"-]|[^\x00-\x7f]|:(?:[
  * `-'._`, or a lone capital that is no token (w31/157), after strings and `;`
  * comments, which are matched first and skipped.
  */
-const CURRENCY_RUN_OR_TOKEN_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${CURRENCY_START}(?:(?:\/[A-Z0-9'._-]*[A-Z]|[A-Z])[A-Z0-9'._-]*(?<=[-'._])(?![A-Z0-9'._-])|${LONE_CAPITAL})`,
-  "gu",
+const CURRENCY_RUN_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${CURRENCY_START}(?:(?:\/[A-Z0-9'._-]*[A-Z]|[A-Z])[A-Z0-9'._-]*(?<=[-'._])(?![A-Z0-9'._-])|${LONE_CAPITAL})`,
+    "gu",
+  ),
 );
 /** A capital or a digit that a currency's `.`, `_` or `'` follows, after any `-`, or a lone capital that is no token: the cheap test before a file is read. */
 const MAYBE_CURRENCY_TAIL = new RegExp(
@@ -577,6 +588,8 @@ const ACCOUNT = /^\p{Lu}[\p{L}\p{N}-]*(?::[\p{L}\p{N}][\p{L}\p{N}-]*)+$/u;
 /** A value stock cannot tell apart from an equal one; see {@link valueIdentity}. */
 type Identity = string | null | typeof UNSURE;
 const UNSURE = Symbol("unsure");
+/** A comment and the blanks before it. */
+const SPACED_COMMENT = withStockLines(/\s*;.*$/u);
 
 /**
  * What stock's duplicate-key test sees of a value. Its parser records a repeat
@@ -608,7 +621,7 @@ function valueIdentity(rest: string): Identity {
       ? `str:${content}`
       : null;
   }
-  const token = text.replace(/\s*;.*$/u, "").trim();
+  const token = text.replace(SPACED_COMMENT, "").trim();
   if (token === "") return "none";
   if (token === "TRUE" || token === "FALSE") return `bool:${token}`;
   return ACCOUNT.test(token) ? `account:${token}` : null;
@@ -705,7 +718,9 @@ function lateTagsLinks(
 /** The tags and links after a header's strings. */
 const HEADER_TAGS_LINKS = /^(?:[#^][A-Za-z0-9_/.-]+|[ \t\r])*/u;
 /** A `|` after them with nothing but more of the same, which the engine loads. */
-const PIPE_AFTER_TAGS = /^\|(?:[#^][A-Za-z0-9_/.-]+|[ \t\r|])*(?:;.*)?$/u;
+const PIPE_AFTER_TAGS = withStockLines(
+  /^\|(?:[#^][A-Za-z0-9_/.-]+|[ \t\r|])*(?:;.*)?$/u,
+);
 
 /** Where a header stops reading as stock's grammar, and whether the engine misses it. */
 interface Unread extends Place {
@@ -865,9 +880,12 @@ interface StockSyntaxError extends Place {
   restates?: boolean;
 }
 
+/** A string, one that runs past the line's end too, or a comment. */
+const STRING_OR_COMMENT = withStockLines(/"(?:[^"\\]|\\.)*(?:"|$)|;.*/gu);
+
 /** `line` as tokens: each string's content blanked, the comment cut, columns kept. */
 function tokensOf(line: string): string {
-  return line.replace(/"(?:[^"\\]|\\.)*(?:"|$)|;.*/gu, (token) =>
+  return line.replace(STRING_OR_COMMENT, (token) =>
     token.startsWith(";") ? "" : token.replace(/[^"]/gu, " "),
   );
 }
@@ -1342,9 +1360,11 @@ function directiveSyntaxError(
 const PLAIN_CURRENCY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?(?![A-Z0-9'._-])`;
 const PLAIN_VALUE = String.raw`"(?:[^"\\]|\\.)*"|[A-Z][A-Za-z0-9-]*(?::[A-Z0-9][A-Za-z0-9-]*)+|${PLAIN_CURRENCY}|#[A-Za-z0-9_/.-]+|\d{4}[-/]\d{1,2}[-/]\d{1,2}|-?\d+(?:,\d{3})*(?:\.\d*)?(?:[ \t]+${PLAIN_CURRENCY})?`;
 /** A metadata value that is one plain value: the cheap test before the line is read. */
-const SIMPLE_KEY_VALUE = new RegExp(
-  String.raw`^[ \t]+[a-z][A-Za-z0-9_-]*:[ \t]*(?:${PLAIN_VALUE})?[ \t\r]*(?:;.*)?$`,
-  "u",
+const SIMPLE_KEY_VALUE = withStockLines(
+  new RegExp(
+    String.raw`^[ \t]+[a-z][A-Za-z0-9_-]*:[ \t]*(?:${PLAIN_VALUE})?[ \t\r]*(?:;.*)?$`,
+    "u",
+  ),
 );
 /** A plain amount, as most are written. */
 const PLAIN_AMOUNT = String.raw`-?\d+(?:,\d{3})*(?:\.\d*)?[ \t]+${PLAIN_CURRENCY}`;
@@ -1363,14 +1383,18 @@ const PLAIN_ACCOUNT = String.raw`[A-Z][A-Za-z0-9-]*(?::[A-Z0-9][A-Za-z0-9-]*)+(?
  * price: the cheap test before the line is read. A number that runs into a
  * comma (`-3.00,`) is read: stock's ends before it (w31/297).
  */
-const SIMPLE_POSTING = new RegExp(
-  String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?${PLAIN_ACCOUNT}(?:[ \t]+${PLAIN_NUMBER})?(?:[ \t]*${PLAIN_CURRENCY})?(?:[ \t]*\{${PLAIN_COST_COMPONENTS}\}|[ \t]*\{\{${PLAIN_COST_COMPONENTS}\}\})?(?:[ \t]*@@?[ \t]*${PLAIN_AMOUNT})?[ \t\r]*(?:;.*)?$`,
-  "u",
+const SIMPLE_POSTING = withStockLines(
+  new RegExp(
+    String.raw`^[ \t]+(?:[*!&#?%][ \t]*|[A-Z][ \t]+)?${PLAIN_ACCOUNT}(?:[ \t]+${PLAIN_NUMBER})?(?:[ \t]*${PLAIN_CURRENCY})?(?:[ \t]*\{${PLAIN_COST_COMPONENTS}\}|[ \t]*\{\{${PLAIN_COST_COMPONENTS}\}\})?(?:[ \t]*@@?[ \t]*${PLAIN_AMOUNT})?[ \t\r]*(?:;.*)?$`,
+    "u",
+  ),
 );
 /** A `close`, `commodity`, `price`, `balance`, `note` or `open` line as most are written: the cheap test before the header is read. */
-const SIMPLE_HEADER = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+(?:close[ \t]+${PLAIN_ACCOUNT}|commodity[ \t]+${PLAIN_CURRENCY}|price[ \t]+${PLAIN_CURRENCY}[ \t]+${PLAIN_AMOUNT}|balance[ \t]+${PLAIN_ACCOUNT}[ \t]+${PLAIN_AMOUNT}|note[ \t]+${PLAIN_ACCOUNT}[ \t]+"(?:[^"\\]|\\.)*"|open[ \t]+${PLAIN_ACCOUNT}(?:[ \t]+${PLAIN_CURRENCY}(?:[ \t]*,[ \t]*${PLAIN_CURRENCY})*)?)[ \t\r]*(?:;.*)?$`,
-  "u",
+const SIMPLE_HEADER = withStockLines(
+  new RegExp(
+    String.raw`^${SOURCE_DATE}[ \t]+(?:close[ \t]+${PLAIN_ACCOUNT}|commodity[ \t]+${PLAIN_CURRENCY}|price[ \t]+${PLAIN_CURRENCY}[ \t]+${PLAIN_AMOUNT}|balance[ \t]+${PLAIN_ACCOUNT}[ \t]+${PLAIN_AMOUNT}|note[ \t]+${PLAIN_ACCOUNT}[ \t]+"(?:[^"\\]|\\.)*"|open[ \t]+${PLAIN_ACCOUNT}(?:[ \t]+${PLAIN_CURRENCY}(?:[ \t]*,[ \t]*${PLAIN_CURRENCY})*)?)[ \t\r]*(?:;.*)?$`,
+    "u",
+  ),
 );
 /** A line stock's lexer starts with a key and its colon, whatever follows (`key:~`). */
 const STOCK_KEY_LINE = /^[ \t]+[a-z][A-Za-z0-9_-]+:/u;
@@ -1541,7 +1565,9 @@ function firstSyntaxError(
   if (booking !== undefined) {
     onHeader.push({
       index: 0,
-      column: header.search(new RegExp(`${booking}[ \\t]*(?:;.*)?$`, "u")),
+      column: header.search(
+        withStockLines(new RegExp(`${booking}[ \\t]*(?:;.*)?$`, "u")),
+      ),
       code: "SYNTAX",
       message: `syntax error, unexpected CURRENCY, expecting end of file or EOL: the booking method is a quoted string, "${booking}"`,
       flagless: false,
@@ -2170,7 +2196,7 @@ export const linesRestated = (
 const NUMBER_FORMAT_HINT =
   'Beancount reads a comma in a number only between groups of three digits (1,234.56), so it drops the whole entry and none of its postings count; write a decimal with a dot (10.50), or quote a text value ("1,2")';
 /** A string's rest on a line that starts inside it, then blanks: what comes before the first token after it. */
-const STRING_REST = /^(?:[^"\\]|\\.)*"[ \t]*/u;
+const STRING_REST = withStockLines(/^(?:[^"\\]|\\.)*"[ \t]*/u);
 
 /** The column of the first token after the string `line` starts inside, if one follows on the line. */
 function firstTokenAfterString(line: string): number | undefined {

@@ -1,13 +1,15 @@
 import { isGlob } from "@/foundation/rustledger/file-map-loader";
 import { isSkippedLine } from "@/foundation/rustledger/parseable-files";
 import { endsInsideString } from "@/foundation/rustledger/source-slice";
+import { withStockLines } from "@/foundation/rustledger/stock-lines";
 import { withStrayQuotesMasked } from "@/foundation/rustledger/stray-quotes";
 import { BadUserInputError } from "@/shared/errors";
 import { lineEndingOf } from "./line-ending";
 
 /** A real top-level double-quoted Beancount `include "..."` directive line. */
-const INCLUDE_LINE_RE =
-  /^[^\S\r\n]*include[^\S\r\n]+"(?:[^"\\]|\\.)*"[^\S\r\n]*(?:;.*)?$/;
+const INCLUDE_LINE_RE = withStockLines(
+  /^[^\S\r\n]*include[^\S\r\n]+"(?:[^"\\]|\\.)*"[^\S\r\n]*(?:;.*)?$/,
+);
 
 /**
  * Refuse a file path containing a Beancount `include` glob metacharacter

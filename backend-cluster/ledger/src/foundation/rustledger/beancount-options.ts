@@ -6,6 +6,7 @@ import { endsInsideString, stockLoadOrder } from "./source-slice";
 import { isValidLeafAccount, isValidRootAccount } from "./stock-account-names";
 import { withStrayQuotesMasked } from "./stray-quotes";
 import { BOOKING_METHODS } from "./stock-booking-methods";
+import { withStockLines } from "./stock-lines";
 import type { ClampAccountOptions } from "./time-clamp";
 import {
   DEFAULT_TOLERANCE_MULTIPLIER,
@@ -87,9 +88,11 @@ function parseBoolean(value: string): boolean {
  *   and an optional `;` comment are permitted.
  * Both string literals are double-quoted; embedded quotes must be escaped
  * (`\"`), so each value capture stops at the first unescaped quote.
+ * - The comment runs to the line's end over U+2028 and U+2029 (w31/402).
  */
-export const OPTION_LINE_RE =
-  /^[ \t]*option[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:;.*)?$/;
+export const OPTION_LINE_RE = withStockLines(
+  /^[ \t]*option[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:;.*)?$/,
+);
 
 interface ParsedOption {
   name: string;

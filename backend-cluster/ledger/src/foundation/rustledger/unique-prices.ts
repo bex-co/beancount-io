@@ -6,6 +6,7 @@ import {
 } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { includeTraversalOrder } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /** rustledger's `unique_prices` error, raised for every same-day repeat. */
 const DUPLICATE = /^Duplicate price for (\S+?)\/(\S+) on (\d{4}-\d{2}-\d{2})$/u;
@@ -17,10 +18,14 @@ const PRICE_LINE = new RegExp(
   "u",
 );
 /** A posting's units and the rest of its line, after its flag if it has one. */
-const POSTING = new RegExp(
-  String.raw`^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?\S+\s+(${NUMBER})\s+(\S+)(.*)$`,
-  "u",
+const POSTING = withStockLines(
+  new RegExp(
+    String.raw`^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?\S+\s+(${NUMBER})\s+(\S+)(.*)$`,
+    "u",
+  ),
 );
+/** A trailing comment. */
+const COMMENT = withStockLines(/;.*$/u);
 const TOTAL_PRICE = new RegExp(String.raw`@@\s*(${NUMBER})\s+(\S+)`, "u");
 const UNIT_PRICE = new RegExp(
   String.raw`(?<!@)@(?!@)\s*(${NUMBER})\s+(\S+)`,
@@ -68,7 +73,7 @@ function impliedPrice(
   const posting = POSTING.exec(line);
   if (posting === null || posting[2] !== base) return null;
   const units = Math.abs(toNumber(posting[1]!));
-  const rest = posting[3]!.replace(/;.*$/u, "");
+  const rest = posting[3]!.replace(COMMENT, "");
   const total = TOTAL_PRICE.exec(rest);
   const unit = UNIT_PRICE.exec(rest);
   if (total || unit) {

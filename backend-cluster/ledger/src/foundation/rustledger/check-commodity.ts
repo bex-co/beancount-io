@@ -3,9 +3,10 @@ import { compilePluginPattern, matchesFromStart } from "./plugin-pattern";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
 import { pythonStr, readPythonLiteral } from "./python-literal";
+import { withStockLines } from "./stock-lines";
 
 /** rustledger's own finding, a warning, which the server does not show. */
-const RUSTLEDGER = /^commodity '.*' used but not declared$/u;
+const RUSTLEDGER = withStockLines(/^commodity '.*' used but not declared$/u);
 const PRICE_CONTEXT = "Price Directive Context";
 
 const unlocated = (message: string): BeancountError => ({

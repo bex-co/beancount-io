@@ -5,14 +5,17 @@ import { CURRENCY, numberValue, type ClosingPosting } from "./check-closing";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { stockLoadOrder } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /** Stock's `validate_duplicate_balances` message. */
 const MESSAGE = "Duplicate balance assertion with different amounts";
 
 /** A written balance's header: account, amount, an optional tolerance, currency. */
-export const BALANCE = new RegExp(
-  String.raw`^${SOURCE_DATE}[ \t]+balance[ \t]+(\S+)[ \t]+([^;~]+?)(?:[ \t]*~[ \t]*[^;~]+?)?[ \t]+(${CURRENCY})[ \t]*(?:;.*)?$`,
-  "u",
+export const BALANCE = withStockLines(
+  new RegExp(
+    String.raw`^${SOURCE_DATE}[ \t]+balance[ \t]+(\S+)[ \t]+([^;~]+?)(?:[ \t]*~[ \t]*[^;~]+?)?[ \t]+(${CURRENCY})[ \t]*(?:;.*)?$`,
+    "u",
+  ),
 );
 const CLOSE = new RegExp(
   String.raw`^${SOURCE_DATE}[ \t]+close[ \t]+(\S+)`,

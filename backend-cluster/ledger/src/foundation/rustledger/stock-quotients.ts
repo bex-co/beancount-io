@@ -45,9 +45,11 @@ const DATE = String.raw`\d{4,}[-/]\d+[-/]\d+`;
 /** A division, the cheap test that gates the scans. */
 const DIVISION_RE = new RegExp(String.raw`[\d)][ \t]*${SLASH}`, "u");
 /** A string, a comment, a date, a tag or a link matched whole, or a division. */
-const DIVISION_OR_QUOTED_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${DATE}|[#^][\p{L}\p{N}_/.-]*|([\d)][ \t]*${SLASH})`,
-  "gu",
+const DIVISION_OR_QUOTED_RE = withStockLines(
+  new RegExp(
+    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|${DATE}|[#^][\p{L}\p{N}_/.-]*|([\d)][ \t]*${SLASH})`,
+    "gu",
+  ),
 );
 /** A string, a comment, a date or a word, each matched whole and left alone. */
 const SKIPPED = [
@@ -61,21 +63,25 @@ const SKIPPED = [
  * signs, operators, parentheses and blanks that starts with a number, a sign
  * or a `(`, captured. One character class, so a long run costs one pass.
  */
-const QUOTIENT_OR_TOKEN_RE = new RegExp(
-  [...SKIPPED, String.raw`([-+(\d](?:[\d,.()+\-* \t]|${SLASH})*)`].join("|"),
-  "gu",
+const QUOTIENT_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    [...SKIPPED, String.raw`([-+(\d](?:[\d,.()+\-* \t]|${SLASH})*)`].join("|"),
+    "gu",
+  ),
 );
 /**
  * {@link QUOTIENT_OR_TOKEN_RE} for a `custom` line's values, where a date is
  * a value of its own: a run stops at the blank before one, so the expressions
  * after it are read too.
  */
-const CUSTOM_VALUE_OR_TOKEN_RE = new RegExp(
-  [
-    ...SKIPPED,
-    String.raw`([-+(\d](?:[\d,.()+\-*]|[ \t](?!${DATE})|${SLASH})*)`,
-  ].join("|"),
-  "gu",
+const CUSTOM_VALUE_OR_TOKEN_RE = withStockLines(
+  new RegExp(
+    [
+      ...SKIPPED,
+      String.raw`([-+(\d](?:[\d,.()+\-*]|[ \t](?!${DATE})|${SLASH})*)`,
+    ].join("|"),
+    "gu",
+  ),
 );
 /** The most digits before the point the engine's decimal holds in full. */
 const WHOLE_DIGITS = 28;

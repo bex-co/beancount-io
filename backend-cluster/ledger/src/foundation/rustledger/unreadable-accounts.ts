@@ -1,6 +1,7 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { STOCK_ACCOUNT } from "./posting-syntax-errors";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * An account part that starts where the engine cannot start one.
@@ -46,9 +47,11 @@ import { loadedFiles, splitIntoBlocks } from "./source-slice";
  */
 export const UNREADABLE_PART = /:((?![\p{Lu}\p{Lt}\p{Lo}])\P{ASCII})/u;
 /** A string or a comment, matched whole and skipped, or an account token. */
-export const ACCOUNT_TOKEN_RE = new RegExp(
-  String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(${STOCK_ACCOUNT})`,
-  "gu",
+export const ACCOUNT_TOKEN_RE = withStockLines(
+  new RegExp(
+    String.raw`"(?:[^"\\]|\\.)*"|;[^\n]*|(?<![A-Za-z0-9'._/#^:-]|[^\x00-\x7f])(${STOCK_ACCOUNT})`,
+    "gu",
+  ),
 );
 /** A root the engine reads as one: an uppercase, titlecase or caseless letter. */
 export const ENGINE_ROOT_START = /^[\p{Lu}\p{Lt}\p{Lo}]/u;

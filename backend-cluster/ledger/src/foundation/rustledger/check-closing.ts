@@ -8,6 +8,7 @@ import { isSkippedLine } from "./parseable-files";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { SOURCE_DATE } from "./source-date";
 import { endsInsideString } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 import { withStrayQuotesMasked } from "./stray-quotes";
 
 /** A transaction's first line: its date, then `txn` or a flag. */
@@ -18,10 +19,19 @@ const TRANSACTION_HEADER = new RegExp(
 /** An indented posting line: an optional flag, then an account. */
 const POSTING_LINE =
   /^[ \t]+(?:[*!&#?%][ \t]*|[PSTCURM][ \t]+)?[^\s;a-z"]\S*:/u;
-/** An indented `closing` metadata line: the key, then its value as written. */
-const CLOSING_LINE = /^([ \t]+closing:)(.*)$/u;
+/**
+ * An indented `closing` metadata line: the key, then its value as written,
+ * a comment holding U+2028 or U+2029 included (w31/402).
+ */
+const CLOSING_LINE = withStockLines(/^([ \t]+closing:)(.*)$/u);
 /** One string value on its line, then only space or a comment. */
-const STRING_VALUE = /^[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:;.*)?$/u;
+const STRING_VALUE = withStockLines(
+  /^[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*(?:;.*)?$/u,
+);
+/** A trailing comment. */
+const COMMENT = withStockLines(/;.*$/u);
+/** Only space or a comment. */
+const NOTHING_LIVE = withStockLines(/^[ \t]*(?:;.*)?$/u);
 const DATE_VALUE = new RegExp(`^${SOURCE_DATE}$`, "u");
 const TAG_VALUE = /^#[A-Za-z0-9\-_/.]+$/u;
 const ACCOUNT_VALUE =
@@ -29,7 +39,9 @@ const ACCOUNT_VALUE =
 /** A currency as Beancount's lexer reads one. */
 export const CURRENCY = String.raw`\/?[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?`;
 const CURRENCY_VALUE = new RegExp(`^${CURRENCY}$`, "u");
-const AMOUNT_VALUE = new RegExp(`^(.*?)[ \\t]*${CURRENCY}$`, "u");
+const AMOUNT_VALUE = withStockLines(
+  new RegExp(`^(.*?)[ \\t]*${CURRENCY}$`, "u"),
+);
 /** A number as Beancount lexes it: `5`, `1,000.50`, `5.`. */
 const NUMBER_TOKEN = /^(?:\d[\d,]*\d|\d)(?:\.\d*)?/u;
 const DATE_TOKEN = new RegExp(`^${SOURCE_DATE}`, "u");
@@ -109,7 +121,7 @@ function truthy(written: string): boolean | undefined {
   const string = STRING_VALUE.exec(written);
   if (string !== null) return string[1] !== "";
   if (written.includes('"')) return undefined;
-  const value = written.replace(/;.*$/u, "").trim();
+  const value = written.replace(COMMENT, "").trim();
   if (value === "" || value === "FALSE" || value === "NULL") return false;
   if (value === "TRUE") return true;
   if (
@@ -132,8 +144,7 @@ function truthy(written: string): boolean | undefined {
 function closesStringCleanly(line: string): boolean {
   for (let i = 0; i < line.length; i += 1) {
     if (line[i] === "\\") i += 1;
-    else if (line[i] === '"')
-      return /^[ \t]*(?:;.*)?$/u.test(line.slice(i + 1));
+    else if (line[i] === '"') return NOTHING_LIVE.test(line.slice(i + 1));
   }
   return false;
 }

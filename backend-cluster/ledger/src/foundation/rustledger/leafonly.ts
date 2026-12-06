@@ -2,9 +2,12 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { openLocations } from "./block-index";
 import { checkRuns } from "./check-runs";
 import { isUnbookedDirective } from "./plugins/provenance";
+import { withStockLines } from "./stock-lines";
 
 /** rustledger's own finding, once per posting and without a location. */
-const RUSTLEDGER = /^Posting to non-leaf account '.*' - has child accounts$/u;
+const RUSTLEDGER = withStockLines(
+  /^Posting to non-leaf account '.*' - has child accounts$/u,
+);
 
 /** What each account holds, as Beancount's `realization.postings_by_account`. */
 function heldBy(directives: readonly DirectiveJson[]): Map<string, string[]> {

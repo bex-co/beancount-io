@@ -9,6 +9,7 @@ import { unescapeStringLiteral } from "./custom-strings";
 import { parseFyeString, type FiscalYearEndOption } from "./fiscal-year";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 export type { FiscalYearEndOption } from "./fiscal-year";
 
@@ -376,9 +377,11 @@ function fiscalYearEndOptionError(entry: CustomDirective): string | undefined {
 }
 
 /** A `fava-option` header as written: `<date> custom "fava-option" "<name>"`. */
-const WRITTEN_OPTION = new RegExp(
-  String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]+"fava-option"[ \t]+"((?:[^"\\]|\\.)*)"`,
-  "u",
+const WRITTEN_OPTION = withStockLines(
+  new RegExp(
+    String.raw`^(${SOURCE_DATE})[ \t]+custom[ \t]+"fava-option"[ \t]+"((?:[^"\\]|\\.)*)"`,
+    "u",
+  ),
 );
 
 /**

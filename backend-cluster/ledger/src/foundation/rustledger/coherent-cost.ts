@@ -2,14 +2,16 @@ import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { entryLocator } from "./block-index";
 import { beancountPluginRuns } from "./plugins/collect-plugins";
 import { isUnbookedDirective } from "./plugins/provenance";
+import { withStockLines } from "./stock-lines";
 
 /** A posting line's commodity, after its flag if it has one. */
 const POSTING =
   /^\s+(?:[*!&#?%]\s*|[PSTCURM]\s+)?\S+\s+-?\d[\d,]*(?:\.\d+)?\s+(\S+)/u;
 
 /** rustledger's own finding: unlocated, and only for an `@` price with no cost. */
-const RUSTLEDGER =
-  /^Currency '.*' is used with both cost and price-only notation - this may cause inconsistencies$/u;
+const RUSTLEDGER = withStockLines(
+  /^Currency '.*' is used with both cost and price-only notation - this may cause inconsistencies$/u,
+);
 
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 

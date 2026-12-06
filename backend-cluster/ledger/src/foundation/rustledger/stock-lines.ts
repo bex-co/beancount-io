@@ -1,5 +1,5 @@
 /**
- * Lines as Beancount's lexer ends them (w31/401).
+ * Lines as Beancount's lexer ends them (w31/401, w31/402).
  *
  * Beancount 3.2.3's lexer (`lexer.l`) ends a line at `\n` alone. A `;`
  * comment and a line it skips run to that `\n` over any other character, and
@@ -13,10 +13,17 @@
  * `option "documents"` root was reported missing. U+0085 NEXT LINE ends a
  * line for neither.
  *
- * Every line scanner that stands in for stock's parser takes its pattern
- * through {@link withStockLines}, so each one splits lines this one way; a
- * pattern written with the `m` flag alone is refused by
- * `stock-lines.test.ts`.
+ * A pattern without the flag reads one line already split at `\n`, but its
+ * `.` still stops at U+2028 and U+2029, so a line whose trailing comment held
+ * one matched no `(?:;.*)?$`: `option "name_assets" "Activos" ; note<U+2028>`
+ * left the options read as `Assets`, and a `closing: "yes"` so commented was
+ * no closing posting to `check_closing`, whose balance failure went unheard
+ * (w31/402).
+ *
+ * Every pattern that reads ledger text, or an engine message quoting it,
+ * takes its pattern through {@link withStockLines} when it has the `m` flag
+ * or a `.`, so each one reads a line this one way; `stock-lines.test.ts`
+ * refuses one that does not.
  */
 
 /** A line's start: the text's, or right after a `\n`. */
@@ -30,11 +37,12 @@ const LINE_END = String.raw`(?![^\r\n])`;
 const ON_LINE = String.raw`[^\r\n]`;
 
 /**
- * `pattern`, written with the `m` flag, read on stock's lines instead: `^`
- * matches only at the text's start or after a `\n`, `$` only before a `\n`,
- * a `\r` or the text's end, and `.` matches U+2028 and U+2029 too. Its
- * character classes and escapes are kept as written. Each anchor looks at one
- * character, as the flag's did, so a scan costs what it did.
+ * `pattern` read on stock's lines: its `.` matches U+2028 and U+2029 too,
+ * and, with the `m` flag, `^` matches only at the text's start or after a
+ * `\n` and `$` only before a `\n`, a `\r` or the text's end. Without the
+ * flag its anchors keep reading the text's ends. Its character classes and
+ * escapes are kept as written. Each anchor looks at one character, as the
+ * flag's did, so a scan costs what it did.
  */
 export function withStockLines(pattern: RegExp): RegExp {
   const { source, flags } = pattern;
@@ -43,6 +51,8 @@ export function withStockLines(pattern: RegExp): RegExp {
       `withStockLines reads no nested class: /${source}/${flags}`,
     );
   }
+  const lines = flags.includes("m");
+  const dots = !flags.includes("s");
   let written = "";
   let at = 0;
   while (at < source.length) {
@@ -59,11 +69,11 @@ export function withStockLines(pattern: RegExp): RegExp {
       at = end + 1;
     } else {
       written +=
-        char === "^"
+        lines && char === "^"
           ? LINE_START
-          : char === "$"
+          : lines && char === "$"
             ? LINE_END
-            : char === "." && !flags.includes("s")
+            : dots && char === "."
               ? ON_LINE
               : char;
       at += 1;

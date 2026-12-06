@@ -1,5 +1,6 @@
 import type { BeancountError, FileMap } from "@rustledger/wasm";
 import { loadedFiles, splitIntoBlocks } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * A futures currency whose slash the engine cannot start one with (w31/250).
@@ -37,8 +38,9 @@ const UNREADABLE_FUTURES = /\/[0-9'._-][A-Z0-9'._-]*[A-Z]/u;
  * A string, a comment, a date, a tag or a link, matched whole and skipped, or
  * a futures currency as stock's lexer reads one, captured.
  */
-const TOKEN_RE =
-  /"(?:[^"\\]|\\.)*"|;[^\n]*|\d{4,}[-/]\d+[-/]\d+|[#^][A-Za-z0-9_/.-]+|(\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)/gu;
+const TOKEN_RE = withStockLines(
+  /"(?:[^"\\]|\\.)*"|;[^\n]*|\d{4,}[-/]\d+[-/]\d+|[#^][A-Za-z0-9_/.-]+|(\/[A-Z0-9'._-]*[A-Z](?:[A-Z0-9'._-]*[A-Z0-9])?)/gu,
+);
 
 interface UnreadableCurrency {
   /** 0-based line of the file. */

@@ -1,11 +1,12 @@
 import type { BeancountError, DirectiveJson, FileMap } from "@rustledger/wasm";
 import { indexBlocks } from "./block-index";
 import { sourceDateOf } from "./source-date";
+import { withStockLines } from "./stock-lines";
 
 /** The engine's ways of saying a directive names an account never opened. */
 const UNOPENED = [
   /^Account (\S+) was never opened$/u,
-  /^Invalid reference to unknown account '(.+)'$/u,
+  withStockLines(/^Invalid reference to unknown account '(.+)'$/u),
   /^Pad target account (\S+) was never opened$/u,
 ];
 

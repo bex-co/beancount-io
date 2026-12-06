@@ -3,9 +3,10 @@ import { directiveAccounts } from "./auto-accounts";
 import { openLocations } from "./block-index";
 import { checkRuns } from "./check-runs";
 import { isUnbookedDirective } from "./plugins/provenance";
+import { withStockLines } from "./stock-lines";
 
 /** rustledger's own finding, a warning, which the server does not show. */
-const RUSTLEDGER = /^Account '.*' is opened but never used$/u;
+const RUSTLEDGER = withStockLines(/^Account '.*' is opened but never used$/u);
 
 /**
  * Beancount's `nounused` (or `pedantic`) refuses an opened account no other

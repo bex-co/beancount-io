@@ -1,3 +1,5 @@
+import { withStockLines } from "@/foundation/rustledger/stock-lines";
+
 /**
  * The commit message for an entry-append commit.
  *
@@ -17,6 +19,11 @@ export function addEntriesCommitMessage(
 }
 
 const MAX_LABEL = 60;
+/** A quoted string, its escapes included (w31/402), or a word. */
+const WORD = withStockLines(/"((?:[^"\\]|\\.)*)"|\S+/g);
+const QUOTED = withStockLines(/"((?:[^"\\]|\\.)*)"/g);
+/** A dated first line: its date, then the rest. */
+const DATED_LINE = withStockLines(/^(\d{4}-\d{2}-\d{2})\s+(.*)$/);
 
 /** A line without its trailing `;` comment (a `;` inside a quoted string stays). */
 function withoutComment(line: string): string {
@@ -32,9 +39,7 @@ function withoutComment(line: string): string {
 
 /** The words of a directive's first line, a quoted string being one word. */
 function wordsOf(line: string): string[] {
-  return [...line.matchAll(/"((?:[^"\\]|\\.)*)"|\S+/g)].map((match) =>
-    (match[1] ?? match[0]).trim(),
-  );
+  return [...line.matchAll(WORD)].map((match) => (match[1] ?? match[0]).trim());
 }
 
 /**
@@ -48,9 +53,7 @@ function wordsOf(line: string): string[] {
  */
 function entryLabel(text: string): string {
   const first = text.split(/\r\n|\r|\n/).find((line) => line.trim() !== "");
-  const match = /^(\d{4}-\d{2}-\d{2})\s+(.*)$/.exec(
-    withoutComment(first ?? "").trim(),
-  );
+  const match = DATED_LINE.exec(withoutComment(first ?? "").trim());
   if (!match) return "";
   const [, date, rest] = match;
   const words = wordsOf(rest!);
@@ -63,7 +66,7 @@ function entryLabel(text: string): string {
   );
   let subject: string;
   if (isTransaction) {
-    const strings = [...rest!.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((quoted) =>
+    const strings = [...rest!.matchAll(QUOTED)].map((quoted) =>
       quoted[1]!.trim(),
     );
     const named =

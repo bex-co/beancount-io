@@ -8,6 +8,7 @@ import {
 import { postingDecimals } from "./posting-syntax-errors";
 import { SOURCE_DATE, sourceDateOf } from "./source-date";
 import { splitIntoBlocks, type SourceBlock } from "./source-slice";
+import { withStockLines } from "./stock-lines";
 
 /**
  * Put booking and interpolation errors on the transaction they are about.
@@ -26,19 +27,22 @@ import { splitIntoBlocks, type SourceBlock } from "./source-slice";
  * the error is left as it was.
  */
 
-const BOOK_ENTRY = /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
+const BOOK_ENTRY = withStockLines(
+  /\((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u,
+);
 /** A transaction's first line, its date spelled any way the lexer reads (w31/107). */
 const TRANSACTION_LINE = new RegExp(
   String.raw`^${SOURCE_DATE}\s+(?:[*!]|txn)(\s|$)`,
   "u",
 );
-const QUOTED = /"((?:[^"\\]|\\.)*)"/gu;
+const QUOTED = withStockLines(/"((?:[^"\\]|\\.)*)"/gu);
+const ESCAPE = withStockLines(/\\(.)/gu);
 
 type Block = { file: string; line: number };
 type Transaction = Extract<DirectiveJson, { type: "transaction" }>;
 type Posting = Transaction["postings"][number];
 
-const unescape = (text: string): string => text.replace(/\\(.)/gu, "$1");
+const unescape = (text: string): string => text.replace(ESCAPE, "$1");
 
 /** What pairs a `BOOK` error with its transaction: the date and the narration. */
 export const entryKey = (date: string, narration: string): string =>
@@ -493,8 +497,9 @@ export function autoPostingCount(directive: DirectiveJson): number {
 }
 
 /** The engine's message for an elided posting it found no currency for. */
-const NO_CURRENCY =
-  /^interpolation failed: cannot infer currency for posting to account (\S+) \((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u;
+const NO_CURRENCY = withStockLines(
+  /^interpolation failed: cannot infer currency for posting to account (\S+) \((\d{4}-\d{2}-\d{2}), "((?:[^"\\]|\\.)*)"\)$/u,
+);
 
 /** The account of a transaction's only posting when it has no amount, cost or price. */
 function loneElidedAccount(directive: DirectiveJson): string | undefined {
