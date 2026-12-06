@@ -783,39 +783,57 @@ Upstream `main` builds the columns the same way (checked 2026-12-05 at
 Once a release bounds the expansion and `verify:rustledger` shows it, the
 limit can go.
 
-## BQL values on every row
+## BQL work on every row
 
-The pinned engine computes each SELECT's columns, and its `GROUP BY` and
-`ORDER BY` keys, on every row the SELECT reads, and keeps the columns of each
-row it answers. Its work is those values times the rows, and the limits above
-bound only the first factor: a query that names its columns, as stock does,
-asks for as many as the size cap holds. In process,
-`SELECT date, …(43,000)` (258 KB) took 2.2 s and 1.2 GB over 100 postings,
-and over 1,000 trapped the instance (`unreachable`) after 45 s; 52,000
-`GROUP BY` keys over 1,000 postings took 4.8 s and 2.1 GB (w31/384). A
-`LIMIT` spares nothing: 52,000 columns with `LIMIT 1` over 1,000 postings
+The pinned engine evaluates a SELECT's expressions on every row it reads: its
+columns, its `WHERE`, `GROUP BY` and `ORDER BY` keys, its `HAVING` and the
+filter of its `FROM`; a `BALANCES` or `JOURNAL` statement reads its `FROM` on
+every entry. It keeps the columns of each row it answers. Every part of those
+expressions costs it something on every row, so a query's work is its size
+times the rows, and the limits above bound only the first factor. In process,
+through the worker's query path:
+
+- `SELECT date, …(43,000)` (258 KB) took 2.2 s and 1.2 GB over 100 postings,
+  and over 1,000 trapped the instance (`unreachable`) after 45 s; 52,000
+  `GROUP BY` keys over 1,000 postings took 4.8 s and 2.1 GB (w31/384).
+- `SELECT date WHERE account IN ('x', …(52,000))` (260 KB) took 0.94 s over
+  100 postings, 4.2 s over 1,000 and 18.8 s over 5,000: the engine builds the
+  list again on every row and compares the row with each element in turn,
+  about 40 ns an element (w31/385). A list in a SELECT item, an `ORDER BY`
+  key, a `FROM` filter or a `JOURNAL … FROM` costs the same on each row or
+  entry it reads, and a call's arguments a little less.
+- `SELECT '…'` with a 250 KB literal took 0.5 s over 1,000 postings and
+  11.7 s over 5,000, the literal copied into every row (w31/385).
+
+A `LIMIT` spares nothing: 52,000 columns with `LIMIT 1` over 1,000 postings
 took 1.6 s and 1.8 GB, every row built before the first was kept. A narrow
 query costs the same per value: `SELECT *` over 100,000 postings took 4.6 s
 and 1.4 GB.
 
-The worker refuses such a query before the engine reads it
-(`star-columns.ts`, `rowValueRefusal`). It counts the values a query computes
-per row: each SELECT's columns, a `*` as in the section above, and its
-`GROUP BY` and `ORDER BY` keys, summed over its SELECTs. A query of at most
-128 is answered over any ledger: about four times `SELECT *` over
-`#postings`, so its cost grows with the ledger alone, and the widest in the
-BQL oracle corpus computes 63. Past 128, the values times the rows of the
-ledger's largest table (its postings, or its entries where they are more) may
-not pass 2,097,152, and the refusal names the values, the rows, their product
-and the limit. At the limit 1,048 dates on each of 2,000 postings answer in
-about 1 s in process and as many positions in about 2 s, each under 1 GB.
-Only the worker knows the rows, so the request thread does not check this;
-the worker reads them once per cached ledger, and only for a query past 128.
-`yarn verify:rustledger` checks both sides of the limit on the live engine
-(`scripts/row-values.ts`).
+The worker refuses such a query before the engine reads it (`row-work.ts`,
+`rowWorkRefusal`). It counts the units of work a query does on each row,
+over all of its text: each word, literal and operator is one, so each
+element of an `IN (…)` list is one; a string literal is one more for each
+16 bytes past its first 64; and each column a SELECT builds, a `*` as in the
+section above, and each `GROUP BY` and `ORDER BY` key, is 8 more. A unit is
+about what one `IN (…)` element costs on one row, and a date column about
+eight. A query of at most 1,024 units is answered over any ledger: about four
+times `SELECT *` over `#postings` (252), so its cost grows with the ledger
+alone. An `IN (…)` list of 200 accounts does 213 and the widest query in the
+BQL oracle corpus 515. Past 1,024, the units times the rows of the ledger's
+largest table (its postings, or its entries where they are more) may not pass
+16,777,216, and the refusal names the units, what they count, the rows, their
+product and the limit. At the limit 52,000 `IN (…)` elements over 322
+postings answer in about 1.6 s in process, and 1,864 dates on each of 1,000
+postings in 0.7 s (as many positions in 1.3 s). Only the worker knows the rows, so the request thread
+does not check this; the worker reads them once per cached ledger, and only
+for a query past 1,024. `yarn verify:rustledger` checks both sides of the
+limit on the live engine (`scripts/row-work.ts`), and an `IN (…)` list of 200
+accounts over 100,000 postings answering in about 0.7 s.
 
-Not yet reported upstream; the report needs the owner's authorization, and
-upstream `main` has not been checked. The report, for the owner to file at
+Not yet reported upstream; the reports need the owner's authorization.
+Upstream `main` evaluates a set literal the same way (checked 2026-12-05 at
+`e94ad99`, `executor/operators.rs`). The reports, for the owner to file at
 `rustledger/rustledger` with the two above:
 
 > **A query's result has no size bound, and running out of memory traps the
@@ -828,8 +846,17 @@ upstream `main` has not been checked. The report, for the owner to file at
 > result holds) pass a limit the caller can set, would let a host bound a
 > query's work without guessing the engine's row count.
 
-Once a release bounds a query's result and `verify:rustledger` shows it, the
-limit can go.
+> **`x IN (…)` builds its list on every row and compares the row with each
+> element, so a long list costs its length times the rows.** With 0.24.0,
+> `SELECT date WHERE account IN ('x', …)` with 52,000 elements (260 KB) takes
+> about 18 s over 5,000 postings. In `executor/operators.rs` the right
+> operand is evaluated for each row (`evaluate_expr(&op.right, ctx)`) and
+> `value_in` searches the resulting `Value::Set` with `iter().any`.
+> Evaluating a set of literals once per query and searching it by hash would
+> make each row's test constant time.
+
+Once a release bounds a query's result and searches a literal set in
+constant time, and `verify:rustledger` shows it, the limit can go.
 
 ## BQL `accounts` on `#entries`
 

@@ -68,7 +68,8 @@ import { joinstrArityError } from "../joinstr-arity-guard";
 import { mixedComparisonError } from "../mixed-comparison-guard";
 import { ordinalRangeError } from "../ordinal-range-guard";
 import { quotedColumnError } from "../quoted-column-guard";
-import { rowValueError, selectColumnError } from "../star-columns";
+import { rowWorkError } from "../row-work";
+import { selectColumnError } from "../star-columns";
 import { functionGapError } from "../stock-function-gaps";
 import { withStockGroupKeys, withStockOrderKeys } from "../stock-group-keys";
 import { otherAccountsError } from "../stock-other-accounts";
@@ -277,9 +278,11 @@ describe("a query at the size cap, through the guards and rewrites", () => {
     expect(value.errors[0]?.message.slice(0, message.length)).toBe(message);
   });
 
-  // The engine is spared computing each value on each of a ledger's 1,000
+  // The engine is spared the work of a query on each of a ledger's 1,000
   // postings: 43,000 columns trapped rustledger 0.24.0 after 45 s, and
-  // 52,000 GROUP BY keys took 4.8 s and 2.1 GB (w31/384).
+  // 52,000 GROUP BY keys took 4.8 s and 2.1 GB (w31/384); it compares each
+  // row with every element of an IN (…) list, 18.8 s for 52,000 elements
+  // over 5,000 postings (w31/385).
   it.each<[string, Sized]>([
     ["many columns over a ledger's rows", filled("SELECT ", "date, ", "date")],
     [
@@ -290,6 +293,30 @@ describe("a query at the size cap, through the guards and rewrites", () => {
       "a * over a subquery's many columns over a ledger's rows",
       filled("SELECT * FROM (SELECT ", "date, ", "date)"),
     ],
+    [
+      "a long IN (…) list in WHERE over a ledger's rows",
+      filled("SELECT date WHERE account IN (", "'x', ", "'x')"),
+    ],
+    [
+      "a long IN (…) list in HAVING over a ledger's rows",
+      filled(
+        "SELECT account, count(date) GROUP BY account HAVING account IN (",
+        "'x', ",
+        "'x')",
+      ),
+    ],
+    [
+      "a long IN (…) list in a SELECT item over a ledger's rows",
+      filled("SELECT account IN (", "'x', ", "'x')"),
+    ],
+    [
+      "a long IN (…) list in a JOURNAL's FROM over a ledger's rows",
+      filled("JOURNAL 'Assets' FROM account IN (", "'x', ", "'x')"),
+    ],
+    [
+      "many arguments of a call over a ledger's rows",
+      filled("SELECT coalesce(", "NULL, ", "account)"),
+    ],
   ])("%s reaches its refusal in linear time", async (_, sized) => {
     const { query, value, ms, limit } = await atTheCap(sized, (text) =>
       queryLedgerFilesResultInProcess(POSTINGS, "main.bean", text),
@@ -297,7 +324,7 @@ describe("a query at the size cap, through the guards and rewrites", () => {
     expect(query.length).toBeGreaterThan(CAP - 64);
     expect(ms).toBeLessThan(limit);
     expect(value.errors[0]?.message).toMatch(
-      /^Query refused: it computes [\d,]+ values for each row it reads .* up to 1,000 rows/,
+      /^Query refused: it does [\d,]+ units of work on each row it reads, and this ledger's tables hold up to 1,000 rows/,
     );
   });
 });
@@ -405,20 +432,45 @@ describe("each query guard at the size cap", () => {
     ],
     [
       "many columns over a ledger's rows",
-      (query) => rowValueError(query, () => 1000),
+      (query) => rowWorkError(query, () => 1000),
       filled("SELECT ", "date, ", "date"),
     ],
     [
       "many GROUP BY and ORDER BY keys over a ledger's rows",
-      (query) => rowValueError(query, () => 1000),
+      (query) => rowWorkError(query, () => 1000),
       (size) =>
         `SELECT date GROUP BY ${half(size, "y, ")}y ORDER BY ${half(size, "z, ")}z`,
     ],
     [
       "many * items over nested subqueries over a ledger's rows",
-      (query) => rowValueError(query, () => 1000),
+      (query) => rowWorkError(query, () => 1000),
       (size) =>
         `SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"*, ".repeat(size / 9)}* FROM (SELECT ${"x, ".repeat(size / 9)}x))`,
+    ],
+    [
+      "a long IN (…) list over a ledger's rows",
+      (query) => rowWorkError(query, () => 1000),
+      filled("SELECT date WHERE account IN (", "'x', ", "'x')"),
+    ],
+    [
+      "IN (…) lists of dates over a ledger's rows",
+      (query) => rowWorkError(query, () => 1000),
+      filled("SELECT date WHERE date IN (", "2026-01-01, ", "2026-01-01)"),
+    ],
+    [
+      "many long literals over a ledger's rows",
+      (query) => rowWorkError(query, () => 1000),
+      filled("SELECT date WHERE payee IN (", `'${"x".repeat(80)}', `, "'x')"),
+    ],
+    [
+      "a long string literal over a ledger's rows",
+      (query) => rowWorkError(query, () => 5000),
+      filled("SELECT '", "x", "'"),
+    ],
+    [
+      "a run of digits over a ledger's rows",
+      (query) => rowWorkError(query, () => 1000),
+      filled("SELECT ", "1"),
     ],
     [
       "many accounts items",

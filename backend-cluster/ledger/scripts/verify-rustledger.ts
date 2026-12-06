@@ -172,7 +172,7 @@ import { verifyDeepExpressions } from "./deep-expressions";
 import { verifyNestedGroupKeys } from "./nested-group-keys";
 import { verifyOrderByLookups } from "./order-by-lookups";
 import { verifyStarColumns } from "./star-columns";
-import { verifyRowValues } from "./row-values";
+import { verifyRowWork } from "./row-work";
 import { verifyBareNumberTokens } from "./bare-number-tokens";
 import { verifyDuplicateBalances } from "./duplicate-balances";
 import { verifyRepeatedEntries } from "./repeated-entries";
@@ -12595,8 +12595,9 @@ poptag #qa-pushed
   await verifyOrderByLookups();
   // w31/383: and * items that multiply a subquery's columns.
   await verifyStarColumns();
-  // w31/384: and many values computed on each of a ledger's rows.
-  await verifyRowValues();
+  // w31/384, w31/385: and much work done on each of a ledger's rows: many
+  // values, or a long IN (…) list.
+  await verifyRowWork();
   await verifyBareNumberTokens();
   await verifyFuturesCurrencies();
   await verifyStockAccountNames();

@@ -77,3 +77,16 @@ export function tokenize(query: string): Token[] | undefined {
   }
   return tokens;
 }
+
+/** How many times `needle` occurs in `text`. */
+export function countOf(text: string, needle: string): number {
+  let n = 0;
+  for (
+    let at = text.indexOf(needle);
+    at !== -1;
+    at = text.indexOf(needle, at + needle.length)
+  ) {
+    n += 1;
+  }
+  return n;
+}

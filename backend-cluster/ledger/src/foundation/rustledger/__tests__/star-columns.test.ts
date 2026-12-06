@@ -5,8 +5,7 @@ import type {
 } from "@rustledger/wasm";
 
 // The engine answers every query with no rows, so a test sees which texts the
-// query path hands it. Its ledger holds one transaction with a posting for
-// each indented line of the source, the rows a query reads.
+// query path hands it.
 const engineQuery = jest.fn((_query: string): QueryResult => ({
   columns: [],
   rows: [],
@@ -16,33 +15,21 @@ jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     query: (_source: string, text: string) => engineQuery(text),
     Ledger: {
-      fromFiles: (files: Record<string, string>) => {
-        const postings =
-          Object.values(files).join("\n").match(/^ +\S/gm)?.length ?? 0;
-        return {
-          isValid: () => true,
-          getErrors: () => [],
-          getOptions: () =>
-            ({ title: null, operating_currencies: [] }) as LedgerOptions,
-          getDirectives: () =>
-            (postings === 0
-              ? []
-              : [
-                  {
-                    type: "transaction",
-                    postings: Array.from({ length: postings }, () => ({})),
-                  },
-                ]) as DirectiveJson[],
-          expandPads: () => ({
-            directives: [] as DirectiveJson[],
-            padding_transactions: [],
-            errors: [],
-          }),
-          directiveCount: () => 0,
-          query: (text: string) => engineQuery(text),
-          free: () => undefined,
-        };
-      },
+      fromFiles: () => ({
+        isValid: () => true,
+        getErrors: () => [],
+        getOptions: () =>
+          ({ title: null, operating_currencies: [] }) as LedgerOptions,
+        getDirectives: () => [] as DirectiveJson[],
+        expandPads: () => ({
+          directives: [] as DirectiveJson[],
+          padding_transactions: [],
+          errors: [],
+        }),
+        directiveCount: () => 0,
+        query: (text: string) => engineQuery(text),
+        free: () => undefined,
+      }),
     },
   }),
 }));
@@ -51,12 +38,7 @@ jest.mock("@/foundation/rustledger/loader", () => ({
 import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
 import { queryLedgerFilesResultInProcess } from "@/foundation/rustledger/engine";
 import {
-  ANY_LEDGER_ROW_VALUES,
-  MAX_QUERY_CELLS,
   MAX_SELECT_COLUMNS,
-  rowValueError,
-  rowValueRefusal,
-  rowValues,
   selectColumnError,
   selectColumnRefusal,
   selectColumns,
@@ -66,7 +48,6 @@ import {
 /** The 262,144 bytes backend-v2 lets a query hold (`MAX_BQL_QUERY_BYTES`). */
 const CAP = 262_144;
 const REFUSED = /^Query refused: a SELECT asks for [\d,]+ columns/;
-const ROWS_REFUSED = /^Query refused: it computes [\d,]+ values for each row/;
 
 /** `n` copies of `item`, comma separated. */
 const list = (n: number, item: string) =>
@@ -241,155 +222,6 @@ describe("the query path", () => {
         severity: "error",
         phase: "query",
         hint: "Name the columns you need, or write one * per SELECT.",
-      }),
-    ]);
-  });
-});
-
-describe("rowValues", () => {
-  it("counts each SELECT's columns and its GROUP BY and ORDER BY keys", () => {
-    expect(rowValues("SELECT date, account, position")).toBe(3);
-    expect(
-      rowValues(
-        "SELECT account, sum(position) WHERE year = 2026 GROUP BY account ORDER BY account, 2 DESC LIMIT 10",
-      ),
-    ).toBe(5);
-    expect(rowValues("SELECT convert(position, 'USD', date)")).toBe(1);
-    expect(rowValues("SELECT DISTINCT a, b")).toBe(2);
-  });
-
-  it("counts a * as the columns it stands for, and adds up every SELECT", () => {
-    expect(rowValues("SELECT * FROM #postings")).toBe(TABLE_STAR_COLUMNS);
-    expect(rowValues("SELECT count(*) FROM #postings")).toBe(1);
-    // The subquery computes its two columns, and the * reads both again.
-    expect(rowValues("SELECT * FROM (SELECT a, b) ORDER BY a")).toBe(5);
-    expect(
-      rowValues(
-        "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings))",
-      ),
-    ).toBe(2 * TABLE_STAR_COLUMNS + 1);
-  });
-
-  it("reads nothing from a query with an unterminated literal", () => {
-    expect(rowValues(`SELECT ${list(500, "a")} WHERE b = 'c`)).toBe(0);
-  });
-});
-
-describe("rowValueRefusal", () => {
-  const never = () => {
-    throw new Error("the rows are read only for a query too wide");
-  };
-
-  it("answers the queries ledgers write over any ledger, without reading its rows", () => {
-    for (const query of [
-      "SELECT date, payee, narration, position WHERE account ~ 'Expenses' ORDER BY date DESC LIMIT 50",
-      "SELECT * FROM #postings",
-      "SELECT * FROM #entries WHERE type = 'transaction'",
-      "SELECT account, sum(position) GROUP BY account ORDER BY account",
-      "SELECT count(*) FROM (SELECT * FROM (SELECT * FROM #postings))",
-      // Three stars nested, and keys beside them.
-      "SELECT * FROM (SELECT * FROM (SELECT * FROM #postings)) ORDER BY date, account",
-      `SELECT ${list(ANY_LEDGER_ROW_VALUES, "date")}`,
-    ]) {
-      expect(rowValueRefusal(query, never)).toBeUndefined();
-    }
-  });
-
-  it("answers a wide query at the limit and refuses the first past it, naming both", () => {
-    const rows = 1000;
-    const at = `SELECT ${list(Math.floor(MAX_QUERY_CELLS / rows), "date")}`;
-    expect(rowValueRefusal(at, () => rows)).toBeUndefined();
-    const past = `${at}, date`;
-    const values = Math.floor(MAX_QUERY_CELLS / rows) + 1;
-    expect(rowValueRefusal(past, () => rows)).toBe(
-      `Query refused: it computes ${values.toLocaleString("en-US")} values for each row it reads (each SELECT's columns, a * counting as the columns of the table or FROM (SELECT …) it reads, and its GROUP BY and ORDER BY keys), and this ledger's tables hold up to 1,000 rows: ${(values * rows).toLocaleString("en-US")} values, more than the limit of ${MAX_QUERY_CELLS.toLocaleString("en-US")}. Select fewer columns and keys (${ANY_LEDGER_ROW_VALUES} or fewer run over any ledger), or split them across queries.`,
-    );
-  });
-
-  it("answers a query one past the any-ledger width over a ledger small enough", () => {
-    const query = `SELECT ${list(ANY_LEDGER_ROW_VALUES + 1, "date")}`;
-    const rows = Math.floor(MAX_QUERY_CELLS / (ANY_LEDGER_ROW_VALUES + 1));
-    expect(rowValueRefusal(query, () => rows)).toBeUndefined();
-    expect(rowValueRefusal(query, () => rows + 1)).toMatch(ROWS_REFUSED);
-  });
-
-  // w31/384: over 1,000 postings the first trapped rustledger 0.24.0 after
-  // 45 s; over 100 it took 2.2 s and 1.2 GB. The keys took 4.8 s and 2.1 GB.
-  it("refuses many columns, keys or stars over a ledger's rows", () => {
-    for (const query of [
-      filled("SELECT ", "date", ""),
-      filled("SELECT date, count(date) GROUP BY ", "date", ""),
-      filled("SELECT date, count(date) GROUP BY ", "1", ""),
-      `SELECT ${list(5000, "date")} LIMIT 1`,
-      `SELECT ${list(100, "*")} FROM #postings`,
-      `SELECT * FROM (SELECT ${list(2000, "date")})`,
-    ]) {
-      expect(Buffer.byteLength(query)).toBeLessThanOrEqual(CAP);
-      expect(rowValueRefusal(query, () => 1000)).toMatch(ROWS_REFUSED);
-    }
-  });
-});
-
-describe("the query path over a ledger's rows", () => {
-  beforeEach(() => engineQuery.mockClear());
-
-  /** A ledger of `n` postings, two to a transaction. */
-  const ledgerOf = (n: number) => ({
-    "main.bean": [
-      "2026-01-01 open Assets:Cash USD",
-      "2026-01-01 open Income:Salary USD",
-      ...Array.from(
-        { length: n / 2 },
-        () => '2026-01-02 * "Pay"\n  Assets:Cash 10 USD\n  Income:Salary\n',
-      ),
-    ].join("\n"),
-  });
-
-  it("refuses many columns over 1,000 postings before the engine reads them", async () => {
-    const query = `SELECT ${Array.from({ length: 52_000 }, () => "date").join(",")}`;
-    expect(Buffer.byteLength(query)).toBeLessThanOrEqual(CAP);
-    // The request thread cannot know the rows.
-    expect(bqlComplexityRefusal(query)).toBeUndefined();
-    const result = await queryLedgerFilesResultInProcess(
-      ledgerOf(1000),
-      "main.bean",
-      query,
-    );
-    expect(result.errors.map(({ message }) => message)).toEqual([
-      expect.stringMatching(ROWS_REFUSED),
-    ]);
-    expect(result.errors[0]?.message).toContain(
-      "this ledger's tables hold up to 1,000 rows: 52,000,000 values",
-    );
-    expect(engineQuery).not.toHaveBeenCalled();
-  });
-
-  it("hands the engine SELECT * and the same columns over fewer rows", async () => {
-    for (const [query, postings] of [
-      ["SELECT * FROM #postings", 1000],
-      [`SELECT ${list(Math.floor(MAX_QUERY_CELLS / 1000), "date")}`, 1000],
-      [`SELECT ${list(52_000, "date")}`, 40],
-    ] as const) {
-      engineQuery.mockClear();
-      const result = await queryLedgerFilesResultInProcess(
-        ledgerOf(postings),
-        "main.bean",
-        query,
-      );
-      expect(result.errors).toEqual([]);
-      expect(engineQuery).toHaveBeenCalledWith(query);
-    }
-  });
-
-  it("builds the refusal as the engine path's query error", () => {
-    expect(rowValueError("SELECT * FROM #postings", () => 1e6)).toBeUndefined();
-    expect(
-      rowValueError(`SELECT ${list(5000, "date")}`, () => 1000)?.errors,
-    ).toEqual([
-      expect.objectContaining({
-        severity: "error",
-        phase: "query",
-        hint: `Select fewer columns and keys (${ANY_LEDGER_ROW_VALUES} or fewer run over any ledger), or split them across queries.`,
       }),
     ]);
   });
