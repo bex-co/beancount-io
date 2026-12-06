@@ -1,5 +1,11 @@
 import { MAX_PATTERN_LENGTH, patternRefusal } from "../pattern-complexity";
 
+/*
+ * The ledger service and backend-v2 each keep `pattern-complexity.ts` and
+ * this file, byte for byte; each package's `python-pattern.test.ts` fails
+ * when the copies differ (w31/387).
+ */
+
 /** The refusal for `source` compiled case-insensitively, as filters are. */
 const refusal = (source: string, flags = "i") => {
   new RegExp(source, flags); // every caller checks a pattern that compiled
@@ -20,6 +26,8 @@ describe("patternRefusal", () => {
     "Assets:.*",
     "VT.*",
     "Expenses:.*Food.*",
+    ".*Food.*",
+    "Expenses:Food$",
     "Assets:.*:.*",
     "Assets:US:(BofA|Chase):(Checking|Savings)",
     "^(?!Expenses).*$",

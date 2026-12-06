@@ -32,6 +32,17 @@
  * of their own. It reads the text the engine compiled (after any rewriting)
  * with the flags it compiled it with, so it sees the same syntax the engine
  * does, and a Unicode property such as `\p{L}` as the characters it holds.
+ *
+ * Two packages run such patterns, and packages share no code, so each keeps
+ * this file, byte for byte: the ledger service
+ * (`backend-cluster/ledger/src/foundation/rustledger/`) for the plugin configs
+ * and the `filter` and `account` of the journal and the statements, and
+ * backend-v2 (`backend-cluster/backend-v2/src/features/ledger/utils/`) for the
+ * `account` argument of the register, the holdings and the capital gains,
+ * which it matches itself (w31/387). Change both copies together: each
+ * package's `python-pattern.test.ts` fails when they differ, and each runs
+ * its `__tests__/pattern-complexity.test.ts`, also kept identical, against
+ * its own copy.
  */
 
 /** The longest pattern accepted from a ledger or a request. */
@@ -541,7 +552,8 @@ class PatternParser {
     this.index += 1;
     if (this.unicodeSets) {
       // Set notation nests classes; read it as any character.
-      for (let depth = 1; this.index < this.source.length && depth > 0;) {
+      let depth = 1;
+      while (this.index < this.source.length && depth > 0) {
         const char = this.source[this.index];
         if (char === "\\") this.index += 1;
         else if (char === "[") depth += 1;
@@ -855,7 +867,8 @@ function rejoiningPairs(
       .filter(([a, b]) => a === b)
       .map(([a]) => pairKey(a, a)),
   );
-  for (let grew = parted.length > 0; grew;) {
+  let grew = parted.length > 0;
+  while (grew) {
     grew = false;
     for (const [a, b] of parted) {
       const key = pairKey(a, b);
