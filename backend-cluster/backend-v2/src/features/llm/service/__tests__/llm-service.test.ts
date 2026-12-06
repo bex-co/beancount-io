@@ -5,7 +5,7 @@ jest.mock("../../utils/recommend-accounts", () => ({
   recommendAccounts: jest.fn(),
 }));
 
-import { LLMService } from "../llm-service";
+import { LLMService, UNREADABLE_STATEMENT_HINT } from "../llm-service";
 import type { Identity } from "@/server/api/identity";
 import { AuthorizationService } from "@/server/api/authorization";
 import { LedgerAccountService } from "@/features/ledger/service/ledger-account-service";
@@ -343,14 +343,60 @@ describe("LLMService statement formats", () => {
     },
   );
 
+  // w31/411: both providers refuse any file part but a PDF before sending a
+  // request, so these failed as an internal error.
+  it.each([
+    [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "tmp/usr_1/statement.xlsx",
+      "xlsx",
+    ],
+    [
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "tmp/usr_1/statement.csv",
+      "csv",
+    ],
+    ["application/vnd.ms-excel", "tmp/usr_1/statement.xls", "xls"],
+    [
+      "application/vnd.oasis.opendocument.spreadsheet",
+      "tmp/usr_1/statement.ods",
+      "ods",
+    ],
+    [
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "tmp/usr_1/statement.docx",
+      "docx",
+    ],
+    ["binary/octet-stream", "tmp/usr_1/statement.xlsx", "xlsx"],
+    [undefined, "tmp/usr_1/statement", "xlsx"],
+  ])(
+    "refuses %s at %s (fileFormat %s) as bad input, before the download",
+    async (contentType, key, format) => {
+      getObjectMetadata.mockResolvedValue({ contentType });
+      await expect(
+        makeService().parseFile(user, key, format),
+      ).rejects.toMatchObject({
+        category: "BAD_USER_INPUT",
+        message: expect.stringContaining("CSV, OFX, QIF or PDF export"),
+        metadata: {
+          field: "objectKey",
+          hint: UNREADABLE_STATEMENT_HINT,
+        },
+      });
+      expect(generateDownloadUrl).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     "text/csv",
     "application/pdf",
     "application/x-ofx",
     "image/jpeg",
     "image/png; charset=binary",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ])("lets %s through to the model as before", async (contentType) => {
+    // w31/411: what Windows browsers sign a `.csv` with.
+    "application/vnd.ms-excel",
+    "application/csv",
+  ])("lets %s through to the model", async (contentType) => {
     getObjectMetadata.mockResolvedValue({ contentType });
     // Past the format check the service asks for the download URL.
     generateDownloadUrl.mockRejectedValue(new Error("stop here"));

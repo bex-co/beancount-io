@@ -26,7 +26,11 @@ import { categorizeTransactions } from "../utils/categorize-transactions";
 import { estimateCategorizationTokens } from "../utils/categorize-transactions/estimate-tokens";
 import { assertSuggestBatchSize } from "../utils/suggest-categories-cap";
 import { modelProxyError } from "../utils/model-proxy-error";
-import { uploadedMediaType } from "../utils/media-type-utils";
+import {
+  isUnreadableFile,
+  statementMediaType,
+  uploadedMediaType,
+} from "../utils/media-type-utils";
 import { parseLedgerId } from "@/shared/str";
 import { DirectiveType } from "@/foundation/fava";
 import {
@@ -62,8 +66,15 @@ const llmServiceLogger = logger.child({ module: "llm-service" });
  * it named `generateTempAssetUploadUrl` only, which REST has no operation
  * called (w31/410).
  */
-export const UPLOAD_TYPE_HINT =
-  "Upload the file again: request an upload URL with its `mimeType` (MCP and GraphQL `generateTempAssetUploadUrl`, REST `POST /api-gateway/v1/temp-assets/upload-url`) and PUT with the `uploadHeaders` it returns.";
+const REUPLOAD_HINT =
+  "request an upload URL with its `mimeType` (MCP and GraphQL `generateTempAssetUploadUrl`, REST `POST /api-gateway/v1/temp-assets/upload-url`) and PUT with the `uploadHeaders` it returns.";
+export const UPLOAD_TYPE_HINT = `Upload the file again: ${REUPLOAD_HINT}`;
+
+/**
+ * What to do about a statement in a format the models do not read: a
+ * spreadsheet workbook, a Word file, an iPhone's HEIC (w21/325, w31/411).
+ */
+export const UNREADABLE_STATEMENT_HINT = `Save or export it in a format the models read (a spreadsheet as CSV UTF-8, a document as PDF, a photo as JPEG or PNG) and upload that: ${REUPLOAD_HINT}`;
 
 // Domain types (transport-agnostic, no TypeGraphQL decorators)
 type ParsedTransaction = {
@@ -238,7 +249,7 @@ export class LLMService implements ILLMService {
       throw new BadUserInputError(
         "fileFormat must not be empty",
         "fileFormat",
-        "Pass the file's format, such as csv, pdf, xlsx, json, or jpg.",
+        "Pass the file's format, such as csv, ofx, qif, pdf, or jpg.",
       );
     }
     await this.authorization.authorizeOrThrow({
@@ -251,18 +262,21 @@ export class LLMService implements ILLMService {
 
     const stored = (await this.assetStorage.getObjectMetadata(s3ObjectKey))
       .contentType;
-    const mediaType = uploadedMediaType(stored, s3ObjectKey);
+    const mediaType = statementMediaType(stored, s3ObjectKey, format);
 
-    // A statement may be a photo or a scan, but only in a format the models
-    // read: an image of any other kind (an iPhone's HEIC, a TIFF) reached the
-    // model, failed there and read as a generic parse error (w21/325, as
-    // w21/108 did for receipts). Text, PDF and spreadsheet exports are not
-    // images and are passed on as before.
-    if (mediaType?.startsWith("image/") && !MODEL_IMAGE_TYPES.has(mediaType)) {
+    // Only formats the models read, refused before the download, the model
+    // and any charge. An image of another kind (an iPhone's HEIC, a TIFF)
+    // failed at the model as a generic parse error (w21/325, as w21/108 did
+    // for receipts), and a spreadsheet or Word file failed before the request
+    // as an internal error (w31/411).
+    if (
+      (mediaType?.startsWith("image/") && !MODEL_IMAGE_TYPES.has(mediaType)) ||
+      isUnreadableFile(format, mediaType)
+    ) {
       throw new BadUserInputError(
-        `objectKey must name a CSV, OFX, QIF, spreadsheet or PDF export, or an image (JPEG, PNG, GIF, WEBP); it was uploaded as ${stored ?? "no type"}`,
+        `objectKey must name a CSV, OFX, QIF or PDF export, or an image (JPEG, PNG, GIF, WEBP); it was uploaded as ${stored ?? "no type"}`,
         "objectKey",
-        UPLOAD_TYPE_HINT,
+        UNREADABLE_STATEMENT_HINT,
       );
     }
 

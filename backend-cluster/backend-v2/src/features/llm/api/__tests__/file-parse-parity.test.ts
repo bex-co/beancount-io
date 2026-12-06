@@ -12,7 +12,10 @@ import { buildSchema } from "type-graphql";
 import { graphql } from "graphql";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import { LLMParserResolver } from "../llm-parser-resolver";
-import { LLMService } from "../../service/llm-service";
+import {
+  LLMService,
+  UNREADABLE_STATEMENT_HINT,
+} from "../../service/llm-service";
 import { S3Client } from "@aws-sdk/client-s3";
 import { AssetStorageService } from "@/features/s3/service/asset-storage-service";
 import {
@@ -358,6 +361,124 @@ it("refuses a HEIC statement as bad input naming the formats, before the model, 
     await f.close();
   }
 });
+
+// w31/411: both providers refuse a spreadsheet as a file part while building
+// the request, so it failed as INTERNAL_SERVER_ERROR whose hint said changing
+// the request would not help.
+it.each([
+  [
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "tmp/usr_alice/statement.xlsx",
+    "xlsx",
+  ],
+  ["application/vnd.ms-excel", "tmp/usr_alice/statement.xls", "xls"],
+])(
+  "refuses a spreadsheet stored as %s as bad input naming CSV, before the download, model or charge, on every surface",
+  async (contentType, s3ObjectKey, fileFormat) => {
+    const f = await fixture(identity, undefined, async () => ({
+      contentType,
+    }));
+    const args = { s3ObjectKey, fileFormat };
+    const message = `objectKey must name a CSV, OFX, QIF or PDF export, or an image (JPEG, PNG, GIF, WEBP); it was uploaded as ${contentType}`;
+    try {
+      const r = await f.rest(args);
+      expect(r.status).toBe(400);
+      expect(await r.json()).toMatchObject({
+        error: {
+          code: "BAD_USER_INPUT",
+          message,
+          metadata: { field: "objectKey", hint: UNREADABLE_STATEMENT_HINT },
+        },
+      });
+      const g = await f.gql(args);
+      const gqlError = g.errors![0];
+      expect(formatError(gqlError.toJSON(), gqlError)).toMatchObject({
+        message,
+        extensions: { code: "BAD_USER_INPUT", hint: UNREADABLE_STATEMENT_HINT },
+      });
+      const m = await f.mcp(args);
+      expect(m.isError).toBe(true);
+      expect(m.structuredContent).toMatchObject({
+        ok: false,
+        error: {
+          code: "BAD_USER_INPUT",
+          message,
+          hint: UNREADABLE_STATEMENT_HINT,
+        },
+      });
+      expect(UNREADABLE_STATEMENT_HINT).toContain("CSV UTF-8");
+      expect(f.metadata).toHaveBeenCalledTimes(3);
+      expect(f.download).not.toHaveBeenCalled();
+      expect(extractTransactionsFromFile).not.toHaveBeenCalled();
+      expect(f.charge).not.toHaveBeenCalled();
+    } finally {
+      await f.close();
+    }
+  },
+);
+
+// w31/411: Chrome and Edge on Windows sign a `.csv` as application/vnd.ms-excel
+// when Excel is installed; it went to the model as a file part and failed.
+it.each([
+  ["application/vnd.ms-excel", "tmp/usr_alice/statement.csv", "csv"],
+  ["application/vnd.ms-excel", "tmp/usr_alice/statement", "csv"],
+  ["application/csv", "tmp/usr_alice/statement.csv", "csv"],
+])(
+  "reads a CSV stored as %s at %s as text on every surface",
+  async (contentType, s3ObjectKey, fileFormat) => {
+    jest
+      .mocked(extractTransactionsFromFile)
+      .mockImplementation(
+        jest.requireActual<
+          typeof import("../../utils/extract-transactions-from-file")
+        >("../../utils/extract-transactions-from-file")
+          .extractTransactionsFromFile,
+      );
+    const source =
+      "Date,Payee,Description,Amount\r\n2026-09-01,Café,Breakfast,-12.34\r\n2026-09-02,Employer,Salary,4567.89\r\n";
+    jest.mocked(callLLM).mockResolvedValue({
+      transactions: rows,
+      tokenUsage: { inputTokens: 80, outputTokens: 20 },
+    });
+    const nativeFetch = global.fetch;
+    const fetchFile = jest
+      .spyOn(global, "fetch")
+      .mockImplementation((url, init) =>
+        String(url) === "https://storage.invalid/fixture"
+          ? Promise.resolve(new Response(source))
+          : nativeFetch(url, init),
+      );
+    const f = await fixture(identity, undefined, async () => ({
+      contentType,
+    }));
+    const args = { s3ObjectKey, fileFormat };
+    try {
+      const r = await f.rest(args);
+      const g = await f.gql(args);
+      const m = await f.mcp(args);
+      expect(r.status).toBe(200);
+      expect(g.errors).toBeUndefined();
+      expect(m.isError).not.toBe(true);
+      for (const result of [
+        await r.json(),
+        g.data!.parseFile,
+        (m.structuredContent as { result: unknown }).result,
+      ])
+        expect(result).toEqual({ rows });
+      expect(callLLM).toHaveBeenCalledTimes(3);
+      for (const [{ messages }] of jest.mocked(callLLM).mock.calls) {
+        expect(messages).toEqual([
+          { role: "user", content: expect.stringContaining(source) },
+        ]);
+      }
+      expect(f.charge).toHaveBeenCalledTimes(3);
+      expect(f.charge).toHaveBeenCalledWith("usr_alice", 100);
+    } finally {
+      await f.close();
+      fetchFile.mockRestore();
+    }
+  },
+);
 
 it("refuses exhausted quota before downloading or parsing", async () => {
   const f = await fixture();

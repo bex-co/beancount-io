@@ -2870,8 +2870,14 @@ directories forbid an app to display subscription plans or promote upgrades
 Call `parseFile` with `s3ObjectKey` — or `objectKey` or `receiptObjectKey`, as at every key input — and `fileFormat` after uploading a file.
 It returns `rows`, each containing `date`, `payee`, `description`, and numeric
 `amount`, matching GraphQL's file parser. It preserves the caller-supplied format
-and uses the stored MIME type. No ledger selector is needed, including for an
-unpinned credential. The existing policy allows read capability and requires
+and uses the stored MIME type. It reads text exports (CSV, OFX, QFX, QIF, JSON,
+XML), PDFs, and JPEG, PNG, GIF or WEBP images. A spreadsheet workbook (`xlsx`,
+`xls`, `ods`), a Word file or another image type is refused with
+`BAD_USER_INPUT` before the download, the model and any charge: export it as
+CSV UTF-8 or PDF and upload that. A CSV signed `application/vnd.ms-excel`, as
+Windows browsers sign a `.csv` when Excel is installed, is read as CSV when
+`fileFormat` is `csv` or the key ends in `.csv`. No ledger selector is needed,
+including for an unpinned credential. The existing policy allows read capability and requires
 ownership of the temporary upload.
 The operation checks quota first and charges the actor for completed extraction;
 it does not insert ledger entries and has no preview mode.

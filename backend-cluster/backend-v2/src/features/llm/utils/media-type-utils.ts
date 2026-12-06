@@ -68,6 +68,20 @@ export function resolveMediaType(format: string, mediaType?: string): string {
   return MEDIA_TYPE_MAP[format.toLowerCase()] ?? "application/octet-stream";
 }
 
+/**
+ * Whether the parsing models refuse an upload of this format and type. Text
+ * goes to them as text and an image as an image part, but a file part reaches
+ * them only as a PDF: both providers refuse any other type (a spreadsheet, a
+ * Word file) while building the request, and a parse failed as an internal
+ * error with no request sent (w31/411).
+ */
+export function isUnreadableFile(format: string, mediaType?: string): boolean {
+  return (
+    classifyFile(format, mediaType) === "file" &&
+    resolveMediaType(format, mediaType) !== "application/pdf"
+  );
+}
+
 /** What an upload stores when its PUT declared no type, or a generic one. */
 const GENERIC_STORED_TYPES = new Set([
   "binary/octet-stream",
@@ -92,8 +106,38 @@ export function uploadedMediaType(
 ): string | undefined {
   const declared = mediaTypeEssence(contentType);
   if (declared && !GENERIC_STORED_TYPES.has(declared)) return declared;
-  const extension = /\.([a-z0-9]+)$/iu.exec(objectKey)?.[1]?.toLowerCase();
+  const extension = keyExtension(objectKey);
   return extension && extension !== "image"
     ? MEDIA_TYPE_MAP[extension]
     : undefined;
+}
+
+function keyExtension(objectKey: string): string | undefined {
+  return /\.([a-z0-9]+)$/iu.exec(objectKey)?.[1]?.toLowerCase();
+}
+
+/** Types a CSV is signed with that do not say `text/`. */
+const CSV_MEDIA_TYPES = new Set(["application/csv", "application/x-csv"]);
+
+/**
+ * The type a statement parse reads for an upload: `uploadedMediaType`, but a
+ * CSV reads as `text/csv` whatever type it was signed with. Chrome and Edge on
+ * Windows give a `.csv` the type `application/vnd.ms-excel` when Excel is
+ * installed, and that type and `application/csv` went to the model as a file
+ * part, which it refuses (w31/411). `application/vnd.ms-excel` also names an
+ * Excel workbook, so it reads as CSV only when the parse is told the upload is
+ * one: by `fileFormat`, or by the key's extension.
+ */
+export function statementMediaType(
+  contentType: string | undefined,
+  objectKey: string,
+  format: string,
+): string | undefined {
+  const mediaType = uploadedMediaType(contentType, objectKey);
+  if (mediaType && CSV_MEDIA_TYPES.has(mediaType)) return "text/csv";
+  const toldCsv =
+    format.trim().toLowerCase() === "csv" || keyExtension(objectKey) === "csv";
+  return mediaType === "application/vnd.ms-excel" && toldCsv
+    ? "text/csv"
+    : mediaType;
 }

@@ -1,8 +1,13 @@
 import {
   classifyFile,
+  isUnreadableFile,
   resolveMediaType,
+  statementMediaType,
   uploadedMediaType,
 } from "../media-type-utils";
+
+const MEDIA_TYPE_XLSX =
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 describe("classifyFile", () => {
   describe("format fallback (no mediaType)", () => {
@@ -104,4 +109,64 @@ describe("uploadedMediaType", () => {
       expect(uploadedMediaType(stored, "tmp/usr_1/receipt")).toBeUndefined();
     },
   );
+});
+
+// w31/411: a CSV signed with a spreadsheet type went to the model as a file
+// part, which both providers refuse.
+describe("statementMediaType", () => {
+  const XLS = "application/vnd.ms-excel";
+
+  it.each([
+    [XLS, "tmp/usr_1/s.csv", "csv"],
+    [XLS, "tmp/usr_1/s", "csv"],
+    [XLS, "tmp/usr_1/s", " CSV "],
+    [XLS, "tmp/usr_1/s.CSV", "xls"],
+    ["Application/VND.MS-Excel; charset=x", "tmp/usr_1/s.csv", "csv"],
+    ["application/csv", "tmp/usr_1/s", "xlsx"],
+    ["application/x-csv", "tmp/usr_1/s.xlsx", "pdf"],
+    ["text/csv", "tmp/usr_1/s.xls", "xls"],
+  ])("reads %p on %p with format %p as text/csv", (stored, key, format) => {
+    expect(statementMediaType(stored, key, format)).toBe("text/csv");
+  });
+
+  it.each([
+    [XLS, "tmp/usr_1/s.xls", "xls", XLS],
+    [XLS, "tmp/usr_1/s", "xlsx", XLS],
+    ["application/pdf", "tmp/usr_1/s.csv", "csv", "application/pdf"],
+    [undefined, "tmp/usr_1/s.xlsx", "csv", MEDIA_TYPE_XLSX],
+    [undefined, "tmp/usr_1/s", "csv", undefined],
+  ])(
+    "reads %p on %p with format %p as %p",
+    (stored, key, format, mediaType) => {
+      expect(statementMediaType(stored, key, format)).toBe(mediaType);
+    },
+  );
+});
+
+describe("isUnreadableFile", () => {
+  it.each([
+    ["xlsx", MEDIA_TYPE_XLSX],
+    ["xls", "application/vnd.ms-excel"],
+    ["ods", "application/vnd.oasis.opendocument.spreadsheet"],
+    ["docx", "application/msword"],
+    ["csv", "application/zip"],
+    ["xlsx", undefined],
+    ["docx", undefined],
+    ["heic", undefined],
+  ])("refuses format %p stored as %p", (format, mediaType) => {
+    expect(isUnreadableFile(format, mediaType)).toBe(true);
+  });
+
+  it.each([
+    ["pdf", "application/pdf"],
+    ["pdf", undefined],
+    ["PDF", undefined],
+    ["xlsx", "text/csv"],
+    ["csv", undefined],
+    ["ofx", "application/x-ofx"],
+    ["jpg", "image/jpeg"],
+    ["image", undefined],
+  ])("reads format %p stored as %p", (format, mediaType) => {
+    expect(isUnreadableFile(format, mediaType)).toBe(false);
+  });
 });

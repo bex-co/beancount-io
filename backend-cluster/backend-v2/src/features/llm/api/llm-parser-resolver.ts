@@ -34,7 +34,8 @@ export class LLMParserResolver {
     })
     receiptObjectKey: string | undefined,
     @Arg("fileFormat", () => String, {
-      description: "File format type (e.g., csv, pdf, xlsx, json, etc.)",
+      description:
+        "File format type (e.g., csv, ofx, qif, pdf, jpg); export a spreadsheet as CSV first",
     })
     fileFormat: string,
     @Ctx() ctx: IContext,

@@ -661,7 +661,7 @@ export const MCP_TOOLS: readonly McpToolDescriptor[] = [
     title: "Parse Uploaded File",
     annotations: EXTERNAL_WRITE,
     description:
-      "Parse a caller-owned temporary upload into transaction rows. s3ObjectKey is the objectKey generateTempAssetUploadUrl returned; fileFormat names the format (csv, pdf, xlsx, json, etc.). Consumes AI quota. Does not write ledger entries.",
+      "Parse a caller-owned temporary upload into transaction rows. s3ObjectKey is the objectKey generateTempAssetUploadUrl returned; fileFormat names the format (csv, ofx, qif, pdf, jpg, etc.); export a spreadsheet as CSV first. Consumes AI quota. Does not write ledger entries.",
     inputSchema: fileParseInput,
     outputSchema: mcpOutputSchema(toolOutputSchema(fileParseResult)),
     execute: async (context, input) => {
