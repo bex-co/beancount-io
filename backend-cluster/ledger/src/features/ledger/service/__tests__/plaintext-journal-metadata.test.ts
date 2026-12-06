@@ -75,7 +75,43 @@ const PARSED: DirectiveJson[] = [
   } as DirectiveJson,
 ];
 
-const exportOf = async (source: string) => {
+// w31/414: a value written as a tag is the str after its `#` in stock, and
+// the engine's parse gives that text. This ledger quotes no such value, so
+// only the tags can tell the export to quote it.
+const TAGGED = [
+  '2026-12-03 * "qa" "tag-valued metadata probe"',
+  "  ref: #20261206",
+  "  day: #2026-12-03",
+  "  word: #trip",
+  "  months: 3",
+  "  Expenses:Food:Coffee  1.00 USD",
+  "    po: #0007",
+  "  Assets:Cash",
+  "",
+].join("\n");
+
+const TAGGED_PARSED: DirectiveJson[] = [
+  {
+    type: "transaction",
+    date: "2026-12-03",
+    flag: "*",
+    payee: "qa",
+    narration: "tag-valued metadata probe",
+    tags: [],
+    links: [],
+    meta: { ref: "20261206", day: "2026-12-03", word: "trip", months: "3" },
+    postings: [
+      {
+        account: "Expenses:Food:Coffee",
+        units: { number: "1.00", currency: "USD" },
+        meta: { po: "0007" },
+      },
+      { account: "Assets:Cash", units: { number: "-1.00", currency: "USD" } },
+    ],
+  } as DirectiveJson,
+];
+
+const exportOf = async (source: string, directives = PARSED) => {
   (loadCachedFileMapForRepo as jest.Mock).mockResolvedValue({
     files: { "main.bean": source },
     entryPoint: "main.bean",
@@ -84,7 +120,7 @@ const exportOf = async (source: string) => {
     managedPricePaths: [],
   });
   (parseLedgerFiles as jest.Mock).mockResolvedValue({
-    directives: PARSED,
+    directives,
     errors: [],
     options: { title: "Books", operating_currencies: ["USD"] },
   });
@@ -124,6 +160,15 @@ describe("plaintextJournal metadata", () => {
     );
     expect(content).toContain('  posted: "0000-00-00"\n');
     expect(content).toContain('  closing: "2026-02-30"\n');
+  });
+
+  it("quotes a number- or date-shaped value written as a tag", async () => {
+    const content = await exportOf(TAGGED, TAGGED_PARSED);
+    expect(content).toContain('  ref: "20261206"\n');
+    expect(content).toContain('  day: "2026-12-03"\n');
+    expect(content).toContain('    po: "0007"\n');
+    expect(content).toContain('  word: "trip"\n');
+    expect(content).toContain("  months: 3\n");
   });
 
   it("guesses as before for a ledger that quotes no such value", async () => {

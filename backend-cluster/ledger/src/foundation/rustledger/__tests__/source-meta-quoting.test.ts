@@ -84,6 +84,45 @@ describe("quotedMetaInSource", () => {
     expect(quoted("2026-08-31", "other", "5")).toBe(true);
   });
 
+  // w31/414: stock reads `po: #0007` as the str "0007", and the engine hands
+  // over that text without the `#`.
+  it("reads a value written as a tag as text", () => {
+    const quoted = lookup({
+      "main.bean":
+        '2026-12-03 * "Shop"\n  ref: #20261206\n  day: #2026-12-03 ; a tag\n  neg: #-5\n  word: #trip\n' +
+        "  months: 3\n  Expenses:Food:Coffee  1.00 USD\n    po: #0007\n  Assets:Cash\n\n" +
+        "pushmeta batch: #0099\n" +
+        '2026-12-04 * "Shop"\n  ref: 20261206\n  Assets:Cash  -1 USD\npopmeta batch:\n',
+    });
+    expect(quoted("2026-12-03", "ref", "20261206")).toBe(true);
+    expect(quoted("2026-12-03", "day", "2026-12-03")).toBe(true);
+    expect(quoted("2026-12-03", "neg", "-5")).toBe(true);
+    expect(quoted("2026-12-03", "po", "0007")).toBe(true);
+    expect(quoted("2026-12-04", "batch", "0099")).toBe(true);
+    // A bare value is still read as written, and a tag shaped like no number
+    // or date is not indexed (the renderer quotes it anyway).
+    expect(quoted("2026-12-03", "months", "3")).toBe(false);
+    expect(quoted("2026-12-04", "ref", "20261206")).toBe(false);
+    expect(quoted("2026-12-03", "word", "trip")).toBeUndefined();
+  });
+
+  it("builds the lookup for a ledger whose only such text is a tag", () => {
+    const files = {
+      "main.bean":
+        '2026-12-03 * "Shop"\n  word: #trip\n  Assets:Cash  -1 USD\n    po: #0007\n',
+    };
+    expect(
+      quotedMetaInSource(files, "main.bean")?.("2026-12-03", "po", "0007"),
+    ).toBe(true);
+    // A tag that does not start like a number leaves every value a guess.
+    expect(
+      quotedMetaInSource(
+        { "main.bean": '2026-12-03 * "Shop"\n  word: #trip\n  ref: 7\n' },
+        "main.bean",
+      ),
+    ).toBeUndefined();
+  });
+
   it("reads the files the entry point loads, and only those", () => {
     const quoted = lookup({
       "main.bean": 'include "sub.bean"\n',

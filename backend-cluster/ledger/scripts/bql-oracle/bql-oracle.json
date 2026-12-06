@@ -7900,6 +7900,68 @@
       ],
       "source": "w23/170"
     },
+    "meta-tags-cells-pad": {
+      "columns": [
+        {
+          "dtype": "object",
+          "name": "ref"
+        },
+        {
+          "dtype": "object",
+          "name": "day"
+        },
+        {
+          "dtype": "object",
+          "name": "po"
+        },
+        {
+          "dtype": "object",
+          "name": "neg"
+        },
+        {
+          "dtype": "object",
+          "name": "word"
+        },
+        {
+          "dtype": "object",
+          "name": "months"
+        },
+        {
+          "dtype": "object",
+          "name": "effective"
+        }
+      ],
+      "ledger": "meta-tags-pad.bean",
+      "query": "SELECT entry_meta('ref') AS ref, entry_meta('day') AS day, meta('po') AS po, entry_meta('neg') AS neg, entry_meta('word') AS word, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Expenses:Food:Coffee'",
+      "rows": [
+        [
+          "20261206",
+          "2026-12-03",
+          "0007",
+          "-5",
+          "trip",
+          "3",
+          "2025-03-01"
+        ]
+      ],
+      "source": "w31/414"
+    },
+    "meta-tags-filter-pad": {
+      "columns": [
+        {
+          "dtype": "int",
+          "name": "n"
+        }
+      ],
+      "ledger": "meta-tags-pad.bean",
+      "query": "SELECT count(*) AS n WHERE meta('po') = '0007' AND entry_meta('ref') = '20261206' AND entry_meta('day') = '2026-12-03'",
+      "rows": [
+        [
+          1
+        ]
+      ],
+      "source": "w31/414"
+    },
     "month-end-date-where": {
       "columns": [
         {
@@ -15754,5 +15816,5 @@
       "source": "w31/357"
     }
   },
-  "sourceHash": "ea0a7768291e2f6ecacfcf7f2d45dad7635ac6cd281aa9226d2eaa7ccb027ec2"
+  "sourceHash": "66bf28b1da08baee8bd7f6b56f19effd1987e8172e026233d40f1eeaa57868bd"
 }

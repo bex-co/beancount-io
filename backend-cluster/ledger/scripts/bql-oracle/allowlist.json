@@ -475,6 +475,17 @@
     "note": "A ledger with a pad is queried over its re-rendered stream, which leaves the pad out so the engine does not pad twice (w21/323), so FROM entries has no pad row where stock has one. The padding transaction itself is there."
   },
   {
+    "id": "meta-tags-cells-pad",
+    "differences": [
+      "dtype"
+    ],
+    "references": [
+      ".pm/w31/done/414.md",
+      "backend-cluster/ledger/README.md"
+    ],
+    "note": "Stock types every metadata column object; the service infers a label from the cells (README, BQL column types). The cells agree with a pad: a value written as a tag (#0007, #2026-12-03) stays text, 3 a number, 2025-03-01 a date."
+  },
+  {
     "id": "joinstr-filter",
     "differences": [
       "cells"

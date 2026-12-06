@@ -854,7 +854,7 @@ describe("reconcileCommodityAttrErrors", () => {
     const written = (value: string) => {
       if (value === "") return null;
       if (value === "TRUE" || value === "FALSE") return value === "TRUE";
-      return value.replace(/^"(.*)"$/u, "$1");
+      return value.replace(/^"(.*)"$|^#(.*)$/u, "$1$2");
     };
     const check = (
       settings: string,
@@ -941,11 +941,13 @@ describe("reconcileCommodityAttrErrors", () => {
           [invalid("QAA", "tier", 'Number("1")', '["1", "2"]')],
         ),
       ).toEqual([]);
+      // A tag is text too: stock holds `#2` as the str "2" (w31/414).
       expect(
         check("{'tier': ['1', '2']}", [
           ["QAQ", { tier: '"1"' }],
           ["QAN", { tier: "1" }],
           ["QAD", { tier: "2024-01-01" }],
+          ["QAT", { tier: "#2" }],
         ]),
       ).toEqual([
         [

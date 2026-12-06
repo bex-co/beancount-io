@@ -152,8 +152,9 @@ export function reconcileCommodityAttrErrors(
   };
   let lookup: QuotedMetaLookup | undefined | null = null;
   /**
-   * Whether a value is written in quotes: on its key's line in the
-   * directive, else where the source writes it (`pushmeta`).
+   * Whether a value is written as text, in quotes or as a tag (w31/414): on
+   * its key's line in the directive, else where the source writes it
+   * (`pushmeta`).
    */
   const quoted = (
     written: string | undefined,
@@ -166,7 +167,7 @@ export function reconcileCommodityAttrErrors(
       new RegExp(String.raw`^[ \t]+${escaped}:[ \t]*(.)?`, "mu"),
     );
     const first = written === undefined ? null : line.exec(written);
-    if (first !== null) return first[1] === '"';
+    if (first !== null) return first[1] === '"' || first[1] === "#";
     if (lookup === null) lookup = quotedMetaInSource(files, entryPoint);
     return lookup?.(date, key, value) === true;
   };

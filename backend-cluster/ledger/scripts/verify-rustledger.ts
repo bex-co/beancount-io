@@ -2909,6 +2909,8 @@ async function verifyPlaintextExportValidityOptions(): Promise<void> {
  * quoted `invoice: "00123"` came back as the number 123, and a quoted
  * `posted: "0000-00-00"` as a date stock refuses. The export reads the
  * source for which values it quoted, through the real file load and parse.
+ * A value written as a tag (`ref: #20261206`) is text too, and the engine
+ * gives it without its `#` (w31/414).
  */
 async function verifyPlaintextExportMetadataQuoting(): Promise<void> {
   const source = [
@@ -2919,8 +2921,11 @@ async function verifyPlaintextExportMetadataQuoting(): Promise<void> {
     '  posted: "0000-00-00"',
     "  months: 3",
     "  effective: 2025-03-01",
+    "  ref: #20261206",
+    "  day: #2026-12-03",
     "  Expenses:Food:Coffee  5.00 USD",
     '    po: "0007"',
+    "    lot: #0042",
     "  Assets:Cash",
     "",
   ].join("\n");
@@ -2934,7 +2939,10 @@ async function verifyPlaintextExportMetadataQuoting(): Promise<void> {
     '  posted: "0000-00-00"',
     "  months: 3",
     "  effective: 2025-03-01",
+    '  ref: "20261206"',
+    '  day: "2026-12-03"',
     '    po: "0007"',
+    '    lot: "0042"',
   ]) {
     assert(
       content.includes(`${line}\n`),
@@ -2949,7 +2957,9 @@ async function verifyPlaintextExportMetadataQuoting(): Promise<void> {
     reloaded.valid && reloaded.errors.length === 0,
     `the export reloads without errors (got ${JSON.stringify(reloaded.errors.map((error) => error.message))})`,
   );
-  console.log("✓ the plaintext export keeps quoted metadata quoted (w31/257)");
+  console.log(
+    "✓ the plaintext export keeps quoted metadata quoted (w31/257), and quotes a value written as a tag (w31/414)",
+  );
 }
 
 async function verifyUnavailableUnrealizedPlugin(): Promise<void> {

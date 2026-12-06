@@ -887,6 +887,18 @@
     "query": "SELECT date, type FROM entries WHERE type = 'pad'"
   },
   {
+    "id": "meta-tags-cells-pad",
+    "ledger": "meta-tags-pad.bean",
+    "source": "w31/414",
+    "query": "SELECT entry_meta('ref') AS ref, entry_meta('day') AS day, meta('po') AS po, entry_meta('neg') AS neg, entry_meta('word') AS word, entry_meta('months') AS months, entry_meta('effective') AS effective WHERE account = 'Expenses:Food:Coffee'"
+  },
+  {
+    "id": "meta-tags-filter-pad",
+    "ledger": "meta-tags-pad.bean",
+    "source": "w31/414",
+    "query": "SELECT count(*) AS n WHERE meta('po') = '0007' AND entry_meta('ref') = '20261206' AND entry_meta('day') = '2026-12-03'"
+  },
+  {
     "id": "impossible-date-select",
     "ledger": "main.bean",
     "source": "w31/196",

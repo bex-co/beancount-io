@@ -1502,7 +1502,9 @@ value written both ways on one date, the value is read as a number or a date
 when it looks like one. The plaintext export reads the source the same way,
 so `invoice: "00123"` is exported quoted, and a date-shaped value that is no
 calendar day (`"0000-00-00"`, `"2026-02-30"`) is always quoted, since stock
-refuses it bare (w31/257).
+refuses it bare (w31/257). A value written as a tag (`po: #0007`,
+`day: #2026-12-03`) is the string after its `#` in stock, and the engine hands
+over that text, so it is read and exported as quoted text too (w31/414).
 
 The file is built once for each cached parse, not once for each query. On a
 4.3 MB ledger of 37,000 transactions, each with two quoted number-shaped

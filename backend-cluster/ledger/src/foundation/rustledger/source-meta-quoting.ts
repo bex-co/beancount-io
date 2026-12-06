@@ -29,6 +29,9 @@ import { withStockLines } from "./stock-lines";
  * guessed as before. A value an entry takes from `pushmeta`, or a plugin
  * copies to another date, is looked up by key and value alone. Where both
  * spellings of one value meet, it is guessed.
+ *
+ * A value written as a tag (`po: #0007`) is text too (w31/414): stock holds
+ * the `str` after the `#`, and the engine hands over that text without it.
  */
 export type QuotedMetaLookup = (
   date: string,
@@ -39,21 +42,24 @@ export type QuotedMetaLookup = (
 const QUOTED = 1;
 const BARE = 2;
 
-/** A quoted value that starts like a number or a date: worth indexing. */
-const QUOTED_LITERAL_SHAPE = /:[ \t]*"-?\d/u;
+/** A quoted or tag value that starts like a number or a date: index it. */
+const QUOTED_LITERAL_SHAPE = /:[ \t]*["#]-?\d/u;
 /** An entry's or a posting's metadata line: its key and what follows. */
 const META_LINE = withStockLines(/^[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u);
 /** A `pushmeta` statement: its key and value. */
 const PUSHMETA_LINE = withStockLines(
   /^pushmeta[ \t]+([a-z][A-Za-z0-9_-]+):[ \t]*(.*)$/u,
 );
-/** A whole quoted value with no escape in it, or a bare one. */
-const VALUE = /^(?:"([^"\\]*)"|([^\s";]+))/u;
+/**
+ * A whole quoted value with no escape in it, a tag's text (stock's lexer
+ * reads a tag as `#[A-Za-z0-9\-_/.]+`), or a bare value.
+ */
+const VALUE = /^(?:"([^"\\]*)"|#([A-Za-z0-9_/.-]+)|([^\s";]+))/u;
 
 /**
  * The lookup for the files `entryPoint` loads, or `undefined` when none of
- * them quotes a value that starts like a number or a date, so every value is
- * guessed as before.
+ * them quotes or tags a value that starts like a number or a date, so every
+ * value is guessed as before.
  */
 export function quotedMetaInSource(
   files: FileMap,
@@ -70,9 +76,9 @@ export function quotedMetaInSource(
   const valueOf = (text: string) => {
     const match = VALUE.exec(text);
     if (match === null) return undefined;
-    const value = match[1] ?? match[2]!;
+    const value = match[1] ?? match[2] ?? match[3]!;
     if (!looksLikeMetaLiteral(value)) return undefined;
-    return { value, flag: match[1] === undefined ? BARE : QUOTED };
+    return { value, flag: match[3] === undefined ? QUOTED : BARE };
   };
 
   for (const source of sources) {
